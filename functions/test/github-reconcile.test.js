@@ -589,6 +589,29 @@ test("an archived repository pauses with archived, and clears when it is unarchi
   finished(w, "handbook");
 });
 
+test("a mapping paused with nothing left to send says so on the branch's head, once, and a connection's own pause says nothing", async () => {
+  const w = world();
+  const head = "c".repeat(40);
+  const tree = "d".repeat(40);
+  Object.assign(w.gh.state, { branches: { 101: { main: { sha: head, tree } } }, trees: { [`101:${tree}`]: { tree: [] } }, commits: { [`101:${head}`]: { message: "Initial commit", tree, parents: [] } } });
+  await w.pass();
+  finished(w, "handbook");
+  const statuses = () => w.gh.requests.filter((r) => r.method === "POST" && r.path.includes("/statuses/"));
+  assert.deepEqual(statuses().map((r) => [r.path, r.json.state, r.json.description]), [[`/repositories/101/statuses/${head}`, "success", "Synced with Bikeshed"]]);
+  w.store.get("folders/handbook").trashed = { at, by: "u-ana" };
+  await w.pass();
+  assert.deepEqual([w.mapping("handbook").state, w.mapping("handbook").reason], ["paused", "trashed"]);
+  assert.deepEqual(statuses().slice(1).map((r) => [r.path, r.json.state, r.json.description, r.json.context]), [[`/repositories/101/statuses/${head}`, "error", "Bikeshed paused docs", "bikeshed/sync"]]);
+  await w.pass();
+  assert.equal(statuses().length, 2, "said once");
+  // The connection paused for GitHub's sake: whatever its mappings say, nothing is told to a GitHub that may be refusing.
+  w.repo().archived = true;
+  w.store.get("folders/handbook").trashed = null;
+  await w.pass();
+  assert.deepEqual([w.conn().state, w.conn().reason], ["paused", "archived"]);
+  assert.equal(statuses().length, 2);
+});
+
 test("a renamed repository is recorded, and its root folders show the new name", async () => {
   const w = world({ maps: ["handbook", "site"] });
   await w.pass();

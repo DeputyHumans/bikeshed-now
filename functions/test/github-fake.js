@@ -16,6 +16,8 @@
 //   blobs:         { [`${repoId}:${sha}`]: base64 }       what POST git/blobs stored
 //   commits:       { [`${repoId}:${sha}`]: { message, tree, parents, authorSent, committerSent } }   what POST git/commits stored; seed the head's own to give it a message
 //   history:       { [repoId]: { [branch]: [message, ...] } }   subjects below the last known commit, newest first, for GET commits
+//   statuses:      { [repoId]: { [sha]: [{ state, description, context, target_url }, ...] } }   every commit status GitHub took, oldest first,
+//                  `target_url` null when none was sent
 //   protected:     { [repoId]: { [branch]: message } }    PATCH git/refs/heads/{branch} answers 422 with that message and the head stays
 //   ruled:         { [repoId]: { [branch]: [rule, ...] } }   what GET rules/branches/{branch} lists; a branch with none answers []
 //   guarded:       { [repoId]: { [branch]: true } }       the `protected` flag GET branches/{branch} shows
@@ -34,6 +36,8 @@
 //   POST  git/trees   {base_tree?, tree: [{path, mode, type, sha?|content?}]}  -> 201 {sha}; `sha: null` deletes and a missing path is 422, so is both sha and content
 //   POST  git/commits {message, tree, parents, author?, committer?}            -> 201 {sha}
 //   PATCH git/refs/heads/{branch} {sha, force}                                 -> 200, or 422 when the commit does not descend from the head (force off) or the branch is protected
+//   POST  statuses/{sha} {state, description?, context?, target_url?}         -> 201, kept in `statuses`; 422 for a sha that is no commit, a state GitHub
+//                                                                                 doesn't know, or a description over 140 characters, as GitHub refuses each
 //   GET   git/blobs/{sha}   with Accept application/vnd.github.raw+json -> 200, the bytes as `bytes`, and `body` empty; without it, {sha, content (base64), encoding}; 404 when no blob has the sha
 //   GET   compare/{base}...{head}   (a sha or a branch)  -> {status: ahead|identical when head descends from base, otherwise diverged, files: [{filename, status, previous_filename?}]}, files by name;
 //                                   a path that left and another that arrived with the same blob sha in one range is `renamed`, as is a declared rename; 404 for a ref it does not know
@@ -77,6 +81,7 @@ function fakeGithub(options = {}) {
     commits: {},
     renames: {},
     history: {},
+    statuses: {},
     protected: {},
     ruled: {},
     guarded: {},
@@ -367,6 +372,16 @@ function fakeGithub(options = {}) {
       const sha = crypto.createHash("sha1").update(`commit\n${b.tree}\n${parents.join(",")}\n${b.message}`).digest("hex");
       state.commits[`${repoId}:${sha}`] = { message: b.message, tree: b.tree, parents, authorSent: "author" in b, committerSent: "committer" in b };
       return json(201, { sha, tree: { sha: b.tree }, parents: parents.map((p) => ({ sha: p })), message: b.message });
+    }
+    if (method === "POST" && (m = /^statuses\/([^/]+)$/.exec(rest))) {
+      const sha = decodeURIComponent(m[1]);
+      const known = state.commits[`${repoId}:${sha}`] || Object.values(state.branches[repoId] || {}).some((br) => (typeof br === "string" ? br : br.sha) === sha);
+      if (!known) return invalid(`No commit found for SHA: ${sha}`);
+      if (!["error", "failure", "pending", "success"].includes(b.state)) return invalid("state is not included in the list");
+      if (b.description !== undefined && (typeof b.description !== "string" || [...b.description].length > 140)) return invalid("description is too long (maximum is 140 characters)");
+      const kept = { state: b.state, description: b.description ?? null, context: b.context ?? "default", target_url: b.target_url ?? null };
+      ((state.statuses[repoId] ??= {})[sha] ??= []).push(kept);
+      return json(201, { id: Object.values(state.statuses[repoId]).flat().length, ...kept });
     }
     if (method === "PATCH" && (m = /^git\/refs\/heads\/(.+)$/.exec(rest))) {
       const name = decodeURIComponent(m[1]);

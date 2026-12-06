@@ -244,9 +244,10 @@ interface Outcome {
 export interface IngestPass {
   /**
    * The pass, and what each unit of work it refused came to across its loops, for the head it read then: a change to what a
-   * mapping syncs, and a new file that didn't come in (lib/github/arrive.ts).
+   * mapping syncs, and a new file that didn't come in (lib/github/arrive.ts); and how many open threads its imports from that
+   * head left on the versions they replaced, which its commit status says (lib/github/status.ts).
    */
-  p: SendPass & { ingested?: { head: string; units: Map<string, Outcome>; arrived?: Map<string, PageEntry>; askedForNewFiles?: true } };
+  p: SendPass & { ingested?: { head: string; units: Map<string, Outcome>; arrived?: Map<string, PageEntry>; askedForNewFiles?: true; leftBehind?: number } };
   conn: DocumentData;
   /** Every connected mapping, and every one paused `path-gone`, which is read again, by its root folder's id, in a stable order. */
   mappings: [string, DocumentData][];
@@ -1732,6 +1733,8 @@ class Run {
     });
     if ("versionId" in result) {
       if (!result.deduped) this.wrote = this.p.worked = true;
+      // A version GitHub's change made leaves its base's open threads behind: the commit status says how many (lib/github/status.ts).
+      if (!result.deduped && threads > 0) this.p.ingested!.leftBehind = (this.p.ingested!.leftBehind ?? 0) + threads;
       for (const f of ready.overlay) this.hashes.set(createHash("sha256").update(f.data).digest("hex"), { gitSha: gitBlobSha(f.data), text: isUtf8Text(f.data) });
       if (agreed) {
         // Its place is settled: its record names where GitHub has it, so nothing of it is left for this loop's `moved`.

@@ -20,7 +20,9 @@
  * marking or unmarking its tree in chunks. Then it brings home what GitHub
  * changed in documents both sides have (lib/github/ingest.ts), and sends
  * what the connected mappings hold to GitHub, in one commit for all of them
- * (lib/github/send.ts), holding what ingest couldn't take. A mapping whose
+ * (lib/github/send.ts), holding what ingest couldn't take, and tells GitHub
+ * how the loop took the branch, as the commit status `bikeshed/sync`, while
+ * the connection itself isn't paused (lib/github/status.ts). A mapping whose
  * folder is gone from the branch pauses `path-gone`, and is read again by each
  * pass until it is back; one whose push would remove many documents at once
  * pauses `deletes` until whoever manages it answers (lib/github/breaker.ts).
@@ -59,7 +61,8 @@ import { pathId } from "./ids";
 import { ingestConnection } from "./ingest";
 import { connectionRef, handOver, LEASE_MS, loopOrRelease, ours, release, takeLease, type LeasePass } from "./lease";
 import { clearTreeMarkers, markerOf, setTreeMarkers, type WalkOptions, type WalkResult } from "./marker";
-import { clearSendPause, forgetItems, GATHER_STOP_MS, HARD_STOP_MS, holdPausedWithheld, SEND_PAUSES, sameJson, sendOutbound, settlePending, type SendBucket, type SendHooks } from "./send";
+import { clearSendPause, forgetItems, GATHER_STOP_MS, HARD_STOP_MS, holdPausedWithheld, SEND_PAUSES, sameJson, sendOutbound, settlePending, type SendBucket, type SendHooks, type Settled } from "./send";
+import { reportStatus, type Report } from "./status";
 
 export { connectionRef, LEASE_MS, LeaseHeldElsewhere } from "./lease";
 
@@ -467,6 +470,11 @@ interface Pass extends LeasePass {
   sleep: (ms: number) => Promise<void>;
   /** When the last of them ended. */
   lastPostAt?: number;
+  /** What this loop's send settled, and what its commit status is told from (lib/github/status.ts). */
+  settled?: Settled;
+  report?: Report;
+  /** The connection's commit status as the pass found it. */
+  foundStatus?: unknown;
 }
 
 const past = (p: Pass) => p.worked && p.now() >= p.deadline;
@@ -625,6 +633,7 @@ async function removing(db: Firestore, connId: string): Promise<boolean> {
  */
 async function cycle(p: Pass): Promise<"done" | "deadline" | "flag-off" | "gone" | "lost" | "waiting"> {
   const { db, connId } = p;
+  p.report = p.settled = undefined;
   if (githubSync() === "off") return (await pauseForFlag(db, connId)) ? "flag-off" : "gone";
   const snap = await connectionRef(db, connId).get();
   if (!snap.exists) return "gone";
@@ -672,6 +681,8 @@ async function cycle(p: Pass): Promise<"done" | "deadline" | "flag-off" | "gone"
   if (sending.length === 0) {
     // A retry with no mapping left to send for: the pause sending made has nothing behind it, and each root shows its own state.
     if (sendPaused(conn) && (await clearSendPause(p, conn, sendHooks(p))) === "lost") return "lost";
+    // Nothing sends, so the branch's head is told only that a mapping is paused.
+    if (paused.length > 0) p.report = { kind: "paused" };
     return "done";
   }
   const now = (await connectionRef(db, connId).get()).data();
@@ -680,11 +691,15 @@ async function cycle(p: Pass): Promise<"done" | "deadline" | "flag-off" | "gone"
   const send = { p, conn: now, mappings: sending, bucket: p.bucket, hooks: sendHooks(p) };
   const brought = await ingestConnection(send);
   if (brought.outcome !== "done") return brought.outcome;
+  const read: Report | undefined = brought.read ? { kind: "read", head: brought.read.head.sha } : undefined;
   // Some of it waits for the next loop, which `dirty` asks for: nothing is sent until all of it has been taken.
-  if (brought.waits) return "done";
+  if (brought.waits) {
+    p.report = read;
+    return "done";
+  }
   // A mapping ingest paused, for a folder gone from GitHub or a push that would remove many documents, is left alone.
   // The pages GitHub has that don't come in, for each mapping whose new files ingest planned, go to its attention list with the rest.
-  return sendOutbound({
+  const sent = await sendOutbound({
     ...send,
     mappings: brought.mappings,
     holds: brought.holds,
@@ -692,6 +707,8 @@ async function cycle(p: Pass): Promise<"done" | "deadline" | "flag-off" | "gone"
     ...(brought.read ? { read: brought.read } : {}),
     ...(brought.notSynced ? { notSynced: brought.notSynced } : {}),
   });
+  if (sent === "done") p.report = p.settled ? { kind: "sent", settled: p.settled } : read;
+  return sent;
 }
 
 // --- The pass ----------------------------------------------------------------------
@@ -806,6 +823,7 @@ export async function runPass(db: Firestore, connId: string, deps: PassDeps = {}
     ...(kick ? { kick } : {}),
     bucket: () => (opened ??= admin.storage().bucket(bucketName()) as unknown as SendBucket),
     sleep: deps.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms))),
+    foundStatus: before.status,
   };
   const took = await takeLease(p);
   if (took !== "taken") return { outcome: took, loops: 0 };
@@ -815,6 +833,8 @@ export async function runPass(db: Firestore, connId: string, deps: PassDeps = {}
       loops += 1;
       const ran = await cycle(p);
       if (ran === "gone" || ran === "flag-off" || ran === "lost") return { outcome: ran, loops };
+      // GitHub is told how the loop took the branch, while the pass still holds the lease; nothing it answers changes the outcome.
+      if (ran === "done" && p.report) await reportStatus(p, p.report);
       // The wait was found, not met: it is thrown for the platform to retry, and it is not asked for again.
       if (ran === "waiting") break;
       if (ran !== "deadline" && (await loopOrRelease(p)) === "released") return { outcome: "done", loops };

@@ -70,6 +70,10 @@
  *        422 for a commit that does not descend from the head (force off),
  *        or while the case has the branch refusing updates, and the head
  *        stays
+ *   POST statuses/{sha} {state, description?, context?, target_url?}
+ *        201, the commit status kept for the case to read back; 422 for a
+ *        sha that is no commit of the repository, a state GitHub doesn't
+ *        know, or a description over 140 characters, as GitHub refuses each
  *   anything else 404 {message: "Not Found"}
  *
  * SCENARIOS. The fake holds nothing until a case gives it a scenario: a
@@ -109,6 +113,10 @@
  *          `refuse` makes PATCH git/refs refuse with 422 and keep the head,
  *          `flag` is the branch's `protected`, `rules` what rules/branches
  *          lists; each given field is set, the rest kept
+ *   GET    /github-fake/scenarios/<sid>/repos/<id>/statuses
+ *          {statuses: {sha: [{state, description, context, target_url}]}}:
+ *          every commit status GitHub took, per commit, oldest first,
+ *          `target_url` null when none was sent
  *
  * `counts` are {authorized, exchanged, refusedExchanges, redirectUris,
  * installationTokens, badJwts}; `requests` the last REQUESTS_KEPT rows
@@ -811,6 +819,16 @@ export async function startGithubFake({ listenPort = 0, host = "127.0.0.1", conf
       const sha = keepCommit(r, { message: b.message, tree: b.tree, parents: b.parents, by: "app", authorSent: "author" in b, committerSent: "committer" in b });
       return [201, { sha, tree: { sha: b.tree }, parents: b.parents.map((p) => ({ sha: p })), message: b.message }];
     }
+    if (method === "POST" && (m = /^statuses\/([^/]+)$/.exec(rest))) {
+      const sha = decodeURIComponent(m[1]);
+      if (!r.git.commits.has(sha)) return invalid(`No commit found for SHA: ${sha}`);
+      if (!["error", "failure", "pending", "success"].includes(b.state)) return invalid("state is not included in the list");
+      if (b.description !== undefined && (typeof b.description !== "string" || [...b.description].length > 140)) return invalid("description is too long (maximum is 140 characters)");
+      const kept = { state: b.state, description: b.description ?? null, context: typeof b.context === "string" ? b.context : "default", target_url: typeof b.target_url === "string" ? b.target_url : null };
+      if (!r.git.statuses.has(sha)) r.git.statuses.set(sha, []);
+      r.git.statuses.get(sha).push(kept);
+      return [201, { id: [...r.git.statuses.values()].flat().length, ...kept, created_at: new Date(now()).toISOString() }];
+    }
     if (method === "PATCH" && (m = /^git\/refs\/heads\/(.+)$/.exec(rest))) {
       const name = decodeURIComponent(m[1]);
       const head = r.repo.branches[name];
@@ -1013,7 +1031,7 @@ export async function startGithubFake({ listenPort = 0, host = "127.0.0.1", conf
       installations.set(inst.id, { sid, inst });
       for (const r of inst.repositories) {
         r.trees ??= {};
-        const git = { blobs: new Map(), commits: new Map(), protection: new Map() };
+        const git = { blobs: new Map(), commits: new Map(), protection: new Map(), statuses: new Map() };
         // Each head the scenario names is where its branch starts: a root commit holding the scenario's tree.
         for (const b of Object.values(r.branches)) git.commits.set(b.sha, { message: ROOT_MESSAGE, tree: b.tree, parents: [], by: "scenario", authorSent: true, committerSent: true, at: new Date(now()).toISOString() });
         repos.set(r.id, { sid, installationId: inst.id, repo: r, git });
@@ -1086,11 +1104,11 @@ export async function startGithubFake({ listenPort = 0, host = "127.0.0.1", conf
       }
       return true;
     }
-    const git = /^\/scenarios\/([0-9a-f]{32})\/repos\/(\d+)\/(history|push|protection)$/.exec(rest);
+    const git = /^\/scenarios\/([0-9a-f]{32})\/repos\/(\d+)\/(history|push|protection|statuses)$/.exec(rest);
     if (git) {
       const r = repos.get(Number(git[2]));
       const what = git[3];
-      const wanted = { history: "GET", push: "POST", protection: "PUT" }[what];
+      const wanted = { history: "GET", push: "POST", protection: "PUT", statuses: "GET" }[what];
       if (method !== wanted) {
         req.resume();
         send(res, 405, { error: `${what} is ${wanted}` });
@@ -1102,6 +1120,11 @@ export async function startGithubFake({ listenPort = 0, host = "127.0.0.1", conf
         return true;
       }
       const branchOf = (v) => (typeof v === "string" && v !== "" ? v : r.repo.default_branch);
+      if (what === "statuses") {
+        req.resume();
+        send(res, 200, { ok: true, statuses: Object.fromEntries([...r.git.statuses].map(([sha, list]) => [sha, list.map((x) => ({ ...x }))])) });
+        return true;
+      }
       if (what === "history") {
         req.resume();
         try {
@@ -1178,6 +1201,9 @@ export async function startGithubFake({ listenPort = 0, host = "127.0.0.1", conf
  *                             {branch, head}
  *   protect(sid, repoId, {branch, refuse, flag, rules})   the branch refusing
  *                             updates, its `protected` flag, its rules
+ *   statuses(sid, repoId)     {statuses: {sha: [{state, description,
+ *                             context, target_url}]}}: every commit status
+ *                             GitHub took, oldest first
  * E2E_CAPABILITY without the capability; E2E_GITHUB_FAKE when a control
  * route answers otherwise than 200.
  */
@@ -1230,6 +1256,7 @@ export function githubFake(target, { fetchImpl = fetch } = {}) {
       return call("DELETE", `${repoPath(scenario, repoId)}/branches/${encodeURIComponent(branch)}`);
     },
     protect: (scenario, repoId, { branch, refuse, flag, rules } = {}) => call("PUT", `${repoPath(scenario, repoId)}/protection`, { branch, refuse, flag, rules }),
+    statuses: (scenario, repoId) => call("GET", `${repoPath(scenario, repoId)}/statuses`),
     webhookSecret() {
       const dir = target.stack?.treeDir;
       if (!dir) throw fakeError("E2E_CAPABILITY", `stack ${target.runId} names no tree`);

@@ -263,10 +263,23 @@ export interface SendPass extends LeaseRun {
   gatherStop: number;
   /** Waits `ms`: the timer in a deployment, a stand-in in tests. */
   sleep: (ms: number) => Promise<void>;
-  /** When this pass's last blob, tree or commit POST ended (ms), so the next waits its second. */
+  /** When this pass's last content write to GitHub ended (ms), a blob, tree, commit or status POST or the branch's move, so the next waits its second. */
   lastPostAt?: number;
   /** Each .bikeshedignore this pass read, parsed, by its blob's git SHA: read once a pass, however many loops ask. */
   ignores?: Map<string, IgnoreRules>;
+  /** What the last loop that settled came to, for its commit status (lib/github/status.ts). */
+  settled?: Settled;
+}
+
+/**
+ * What a loop that settled came to: the head it read, the commit it made on it, if it made one, how each item it planned stands,
+ * and the pages that don't come in, as its attention lists say.
+ */
+export interface Settled {
+  head: string;
+  commit?: string;
+  items: Readonly<Record<string, PlannedItem>>;
+  pages: PageEntry[];
 }
 
 /** What sending asks of the reconciler, which owns mappings and roots. */
@@ -1838,14 +1851,17 @@ function addRollups(a: Rollup | undefined, b: Rollup | undefined): Rollup | unde
  * planned this loop (`Send.notSynced`); a mapping that planned none keeps the ones it last wrote, in its list and in its rollup,
  * whose `notSynced` is the part they make, so they never flicker out for a loop.
  */
-async function writeAttention(s: Send, items: Readonly<Record<string, PlannedItem>>, parents: ReadonlyMap<string, string>, roots: Iterable<string>): Promise<void> {
+async function writeAttention(s: Send, items: Readonly<Record<string, PlannedItem>>, parents: ReadonlyMap<string, string>, roots: Iterable<string>): Promise<PageEntry[]> {
   const rollups = rollupOf(items, parents);
+  /** Each mapping's pages as its list now says them, which a transaction run again replaces. */
+  const said = new Map<string, PageEntry[]>();
   for (const root of roots) {
     const mine = Object.fromEntries(Object.entries(items).filter(([, it]) => it.root === root));
     const fresh = s.notSynced !== undefined && Object.hasOwn(s.notSynced, root) ? s.notSynced[root] : undefined;
     await s.hooks.settleMapping(root, (m, conn) => {
       if (!ours(s.p, conn.lease)) return null;
       const pages = fresh ?? pagesWritten(root, m);
+      said.set(root, pages);
       const paged = fresh ? rollupOf({}, parents, fresh).get(root) : pagesRolledUp(m);
       const list = attentionOf(mine, pages).map((a) => attentionEntry(a, a.docId === undefined ? undefined : items[a.docId]));
       const all = addRollups(rollups.get(root), paged);
@@ -1857,6 +1873,7 @@ async function writeAttention(s: Send, items: Readonly<Record<string, PlannedIte
       return Object.keys(patch).length > 0 ? patch : null;
     });
   }
+  return [...said.values()].flat();
 }
 
 /**
@@ -1883,8 +1900,11 @@ async function keepBases(p: SendPass, hooks: Pick<SendHooks, "settleMapping">, s
   return true;
 }
 
-/** Settle this loop: the records, then statuses and attention, the connection told the head it agrees with. */
-async function settleLoop(s: Send, g: Gathered, plan: Plan, loop: Loop, commit: string): Promise<boolean> {
+/**
+ * Settle this loop, read at `head`: the records, then statuses and attention, the connection told the head it agrees with, and
+ * what it came to kept for the commit status (`settled`).
+ */
+async function settleLoop(s: Send, g: Gathered, plan: Plan, loop: Loop, commit: string, head: string): Promise<boolean> {
   if (s.conn.headSha !== commit && !(await keepBases(s.p, s.hooks, new Set(s.mappings.map(([id]) => id)), commit))) return false;
   const now = Timestamp.fromMillis(s.p.now());
   const changes: [string, ItemRecord | null][] = [];
@@ -1902,7 +1922,8 @@ async function settleLoop(s: Send, g: Gathered, plan: Plan, loop: Loop, commit: 
   if (done.cleared) await s.hooks.refreshRoots();
   if (!(await stampLoop(s.p, g, plan, loop, commit))) return false;
   if (!(await writeStatuses(s, g, plan, [...loop.applied]))) return false;
-  await writeAttention(s, plan.items, g.parents, g.roots.keys());
+  const pages = await writeAttention(s, plan.items, g.parents, g.roots.keys());
+  s.p.settled = { head, ...(commit !== head ? { commit } : {}), items: plan.items, pages };
   return true;
 }
 
@@ -2236,7 +2257,7 @@ async function execute(s: Send, g: Gathered, reader: Reader): Promise<SendOutcom
     const onHead = new Set([...github.values()].map((e) => e.sha));
     const loop = pack(plan, g, onHead);
     if (loop.writes.length === 0) {
-      if (!(await settleLoop(s, g, plan, loop, head.sha))) throw new LeaseLost();
+      if (!(await settleLoop(s, g, plan, loop, head.sha, head.sha))) throw new LeaseLost();
       return "done";
     }
 
@@ -2329,8 +2350,9 @@ async function execute(s: Send, g: Gathered, reader: Reader): Promise<SendOutcom
     if (await visibilityBlocks(s, api, repo, roots, carried, g.placed)) return "done";
     await guard(p);
     try {
-      // GitHub names a branch in a ref's path with its slashes as they are, each part encoded.
-      await api.patch(`${repo}/git/refs/heads/${branchPath(branch)}`, { sha: commit, force: false }, { timeoutMs: within(p, writeTimeoutMs(256)) });
+      // GitHub names a branch in a ref's path with its slashes as they are, each part encoded. A write like the rest, whatever
+      // follows it, the commit status included, waits its second after it ended.
+      await api.patch(`${repo}/git/refs/heads/${branchPath(branch)}`, { sha: commit, force: false }, { timeoutMs: within(p, writeTimeoutMs(256)) }).finally(() => (p.lastPostAt = p.now()));
     } catch (error) {
       if (!refused(error)) throw error;
       // GitHub's words are undocumented: the head alone says what happened.
@@ -2347,7 +2369,7 @@ async function execute(s: Send, g: Gathered, reader: Reader): Promise<SendOutcom
       }
     }
     p.worked = true;
-    if (!(await settleLoop(s, g, plan, loop, commit))) throw new LeaseLost();
+    if (!(await settleLoop(s, g, plan, loop, commit, head.sha))) throw new LeaseLost();
     // On the branch now: what was remembered for this commit is no longer needed.
     await forgetBlobs(p, [...usedRemembered.keys(), ...uploaded]);
     return "done";
@@ -2444,7 +2466,9 @@ export async function sendOutbound(s: Send): Promise<SendOutcome> {
       // Nothing of these mappings to send or settle, so GitHub is not asked: only lists that went stale are emptied,
       // and a pause sending made has nothing left waiting behind it.
       if ((await clearSendPause(s.p, s.conn, s.hooks)) === "lost") return "lost";
-      await writeAttention(s, {}, g.parents, g.roots.keys());
+      const pages = await writeAttention(s, {}, g.parents, g.roots.keys());
+      // Nothing to plan, but its pages are still news, at the head ingest read.
+      if (s.read) s.p.settled = { head: s.read.head.sha, items: {}, pages };
       return "done";
     }
     return await execute(s, g, reader);

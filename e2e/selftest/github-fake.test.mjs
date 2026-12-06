@@ -399,6 +399,25 @@ test("a case's own changes: a push as GitHub would make it moves the head whatev
   assert.equal((await fetch(`${f.url}${byId}/git/blobs`, { method: "POST", body: "{}" })).status, 401, "as the App only");
 });
 
+test("a commit status is taken as GitHub takes one, on a commit the repository holds, and a case reads back each one per commit, oldest first", async (t) => {
+  const { control, sid, repo, call, head, byId, byName } = await asApp(t);
+  const sent = { state: "success", description: "Synced with Bikeshed", context: "bikeshed/sync", target_url: "http://127.0.0.1:5050/folder/f1" };
+  const made = await call("POST", `${byId}/statuses/${head.sha}`, sent);
+  assert.deepEqual([made.status, made.json.state, made.json.context, made.json.target_url], [201, "success", "bikeshed/sync", sent.target_url]);
+  assert.equal((await call("POST", `${byName}/statuses/${head.sha}`, { state: "error", description: "Bikeshed paused docs", context: "bikeshed/sync" })).status, 201, "by name too, and target_url is optional");
+  assert.equal((await call("POST", `${byId}/statuses/${"9".repeat(40)}`, sent)).status, 422, "a sha that is no commit");
+  assert.equal((await call("POST", `${byId}/statuses/${head.sha}`, { ...sent, state: "done" })).status, 422, "a state GitHub doesn't know");
+  assert.equal((await call("POST", `${byId}/statuses/${head.sha}`, { ...sent, description: "x".repeat(141) })).status, 422, "a description over 140 characters");
+  const { status, json } = await control("GET", `/scenarios/${sid}/repos/${repo.id}/statuses`);
+  assert.equal(status, 200);
+  assert.deepEqual(json.statuses, { [head.sha]: [sent, { state: "error", description: "Bikeshed paused docs", context: "bikeshed/sync", target_url: null }] }, "only what GitHub took, oldest first");
+  const branch = (await call("GET", `${byId}/branches/main`)).json;
+  assert.equal(branch.commit.sha, head.sha, "a status moves nothing");
+  assert.equal((await control("POST", `/scenarios/${sid}/repos/${repo.id}/statuses`)).status, 405);
+  const { json: hist } = await control("GET", `/scenarios/${sid}/repos/${repo.id}/history`);
+  assert.equal(hist.commits.length, 1, "and makes no commit");
+});
+
 test("reading what GitHub changed: a raw blob is its bytes, a tree lists each blob's size, compare names a declared rename with an edit and an exact one, says how two commits stand, and a deleted branch answers 404 while its commits still compare", async (t) => {
   const { f, control, sid, repo, call, head, byId, byName } = await asApp(t, ["README.md", "docs/a.md", "docs/b.md", "docs/c.md"]);
   const push = (body) => control("POST", `/scenarios/${sid}/repos/${repo.id}/push`, { branch: "main", ...body });
@@ -473,6 +492,7 @@ test("the aux process serves the fake on its own port and its scenarios, histori
   assert.deepEqual(await client.protect(hsid, hrepo.id, { refuse: true }), { ok: true, branch: "main", refuse: true, flag: false, rules: [] });
   const renamed = await client.push(hsid, hrepo.id, { renames: { "a.md": "c.md" }, files: { "c.md": "renamed\n" } });
   assert.deepEqual((await client.history(hsid, hrepo.id)).commits[0].renames, { "a.md": "c.md" }, "the client sends a push's renames");
+  assert.deepEqual(await client.statuses(hsid, hrepo.id), { ok: true, statuses: {} }, "the client reads the commit statuses back");
   assert.throws(() => client.push(hsid, hrepo.id, { renames: { "a.md": null } }), TypeError);
   assert.deepEqual(await client.deleteBranch(hsid, hrepo.id, { branch: "main" }), { ok: true, branch: "main", head: renamed.commit });
   await assert.rejects(client.history(hsid, hrepo.id), (e) => e.code === "E2E_GITHUB_FAKE", "a deleted branch has no history");

@@ -1998,7 +1998,7 @@ test("blob, tree and commit POSTs start at least a second after the last one end
   assert.deepEqual(posts.map(([what]) => what), ["blobs", "blobs", "blobs", "trees", "commits"]);
   for (let i = 1; i < posts.length; i++) assert.ok(posts[i][1] - posts[i - 1][1] >= 1000, `POST ${i} came ${posts[i][1] - posts[i - 1][1]} ms after the last`);
   assert.equal(posts[0][1], start, "the first waits for nothing");
-  assert.deepEqual(w.slept, [1000, 1000, 1000, 1000, 1000], "the last is the ref PATCH's, a second after the commit");
+  assert.deepEqual(w.slept, [1000, 1000, 1000, 1000, 1000, 1000, 1000], "then the ref PATCH's, a second after the commit, and each commit status's, a second after the last write");
   assert.equal(w.files()["docs/pics/a.png"], "\u0000\u0001\u0002");
 });
 
@@ -2667,7 +2667,7 @@ test("a document moved in from a paused mapping waits for it, and moves once tha
   // It says it waits for that folder, never that it is on GitHub where it syncs from now (ruling R70).
   assert.deepEqual(stateOf(w, "ideas"), ["held", "folder-paused", "ben/ideas.md"]);
   assert.deepEqual([w.doc("ideas").sync.detail, w.doc("ideas").sync.version], [["ben"], "v1"], "naming the paused folder by its path on the branch");
-  assert.deepEqual(w.gh.requests.filter((r) => r.method !== "GET"), []);
+  assert.deepEqual(w.gh.requests.filter((r) => r.method !== "GET" && !r.path.includes("/statuses/")), [], "nothing written to the branch; the commit status says Ben's folder is paused");
   // Ben's folder is sent again: it moves, once.
   Object.assign(w.mapping("ben-notes"), { state: "connected" });
   delete w.mapping("ben-notes").reason;
@@ -3641,7 +3641,8 @@ async function publicTravelInGuides(w) {
 }
 
 /** What a pass of `w` asked GitHub to write, and how many trees it posted. */
-const writesOf = (w) => w.gh.requests.filter((r) => r.method !== "GET");
+/** Every write to the repository a pass asked for; a commit status is none (lib/github/status.ts). */
+const writesOf = (w) => w.gh.requests.filter((r) => r.method !== "GET" && !r.path.includes("/statuses/"));
 const treePosts = (w) => w.gh.requests.filter((r) => r.method === "POST" && r.path.endsWith("/git/trees")).length;
 
 test("a listing that may not be public waits while its folder, the connection's only one, is paused, and leaves GitHub with the first pass once it is sent again", async () => {
