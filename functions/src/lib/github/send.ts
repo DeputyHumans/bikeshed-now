@@ -863,10 +863,12 @@ function movedFiles(record: ItemRecord | undefined): string[] {
  * - An item whose own place matches, where it goes now or, for one gone from
  *   its tree, where its record has it, is refused `ignored`, nothing of it
  *   written or deleted and its record kept; so is one whose page matches,
- *   as the layout names it (`laid`), or for one gone, as its record does
- *   (`pageOfRecord`), since a directory without its page reads as no
- *   document at all (ruling 4b-R16), and one with nothing left to send once
- *   what matches is left out. A refusal for anything else gives way to it, since none of it
+ *   as the layout names it (`laid`), or for one gone whose record names
+ *   anything that matches, as its current version names it (`gonePages`),
+ *   since a directory without its page reads as no document at all (ruling
+ *   4b-R16): one gone whose page can't be known, deleted for good or with no
+ *   version, is refused too, so nothing is deleted on a guess. So is one with
+ *   nothing left to send once what matches is left out. A refusal for anything else gives way to it, since none of it
  *   goes.
  * - In any other, each file it would send that matches is left out, and the
  *   item reads `partial` `ignored` naming them, unless it is partial for a
@@ -890,6 +892,7 @@ export function leftAlone(
   records: ReadonlyMap<string, ItemRecord>,
   ignored: (path: string, dir: boolean) => boolean,
   laid: ReadonlyMap<string, Pick<Live, "page" | "credentials">> = new Map(),
+  gonePages: ReadonlyMap<string, string | null> = new Map(),
 ): { items: PlanItem[]; records: Record<string, PlanRecord>; carried: Map<string, Record<string, string>> } {
   const weighed: Record<string, PlanRecord> = {};
   for (const [docId, r] of records) weighed[docId] = { paths: r.paths, version: r.version };
@@ -907,7 +910,10 @@ export function leftAlone(
           (files.length > 0 && matched.size === files.length)
         : rec !== undefined &&
           recordedAt !== "" &&
-          (ignored(recordedAt, !Object.hasOwn(rec.paths, recordedAt)) || [pageOfRecord({ path: recordedAt, paths: rec.paths })].some((p) => p !== undefined && ignored(p, false)));
+          (ignored(recordedAt, !Object.hasOwn(rec.paths, recordedAt)) ||
+            // Its page, from its current version (`pagesOfGone`): one that can't be known keeps everything, since a guess may delete.
+            (Object.keys(rec.paths).some((p) => ignored(p, false)) &&
+              ((page) => page == null || ignored(page, false))(gonePages.has(it.docId) ? gonePages.get(it.docId) : pageOfRecord({ path: recordedAt, paths: rec.paths }))));
     if (refused) {
       const { refuse: _refused, partial: _partial, ...rest } = it;
       return { ...rest, refuse: { reason: "ignored" } };
@@ -937,6 +943,35 @@ export function leftAlone(
     return movedTo.length > 0 ? { ...rest, movedTo } : rest;
   });
   return { items: out, records: weighed, carried };
+}
+
+/**
+ * The page of each item gone from its tree whose record names a path the
+ * file matches, as the layout names it, from the document's current version
+ * (`known` keeps each across a pass's loops): its record's own path for a
+ * one-file record, else that page beneath its directory. Null when it can't
+ * be known: the document deleted for good, or with no version to read.
+ */
+async function pagesOfGone(p: SendPass, g: Gathered, items: PlanItem[], ignored: (path: string, dir: boolean) => boolean, known: Map<string, string | null>): Promise<void> {
+  for (const it of items) {
+    if (it.state !== "gone" || it.withheld || it.hold?.reason === "folder-paused" || known.has(it.docId)) continue;
+    const rec = g.records.get(it.docId);
+    if (!rec || !Object.keys(rec.paths).some((path) => ignored(path, false))) continue;
+    const path = rec.path ?? mainPath(Object.keys(rec.paths));
+    const data = g.listed.get(it.docId) ?? (await docRef(p.db, asDocId(it.docId)).get()).data();
+    const versionId = data?.currentVersion;
+    if (!data || isPurged(data) || typeof versionId !== "string" || !safeSegment(versionId)) {
+      known.set(it.docId, null);
+      continue;
+    }
+    const v = (await docRef(p.db, asDocId(it.docId)).collection("versions").doc(versionId).get()).data();
+    if (!v) {
+      known.set(it.docId, null);
+      continue;
+    }
+    const page = typeof v.sourceEntry === "string" ? v.sourceEntry : v.format === "markdown" ? "index.md" : typeof v.entry === "string" ? v.entry : "index.html";
+    known.set(it.docId, Object.hasOwn(rec.paths, path) ? path : joinRepo(path, page));
+  }
 }
 
 /**
@@ -1931,13 +1966,16 @@ async function execute(s: Send, g: Gathered, reader: Reader): Promise<SendOutcom
   const branch = String(conn.branch);
   // Ingest read the branch this loop: the first plan takes that read when it was of just these paths, and a restart reads again.
   let read = s.read && new Set(s.read.paths).size === new Set(g.read).size && g.read.every((path) => s.read!.paths.includes(path)) ? s.read : undefined;
+  /** The page of each gone item whose record names what the file matches, read once a pass (`pagesOfGone`). */
+  const gonePages = new Map<string, string | null>();
   for (;;) {
     const { head, github, ignored } = read ?? (await readBranch(s, api, g.read));
     read = undefined;
     // GitHub moved since ingest read it this loop: what it changed comes home before anything is planned against it.
     if (s.read && head.sha !== s.read.head.sha) return startOver(s);
     // What .bikeshedignore leaves alone at this head is refused, its record kept, or let go of, never deleted (ruling 4b-R14).
-    const left = leftAlone(g.items, g.records, ignored, g.live);
+    await pagesOfGone(p, g, g.items, ignored, gonePages);
+    const left = leftAlone(g.items, g.records, ignored, g.live, gonePages);
     const plan = planOutbound({ items: left.items, records: left.records, github: Object.fromEntries([...github].map(([path, e]) => [path, e.sha])) });
     carry(plan, left.carried);
     if (plan.unsettled) console.error(`[github] outbound unsettled: ${p.connId}`);

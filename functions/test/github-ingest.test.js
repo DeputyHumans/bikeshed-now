@@ -3489,3 +3489,63 @@ for (const [act, how] of [
     }
   });
 }
+
+for (const [kind, published, line] of [
+  ["an HTML bundle whose page is deck.html", { title: "Deck", files: { "deck.html": "<p>Deck</p>", "style.css": "p{}" }, format: "html", entry: "deck.html" }, "*.html\n"],
+  ["a Markdown bundle whose page is guide.md", { title: "Deck", files: { "guide.md": "# Guide\n", "guide.html": "<p>Guide</p>", "img/a.png": "PNG" }, format: "markdown", entry: "guide.html", sourceEntry: "guide.md" }, "*.md\n"],
+]) {
+  for (const [act, how] of [
+    ["put in the Trash", (w) => require("../lib/lib/trash.js").trashDocument(anasCtx(w), "deck")],
+    ["moved out of the folder's sync", (w) => require("../lib/lib/management.js").moveDocument(anasCtx(w), "deck", "plain")],
+  ]) {
+    test(`${kind}, its page matched by .bikeshedignore, ${act}, keeps every file on GitHub and its record (ruling 4b-R16)`, async () => {
+      const w = world();
+      w.publish("deck", "hb", published);
+      await w.pass();
+      const sent = Object.fromEntries(Object.entries(w.files()).filter(([p]) => p.startsWith("docs/deck/")));
+      assert.ok(Object.keys(sent).length >= 2, Object.keys(sent).join(", "));
+      const had = agreed(w, "deck");
+      w.push({ ".bikeshedignore": line });
+      w.clock += MIN;
+      await w.pass();
+      assert.deepEqual(stateOf(w, "deck").slice(0, 2), ["refused", "ignored"]);
+      await w.run(() => how(w));
+      w.clock += MIN;
+      await w.pass();
+      assert.deepEqual(Object.fromEntries(Object.entries(w.files()).filter(([p]) => p.startsWith("docs/deck/"))), sent, "nothing removed on GitHub");
+      assert.deepEqual(agreed(w, "deck"), had, "its record stays");
+    });
+  }
+}
+
+test("a document deleted for good whose record names a file .bikeshedignore matches removes nothing from GitHub, since its page can't be known", async () => {
+  const w = world();
+  w.publish("guide", "hb", guideWith("# Guide\n", "PSD"));
+  await w.pass();
+  const sent = Object.fromEntries(Object.entries(w.files()).filter(([p]) => p.startsWith("docs/guide/")));
+  const had = agreed(w, "guide");
+  w.push({ ".bikeshedignore": "*.psd\n" });
+  w.clock += MIN;
+  await w.pass();
+  Object.assign(w.doc("guide"), { trashed: { at, by: "u-ana", batch: "b1" }, purgedAt: at });
+  w.store.delete("docs/guide/versions/v1");
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(Object.fromEntries(Object.entries(w.files()).filter(([p]) => p.startsWith("docs/guide/"))), sent, "nothing removed on GitHub");
+  assert.deepEqual(agreed(w, "guide"), had, "its record stays");
+});
+
+test("an HTML bundle whose page is deck.html and only another file of which .bikeshedignore matches, put in the Trash, leaves GitHub but for that file, its page read from its version", async () => {
+  const w = world();
+  w.publish("deck", "hb", { title: "Deck", files: { "deck.html": "<p>Deck</p>", "style.css": "p{}", "art.psd": "PSD" }, format: "html", entry: "deck.html" });
+  await w.pass();
+  w.push({ ".bikeshedignore": "*.psd\n" });
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(stateOf(w, "deck").slice(0, 2), ["partial", "ignored"]);
+  await w.run(() => require("../lib/lib/trash.js").trashDocument(anasCtx(w), "deck"));
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(Object.fromEntries(Object.entries(w.files()).filter(([p]) => p.startsWith("docs/deck/"))), { "docs/deck/art.psd": "PSD" }, "the Trash takes the rest off GitHub");
+  assert.equal(w.item("deck"), undefined, "and its record goes");
+});
