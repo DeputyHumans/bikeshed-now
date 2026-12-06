@@ -563,6 +563,63 @@ test("GitHub's Plan.md and plan.md: one comes in, the other names it, and says s
   ]);
 });
 
+/** Ana, acting in Bikeshed's own windows. */
+const anas = (w) => ({ db: w.db, caller: { uid: "u-ana", emailLower: "ana@example.com", channel: "web" }, actor: { uid: "u-ana", email: "ana@example.com", channel: "web" } });
+
+test("a page in another letter case beside the place a record keeps for GitHub's rename waits, and the document it keeps stays out of the Trash", async () => {
+  const w = world();
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  await w.pass();
+  // Ana moves it into Guides in Bikeshed while GitHub moves its file elsewhere: it waits, its record keeping GitHub's place.
+  await w.run(() => require("../lib/lib/management.js").moveDocument(anas(w), "plan", "guides"));
+  w.push({ "docs/plan.md": null, "docs/other/plan.md": "# Plan\n" }, { renames: { "docs/plan.md": "docs/other/plan.md" } });
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(stateOf(w, "plan").slice(0, 2), ["held", "changed-on-github"]);
+  assert.equal(w.item("plan").moved, "docs/other/plan.md");
+  // GitHub has a page beside that place, in another letter case: in a clone, both are one file.
+  w.push({ "docs/other/Plan.md": "# Another plan\n" });
+  for (let i = 0; i < 2; i++) {
+    w.clock += MIN;
+    await w.pass();
+  }
+  assert.deepEqual(docIds(w), ["plan"], "nothing came in beside it");
+  assert.deepEqual(pages(w), [{ state: "refused", reason: "taken-in-bikeshed", path: "docs/other/Plan.md", detail: ["plan.md"], folder: "hb" }]);
+  assert.equal(w.doc("plan").trashed, undefined, "and the document whose rename waits never reads as removed");
+  assert.deepEqual(stateOf(w, "plan").slice(0, 2), ["held", "changed-on-github"]);
+  assert.equal(w.item("plan").moved, "docs/other/plan.md");
+  assert.equal(w.files()["docs/other/plan.md"], "# Plan\n");
+  assert.equal(w.files()["docs/other/Plan.md"], "# Another plan\n");
+});
+
+test("a page in another letter case beside one a document in the Trash keeps on GitHub waits, and comes in once the Trash lets it go (ruling R69)", async () => {
+  const w = world();
+  w.publish("b", "hb", { title: "B", ...md("# B\n") });
+  await w.pass();
+  // GitHub changes it, then Ana puts it in the Trash: GitHub's change is a conflict, so its file and record stay.
+  w.push({ "docs/b.md": "# B, edited on GitHub\n" });
+  await w.run(() => require("../lib/lib/trash.js").trashDocument(anas(w), "b"));
+  w.push({ "docs/B.md": "# Big B\n" });
+  for (let i = 0; i < 2; i++) {
+    w.clock += MIN;
+    await w.pass();
+  }
+  assert.equal(w.item("b").path, "docs/b.md", "the Trash keeps GitHub's change");
+  assert.deepEqual(docIds(w), ["b"], "nothing came in beside it");
+  assert.deepEqual(pages(w), [{ state: "refused", reason: "taken-in-bikeshed", path: "docs/B.md", detail: ["b.md"], folder: "hb" }]);
+  // GitHub removes its own: the Trash lets the record go, and the page beside it comes in.
+  w.push({ "docs/b.md": null });
+  for (let i = 0; i < 2; i++) {
+    w.clock += MIN;
+    await w.pass();
+  }
+  assert.equal(w.item("b"), undefined);
+  const made = madeSince(w, ["b"]);
+  assert.equal(made.length, 1);
+  assert.deepEqual(stateOf(w, made[0]), ["synced", undefined, "docs/B.md"]);
+  assert.deepEqual(pages(w), []);
+});
+
 // --- How much a loop takes -----------------------------------------------------------------
 
 /** The mapping's `arriving` each time the mapping is written, with how many documents there were then. */

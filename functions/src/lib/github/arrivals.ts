@@ -20,6 +20,15 @@ import { fileKeys, nameKey } from "./names";
  * form. It is weighed in two places: the first folder the unit needs made,
  * against the folder that would hold it, and the unit itself, by the keys of
  * the file name it would have (`fileNameOf`), in the folder it lands in.
+ * A path a record holds on the branch holds its name in its directory too
+ * (`claimed`), whatever Bikeshed has done with its document since: one in
+ * the Trash with GitHub's change kept (ruling R69), one Bikeshed moved or
+ * renamed before the send has moved its file, or the place a record keeps
+ * for GitHub's rename while its document waits. It is weighed at every
+ * directory on the way, beneath a folder still to be made too, since what
+ * came in beside it would be a second document for one path in a clone, and
+ * the rename it waits on would read as a removal; so it waits as a name in
+ * Bikeshed's way does.
  *
  * A unit in the way doesn't come in: it is not synced `taken-in-bikeshed`,
  * naming the first name in its way. A directory in the way is one entry, and
@@ -29,7 +38,8 @@ import { fileKeys, nameKey } from "./names";
  * says beneath a directory it reports as a twin (ruling 4b-R24). Neither side
  * is renamed or written over, and once either is renamed the unit comes in. A page or a unit beside a directory a record claims
  * comes out of the classifier whatever its name, so it is here, against the
- * name the record's document holds in Bikeshed, that it waits.
+ * name the record's document holds in Bikeshed and the record's own path,
+ * that it waits.
  *
  * Pages the classifier says won't sync keep its reasons. Every page that
  * isn't synced names the Bikeshed folder at its directory, or the nearest one
@@ -51,6 +61,11 @@ export interface ArrivalInput {
   names: Record<string, { documents: string[]; folders: string[] }>;
   /** Each reserved id, with the page path it was reserved for. */
   reservations: Record<string, { path: string }>;
+  /**
+   * Every path on the branch a record accounts for (ruling 4b-R20), but what .bikeshedignore leaves alone: each holds its name in
+   * its directory as a document holds its file name in its folder, whatever Bikeshed has done with its document since.
+   */
+  claimed?: string[];
 }
 
 export type ArrivalAction =
@@ -90,10 +105,24 @@ export function planArrivals(input: ArrivalInput): ArrivalPlan {
     return mapping.folderId;
   };
 
-  /** The first name, in code-unit order, a folder holds whose keys meet `keys`: each document's file name and its directory form, each folder's name alone. */
-  const inTheWay = (folderId: string, keys: ReadonlySet<string>): string | undefined => {
-    const held = namesOf(folderId);
-    const met = [...held.documents.filter((n) => meets(fileKeys(n), keys)), ...held.folders.filter((n) => keys.has(nameKey(n)))];
+  /** Each name a record holds on the branch, by its directory. */
+  const claimedIn = new Map<string, string[]>();
+  for (const p of input.claimed ?? []) {
+    const d = dirOf(p);
+    (claimedIn.get(d) ?? claimedIn.set(d, []).get(d)!).push(d === "" ? p : p.slice(d.length + 1));
+  }
+
+  /**
+   * The first name, in code-unit order, in the way of `keys` at `dir`: each document's file name and its directory form, and each
+   * folder's name alone, that the folder there holds (none, `null`, for one still to be made), and each name a record holds there.
+   */
+  const inTheWay = (folderId: string | null, dir: string, keys: ReadonlySet<string>): string | undefined => {
+    const held = folderId === null ? { documents: [], folders: [] } : namesOf(folderId);
+    const met = [
+      ...held.documents.filter((n) => meets(fileKeys(n), keys)),
+      ...held.folders.filter((n) => keys.has(nameKey(n))),
+      ...(claimedIn.get(dir) ?? []).filter((n) => meets(fileKeys(n), keys)),
+    ];
     return met.sort(byString)[0];
   };
 
@@ -101,18 +130,22 @@ export function planArrivals(input: ArrivalInput): ArrivalPlan {
   const weigh = (unit: Unit): { path: string; name: string; folder: string } | null => {
     let at = mapping.folderId;
     let dir = mapping.path;
+    /** Past the first folder to be made: the folders beneath it are new, and hold nothing in Bikeshed yet. */
+    let making = false;
     for (const part of unit.dir.slice(prefix.length).split("/").filter((p) => p !== "")) {
+      const parent = dir;
       dir = join(dir, part);
-      const sub = atDir.get(dir);
+      const sub = making ? undefined : atDir.get(dir);
       if (sub !== undefined) {
         at = sub;
         continue;
       }
-      // The first folder to be made: weighed where it would go; the folders beneath it are new, and hold nothing yet.
-      const name = inTheWay(at, new Set([nameKey(part)]));
-      return name === undefined ? null : { path: dir, name, folder: at };
+      // A folder to be made: weighed where it would go, against the folder there and what records hold beside it on the branch.
+      const name = inTheWay(making ? null : at, parent, new Set([nameKey(part)]));
+      if (name !== undefined) return { path: dir, name, folder: at };
+      making = true;
     }
-    const name = inTheWay(at, fileKeys(fileNameOf(unit)));
+    const name = inTheWay(making ? null : at, unit.dir, fileKeys(fileNameOf(unit)));
     return name === undefined ? null : { path: unit.path, name, folder: at };
   };
 

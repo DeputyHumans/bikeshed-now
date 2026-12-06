@@ -178,6 +178,31 @@ test("a new Deck.html beside a synced deck/ directory document is taken-in-bikes
   assert.deepEqual(lib().planArrivals(input), { actions: [], notSynced: [{ path: "docs/Deck.html", reason: "taken-in-bikeshed", detail: ["deck.html"], folder: "R" }] });
 });
 
+test("a page whose name meets, in any case, a file a record holds beside it waits taken-in-bikeshed, though no live document holds that name", () => {
+  // Each claimed path is a record's on the branch: b.md a document's in the Trash with GitHub's change kept (ruling R69), Plan's
+  // plan.md the place a record keeps for GitHub's rename while its document waits, c the directory of a directory document. A
+  // document has let go of each name in Bikeshed, and its file is still there: what comes in beside it would be a second document
+  // for one path in a clone, and the rename it waits on would read as a removal.
+  const claimed = ["docs/b.md", "docs/other/plan.md", "docs/c", "docs/c/index.md", "docs/c/notes.txt", "docs/plan.md"];
+  const paths = ["docs/B.md", "docs/other/Plan.md", "docs/C.md", "docs/c/notes.txt", "docs/c/index.md", "docs/b.md", "docs/other/plan.md", "docs/plan.md", "docs/Other2/x.md", "docs/Plan/y.md", "docs/free.md"];
+  const all = { ...ROOT };
+  const known = { folders: new Set(["docs"]), claimed: new Set(claimed) };
+  const classified = classify({ root: "docs", space: "document", entries: branch(paths), ignored: () => false, known });
+  assert.deepEqual(classified.units.map((u) => u.path).sort(), ["docs/B.md", "docs/C.md", "docs/Other2/x.md", "docs/Plan/y.md", "docs/free.md", "docs/other/Plan.md"], "the classifier leaves what records hold to them");
+  const input = { mapping: { folderId: "R", path: "docs", space: "document" }, classified, folders: all, names: {}, reservations: {}, claimed };
+  cases.push(input);
+  assert.deepEqual(short(lib().planArrivals(input)), [
+    "create docs/Other2/x.md",
+    "create docs/free.md",
+    "taken-in-bikeshed docs/B.md (b.md) in R",
+    "taken-in-bikeshed docs/C.md (c) in R",
+    // A directory to be made whose name meets a file a record holds in its parent, and a page in one whose name meets a file a
+    // record holds in it: Bikeshed has no folder there yet, and the record's file is there all the same.
+    "taken-in-bikeshed docs/Plan (plan.md) in R",
+    "taken-in-bikeshed docs/other/Plan.md (plan.md) in R",
+  ]);
+});
+
 // ── Order ───────────────────────────────────────────────────────────────
 
 /** A small seeded generator, so a failure names its case and comes back the same. */
@@ -209,6 +234,7 @@ test("the plan is the same however its input is ordered", () => {
         folders: reorder(input.folders, s + 4),
         names: Object.fromEntries(shuffled(Object.entries(input.names), s + 5).map(([id, h]) => [id, { documents: shuffled(h.documents, s + 6), folders: shuffled(h.folders, s + 7) }])),
         reservations: reorder(input.reservations, s + 8),
+        ...(input.claimed ? { claimed: shuffled(input.claimed, s + 9) } : {}),
       };
       assert.deepEqual(lib().planArrivals(reordered), want, `case ${n}, seed ${seed}`);
     }

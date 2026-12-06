@@ -744,7 +744,9 @@ class Run {
    * it, less what the records account for (`claims`), weighed against the
    * names its folders hold now: each live document's file name in the folder
    * it is listed in, at home or listed there by somebody else, since either
-   * goes to GitHub under that name there, and each live subfolder's name.
+   * goes to GitHub under that name there, and each live subfolder's name;
+   * and against each path a record holds on the branch, but what
+   * .bikeshedignore leaves alone, whose name it holds beside it.
    * `made` are documents this loop just made, named and claimed as the next
    * pass will find them.
    */
@@ -768,7 +770,9 @@ class Run {
     for (const [docId, r] of this.listed.reservations) if (r.root === root) reservations[docId] = { path: r.path };
     const known = { folders: new Set(Object.values(folders).map((f) => f.dir)), claimed: new Set([...claimed, ...made.flatMap((m) => m.claims)]) };
     const classified = classify({ root: path, space, entries: this.read.github, ignored: this.read.ignored, known });
-    return planArrivals({ mapping: { folderId: root, path, space }, classified, folders, names, reservations });
+    // Each path a record holds holds its name beside it, whatever Bikeshed did with its document; what the line leaves alone, none.
+    const held = [...known.claimed].filter((p) => !this.read.ignored(p, this.entries.beneath(p).length > 0)).sort();
+    return planArrivals({ mapping: { folderId: root, path, space }, classified, folders, names, reservations, claimed: held });
   }
 
   /** What bringing a mapping's new files in needs of this loop (lib/github/arrive.ts). */
