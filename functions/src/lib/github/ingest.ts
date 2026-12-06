@@ -1191,14 +1191,15 @@ class Run {
    * while the mapping compared from the head it still compares from (`over`,
    * ruling R73), a head this mapping read and wrote with the import (rulings
    * R42, R43), when nothing of it is where its record says, nor where a
-   * rename that waits put it, and no compare from the mapping's bases lists
-   * any of its files at all, so they came after those heads. A compare from
-   * an older head names the path GitHub renamed first, never the one the
-   * record agrees. A record held over from a pass its mapping finished, a
-   * removal waiting for its owner say, is never compared so, however old
-   * its head. Only its own files' renames are taken from such a compare, and
-   * the bases list none of those, so a range in which a path was used twice
-   * can never cancel or replace a rename the bases name.
+   * rename that waits put it, and only for those of its files no compare
+   * from the mapping's bases lists, so they came after those heads (ruling
+   * 4b-R48). A compare from an older head names the path GitHub renamed
+   * first, never the one the record agrees. A record held over from a pass
+   * its mapping finished, a removal waiting for its owner say, is never
+   * compared so, however old its head. Only its own files' renames are
+   * taken from such a compare, and the bases list none of those, so a range
+   * in which a path was used twice can never cancel or replace a rename the
+   * bases name.
    */
   private async renames(): Promise<Record<string, [string, string][] | null>> {
     const asked = new Map<string, Promise<{ usable: boolean; renames: [string, string][]; paths: string[] }>>();
@@ -1252,8 +1253,10 @@ class Run {
       for (const rec of this.mine.values()) {
         if (rec.root !== root || rec.over === undefined || rec.over !== base) continue;
         if (typeof rec.commit !== "string" || rec.commit === this.head.sha || bases.includes(rec.commit)) continue;
-        const own = Object.keys(rec.paths);
-        if (own.length === 0 || own.some((path) => listed.has(path))) continue;
+        // Each of its files a base's compare lists is that compare's to account for: only the rest are looked for from its own head,
+        // a picture that came with a page and stayed where it was beside the page GitHub renamed since, say (ruling 4b-R48).
+        const own = Object.keys(rec.paths).filter((path) => !listed.has(path));
+        if (own.length === 0) continue;
         const shape = shapeOfRecord(rec);
         if (this.entries.holds(pathOf(rec), shape) || (rec.moved !== undefined && this.entries.holds(rec.moved, shape))) continue;
         const c = await compare(rec.commit);

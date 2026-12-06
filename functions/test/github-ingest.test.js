@@ -1933,6 +1933,41 @@ test("a rename GitHub makes after a pass died once it had taken the rename befor
   assert.equal(snapshot(w), before, "and nothing in Bikeshed changes");
 });
 
+/** A page that came in loose with the picture it shows, its pass dying once the batch that makes it is in: the mapping never finished that head. */
+async function arrivedLooseThenDied() {
+  const w = await sentPlan();
+  w.push({ "docs/New/n3.md": "# N3\n\n![Map](img/i4.png)\n", "docs/New/img/i4.png": PNG });
+  await passDyingAfter(w, "docs/n3");
+  assert.deepEqual([w.item("n3").path, w.item("n3").shown?.base], ["docs/New/n3.md", "docs/New"], "the page came in loose, and its record with it");
+  assert.notEqual(w.mapping("hb").seenSha, w.head().sha, "but the mapping never finished that head");
+  return w;
+}
+
+test("a loose page GitHub renames after its arrival's pass died is followed, never read as a removal, though its picture stayed where it was (ruling 4b-R48)", async () => {
+  // Seed 20261753 of the fuzz: the base compare lists the picture, added since, so the page's own rename was never looked for.
+  const w = await arrivedLooseThenDied();
+  w.push({ "docs/New/n3.md": null, "docs/New/n3-r9.md": "# N3\n\n![Map](img/i4.png)\n" }, { renames: { "docs/New/n3.md": "docs/New/n3-r9.md" } });
+  await w.pass();
+  assert.equal(w.doc("n3").trashed, undefined, "renamed, not removed");
+  assert.deepEqual([w.doc("n3").fileName, w.doc("n3").currentVersion], ["n3-r9.md", "v1"]);
+  assert.deepEqual(stateOf(w, "n3"), ["synced", undefined, "docs/New/n3-r9.md"]);
+  assert.deepEqual(Object.keys(w.item("n3").paths).sort(), ["docs/New/img/i4.png", "docs/New/n3-r9.md"], "it still writes its picture");
+  assert.deepEqual(Object.keys(w.files()).filter((p) => p.startsWith("docs/New/")).sort(), ["docs/New/img/i4.png", "docs/New/n3-r9.md"]);
+  await writesNothing(w);
+});
+
+test("a loose page GitHub moves after its arrival's pass died is followed into the folder it went to, never read as a removal (ruling 4b-R48)", async () => {
+  // Seed 20262115 of the fuzz: the same, with the page moved to another directory and its picture left behind.
+  const w = await arrivedLooseThenDied();
+  w.push({ "docs/New/n3.md": null, "docs/Moved/n3.md": "# N3\n\n![Map](img/i4.png)\n" }, { renames: { "docs/New/n3.md": "docs/Moved/n3.md" } });
+  await w.pass();
+  assert.equal(w.doc("n3").trashed, undefined, "moved, not removed");
+  assert.deepEqual([w.doc("n3").fileName, w.doc("n3").folderId], ["n3.md", folders(w, "Moved")[0]?.id]);
+  assert.deepEqual(stateOf(w, "n3"), ["synced", undefined, "docs/Moved/n3.md"]);
+  assert.ok(Object.hasOwn(w.files(), "docs/New/img/i4.png"), "its picture stays where it was");
+  await writesNothing(w);
+});
+
 test("a rename of a path an earlier document used is followed, never cancelled by an older record's compare", async () => {
   // K's record is from the first commit. D1 once had docs/x.md, which GitHub renamed; D2 took the name; GitHub then moves D2's
   // file and edits K. A compare from K's commit names x.md going to D1's new place, which K's record has nothing to do with.
