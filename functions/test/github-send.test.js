@@ -4548,6 +4548,35 @@ test("the hand-over gives nothing .bikeshedignore leaves out: the writer of such
   assert.deepEqual(stateOf(w, "beta"), ["synced", undefined, "docs/beta.md"]);
 });
 
+test("a page Put back let go of is sent again whatever became of its copies, and takes nothing over until its record names its page (ruling 4b-R46)", async () => {
+  const w = await sharedWorld();
+  // Ana moves alpha, which writes the picture, into Guides; GitHub then removes the whole folder, and Put back sends it all again.
+  await w.run(() => require("../lib/lib/management.js").moveDocument(anaActs(w), "alpha", "guides"));
+  w.push({ "docs/alpha.md": null, "docs/beta.md": null, "docs/img/map.png": null });
+  w.clock += MIN;
+  await w.pass();
+  for (let i = 0; i < 3 && w.mapping("hb").state === "paused"; i++) {
+    assert.equal((await w.op({ op: "putBack", folderId: "hb" })).status, 200);
+    await w.drain();
+    w.clock += MIN;
+    await w.pass();
+  }
+  for (let i = 0; i < 2; i++) {
+    w.clock += MIN;
+    await w.pass();
+  }
+  assert.equal(Object.hasOwn(w.item("beta").paths, "docs/beta.md"), true, "beta's record names its page");
+  assert.deepEqual([stateOf(w, "alpha"), stateOf(w, "beta")], [["synced", undefined, "docs/Guides/alpha.md"], ["synced", undefined, "docs/beta.md"]]);
+  assert.deepEqual(Object.keys(w.item("alpha").paths).sort(), ["docs/Guides/alpha.md", "docs/Guides/img/map.png"], "alpha writes its picture beside it, where it is now");
+  // Nothing writes the old picture any more, and GitHub removed it: its removal comes in to the page that held it as a copy.
+  assert.deepEqual([Object.keys(w.item("beta").paths), w.item("beta").shown.copies], [["docs/beta.md"], {}]);
+  assert.equal(w.store.get(`docs/beta/versions/${w.doc("beta").currentVersion}`).files.includes("img/map.png"), false);
+  await sendsNothing(w);
+});
+
+/** Ana, acting in Bikeshed's own windows. */
+const anaActs = (w) => ({ db: w.db, caller: { uid: "u-ana", emailLower: "ana@example.com", channel: "web" }, actor: { uid: "u-ana", email: "ana@example.com", channel: "web" } });
+
 test("two pages arriving in one pass that show one new file: exactly one writes it, at the send's hand-over too", async () => {
   const w = world();
   w.push({ ...SHARED, "docs/gamma.md": "# Gamma\n\n![Map](img/map.png)\n" });

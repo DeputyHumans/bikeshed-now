@@ -819,7 +819,10 @@ async function gather(s: Send, reader: Reader, hashes: Hashes): Promise<Gathered
       const rels = (Array.isArray(v.files) ? (v.files as unknown[]) : []).filter((rel): rel is string => typeof rel === "string" && !renderedIn(v, rel));
       for (const path of writesOf(rec, rels, page, joinRepo(c.doc.dir, fileName))) if (!claims.has(path)) claims.set(path, c.doc.id);
     }
-    const handed = handOver(records, (docId) => seen.has(docId) && roots.has(records.get(docId)?.root ?? ""), { writing: claims, skip: (path) => ignoredNow(path, false) });
+    // A page whose record Put back let go of takes nothing over until its record names its page again: given a file meanwhile, it
+    // would write it without its page.
+    const holds = (docId: string) => seen.has(docId) && roots.has(records.get(docId)?.root ?? "") && Object.keys(records.get(docId)?.paths ?? {}).length > 0;
+    const handed = handOver(records, holds, { writing: claims, skip: (path) => ignoredNow(path, false) });
     if (handed.size > 0) await handOverRecords(p, handed, records);
   }
   const formatOf = (v: DocumentData): SeedFormat => (v.format === "markdown" ? "markdown" : "html");
@@ -1145,6 +1148,12 @@ function withCopies(items: PlanItem[], g: Gathered, github: ReadonlyMap<string, 
     const rec = g.records.get(it.docId);
     const live = g.live.get(it.docId);
     if (it.state !== "live" || !rec?.shown || rec.root !== it.root || !live) return it;
+    // One Put back let go of its files is sent again whatever became of what it holds as copies, which are weighed once its record
+    // names its page again (ruling 4b-R46): GitHub may have removed one with the folder, and nothing writes it until then.
+    if (Object.keys(rec.paths).length === 0) {
+      live.shown = { base: rec.shown.base, copies: rec.shown.copies };
+      return it;
+    }
     shas ??= new Map([...github].map(([path, e]) => [path, e.sha]));
     const { shared, changed, copies } = copyStates(rec.shown.copies, live.copies, shas, ignored);
     live.shown = { base: rec.shown.base, copies };
