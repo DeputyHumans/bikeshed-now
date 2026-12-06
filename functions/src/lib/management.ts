@@ -19,7 +19,7 @@ import { safeSegment } from "./http";
 import { docUrl, resolveDoc, type DocId } from "./address";
 import { publicOrigin } from "../config";
 import { isMappingRoot, markerOf, viaOf } from "./github/marker";
-import { directoryForm, folderNameProblems, nameKey, portabilityProblem, renameFirst, shownName, whyNotPortable, type NamedFolder, type NameProblem } from "./github/names";
+import { fileKeys, folderNameProblems, nameKey, portabilityProblem, renameFirst, shownName, whyNotPortable, type NamedFolder, type NameProblem } from "./github/names";
 import { publicKick } from "./github/marker";
 
 export interface ManagementContext { db: Firestore; caller: Principal; actor: Actor }
@@ -401,9 +401,6 @@ const UNLIKE: Record<string, string> = {
 
 /** Something in a folder that already has a name: a folder by its name, a document by its file name. */
 interface Namesake { kind: "folder" | "document"; name: string }
-
-/** A file name's keys: it and its directory form, compared in one case. */
-const fileKeys = (fileName: string) => new Set([nameKey(fileName), nameKey(directoryForm(fileName))]);
 
 /**
  * What in `parentId` already holds one of `keys` (SPEC §27, N5): a folder

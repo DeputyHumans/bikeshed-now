@@ -4,7 +4,7 @@
 import { isLeftOut, safeBundleRelPath } from "../bundle";
 import { IMPORTED_MODES, type InboundEntry } from "./inbound";
 import { DESIGN_WRITTEN } from "./layout";
-import { nameKey } from "./names";
+import { fileKeys, nameKey } from "./names";
 
 /**
  * The layout table read from GitHub's side: the inverse of `layoutOf`, which
@@ -46,11 +46,19 @@ import { nameKey } from "./names";
  * accounts for (`known.claimed`), stays a folder; a claimed path is no part
  * of anything here, never made again.
  *
- * Names beside each other in a folder that share `nameKey` (pages, and
- * directories holding a page) keep one: a directory Bikeshed already has, so
- * that it stays a folder, else the first in code-unit order. Each other is
- * not synced, `name-clash-on-github`, naming the one kept, and a directory
- * so reported accounts for everything beneath it.
+ * Names beside each other in a folder are judged by the keys the item each
+ * would be holds in Bikeshed (N5, ruling 4b-R17): a page's or a unit's file
+ * name and its directory form (`fileKeys`), a folder's name alone
+ * (`nameKey`), each in any case and normal form. Of pages and directories
+ * holding a page, a directory Bikeshed already has comes first, so that it
+ * stays a folder (ruling 4b-R18), then the rest in code-unit order; each is
+ * kept unless its keys meet those of one kept before it. `Plan.md` beside
+ * `plan.md`, `guide.md` beside `guide.html`, and `guide.md` beside a
+ * directory `guide/`, folder or bundle, are such twins. Each one not kept is
+ * not synced, `name-clash-on-github`, naming the first kept one its keys
+ * meet, and a directory so reported accounts for everything beneath it. A
+ * directory with no page at or beneath it is no folder and no twin: its
+ * files are left alone.
  */
 
 export type Space = "document" | "template" | "design";
@@ -229,30 +237,35 @@ export function classify(input: ClassifyInput): Classified {
   };
 
   const folder = (d: Dir) => {
-    type Named = { name: string; path: string; held: boolean } & ({ file: InboundEntry } | { dir: Dir });
+    /** A page or a directory holding one, with the keys the item it would be holds in Bikeshed, and how it is taken if kept. */
+    type Named = { name: string; path: string; held: boolean; keys: Set<string>; take: () => void };
     const named: Named[] = [];
     for (const [name, e] of d.files) {
       const path = join(d.path, name);
-      if (PAGE.test(name)) named.push({ name, path, held: false, file: e });
+      if (PAGE.test(name)) named.push({ name, path, held: false, keys: fileKeys(name), take: () => pageIn(path, name, e) });
       else leftAlone.push(path);
     }
     for (const sub of d.dirs.values()) {
-      if (sub.pages > 0) named.push({ name: sub.name, path: sub.path, held: sub.held, dir: sub });
-      else leave(sub);
-    }
-    const twins = new Map<string, Named[]>();
-    for (const n of named) twins.set(nameKey(n.name), [...(twins.get(nameKey(n.name)) ?? []), n]);
-    for (const group of twins.values()) {
-      group.sort((a, b) => Number(b.held) - Number(a.held) || byString(a.name, b.name));
-      const [kept, ...others] = group;
-      for (const o of others) notSynced.push({ path: o.path, reason: "name-clash-on-github", detail: [kept.path] });
-      if ("file" in kept) pageIn(kept.path, kept.name, kept.file);
-      else {
-        const row = rowOf(kept.dir);
-        if (row) unitOf(kept.dir, row.kind, row.page);
-        else folder(kept.dir);
+      if (sub.pages === 0) {
+        leave(sub);
+        continue;
       }
+      const row = rowOf(sub);
+      const keys = row ? fileKeys(fileNameFor(row.kind, sub.name)) : new Set([nameKey(sub.name)]);
+      named.push({ name: sub.name, path: sub.path, held: sub.held, keys, take: () => (row ? unitOf(sub, row.kind, row.page) : folder(sub)) });
     }
+    named.sort((a, b) => Number(b.held) - Number(a.held) || byString(a.name, b.name));
+    // Each key to the first kept item holding it: kept items never share one, so a key names one item at most.
+    const holder = new Map<string, { at: number; path: string }>();
+    named.forEach((n, at) => {
+      const met = [...n.keys].map((k) => holder.get(k)).filter((h) => h !== undefined).sort((a, b) => a.at - b.at)[0];
+      if (met) {
+        notSynced.push({ path: n.path, reason: "name-clash-on-github", detail: [met.path] });
+        return;
+      }
+      for (const k of n.keys) holder.set(k, { at, path: n.path });
+      n.take();
+    });
   };
   folder(top);
 
@@ -273,7 +286,11 @@ export function classify(input: ClassifyInput): Classified {
  * template's or a design's directory name, exactly.
  */
 export function fileNameOf(unit: Unit): string {
-  if (unit.kind === "markdown-bundle") return `${unit.name}.md`;
-  if (unit.kind === "html-bundle") return `${unit.name}.html`;
-  return unit.name;
+  return fileNameFor(unit.kind, unit.name);
+}
+
+function fileNameFor(kind: UnitKind, name: string): string {
+  if (kind === "markdown-bundle") return `${name}.md`;
+  if (kind === "html-bundle") return `${name}.html`;
+  return name;
 }

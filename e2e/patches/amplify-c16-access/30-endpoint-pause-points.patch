@@ -13,7 +13,7 @@
 @@ -21,2 +21,3 @@ import { publicOrigin } from "../config";
  import { isMappingRoot, markerOf, viaOf } from "./github/marker";
 +import { e2eAccessGate } from "./e2eAccessGate";
- import { directoryForm, folderNameProblems, nameKey, portabilityProblem, renameFirst, shownName, whyNotPortable, type NamedFolder, type NameProblem } from "./github/names";
+ import { fileKeys, folderNameProblems, nameKey, portabilityProblem, renameFirst, shownName, whyNotPortable, type NamedFolder, type NameProblem } from "./github/names";
 @@ -224,2 +225,3 @@ export async function setVisibility(ctx: ManagementContext, asked: string, patch
    const m = membershipOf(data);
 +  await e2eAccessGate("visibility-before-mirror", id);

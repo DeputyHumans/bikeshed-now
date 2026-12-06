@@ -25,7 +25,7 @@ import type { DocumentData, Firestore, Query } from "firebase-admin/firestore";
 import { FieldPath } from "firebase-admin/firestore";
 import { isPurged, isTrashed } from "../acl";
 import { isOtherRoot, markerOf } from "./marker";
-import { directoryForm, isPortableName, nameKey } from "./names";
+import { fileKeys, isPortableName, nameKey } from "./names";
 
 export interface ListedFolder {
   id: string;
@@ -149,8 +149,7 @@ export function folderNameRefusals(listing: TreeListing): Map<string, string> {
     const fileName = d.data.fileName;
     if (isTrashed(d.data) || isPurged(d.data) || typeof fileName !== "string" || fileName === "") continue;
     const keys = namesBeside.get(d.folderId) ?? new Set<string>();
-    keys.add(nameKey(fileName));
-    keys.add(nameKey(directoryForm(fileName)));
+    for (const key of fileKeys(fileName)) keys.add(key);
     namesBeside.set(d.folderId, keys);
   }
   const bad = new Set<string>();

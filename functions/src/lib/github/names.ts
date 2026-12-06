@@ -48,6 +48,17 @@ export function directoryForm(fileName: string): string {
 }
 
 /**
+ * The keys a document's file name holds in its folder (N5): the name and its
+ * directory form, each as `nameKey` compares them, since a one-page document
+ * can become a directory. A folder holds only its name's `nameKey`. Two items
+ * beside each other whose keys meet can't both be there, in Bikeshed or in a
+ * clone, whichever side they come from.
+ */
+export function fileKeys(fileName: string): Set<string> {
+  return new Set([nameKey(fileName), nameKey(directoryForm(fileName))]);
+}
+
+/**
  * The stem a title gives. What nobody can see goes first: a character that
  * draws nothing (a variation selector, a joiner, a Hangul filler), an
  * enclosing mark, and a mark with no letter or number to sit on. Then lower

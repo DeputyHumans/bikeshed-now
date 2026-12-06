@@ -76,9 +76,9 @@ test("site/index.html with CSS, JS and more pages is one HTML bundle, site, name
 });
 
 test("pricing.htm is an HTML document of that name", () => {
-  const c = run(["docs/pricing.htm", "docs/pricing.html"]);
-  assert.deepEqual(c, { ...none, units: [loose("html", "docs/pricing.htm"), loose("html", "docs/pricing.html")] });
-  assert.deepEqual(c.units.map(lib().fileNameOf), ["pricing.htm", "pricing.html"]);
+  const c = run(["docs/pricing.htm", "docs/plans.html"]);
+  assert.deepEqual(c, { ...none, units: [loose("html", "docs/plans.html"), loose("html", "docs/pricing.htm")] });
+  assert.deepEqual(c.units.map(lib().fileNameOf), ["plans.html", "pricing.htm"]);
 });
 
 test("README.md is a Markdown document, in the mapping's folder and in any other", () => {
@@ -316,10 +316,55 @@ test("case twins among units, folders and pages keep the first in code-unit orde
   assert.deepEqual(short(run(["docs/IMG/x.png", "docs/img/index.md", "docs/Img"])), ["markdown-bundle docs/img"]);
 });
 
-test("a known folder keeps its name against a twin GitHub added, whatever their order", () => {
+test("a known folder keeps its name against a twin GitHub added, whatever their order (ruling 4b-R18)", () => {
   const c = run(["docs/guide/a.md", "docs/Guide/b.md"], { folders: ["docs/guide"] });
   assert.deepEqual(short(c), ["markdown docs/guide/a.md", "name-clash-on-github docs/Guide"]);
   assert.deepEqual(c.notSynced[0].detail, ["docs/guide"]);
+  // Guide.md and guide.html come before guide in code-unit order, and each holds its name in Bikeshed: the folder still wins.
+  const d = run(["docs/guide/a.md", "docs/Guide.md", "docs/guide.html"], { folders: ["docs/guide"] });
+  assert.deepEqual(short(d), ["markdown docs/guide/a.md", "name-clash-on-github docs/Guide.md", "name-clash-on-github docs/guide.html"]);
+  assert.deepEqual(d.notSynced.map((n) => n.detail), [["docs/guide"], ["docs/guide"]]);
+});
+
+test("names are twins as Bikeshed's are, a name and its directory form in any case: guide.md beside a folder guide/ (ruling 4b-R17)", () => {
+  const c = run(["docs/guide.md", "docs/guide/x.md", "docs/guide/y.md"]);
+  assert.deepEqual(short(c), ["markdown docs/guide/x.md", "markdown docs/guide/y.md", "name-clash-on-github docs/guide.md"]);
+  assert.deepEqual(c.notSynced[0].detail, ["docs/guide"]);
+  assert.deepEqual(c.folders, ["docs/guide"]);
+});
+
+test("names are twins as Bikeshed's are: guide.md beside guide.html, and site.md beside an HTML bundle site/ (ruling 4b-R17)", () => {
+  const c = run(["docs/guide.md", "docs/guide.html", "docs/site.md", "docs/site/index.html", "docs/site/app.css"]);
+  assert.deepEqual(short(c), ["html docs/guide.html", "html-bundle docs/site", "name-clash-on-github docs/guide.md", "name-clash-on-github docs/site.md"]);
+  assert.deepEqual(c.notSynced.map((n) => n.detail), [["docs/guide.html"], ["docs/site"]]);
+});
+
+test("names are twins as Bikeshed's are: a page beside a Markdown bundle of its stem, whichever comes first (ruling 4b-R17)", () => {
+  const bundle = ["docs/guide/index.md", "docs/guide/a.png"];
+  const c = run(["docs/guide.md", ...bundle]);
+  assert.deepEqual(short(c), ["markdown-bundle docs/guide", "name-clash-on-github docs/guide.md"]);
+  assert.deepEqual(c.notSynced[0].detail, ["docs/guide"]);
+  // Guide.md comes first: the bundle is the twin, and its files are accounted for by it, neither held nor left alone.
+  const d = run(["docs/Guide.md", ...bundle]);
+  assert.deepEqual(d, { ...none, units: [loose("markdown", "docs/Guide.md")], notSynced: [{ path: "docs/guide", reason: "name-clash-on-github", detail: ["docs/Guide.md"] }] });
+  // The bundle holds guide.md in Bikeshed, so a folder named guide.md beside it is its twin too.
+  const e = run([...bundle, "docs/guide.md/a.md"]);
+  assert.deepEqual(short(e), ["markdown-bundle docs/guide", "name-clash-on-github docs/guide.md"]);
+  assert.deepEqual(e.notSynced[0].detail, ["docs/guide"]);
+});
+
+test("a directory with no page at or beneath it is no folder and no twin: setup.md beside setup/ holding only images comes in (ruling 4b-R17)", () => {
+  const c = run(["docs/setup.md", "docs/setup/a.png", "docs/setup/img/b.png"]);
+  assert.deepEqual(c, { ...none, units: [loose("markdown", "docs/setup.md")], leftAlone: ["docs/setup/a.png", "docs/setup/img/b.png"] });
+});
+
+test("a name loses only to one that is kept, and a folder holds its name alone, extension and all", () => {
+  // B.md meets the folder B and is not kept; the folder b.md meets only B.md, so it is.
+  const c = run(["docs/B/x.md", "docs/B.md", "docs/b.md/y.md"]);
+  assert.deepEqual(short(c), ["markdown docs/B/x.md", "markdown docs/b.md/y.md", "name-clash-on-github docs/B.md"]);
+  assert.deepEqual(c.notSynced[0].detail, ["docs/B"]);
+  // A folder named notes.md holds notes.md, never notes, so notes.html beside it is no twin.
+  assert.deepEqual(short(run(["docs/notes.md/a.md", "docs/notes.html"])), ["html docs/notes.html", "markdown docs/notes.md/a.md"]);
 });
 
 // ── layoutOf, inverted ─────────────────────────────────────────────────────────────────────────
