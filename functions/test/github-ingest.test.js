@@ -3121,17 +3121,18 @@ test("Review Focus 4: removing the line resumes it from its record, with no conf
   w.push({ ".bikeshedignore": null });
   w.clock += MIN;
   await w.pass();
+  // No version is made but GitHub's one edit: none from a record that moved while the line stood, nor from either side's own change.
+  assert.deepEqual(["plan", "setup", "notes", "deploy", "faq"].map((id) => w.doc(id).currentVersion), ["v1", "v2", "v1", "v2", "v1"]);
   // Each side's change, made while it was ignored, goes the way it would have: GitHub's comes in, Bikeshed's goes out.
   assert.equal(w.doc("setup").currentVersion, "v2");
   assert.equal(textOf(w, "setup", "v2", "index.md"), "# Setup, edited on GitHub\n");
   assert.ok(w.doc("notes").trashed, "GitHub's removal puts it in the Trash");
   assert.equal(w.files()["docs/Guides/deploy.html"], "<p>Deploy, revised here</p>\n");
   assert.equal(w.files()["docs/Guides/faq.md"], undefined, "the Trash takes it off GitHub");
-  // None of them waits on a conflict, and no version was made but GitHub's one edit.
+  // None of them waits on a conflict.
   for (const id of ["setup", "deploy"]) assert.deepEqual(stateOf(w, id).slice(0, 2), ["synced", undefined], id);
   assert.deepEqual(w.mapping("hb").attention ?? [], []);
   assert.equal(w.mapping("hb").state, "connected");
-  assert.deepEqual(["plan", "setup", "notes", "deploy", "faq"].map((id) => w.doc(id).currentVersion), ["v1", "v2", "v1", "v2", "v1"]);
   // Settled.
   await settles(w);
 });
@@ -3439,3 +3440,51 @@ test("a document whose page .bikeshedignore matches, put in the Trash in Bikeshe
   assert.deepEqual([w.files()["docs/guide/index.md"], w.files()["docs/guide/img/a.png"]], ["# Guide\n", "PNG"], "nothing removed on GitHub");
   assert.deepEqual(agreed(w, "guide"), had);
 });
+
+test("a document moved out of an ignored place onto a path GitHub already holds waits as taken on GitHub, its record keeping the old place, and GitHub's removal of the old copy puts nothing in the Trash", async () => {
+  const w = world();
+  await guides(w);
+  w.push({ ".bikeshedignore": "Guides/\n", "docs/setup.md": "# Someone else's\n" });
+  w.clock += MIN;
+  await w.pass();
+  await w.run(() => require("../lib/lib/management.js").moveDocument(anasCtx(w), "setup", "hb"));
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(stateOf(w, "setup").slice(0, 2), ["held", "taken-on-github"]);
+  assert.deepEqual(w.doc("setup").sync.detail, ["docs/setup.md"]);
+  assert.equal(w.files()["docs/setup.md"], "# Someone else's\n", "GitHub's file isn't overwritten");
+  assert.equal(w.files()["docs/Guides/setup.md"], "# Setup\n", "nor the old copy removed");
+  assert.deepEqual([w.item("setup").path, Object.keys(w.item("setup").paths)], ["docs/Guides/setup.md", ["docs/Guides/setup.md"]], "its record keeps the old place");
+  w.push({ "docs/Guides/setup.md": null });
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.doc("setup").trashed, undefined, "the old copy's removal is GitHub's business in a place the line leaves alone");
+  assert.deepEqual(stateOf(w, "setup").slice(0, 2), ["held", "taken-on-github"]);
+});
+
+for (const [act, how] of [
+  ["moved to another folder", (w) => require("../lib/lib/management.js").moveDocument(anasCtx(w), "guide", "guides")],
+  ["put in the Trash", (w) => require("../lib/lib/trash.js").trashDocument(anasCtx(w), "guide")],
+  ["moved out of the folder's sync", (w) => require("../lib/lib/management.js").moveDocument(anasCtx(w), "guide", "plain")],
+]) {
+  test(`a file .bikeshedignore matches inside a document stays on GitHub as it was when the document is ${act} (ruling 4b-R15)`, async () => {
+    const w = world();
+    w.publish("guide", "hb", guideWith("# Guide\n", "PSD"));
+    await w.pass();
+    w.push({ ".bikeshedignore": "*.psd\n" });
+    w.clock += MIN;
+    await w.pass();
+    await w.run(() => how(w));
+    w.clock += MIN;
+    await w.pass();
+    assert.equal(w.files()["docs/guide/art.psd"], "PSD", "never deleted");
+    assert.equal(w.files()["docs/guide/index.md"], undefined, "while the rest of what it sent goes from there");
+    assert.equal(w.files()["docs/Guides/guide/art.psd"], undefined, "and nothing it matches is sent anywhere");
+    if (act === "moved to another folder") {
+      assert.equal(w.files()["docs/Guides/guide/index.md"], "# Guide\n");
+      assert.deepEqual(Object.keys(w.item("guide").paths).sort(), ["docs/Guides/guide/img/a.png", "docs/Guides/guide/index.md"], "its record names only the new place");
+    } else {
+      assert.equal(w.item("guide"), undefined, "its record goes with the rest");
+    }
+  });
+}
