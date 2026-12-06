@@ -1968,6 +1968,35 @@ test("a loose page GitHub moves after its arrival's pass died is followed into t
   await writesNothing(w);
 });
 
+test("a path used twice in an import's unfinished window: the rename the bases name stands, and the import's own compare gives only what they don't list (rulings R73, 4b-R48)", async () => {
+  const w = world();
+  w.publish("d", "hb", { title: "D", files: { "index.md": "# D\n", "index.html": "<p>D</p>", "notes.txt": "one\n" }, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
+  await w.pass();
+  const base = w.mapping("hb").seenSha ?? w.store.get(CONN).headSha;
+  // GitHub moves D's directory, and then a page comes in showing a file at D's old notes.txt: the path used twice. Its import's
+  // record is built here as a pass that died once it was in would leave it, its mapping still comparing from the base.
+  w.push({ "docs/d/index.md": null, "docs/d/notes.txt": null, "docs/a/index.md": "# D\n", "docs/a/notes.txt": "one\n" });
+  const page = "# N\n\n![Notes](d/notes.txt)\n";
+  w.push({ "docs/n.md": page, "docs/d/notes.txt": "two\n" });
+  const commit = w.head().sha;
+  w.publish("n", "hb", { title: "N", files: { "index.md": page, "index.html": "<p>N</p>", "d/notes.txt": "two\n" }, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
+  w.doc("n").fileName = "n.md";
+  w.store.set(`${CONN}/items/n`, { root: "hb", path: "docs/n.md", paths: { "docs/n.md": gitSha(page), "docs/d/notes.txt": gitSha("two\n") }, version: "v1", commit, at, gitOf: {}, over: base, shown: { base: "docs", copies: {} } });
+  // GitHub then renames that page and the file it shows. The compare from the base names docs/d/notes.txt going to docs/a, D's;
+  // the one from the import's commit names it going to docs/b.txt. Taken from both, the path would be named twice, no rename at
+  // all, and D's move would read as a removal.
+  w.push({ "docs/n.md": null, "docs/m.md": page, "docs/d/notes.txt": null, "docs/b.txt": "two\n" });
+  const compares = [];
+  w.tap({ before: (req, path) => (path.includes("/compare/") ? void compares.push(decodeURIComponent(path.split("/compare/")[1]).split("...")[0]) : undefined) });
+  w.clock += MIN;
+  await w.pass();
+  assert.ok(compares.includes(commit), "the import's own head was compared, for the file of it the bases don't list");
+  assert.equal(w.doc("d").trashed, undefined, "D moved, never removed");
+  assert.deepEqual(stateOf(w, "d"), ["synced", undefined, "docs/a"]);
+  assert.deepEqual(Object.keys(w.item("d").paths).sort(), ["docs/a/index.md", "docs/a/notes.txt"], "with its notes, as the bases name them");
+  assert.deepEqual([w.doc("n").fileName, stateOf(w, "n")], ["m.md", ["synced", undefined, "docs/m.md"]], "and the page follows its own rename");
+});
+
 test("a rename of a path an earlier document used is followed, never cancelled by an older record's compare", async () => {
   // K's record is from the first commit. D1 once had docs/x.md, which GitHub renamed; D2 took the name; GitHub then moves D2's
   // file and edits K. A compare from K's commit names x.md going to D1's new place, which K's record has nothing to do with.
