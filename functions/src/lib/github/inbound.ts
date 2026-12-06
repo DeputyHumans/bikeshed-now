@@ -84,6 +84,14 @@ import { nameKey } from "./names";
  * it goes with it, moved or to the Trash, and its home stays where it is; in
  * the Trash, the listing stays, and comes back with the folder (ruling R49).
  *
+ * A page that came from GitHub loose (its record's `shown`,
+ * lib/github/shown.ts) is one file at its place, but its footprint holds the
+ * files its record writes and the copies it holds too, each where it is,
+ * whatever its page's place: GitHub's change to any of them revises it, at
+ * the path its version holds it at (`InboundDoc.rels`), and one GitHub
+ * deleted leaves its version. It is gone, renamed or moved by its page alone,
+ * and a copy Bikeshed changed counts as Bikeshed changing it (`differs`).
+ *
  * Only files of mode 100644 and 100755 are a document's: a link or a
  * submodule is left alone. An LFS pointer is an ordinary blob until its bytes
  * are read, which ingest does, not this plan.
@@ -154,9 +162,16 @@ export interface InboundDoc {
   placedBy?: string;
   /**
    * Files its record agrees, by repository path, whose bytes in its current version are something else: one .bikeshedignore left
-   * out of what was sent while the version moved on. Each counts as changed in Bikeshed once the line no longer matches it.
+   * out of what was sent while the version moved on, or a loose page's copy Bikeshed changed. Each counts as changed in Bikeshed
+   * once the line no longer matches it.
    */
   differs?: string[];
+  /**
+   * A loose page's (its record's `shown`): the path in its current version of each other file its record writes and each copy it
+   * holds, by repository path, for those its version holds (lib/github/shown.ts `placedAt`). Absent while its version isn't read,
+   * which it isn't while GitHub holds just what its record agrees: each is then known by its repository path alone.
+   */
+  rels?: Record<string, string>;
 }
 
 export interface InboundRecord {
@@ -168,6 +183,11 @@ export interface InboundRecord {
   moved?: string;
   /** Where a pass took it following GitHub, before its record caught up, kept once `moved` names a newer place of GitHub's: GitHub's place, never Bikeshed's move (ruling R93). */
   followed?: string;
+  /**
+   * A page that came from GitHub loose (lib/github/shown.ts): `copies` are the files it shows but another page writes, each with
+   * its agreed git SHA. They and the files its record writes are in its footprint wherever they are, whatever its page's place.
+   */
+  shown?: { base: string; copies: Record<string, string> };
 }
 
 export interface InboundInput {
@@ -336,14 +356,24 @@ export function pageOfRecord(rec: { path: string; paths: Record<string, string> 
   return PAGE_NAMES.map((name) => join(rec.path, name)).find((p) => Object.hasOwn(rec.paths, p));
 }
 
-/** What a footprint reads of a document: its shape, its page, and its kind. */
-type Shaped = Pick<InboundDoc, "shape" | "page" | "kind">;
+/** What a footprint reads of a document: its shape, its page, its kind, and a loose page's version paths. */
+type Shaped = Pick<InboundDoc, "shape" | "page" | "kind" | "rels">;
 
-/** The files a record names, by version path, but any .bikeshedignore leaves alone, which are no file of the document's (ruling 4b-R14). */
+/**
+ * The files a record names, by version path, but any .bikeshedignore leaves alone, which are no file of the document's (ruling
+ * 4b-R14). A loose page's other files and copies are among them, each at its path in the version, or by its repository path while
+ * the version isn't read; one the version no longer holds is no file of it.
+ */
 function recordedFiles(doc: Shaped, rec: InboundRecord, ignored: Ignored): Files {
   const out: Files = new Map();
   if (doc.shape === "file") {
     if (Object.hasOwn(rec.paths, rec.path)) out.set(doc.page, { repoPath: rec.path, sha: rec.paths[rec.path] });
+    if (!rec.shown) return out;
+    for (const [p, sha] of [...Object.entries(rec.paths), ...Object.entries(rec.shown.copies)]) {
+      if (p === rec.path || ignored(p, false)) continue;
+      const rel = doc.rels === undefined ? p : Object.hasOwn(doc.rels, p) ? doc.rels[p] : undefined;
+      if (rel !== undefined && rel !== doc.page) out.set(rel, { repoPath: p, sha });
+    }
     return out;
   }
   for (const [p, sha] of Object.entries(rec.paths)) if (beneath(rec.path, p) && !ignored(p, false)) out.set(p.slice(rec.path.length + 1), { repoPath: p, sha });
@@ -363,6 +393,12 @@ function footprintAt(doc: Shaped, at: string, recorded: Files, branch: Branch, i
     const e = branch.get(at);
     if (e && imported(e)) files.set(doc.page, { repoPath: at, sha: e.sha });
     else if (e) blocked.push(at);
+    // A loose page's other files are where they are, wherever its page goes: each is in it while GitHub has it as a file.
+    for (const [rel, f] of recorded) {
+      if (rel === doc.page) continue;
+      const there = branch.get(f.repoPath);
+      if (there && imported(there)) files.set(rel, { repoPath: f.repoPath, sha: there.sha });
+    }
     return { files, blocked };
   }
   for (const [p, e] of branch.beneath(at)) {
@@ -497,7 +533,10 @@ function scopeOf(input: InboundInput): Scope {
    * agrees that holds something else there now and that the line no longer leaves alone, as a file sent while it was would be.
    */
   const bikeshedChanged = (doc: InboundDoc, rec: InboundRecord) =>
-    doc.currentVersion !== rec.version || doc.draft || !doc.live || (doc.differs ?? []).some((p) => Object.hasOwn(rec.paths, p) && !ignored(p, false));
+    doc.currentVersion !== rec.version ||
+    doc.draft ||
+    !doc.live ||
+    (doc.differs ?? []).some((p) => (Object.hasOwn(rec.paths, p) || (!!rec.shown && Object.hasOwn(rec.shown.copies, p))) && !ignored(p, false));
   /**
    * Whether the mapping's owner may follow GitHub's rename of a document from
    * `from` to `to`: one of their own at home; or a listing, renamed where it
@@ -650,7 +689,9 @@ function wholeFolderMoves(s: Scope, decided: Decided[], alone: ReadonlySet<strin
       if (rec.moved !== undefined) return false;
       const recorded = recordedFiles(doc, rec, ignored);
       const at = footprintAt(doc, next + rec.path.slice(f.dir.length), recorded, branch, ignored);
-      if (at.files.size === 0 && at.blocked.length === 0) return true;
+      // A one-file document lands with its page, whatever a loose page showed beside it.
+      const landed = doc.shape === "file" ? at.files.has(doc.page) || at.blocked.length > 0 : at.files.size > 0 || at.blocked.length > 0;
+      if (!landed) return true;
       lands++;
       return at.blocked.length === 0 && (doc.shape === "file" || at.files.has(doc.page));
     });
@@ -701,7 +742,8 @@ function renamedTo(
     // A place .bikeshedignore leaves alone is no rename: the document reads as gone, behind the breaker.
     if (ignored(place, doc.shape === "directory")) continue;
     const at = footprintAt(doc, place, recorded, branch, ignored);
-    if (at.files.size === 0 && at.blocked.length === 0) continue;
+    // A one-file document is where its page is, whatever a loose page shows beside it.
+    if (doc.shape === "file" ? !at.files.has(doc.page) && at.blocked.length === 0 : at.files.size === 0 && at.blocked.length === 0) continue;
     return { target: place, there: at };
   }
   return { target: null, there: null };
@@ -718,7 +760,8 @@ function decisionsOf(s: Scope, decided: Decided[], folderTarget: ReadonlyMap<str
     if (here.blocked.length === 0 && same(diff(here.files, recorded))) return { kind: "none" };
     if (rec.version === null) return { kind: "none" };
     const changed = bikeshedChanged(doc, rec);
-    const gone = here.files.size === 0 && here.blocked.length === 0;
+    // A one-file document is gone with its page, whatever a loose page showed beside it.
+    const gone = doc.shape === "file" ? !here.files.has(doc.page) && here.blocked.length === 0 : here.files.size === 0 && here.blocked.length === 0;
     const inFolder = folderTarget.get(docId);
     const { target, there } = renamedTo(s, docId, doc, rec, recorded, gone, inFolder);
     if (target === null || there === null) {
@@ -831,7 +874,7 @@ function claimsOf(s: Scope, decisions: ReadonlyMap<string, Decision>, leftAt: Re
     // The records this pass plans for: none of another pass's mapping, and no reservation, which names no file yet.
     if (!mappings.has(rec.root)) continue;
     if (Object.keys(rec.paths ?? {}).length === 0 && rec.moved === undefined) continue;
-    const doc: Shaped = docs.get(docId) ?? { shape: shapeOf(rec), page: "", kind: undefined };
+    const doc: Shaped = docs.get(docId) ?? { shape: shapeOf(rec), page: "", kind: undefined, rels: undefined };
     const recorded = recordedFiles(doc, rec, ignored);
     const renamed = renamedPlace(decisions.get(docId)) ?? (Object.hasOwn(leftAt, docId) ? leftAt[docId] : undefined);
     for (const place of [rec.path, rec.moved, renamed]) {

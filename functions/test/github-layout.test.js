@@ -236,6 +236,16 @@ const table = [
     left: [["index.html", "rendered"], ["shared/b.png", "copy"]],
   },
   {
+    name: "a loose page never sends two files to one path: a recorded place, or its page's, keeps it, and the other is left",
+    input: {
+      ...base, loose: { base: "docs", copies: [], at: { "x/a.png": "docs/a.png" } },
+      files: [f("index.md"), f("index.html"), f("x/a.png"), f("A.png"), f("plan.md")],
+    },
+    directory: false,
+    paths: [["docs/plan.md", "index.md"], ["docs/a.png", "x/a.png"]],
+    left: [["index.html", "rendered"], ["A.png", "name"], ["plan.md", "name"]],
+  },
+  {
     name: "a loose page's directory shape changes nothing: it stays one file",
     input: { ...base, shape: "directory", loose: { base: "docs", copies: [], at: {} }, files: [f("index.md"), f("index.html")] },
     directory: false,

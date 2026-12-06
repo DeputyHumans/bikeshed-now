@@ -4245,3 +4245,307 @@ test("a document sent in part for a file too large names only that file, and a f
   assert.deepEqual(w.doc("film").sync.detail, ["docs/film/video.mp4"], "the too-large file alone");
   assert.deepEqual(w.mapping("hb").attention[0].detail, ["docs/film/video.mp4"]);
 });
+
+// --- A loose page's shown files, both ways (lib/github/shown.ts) ------------------------------------
+
+const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0xff, 0xfe]);
+const PNG2 = Buffer.concat([PNG, Buffer.from("two")]);
+const PNG3 = Buffer.concat([PNG, Buffer.from("three")]);
+/** Two pages that show one picture, as GitHub has them: alpha first by path, so alpha writes it. */
+const SHARED = { "docs/alpha.md": "# Alpha\n\n![Map](img/map.png)\n", "docs/beta.md": "# Beta\n\n![Map](img/map.png)\n", "docs/img/map.png": PNG };
+/** A loose page's Markdown version as Bikeshed publishes one: its page, its rendering, and the files beside it. */
+const loosePage = (text, beside = {}) => ({ files: { "index.md": text, "index.html": `<p>${text}</p>`, ...beside }, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
+/** A version's file as it was stored. */
+const storedAt = (w, id, rel) => {
+  const ver = w.store.get(`docs/${id}/versions/${w.doc(id).currentVersion}`);
+  const i = ver.files.indexOf(rel);
+  return i === -1 ? undefined : w.bucket.objects.get(`docs/${id}/blobs/${ver.hashes[i]}`);
+};
+/** The branch's file at a path, as bytes. */
+const onGithub = (w, path) => {
+  const e = w.gh.state.trees[`101:${w.head().tree}`].tree.find((x) => x.path === path);
+  return e ? Buffer.from(w.gh.state.blobs[`101:${e.sha}`], "base64") : undefined;
+};
+const bikeshedState = (w) => JSON.stringify([...w.store.entries()].filter(([p]) => !p.startsWith("githubKicks/") && p !== CONN).sort());
+/** The pass after: no commit, and nothing changed in Bikeshed. */
+async function sendsNothing(w, label = "the next pass writes nothing") {
+  const head = w.head().sha;
+  const was = bikeshedState(w);
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.head().sha, head, `${label}: no commit`);
+  assert.equal(bikeshedState(w), was, `${label}: nothing changed in Bikeshed`);
+}
+/** Two pages that came from GitHub showing one picture. */
+async function sharedWorld() {
+  const w = world();
+  w.push(SHARED);
+  await w.pass();
+  assert.deepEqual(w.item("beta").shown.copies, { "docs/img/map.png": gitSha(PNG) });
+  return w;
+}
+
+test("Review Focus 3: the writer's Bikeshed change to it is committed once, and the other page follows on the next pass", async () => {
+  const w = await sharedWorld();
+  const commits = w.commits().length;
+  w.publish("alpha", "hb", loosePage(SHARED["docs/alpha.md"], { "img/map.png": PNG2 }));
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.commits().length, commits + 1, "one commit");
+  assert.equal(w.commits()[0].message, "Update docs/img/map.png\n\n- docs/alpha.md: updated by Ana K", "the file that changed, sent for the page that writes it");
+  assert.deepEqual(onGithub(w, "docs/img/map.png"), PNG2);
+  assert.equal(w.item("alpha").paths["docs/img/map.png"], gitSha(PNG2));
+  assert.equal(w.doc("beta").currentVersion, "v1", "the other page follows GitHub, which it reads on the next pass");
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.commits().length, commits + 1, "and nothing more is committed");
+  assert.equal(w.doc("beta").currentVersion, "v2");
+  assert.deepEqual(storedAt(w, "beta", "img/map.png"), PNG2, "the other page follows");
+  assert.deepEqual(w.item("beta").shown.copies, { "docs/img/map.png": gitSha(PNG2) });
+  for (const id of ["alpha", "beta"]) assert.deepEqual(stateOf(w, id), ["synced", undefined, `docs/${id}.md`], id);
+  await sendsNothing(w);
+});
+
+test("Review Focus 3: a copy changed in Bikeshed is not committed: its page reads partial shared-file, and GitHub then changing the file holds it changed-on-github", async () => {
+  const w = await sharedWorld();
+  const commits = w.commits().length;
+  w.publish("beta", "hb", loosePage(SHARED["docs/beta.md"], { "img/map.png": PNG2 }));
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.commits().length, commits, "nothing committed");
+  assert.deepEqual(onGithub(w, "docs/img/map.png"), PNG);
+  assert.deepEqual(stateOf(w, "beta"), ["partial", "shared-file", "docs/beta.md"]);
+  assert.deepEqual(w.doc("beta").sync.detail, ["docs/img/map.png"], "naming the file");
+  assert.deepEqual(stateOf(w, "alpha"), ["synced", undefined, "docs/alpha.md"]);
+  assert.deepEqual(w.mapping("hb").attention, [{ docId: "beta", state: "partial", reason: "shared-file", path: "docs/beta.md", detail: ["docs/img/map.png"] }]);
+  assert.deepEqual(w.item("beta").shown.copies, { "docs/img/map.png": gitSha(PNG) }, "its copy still agrees what GitHub has");
+  await sendsNothing(w, "a pass with nothing new keeps saying so");
+  // GitHub changes it too: the writer follows GitHub, and the copy waits, changed on both sides.
+  w.push({ "docs/img/map.png": PNG3 });
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.commits().length, commits + 1, "only GitHub's own push");
+  assert.deepEqual(storedAt(w, "alpha", "img/map.png"), PNG3, "the writer takes GitHub's change");
+  assert.deepEqual(storedAt(w, "beta", "img/map.png"), PNG2, "Bikeshed's change to the copy stays");
+  assert.deepEqual(stateOf(w, "beta"), ["held", "changed-on-github", "docs/beta.md"]);
+  assert.deepEqual(w.doc("beta").sync.detail, ["docs/img/map.png"]);
+  assert.deepEqual(onGithub(w, "docs/img/map.png"), PNG3, "nothing on GitHub is overwritten");
+});
+
+test("Review Focus 3: trashing the writer removes only its page from GitHub, and the next pass makes the other page the writer from its copy's agreed hash, with no commit", async () => {
+  const w = await sharedWorld();
+  const commits = w.commits().length;
+  w.doc("alpha").trashed = { at, by: "u-ana", batch: "b1" };
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.commits().length, commits + 1);
+  assert.equal(w.commits()[0].message, "Remove docs/alpha.md\n\n- docs/alpha.md: removed by Ana K");
+  assert.equal(onGithub(w, "docs/alpha.md"), undefined, "its page is gone");
+  assert.deepEqual(onGithub(w, "docs/img/map.png"), PNG, "never the picture another page shows");
+  assert.equal(w.item("alpha"), undefined, "its record lets go of it");
+  assert.deepEqual(w.item("beta").shown.copies, { "docs/img/map.png": gitSha(PNG) }, "the other page holds its copy until the next pass");
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.commits().length, commits + 1, "no commit");
+  assert.deepEqual(w.item("beta").paths, { "docs/beta.md": gitSha(SHARED["docs/beta.md"]), "docs/img/map.png": gitSha(PNG) }, "it writes it now, from its copy's agreed hash");
+  assert.deepEqual(w.item("beta").shown, { base: "docs", copies: {} });
+  assert.deepEqual(stateOf(w, "beta"), ["synced", undefined, "docs/beta.md"]);
+  await sendsNothing(w);
+});
+
+test("a copy changed in Bikeshed before the hand-over is committed after it, and nothing on GitHub is overwritten", async () => {
+  for (const githubChanges of [false, true]) {
+    const label = githubChanges ? "GitHub changed it meanwhile" : "GitHub left it";
+    const w = await sharedWorld();
+    w.publish("beta", "hb", loosePage(SHARED["docs/beta.md"], { "img/map.png": PNG2 }));
+    w.clock += MIN;
+    await w.pass();
+    assert.deepEqual(stateOf(w, "beta")[1], "shared-file", label);
+    w.doc("alpha").trashed = { at, by: "u-ana", batch: "b1" };
+    w.clock += MIN;
+    await w.pass();
+    if (githubChanges) w.push({ "docs/img/map.png": PNG3 });
+    const commits = w.commits().length;
+    w.clock += MIN;
+    await w.pass();
+    if (githubChanges) {
+      assert.equal(w.commits().length, commits, `${label}: nothing committed`);
+      assert.deepEqual(onGithub(w, "docs/img/map.png"), PNG3, `${label}: GitHub's change stands`);
+      assert.deepEqual(stateOf(w, "beta"), ["held", "changed-on-github", "docs/beta.md"], label);
+    } else {
+      assert.equal(w.commits().length, commits + 1, `${label}: its change is committed`);
+      assert.equal(w.commits()[0].message, "Update docs/img/map.png\n\n- docs/beta.md: updated by Ana K");
+      assert.deepEqual(onGithub(w, "docs/img/map.png"), PNG2, label);
+      assert.deepEqual(stateOf(w, "beta"), ["synced", undefined, "docs/beta.md"], label);
+      await sendsNothing(w);
+    }
+  }
+});
+
+test("two pages arriving in one pass that show one new file: exactly one writes it, at the send's hand-over too", async () => {
+  const w = world();
+  w.push({ ...SHARED, "docs/gamma.md": "# Gamma\n\n![Map](img/map.png)\n" });
+  await w.pass();
+  assert.deepEqual([w.item("beta").shown.copies, w.item("gamma").shown.copies], [{ "docs/img/map.png": gitSha(PNG) }, { "docs/img/map.png": gitSha(PNG) }]);
+  w.doc("alpha").trashed = { at, by: "u-ana", batch: "b1" };
+  w.clock += MIN;
+  await w.pass();
+  w.clock += MIN;
+  await w.pass();
+  const writers = ["beta", "gamma"].filter((id) => Object.hasOwn(w.item(id).paths, "docs/img/map.png"));
+  assert.deepEqual(writers, ["beta"], "the first page by path, and only it");
+  assert.deepEqual(w.item("gamma").shown.copies, { "docs/img/map.png": gitSha(PNG) });
+  await sendsNothing(w);
+});
+
+test("a file Bikeshed adds to a loose page is committed beside it, and the page stays one file at its path", async () => {
+  const w = world();
+  w.push({ "docs/notes.md": "# Notes\n" });
+  await w.pass();
+  const text = "# Notes\n\n![New](img/new.png)\n";
+  w.publish("notes", "hb", loosePage(text, { "img/new.png": PNG }));
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.files()["docs/notes.md"], text, "one file at its path");
+  assert.deepEqual(onGithub(w, "docs/img/new.png"), PNG, "beside it, at its path in the version");
+  assert.equal(Object.keys(w.files()).some((p) => p.startsWith("docs/notes/")), false, "never a directory of its name");
+  assert.deepEqual(w.item("notes").paths, { "docs/img/new.png": gitSha(PNG), "docs/notes.md": gitSha(text) });
+  assert.deepEqual(w.item("notes").shown, { base: "docs", copies: {} });
+  assert.deepEqual(stateOf(w, "notes"), ["synced", undefined, "docs/notes.md"]);
+  await sendsNothing(w);
+});
+
+test("dropping a file from a loose page's version in Bikeshed deletes nothing on GitHub", async () => {
+  const w = world();
+  w.push({ "docs/travel.md": "# Travel\n\n![Map](img/map.png)\n", "docs/img/map.png": PNG });
+  await w.pass();
+  w.publish("travel", "hb", loosePage("# Travel\n\nNo map.\n", { "img/added.png": PNG2 }));
+  w.clock += MIN;
+  await w.pass();
+  w.publish("travel", "hb", loosePage("# Travel\n\nNothing beside it.\n"));
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual([onGithub(w, "docs/img/map.png"), onGithub(w, "docs/img/added.png")], [PNG, PNG2], "neither what it showed nor what Bikeshed added");
+  assert.equal(w.files()["docs/travel.md"], "# Travel\n\nNothing beside it.\n");
+  assert.deepEqual(w.item("travel").paths, { "docs/travel.md": gitSha("# Travel\n\nNothing beside it.\n") }, "its record lets go of them");
+  assert.equal(w.asked("POST", "/git/trees").every((r) => r.json.tree.every((e) => e.sha !== null || e.path === "docs/travel.md")), true, "no tree removed anything but the page's old bytes");
+  await sendsNothing(w);
+});
+
+test("a loose page moved in Bikeshed moves alone: its files stay, and a file added after the move lands beside it", async () => {
+  const w = world();
+  const text = "# Notes\n\n![A](img/a.png)\n";
+  w.push({ "docs/notes.md": text, "docs/img/a.png": PNG });
+  await w.pass();
+  w.doc("notes").folderId = "guides";
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.files()["docs/Guides/notes.md"], text, "the page moves");
+  assert.equal(w.files()["docs/notes.md"], undefined);
+  assert.deepEqual(onGithub(w, "docs/img/a.png"), PNG, "its picture stays where it is");
+  assert.equal(onGithub(w, "docs/Guides/img/a.png"), undefined, "and isn't sent again beside it");
+  assert.deepEqual(w.item("notes").paths, { "docs/Guides/notes.md": gitSha(text), "docs/img/a.png": gitSha(PNG) });
+  w.publish("notes", "guides", loosePage(text, { "img/a.png": PNG, "img/later.png": PNG2 }));
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(onGithub(w, "docs/Guides/img/later.png"), PNG2, "a file added after the move lands beside it");
+  assert.deepEqual(onGithub(w, "docs/img/a.png"), PNG);
+  assert.deepEqual(Object.keys(w.item("notes").paths).sort(), ["docs/Guides/img/later.png", "docs/Guides/notes.md", "docs/img/a.png"]);
+  assert.deepEqual(stateOf(w, "notes"), ["synced", undefined, "docs/Guides/notes.md"]);
+  await sendsNothing(w);
+});
+
+test("4b-R28: a crash after the commit lands and before the records are written keeps a loose page's shown, copies included, exactly", async () => {
+  const w = await sharedWorld();
+  const shown = JSON.parse(JSON.stringify(w.item("beta").shown));
+  w.publish("beta", "hb", loosePage("# Beta, edited\n\n![Map](img/map.png)\n", { "img/map.png": PNG }));
+  let lost = false;
+  w.tap({
+    after: (req) => {
+      if (req.method === "PATCH" && !lost) {
+        lost = true;
+        // The branch moved; the answer never arrived.
+        throw new TypeError("fetch failed", { cause: Object.assign(new Error("other side closed"), { code: "UND_ERR_SOCKET" }) });
+      }
+    },
+  });
+  w.clock += MIN;
+  await assert.rejects(w.pass(), (e) => e.name === "GithubError" && !e.permanent);
+  assert.equal(w.conn().pending.commit, w.head().sha, "the commit landed, and its records weren't written");
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.conn().pending, undefined, "settled");
+  assert.equal(w.item("beta").version, "v2");
+  assert.deepEqual(w.item("beta").shown, shown, "shown, copies included, exactly as it was");
+  assert.deepEqual(shown, { base: "docs", copies: { "docs/img/map.png": gitSha(PNG) } });
+  assert.deepEqual(stateOf(w, "beta"), ["synced", undefined, "docs/beta.md"]);
+  await sendsNothing(w);
+});
+
+test("a copy dropped from its page's version in Bikeshed leaves its record, and nothing is deleted on GitHub", async () => {
+  const w = await sharedWorld();
+  const commits = w.commits().length;
+  w.publish("beta", "hb", loosePage("# Beta\n\nNo map.\n"));
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.commits().length, commits + 1);
+  assert.equal(w.commits()[0].message, "Update docs/beta.md\n\n- docs/beta.md: updated by Ana K", "only its page");
+  assert.deepEqual(onGithub(w, "docs/img/map.png"), PNG);
+  assert.deepEqual(w.item("beta").shown, { base: "docs", copies: {} }, "it holds no copy of it any more");
+  assert.deepEqual(stateOf(w, "beta"), ["synced", undefined, "docs/beta.md"]);
+  // GitHub's next change to the picture is alpha's alone.
+  w.push({ "docs/img/map.png": PNG2 });
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(storedAt(w, "alpha", "img/map.png"), PNG2);
+  assert.equal(storedAt(w, "beta", "img/map.png"), undefined, "nothing comes back into the page that dropped it");
+  await sendsNothing(w);
+});
+
+test("a loose page moved into another synced folder goes there as one file, with what it shows beside it, and what it left stays", async () => {
+  const w = world({ maps: ["hb", "ben"] });
+  w.push(SHARED);
+  await w.pass();
+  const d = w.doc("beta");
+  d.folderId = "ben-notes";
+  d.sync = { ...d.sync, root: "ben-notes" };
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.files()["ben/beta.md"], SHARED["docs/beta.md"], "one file at its path there");
+  assert.deepEqual(onGithub(w, "ben/img/map.png"), PNG, "what it showed beside it there, its own to write");
+  assert.equal(Object.keys(w.files()).some((p) => p.startsWith("ben/beta/")), false, "never a directory of its name");
+  assert.equal(w.files()["docs/beta.md"], undefined, "its page left the other folder");
+  assert.deepEqual(onGithub(w, "docs/img/map.png"), PNG, "and the picture there stays, alpha's to write");
+  assert.deepEqual([w.item("beta").root, w.item("beta").path, w.item("beta").shown], ["ben-notes", "ben/beta.md", { base: "ben", copies: {} }]);
+  assert.deepEqual(w.item("beta").paths, { "ben/beta.md": gitSha(SHARED["docs/beta.md"]), "ben/img/map.png": gitSha(PNG) });
+  assert.deepEqual(Object.keys(w.item("alpha").paths).sort(), ["docs/alpha.md", "docs/img/map.png"]);
+  assert.deepEqual(stateOf(w, "beta"), ["synced", undefined, "ben/beta.md"]);
+  await sendsNothing(w);
+});
+
+test("a crash after the commit took a loose page into another synced folder settles its record there as one beside its page", async () => {
+  const w = world({ maps: ["hb", "ben"] });
+  w.push(SHARED);
+  await w.pass();
+  const d = w.doc("beta");
+  d.folderId = "ben-notes";
+  d.sync = { ...d.sync, root: "ben-notes" };
+  let lost = false;
+  w.tap({
+    after: (req) => {
+      if (req.method === "PATCH" && !lost) {
+        lost = true;
+        throw new TypeError("fetch failed", { cause: Object.assign(new Error("other side closed"), { code: "UND_ERR_SOCKET" }) });
+      }
+    },
+  });
+  w.clock += MIN;
+  await assert.rejects(w.pass(), (e) => e.name === "GithubError" && !e.permanent);
+  assert.equal(w.conn().pending.commit, w.head().sha);
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.conn().pending, undefined);
+  assert.deepEqual([w.item("beta").root, w.item("beta").shown], ["ben-notes", { base: "ben", copies: {} }], "as the pass that made the commit would have written it");
+  assert.deepEqual(stateOf(w, "beta"), ["synced", undefined, "ben/beta.md"]);
+  await sendsNothing(w);
+});

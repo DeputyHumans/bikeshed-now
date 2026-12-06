@@ -811,3 +811,120 @@ test("every page under the mapping is a document, inside one, not synced, ignore
   assert.deepEqual(unaccounted(w, "hb", "docs", (p) => p.startsWith("docs/drafts/")), []);
   assert.deepEqual(pages(w).map((p) => `${p.reason} ${p.path}`), ["taken-in-bikeshed docs/a.md", "taken-in-bikeshed docs/guide", "credential-on-github docs/keys/CLAUDE.md"]);
 });
+
+// --- A loose page brings what it shows (lib/github/shown.ts) ------------------------------------
+
+/** The files a version holds, by path, and what one holds at a path. */
+const filesOf = (w, id, v) => [...versionOf(w, id, v).files].sort();
+const textOf = (w, id, v, rel) => bytesOf(w, id, v, rel)?.toString("utf8");
+/** The pass after: nothing written to GitHub, nothing changed in Bikeshed, the branch as it was. */
+async function writesNothing(w, label = "the next pass writes nothing") {
+  const head = w.head().sha;
+  const was = snapshot(w);
+  const branch = w.files();
+  w.gh.requests.length = 0;
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(gitWrites(w), [], `${label}: no write to GitHub`);
+  assert.equal(w.head().sha, head, label);
+  assert.equal(snapshot(w), was, `${label}: nothing changed in Bikeshed`);
+  assert.deepEqual(w.files(), branch, label);
+}
+
+test("travel.md showing ../img/map.png comes in with the image beside it in its version, and shows it", async () => {
+  const w = world();
+  const text = "# Travel\n\n![Map](../img/map.png)\n";
+  w.push({ "docs/policies/travel.md": text, "docs/img/map.png": PNG });
+  await w.pass();
+  const d = w.doc("travel");
+  assert.deepEqual([d.fileName, d.title], ["travel.md", "Travel"]);
+  assert.deepEqual(stateOf(w, "travel"), ["synced", undefined, "docs/policies/travel.md"]);
+  const v1 = versionOf(w, "travel", "v1");
+  assert.deepEqual([v1.sourceEntry, v1.entry], ["policies/travel.md", "policies/travel.html"], "the page at its own path below the directory it and its image share");
+  assert.deepEqual(filesOf(w, "travel", "v1"), ["img/map.png", "policies/travel.html", "policies/travel.md"]);
+  assert.deepEqual(bytesOf(w, "travel", "v1", "img/map.png"), PNG, "GitHub's exact bytes, beside it as on GitHub");
+  assert.equal(textOf(w, "travel", "v1", "policies/travel.md"), text, "no byte rewritten");
+  assert.match(textOf(w, "travel", "v1", "policies/travel.html"), /src="\.\.\/img\/map\.png"/, "and its rendering shows it from where it is");
+  const rec = w.item("travel");
+  assert.deepEqual([rec.path, rec.paths, rec.shown], ["docs/policies/travel.md", { "docs/img/map.png": gitSha(PNG), "docs/policies/travel.md": gitSha(text) }, { base: "docs", copies: {} }]);
+  assert.deepEqual(gitWrites(w), []);
+  await writesNothing(w);
+});
+
+test("pricing.html brings its stylesheet, script, image, and the fonts its stylesheet shows", async () => {
+  const w = world();
+  const page = '<!doctype html><html><head><title>Pricing</title><link rel="stylesheet" href="css/site.css"><script src="js/app.js"></script></head><body><img src="img/plan.png"></body></html>\n';
+  const css = '@font-face { font-family: X; src: url(../fonts/x.woff2) format("woff2"); }\nbody { background: url("../img/bg.png") }\n';
+  w.push({
+    "docs/pricing.html": page,
+    "docs/css/site.css": css,
+    "docs/js/app.js": "console.log(1);\n",
+    "docs/img/plan.png": PNG,
+    "docs/img/bg.png": Buffer.concat([PNG, Buffer.from([1])]),
+    "docs/fonts/x.woff2": Buffer.from("wOF2 x"),
+    "docs/fonts/unused.woff2": Buffer.from("wOF2 unused"),
+  });
+  await w.pass();
+  assert.deepEqual(stateOf(w, "pricing"), ["synced", undefined, "docs/pricing.html"]);
+  assert.deepEqual(filesOf(w, "pricing", "v1"), ["css/site.css", "fonts/x.woff2", "img/bg.png", "img/plan.png", "index.html", "js/app.js"], "a font nothing shows stays on GitHub alone");
+  assert.equal(textOf(w, "pricing", "v1", "css/site.css"), css);
+  const rec = w.item("pricing");
+  assert.deepEqual(Object.keys(rec.paths).sort(), ["docs/css/site.css", "docs/fonts/x.woff2", "docs/img/bg.png", "docs/img/plan.png", "docs/js/app.js", "docs/pricing.html"]);
+  assert.deepEqual(rec.shown, { base: "docs", copies: {} });
+  await writesNothing(w);
+});
+
+test("a reference outside the mapping, to a page, into a bundle, or a data: URL brings nothing, at the pass too", async () => {
+  const w = world();
+  w.push({
+    "docs/travel.md": "# Travel\n\n![a](../other/x.png)\n![b](about.md)\n![c](guide/c.png)\n![d](data:image/png;base64,iVBORw0KGgo=)\n![e](https://x.example/e.png)\n",
+    "other/x.png": PNG,
+    "docs/about.md": "# About\n",
+    "docs/guide/index.md": "# Guide\n\n![c](c.png)\n",
+    "docs/guide/c.png": PNG,
+  });
+  await w.pass();
+  assert.deepEqual(filesOf(w, "travel", "v1"), ["index.html", "index.md"]);
+  assert.deepEqual([Object.keys(w.item("travel").paths), w.item("travel").shown], [["docs/travel.md"], { base: "docs", copies: {} }]);
+  assert.deepEqual(filesOf(w, "guide", "v1"), ["c.png", "index.html", "index.md"], "the bundle keeps its own picture");
+  assert.equal(w.doc("about").fileName, "about.md", "a page it links to is a document of its own");
+  await writesNothing(w);
+});
+
+/** Two pages that show one picture, as GitHub has them: alpha first by path. */
+const SHARED = { "docs/alpha.md": "# Alpha\n\n![Map](img/map.png)\n", "docs/beta.md": "# Beta\n\n![Map](img/map.png)\n", "docs/img/map.png": PNG };
+
+test("two pages arriving in one pass that show one new file: exactly one writes it, the first by path, and the other holds a copy", async () => {
+  const w = world();
+  w.push(SHARED);
+  const written = [];
+  const set = w.store.set;
+  w.store.set = function (key, value) {
+    if (key === `${CONN}/items/beta`) written.push(value.reserved ? "reserved" : "agreed");
+    return set.call(w.store, key, value);
+  };
+  await w.pass();
+  w.store.set = set;
+  assert.deepEqual(written, ["reserved", "agreed"], "agreed with its copy keyed as the send keys it: the same pass's send writes no record");
+  for (const id of ["alpha", "beta"]) {
+    assert.deepEqual(filesOf(w, id, "v1"), ["img/map.png", "index.html", "index.md"], `${id} shows it`);
+    assert.deepEqual(bytesOf(w, id, "v1", "img/map.png"), PNG, id);
+    assert.deepEqual(stateOf(w, id), ["synced", undefined, `docs/${id}.md`], id);
+  }
+  assert.deepEqual(w.item("alpha").paths, { "docs/alpha.md": gitSha(SHARED["docs/alpha.md"]), "docs/img/map.png": gitSha(PNG) });
+  assert.deepEqual(w.item("alpha").shown, { base: "docs", copies: {} });
+  assert.deepEqual(w.item("beta").paths, { "docs/beta.md": gitSha(SHARED["docs/beta.md"]) });
+  assert.deepEqual(w.item("beta").shown, { base: "docs", copies: { "docs/img/map.png": gitSha(PNG) } });
+  assert.deepEqual(gitWrites(w), []);
+});
+
+test("the next pass writes nothing, with a page's shown files and another page's copy of one of them", async () => {
+  const w = world();
+  w.push({ ...SHARED, "docs/gamma.html": '<!doctype html><title>Gamma</title><link rel="stylesheet" href="css/g.css"><img src="img/map.png">\n', "docs/css/g.css": "body { background: url(../img/bg.png) }\n", "docs/img/bg.png": Buffer.from("bg") });
+  await w.pass();
+  assert.deepEqual(Object.keys(w.item("gamma").paths).sort(), ["docs/css/g.css", "docs/gamma.html", "docs/img/bg.png"]);
+  assert.deepEqual(w.item("gamma").shown.copies, { "docs/img/map.png": gitSha(PNG) });
+  for (const id of ["alpha", "beta", "gamma"]) assert.equal(stateOf(w, id)[0], "synced", id);
+  await writesNothing(w);
+  await writesNothing(w, "nor the one after");
+});

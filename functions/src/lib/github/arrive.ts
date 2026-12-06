@@ -46,8 +46,15 @@
  * dropped and a folder made only for it deleted, and so is one made for a
  * unit that waits for a later loop, which makes it again. Trust starts withdrawn, and
  * nobody is emailed. A page that came loose keeps one file at its path from
- * the start (`shown`, ruling 4b-R19). What a unit came to is kept for the
- * rest of the pass at this head, so a later loop goes on to the rest.
+ * the start (`shown`, ruling 4b-R19), and brings what it shows
+ * (lib/github/shown.ts): its page read first, then what it shows, two levels
+ * deep and 200 files at most, each read and judged as the page is, one that
+ * can't be carried skipped and the page coming in without it. Its version
+ * sits at the lowest directory they share, each file at its path from there.
+ * Each file it shows is its to write unless a record writes it already or a
+ * page before it by path shows it too, in which case it holds a copy, kept in
+ * its record's `shown.copies`, never sent. What a unit came to is kept for
+ * the rest of the pass at this head, so a later loop goes on to the rest.
  *
  * What doesn't come in is said as the next pass will find it: once a unit
  * came in, the mapping is planned again with it, so a page its twin on
@@ -79,6 +86,7 @@ import { directoryOf, layoutOf } from "./layout";
 import { connectionRef, ours, stillOurs } from "./lease";
 import type { PageEntry } from "./outbound";
 import { LeaseLost, type BranchRead, type SendBucket, type SendPass } from "./send";
+import { assignWriters, pageRelIn, relIn, scanShown, versionRoot } from "./shown";
 
 export type { PageEntry } from "./outbound";
 
@@ -141,6 +149,13 @@ export interface ArriveContext {
   memory: Map<string, PageEntry>;
   /** The mapping's arrivals planned again, with the documents just made in it, each named in its folder and its paths claimed. */
   replan(made: Made[]): ArrivalPlan;
+  /** Whether a loose page may show a file (lib/github/shown.ts `eligibility`). */
+  eligible(path: string): boolean;
+  /**
+   * Who writes what loose pages show, as this loop knows it: each repository path a record writes, by its docId, and each loose
+   * page's own path and what it shows, by docId. A loose page made here adds its own, so a later one in the loop finds it.
+   */
+  owners: { writing: Map<string, string>; shows: Map<string, { page: string; shown: string[] }> };
 }
 
 /** A document a unit became: its folder, its file name, and every path its record accounts for on the branch. */
@@ -281,23 +296,32 @@ function before(run: ArriveContext, unit: Unit): PageEntry | null {
 /** One unit, read, compiled, reserved, filed and published, in that order; refused at any step, nothing of it is left. */
 async function bringOne(run: ArriveContext, unit: Unit, reserved: string | undefined): Promise<One> {
   const loose = unit.path === unit.page;
-  const pageRel = loose ? (MARKDOWN.test(unit.name) ? "index.md" : "index.html") : unit.page.slice(unit.path.length + 1);
-  const relOf = (path: string) => (loose ? pageRel : path.slice(unit.path.length + 1));
+  const kind = unit.kind === "template" ? "template" : unit.kind === "design" ? "design" : "document";
   const said = (reason: PageEntry["reason"], detail?: string[], state?: PageEntry["state"]): One => ({ entry: entryOf(run, unit, reason, detail, state) });
   const invalid = (message: string) => said("invalid-on-github", [unit.page, message]);
+  const heldFor = (hold: { reason: PageEntry["reason"]; detail: string[] }) => said(hold.reason, hold.detail, hold.reason === "unreadable-on-github" ? "held" : "refused");
 
-  // 1. Read, the page first, every file before anything is written, and judged as a revise's are.
-  const order = [unit.page, ...unit.files.filter((p) => p !== unit.page)];
-  const read = await run.readWhole(order.map((path) => ({ repoPath: path, rel: relOf(path), sha: run.read.github.get(path)!.sha })));
-  run.spent.bytes += read.bytes;
-  if ("late" in read) return { late: true };
-  if ("hold" in read) return said(read.hold.reason, read.hold.detail, read.hold.reason === "unreadable-on-github" ? "held" : "refused");
-  const bytes = read.got;
+  // 1. Read, the page first, every file before anything is written, and judged as a revise's are; a loose page's, then what it shows.
+  let read: Exclude<Loose, { late: true } | { hold: unknown }>;
+  if (loose) {
+    const got = await readLoose(run, unit, reserved, kind);
+    if ("late" in got) return { late: true };
+    if ("hold" in got) return heldFor(got.hold);
+    read = got;
+  } else {
+    const relOf = (path: string) => path.slice(unit.path.length + 1);
+    const order = [unit.page, ...unit.files.filter((p) => p !== unit.page)];
+    const whole = await run.readWhole(order.map((path) => ({ repoPath: path, rel: relOf(path), sha: run.read.github.get(path)!.sha })));
+    run.spent.bytes += whole.bytes;
+    if ("late" in whole) return { late: true };
+    if ("hold" in whole) return heldFor(whole.hold);
+    read = { files: unit.files.map((path) => ({ repoPath: path, rel: relOf(path), data: whole.got.get(path)! })), pageRel: relOf(unit.page), base: unit.dir, copies: [], shown: [] };
+  }
+  const { pageRel, base } = read;
 
   // 2. Compile, as an upload of these files with this page compiles.
-  const kind = unit.kind === "template" ? "template" : unit.kind === "design" ? "design" : "document";
   const fallback = loose ? unit.name.replace(/\.[^.]+$/, "") : unit.name;
-  const files = unit.files.map((path) => ({ rel: relOf(path), data: bytes.get(path)! }));
+  const files = read.files.map((f) => ({ rel: f.rel, data: f.data }));
   const compiled = await compileUpload(
     { files, entry: pageRel, format: kind === "design" ? "design" : MARKDOWN.test(pageRel) ? "markdown" : "html", archive: !loose },
     fallback,
@@ -309,7 +333,7 @@ async function bringOne(run: ArriveContext, unit: Unit, reserved: string | undef
     if (loads) return invalid(loads);
   }
 
-  // It must come back to GitHub exactly as GitHub has it, or the next pass would change one side of it.
+  // It must come back to GitHub exactly as GitHub has it, or the next pass would change one side of it. A copy is never sent.
   const fileName = fileNameOf(unit);
   const recordPath = join(unit.dir, loose ? fileName : directoryOf(kind, fileName));
   const inHandAt = new Map(compiled.files.filter(inHand).map((f) => [f.rel, f.data]));
@@ -321,16 +345,23 @@ async function bringOne(run: ArriveContext, unit: Unit, reserved: string | undef
     files: compiled.files.map((f) => ({ rel: f.rel, size: inHand(f) ? f.data.length : f.size })),
     entry: compiled.entry,
     sourceEntry: compiled.sourceEntry ?? null,
-    ...(loose ? { loose: { base: unit.dir, copies: [], at: {} } } : { shape: "directory" as const }),
+    ...(loose ? { loose: { base, copies: read.copies.map((p) => relIn(base, p)), at: {} } } : { shape: "directory" as const }),
   });
   if (recordPath !== unit.path) return invalid(`Bikeshed would keep it at ${recordPath}`);
-  for (const path of unit.files) if (!inHandAt.has(relOf(path))) return invalid(`Bikeshed would leave ${path} out`);
+  for (const f of read.files) if (!inHandAt.has(f.rel)) return invalid(`Bikeshed would leave ${f.repoPath} out`);
   const gitOf: Record<string, { gitSha: string; text: boolean }> = {};
   for (const { repoPath, rel } of layout.paths) {
     const data = inHandAt.get(rel);
     const e = run.read.github.get(repoPath);
     if (!data || !imported(e) || gitBlobSha(data) !== e!.sha) return invalid(`Bikeshed would send ${repoPath} back to GitHub changed`);
     gitOf[createHash("sha256").update(data).digest("hex")] = { gitSha: e!.sha, text: isUtf8Text(data) };
+  }
+  // A copy's bytes are known as the send keys them too, so it reads none of them back to compare.
+  const copies: Record<string, string> = {};
+  for (const path of read.copies) {
+    const data = inHandAt.get(relIn(base, path))!;
+    copies[path] = run.read.github.get(path)!.sha;
+    gitOf[createHash("sha256").update(data).digest("hex")] = { gitSha: copies[path], text: isUtf8Text(data) };
   }
 
   // 3. Its title, as an upload's.
@@ -377,8 +408,9 @@ async function bringOne(run: ArriveContext, unit: Unit, reserved: string | undef
     return invalid(dressed.error);
   }
 
-  // 7. Made under exactly that id, its record in its own batch.
-  const paths = Object.fromEntries(unit.files.map((path) => [path, run.read.github.get(path)!.sha]));
+  // 7. Made under exactly that id, its record in its own batch: what it writes in its paths, what it holds as a copy beside them.
+  const writes = read.files.map((f) => f.repoPath).filter((path) => !Object.hasOwn(copies, path));
+  const paths = Object.fromEntries(writes.map((path) => [path, run.read.github.get(path)!.sha]));
   const items = connectionRef(run.db, run.p.connId).collection("items");
   for (let attempt = 0; ; attempt++) {
     await guard(run);
@@ -412,8 +444,8 @@ async function bringOne(run: ArriveContext, unit: Unit, reserved: string | undef
             at: Timestamp.fromMillis(run.p.now()),
             gitOf,
             ...(run.over !== null ? { over: run.over } : {}),
-            // A page that came loose stays one file at its path (ruling 4b-R19).
-            ...(loose ? { shown: { base: unit.dir, copies: {} } } : {}),
+            // A page that came loose stays one file at its path (ruling 4b-R19), its version's root where it was laid out from.
+            ...(loose ? { shown: { base, copies } } : {}),
           }),
       });
     } catch (error) {
@@ -438,11 +470,93 @@ async function bringOne(run: ArriveContext, unit: Unit, reserved: string | undef
       return invalid(error.message);
     }
     run.wrote();
-    for (const { rel } of layout.paths) {
+    for (const rel of [...layout.paths.map((x) => x.rel), ...read.copies.map((path) => relIn(base, path))]) {
       const data = inHandAt.get(rel)!;
       run.hashed(createHash("sha256").update(data).digest("hex"), { gitSha: gitBlobSha(data), text: isUtf8Text(data) });
     }
-    return { made: { docId: id, folderId: target.id ?? run.root, fileName, claims: loose ? [unit.page] : [unit.path, ...unit.files] } };
+    if (loose) {
+      // A later page in the loop finds what this one writes and shows.
+      for (const path of writes) if (!run.owners.writing.has(path)) run.owners.writing.set(path, id);
+      run.owners.shows.set(id, { page: unit.page, shown: read.shown });
+    }
+    return { made: { docId: id, folderId: target.id ?? run.root, fileName, claims: loose ? [unit.page, ...read.shown] : [unit.path, ...unit.files] } };
+  }
+}
+
+/** A unit's files as read: each with its path in the version, the page's, where its version's root sits, and a loose page's copies and what it shows. */
+type Loose =
+  | { late: true }
+  | { hold: { reason: "unreadable-on-github" | "credential-on-github" | "lfs-on-github" | "too-large-on-github"; detail: string[] } }
+  | { files: { repoPath: string; rel: string; data: Buffer }[]; pageRel: string; base: string; copies: string[]; shown: string[] };
+
+/**
+ * A loose page and what it shows, read before anything is written: the page
+ * first, judged as a revise's is, then each file it shows (lib/github/shown.ts
+ * `scanShown`), each read and judged on its own, so one that can't be carried,
+ * too large, in LFS, a link or not given by GitHub, is skipped and the page
+ * comes in without it, and so is one past what a version holds, or one the
+ * layout couldn't send back where it is. Its version's root is the lowest
+ * directory the page and what it carries share. Each file it carries is its
+ * to write but where `assignWriters` gives it to another page: that one is a
+ * copy.
+ */
+async function readLoose(run: ArriveContext, unit: Unit, reserved: string | undefined, kind: "document" | "template" | "design"): Promise<Loose> {
+  const markdown = MARKDOWN.test(unit.name);
+  const shaOf = (path: string) => run.read.github.get(path)!.sha;
+  const page = await run.readWhole([{ repoPath: unit.page, rel: markdown ? "index.md" : "index.html", sha: shaOf(unit.page) }]);
+  run.spent.bytes += page.bytes;
+  if ("late" in page) return { late: true };
+  if ("hold" in page) return { hold: page.hold };
+  const pageData = page.got.get(unit.page)!;
+  const got = new Map<string, Buffer | null>();
+  let late = false;
+  const one = async (path: string): Promise<Buffer | null> => {
+    if (got.has(path)) return got.get(path)!;
+    if (late) return null;
+    const each = await run.readWhole([{ repoPath: path, rel: path, sha: shaOf(path) }]);
+    run.spent.bytes += each.bytes;
+    if ("late" in each) {
+      late = true;
+      return null;
+    }
+    const data = "got" in each ? each.got.get(path)! : null;
+    got.set(path, data);
+    return data;
+  };
+  const shown = await scanShown(unit.page, pageData.toString("utf8"), async (path) => (await one(path))?.toString("utf8") ?? null, run.read.github, run.mapping.path, run.eligible);
+  let carried: string[] = [];
+  let count = 1;
+  let bytes = pageData.length;
+  for (const path of shown) {
+    const data = await one(path);
+    if (late) return { late: true };
+    if (data === null || count + 1 > MAX_BUNDLE_FILES || bytes + data.length > MAX_VERSION_BYTES) continue;
+    count += 1;
+    bytes += data.length;
+    carried.push(path);
+  }
+  const key = reserved ?? `\u0000${unit.page}`;
+  const writers = assignWriters(Object.fromEntries([...run.owners.shows, [key, { page: unit.page, shown: carried }]]), Object.fromEntries(run.owners.writing));
+  for (;;) {
+    const base = versionRoot(unit.page, carried);
+    const pageRel = pageRelIn(unit.page, base);
+    const files = [{ repoPath: unit.page, rel: pageRel, data: pageData }, ...carried.map((path) => ({ repoPath: path, rel: relIn(base, path), data: got.get(path)! }))];
+    const copies = carried.filter((path) => writers[path] !== key);
+    // What the layout couldn't send back where it is, a name a clone can't hold say, can't be carried either.
+    const out = layoutOf({
+      kind,
+      format: markdown ? "markdown" : "html",
+      fileName: unit.name,
+      dir: unit.dir,
+      files: files.map((f) => ({ rel: f.rel, size: f.data.length })),
+      entry: markdown ? null : pageRel,
+      sourceEntry: markdown ? pageRel : null,
+      loose: { base, copies: copies.map((path) => relIn(base, path)), at: {} },
+    });
+    const left = new Set(out.left.filter((l) => l.why !== "copy" && l.why !== "rendered").map((l) => l.rel));
+    const drop = files.filter((f) => f.repoPath !== unit.page && left.has(f.rel)).map((f) => f.repoPath);
+    if (drop.length === 0) return { files, pageRel, base, copies, shown: carried };
+    carried = carried.filter((path) => !drop.includes(path));
   }
 }
 

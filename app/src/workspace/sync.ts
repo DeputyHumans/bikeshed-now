@@ -330,6 +330,7 @@ const REASONS: Record<ItemReason, true> = {
   "public-repo": true,
   "folder-paused": true,
   ignored: true,
+  "shared-file": true,
 };
 const STATES: Record<ItemState, true> = { synced: true, held: true, refused: true, partial: true };
 const isReason = (r: unknown): r is ItemReason => typeof r === "string" && Object.hasOwn(REASONS, r);
@@ -435,6 +436,12 @@ export function itemWords(
       return {
         fact: state === "partial" ? `.bikeshedignore leaves ${file || "a file"} out, so it stays as it is on each side, and the rest of this document syncs.` : IGNORED_FACT,
         fix: "Remove the line that matches it from .bikeshedignore.",
+      };
+    case "shared-file":
+      // A copy of a file another page that came from GitHub writes: Bikeshed's change to it stays here, and that page's goes.
+      return {
+        fact: `Your change to ${file || "a file"} stays in Bikeshed: another page shows it too, and that page sends it to GitHub.`,
+        fix: `Change ${file || "it"} on GitHub instead.`,
       };
     case "folder-paused": {
       // The folder on GitHub that waits, by its path: never the document's own, which `file` would fall back to.

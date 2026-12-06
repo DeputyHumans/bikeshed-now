@@ -222,7 +222,8 @@ export type ItemReason =
   | "paths-too-long"
   | "public-repo"
   | "folder-paused"
-  | "ignored";
+  | "ignored"
+  | "shared-file";
 
 /**
  * Why a page GitHub has under a synced folder doesn't come into Bikeshed: no

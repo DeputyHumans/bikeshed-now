@@ -122,9 +122,21 @@ export function layoutOf(input: LayoutInput): LayoutOutput {
   }
   const { loose } = input;
   if (loose) {
-    // One file at its path, whatever its version holds: the page where Bikeshed has it, the rest where its record has them or beside the page.
+    // One file at its path, whatever its version holds: the page where Bikeshed has it, the rest where its record has them or beside
+    // the page. Two that would land at one path, in any letter case, can't both go: the page first, then the order they came in.
     const at = (rel: string) => (Object.hasOwn(loose.at, rel) ? loose.at[rel] : join(loose.base, rel));
-    return { paths: files.map((file) => ({ repoPath: file.rel === page ? join(dir, fileName) : at(file.rel), rel: file.rel })), directory: false, left };
+    const where = new Map(files.map((file) => [file, file.rel === page ? join(dir, fileName) : at(file.rel)]));
+    const landed = new Set<string>();
+    const sent = new Set<LayoutFile>();
+    for (const file of pageFile ? [pageFile, ...files.filter((x) => x !== pageFile)] : files) {
+      const key = where.get(file)!.split("/").map(nameKey).join("/");
+      if (landed.has(key)) left.push({ rel: file.rel, why: "name" });
+      else {
+        landed.add(key);
+        sent.add(file);
+      }
+    }
+    return { paths: files.filter((file) => sent.has(file)).map((file) => ({ repoPath: where.get(file)!, rel: file.rel })), directory: false, left };
   }
   const directory =
     input.shape === "directory" ||

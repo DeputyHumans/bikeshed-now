@@ -57,7 +57,13 @@
  *    document and every one after it wait for the next loop, while what the
  *    tried ones came to stands, so a continuation never spends its time on
  *    them again (ruling R89). A Markdown document's rendering is Bikeshed's
- *    to make, so one found on GitHub is never taken.
+ *    to make, so one found on GitHub is never taken. A page that came from
+ *    GitHub loose, whose page or a stylesheet it shows GitHub changed, is
+ *    read again for what it shows (`rescan`, lib/github/shown.ts): a copy it
+ *    no longer shows leaves it, and a file it newly shows comes in, its to
+ *    write unless another page writes it or comes before it by path, while
+ *    a file it writes stays as long as GitHub has it. Its import agrees what
+ *    it writes and the copies it holds, each where it is.
  * 5. **Write** in the plan's order, folders moved, documents moved, renamed,
  *    revised, folders put in the Trash, then documents, each as the
  *    mapping's owner on channel `github`, through the same functions and
@@ -152,6 +158,7 @@ import { GithubError, installationApi, type GithubApi } from "./client";
 import { gitBlobSha, isUtf8Text } from "./gitsha";
 import { IMPORTED_MODES, leftOut, planInbound, type InboundAction, type InboundDoc, type InboundHold, type InboundHoldEntry, type InboundInput, type InboundPlan } from "./inbound";
 import { directoryOf } from "./layout";
+import { assignWriters, eligibility, placedAt, rootOf, scanShown, shownAgain, textKindOf } from "./shown";
 import { connectionRef, ours, stillOurs } from "./lease";
 import { isOtherRoot } from "./marker";
 import { HASH_MEMORY_MS, LeaseLost, listMapped, mainPath, MAX_FILE_BYTES, readBranch, recordShape, writeTimeoutMs, type BranchRead, type ItemRecord, type Listed, type SendBucket, type SendHooks, type SendPass } from "./send";
@@ -306,6 +313,18 @@ const pageOf = (v: DocumentData) =>
 const isRendering = (rel: string, v: DocumentData) =>
   typeof v.entry === "string" && rel === v.entry && rel !== pageOf(v) && (typeof v.sourceEntry === "string" || v.format === "markdown");
 
+/**
+ * Where each other file of a loose page is in version `v`: the files its record writes but its page, and the copies it holds, by
+ * repository path, each with its path in the version (lib/github/shown.ts `placedAt`). One its version no longer holds has none.
+ */
+function looseRels(rec: ItemRecord, v: DocumentData): Map<string, string> {
+  const page = pageOf(v);
+  const rels = (Array.isArray(v.files) ? (v.files as unknown[]) : []).filter((rel): rel is string => typeof rel === "string" && rel !== page && !isRendering(rel, v));
+  const path = pathOf(rec);
+  const paths = [...Object.keys(rec.paths).filter((p) => p !== path), ...Object.keys(rec.shown?.copies ?? {})];
+  return placedAt(paths, rels, [rec.shown?.base ?? dirOf(path), rootOf(rec.shown?.base ?? dirOf(path), page, path)]);
+}
+
 /** The branch's entries in path order, so what lies beneath a directory is found without walking them all. */
 class Entries {
   private sorted: string[];
@@ -338,6 +357,8 @@ class Entries {
       const e = this.all.get(p);
       return imported(e) && e.sha === sha;
     };
+    // A loose page agrees while every file it writes and every copy it holds does, wherever each is.
+    if (rec.shown) return Object.hasOwn(rec.paths, path) && [...Object.entries(rec.paths), ...Object.entries(rec.shown.copies)].every(([p, sha]) => same(p, sha));
     if (Object.hasOwn(rec.paths, path)) return same(path, rec.paths[path]);
     if (path === "") return false;
     return Object.entries(rec.paths).every(([p, sha]) => same(p, sha)) && this.beneath(path).every((p) => Object.hasOwn(rec.paths, p));
@@ -381,6 +402,17 @@ async function ingest(s: IngestPass): Promise<Ingested> {
   for (const [docId, r] of mine) if (!roots.has(r.root) || (Object.keys(r.paths).length === 0 && r.moved === undefined)) mine.delete(docId);
   const run = new Run(s, api, listed, mine, read);
   return { ...(await run.go()), mappings: serving() };
+}
+
+/**
+ * GitHub's files for a revise, read: what to lay over the version and remove from it, the paths the change names, and for a loose
+ * page what it writes and the copies it holds once it lands, each with its path in the version (lib/github/shown.ts).
+ */
+interface Ready {
+  overlay: { rel: string; data: Buffer }[];
+  remove: string[];
+  detail: string[];
+  loose?: { writes: Map<string, string>; copies: Map<string, string> };
 }
 
 /** A unit of work: a document, or a folder moved or put in the Trash whole. */
@@ -429,6 +461,12 @@ class Run {
   private readonly unreadable: Record<string, number>;
   /** Whether a record named a file in a connected tree when the loop began. */
   private readonly hadRecords: boolean;
+  /** What a loose page of each mapping may show, worked out once a loop (`shownScope`). */
+  private readonly scopes = new Map<string, (path: string) => boolean>();
+  /** Who writes what loose pages show, worked out once a loop (`owners`). */
+  private writers: ArriveContext["owners"] | null = null;
+  /** Every path the records account for on the branch, as this loop's inbound plan has them (`InboundPlan.claims`). */
+  private claimed: ReadonlySet<string> = new Set();
 
   constructor(
     private readonly s: IngestPass,
@@ -488,6 +526,7 @@ class Run {
       throw error;
     }
     const plan = planInbound(input);
+    this.claimed = new Set(plan.claims);
     // What .bikeshedignore leaves alone is none of this loop's: its record stays as it is, `moved` and `followed` included, and it
     // counts for nothing the breaker weighs (lib/github/inbound.ts).
     for (const docId of plan.alone ?? []) this.mine.delete(docId);
@@ -529,7 +568,7 @@ class Run {
     for (const a of actions) if (a.kind === "move" || a.kind === "place" || a.kind === "rename") relocated.set(a.docId, this.targetOf(a, this.mine.get(a.docId)!));
 
     // GitHub's files, read before anything is written, within the loop's bytes.
-    const ready = new Map<string, { overlay: { rel: string; data: Buffer }[]; remove: string[]; detail: string[] }>();
+    const ready = new Map<string, Ready>();
     let bytes = 0;
     /** Units this loop's reads came to something for, held or ready: only a loop that tried none hands over (ruling R89). */
     let tried = 0;
@@ -749,7 +788,44 @@ class Run {
       spent,
       memory,
       replan: (made) => this.arrivalPlan(root, claimed, made),
+      eligible: this.shownScope(root, claimed),
+      owners: this.owners(),
     };
+  }
+
+  /**
+   * What a loose page of mapping `root` may show (lib/github/shown.ts `eligibility`): nothing inside a directory a unit, a page
+   * that doesn't sync or a record accounts for, as the classifier reads the mapping beside what the records claim. Read once a
+   * loop.
+   */
+  private shownScope(root: string, claimed: ReadonlySet<string>): (path: string) => boolean {
+    const had = this.scopes.get(root);
+    if (had) return had;
+    const path = this.listed.roots.get(root) ?? "";
+    const folders = new Set([...this.folders.values()].filter((f) => f.root === root).map((f) => f.dir));
+    const classified = classify({ root: path, space: kindOf({ kind: this.mappingData.get(root)?.space }), entries: this.read.github, ignored: this.read.ignored, known: { folders, claimed: new Set(claimed) } });
+    const inside = [...classified.units.filter((u) => u.path !== u.page).map((u) => u.path), ...classified.notSynced.map((n) => n.path), ...claimed];
+    const scope = eligibility({ root: path, entries: this.read.github, ignored: this.read.ignored, directories: inside.filter((d) => this.entries.beneath(d).length > 0) });
+    this.scopes.set(root, scope);
+    return scope;
+  }
+
+  /**
+   * Who writes what loose pages show, from every record of the connection: each path a record writes, by the lowest docId writing
+   * it, and each loose page's own path and what it shows, the files it writes and its copies. Shared by the loop's mappings, and
+   * added to as pages come in.
+   */
+  private owners(): ArriveContext["owners"] {
+    if (this.writers) return this.writers;
+    const writing = new Map<string, string>();
+    const shows = new Map<string, { page: string; shown: string[] }>();
+    for (const docId of [...this.listed.records.keys()].sort(byString)) {
+      const rec = this.listed.records.get(docId)!;
+      for (const p of Object.keys(rec.paths)) if (!writing.has(p)) writing.set(p, docId);
+      if (rec.shown) shows.set(docId, { page: pathOf(rec), shown: [...Object.keys(rec.paths).filter((p) => p !== pathOf(rec)), ...Object.keys(rec.shown.copies)] });
+    }
+    this.writers = { writing, shows };
+    return this.writers;
   }
 
   /** The folder of mapping `root` at `dir`, as Bikeshed has it now, or the nearest one above it, the mapping's root at the least. */
@@ -899,9 +975,11 @@ class Run {
     const path = pathOf(rec);
     const file = shapeOfRecord(rec) === "file";
     const keyOf = keysOf(docId, versionId, v);
+    // A loose page's other files and copies too: a copy Bikeshed changed is Bikeshed's change, whose GitHub side then waits.
+    const loose = rec.shown ? looseRels(rec, v) : null;
     const out: string[] = [];
-    for (const [p, sha] of Object.entries(rec.paths)) {
-      const rel = file ? (p === path ? pageOf(v) : undefined) : p.startsWith(`${path}/`) ? p.slice(path.length + 1) : undefined;
+    for (const [p, sha] of [...Object.entries(rec.paths), ...Object.entries(rec.shown?.copies ?? {})]) {
+      const rel = file ? (p === path ? pageOf(v) : loose?.get(p)) : p.startsWith(`${path}/`) ? p.slice(path.length + 1) : undefined;
       const key = rel === undefined ? undefined : keyOf(rel);
       const now = key !== undefined && Object.hasOwn(rec.gitOf, key) ? rec.gitOf[key].gitSha : undefined;
       if (now !== undefined && now !== sha) out.push(p);
@@ -927,6 +1005,7 @@ class Run {
         fileName: typeof d.data.fileName === "string" ? d.data.fileName : "",
         kind: kindOf(d.data),
         ...(d.placed ? { placedBy: storedPlacements(d.data).find((p) => p.folderId === d.folderId)?.byUid ?? "" } : {}),
+        ...(rec?.shown && v ? { rels: Object.fromEntries(looseRels(rec, v)) } : {}),
       };
       const differs = rec && v ? this.differs(docId, rec, v, d.data.currentVersion) : [];
       if (differs.length > 0) docs[docId].differs = differs;
@@ -940,6 +1019,7 @@ class Run {
         version: rec.version,
         ...(rec.moved !== undefined ? { moved: rec.moved } : {}),
         ...(rec.followed !== undefined ? { followed: rec.followed } : {}),
+        ...(rec.shown ? { shown: rec.shown } : {}),
       };
     }
     const folders: InboundInput["folders"] = {};
@@ -1050,17 +1130,99 @@ class Run {
    * written, the agent instructions first (`readWhole`). A Markdown
    * document's rendering is left out.
    */
-  private async fetch(a: Extract<InboundAction, { kind: "revise" }>): Promise<{ bytes: number; hold?: Hold; late?: true; ready?: { overlay: { rel: string; data: Buffer }[]; remove: string[]; detail: string[] } }> {
+  private async fetch(a: Extract<InboundAction, { kind: "revise" }>): Promise<{ bytes: number; hold?: Hold; late?: true; ready?: Ready }> {
     const v = this.versions.get(a.docId) ?? {};
     const put = a.put.filter((f) => !isRendering(f.rel, v));
     const rec = this.mine.get(a.docId)!;
-    const detail = [...put.map((f) => f.repoPath), ...a.remove.map((rel) => (shapeOfRecord(rec) === "file" ? pathOf(rec) : join(pathOf(rec), rel)))].sort(byString);
+    // A loose page's other files are where they are, not beneath its page.
+    const loose = rec.shown ? looseRels(rec, v) : null;
+    const pathAt = new Map([...(loose ?? [])].map(([p, rel]) => [rel, p]));
+    const removed = (rel: string) => (shapeOfRecord(rec) === "file" ? pathAt.get(rel) ?? pathOf(rec) : join(pathOf(rec), rel));
+    const detail = [...put.map((f) => f.repoPath), ...a.remove.map(removed)].sort(byString);
     if (put.length === 0 && a.remove.length === 0) return { bytes: 0 };
     const order = [...put.filter((f) => isAgentInstructions(f.repoPath)), ...put.filter((f) => !isAgentInstructions(f.repoPath))];
     const read = await this.readWhole(order, { where: "ingest", unit: a.docId });
     if ("late" in read) return { bytes: read.bytes, late: true };
     if ("hold" in read) return { bytes: read.bytes, hold: read.hold };
-    return { bytes: read.bytes, ready: { overlay: put.map((f) => ({ rel: f.rel, data: read.got.get(f.repoPath)! })), remove: a.remove, detail } };
+    const ready: Ready = { overlay: put.map((f) => ({ rel: f.rel, data: read.got.get(f.repoPath)! })), remove: a.remove, detail };
+    if (!loose) return { bytes: read.bytes, ready };
+    const again = await this.rescan(a, rec, v, loose, read.got);
+    if ("late" in again) return { bytes: read.bytes + again.bytes, late: true };
+    const dropped = new Set(again.remove);
+    return {
+      bytes: read.bytes + again.bytes,
+      ready: { ...ready, overlay: [...ready.overlay.filter((f) => !dropped.has(f.rel)), ...again.overlay], remove: [...new Set([...a.remove, ...again.remove])].sort(byString), loose: again.loose },
+    };
+  }
+
+  /**
+   * A loose page whose page or a stylesheet it shows GitHub changed, read
+   * again for what it shows (lib/github/shown.ts): a copy it no longer shows
+   * leaves its version, and a file it newly shows comes in at its path from
+   * where its version's root sits, its to write unless a record writes it
+   * already or a page before it by path shows it too, read and judged as any
+   * file, one that can't be carried skipped. A file outside that root can't be
+   * held where the page finds it, so it doesn't come in. What the page writes
+   * stays while GitHub has it, shown or not. Answers what it writes and the
+   * copies it holds once the change lands, each with its path in the version,
+   * whatever changed.
+   */
+  private async rescan(
+    a: Extract<InboundAction, { kind: "revise" }>,
+    rec: ItemRecord,
+    v: DocumentData,
+    rels: Map<string, string>,
+    got: Map<string, Buffer>,
+  ): Promise<{ bytes: number; late: true } | { bytes: number; overlay: { rel: string; data: Buffer }[]; remove: string[]; loose: NonNullable<Ready["loose"]> }> {
+    const gone = new Set(a.remove);
+    const page = pathOf(rec);
+    const writes = new Map([...rels].filter(([p, rel]) => Object.hasOwn(rec.paths, p) && p !== page && !gone.has(rel)));
+    const copies = new Map([...rels].filter(([p, rel]) => Object.hasOwn(rec.shown!.copies, p) && !gone.has(rel)));
+    const pageRel = pageOf(v);
+    const changed = a.put.some((f) => f.rel === pageRel || textKindOf(f.rel) === "css");
+    const none = { bytes: 0, overlay: [], remove: [], loose: { writes, copies } };
+    if (!changed) return none;
+    let bytes = 0;
+    let late = false;
+    const read = async (path: string): Promise<Buffer | null> => {
+      if (got.has(path)) return got.get(path)!;
+      const e = this.read.github.get(path);
+      if (!imported(e) || late) return null;
+      const one = await this.readWhole([{ repoPath: path, rel: path, sha: e.sha }], { where: "ingest", unit: a.docId });
+      bytes += one.bytes;
+      if ("late" in one) late = true;
+      const data = "got" in one ? one.got.get(path)! : null;
+      if (data) got.set(path, data);
+      return data;
+    };
+    const at = this.placeOfRevise(a, rec, "file", pageRel);
+    const text = await read(at);
+    if (late) return { bytes, late: true };
+    // A page that can't be read again keeps what it showed.
+    if (text === null) return { ...none, bytes };
+    const root = this.listed.roots.get(rec.root) ?? "";
+    const shown = await scanShown(at, text.toString("utf8"), async (path) => (await read(path))?.toString("utf8") ?? null, this.read.github, root, this.shownScope(rec.root, this.claimed));
+    if (late) return { bytes, late: true };
+    const owners = this.owners();
+    const writers = assignWriters(Object.fromEntries([...owners.shows, [a.docId, { page: at, shown }]]), Object.fromEntries(owners.writing));
+    const held = new Set([...(Array.isArray(v.files) ? (v.files as string[]) : []), ...writes.values(), ...copies.values()]);
+    const { drop, add } = shownAgain({ docId: a.docId, shown, root: rootOf(rec.shown!.base, pageRel, at), writes, copies, held, writers });
+    for (const [p] of drop) copies.delete(p);
+    // Each file it newly shows, read and judged as any file: one that can't be carried is skipped.
+    const overlay: { rel: string; data: Buffer }[] = [];
+    for (const { path, rel, copy } of add) {
+      const data = await read(path);
+      if (late) return { bytes, late: true };
+      if (data === null) continue;
+      overlay.push({ rel, data });
+      if (copy) copies.set(path, rel);
+      else {
+        writes.set(path, rel);
+        if (!owners.writing.has(path)) owners.writing.set(path, a.docId);
+      }
+    }
+    owners.shows.set(a.docId, { page: at, shown: [...writes.keys(), ...copies.keys()] });
+    return { bytes, overlay, remove: drop.map(([, rel]) => rel), loose: { writes, copies } };
   }
 
   /**
@@ -1414,7 +1576,7 @@ class Run {
     }
   }
 
-  private async revise(a: Extract<InboundAction, { kind: "revise" }>, ready: { overlay: { rel: string; data: Buffer }[]; remove: string[]; detail: string[] } | undefined, memory: Map<string, Outcome>): Promise<void> {
+  private async revise(a: Extract<InboundAction, { kind: "revise" }>, ready: Ready | undefined, memory: Map<string, Outcome>): Promise<void> {
     if (!ready) return;
     const rec = this.mine.get(a.docId)!;
     const d = this.docs.get(a.docId)!;
@@ -1487,7 +1649,7 @@ class Run {
    * document Bikeshed moved keeps GitHub's place, so the send moves every
    * file GitHub has of it, one GitHub added included.
    */
-  private agreement(a: Extract<InboundAction, { kind: "revise" }>, rec: ItemRecord, ready: { overlay: { rel: string; data: Buffer }[]; remove: string[] }, versionId: string): ItemRecord {
+  private agreement(a: Extract<InboundAction, { kind: "revise" }>, rec: ItemRecord, ready: Ready, versionId: string): ItemRecord {
     const v = this.versions.get(a.docId) ?? {};
     const shape = shapeOfRecord(rec);
     const page = pageOf(v);
@@ -1500,6 +1662,7 @@ class Run {
     const keyOf = keysOf(a.docId, a.baseVersion, v);
     for (const rel of [...rels].sort(byString)) {
       if (gone.has(rel) || isRendering(rel, v) || leftOut(rel, kindOf(this.docs.get(a.docId)?.data ?? {}))) continue;
+      // A loose page's other files are where they are, each weighed below.
       if (shape === "file" && rel !== page) continue;
       const at = shape === "file" ? place : join(place, rel);
       // A file .bikeshedignore leaves alone was never compared: what was agreed for it stands, whatever GitHub holds there now, and so
@@ -1514,7 +1677,26 @@ class Run {
       const e = this.read.github.get(at);
       if (imported(e)) paths[at] = e.sha;
     }
-    const shas = new Set(Object.values(paths));
+    // A loose page's other files and copies: each as GitHub has it where it is, while its version holds it; one .bikeshedignore
+    // leaves alone keeps what was agreed for it, as any such file does.
+    const copies: Record<string, string> = {};
+    for (const [to, files, had] of [
+      [paths, ready.loose?.writes, rec.paths],
+      [copies, ready.loose?.copies, rec.shown?.copies ?? {}],
+    ] as const) {
+      for (const [p, rel] of [...(files ?? [])].sort(([x], [y]) => byString(x, y))) {
+        if (gone.has(rel)) continue;
+        if (this.read.ignored(p, false)) {
+          if (Object.hasOwn(had, p)) to[p] = had[p];
+          const key = keyOf(rel);
+          if (key !== undefined) alone.add(key);
+          continue;
+        }
+        const e = this.read.github.get(p);
+        if (imported(e)) to[p] = e.sha;
+      }
+    }
+    const shas = new Set([...Object.values(paths), ...Object.values(copies)]);
     const gitOf = Object.fromEntries(Object.entries(rec.gitOf ?? {}).filter(([k, g]) => shas.has(g.gitSha) || alone.has(k)));
     for (const f of ready.overlay) gitOf[createHash("sha256").update(f.data).digest("hex")] = { gitSha: gitBlobSha(f.data), text: isUtf8Text(f.data) };
     // Which head its mapping compared from: until it compares from another, this import is unfinished (ruling R73).
@@ -1537,8 +1719,8 @@ class Run {
       gitOf,
       ...(over !== null ? { over } : {}),
       ...(by !== undefined ? { by } : {}),
-      // A page that came loose stays one file at its path (ruling 4b-R19).
-      ...(rec.shown ? { shown: rec.shown } : {}),
+      // A page that came loose stays one file at its path (ruling 4b-R19), its version's root where it was laid out from.
+      ...(rec.shown ? { shown: { base: rec.shown.base, copies: Object.fromEntries(Object.entries(copies).sort(([x], [y]) => byString(x, y))) } } : {}),
     };
   }
 
@@ -1546,7 +1728,8 @@ class Run {
   private placeOfRevise(a: Extract<InboundAction, { kind: "revise" }>, rec: ItemRecord, shape: "file" | "directory", page: string): string {
     const moved = this.movedWant.get(a.docId);
     if (moved !== undefined) return moved;
-    const f = a.put[0];
+    // A one-file document is where its page is, whatever a loose page's change brought beside it.
+    const f = shape === "file" ? a.put.find((x) => x.rel === page) : a.put[0];
     if (f) return shape === "file" ? f.repoPath : f.repoPath.slice(0, f.repoPath.length - f.rel.length - 1);
     for (const at of [rec.moved, pathOf(rec)]) if (at !== undefined && imported(this.entries.all.get(shape === "file" ? at : join(at, page)))) return at;
     return pathOf(rec);

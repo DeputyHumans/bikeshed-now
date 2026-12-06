@@ -1156,3 +1156,71 @@ test("the plan is the same however paths are spelled or ordered", () => {
     assert.deepEqual(planInbound(reordered), p, `reordered case ${n}`);
   });
 });
+
+// ── A loose page and what it shows (lib/github/shown.ts) ─────────────────────────────────────
+
+/** A page that came from GitHub loose: its record writes `writes` besides its page, holds `copies`, and its version holds each at `rels`. */
+const LOOSE = { "docs/a.md": A, "docs/img/w.png": B, "docs/img/c.png": C };
+const looseRec = (extra = {}) => rec("docs/a.md", { "docs/a.md": A, "docs/img/w.png": B }, { shown: { base: "docs", copies: { "docs/img/c.png": C } }, ...extra });
+const looseDoc = (extra = {}) => doc({ fileName: "a.md", rels: { "docs/img/w.png": "img/w.png", "docs/img/c.png": "img/c.png" }, ...extra });
+
+test("a loose page's footprint holds the files it writes and its copies: GitHub's change to any of them revises it, each at its path in the version", () => {
+  check(
+    "GitHub changed a file it writes and a copy it holds",
+    input({ docs: { d1: looseDoc() }, records: { d1: looseRec() }, github: { ...LOOSE, "docs/img/w.png": D, "docs/img/c.png": E } }),
+    plan({ actions: [revise("d1", [["docs/img/c.png", "img/c.png", E], ["docs/img/w.png", "img/w.png", D]])] }),
+  );
+  check("nothing changed is nothing to do", input({ docs: { d1: looseDoc() }, records: { d1: looseRec() }, github: LOOSE }), plan());
+  check(
+    "a version not read, as one GitHub agrees with is never read, is keyed by its paths alone",
+    input({ docs: { d1: looseDoc({ rels: undefined, page: "" }) }, records: { d1: looseRec() }, github: LOOSE }),
+    plan(),
+  );
+});
+
+test("a loose page's shown file GitHub deleted leaves its version; its page deleted, it goes to the Trash, whatever it showed", () => {
+  check(
+    "a file it writes, deleted on GitHub",
+    input({ docs: { d1: looseDoc() }, records: { d1: looseRec() }, github: { "docs/a.md": A, "docs/img/c.png": C } }),
+    plan({ actions: [revise("d1", [], ["img/w.png"])] }),
+  );
+  check(
+    "its page deleted, what it showed still there",
+    input({ docs: { d1: looseDoc() }, records: { d1: looseRec() }, github: { "docs/img/w.png": B, "docs/img/c.png": C } }),
+    plan({ actions: [{ kind: "trash", docId: "d1" }], deletes: { R: { count: 1, items: [{ docId: "d1", path: "docs/a.md" }] } } }),
+  );
+});
+
+test("a copy Bikeshed changed waits for the send, and one its version no longer holds is no change to bring home", () => {
+  check(
+    "Bikeshed changed the copy GitHub changed too",
+    input({ docs: { d1: looseDoc({ differs: ["docs/img/c.png"] }) }, records: { d1: looseRec() }, github: { ...LOOSE, "docs/img/c.png": E } }),
+    plan(),
+  );
+  check(
+    "a copy dropped from its version in Bikeshed",
+    input({ docs: { d1: looseDoc({ rels: { "docs/img/w.png": "img/w.png" } }) }, records: { d1: looseRec() }, github: { ...LOOSE, "docs/img/c.png": E } }),
+    plan(),
+  );
+});
+
+test("a loose page renamed on GitHub follows its page alone: what it shows stays where it is", () => {
+  check(
+    "a.md renamed b.md, its picture where it was",
+    input({ docs: { d1: looseDoc() }, records: { d1: looseRec() }, github: { "docs/b.md": A, "docs/img/w.png": B, "docs/img/c.png": C }, renames: { R: [["docs/a.md", "docs/b.md"]] } }),
+    plan({ actions: [{ kind: "rename", docId: "d1", fileName: "b.md" }] }),
+  );
+});
+
+test("a loose page claims what it writes and its copies, so none of them is ever new", () => {
+  const row = input({ docs: { d1: looseDoc() }, records: { d1: looseRec() }, github: LOOSE });
+  assert.deepEqual(planInbound(row).claims, ["docs/a.md", "docs/img/c.png", "docs/img/w.png"]);
+});
+
+test("a loose page is found renamed only where its page is: what it shows beside a place is no rename to it", () => {
+  check(
+    "GitHub's recorded place for it holds only what it shows",
+    input({ docs: { d1: looseDoc() }, records: { d1: looseRec({ moved: "docs/b.md" }) }, github: { "docs/img/w.png": B, "docs/img/c.png": C } }),
+    plan({ actions: [{ kind: "trash", docId: "d1" }], deletes: { R: { count: 1, items: [{ docId: "d1", path: "docs/a.md" }] } } }),
+  );
+});

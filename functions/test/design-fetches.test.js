@@ -1,0 +1,142 @@
+// SPDX-License-Identifier: Apache-2.0
+// What a page, a Markdown file or a stylesheet loads, read by the one scanner the template refusal uses: every load, local or not, and the refusal's own answer unchanged, the refusal being SPEC §26's (SPEC §27).
+
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+
+const lib = () => require("../lib/lib/design/fetches.js");
+
+/**
+ * The refusal's scanner as it stood before it found local loads too, copied here so it can't drift with the code under test:
+ * `externalFetches` must answer exactly what this answers, for every text.
+ */
+const BEFORE = [
+  [/\b(?:src|srcset|poster|data)\s*=\s*["']?\s*(?:https?:)?\/\//i, "a src="],
+  [/<link\b[^>]*\bhref\s*=\s*["']?\s*(?:https?:)?\/\//i, "a <link href>"],
+  [/url\(\s*['"]?\s*(?:https?:)?\/\//i, "a url()"],
+  [/@import\s+(?:url\()?\s*['"]?\s*(?:https?:)?\/\//i, "an @import"],
+  [/!\[[^\]]*\]\(\s*<?(?:https?:)?\/\//i, "a Markdown image"],
+  [/<(?:iframe|object|embed)\b[^>]*\b(?:src|data)\s*=\s*["']?\s*(?:https?:)?\/\//i, "an embedded page"],
+];
+const before = (text) => BEFORE.filter(([re]) => re.test(text)).map(([, what]) => what);
+
+const urls = (text, kind) => lib().referencesIn(text, kind).map((r) => r.url);
+
+test("referencesIn finds a page's local loads as well as another site's: src, poster, data, a stylesheet link, url(), @import and an embedded page", () => {
+  const html = [
+    '<link rel="stylesheet" href="css/site.css">',
+    "<link rel=icon href=//cdn.example.com/i.png>",
+    '<a href="about.html">About</a>',
+    "<img src='img/a.png' alt=x>",
+    '<video poster="img/still.jpg" src=media/film.mp4></video>',
+    '<object data="doc.pdf"></object>',
+    '<iframe src="frame.html"></iframe>',
+    '<div style="background: url(img/bg.png)"></div>',
+    "<style>@import 'print.css'; .x { background: url( \"img/x.png\" ) }</style>",
+  ].join("\n");
+  assert.deepEqual(urls(html, "html"), [
+    "css/site.css",
+    "//cdn.example.com/i.png",
+    "img/a.png",
+    "img/still.jpg",
+    "media/film.mp4",
+    "doc.pdf",
+    "doc.pdf",
+    "frame.html",
+    "frame.html",
+    "img/bg.png",
+    "print.css",
+    "img/x.png",
+  ], "an <a href> is followed, never fetched, so it is no load; an embedded page's src is both a src= and an embedded page");
+});
+
+test("referencesIn reads every entry of a srcset, and each one's address alone", () => {
+  const got = lib().referencesIn('<img srcset="img/a-1x.png 1x, img/a-2x.png 2x,img/a-3x.png 3x" src="img/a.png">', "html");
+  assert.deepEqual(got.map((r) => r.url), ["img/a-1x.png", "img/a-2x.png", "img/a-3x.png", "img/a.png"]);
+});
+
+test("referencesIn reads a Markdown image only in Markdown, and a stylesheet only for url() and @import", () => {
+  const md = '# Travel\n\n![Map](../img/map.png "The map")\n\n![Logo](<img/my logo.png>)\n\n<img src="img/raw.png">\n';
+  assert.deepEqual(urls(md, "markdown"), ["../img/map.png", "img/my logo.png", "img/raw.png"]);
+  assert.deepEqual(urls(md, "html"), ["img/raw.png"], "in HTML, Markdown's image syntax is text");
+  const css = '@import url("base.css");\n@font-face { src: url(../fonts/a.woff2) format("woff2"); }\n.x { background: url(\'img/x.png\'); } /* src="no.png" */\n';
+  assert.deepEqual(urls(css, "css"), ["base.css", "base.css", "../fonts/a.woff2", "img/x.png"], "an @import url() is both, and a src= in a stylesheet is no load");
+});
+
+test("referencesIn keeps each load's place in the text, so the first a page shows comes first", () => {
+  const got = lib().referencesIn('<p>![b](b.png)</p><img src="a.png">![c](c.png)', "markdown");
+  assert.deepEqual(got.map((r) => [r.url, r.how]), [["b.png", "a Markdown image"], ["a.png", "a src="], ["c.png", "a Markdown image"]]);
+});
+
+const CORPUS = [
+  "",
+  "<p>nothing</p>",
+  '<img src="//x.example/a.png">',
+  '<img src="https://x.example/a.png">',
+  "<img src=HTTP://x.example/a.png>",
+  '<img src="img/a.png">',
+  '<img srcset="a.png 1x, //x.example/b.png 2x">',
+  '<img srcset=",//x.example/b.png">',
+  '<img data-src="//x.example/lazy.png">',
+  '<img src="a data=//x.example/inner">',
+  "<img src='\"//x.example/a.png'>",
+  '<img src=""//x.example/a.png>',
+  '<link rel="stylesheet" href="local.css" data-href="//x.example/a.css">',
+  '<link href="//x.example/a.css" rel=stylesheet title="local.css">',
+  "<link <link href=//x.example/a.css>",
+  '<link rel=stylesheet>\n<a href="//x.example/page">',
+  "<linkhref=//x.example/a.css>",
+  '<LINK HREF="//x.example/a.css">',
+  "url(//x.example/a.png)",
+  "url( 'https://x.example/a.png' )",
+  "myurl(//x.example/a.png)",
+  "url(url(//x.example/a.png))",
+  "@import url(//x.example/a.css);",
+  "@import url (//x.example/a.css);",
+  "@import 'https://x.example/a.css';",
+  "@importurl(//x.example/a.css)",
+  "@import url(url(//x.example/a.css))",
+  "![a](//x.example/a.png)",
+  "![a ![b](//x.example/b.png)",
+  "![a](<//x.example/a.png>)",
+  "![a] (//x.example/a.png)",
+  "![a](local.png) ![b](https://x.example/b.png)",
+  '<iframe src="frame.html" data-x="1" src2="//x.example">',
+  '<iframe title="a" src="//x.example/frame">',
+  '<object type=a data="//x.example/doc.pdf">',
+  "<embed src=//x.example/e.swf>",
+  '<iframe srcset="//x.example/frame">',
+  "<iframe\nsrc=//x.example/frame>",
+  '<video poster="//x.example/still.jpg">',
+  "<img src = '  //x.example/a.png'>",
+  '<img\tsrc\t=\t"\t//x.example/a.png">',
+  "<p>src= //x.example</p>",
+  "<p>src=//x.example data=/local</p>",
+  "<style>.a{background:url(\"//x.example/a.png\")}</style>",
+];
+
+test("externalFetches answers exactly what it answered before, on every text the corpus holds", () => {
+  for (const text of CORPUS) assert.deepEqual(lib().externalFetches(text), before(text), JSON.stringify(text));
+});
+
+test("externalFetches answers exactly what it answered before, on 10,000 texts made of the scanner's own pieces", () => {
+  const PIECES = [
+    "<img ", "<link ", "<iframe ", "<object ", "<embed ", "<a ", "<video ", "src", "srcset", "poster", "data", "href", "data-src", "src2",
+    "=", " = ", '"', "'", " ", "\t", "\n", ">", "<", "url(", "url( ", ")", "@import ", "@import url(", "![", "](", "]", "[", "<", ",",
+    "//", "https://", "HTTP://", "http:", "x.example/a.png", "a.png", "1x", "2x", ";", "local.css", "my", "url",
+  ];
+  let seed = 20261206;
+  const random = () => {
+    seed = (seed * 1103515245 + 12345) % 2147483648;
+    return seed / 2147483648;
+  };
+  let found = 0;
+  for (let i = 0; i < 10000; i++) {
+    let text = "";
+    for (let n = 1 + Math.floor(random() * 24); n > 0; n--) text += PIECES[Math.floor(random() * PIECES.length)];
+    const want = before(text);
+    if (want.length > 0) found += 1;
+    assert.deepEqual(lib().externalFetches(text), want, JSON.stringify(text));
+  }
+  assert.ok(found > 600, `the texts reach the refusal often enough to mean something: ${found}`);
+});

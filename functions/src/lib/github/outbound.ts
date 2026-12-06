@@ -25,7 +25,8 @@ import { nameKey } from "./names";
  *   unowned file already holding what it would write is adopted.
  * - **Otherwise** it writes what differs, and deletes the recorded files it
  *   gave up, never a file its record doesn't name nor one another record
- *   that stays still names.
+ *   that stays still names, nor one it `keeps`: a loose page's other files,
+ *   which its record lets go of once it no longer sends them, gone or not.
  *
  * A refused item writes and deletes nothing, and so does a held one: what
  * their records name stays theirs on GitHub, untouched. An item ingest
@@ -60,9 +61,23 @@ import { nameKey } from "./names";
 /**
  * Why an item isn't synced: the send's own reasons, and the holds ingest gives it. `folder-paused` is a document waiting for the
  * paused folder its record is in, wherever it syncs from now (rulings R65, R70). `ignored` is one .bikeshedignore leaves alone,
- * refused like any refusal, so its record stays as it was until the line goes (lib/github/ignore.ts).
+ * refused like any refusal, so its record stays as it was until the line goes (lib/github/ignore.ts). `shared-file` is a loose
+ * page sent in part, its change to a copy of a file another page writes staying in Bikeshed (lib/github/shown.ts).
  */
-export type Reason = "changed-on-github" | "taken-on-github" | "credential" | "folder-name" | "paths-too-long" | "ignored" | "name-clash" | "too-large" | "name" | "folder-paused" | Withheld | InboundHold;
+export type Reason =
+  | "changed-on-github"
+  | "taken-on-github"
+  | "credential"
+  | "folder-name"
+  | "paths-too-long"
+  | "ignored"
+  | "name-clash"
+  | "too-large"
+  | "name"
+  | "shared-file"
+  | "folder-paused"
+  | Withheld
+  | InboundHold;
 
 /**
  * Why an item may not be on GitHub at all: `public-repo`, a document listed
@@ -105,15 +120,22 @@ export interface PlanItem {
   /**
    * The rest goes. `files` are the repository paths left out; one already sent stays as it was while the item stays put and its new
    * files don't need the place. `ignored`: .bikeshedignore matches them, and the send never shows the plan them at all, so one
-   * already sent stays as it is wherever the item goes (lib/github/send.ts `leftAlone`).
+   * already sent stays as it is wherever the item goes (lib/github/send.ts `leftAlone`). `shared-file`: copies of files another
+   * page writes, changed in Bikeshed while GitHub still has what was agreed, which are never sent (lib/github/shown.ts).
    */
-  partial?: { reason: "too-large" | "name" | "ignored"; files: string[] };
+  partial?: { reason: "too-large" | "name" | "ignored" | "shared-file"; files: string[] };
   /** Why ingest couldn't bring GitHub's change home, or why it waits for a paused folder: it is held with this reason, writes nothing, and keeps its record. */
   hold?: { reason: InboundHold | "folder-paused"; detail?: string[] };
   /** It may not be on GitHub: given with `state: "gone"`, it goes as a gone item does, and stands held for this reason. */
   withheld?: { reason: Withheld };
   /** It left the tree its record is in: what it recorded goes whatever GitHub did to it, GitHub's history keeping any edit (ruling R64). */
   leaves?: true;
+  /**
+   * The repository paths it writes but never deletes: a loose page's files but its page (lib/github/shown.ts), since another page,
+   * or a person's own link, may use any of them. One it no longer sends, gone or out of its layout, is let go of: dropped from its
+   * record, nothing written for it, and whatever GitHub did to it is no change to wait for.
+   */
+  keeps?: string[];
   /**
    * Its files at the place GitHub moved it to, by its record's `moved`: a withheld or leaving item's go too (rulings R60, R64), any
    * other gone item's hold it (ruling R72), and so do a live item's outside where it goes now (ruling R87).
@@ -277,6 +299,8 @@ interface Entry {
   kept: Paths;
   /** Where it goes: what it keeps and what it sends. */
   target: Paths;
+  /** Recorded paths it never deletes (`PlanItem.keeps`). */
+  keeps: Set<string>;
 }
 
 interface Standing {
@@ -469,7 +493,7 @@ export function planOutbound(input: PlanInput, options: PlanOptions = {}): Plan 
     if (left.size > 0) for (const p of wanted.keys()) sends.add({ key: keyOf(p) });
     const kept = new Map([...recorded].filter(([p]) => left.has(p) && sends.against(keyOf(p)).length === 0));
     const recordedKeys = new Set([...recorded.keys()].map(keyOf));
-    return { docId, item, recorded, recordedKeys, wanted, kept, target: new Map([...kept, ...wanted]) };
+    return { docId, item, recorded, recordedKeys, wanted, kept, target: new Map([...kept, ...wanted]), keeps: new Set(item?.keeps ?? []) };
   };
   for (const item of input.items) {
     if (item.state === "live" && !item.layout) throw new Error(`a live item needs its layout: ${item.docId}`);
@@ -508,7 +532,10 @@ export function planOutbound(input: PlanInput, options: PlanOptions = {}): Plan 
       continue;
     }
     // What it leaves behind goes as it is now on GitHub, whatever GitHub made of it.
-    const changed = e.item.leaves ? [] : [...e.recorded].filter(([p, sha]) => github.get(p) !== sha && github.get(p) !== e.target.get(p)).map(([p]) => p);
+    // A file it keeps but no longer sends is let go of, so GitHub's change to it is nothing to wait for.
+    const changed = e.item.leaves
+      ? []
+      : [...e.recorded].filter(([p, sha]) => github.get(p) !== sha && github.get(p) !== e.target.get(p) && !(e.keeps.has(p) && !e.target.has(p))).map(([p]) => p);
     // Gone, and not leaving, with files where GitHub moved it: GitHub changed it, as surely as by an edit (ruling R72). Live, with
     // such files outside where it goes now: Bikeshed moved it elsewhere while a pass followed GitHub's move, so it waits as changed
     // on both sides, never sent beside GitHub's copy (ruling R87).
@@ -565,7 +592,8 @@ export function planOutbound(input: PlanInput, options: PlanOptions = {}): Plan 
       owning(p, sha, [docId, ...(givers.get(p) ?? [])]);
     }
     for (const p of e.recorded.keys()) {
-      if (e.target.has(p) || holders.has(p) || stays.has(p) || !github.has(p)) continue;
+      // A file it keeps is never deleted: its record lets go of it, and GitHub keeps it for whoever else uses it.
+      if (e.target.has(p) || holders.has(p) || stays.has(p) || !github.has(p) || e.keeps.has(p)) continue;
       removed.push(p);
       owning(p, null, [docId]);
     }

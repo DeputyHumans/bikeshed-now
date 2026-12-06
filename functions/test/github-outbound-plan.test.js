@@ -1297,3 +1297,69 @@ test("a live item with files where GitHub moved it, outside where it goes now, w
     items: { d1: { state: "synced", paths: { "docs/plan.md": A } } },
   });
 });
+
+// ── A loose page's other files: written, never deleted (lib/github/shown.ts) ─────────────────
+
+test("a loose page gone removes only its page: what it keeps is never deleted, only let go of by its record, whatever GitHub did to it", () => {
+  const records = { d1: rec({ "docs/a.md": A, "docs/img/map.png": B, "docs/img/added.png": C }) };
+  for (const [label, item, github] of [
+    ["in the Trash", gone("d1", { path: "docs/a.md", keeps: ["docs/img/map.png", "docs/img/added.png"] }), { "docs/a.md": A, "docs/img/map.png": B, "docs/img/added.png": C }],
+    ["GitHub changed what it keeps", gone("d1", { path: "docs/a.md", keeps: ["docs/img/map.png", "docs/img/added.png"] }), { "docs/a.md": A, "docs/img/map.png": X, "docs/img/added.png": C }],
+    ["left the tree", gone("d1", { path: "docs/a.md", leaves: true, keeps: ["docs/img/map.png", "docs/img/added.png"] }), { "docs/a.md": A, "docs/img/map.png": B, "docs/img/added.png": C }],
+  ]) {
+    const plan = planOutbound({ items: [item], records, github });
+    assert.deepEqual(plan.writes, [del("docs/a.md")], label);
+    assert.deepEqual([plan.items.d1.state, plan.items.d1.paths, plan.items.d1.version], ["synced", {}, null], label);
+  }
+});
+
+test("a file a loose page keeps that leaves its layout is dropped from its record, and nothing is written for it", () => {
+  check({
+    input: {
+      items: [live("d1", "docs/a.md", { "docs/a.md": A }, { keeps: ["docs/img/map.png"] })],
+      records: { d1: rec({ "docs/a.md": A, "docs/img/map.png": B }) },
+      github: { "docs/a.md": A, "docs/img/map.png": X },
+    },
+    writes: [],
+    items: { d1: { state: "synced", paths: { "docs/a.md": A } } },
+  });
+  // Without `keeps` it is any file an item gave up: deleted where GitHub has it as agreed.
+  check({
+    input: { items: [live("d1", "docs/a.md", { "docs/a.md": A })], records: { d1: rec({ "docs/a.md": A, "docs/img/map.png": B }) }, github: { "docs/a.md": A, "docs/img/map.png": B } },
+    writes: [del("docs/img/map.png")],
+    items: { d1: { state: "synced", paths: { "docs/a.md": A } } },
+  });
+});
+
+test("a file a loose page keeps and still sends is written and recorded as any of its files is, and GitHub's change to it still holds it", () => {
+  check({
+    input: {
+      items: [live("d1", "docs/a.md", { "docs/a.md": A, "docs/img/new.png": C }, { keeps: ["docs/img/new.png"] })],
+      records: { d1: rec({ "docs/a.md": A }) },
+      github: { "docs/a.md": A },
+    },
+    writes: [add("docs/img/new.png", C)],
+    items: { d1: { state: "synced", paths: { "docs/a.md": A, "docs/img/new.png": C } } },
+  });
+  check({
+    input: {
+      items: [live("d1", "docs/a.md", { "docs/a.md": A, "docs/img/map.png": C }, { keeps: ["docs/img/map.png"] })],
+      records: { d1: rec({ "docs/a.md": A, "docs/img/map.png": B }) },
+      github: { "docs/a.md": A, "docs/img/map.png": X },
+    },
+    writes: [],
+    items: { d1: { state: "held", reason: "changed-on-github", detail: ["docs/img/map.png"] } },
+  });
+});
+
+test("a copy changed in Bikeshed leaves its page partial shared-file, naming it, and the rest goes", () => {
+  check({
+    input: {
+      items: [live("d1", "docs/a.md", { "docs/a.md": B }, { partial: { reason: "shared-file", files: ["docs/img/map.png"] } })],
+      records: { d1: rec({ "docs/a.md": A }) },
+      github: { "docs/a.md": A, "docs/img/map.png": C },
+    },
+    writes: [add("docs/a.md", B)],
+    items: { d1: { state: "partial", reason: "shared-file", detail: ["docs/img/map.png"], paths: { "docs/a.md": B }, version: "v2" } },
+  });
+});

@@ -117,6 +117,12 @@ describe("every reason", () => {
       ".bikeshedignore leaves docs/guide/art.psd out, so it stays as it is on each side, and the rest of this document syncs.",
       "Remove the line that matches it from .bikeshedignore.",
     ],
+    [
+      "shared-file",
+      item({ state: "partial", path: "docs/beta.md", detail: ["docs/img/map.png"] }),
+      "Your change to docs/img/map.png stays in Bikeshed: another page shows it too, and that page sends it to GitHub.",
+      "Change docs/img/map.png on GitHub instead.",
+    ],
   ];
   it.each(cases)("%s says its fact and its fix", (reason, sync, fact, fix) => {
     expect(itemWords(reason, sync.state, sync)).toEqual({ fact, fix });

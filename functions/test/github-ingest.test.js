@@ -3723,3 +3723,122 @@ test("ingest reads the branch when no record names a file, so a page pushed to a
   assert.equal(w.doc("first")?.fileName, "first.md");
   assert.deepEqual(stateOf(w, "first"), ["synced", undefined, "docs/first.md"]);
 });
+
+// --- A loose page's shown files, both ways (lib/github/shown.ts) ----------------------------------
+
+const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0xff, 0xfe]);
+const PNG2 = Buffer.concat([PNG, Buffer.from("two")]);
+const PNG3 = Buffer.concat([PNG, Buffer.from("three")]);
+/** A version's file as it was stored, as bytes, and the files it holds. */
+const bytesOf = (w, id, v, rel) => {
+  const ver = versionOf(w, id, v);
+  const i = ver.files.indexOf(rel);
+  return i === -1 ? undefined : w.bucket.objects.get(`docs/${id}/blobs/${ver.hashes[i]}`);
+};
+const filesOf = (w, id, v) => [...versionOf(w, id, v).files].sort();
+/** Two pages that show one picture, as GitHub has them: alpha first by path. */
+const SHARED = { "docs/alpha.md": "# Alpha\n\n![Map](img/map.png)\n", "docs/beta.md": "# Beta\n\n![Map](img/map.png)\n", "docs/img/map.png": PNG };
+
+/** The pass after: nothing written to GitHub, nothing changed in Bikeshed. */
+async function writesNothing(w, label = "the next pass writes nothing") {
+  const head = w.head().sha;
+  const was = snapshot(w);
+  w.gh.requests.length = 0;
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(gitWrites(w), [], label);
+  assert.equal(w.head().sha, head, label);
+  assert.equal(snapshot(w), was, `${label}: nothing changed in Bikeshed`);
+}
+
+test("Review Focus 3: an image two pages show comes into both, the first page by path writes it, and GitHub's change reaches both", async () => {
+  const w = world();
+  w.push(SHARED);
+  await w.pass();
+  assert.deepEqual([Object.keys(w.item("alpha").paths).sort(), w.item("beta").shown.copies], [["docs/alpha.md", "docs/img/map.png"], { "docs/img/map.png": gitSha(PNG) }]);
+  w.push({ "docs/img/map.png": PNG2 });
+  w.clock += MIN;
+  // What the import agrees is written with its version: the copy's new hash with it, never left for the send to put right.
+  const agreed = [];
+  const set = w.store.set;
+  w.store.set = function (key, value) {
+    if (key === `${CONN}/items/beta`) agreed.push(JSON.parse(JSON.stringify(value.shown)));
+    return set.call(w.store, key, value);
+  };
+  await w.pass();
+  w.store.set = set;
+  assert.deepEqual(agreed, [{ base: "docs", copies: { "docs/img/map.png": gitSha(PNG2) } }], "agreed once, in the import's own transaction");
+  for (const id of ["alpha", "beta"]) {
+    assert.equal(w.doc(id).currentVersion, "v2", id);
+    assert.deepEqual(bytesOf(w, id, "v2", "img/map.png"), PNG2, `${id} has GitHub's new picture`);
+    assert.equal(textOf(w, id, "v2", "index.md"), SHARED[`docs/${id}.md`], `${id}'s page as it was`);
+    assert.deepEqual(stateOf(w, id), ["synced", undefined, `docs/${id}.md`], id);
+  }
+  assert.deepEqual(w.item("alpha").paths["docs/img/map.png"], gitSha(PNG2), "the writer agrees GitHub's new bytes");
+  assert.deepEqual(w.item("beta").shown, { base: "docs", copies: { "docs/img/map.png": gitSha(PNG2) } }, "and so does the copy");
+  assert.deepEqual(w.item("beta").paths, { "docs/beta.md": gitSha(SHARED["docs/beta.md"]) });
+  assert.deepEqual(gitWrites(w), [], "nothing goes back");
+  await writesNothing(w);
+});
+
+test("a file the page writes stays in its version when GitHub edits the page to stop showing it, and a copy it stops showing leaves", async () => {
+  const w = world();
+  w.push(SHARED);
+  await w.pass();
+  w.push({ "docs/alpha.md": "# Alpha\n\nNo map now.\n", "docs/beta.md": "# Beta\n\nNo map here either.\n" });
+  w.clock += MIN;
+  const agreed = [];
+  const set = w.store.set;
+  w.store.set = function (key, value) {
+    if (key === `${CONN}/items/beta`) agreed.push(JSON.parse(JSON.stringify(value.shown)));
+    return set.call(w.store, key, value);
+  };
+  await w.pass();
+  w.store.set = set;
+  assert.deepEqual(agreed, [{ base: "docs", copies: {} }], "the import lets go of the copy itself, in its own transaction");
+  assert.deepEqual(filesOf(w, "alpha", "v2"), ["img/map.png", "index.html", "index.md"], "what it writes stays while GitHub has it");
+  assert.deepEqual(Object.keys(w.item("alpha").paths).sort(), ["docs/alpha.md", "docs/img/map.png"]);
+  assert.deepEqual(filesOf(w, "beta", "v2"), ["index.html", "index.md"], "a copy it no longer shows leaves it");
+  assert.deepEqual(w.item("beta").shown, { base: "docs", copies: {} });
+  assert.deepEqual(gitWrites(w), []);
+  assert.ok(w.files()["docs/img/map.png"] !== undefined, "and nothing is deleted on GitHub");
+  await writesNothing(w);
+});
+
+test("a shown file gone from GitHub leaves the version, and one newly shown comes in", async () => {
+  const w = world();
+  w.push({ "docs/travel.md": "# Travel\n\n![A](img/a.png)\n", "docs/img/a.png": PNG, "docs/img/b.png": PNG2 });
+  await w.pass();
+  assert.deepEqual(filesOf(w, "travel", "v1"), ["img/a.png", "index.html", "index.md"]);
+  w.push({ "docs/img/a.png": null });
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(filesOf(w, "travel", "v2"), ["index.html", "index.md"], "gone from GitHub, gone from its version");
+  assert.deepEqual(Object.keys(w.item("travel").paths), ["docs/travel.md"]);
+  w.push({ "docs/travel.md": "# Travel\n\n![B](img/b.png)\n" });
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(filesOf(w, "travel", "v3"), ["img/b.png", "index.html", "index.md"], "what it shows now comes in");
+  assert.deepEqual(bytesOf(w, "travel", "v3", "img/b.png"), PNG2);
+  assert.deepEqual(w.item("travel").paths, { "docs/img/b.png": gitSha(PNG2), "docs/travel.md": gitSha("# Travel\n\n![B](img/b.png)\n") });
+  assert.deepEqual(gitWrites(w), []);
+  await writesNothing(w);
+});
+
+test("a page newly showing a file another page writes holds a copy of it, and a stylesheet's change brings what it shows", async () => {
+  const w = world();
+  w.push({ ...SHARED, "docs/gamma.html": '<!doctype html><title>Gamma</title><link rel="stylesheet" href="css/g.css">\n', "docs/css/g.css": "body { color: red }\n", "docs/img/bg.png": PNG3 });
+  await w.pass();
+  w.push({ "docs/gamma.html": '<!doctype html><title>Gamma</title><link rel="stylesheet" href="css/g.css"><img src="img/map.png">\n' });
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(filesOf(w, "gamma", "v2"), ["css/g.css", "img/map.png", "index.html"]);
+  assert.deepEqual(w.item("gamma").shown.copies, { "docs/img/map.png": gitSha(PNG) }, "alpha writes it already: gamma holds a copy");
+  w.push({ "docs/css/g.css": "body { background: url(../img/bg.png) }\n" });
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(filesOf(w, "gamma", "v3"), ["css/g.css", "img/bg.png", "img/map.png", "index.html"], "what its stylesheet shows now comes in");
+  assert.equal(w.item("gamma").paths["docs/img/bg.png"], gitSha(PNG3));
+  assert.deepEqual(gitWrites(w), []);
+  await writesNothing(w);
+});
