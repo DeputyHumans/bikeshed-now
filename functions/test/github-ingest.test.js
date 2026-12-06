@@ -3794,6 +3794,40 @@ test("Review Focus 3: an image two pages show comes into both, the first page by
   await writesNothing(w);
 });
 
+test("a copy Bikeshed changed stays Bikeshed's change when a pass dies once its commit is in, before its record knows the copy's bytes: GitHub's change to it holds the page changed-on-github (ruling 4b-R33)", async () => {
+  const w = world();
+  w.push(SHARED);
+  await w.pass();
+  // In one interval: beta's copy and its page changed in Bikeshed, and the picture changed on alpha, which writes it.
+  const page = (text, picture) => ({ files: { "index.md": text, "index.html": `<p>${text}</p>`, "img/map.png": picture }, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
+  w.publish("beta", "hb", page(SHARED["docs/beta.md"], PNG2));
+  w.publish("beta", "hb", page("# Beta\n\nEdited in Bikeshed.\n\n![Map](img/map.png)\n", PNG2));
+  w.publish("alpha", "hb", page(SHARED["docs/alpha.md"], PNG3));
+  // The pass sends alpha's picture and beta's page, and dies once the branch has moved, before any record is written.
+  let lost = false;
+  w.tap({
+    after: (req) => {
+      if (req.method === "PATCH" && !lost) {
+        lost = true;
+        throw new TypeError("fetch failed", { cause: Object.assign(new Error("other side closed"), { code: "UND_ERR_SOCKET" }) });
+      }
+    },
+  });
+  w.clock += MIN;
+  await assert.rejects(w.pass());
+  setTransport(w.gh.transport);
+  assert.deepEqual(w.files()["docs/img/map.png"], PNG3.toString("utf8"), "alpha's picture is on GitHub");
+  // The next pass settles the commit's records, then weighs GitHub's change to beta's copy against Bikeshed's bytes for it.
+  w.clock += require("../lib/lib/github/lease.js").LEASE_MS + MIN;
+  await w.pass();
+  w.clock += MIN;
+  await w.pass();
+  const d = w.doc("beta");
+  assert.deepEqual(bytesOf(w, "beta", d.currentVersion, "img/map.png"), PNG2, "Bikeshed's copy is never replaced");
+  assert.deepEqual(stateOf(w, "beta").slice(0, 2), ["held", "changed-on-github"]);
+  assert.deepEqual(w.doc("beta").sync.detail, ["docs/img/map.png"]);
+});
+
 test("a file the page writes stays in its version when GitHub edits the page to stop showing it, and a copy it stops showing leaves", async () => {
   const w = world();
   w.push(SHARED);

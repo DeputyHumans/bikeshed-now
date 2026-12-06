@@ -1057,6 +1057,26 @@ class Run {
   }
 
   /**
+   * A loose page's record's `gitOf`, with what Bikeshed holds of each of its never-sent files in the current version that it
+   * doesn't name, a copy or one .bikeshedignore leaves out, hashed from the bytes Bikeshed stored (`keptHashes`). A pass that dies
+   * once its commit is in settles its records with the `gitOf` they had, so a copy Bikeshed changed would otherwise read as agreed,
+   * and GitHub's change to it would come in over it (ruling 4b-R33). Only such a file is read, and only until a send names it.
+   */
+  private async knownBytes(docId: string, rec: ItemRecord, v: DocumentData, versionId: unknown): Promise<NonNullable<ItemRecord["gitOf"]>> {
+    const gitOf = rec.gitOf ?? {};
+    if (typeof versionId !== "string" || !safeSegment(versionId)) return gitOf;
+    const keyOf = keysOf(docId, versionId, v);
+    const rels = looseRels(rec, v);
+    const never = [...Object.keys(rec.shown?.copies ?? {}), ...Object.keys(rec.paths).filter((p) => this.read.ignored(p, false))];
+    const unknown = never.flatMap((p) => {
+      const rel = rels.get(p);
+      const key = rel === undefined ? undefined : keyOf(rel);
+      return rel !== undefined && key !== undefined && !Object.hasOwn(gitOf, key) ? [rel] : [];
+    });
+    return unknown.length === 0 ? gitOf : { ...gitOf, ...(await this.keptHashes(docId, v, unknown)) };
+  }
+
+  /**
    * The files a record agrees whose bytes in the current version are something else, by the git SHA its `gitOf` keeps for the
    * version's file there: the send writes `gitOf` for every file of the version, a file .bikeshedignore left out included, so a
    * file sent while the line stood can't be one. A file `gitOf` names nothing for is taken as it was agreed.
@@ -1098,7 +1118,8 @@ class Run {
         ...(d.placed ? { placedBy: storedPlacements(d.data).find((p) => p.folderId === d.folderId)?.byUid ?? "" } : {}),
         ...(rec?.shown && v ? { rels: Object.fromEntries(looseRels(rec, v)) } : {}),
       };
-      const differs = rec && v ? this.differs(docId, rec, v, d.data.currentVersion) : [];
+      const known = rec?.shown && v ? { ...rec, gitOf: await this.knownBytes(docId, rec, v, d.data.currentVersion) } : rec;
+      const differs = known && v ? this.differs(docId, known, v, d.data.currentVersion) : [];
       if (differs.length > 0) docs[docId].differs = differs;
       // A newer version that differs from its record only in files never sent: GitHub's change to the rest is revised onto it
       // (ruling 4b-R35).
