@@ -125,10 +125,11 @@
  * written to GitHub here, and no token, file or address is logged.
  */
 
+import * as admin from "firebase-admin";
 import type { DocumentData, DocumentSnapshot, Firestore } from "firebase-admin/firestore";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { createHash } from "node:crypto";
-import { MAX_BUNDLE_BYTES, MAX_VERSION_BYTES } from "../../config";
+import { bucketName, MAX_BUNDLE_BYTES, MAX_VERSION_BYTES } from "../../config";
 import { canManageSharing, frozenWrite, isPurged, isTrashed, isUnpublished, type DocAclData } from "../acl";
 import { githubActor, githubVia } from "../actor";
 import { asDocId, docRef } from "../address";
@@ -142,23 +143,23 @@ import { reviseDocument } from "../publish";
 import { isStageable } from "../staging";
 import { isStoredLayout, storedFiles, versionObjectKey } from "../storage";
 import { trashDocument, trashFolder } from "../trash";
+import { bringIn, isLfsPointer, type ArriveContext, type BlobRead, type Made, type PageEntry } from "./arrive";
+import { planArrivals, type ArrivalPlan } from "./arrivals";
 import { compareCommits, Paused, type TreeEntry } from "./branch";
 import { answers, leaveOut, letGo, letGoListed, putBackEvery, settleGone, spend, tripBreaker, verdict, type Verdict } from "./breaker";
+import { classify } from "./classify";
 import { GithubError, installationApi, type GithubApi } from "./client";
 import { gitBlobSha, isUtf8Text } from "./gitsha";
 import { IMPORTED_MODES, leftOut, planInbound, type InboundAction, type InboundDoc, type InboundHold, type InboundHoldEntry, type InboundInput, type InboundPlan } from "./inbound";
 import { directoryOf } from "./layout";
 import { connectionRef, ours, stillOurs } from "./lease";
 import { isOtherRoot } from "./marker";
-import { HASH_MEMORY_MS, LeaseLost, listMapped, mainPath, MAX_FILE_BYTES, readBranch, recordShape, writeTimeoutMs, type BranchRead, type ItemRecord, type Listed, type SendHooks, type SendPass } from "./send";
+import { HASH_MEMORY_MS, LeaseLost, listMapped, mainPath, MAX_FILE_BYTES, readBranch, recordShape, writeTimeoutMs, type BranchRead, type ItemRecord, type Listed, type SendBucket, type SendHooks, type SendPass } from "./send";
 
 /** The most documents, a folder counting as one, a loop of ingest takes; the rest wait for the next loop. */
 export const INGEST_DOCUMENTS = 100;
 /** The most of GitHub's files a loop of ingest reads, by the sizes GitHub lists. */
 export const INGEST_BYTES = 200 * 1024 * 1024;
-/** An LFS pointer: a blob this small at most, whose text begins so. */
-const LFS_POINTER_BYTES = 1024;
-const LFS_POINTER = "version https://git-lfs.github.com/spec/";
 /** How many entries a hold's detail holds, and how long each is, as a status's. */
 const DETAIL_ENTRIES = 5;
 const DETAIL_LENGTH = 300;
@@ -229,12 +230,17 @@ interface Outcome {
 }
 
 export interface IngestPass {
-  /** The pass, and what each unit of work it refused came to across its loops, for the head it read then. */
-  p: SendPass & { ingested?: { head: string; units: Map<string, Outcome> } };
+  /**
+   * The pass, and what each unit of work it refused came to across its loops, for the head it read then: a change to what a
+   * mapping syncs, and a new file that didn't come in (lib/github/arrive.ts).
+   */
+  p: SendPass & { ingested?: { head: string; units: Map<string, Outcome>; arrived?: Map<string, PageEntry>; askedForNewFiles?: true } };
   conn: DocumentData;
   /** Every connected mapping, and every one paused `path-gone`, which is read again, by its root folder's id, in a stable order. */
   mappings: [string, DocumentData][];
   hooks: SendHooks;
+  /** Storage, where a new document's id may be claimed already. */
+  bucket?: () => SendBucket;
 }
 
 export interface Ingested {
@@ -248,6 +254,8 @@ export interface Ingested {
   read?: BranchRead;
   /** The mappings the send serves this loop: those connected, and one whose folder is back on GitHub, less any this loop paused. */
   mappings: [string, DocumentData][];
+  /** Per mapping whose new files this loop planned, the pages GitHub has there that don't come in (lib/github/arrive.ts). */
+  notSynced?: Record<string, PageEntry[]>;
 }
 
 /** Bring home what GitHub changed, for every connected mapping (see the top of this file). `lost` says another attempt holds the lease. */
@@ -341,9 +349,9 @@ async function ingest(s: IngestPass): Promise<Ingested> {
   const { roots, records } = listed;
   /** What the send serves: what is still listed once a folder gone from GitHub or a trip has left its mapping out. */
   const serving = () => s.mappings.filter(([id]) => roots.has(id));
-  // Only documents both sides have come home in this stage: with no record in a connected tree, GitHub is not asked.
+  // GitHub is asked whenever a mapping is connected: what it has there may be new. With none, and no record in a tree, it isn't.
   const mine = new Map([...records].filter(([, r]) => roots.has(r.root) && (Object.keys(r.paths).length > 0 || r.moved !== undefined)));
-  if (mine.size === 0) {
+  if (mine.size === 0 && !connected.some(([id]) => roots.has(id))) {
     // No record names a file: a folder put back from GitHub has nothing to let go.
     await putBackEvery(s.p, s.hooks, s.mappings, listed, null);
     await settleGone(s.p, s.hooks, s.mappings, listed, null);
@@ -414,6 +422,8 @@ class Run {
   private overtaken = false;
   /** What GitHub couldn't give and when, as the connection remembers it and as this loop added to it. */
   private readonly unreadable: Record<string, number>;
+  /** Whether a record named a file in a connected tree when the loop began. */
+  private readonly hadRecords: boolean;
 
   constructor(
     private readonly s: IngestPass,
@@ -427,6 +437,7 @@ class Run {
     this.head = read.head;
     this.entries = new Entries(read.github);
     this.mappingData = new Map(s.mappings);
+    this.hadRecords = mine.size > 0;
     for (const { root, listing } of listed.listings) {
       for (const f of listing.folders) {
         this.folders.set(f.id, { parentId: f.parentId, name: f.name, dir: f.dir, ownerUid: f.ownerUid, root });
@@ -489,7 +500,7 @@ class Run {
 
     // What this loop takes: units in the plan's order, up to the budget. One this pass already tried keeps what it came to, but only
     // at the head it was tried at: another head may have moved on whatever it came to, and is decided afresh.
-    if (this.p.ingested?.head !== this.head.sha) this.p.ingested = { head: this.head.sha, units: new Map() };
+    if (this.p.ingested?.head !== this.head.sha) this.p.ingested = { head: this.head.sha, units: new Map(), arrived: new Map() };
     const memory = this.p.ingested.units;
     const units = [...new Set(actions.map(unitOf))];
     const revises = new Map(actions.flatMap((a) => (a.kind === "revise" ? [[a.docId, a] as const] : [])));
@@ -585,6 +596,11 @@ class Run {
 
     await this.flushHashes();
     await this.settleMoved();
+    // New files, for each mapping with nothing of its inbound plan left this loop (call 3; lib/github/arrive.ts).
+    const arrived = await this.arrivals(plan, actions, take.size, { bytes, tried });
+    await this.flushHashes();
+    if (arrived.outcome !== "done") return { holds: {}, outcome: arrived.outcome };
+    if (arrived.waits) waits = true;
     // What Bikeshed changed under a relocation is decided by the next loop, from both sides as they are then, before anything is sent:
     // sent now, it would be sent as Bikeshed's change alone, with nothing of GitHub's that this loop read.
     if (this.overtaken) waits = true;
@@ -598,8 +614,10 @@ class Run {
     // Each mapping whose every document was decided and taken now starts its compare from this head, and one that starts there
     // already writes nothing. One with something left keeps the head it compared from, even once the send moves the connection's.
     // One this loop paused for the breaker was decided here too, its edits and renames taken: it waits at this head, and no loop
-    // reads it until it is answered.
-    for (const root of this.listed.roots.keys()) {
+    // reads it until it is answered. A loop that began with no record in any connected tree reads the branch only for its new
+    // files, which come in agreed at this head: like one that didn't read it, it moves no compare's start, so the send's own first
+    // commit is still where an unread mapping's compare starts once the connection's head moves on (`keepBases`, lib/github/send.ts).
+    for (const root of this.hadRecords ? this.listed.roots.keys() : []) {
       const base = this.baseOf(root);
       const seen = this.unfinished.has(root) ? base : this.head.sha;
       if (seen === null || seen === this.mappingData.get(root)?.seenSha || (!this.unfinished.has(root) && base === this.head.sha)) continue;
@@ -612,7 +630,157 @@ class Run {
     leaveOut(this.listed, this.tripped);
     const holds: Record<string, Hold> = {};
     for (const [docId, h] of [...this.holds].sort(([a], [b]) => byString(a, b))) holds[docId] = { reason: h.reason, ...(h.detail && h.detail.length > 0 ? { detail: cut(h.detail) } : {}) };
-    return { holds, outcome: "done", ...(waits ? { waits: true as const } : {}), ...(this.wrote ? {} : { listed: this.listed }), read: this.read };
+    return { holds, outcome: "done", ...(waits ? { waits: true as const } : {}), ...(this.wrote ? {} : { listed: this.listed }), read: this.read, notSynced: arrived.notSynced };
+  }
+
+  /**
+   * New files, for each connected mapping this loop serves (call 3): one with
+   * nothing of its inbound plan left this loop brings them in, within what
+   * the loop has left of its documents and bytes, and keeps how many wait for
+   * a later loop (`arriving`); one with something left brings in none, and
+   * when GitHub has any asks for a loop of its own, in which its folders and
+   * names are read fresh: once a pass at a head, so an action that never
+   * goes, a Trash refused say, never keeps the pass looping, and the next
+   * pass asks again. Answers, for each mapping that brought them in, its
+   * pages that don't come in.
+   */
+  private async arrivals(
+    plan: InboundPlan,
+    actions: InboundAction[],
+    taken: number,
+    spent: { bytes: number; tried: number },
+  ): Promise<{ outcome: "done" | "deadline" | "lost"; waits: boolean; notSynced: Record<string, PageEntry[]> }> {
+    const notSynced: Record<string, PageEntry[]> = {};
+    let waits = false;
+    const ingested = this.p.ingested!;
+    // What the plan still has to do, but what this pass held already, which is a hold like any (call 3).
+    const busy = new Set(actions.filter((a) => !ingested.units.has(unitOf(a))).map((a) => this.rootOfAction(a)));
+    const claimed = new Set(plan.claims);
+    const memory = (ingested.arrived ??= new Map());
+    const used = { ...spent, units: 0 };
+    for (const root of [...this.listed.roots.keys()].sort(byString)) {
+      if (this.mappingData.get(root)?.state !== "connected" || this.tripped.has(root)) continue;
+      const planned = this.arrivalPlan(root, claimed);
+      if (busy.has(root) || this.unfinished.has(root)) {
+        if (planned.actions.some((a) => a.kind === "create") && !ingested.askedForNewFiles) {
+          ingested.askedForNewFiles = true;
+          waits = true;
+        }
+        continue;
+      }
+      const budget = { documents: Math.max(INGEST_DOCUMENTS - taken - used.units, 0), bytes: Math.max(INGEST_BYTES - used.bytes, 0) };
+      const got = await bringIn(this.arriveContext(root, used, memory, claimed), planned, budget);
+      if (got.outcome !== "done") return { outcome: got.outcome, waits, notSynced };
+      notSynced[root] = got.notSynced;
+      await this.writeArriving(root, got.waiting);
+      if (got.waiting > 0) waits = true;
+    }
+    return { outcome: "done", waits, notSynced };
+  }
+
+  /** The mapping an action of the inbound plan is in. */
+  private rootOfAction(a: InboundAction): string {
+    return (a.kind === "moveFolder" || a.kind === "trashFolder" ? this.folders.get(a.folderId)?.root : this.mine.get(a.docId)?.root) ?? "";
+  }
+
+  /**
+   * What of a mapping's part of the branch comes in, as the classifier reads
+   * it, less what the records account for (`claims`), weighed against the
+   * names its folders hold now: each live document's file name in the folder
+   * it is listed in, at home or listed there by somebody else, since either
+   * goes to GitHub under that name there, and each live subfolder's name.
+   * `made` are documents this loop just made, named and claimed as the next
+   * pass will find them.
+   */
+  private arrivalPlan(root: string, claimed: ReadonlySet<string>, made: Made[] = []): ArrivalPlan {
+    const path = this.listed.roots.get(root) ?? "";
+    const space = kindOf({ kind: this.mappingData.get(root)?.space });
+    const folders: Record<string, { parentId: string | null; name: string; dir: string }> = {};
+    const names: Record<string, { documents: string[]; folders: string[] }> = {};
+    const namesIn = (id: string) => (names[id] ??= { documents: [], folders: [] });
+    for (const [id, f] of this.folders) {
+      if (f.root !== root) continue;
+      folders[id] = { parentId: f.parentId, name: f.name, dir: f.dir };
+      if (f.parentId !== null) namesIn(f.parentId).folders.push(f.name);
+    }
+    for (const d of this.docs.values()) {
+      if (d.root !== root || isTrashed(d.data) || isPurged(d.data) || isUnpublished(d.data)) continue;
+      if (typeof d.data.fileName === "string" && d.data.fileName !== "") namesIn(d.folderId).documents.push(d.data.fileName);
+    }
+    for (const m of made) namesIn(m.folderId).documents.push(m.fileName);
+    const reservations: Record<string, { path: string }> = {};
+    for (const [docId, r] of this.listed.reservations) if (r.root === root) reservations[docId] = { path: r.path };
+    const known = { folders: new Set(Object.values(folders).map((f) => f.dir)), claimed: new Set([...claimed, ...made.flatMap((m) => m.claims)]) };
+    const classified = classify({ root: path, space, entries: this.read.github, ignored: this.read.ignored, known });
+    return planArrivals({ mapping: { folderId: root, path, space }, classified, folders, names, reservations });
+  }
+
+  /** What bringing a mapping's new files in needs of this loop (lib/github/arrive.ts). */
+  private arriveContext(root: string, spent: ArriveContext["spent"], memory: ArriveContext["memory"], claimed: ReadonlySet<string>): ArriveContext {
+    const owner = this.mapping(root);
+    const ctx = this.ctxOf(root);
+    return {
+      p: this.p,
+      db: this.db,
+      conn: this.s.conn,
+      head: this.head,
+      read: this.read,
+      root,
+      mapping: { path: this.listed.roots.get(root) ?? "", space: kindOf({ kind: this.mappingData.get(root)?.space }), ownerUid: owner.ownerUid, ownerEmail: owner.ownerEmail },
+      ctx,
+      over: this.baseOf(root),
+      bucket: this.s.bucket ?? (() => admin.storage().bucket(bucketName()) as unknown as SendBucket),
+      past: () => this.s.hooks.past(),
+      blob: (sha, size, cap) => this.blob(sha, size, cap),
+      skips: (key) => this.skips(key),
+      remember: (key) => this.remember(key),
+      folderAt: (dir, made) => this.folderAt(dir, ctx, root, made),
+      unmake: (made) => this.unmake(made, ctx),
+      nearest: (dir) => this.nearestFolder(root, dir),
+      hashed: (key, value) => {
+        this.hashes.set(key, value);
+      },
+      wrote: () => {
+        this.wrote = this.p.worked = true;
+      },
+      spent,
+      memory,
+      replan: (made) => this.arrivalPlan(root, claimed, made),
+    };
+  }
+
+  /** The folder of mapping `root` at `dir`, as Bikeshed has it now, or the nearest one above it, the mapping's root at the least. */
+  private nearestFolder(root: string, dir: string): string {
+    const path = this.listed.roots.get(root) ?? "";
+    for (let d = dir; d !== path && d !== "" && (path === "" || d.startsWith(`${path}/`)); d = dirOf(d)) {
+      const id = this.atDir.get(d);
+      if (id !== undefined && this.folders.get(id)?.root === root) return id;
+    }
+    return root;
+  }
+
+  /** A mapping's `arriving`: how many units of its new files wait for a later loop, deleted at none. */
+  private async writeArriving(root: string, n: number): Promise<void> {
+    await this.s.hooks.settleMapping(root, (m, c) => {
+      if (!ours(this.p, c.lease) || m.state !== "connected") return null;
+      return (typeof m.arriving === "number" ? m.arriving : 0) === n ? null : { arriving: n > 0 ? n : DELETE };
+    });
+  }
+
+  /** A blob as a revise reads one (`fetch`): within the time its size needs, three tries at most, never past `cap` bytes. */
+  private async blob(sha: string, size: number | undefined, cap: number): Promise<BlobRead> {
+    try {
+      const got = await this.patiently(readTimeoutMs(size ?? cap), (timeoutMs) =>
+        this.api.raw(`/repositories/${encodeURIComponent(String(this.s.conn.repoId))}/git/blobs/${encodeURIComponent(sha)}`, { maxBytes: cap, timeoutMs }),
+      );
+      if ("late" in got) return { late: true };
+      if ("failed" in got) return { failed: got.failed };
+      return { data: got.value };
+    } catch (error) {
+      if (error instanceof GithubError && error.tooLarge) return { tooLarge: true };
+      if (error instanceof GithubError && error.permanent) return { refused: error };
+      throw error;
+    }
   }
 
   /** Whether the plan decides a record as one of its tree's (lib/github/inbound.ts): its document is listed there, or in the Trash wherever it is. */
@@ -938,7 +1106,7 @@ class Run {
         return { bytes, hold: unreadable };
       }
       if (isAgentInstructions(f.repoPath) && credentialIn(data.toString("utf8"))) return { bytes, hold: { reason: "credential-on-github", detail: [f.repoPath] } };
-      if (data.length <= LFS_POINTER_BYTES && data.toString("utf8").startsWith(LFS_POINTER)) lfs ??= f.repoPath;
+      if (isLfsPointer(data)) lfs ??= f.repoPath;
       got.set(f.repoPath, data);
     }
     if (lfs !== undefined) return { bytes, hold: { reason: "lfs-on-github", detail: [lfs] } };
@@ -1359,6 +1527,8 @@ class Run {
       gitOf,
       ...(over !== null ? { over } : {}),
       ...(by !== undefined ? { by } : {}),
+      // A page that came loose stays one file at its path (ruling 4b-R19).
+      ...(rec.shown ? { shown: rec.shown } : {}),
     };
   }
 

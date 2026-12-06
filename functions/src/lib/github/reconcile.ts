@@ -683,7 +683,15 @@ async function cycle(p: Pass): Promise<"done" | "deadline" | "flag-off" | "gone"
   // Some of it waits for the next loop, which `dirty` asks for: nothing is sent until all of it has been taken.
   if (brought.waits) return "done";
   // A mapping ingest paused, for a folder gone from GitHub or a push that would remove many documents, is left alone.
-  return sendOutbound({ ...send, mappings: brought.mappings, holds: brought.holds, ...(brought.listed ? { listed: brought.listed } : {}), ...(brought.read ? { read: brought.read } : {}) });
+  // The pages GitHub has that don't come in, for each mapping whose new files ingest planned, go to its attention list with the rest.
+  return sendOutbound({
+    ...send,
+    mappings: brought.mappings,
+    holds: brought.holds,
+    ...(brought.listed ? { listed: brought.listed } : {}),
+    ...(brought.read ? { read: brought.read } : {}),
+    ...(brought.notSynced ? { notSynced: brought.notSynced } : {}),
+  });
 }
 
 // --- The pass ----------------------------------------------------------------------

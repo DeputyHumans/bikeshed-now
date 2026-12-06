@@ -920,18 +920,19 @@ test("a mapping's part of the branch GitHub truncates pauses the connection tree
   assert.deepEqual(w.store.get("folders/hb").sync, ROOT("hb", "docs", "paused", { reason: "tree-too-large", visibility: "private" }));
   const resume = await w.op({ op: "resume", folderId: "hb" });
   assert.deepEqual(resume.body, { error: "This folder's sync is paused by Bikeshed. Choose Sync now once its cause is put right.", reason: "tree-too-large" });
-  // Each try reads the mapping's part whole once.
+  // Each try reads the mapping's part whole twice: ingest, for what GitHub has that may be new, then the send, which pauses for
+  // what it finds, as it always has for a folder whose records name files.
   const reads = () => w.asked("GET", "/git/trees/").filter((r) => r.path.endsWith("?recursive=1")).length;
-  assert.equal(reads(), 1);
+  assert.equal(reads(), 2);
   w.clock += 30 * MIN;
   await w.kick();
-  assert.equal(reads(), 1, "not within the hour");
+  assert.equal(reads(), 2, "not within the hour");
   w.clock += 31 * MIN;
   await w.kick();
-  assert.equal(reads(), 2, "after an hour");
+  assert.equal(reads(), 4, "after an hour");
   w.clock += MIN;
   await w.kick("op", "101", "syncNow");
-  assert.equal(reads(), 3, "Sync now at once");
+  assert.equal(reads(), 6, "Sync now at once");
   assert.equal(w.conn().reason, "tree-too-large");
   delete w.gh.state.trees[`101:${TREE0}`].truncated;
   // The read is whole, so the pause is over whatever else the cycle meets: here the repository turns public before the branch moves.
@@ -1164,9 +1165,14 @@ test("a pass whose reading took up to its deadline starts no blob after it", asy
   bins(w, "media", 2);
   const T = w.clock;
   const blobs = [];
+  // Reading what Bikeshed holds runs to 479 s: the send keeps the SHAs it worked out as soon as it has read them all.
+  const set = w.store.set;
+  w.store.set = function (key, value) {
+    if (key.startsWith(`${CONN}/hashes/`) && w.clock === T) w.clock = T + 479_000;
+    return set.call(w.store, key, value);
+  };
   w.tap({
     before: (req, path) => {
-      if (req.method === "GET" && path.includes("/branches/") && w.clock === T) w.clock = T + 479_000;
       if (req.method === "POST" && path.endsWith("/git/blobs")) { blobs.push(w.clock - T); w.clock += 30_000; }
     },
   });
@@ -1486,7 +1492,13 @@ test("reading that runs to 300 s keeps every SHA it worked out, hands over, and 
     const f = download(name);
     return { ...f, download: async () => { if (reading) { read.push(name); w.clock += 1000; } return f.download(); } };
   };
-  w.tap({ before: (req, path) => { if (req.method === "GET" && path.includes("/branches/")) reading = false; } });
+  // Reading what Bikeshed holds is over once the send has planned and asks which blobs it uploaded already: what the commit reads
+  // after is not counted. (The send takes the branch as ingest read it, so its own read of the branch no longer marks this.)
+  const getAll = w.db.getAll;
+  w.db.getAll = function (...refs) {
+    if (refs.some((r) => r.path.startsWith(`${CONN}/blobs/`))) reading = false;
+    return getAll.apply(w.db, refs);
+  };
   assert.equal((await w.pass()).outcome, "continued");
   const first = read.length;
   assert.ok(first >= 300 && first < 401, `read ${first} files before the stop`);
@@ -2285,6 +2297,60 @@ test("a rollup keeps 500 folders, the highest counts first and then by id", () =
   assert.equal(r.folders.f499, undefined, "ties are cut by id");
 });
 
+test("a page that isn't synced counts in the rollup under its folder, and in the attention list with no docId, at most 50 in all, in path order", () => {
+  const { rollupOf, attentionOf, ATTENTION_CAP } = require("../lib/lib/github/outbound.js");
+  const parents = new Map([["a", "root"], ["b", "a"]]);
+  const items = {
+    d1: { root: "root", folder: "b", state: "held", reason: "changed-on-github", path: "docs/a/b/d1.md", paths: {}, version: null },
+    ok: { root: "root", folder: "a", state: "synced", path: "docs/a/ok.md", paths: {}, version: "v1" },
+  };
+  const pages = [
+    { root: "root", path: "docs/a/b/c.md", state: "refused", reason: "credential-on-github", detail: ["docs/a/b/c.md"], folder: "b" },
+    { root: "root", path: "docs/README.md", state: "refused", reason: "not-a-template", folder: "root" },
+    { root: "other", path: "x/y.md", state: "held", reason: "unreadable-on-github", detail: ["x/y.md"], folder: "other" },
+  ];
+  assert.deepEqual(rollupOf(items, parents, pages).get("root"), { count: 3, folders: { a: 2, b: 2 } });
+  assert.deepEqual(rollupOf(items, parents, pages).get("other"), { count: 1, folders: {} });
+  assert.deepEqual(rollupOf(items, parents).get("root"), { count: 1, folders: { a: 1, b: 1 } }, "without pages, as before");
+  assert.deepEqual(attentionOf(items, pages).filter((a) => a.root === "root"), [
+    { root: "root", state: "refused", reason: "not-a-template", path: "docs/README.md", folder: "root" },
+    { root: "root", state: "refused", reason: "credential-on-github", path: "docs/a/b/c.md", detail: ["docs/a/b/c.md"], folder: "b" },
+    { root: "root", docId: "d1", state: "held", reason: "changed-on-github", path: "docs/a/b/d1.md" },
+  ]);
+  const many = Array.from({ length: 60 }, (_, n) => ({ root: "root", path: `docs/p${String(n).padStart(2, "0")}.md`, state: "refused", reason: "link-on-github", folder: "root" }));
+  const capped = attentionOf(items, many);
+  assert.equal(capped.length, ATTENTION_CAP);
+  assert.equal(capped[0].path, "docs/a/b/d1.md");
+  assert.equal(rollupOf(items, parents, many).get("root").count, 61, "the count is exact, whatever the list holds");
+});
+
+test("a mapping that plans no new files in a loop keeps the pages it last said don't come in, in its list and its rollup", async () => {
+  const w = world();
+  for (const id of ["hb", "guides"]) w.store.get(`folders/${id}`).kind = "template";
+  w.mapping("hb").space = "template";
+  w.push({ "docs/README.md": "# Templates\n", "docs/memo.md": "# [Memo]\n" });
+  await w.pass();
+  const said = (w.mapping("hb").attention ?? []).filter((a) => a.docId === undefined);
+  assert.deepEqual(said, [{ state: "refused", reason: "not-a-template", path: "docs/README.md", folder: "hb" }]);
+  const rollup = w.mapping("hb").rollup;
+  assert.deepEqual(rollup, { count: 1, folders: {}, notSynced: { count: 1, folders: {} } });
+  // GitHub edits the template: the loop that brings the edit home plans no new files, and the send keeps what was said.
+  w.push({ "docs/memo.md": "# [Memo]\n\n[Body]\n" });
+  w.clock += MIN;
+  const writes = [];
+  const own = w.store.set;
+  w.store.set = function (key, value) {
+    if (key === `${CONN}/mappings/hb`) writes.push(JSON.stringify([value.attention, value.rollup]));
+    return own.call(w.store, key, value);
+  };
+  await w.pass();
+  w.store.set = own;
+  assert.equal(w.doc("memo").currentVersion, "v2", "the edit came in");
+  assert.deepEqual((w.mapping("hb").attention ?? []).filter((a) => a.docId === undefined), said);
+  assert.deepEqual(w.mapping("hb").rollup, rollup);
+  assert.ok(writes.every((x) => x === JSON.stringify([said, rollup])), `never written without it: ${writes}`);
+});
+
 test("once everything is fixed, the rollup and the root's attention are absent", async () => {
   const w = world();
   refusedSixty(w);
@@ -2460,7 +2526,7 @@ test("a lasting refusal of the branch or a tree read pauses read-refused, tried 
   delete w.gh.state.fail["/repositories/101/branches/main"];
   w.gh.state.fail["/repositories/101/git/trees/"] = refusal;
   await w.kick("op", "101", "syncNow");
-  assert.equal(reads(), n + 1, "Sync now at once");
+  assert.equal(reads(), n + 2, "Sync now at once: ingest's read, then the send's");
   assert.equal(w.conn().reason, "read-refused", "a tree refused is refused the same way");
   delete w.gh.state.fail["/repositories/101/git/trees/"];
   w.clock += 11 * MIN;
@@ -3079,7 +3145,9 @@ for (const [what, repo, level, homePublic, withheld] of WITHHOLDING) {
 test("a filing's dry run says an older listing that gives access stays the sync home, held or not, and the send then sends nothing through the new one", async () => {
   const w = world();
   await bens(w, "travel");
-  // A file Bikeshed never put there stands at Guides' path: Dana's listing, the older, is held taken-on-github.
+  // A file Bikeshed never put there stands at Guides' path: Dana's listing, the older, is held taken-on-github. Named already, it
+  // holds its name in Guides, so GitHub's file waits for it rather than coming in (lib/github/arrive.ts).
+  w.doc("travel").fileName = "travel.md";
   w.push({ "docs/Guides/travel.md": "# Somebody else's travel\n" });
   await file(w, "travel", { folder: "guides", role: "editor" });
   await w.pass();
@@ -3099,6 +3167,8 @@ test("a filing's dry run says a home in a synced tree comes first, held or not, 
   const w = world({ maps: ["hb", "ben"] });
   await bens(w, "travel", { home: "ben-notes" });
   assert.equal(w.doc("travel").sync.root, "ben-notes");
+  // Named already, so GitHub's file of its name waits for it rather than coming in (lib/github/arrive.ts).
+  w.doc("travel").fileName = "travel.md";
   w.push({ "ben/travel.md": "# Somebody else's travel\n" });
   await w.pass();
   assert.deepEqual(stateOf(w, "travel").slice(0, 2), ["held", "taken-on-github"]);

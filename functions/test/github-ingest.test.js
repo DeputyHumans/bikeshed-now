@@ -3543,10 +3543,12 @@ test("a document whose page .bikeshedignore matches, put in the Trash in Bikeshe
 test("a document moved out of an ignored place onto a path GitHub already holds waits as taken on GitHub, its record keeping the old place, and GitHub's removal of the old copy puts nothing in the Trash", async () => {
   const w = world();
   await guides(w);
-  w.push({ ".bikeshedignore": "Guides/\n", "docs/setup.md": "# Someone else's\n" });
+  w.push({ ".bikeshedignore": "Guides/\n" });
   w.clock += MIN;
   await w.pass();
+  // Moved into the folder while someone pushes a file of its name there: neither comes in over the other (lib/github/arrive.ts).
   await w.run(() => require("../lib/lib/management.js").moveDocument(anasCtx(w), "setup", "hb"));
+  w.push({ "docs/setup.md": "# Someone else's\n" });
   w.clock += MIN;
   await w.pass();
   assert.deepEqual(stateOf(w, "setup").slice(0, 2), ["held", "taken-on-github"]);
@@ -3708,3 +3710,16 @@ for (const answer of ["putBack", "applyDeletes"]) {
     heldBothWays(w);
   });
 }
+
+// --- New files (lib/github/arrive.ts) ----------------------------------------------------------
+
+test("ingest reads the branch when no record names a file, so a page pushed to an empty connected folder comes in", async () => {
+  const w = world();
+  assert.deepEqual(w.items(), [], "no record names anything");
+  w.push({ "docs/first.md": "# First\n" });
+  w.gh.requests.length = 0;
+  await w.pass();
+  assert.ok(w.asked("GET", "/git/trees/").length > 0, "the branch was read");
+  assert.equal(w.doc("first")?.fileName, "first.md");
+  assert.deepEqual(stateOf(w, "first"), ["synced", undefined, "docs/first.md"]);
+});

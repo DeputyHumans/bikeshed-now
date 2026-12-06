@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // What a pass sends to GitHub, decided without ever overwriting a file there, and how each synced item stands (SPEC §27).
 
+import type { PageReason } from "./classify";
 import type { InboundHold } from "./inbound";
 import { nameKey } from "./names";
 
@@ -158,12 +159,44 @@ export interface PlannedItem {
   version: string | null;
 }
 
+/**
+ * A page on GitHub under a mapping that doesn't come in (lib/github/arrive.ts): no
+ * document holds it, so it has no `docId`. Its `path` is the page, or the
+ * directory that accounts for everything beneath it; `folder` is the Bikeshed
+ * folder at its directory, or the nearest one above, which its rollup counts
+ * it under. Only `unreadable-on-github` is `held`: it comes in later.
+ */
+export interface PageEntry {
+  root: string;
+  path: string;
+  state: "refused" | "held";
+  reason: PageEntryReason;
+  detail?: string[];
+  folder?: string;
+}
+
+/** Why a page doesn't come in: the classifier's reasons, a name Bikeshed holds, and what bringing it in found. */
+export type PageEntryReason =
+  | PageReason
+  | "taken-in-bikeshed"
+  | "credential-on-github"
+  | "too-large-on-github"
+  | "lfs-on-github"
+  | "invalid-on-github"
+  | "no-access"
+  | "unreadable-on-github";
+
+/** One entry of a mapping's attention list: a document that isn't synced, or, with no `docId`, a page that doesn't come in. */
 export interface Attention {
   root: string;
-  docId: string;
+  docId?: string;
   state: ItemState;
-  reason: Reason;
+  reason: Reason | PageEntryReason;
   path: string;
+  /** A page's: what its reason names. A document's is its status's, read from its planned item. */
+  detail?: string[];
+  /** A page's folder (`PageEntry.folder`). */
+  folder?: string;
 }
 
 export interface Plan {
@@ -204,14 +237,15 @@ export interface Rollup {
 }
 
 /**
- * Each root's rollup, from every planned item that isn't synced, never the capped attention list. A folder's count covers its
- * subtree, so an item adds one to its folder and to each ancestor up to, but not including, the root; `parents` names each
- * folder's parent. `folders` keeps the `ROLLUP_FOLDERS_CAP` highest counts, then the lowest ids. A root with nothing to say has no entry.
+ * Each root's rollup, from every planned item that isn't synced and every page that doesn't come in, never the capped attention
+ * list. A folder's count covers its subtree, so an item or a page adds one to its folder and to each ancestor up to, but not
+ * including, the root; `parents` names each folder's parent. `folders` keeps the `ROLLUP_FOLDERS_CAP` highest counts, then the
+ * lowest ids. A root with nothing to say has no entry.
  */
-export function rollupOf(items: Record<string, PlannedItem>, parents: ReadonlyMap<string, string>): Map<string, Rollup> {
+export function rollupOf(items: Record<string, PlannedItem>, parents: ReadonlyMap<string, string>, pages: readonly PageEntry[] = []): Map<string, Rollup> {
   const counts = new Map<string, { count: number; folders: Map<string, number> }>();
-  for (const it of Object.values(items)) {
-    if (it.state === "synced") continue;
+  const standing = [...Object.values(items).filter((it) => it.state !== "synced"), ...pages];
+  for (const it of standing) {
     let at = counts.get(it.root);
     if (!at) counts.set(it.root, (at = { count: 0, folders: new Map() }));
     at.count += 1;
@@ -564,15 +598,7 @@ export function planOutbound(input: PlanInput, options: PlanOptions = {}): Plan 
     }
   }
 
-  const byRoot = new Map<string, Attention[]>();
-  for (const [docId, it] of Object.entries(items)) {
-    if (it.state !== "synced") push(byRoot, it.root, { root: it.root, docId, state: it.state, reason: it.reason!, path: it.path });
-  }
-  const attention: Attention[] = [];
-  for (const root of [...byRoot.keys()].sort(byString)) {
-    const list = byRoot.get(root)!.sort((a, b) => byString(a.path, b.path) || byString(a.docId, b.docId));
-    attention.push(...list.slice(0, ATTENTION_CAP));
-  }
+  const attention = attentionOf(items);
 
   // Items whose old or new paths clash travel together, whatever was decided about them.
   const touched = new ClashIndex<{ key: string; docId: string }>();
@@ -601,6 +627,28 @@ export function planOutbound(input: PlanInput, options: PlanOptions = {}): Plan 
   const links: [string, string][] = order.filter((d) => get(d).item && lead(d) !== d).map((d) => [lead(d), d]);
 
   return { writes: [...planned.values()].sort((a, b) => byString(a.repoPath, b.repoPath)), items, attention, orphans, links, unsettled };
+}
+
+/**
+ * Each mapping's attention list: every planned item that isn't synced and
+ * every page that doesn't come in, in path order, a page before a document at
+ * the same path, at most `ATTENTION_CAP` per mapping. The rollup counts them
+ * all (`rollupOf`).
+ */
+export function attentionOf(items: Record<string, PlannedItem>, pages: readonly PageEntry[] = []): Attention[] {
+  const byRoot = new Map<string, Attention[]>();
+  for (const [docId, it] of Object.entries(items)) {
+    if (it.state !== "synced") push(byRoot, it.root, { root: it.root, docId, state: it.state, reason: it.reason!, path: it.path });
+  }
+  for (const p of pages) {
+    push(byRoot, p.root, { root: p.root, state: p.state, reason: p.reason, path: p.path, ...(p.detail ? { detail: [...p.detail] } : {}), ...(p.folder !== undefined ? { folder: p.folder } : {}) });
+  }
+  const attention: Attention[] = [];
+  for (const root of [...byRoot.keys()].sort(byString)) {
+    const list = byRoot.get(root)!.sort((a, b) => byString(a.path, b.path) || byString(a.docId ?? "", b.docId ?? ""));
+    attention.push(...list.slice(0, ATTENTION_CAP));
+  }
+  return attention;
 }
 
 /**

@@ -98,7 +98,7 @@ import { connectionRef, leaseOf, ours, stillOurs, type LeaseRun } from "./lease"
 import { markerOf } from "./marker";
 import { changesOf, commitMessage, displayName, SOMEONE, usesConventional, type DocLine } from "./message";
 import { nameKey, seedFileName, type SeedFormat } from "./names";
-import { commitGroups, keepsRecord, planOutbound, rollupOf, type Attention, type Rollup, type Plan, type PlanFile, type PlanItem, type PlanRecord, type PlanWrite, type PlannedItem } from "./outbound";
+import { attentionOf, commitGroups, keepsRecord, planOutbound, rollupOf, ROLLUP_FOLDERS_CAP, type Attention, type PageEntry, type Rollup, type Plan, type PlanFile, type PlanItem, type PlanRecord, type PlanWrite, type PlannedItem } from "./outbound";
 import { folderNameRefusals, listTree, type ListedDoc, type TreeListing } from "./tree";
 
 /** The most paths one commit changes. */
@@ -281,6 +281,11 @@ export interface Send {
   listed?: Listed;
   /** The branch as ingest read it this loop, for the first plan when it read the same paths: ingest writes nothing to GitHub. */
   read?: BranchRead;
+  /**
+   * Per mapping, the pages GitHub has there that don't come in, for each mapping whose new files ingest planned this loop
+   * (lib/github/arrive.ts). A mapping that planned none keeps the ones last written, so none flickers out for a loop.
+   */
+  notSynced?: Readonly<Record<string, PageEntry[]>>;
 }
 
 /** What a loop lists of Bikeshed: each connected tree, and every record of the connection. */
@@ -288,7 +293,10 @@ export interface Listed {
   /** Each connected mapping's path, by its root, but for any paused while it was listed. */
   roots: Map<string, string>;
   listings: { root: string; listing: TreeListing }[];
+  /** Every record that names files, or a rename: a reservation is none, and is in `reservations`. */
   records: Map<string, ItemRecord>;
+  /** Each id reserved for a document GitHub brings, with its mapping and its page's path (lib/github/arrive.ts). No plan counts one. */
+  reservations: Map<string, { root: string; path: string }>;
 }
 
 /**
@@ -324,6 +332,16 @@ interface Hashed {
  * `moved`: where a pass took the document following GitHub before its record
  * caught up, kept once GitHub has it somewhere else again, so that place
  * still reads as GitHub's (ruling R93).
+ *
+ * `reserved` is a new document's id, reserved before any of its bytes are
+ * stored, with the page it is for in `path` and no files and no version: no
+ * record to any plan. Its document's own batch replaces it with the record
+ * of what it agrees (lib/github/arrive.ts). `shown` is on every page that
+ * came from GitHub loose: `base` is the repository directory its version's
+ * root sits at, and `copies` the files it shows but doesn't write, each with
+ * its agreed git SHA. It lays the page out as one file at its path, whatever
+ * its version holds (ruling 4b-R19), and every record written for it after
+ * keeps it.
  */
 export interface ItemRecord {
   root: string;
@@ -347,6 +365,8 @@ export interface ItemRecord {
    * pause finds by it what may no longer be in a public repository (ruling R76).
    */
   by?: string;
+  reserved?: { at: unknown };
+  shown?: { base: string; copies: Record<string, string> };
 }
 
 /** Where one file Bikeshed would send comes from, and whether it is text that may go inline. */
@@ -429,7 +449,11 @@ async function guard(p: SendPass): Promise<void> {
 }
 
 export function recordOf(data: DocumentData | undefined): ItemRecord | null {
-  if (!data || typeof data.root !== "string" || !data.paths || typeof data.paths !== "object" || Array.isArray(data.paths)) return null;
+  if (!data || typeof data.root !== "string") return null;
+  // A reservation names its page, and no file yet.
+  const reserved = data.reserved !== null && typeof data.reserved === "object" && !Array.isArray(data.reserved) && data.paths === undefined;
+  if (reserved) return typeof data.path === "string" && data.path !== "" ? { root: data.root, path: data.path, paths: {}, version: null, gitOf: {}, reserved: { at: (data.reserved as { at?: unknown }).at ?? null } } : null;
+  if (!data.paths || typeof data.paths !== "object" || Array.isArray(data.paths)) return null;
   const paths: Record<string, string> = {};
   for (const [k, v] of Object.entries(data.paths as Record<string, unknown>)) if (typeof v === "string") paths[k] = v;
   const gitOf: Record<string, Hashed> = {};
@@ -452,7 +476,17 @@ export function recordOf(data: DocumentData | undefined): ItemRecord | null {
     ...(typeof data.followed === "string" && data.followed !== "" ? { followed: data.followed } : {}),
     ...(typeof data.over === "string" && data.over !== "" ? { over: data.over } : {}),
     ...(typeof data.by === "string" && data.by !== "" ? { by: data.by } : {}),
+    ...shownOf(data.shown),
   };
+}
+
+/** A record's `shown`, as written, or nothing when it isn't one. */
+function shownOf(v: unknown): { shown?: ItemRecord["shown"] } {
+  const x = v as { base?: unknown; copies?: unknown } | null | undefined;
+  if (!x || typeof x !== "object" || typeof x.base !== "string") return {};
+  const copies: Record<string, string> = {};
+  if (x.copies && typeof x.copies === "object") for (const [k, sha] of Object.entries(x.copies as Record<string, unknown>)) if (typeof sha === "string" && GIT_SHA.test(sha)) copies[k] = sha;
+  return { shown: { base: x.base, copies } };
 }
 
 const sameMap = (a: Record<string, string>, b: Record<string, string>) => {
@@ -657,11 +691,13 @@ export async function listMapped(s: Pick<Send, "p" | "conn" | "mappings" | "hook
     listings.push({ root, listing });
   }
   const records = new Map<string, ItemRecord>();
+  const reservations = new Map<string, { root: string; path: string }>();
   for (const d of (await connectionRef(p.db, p.connId).collection("items").get()).docs) {
     const r = recordOf(d.data());
-    if (r) records.set(d.id, r);
+    if (r?.reserved) reservations.set(d.id, { root: r.root, path: r.path ?? "" });
+    else if (r) records.set(d.id, r);
   }
-  return { roots, listings, records };
+  return { roots, listings, records, reservations };
 }
 
 async function gather(s: Send, reader: Reader, hashes: Hashes): Promise<Gathered | "deadline" | "skip"> {
@@ -1014,6 +1050,8 @@ function layoutFor(c: Candidate, version: DocumentData, fileName: string, files:
   const shape = recordShape(record);
   return layoutOf({
     ...(shape ? { shape } : {}),
+    // A page that came loose stays one file at its path (ruling 4b-R19).
+    ...(record?.shown ? { loose: { base: record.shown.base, copies: [], at: {} } } : {}),
     kind: kindOf(c.doc.data),
     format: version.format === "markdown" ? "markdown" : "html",
     fileName,
@@ -1395,6 +1433,7 @@ function nextRecord(docId: string, plan: Plan, g: Gathered, commit: string, now:
     at: changed ? now : old!.at ?? now,
     gitOf: gitOf ?? old?.gitOf ?? {},
     ...(by ? { by } : {}),
+    ...(old?.shown ? { shown: old.shown } : {}),
   };
   if (!changed && sameGitOf(old!.gitOf ?? {}, next.gitOf ?? {})) return undefined;
   return next;
@@ -1525,8 +1564,11 @@ const DETAIL_LENGTH = 300;
 /** What a planned item's status says in `detail`: its paths or names, cut to what a banner can show; none for a reason that names no file. */
 function detailOf(planned: Pick<PlannedItem, "reason" | "detail">): string[] {
   if (planned.reason === undefined || !DETAILED.includes(planned.reason) || !planned.detail) return [];
-  return planned.detail.slice(0, DETAIL_ENTRIES).map((d) => [...d].slice(0, DETAIL_LENGTH).join(""));
+  return cutDetail(planned.detail);
 }
+
+/** A detail cut to what a banner can show. */
+const cutDetail = (detail: readonly string[]): string[] => detail.slice(0, DETAIL_ENTRIES).map((d) => [...d].slice(0, DETAIL_LENGTH).join(""));
 
 /** Deep equality of plain JSON, whatever order a map's keys come back in. */
 export function sameJson(a: unknown, b: unknown): boolean {
@@ -1600,19 +1642,71 @@ async function writeStatuses(s: Send, g: Gathered, plan: Plan, ids: string[]): P
   return true;
 }
 
-/** One entry of a mapping's attention list: the document, how it stands, its path, and what its reason names, cut as its own status's `detail` is, so the manage view names the file or folder at fault and never only the document's path. */
-export function attentionEntry(a: Attention, planned: Pick<PlannedItem, "reason" | "detail"> | undefined): { docId: string; state: string; reason: string; path: string; detail?: string[] } {
+/**
+ * One entry of a mapping's attention list: the document, how it stands, its path, and what its reason names, cut as its own
+ * status's `detail` is, so the manage view names the file or folder at fault and never only the document's path. A page that
+ * doesn't come in has no document: its entry names its folder instead, and what its own reason names.
+ */
+export function attentionEntry(
+  a: Attention,
+  planned: Pick<PlannedItem, "reason" | "detail"> | undefined,
+): { docId?: string; state: string; reason: string; path: string; detail?: string[]; folder?: string } {
+  if (a.docId === undefined) {
+    const detail = cutDetail(a.detail ?? []);
+    return { state: a.state, reason: a.reason, path: a.path, ...(detail.length > 0 ? { detail } : {}), ...(a.folder !== undefined ? { folder: a.folder } : {}) };
+  }
   const detail = planned ? detailOf(planned) : [];
   return { docId: a.docId, state: a.state, reason: a.reason, path: a.path, ...(detail.length > 0 ? { detail } : {}) };
 }
 
-/** Each mapping this loop sent for, its attention list, at most 50 items that aren't synced, and the exact rollup beside it, written where they changed: one paused while gathering keeps its own. */
-async function writeAttention(s: Send, attention: Attention[], items: Readonly<Record<string, PlannedItem>>, rollups: ReadonlyMap<string, Rollup>, roots: Iterable<string>): Promise<void> {
+/** A mapping's page entries as it last wrote them, read back from its attention list, for a loop that planned none. */
+function pagesWritten(root: string, m: DocumentData): PageEntry[] {
+  const out: PageEntry[] = [];
+  for (const e of Array.isArray(m.attention) ? (m.attention as Record<string, unknown>[]) : []) {
+    if (!e || typeof e !== "object" || e.docId !== undefined || typeof e.path !== "string" || typeof e.reason !== "string") continue;
+    if (e.state !== "refused" && e.state !== "held") continue;
+    const detail = Array.isArray(e.detail) ? e.detail.filter((d): d is string => typeof d === "string") : [];
+    out.push({ root, path: e.path, state: e.state, reason: e.reason as PageEntry["reason"], ...(detail.length > 0 ? { detail } : {}), ...(typeof e.folder === "string" ? { folder: e.folder } : {}) });
+  }
+  return out;
+}
+
+/** The part of a mapping's rollup its pages make, as it last wrote it: what a loop that planned none keeps. */
+function pagesRolledUp(m: DocumentData): Rollup | undefined {
+  const x = (m.rollup as { notSynced?: { count?: unknown; folders?: unknown } } | undefined)?.notSynced;
+  if (!x || typeof x.count !== "number" || x.count <= 0) return undefined;
+  const folders: Record<string, number> = {};
+  if (x.folders && typeof x.folders === "object") for (const [k, n] of Object.entries(x.folders as Record<string, unknown>)) if (typeof n === "number" && n > 0) folders[k] = n;
+  return { count: x.count, folders };
+}
+
+/** Two rollups as one: counts added, each folder's too, the highest `ROLLUP_FOLDERS_CAP` kept, then by id. */
+function addRollups(a: Rollup | undefined, b: Rollup | undefined): Rollup | undefined {
+  if (!a || !b) return a ?? b;
+  const folders = new Map(Object.entries(a.folders));
+  for (const [k, n] of Object.entries(b.folders)) folders.set(k, (folders.get(k) ?? 0) + n);
+  const kept = [...folders].sort((x, y) => y[1] - x[1] || byString(x[0], y[0])).slice(0, ROLLUP_FOLDERS_CAP);
+  return { count: a.count + b.count, folders: Object.fromEntries(kept) };
+}
+
+/**
+ * Each mapping this loop sent for, its attention list, at most 50 items that aren't synced and pages that don't come in, and
+ * the exact rollup beside it, written where they changed: one paused while gathering keeps its own. Its pages are those ingest
+ * planned this loop (`Send.notSynced`); a mapping that planned none keeps the ones it last wrote, in its list and in its rollup,
+ * whose `notSynced` is the part they make, so they never flicker out for a loop.
+ */
+async function writeAttention(s: Send, items: Readonly<Record<string, PlannedItem>>, parents: ReadonlyMap<string, string>, roots: Iterable<string>): Promise<void> {
+  const rollups = rollupOf(items, parents);
   for (const root of roots) {
-    const list = attention.filter((a) => a.root === root).map((a) => attentionEntry(a, items[a.docId]));
-    const rollup = rollups.get(root);
+    const mine = Object.fromEntries(Object.entries(items).filter(([, it]) => it.root === root));
+    const fresh = s.notSynced !== undefined && Object.hasOwn(s.notSynced, root) ? s.notSynced[root] : undefined;
     await s.hooks.settleMapping(root, (m, conn) => {
       if (!ours(s.p, conn.lease)) return null;
+      const pages = fresh ?? pagesWritten(root, m);
+      const paged = fresh ? rollupOf({}, parents, fresh).get(root) : pagesRolledUp(m);
+      const list = attentionOf(mine, pages).map((a) => attentionEntry(a, a.docId === undefined ? undefined : items[a.docId]));
+      const all = addRollups(rollups.get(root), paged);
+      const rollup = all && paged ? { ...all, notSynced: paged } : all;
       const had = Array.isArray(m.attention) ? m.attention : [];
       const patch: Record<string, unknown> = {};
       if (!sameJson(had, list)) patch.attention = list.length > 0 ? list : DELETE;
@@ -1665,7 +1759,7 @@ async function settleLoop(s: Send, g: Gathered, plan: Plan, loop: Loop, commit: 
   if (done.cleared) await s.hooks.refreshRoots();
   if (!(await stampLoop(s.p, g, plan, loop, commit))) return false;
   if (!(await writeStatuses(s, g, plan, [...loop.applied]))) return false;
-  await writeAttention(s, plan.attention, plan.items, rollupOf(plan.items, g.parents), g.roots.keys());
+  await writeAttention(s, plan.items, g.parents, g.roots.keys());
   return true;
 }
 
@@ -2205,7 +2299,7 @@ export async function sendOutbound(s: Send): Promise<SendOutcome> {
       // Nothing of these mappings to send or settle, so GitHub is not asked: only lists that went stale are emptied,
       // and a pause sending made has nothing left waiting behind it.
       if ((await clearSendPause(s.p, s.conn, s.hooks)) === "lost") return "lost";
-      await writeAttention(s, [], {}, new Map(), g.roots.keys());
+      await writeAttention(s, {}, g.parents, g.roots.keys());
       return "done";
     }
     return await execute(s, g, reader);
@@ -2315,7 +2409,7 @@ export async function settlePending(p: SendPass, conn: DocumentData, hooks: Pick
   for (const i of pending.items) {
     if (!mapped.has(i.root)) continue;
     const had = recordOf((await items.doc(i.docId).get()).data());
-    changes.push([i.docId, { root: i.root, path: i.path, paths: i.paths, version: i.version, commit: pending.commit, at: now, gitOf: had?.gitOf ?? {}, ...(i.by ? { by: i.by } : {}) }]);
+    changes.push([i.docId, { root: i.root, path: i.path, paths: i.paths, version: i.version, commit: pending.commit, at: now, gitOf: had?.gitOf ?? {}, ...(i.by ? { by: i.by } : {}), ...(had?.shown ? { shown: had.shown } : {}) }]);
     const ref = firstCarried(p, i.docId, i.carried, had, i.version);
     if (ref) stamps.push(ref);
   }

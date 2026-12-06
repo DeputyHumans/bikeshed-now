@@ -24,8 +24,10 @@ import { fileKeys, nameKey } from "./names";
  * A unit in the way doesn't come in: it is not synced `taken-in-bikeshed`,
  * naming the first name in its way. A directory in the way is one entry, and
  * accounts for everything beneath it, as a directory the classifier reports
- * does. Neither side is renamed or written over, and once either is renamed
- * the unit comes in. A page or a unit beside a directory a record claims
+ * does: what the classifier says of anything beneath it, a link or a case
+ * twin, is not said as well, so each problem counts once, and so is what it
+ * says beneath a directory it reports as a twin (ruling 4b-R24). Neither side
+ * is renamed or written over, and once either is renamed the unit comes in. A page or a unit beside a directory a record claims
  * comes out of the classifier whatever its name, so it is here, against the
  * name the record's document holds in Bikeshed, that it waits.
  *
@@ -122,6 +124,10 @@ export function planArrivals(input: ArrivalInput): ArrivalPlan {
     if (taken === null) coming.push(unit);
     else notSynced.set(taken.path, { path: taken.path, reason: "taken-in-bikeshed", detail: [taken.name], folder: taken.folder });
   }
+
+  // A directory reported whole accounts for everything beneath it: nothing else is said there (ruling 4b-R24).
+  const whole = [...notSynced.values()].filter((n) => n.reason === "taken-in-bikeshed" || n.reason === "name-clash-on-github").map((n) => n.path);
+  for (const path of [...notSynced.keys()]) if (whole.some((dir) => path.startsWith(`${dir}/`))) notSynced.delete(path);
 
   // A reservation is the id its page's document is made under: the first by id for a page that comes in, and no other.
   const reserved = new Map<string, string>();

@@ -1,0 +1,741 @@
+// SPDX-License-Identifier: Apache-2.0
+// New files on GitHub come home: each page under a mapping becomes a document, a bundle, a folder, a template or a design, made as the folder's owner on channel github, or says why it doesn't (SPEC §27).
+
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const { randomBytes } = require("node:crypto");
+const { readFileSync } = require("node:fs");
+const { join } = require("node:path");
+const { useWorldEnv, world, md, gitSha, sha256, CONN, MIN, at, IN, folder } = require("./github-world.js");
+
+useWorldEnv();
+
+const lease = () => require("../lib/lib/github/lease.js");
+const { UNREADABLE_SKIP_MS } = require("../lib/lib/github/ingest.js");
+
+/** Every document in Bikeshed, by id. */
+const docIds = (w) => [...w.store.keys()].filter((k) => /^docs\/[^/]+$/.test(k)).map((k) => k.slice("docs/".length)).sort();
+/** The documents made since `before`. */
+const madeSince = (w, before) => docIds(w).filter((id) => !before.includes(id));
+const versionOf = (w, id, v) => w.store.get(`docs/${id}/versions/${v}`);
+/** A version's file as it was stored. */
+const bytesOf = (w, id, v, rel) => {
+  const ver = versionOf(w, id, v);
+  const i = ver.files.indexOf(rel);
+  return i === -1 ? undefined : w.bucket.objects.get(`docs/${id}/blobs/${ver.hashes[i]}`);
+};
+const stateOf = (w, id) => {
+  const s = w.doc(id).sync ?? {};
+  return [s.state, s.reason, s.path];
+};
+/** Every write the pass asked GitHub for. */
+const gitWrites = (w) => w.gh.requests.filter((r) => r.method !== "GET" && r.path.includes("/git/")).map((r) => `${r.method} ${r.path}`);
+/** Everything Bikeshed holds but the kicks and the connection, which a pass's lease moves. */
+const snapshot = (w) => JSON.stringify([...w.store.entries()].filter(([p]) => !p.startsWith("githubKicks/") && p !== CONN).sort());
+const folders = (w, name) => [...w.store.entries()].filter(([k, v]) => /^folders\/[^/]+$/.test(k) && v.name === name).map(([k, v]) => ({ id: k.slice("folders/".length), ...v }));
+const items = (w) => w.items().map((k) => k.slice(`${CONN}/items/`.length)).sort();
+/** Shaped like a token, made here and now, so nothing token-shaped is ever committed. */
+const token = () => ["gh", "p_", randomBytes(18).toString("hex")].join("");
+/** The page entries of a mapping's attention list: those with no document. */
+const pages = (w, root = "hb") => (w.mapping(root).attention ?? []).filter((a) => a.docId === undefined);
+
+/** Ana's Handbook as a Templates or a Design systems folder, its subfolder too, and its mapping so. */
+function space(w, kind) {
+  for (const id of ["hb", "guides"]) w.store.get(`folders/${id}`).kind = kind;
+  w.mapping("hb").space = kind;
+}
+
+const ACME = readFileSync(join(__dirname, "fixtures", "design", "acme", "DESIGN.md"), "utf8");
+const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0xff, 0xfe]);
+
+// --- A page comes in ---------------------------------------------------------------------
+
+test("a page pushed to a connected folder becomes a document by the owner on channel github, named as its file, titled from its front matter, with GitHub's exact bytes, trust withdrawn, and github.commit the head", async () => {
+  const w = world();
+  const text = "---\ntitle: Travel policy\n---\n# Travel\n\nFly economy.\n";
+  w.push({ "docs/travel.md": text });
+  const head = w.head().sha;
+  w.store.get(CONN).lastPush = { login: "dana-gh", after: head, at };
+  const before = docIds(w);
+  const written = [];
+  const set = w.store.set;
+  w.store.set = function (key, value) {
+    if (key === `${CONN}/items/travel-policy`) written.push(value.reserved ? "reserved" : "agreed");
+    return set.call(w.store, key, value);
+  };
+  await w.pass();
+  w.store.set = set;
+  assert.deepEqual(written, ["reserved", "agreed"], "reserved, then agreed in the document's batch: the same pass's send finds both sides equal and writes no record");
+  assert.deepEqual(madeSince(w, before), ["travel-policy"]);
+  const d = w.doc("travel-policy");
+  assert.deepEqual([d.title, d.fileName, d.folderId, d.ownerUid, d.ownerEmail, d.trusted, d.currentVersion, d.kind], ["Travel policy", "travel.md", "hb", "u-ana", "ana@example.com", false, "v1", undefined]);
+  assert.deepEqual(d.sync, { ...IN("hb"), state: "synced", path: "docs/travel.md", version: "v1", at: d.sync.at });
+  const v1 = versionOf(w, "travel-policy", "v1");
+  assert.deepEqual(v1.publishedBy, { uid: "u-ana", email: "ana@example.com", channel: "github", tokenId: "github:hb", via: `GitHub, pushed by @dana-gh (${head.slice(0, 7)})` });
+  assert.deepEqual(v1.github, { commit: head });
+  assert.equal(v1.sourceEntry, "index.md", "a loose page is index.md, whatever its name");
+  assert.equal(bytesOf(w, "travel-policy", "v1", "index.md").toString("utf8"), text, "GitHub's exact bytes");
+  const rec = w.item("travel-policy");
+  assert.deepEqual([rec.root, rec.path, rec.paths, rec.version, rec.commit, rec.shown], ["hb", "docs/travel.md", { "docs/travel.md": gitSha(text) }, "v1", head, { base: "docs", copies: {} }]);
+  assert.equal(rec.reserved, undefined, "the reservation is replaced by the record");
+  assert.deepEqual(rec.gitOf, { [sha256(text)]: { gitSha: gitSha(text), text: true } }, "keyed as the send keys it, so the send rewrites nothing");
+  assert.deepEqual(gitWrites(w), [], "nothing goes back to GitHub");
+  assert.equal(w.head().sha, head);
+});
+
+const ARRIVALS = [
+  { name: "Markdown with CRLF", files: { "docs/crlf.md": "# CRLF\r\n\r\nOne.\r\n" }, at: "docs/crlf.md" },
+  { name: "Markdown with a BOM", files: { "docs/bom.md": "﻿# BOM\n\nOne.\n" }, at: "docs/bom.md" },
+  { name: "Markdown with no final newline", files: { "docs/bare.md": "# Bare\n\nOne." }, at: "docs/bare.md" },
+  { name: "HTML with a comment before <html>", files: { "docs/page.html": "<!-- Licence: MIT -->\n<!doctype html>\n<html><head><title>Page</title></head><body><p>One</p></body></html>\n" }, at: "docs/page.html" },
+  { name: "a Markdown bundle with an image", files: { "docs/guide/index.md": "# Guide\n\n![](img/map.png)\n", "docs/guide/img/map.png": PNG }, at: "docs/guide" },
+  {
+    name: "an HTML bundle with CSS and about.html",
+    files: {
+      "docs/site/index.html": '<!doctype html><html><head><title>Site</title><link rel="stylesheet" href="style.css"></head><body><a href="about.html">About</a></body></html>\n',
+      "docs/site/style.css": "body { margin: 0 }\n",
+      "docs/site/about.html": "<!doctype html><html><body>About</body></html>\n",
+    },
+    at: "docs/site",
+  },
+  { name: "a single-page template", space: "template", files: { "docs/notes.md": "# [Title]\n\n[Body]\n" }, at: "docs/notes.md", kind: "template" },
+  { name: "a template directory", space: "template", files: { "docs/brief/index.md": "# [Title]\n", "docs/brief/AGENTS.md": "A template for briefs.\n" }, at: "docs/brief", kind: "template" },
+  { name: "a design", space: "design", files: { "docs/acme/DESIGN.md": ACME }, at: "docs/acme", kind: "design" },
+  { name: "an AGENTS.md loose page", files: { "docs/AGENTS.md": "# Agents\n\nRead the runbook first.\n" }, at: "docs/AGENTS.md" },
+];
+
+for (const a of ARRIVALS) {
+  test(`a new file comes in, and the next pass writes nothing to either side: ${a.name}`, async () => {
+    const w = world();
+    if (a.space) space(w, a.space);
+    w.push(a.files);
+    const before = docIds(w);
+    const branch = w.files();
+    await w.pass();
+    const made = madeSince(w, before);
+    assert.equal(made.length, 1, `one document: ${made}`);
+    const [id] = made;
+    assert.equal(w.doc(id).kind, a.kind);
+    assert.deepEqual(stateOf(w, id), ["synced", undefined, a.at]);
+    assert.equal(w.item(id).path, a.at);
+    assert.deepEqual(Object.keys(w.item(id).paths).sort(), Object.keys(a.files).sort(), "its record holds every file GitHub has of it");
+    assert.deepEqual(w.files(), branch, "GitHub keeps its bytes");
+    // A page that came loose stays one file at its path (ruling 4b-R19).
+    if (!a.at.endsWith(".md") && !a.at.endsWith(".html")) assert.equal(w.item(id).shown, undefined);
+    else assert.deepEqual(w.item(id).shown, { base: "docs", copies: {} });
+    const head = w.head().sha;
+    const was = snapshot(w);
+    w.gh.requests.length = 0;
+    w.clock += MIN;
+    await w.pass();
+    assert.deepEqual(gitWrites(w), [], "no write to GitHub");
+    assert.equal(w.head().sha, head);
+    assert.equal(snapshot(w), was, "nothing changed in Bikeshed");
+    assert.deepEqual(w.files(), branch);
+  });
+}
+
+test("a single-page template from GitHub stays one file at its path when it is then edited, on GitHub and in Bikeshed (ruling 4b-R19)", async () => {
+  const w = world();
+  space(w, "template");
+  w.push({ "docs/notes.md": "# [Title]\n" });
+  await w.pass();
+  assert.deepEqual([w.doc("title").kind, w.doc("title").fileName], ["template", "notes.md"]);
+  const docsFiles = () => Object.keys(w.files()).filter((p) => p.startsWith("docs/")).sort();
+  // GitHub's edit comes home, and its record keeps the page one file.
+  w.push({ "docs/notes.md": "# [Title]\n\n[Body]\n" });
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.doc("title").currentVersion, "v2");
+  assert.deepEqual(w.item("title").shown, { base: "docs", copies: {} });
+  assert.deepEqual(docsFiles(), ["docs/notes.md"]);
+  // Bikeshed's edit goes to GitHub at the same path, and the record the send writes keeps it so too.
+  w.publish("title", "hb", md("# [Title]\n\n[Body, from Bikeshed]\n"));
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(docsFiles(), ["docs/notes.md"]);
+  assert.equal(w.files()["docs/notes.md"], "# [Title]\n\n[Body, from Bikeshed]\n");
+  assert.deepEqual(w.item("title").shown, { base: "docs", copies: {} });
+  assert.deepEqual(stateOf(w, "title"), ["synced", undefined, "docs/notes.md"]);
+  // The pass after writes nothing to GitHub, and leaves its record as it is (its mapping only moves its compare onto that commit).
+  const record = JSON.stringify(w.item("title"));
+  w.gh.requests.length = 0;
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(gitWrites(w), []);
+  assert.equal(JSON.stringify(w.item("title")), record);
+  assert.deepEqual(docsFiles(), ["docs/notes.md"]);
+});
+
+test("a directory of pages becomes a folder of documents, the folder made once", async () => {
+  const w = world();
+  w.push({ "docs/team/a.md": "# A\n", "docs/team/b.md": "# B\n", "docs/team/sub/c.md": "# C\n" });
+  await w.pass();
+  const [team] = folders(w, "team");
+  const [sub] = folders(w, "sub");
+  assert.equal(folders(w, "team").length, 1);
+  assert.deepEqual([team.parentId, team.ownerUid, sub.parentId], ["hb", "u-ana", team.id]);
+  assert.deepEqual(team.sync, IN("hb"), "a folder made in a synced tree carries its marker");
+  assert.deepEqual(["a", "b", "c"].map((id) => [w.doc(id).folderId, stateOf(w, id)]), [
+    [team.id, ["synced", undefined, "docs/team/a.md"]],
+    [team.id, ["synced", undefined, "docs/team/b.md"]],
+    [sub.id, ["synced", undefined, "docs/team/sub/c.md"]],
+  ]);
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(folders(w, "team").length, 1, "made once");
+  assert.equal(folders(w, "sub").length, 1);
+  assert.deepEqual(gitWrites(w), []);
+});
+
+// --- A pass that dies ----------------------------------------------------------------------
+
+/** Storage's create of `docs/{id}/{name}` fails once, as a pass that dies there would leave it. */
+function failSaveOnce(w, ends) {
+  const file = w.bucket.file;
+  let failed = false;
+  w.bucket.file = (name) => {
+    const f = file(name);
+    if (failed || !name.endsWith(ends)) return f;
+    return { ...f, save: async () => { failed = true; throw new Error("the pass died"); } };
+  };
+  return () => (w.bucket.file = file);
+}
+
+test("a crash after the reservation makes one document, under the reserved id", async () => {
+  const w = world();
+  w.push({ "docs/travel.md": "# Travel\n" });
+  const restore = failSaveOnce(w, "/claim");
+  await assert.rejects(w.pass(), /the pass died/);
+  restore();
+  assert.deepEqual(docIds(w), [], "nothing made yet");
+  assert.deepEqual(items(w), ["travel"]);
+  assert.deepEqual(Object.keys(w.item("travel")).sort(), ["path", "reserved", "root"]);
+  assert.deepEqual([w.item("travel").root, w.item("travel").path], ["hb", "docs/travel.md"]);
+  // Its title changes meanwhile: the id is its reservation's, whatever the title says now.
+  w.push({ "docs/travel.md": "# Trips\n" });
+  w.clock += lease().LEASE_MS + MIN;
+  await w.pass();
+  assert.deepEqual(docIds(w), ["travel"]);
+  assert.deepEqual(items(w), ["travel"], "no other reservation");
+  assert.equal(w.doc("travel").title, "Trips");
+  assert.deepEqual(stateOf(w, "travel"), ["synced", undefined, "docs/travel.md"]);
+  assert.equal(w.item("travel").reserved, undefined);
+});
+
+test("a crash after the Storage claim makes one document, under a suffixed id, with nothing else made (ruling 4b-R22)", { timeout: 60_000 }, async () => {
+  const w = world();
+  w.push({ "docs/travel.md": "# Travel\n" });
+  // The claim lands; the first file after it doesn't.
+  const file = w.bucket.file;
+  let claimed = false;
+  let died = false;
+  w.bucket.file = (name) => {
+    const f = file(name);
+    if (name.endsWith("/claim")) return { ...f, save: async (...args) => { await f.save(...args); claimed = true; } };
+    if (!claimed || died) return f;
+    return { ...f, save: async () => { died = true; throw new Error("the pass died"); } };
+  };
+  await assert.rejects(w.pass(), /the pass died/);
+  w.bucket.file = file;
+  assert.ok(w.bucket.objects.has("docs/travel/claim"), "the claim stays, as nothing stored is deleted on a refusal");
+  assert.deepEqual(items(w), ["travel"]);
+  w.clock += lease().LEASE_MS + MIN;
+  const folderCount = [...w.store.keys()].filter((k) => /^folders\/[^/]+$/.test(k)).length;
+  await w.pass();
+  const made = docIds(w);
+  assert.equal(made.length, 1, `one document: ${made}`);
+  assert.match(made[0], /^travel-[a-z0-9]+$/, "under an id neither a document nor a claim holds");
+  assert.deepEqual(items(w), made, "the reservation the claim held is dropped");
+  assert.deepEqual(stateOf(w, made[0]), ["synced", undefined, "docs/travel.md"]);
+  assert.equal([...w.store.keys()].filter((k) => /^folders\/[^/]+$/.test(k)).length, folderCount, "no folder");
+});
+
+test("a suffixed id a Storage claim holds is never chosen (ruling 4b-R22)", async () => {
+  const w = world();
+  w.push({ "docs/travel.md": "# Travel\n" });
+  // Claims a pass that died left: the title's own id, and the first suffixed one offered.
+  w.bucket.objects.set("docs/travel/claim", Buffer.alloc(0));
+  w.bucket.objects.set("docs/travel-claimed/claim", Buffer.alloc(0));
+  const folders = require("../lib/lib/folders.js");
+  const real = folders.uniqueDocId;
+  const offered = ["travel-claimed", "travel-free"];
+  folders.uniqueDocId = async (db, wanted, skip) => (skip ? offered.shift() : real(db, wanted, skip));
+  const reserved = [];
+  const set = w.store.set;
+  w.store.set = function (key, value) {
+    if (key.startsWith(`${CONN}/items/`) && value?.reserved) reserved.push(key.slice(`${CONN}/items/`.length));
+    return set.call(w.store, key, value);
+  };
+  try {
+    await w.pass();
+  } finally {
+    folders.uniqueDocId = real;
+    w.store.set = set;
+  }
+  assert.deepEqual(reserved, ["travel", "travel-free"], "the claimed suffix is never even reserved");
+  assert.deepEqual(docIds(w), ["travel-free"]);
+  assert.deepEqual(items(w), ["travel-free"]);
+  assert.deepEqual(stateOf(w, "travel-free"), ["synced", undefined, "docs/travel.md"]);
+});
+
+test("a crash after the publish makes no second document", async () => {
+  const w = world();
+  w.push({ "docs/travel.md": "# Travel\n" });
+  // Every write after the batch that makes the document fails, as in a pass that died right after it.
+  const own = { set: w.store.set, clear: w.store.clear, batch: w.db.batch };
+  let dead = false;
+  let restoring = false;
+  w.store.set = function (key, value) {
+    if (dead && !restoring) throw Object.assign(new Error("the pass died"), { code: 14 });
+    return own.set.call(w.store, key, value);
+  };
+  w.db.batch = function () {
+    const b = own.batch.call(w.db);
+    const commit = b.commit;
+    b.commit = async () => {
+      await commit();
+      if (w.store.has("docs/travel")) dead = true;
+    };
+    return b;
+  };
+  // A transaction refused part way puts the store back as it was: that is the fake's own bookkeeping, not a write.
+  w.store.clear = function () {
+    restoring = true;
+    queueMicrotask(() => (restoring = false));
+    return own.clear.call(w.store);
+  };
+  await assert.rejects(w.pass());
+  w.store.set = own.set;
+  w.store.clear = own.clear;
+  w.db.batch = own.batch;
+  assert.deepEqual(docIds(w), ["travel"], "made, with its record, in one batch");
+  assert.equal(w.item("travel").version, "v1");
+  w.clock += lease().LEASE_MS + MIN;
+  await w.pass();
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(docIds(w), ["travel"], "found by its record, never made again");
+  assert.deepEqual(stateOf(w, "travel"), ["synced", undefined, "docs/travel.md"]);
+  assert.deepEqual(gitWrites(w), []);
+});
+
+test("a reservation whose page is gone is dropped", async () => {
+  const w = world();
+  w.push({ "docs/travel.md": "# Travel\n" });
+  const restore = failSaveOnce(w, "/claim");
+  await assert.rejects(w.pass());
+  restore();
+  assert.deepEqual(items(w), ["travel"]);
+  w.push({ "docs/travel.md": null });
+  w.clock += lease().LEASE_MS + MIN;
+  await w.pass();
+  assert.deepEqual(items(w), []);
+  assert.deepEqual(docIds(w), []);
+});
+
+// --- What doesn't come in ---------------------------------------------------------------------
+
+test("a credential in a new CLAUDE.md is not synced and nothing is made", async () => {
+  const w = world();
+  w.push({ "docs/CLAUDE.md": `# Claude\n\nDeploy with ${token()}\n`, "docs/plain.md": "# Plain\n" });
+  await w.pass();
+  assert.deepEqual(docIds(w), ["plain"]);
+  assert.deepEqual(items(w), ["plain"], "no reservation");
+  assert.deepEqual(pages(w), [{ state: "refused", reason: "credential-on-github", path: "docs/CLAUDE.md", detail: ["docs/CLAUDE.md"], folder: "hb" }]);
+  assert.deepEqual(w.mapping("hb").rollup, { count: 1, folders: {}, notSynced: { count: 1, folders: {} } });
+  assert.deepEqual(w.store.get("folders/hb").sync.attention, { count: 1, folders: {} }, "the root says one needs attention");
+});
+
+test("a 26 MB page is not synced too-large-on-github, and isn't read", async () => {
+  const w = world();
+  w.push({ "docs/big.md": "# Big\n" }, { sizes: { "docs/big.md": 26 * 1024 * 1024 } });
+  w.gh.requests.length = 0;
+  await w.pass();
+  assert.deepEqual(docIds(w), []);
+  assert.deepEqual(w.asked("GET", "/git/blobs/"), [], "never read");
+  assert.deepEqual(pages(w), [{ state: "refused", reason: "too-large-on-github", path: "docs/big.md", detail: ["docs/big.md"], folder: "hb" }]);
+});
+
+test("an LFS pointer page is not synced lfs-on-github", async () => {
+  const w = world();
+  w.push({ "docs/lfs.md": "version https://git-lfs.github.com/spec/v1\noid sha256:4d7a214614ab2935c943f9e0ff69d22eadbb8f32b1258daaa5e2ca24d17e2393\nsize 12345\n" });
+  await w.pass();
+  assert.deepEqual(docIds(w), []);
+  assert.deepEqual(pages(w), [{ state: "refused", reason: "lfs-on-github", path: "docs/lfs.md", detail: ["docs/lfs.md"], folder: "hb" }]);
+});
+
+test("a template with an external load is not synced invalid-on-github with the refusal's words, and nothing of it is left", async () => {
+  const w = world();
+  space(w, "template");
+  w.push({ "docs/new/pitch/index.html": '<!doctype html><html><head><script src="https://cdn.example.com/x.js"></script></head><body>[Title]</body></html>\n' });
+  const was = snapshot(w);
+  await w.pass();
+  assert.deepEqual(docIds(w), [], "no document");
+  assert.deepEqual(items(w), [], "no reservation");
+  assert.deepEqual(folders(w, "new"), [], "no folder made only for it");
+  const [entry] = pages(w);
+  assert.deepEqual([entry.state, entry.reason, entry.path, entry.folder], ["refused", "invalid-on-github", "docs/new/pitch", "hb"]);
+  assert.equal(entry.detail[0], "docs/new/pitch/index.html");
+  // The refusal's own words, as an upload of the same files is told them.
+  assert.match(entry.detail[1], /^index\.html has .+ that loads from another site\. A template spreads into other people's documents, so it carries everything it shows$/);
+  // Nothing else in Bikeshed changed but the mapping's list and its root's count.
+  const changed = JSON.parse(snapshot(w)).filter(([k, v]) => !JSON.parse(was).some(([k2, v2]) => k2 === k && JSON.stringify(v2) === JSON.stringify(v))).map(([k]) => k);
+  assert.deepEqual(changed.sort(), ["folders/hb", `${CONN}/mappings/hb`]);
+});
+
+test("a page in a folder the owner can't add to is not synced no-access, and nothing is left of it", async () => {
+  const w = world();
+  // Ben's folder in Ana's tree, which Ana can only read.
+  w.store.set("folders/bens", folder("bens", "Bens", "hb", ["hb"], "ben", { sync: IN("hb"), viewers: ["ana@example.com"], members: ["ana@example.com", "ben@example.com"] }));
+  w.push({ "docs/Bens/new/page.md": "# Page\n", "docs/Bens/top.md": "# Top\n" });
+  await w.pass();
+  assert.deepEqual(docIds(w), []);
+  assert.deepEqual(items(w), [], "no reservation left");
+  assert.deepEqual(folders(w, "new"), [], "no folder made for it");
+  assert.deepEqual(pages(w), [
+    { state: "refused", reason: "no-access", path: "docs/Bens/new/page.md", folder: "bens" },
+    { state: "refused", reason: "no-access", path: "docs/Bens/top.md", folder: "bens" },
+  ]);
+});
+
+test("a DESIGN.md without tokens is not synced invalid-on-github", async () => {
+  const w = world();
+  space(w, "design");
+  w.push({ "docs/plain/DESIGN.md": "---\nname: Plain\n---\n\n# Plain\n\nNo tokens here.\n" });
+  await w.pass();
+  assert.deepEqual(docIds(w), []);
+  assert.deepEqual(items(w), []);
+  const [entry] = pages(w);
+  assert.deepEqual([entry.reason, entry.path, entry.detail[0]], ["invalid-on-github", "docs/plain", "docs/plain/DESIGN.md"]);
+  assert.match(entry.detail[1], /token/i);
+});
+
+test("a unit that wouldn't come back to GitHub exactly as GitHub has it is not synced, and nothing of it is made", async () => {
+  const w = world();
+  space(w, "design");
+  // A design's source is DESIGN.md in Bikeshed, however GitHub spells it: taken, it would come back renamed.
+  w.push({ "docs/acme/design.md": ACME });
+  const branch = w.files();
+  await w.pass();
+  assert.deepEqual(docIds(w), []);
+  assert.deepEqual(items(w), []);
+  const [entry] = pages(w);
+  assert.deepEqual([entry.reason, entry.path, entry.detail[0]], ["invalid-on-github", "docs/acme", "docs/acme/design.md"]);
+  assert.match(entry.detail[1], /docs\/acme\/design\.md/);
+  assert.deepEqual(w.files(), branch, "nothing on GitHub changed");
+  assert.deepEqual(gitWrites(w), []);
+});
+
+test("a loose README.md in a Templates mapping is not synced not-a-template, in the attention list and its folder's rollup", async () => {
+  const w = world();
+  space(w, "template");
+  w.push({ "docs/Guides/README.md": "# Guides\n", "docs/Guides/memo.md": "# [Memo]\n" });
+  await w.pass();
+  assert.deepEqual(pages(w), [{ state: "refused", reason: "not-a-template", path: "docs/Guides/README.md", folder: "guides" }]);
+  assert.deepEqual(w.mapping("hb").rollup, { count: 1, folders: { guides: 1 }, notSynced: { count: 1, folders: { guides: 1 } } });
+  assert.deepEqual(w.store.get("folders/hb").sync.attention, { count: 1, folders: { guides: 1 } });
+  assert.deepEqual(docIds(w).map((id) => [id, w.doc(id).kind, w.doc(id).fileName]), [["memo", "template", "memo.md"]]);
+});
+
+// --- Names ---------------------------------------------------------------------------------
+
+test("a new file whose name a Bikeshed document holds waits on both sides, and renaming the Bikeshed document lets both through", async () => {
+  const w = world();
+  // Someone names a document plan.md in Bikeshed while someone else pushes plan.md to GitHub.
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan, in Bikeshed\n") });
+  w.doc("plan").fileName = "plan.md";
+  w.push({ "docs/plan.md": "# Plan, on GitHub\n" });
+  await w.pass();
+  assert.deepEqual(docIds(w), ["plan"], "nothing came in over it");
+  assert.deepEqual(pages(w), [{ state: "refused", reason: "taken-in-bikeshed", path: "docs/plan.md", detail: ["plan.md"], folder: "hb" }]);
+  assert.deepEqual(stateOf(w, "plan"), ["held", "taken-on-github", "docs/plan.md"], "and Bikeshed's waits too");
+  assert.equal(w.files()["docs/plan.md"], "# Plan, on GitHub\n", "neither overwrites the other");
+  assert.deepEqual(gitWrites(w), []);
+  // Renamed in Bikeshed: both go through.
+  w.doc("plan").fileName = "plan-b.md";
+  w.clock += MIN;
+  await w.pass();
+  const made = madeSince(w, ["plan"]);
+  assert.equal(made.length, 1);
+  assert.deepEqual([w.doc(made[0]).fileName, stateOf(w, made[0])], ["plan.md", ["synced", undefined, "docs/plan.md"]]);
+  assert.deepEqual(stateOf(w, "plan"), ["synced", undefined, "docs/plan-b.md"]);
+  assert.equal(w.files()["docs/plan.md"], "# Plan, on GitHub\n");
+  assert.equal(w.files()["docs/plan-b.md"], "# Plan, in Bikeshed\n");
+  assert.deepEqual(pages(w), []);
+});
+
+test("GitHub's Plan.md and plan.md: one comes in, the other names it, and says so the same way on the next pass", async () => {
+  const w = world();
+  w.push({ "docs/Plan.md": "# Plan, upper\n", "docs/plan.md": "# Plan, lower\n" });
+  await w.pass();
+  const made = docIds(w);
+  assert.equal(made.length, 1);
+  assert.equal(w.doc(made[0]).fileName, "Plan.md", "the first in code-unit order");
+  // Plan.md is a document now, and plan.md waits for it, as the next pass finds it: it never reads one way and then the other.
+  assert.deepEqual(pages(w), [{ state: "refused", reason: "taken-in-bikeshed", path: "docs/plan.md", detail: ["Plan.md"], folder: "hb" }]);
+  const was = snapshot(w);
+  w.clock += MIN;
+  w.gh.requests.length = 0;
+  await w.pass();
+  assert.equal(snapshot(w), was, "the next pass writes nothing");
+  assert.deepEqual(gitWrites(w), []);
+  // While the first doesn't come in, the second names it on GitHub.
+  const v = world();
+  v.push({ "docs/Plan.md": "version https://git-lfs.github.com/spec/v1\noid sha256:00\nsize 1\n", "docs/plan.md": "# Plan, lower\n" });
+  await v.pass();
+  assert.deepEqual(docIds(v), []);
+  assert.deepEqual(pages(v), [
+    { state: "refused", reason: "lfs-on-github", path: "docs/Plan.md", detail: ["docs/Plan.md"], folder: "hb" },
+    { state: "refused", reason: "name-clash-on-github", path: "docs/plan.md", detail: ["docs/Plan.md"], folder: "hb" },
+  ]);
+});
+
+// --- How much a loop takes -----------------------------------------------------------------
+
+/** The mapping's `arriving` each time the mapping is written, with how many documents there were then. */
+function watchArriving(w, root = "hb") {
+  const seen = [];
+  const own = w.store.set;
+  w.store.set = function (key, value) {
+    const out = own.call(w.store, key, value);
+    if (key === `${CONN}/mappings/${root}`) seen.push([value?.arriving, docIds(w).length]);
+    return out;
+  };
+  return { seen, stop: () => (w.store.set = own) };
+}
+
+test("a loop brings in at most 100 documents, arriving counts the rest, and they come in next loop", async () => {
+  const w = world();
+  const many = Object.fromEntries(Array.from({ length: 105 }, (_, n) => [`docs/p${String(n).padStart(3, "0")}.md`, `# P${n}\n`]));
+  w.push(many);
+  const watch = watchArriving(w);
+  const { loops } = await w.pass();
+  watch.stop();
+  assert.ok(watch.seen.some(([arriving, docs]) => arriving === 5 && docs === 100), `arriving 5 once 100 came in: ${JSON.stringify(watch.seen)}`);
+  assert.ok(loops >= 2, `another loop took the rest: ${loops}`);
+  assert.equal(docIds(w).length, 105);
+  assert.equal(w.mapping("hb").arriving, undefined, "deleted at 0");
+});
+
+test("a loop brings in at most 200 MiB, by the sizes GitHub lists, the first however large", async () => {
+  const w = world();
+  const names = Array.from({ length: 9 }, (_, n) => `docs/big${n}.md`);
+  const MiB24 = 24 * 1024 * 1024;
+  w.push(Object.fromEntries(names.map((p, n) => [p, `# Big ${n}\n`])), { sizes: Object.fromEntries(names.map((p) => [p, MiB24])) });
+  const watch = watchArriving(w);
+  await w.pass();
+  watch.stop();
+  assert.ok(watch.seen.some(([arriving, docs]) => arriving === 1 && docs === 8), `8 × 24 MiB, then the ninth waits: ${JSON.stringify(watch.seen)}`);
+  assert.equal(docIds(w).length, 9);
+  assert.equal(w.mapping("hb").arriving, undefined);
+});
+
+/** A blob read answered as a timeout is, every time: the client's own error for it. */
+const timesOut = () => {
+  const e = new Error("The operation was aborted due to timeout");
+  e.name = "TimeoutError";
+  throw e;
+};
+
+test("a blob that can't be had is not synced unreadable-on-github and not read again within the hour", async () => {
+  const w = world();
+  w.push({ "docs/slow.md": "# Slow\n" });
+  const failedAt = w.clock;
+  let reads = 0;
+  w.tap({ before: (req, path) => (req.method === "GET" && path.includes("/git/blobs/") ? (reads++, timesOut()) : undefined) });
+  await w.pass();
+  assert.equal(reads, 3, "asked three times");
+  assert.deepEqual(docIds(w), []);
+  assert.deepEqual(items(w), []);
+  assert.deepEqual(pages(w), [{ state: "held", reason: "unreadable-on-github", path: "docs/slow.md", detail: ["docs/slow.md"], folder: "hb" }]);
+  assert.deepEqual(w.conn().unreadable, { [`blob:${gitSha("# Slow\n")}`]: failedAt });
+  w.tap({ before: (req, path) => { if (req.method === "GET" && path.includes("/git/blobs/")) reads++; } });
+  w.clock = failedAt + UNREADABLE_SKIP_MS - 1;
+  await w.pass();
+  assert.equal(reads, 3, "not asked within the hour");
+  assert.deepEqual(pages(w).map((p) => p.reason), ["unreadable-on-github"]);
+  w.clock = failedAt + UNREADABLE_SKIP_MS;
+  await w.pass();
+  assert.equal(reads, 4, "asked again once the hour is over");
+  assert.deepEqual(docIds(w), ["slow"]);
+  assert.deepEqual(pages(w), []);
+});
+
+// --- When new files come in ------------------------------------------------------------------
+
+test("new files wait while the mapping has changes to make to what it syncs", async () => {
+  const w = world();
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  await w.pass();
+  w.clock += MIN;
+  w.push({ "docs/plan.md": "# Plan, edited\n", "docs/new.md": "# New\n" });
+  w.gh.requests.length = 0;
+  const order = [];
+  const own = w.store.set;
+  w.store.set = function (key, value) {
+    if (key === "docs/plan/versions/v2" || key === "docs/new/versions/v1") order.push(key);
+    return own.call(w.store, key, value);
+  };
+  const { loops } = await w.pass();
+  w.store.set = own;
+  assert.deepEqual(order, ["docs/plan/versions/v2", "docs/new/versions/v1"], "the edit first, then the new file");
+  assert.ok(loops >= 2, `in a loop of its own: ${loops}`);
+  assert.deepEqual(stateOf(w, "new"), ["synced", undefined, "docs/new.md"]);
+  assert.deepEqual(gitWrites(w), []);
+});
+
+test("new files wait, and the pass ends, while a change the plan can't make yet stands", { timeout: 60_000 }, async () => {
+  const w = world();
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  w.publish("other", "hb", { title: "Other", ...md("# Other\n") });
+  await w.pass();
+  w.clock += MIN;
+  w.push({ "docs/plan.md": null, "docs/new.md": "# New\n" });
+  // The Trash refuses GitHub's removal every time it is asked, as one that finds Bikeshed's change would.
+  const trash = require("../lib/lib/trash.js");
+  const { ManagementError } = require("../lib/lib/management.js");
+  const real = trash.trashDocument;
+  trash.trashDocument = async () => {
+    throw new ManagementError(409, "it changed in Bikeshed since this pass read it");
+  };
+  let loops;
+  try {
+    ({ loops } = await w.pass());
+  } finally {
+    trash.trashDocument = real;
+  }
+  assert.ok(loops <= 2, `one more loop for the new files, and no more: ${loops}`);
+  assert.equal(w.doc("plan").trashed, undefined);
+  assert.equal(w.doc("new"), undefined, "the new file waits for what the folder syncs to settle");
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.doc("plan").trashed?.by, "u-ana");
+  assert.deepEqual(stateOf(w, "new"), ["synced", undefined, "docs/new.md"]);
+});
+
+test("a change ingest holds is a hold: new files come in beside it", async () => {
+  const w = world();
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  await w.pass();
+  w.clock += MIN;
+  w.push({ "docs/plan.md": "# Plan, edited\n", "docs/new.md": "# New\n" });
+  // GitHub never serves the edit in time, so the edit waits, unreadable; the new file it serves.
+  const stuck = gitSha("# Plan, edited\n");
+  w.tap({ before: (req, path) => (req.method === "GET" && path.endsWith(`/git/blobs/${stuck}`) ? timesOut() : undefined) });
+  await w.pass();
+  assert.deepEqual(stateOf(w, "plan").slice(0, 2), ["held", "unreadable-on-github"]);
+  assert.deepEqual(stateOf(w, "new"), ["synced", undefined, "docs/new.md"]);
+});
+
+test("a paused mapping brings in nothing", async () => {
+  const w = world();
+  Object.assign(w.mapping("hb"), { state: "paused", reason: "by-owner" });
+  w.push({ "docs/new.md": "# New\n" });
+  await w.pass();
+  assert.deepEqual(docIds(w), []);
+  assert.deepEqual(items(w), []);
+  assert.equal(w.mapping("hb").arriving, undefined);
+  Object.assign(w.mapping("hb"), { state: "connected" });
+  delete w.mapping("hb").reason;
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(docIds(w), ["new"]);
+});
+
+test("a rename GitHub made isn't brought in again at its new path", async () => {
+  const w = world();
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  await w.pass();
+  w.clock += MIN;
+  w.push({ "docs/plan.md": null, "docs/plan-renamed.md": "# Plan\n" }, { renames: { "docs/plan.md": "docs/plan-renamed.md" } });
+  await w.pass();
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(docIds(w), ["plan"], "no second document");
+  assert.equal(w.doc("plan").fileName, "plan-renamed.md");
+  assert.deepEqual(stateOf(w, "plan"), ["synced", undefined, "docs/plan-renamed.md"]);
+  assert.deepEqual(pages(w), [], "nor is its new place said not to come in");
+});
+
+test("a move waiting for its owner isn't brought in at GitHub's place", async () => {
+  const w = world();
+  // Ben's document in Ana's folder, which Ana edits: only Ben can move it.
+  w.publish("bd", "hb", { title: "Bd", by: "ben", ...md("# Bd\n") });
+  const bd = w.doc("bd");
+  Object.assign(bd, { editors: ["ana@example.com"], members: [...bd.members, "ana@example.com"], editorMembers: [...bd.editorMembers, "ana@example.com"], suggesterMembers: [...bd.suggesterMembers, "ana@example.com"] });
+  await w.pass();
+  w.clock += MIN;
+  w.push({ "docs/bd.md": null, "docs/sub/bd.md": "# Bd\n" }, { renames: { "docs/bd.md": "docs/sub/bd.md" } });
+  await w.pass();
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(docIds(w), ["bd"]);
+  assert.deepEqual(stateOf(w, "bd"), ["held", "moved-on-github", "docs/bd.md"]);
+  assert.deepEqual(folders(w, "sub"), [], "no folder made for it");
+  assert.deepEqual(pages(w), []);
+});
+
+test("nobody is emailed", async () => {
+  const w = world();
+  w.push({ "docs/a.md": "# A\n", "docs/team/b.md": "# B\n" });
+  const sent = [];
+  const info = console.info;
+  console.info = (line, ...rest) => {
+    if (/^\[email\]/.test(String(line))) sent.push(String(line));
+    else info(line, ...rest);
+  };
+  try {
+    await w.pass();
+  } finally {
+    console.info = info;
+  }
+  assert.equal(docIds(w).length, 2);
+  assert.deepEqual(sent, []);
+});
+
+// --- Every page is accounted for --------------------------------------------------------------
+
+/** Whether a page is accounted for: a document's file, inside one's directory, at or beneath a page that isn't synced, or ignored. */
+function unaccounted(w, root, mappingPath, ignored = () => false) {
+  const records = w.items().map((k) => w.store.get(k)).filter((r) => r.root === root && r.paths);
+  const notSynced = pages(w, root).map((p) => p.path);
+  const out = [];
+  for (const p of Object.keys(w.files())) {
+    if (!p.startsWith(`${mappingPath}/`) || !/\.(md|markdown|html|htm)$/i.test(p)) continue;
+    const inDoc = records.some((r) => Object.hasOwn(r.paths, p) || (r.path && p.startsWith(`${r.path}/`)));
+    const notSyncedHere = notSynced.some((n) => p === n || p.startsWith(`${n}/`));
+    if (!inDoc && !notSyncedHere && !ignored(p)) out.push(p);
+  }
+  return out;
+}
+
+test("every page under the mapping is a document, inside one, not synced, ignored or arriving", async () => {
+  const w = world();
+  w.publish("taken", "hb", { title: "Taken", ...md("# Taken, in Bikeshed\n") });
+  w.doc("taken").fileName = "guide.md";
+  w.push({
+    ".bikeshedignore": "docs/drafts/\n",
+    "docs/README.md": "# Read me\n",
+    "docs/a.md": "# A\n",
+    "docs/A.MD": "# A, twin\n",
+    "docs/guide/index.md": "# Guide, on GitHub\n",
+    "docs/guide/AGENTS.md": "Guide rules.\n",
+    "docs/site/index.html": "<!doctype html><html><body>Site</body></html>\n",
+    "docs/site/about.html": "<!doctype html><html><body>About</body></html>\n",
+    "docs/handbook/index.md": "# Handbook\n",
+    "docs/handbook/one.md": "# One\n",
+    "docs/handbook/two/index.md": "# Two\n",
+    "docs/handbook/two/img/x.png": PNG,
+    "docs/keys/CLAUDE.md": `# Claude\n\nDeploy with ${token()}\n`,
+    "docs/drafts/wip.md": "# Work in progress\n",
+    "docs/deep/er/still.md": "# Still\n",
+  });
+  for (let i = 0; i < 3; i++) {
+    await w.pass();
+    w.clock += MIN;
+  }
+  assert.equal(w.mapping("hb").arriving, undefined, "nothing left arriving");
+  assert.deepEqual(unaccounted(w, "hb", "docs", (p) => p.startsWith("docs/drafts/")), []);
+  assert.deepEqual(pages(w).map((p) => `${p.reason} ${p.path}`), ["taken-in-bikeshed docs/a.md", "taken-in-bikeshed docs/guide", "credential-on-github docs/keys/CLAUDE.md"]);
+});

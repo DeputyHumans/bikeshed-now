@@ -115,12 +115,29 @@ const auxText = (id, tok) => `aux ${id} ${tok}\n`;
 /** Whether a path is, or is beneath, a place a cross-mapping rename put a copy: a file new in that mapping, which waits for an import. */
 const strayAt = (M, p) => [...M.strays].some((x) => p === x || p.startsWith(`${x}/`));
 
+/**
+ * Where each document that came in from GitHub has its files, by its record: a stray, a file new in its mapping, becomes one
+ * (lib/github/arrive.ts), whose files are its own, never a copy of the document whose words it carries.
+ */
+function arrivedAt(w, M) {
+  const out = [];
+  for (const k of w.items()) {
+    const r = w.store.get(k);
+    if (M.ids.has(k.slice(`${CONN}/items/`.length)) || !r) continue;
+    out.push(...Object.keys(r.paths ?? {}));
+    if (typeof r.path === "string" && r.path !== "") out.push(r.path);
+  }
+  return out;
+}
+
 /** Where GitHub has each document now, read from the branch's files alone. */
 function scanGithub(w, M) {
   const out = new Map();
+  const arrived = arrivedAt(w, M);
   for (const [p, t] of Object.entries(w.files())) {
-    // A copy GitHub moved into the other mapping's folder is a file new there, no copy of its document's (ruling R85).
-    if (strayAt(M, p)) continue;
+    // A copy GitHub moved into the other mapping's folder is a file new there, no copy of its document's (ruling R85), and once
+    // it has come in, it is that new document's.
+    if (strayAt(M, p) || arrived.some((x) => p === x || p.startsWith(`${x}/`))) continue;
     const page = /^# (\S+)\n/.exec(t);
     const aux = /^aux (\S+) /.exec(t);
     const id = page?.[1] ?? aux?.[1];

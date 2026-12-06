@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Every word GitHub sync says about an item, in one place: chips, reasons, pauses, audiences, filings and the comments banner (SPEC §27).
 
-import type { DocMeta, DocSync, FolderMeta, ItemReason, ItemState, Role, SyncMarker, SyncState } from "../types";
+import type { DocMeta, DocSync, FolderMeta, ItemReason, ItemState, PageReason, Role, SyncMarker, SyncState } from "../types";
 import type { GitHubRepo } from "../github";
 import type { IconName } from "../components/Icon";
 import { isTrashed } from "../trash";
@@ -527,6 +527,79 @@ export function itemWords(
 export function attentionFact(a: { state: string; reason: string; detail?: readonly unknown[] }): string {
   const detail = (a.detail ?? []).filter((d): d is string => typeof d === "string");
   return itemWords(isReason(a.reason) ? a.reason : undefined, isState(a.state) ? a.state : undefined, { detail }).fact;
+}
+
+/** Every reason a page GitHub has may not come in for, so a list from the server is narrowed rather than cast. */
+const PAGE_REASONS: Record<PageReason, true> = {
+  "not-a-template": true,
+  "not-a-design": true,
+  "name-clash-on-github": true,
+  "taken-in-bikeshed": true,
+  "credential-on-github": true,
+  "too-large-on-github": true,
+  "lfs-on-github": true,
+  "link-on-github": true,
+  "invalid-on-github": true,
+  "no-access": true,
+  "unreadable-on-github": true,
+};
+const isPageReason = (r: unknown): r is PageReason => typeof r === "string" && Object.hasOwn(PAGE_REASONS, r);
+
+/**
+ * Why a page GitHub has under a synced folder doesn't come into Bikeshed, and
+ * what to do about it. No document holds such a page, so the words are said
+ * of the page itself, which the list prints before them; `{other}` is the
+ * first entry of `detail`, what its reason names: the twin on GitHub, the
+ * name in Bikeshed, or the file too large. An invalid page's second entry is
+ * the refusal's own words. `folder` is the name of the folder it would go in.
+ */
+export function pageWords(reason: PageReason | undefined, page: { detail?: readonly string[] }, ctx: { folder?: string } = {}): { fact: string; fix: string } {
+  const detail = (page.detail ?? []).filter((d) => typeof d === "string" && d !== "");
+  const other = detail[0];
+  switch (reason) {
+    case "not-a-template":
+      return { fact: "A Templates folder holds only templates, so this doesn't sync.", fix: "Map its folder to a Documents folder, or add it to .bikeshedignore." };
+    case "not-a-design":
+      return {
+        fact: "A Design systems folder holds only design systems, each a folder with a DESIGN.md, so this doesn't sync.",
+        fix: "Map its folder to a Documents folder, or add it to .bikeshedignore.",
+      };
+    case "name-clash-on-github":
+      return {
+        fact: `${other ?? "A file"} on GitHub has the same name in another letter case or with another extension, and a folder in Bikeshed can't hold both.`,
+        fix: "Rename one of them on GitHub.",
+      };
+    case "taken-in-bikeshed":
+      return { fact: `${other ?? "Something"} in Bikeshed already has this name, so this doesn't come in.`, fix: "Rename one of them." };
+    case "credential-on-github":
+      return { fact: "It looks like it holds a password or key, so Bikeshed won't bring it in.", fix: "Remove it from the file on GitHub." };
+    case "too-large-on-github":
+      return { fact: `${other ?? "A file of it"} is larger than Bikeshed takes, so this doesn't come in.`, fix: "Make it smaller on GitHub." };
+    case "lfs-on-github":
+      return { fact: "It's in Git LFS, which Bikeshed can't read.", fix: "Keep it in the repository itself, not in LFS." };
+    case "link-on-github":
+      return { fact: "It's a link or a submodule, which Bikeshed can't bring in.", fix: "Make it an ordinary file on GitHub." };
+    case "invalid-on-github":
+      return { fact: detail[1] !== undefined ? `Bikeshed can't take it as it is: ${detail[1]}` : "Bikeshed can't take it as it is.", fix: "Fix it on GitHub." };
+    case "no-access":
+      return { fact: `The person who connected this folder can't add documents to ${ctx.folder ?? "that folder"}.`, fix: "Give them edit access to it." };
+    case "unreadable-on-github":
+      return { fact: "GitHub didn't hand it over in time, so it comes in later.", fix: "Choose Sync now to try again." };
+    default:
+      return { fact: "It doesn't come into Bikeshed.", fix: "" };
+  }
+}
+
+/**
+ * One page entry of a mapping's attention list, one with no document, as the
+ * manage view says it: its own reason's fact, never an item's, with the
+ * folder it names by `folderName`. A reason the app doesn't know is said as
+ * any unknown page reason is.
+ */
+export function pageFact(a: { state: string; reason: string; detail?: readonly unknown[]; folder?: string }, folderName: (id: string) => string | undefined = () => undefined): string {
+  const detail = (a.detail ?? []).filter((d): d is string => typeof d === "string");
+  const folder = a.folder !== undefined ? folderName(a.folder) : undefined;
+  return pageWords(isPageReason(a.reason) ? a.reason : undefined, { detail }, folder !== undefined ? { folder } : {}).fact;
 }
 
 /**

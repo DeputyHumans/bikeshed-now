@@ -224,6 +224,23 @@ export type ItemReason =
   | "folder-paused"
   | "ignored";
 
+/**
+ * Why a page GitHub has under a synced folder doesn't come into Bikeshed: no
+ * document holds it, so a mapping's list names it by its path (SPEC §27).
+ */
+export type PageReason =
+  | "not-a-template"
+  | "not-a-design"
+  | "name-clash-on-github"
+  | "taken-in-bikeshed"
+  | "credential-on-github"
+  | "too-large-on-github"
+  | "lfs-on-github"
+  | "link-on-github"
+  | "invalid-on-github"
+  | "no-access"
+  | "unreadable-on-github";
+
 /** A document's marker: its root, its connection, and how it stands. */
 export interface DocSync {
   root: string;

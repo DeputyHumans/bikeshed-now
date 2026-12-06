@@ -15,6 +15,8 @@ import {
   listingOnGitHub,
   moveWords,
   notOnGitHub,
+  pageFact,
+  pageWords,
   pausedWords,
   removalWords,
   removedLine,
@@ -23,7 +25,7 @@ import {
   trashWords,
   visibilityWarning,
 } from "./sync";
-import type { DocSync, FolderMeta, ItemReason, SyncMarker } from "../types";
+import type { DocSync, FolderMeta, ItemReason, PageReason, SyncMarker } from "../types";
 
 const marker = (extra: Partial<SyncMarker> = {}): SyncMarker => ({
   root: "hb",
@@ -219,6 +221,54 @@ describe("every reason", () => {
     expect(syncBanner(doc(item({ state: "refused", reason: "credential", detail: ["docs/keys/AGENTS.md"] })), root(), true)?.fact).toBe(
       "docs/keys/AGENTS.md looks like it holds a password or key, so none of this document goes to GitHub.",
     );
+  });
+});
+
+describe("a page on GitHub that doesn't come in", () => {
+  // Each reason's words, as the plan states them, naming what the entry's detail names.
+  const cases: [PageReason, string[], string, string][] = [
+    ["not-a-template", [], "A Templates folder holds only templates, so this doesn't sync.", "Map its folder to a Documents folder, or add it to .bikeshedignore."],
+    ["not-a-design", [], "A Design systems folder holds only design systems, each a folder with a DESIGN.md, so this doesn't sync.", "Map its folder to a Documents folder, or add it to .bikeshedignore."],
+    ["name-clash-on-github", ["docs/Plan.md"], "docs/Plan.md on GitHub has the same name in another letter case or with another extension, and a folder in Bikeshed can't hold both.", "Rename one of them on GitHub."],
+    ["taken-in-bikeshed", ["Plan.md"], "Plan.md in Bikeshed already has this name, so this doesn't come in.", "Rename one of them."],
+    ["credential-on-github", ["docs/CLAUDE.md"], "It looks like it holds a password or key, so Bikeshed won't bring it in.", "Remove it from the file on GitHub."],
+    ["too-large-on-github", ["docs/guide/film.mov"], "docs/guide/film.mov is larger than Bikeshed takes, so this doesn't come in.", "Make it smaller on GitHub."],
+    ["lfs-on-github", ["docs/a.md"], "It's in Git LFS, which Bikeshed can't read.", "Keep it in the repository itself, not in LFS."],
+    ["link-on-github", [], "It's a link or a submodule, which Bikeshed can't bring in.", "Make it an ordinary file on GitHub."],
+    ["invalid-on-github", ["docs/pitch/index.html", "a design system needs a DESIGN.md at its root"], "Bikeshed can't take it as it is: a design system needs a DESIGN.md at its root", "Fix it on GitHub."],
+    ["unreadable-on-github", ["docs/slow.md"], "GitHub didn't hand it over in time, so it comes in later.", "Choose Sync now to try again."],
+  ];
+  it.each(cases)("%s says its fact and its fix, word for word", (reason, detail, fact, fix) => {
+    expect(pageWords(reason, { detail })).toEqual({ fact, fix });
+  });
+
+  it("no-access names the folder the person who connected it can't add to", () => {
+    expect(pageWords("no-access", {}, { folder: "Policies" })).toEqual({
+      fact: "The person who connected this folder can't add documents to Policies.",
+      fix: "Give them edit access to it.",
+    });
+    expect(pageWords("no-access", {}).fact).toBe("The person who connected this folder can't add documents to that folder.");
+  });
+
+  it("says something whole without what it would name, and for a reason it doesn't know", () => {
+    for (const [reason] of cases) {
+      const bare = pageWords(reason, {});
+      expect(bare.fact, reason).not.toMatch(/undefined|\{|^ | :|: $/);
+      expect(bare.fix, reason).not.toBe("");
+    }
+    expect(pageWords("name-clash-on-github", {}).fact).toBe("A file on GitHub has the same name in another letter case or with another extension, and a folder in Bikeshed can't hold both.");
+    expect(pageWords("taken-in-bikeshed", {}).fact).toBe("Something in Bikeshed already has this name, so this doesn't come in.");
+    expect(pageWords("too-large-on-github", {}).fact).toBe("A file of it is larger than Bikeshed takes, so this doesn't come in.");
+    expect(pageWords("invalid-on-github", { detail: ["docs/x.md"] }).fact).toBe("Bikeshed can't take it as it is.");
+    expect(pageWords(undefined, {}).fact).toBe("It doesn't come into Bikeshed.");
+  });
+
+  it("a manager's list says a page entry by its own reason's words, narrowing what it doesn't know, never an item's", () => {
+    expect(pageFact({ state: "refused", reason: "credential-on-github", detail: ["docs/CLAUDE.md"] })).toBe("It looks like it holds a password or key, so Bikeshed won't bring it in.");
+    expect(pageFact({ state: "refused", reason: "credential-on-github", detail: ["docs/CLAUDE.md"] })).not.toBe(attentionFact({ state: "refused", reason: "credential-on-github", detail: ["docs/CLAUDE.md"] }));
+    expect(pageFact({ state: "refused", reason: "no-access", folder: "sub" }, (id) => (id === "sub" ? "Policies" : undefined))).toBe("The person who connected this folder can't add documents to Policies.");
+    expect(pageFact({ state: "refused", reason: "taken-in-bikeshed", detail: [7, "Plan.md"] })).toBe("Plan.md in Bikeshed already has this name, so this doesn't come in.");
+    expect(pageFact({ state: "held", reason: "something-new" })).toBe("It doesn't come into Bikeshed.");
   });
 });
 

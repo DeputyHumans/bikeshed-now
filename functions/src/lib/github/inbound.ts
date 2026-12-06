@@ -819,7 +819,10 @@ function renamedPlace(d: Decision | undefined): string | undefined {
  * since anything there is that record's as inbound reads it. A record
  * .bikeshedignore leaves alone, or whose document left its tree, claims its
  * places too: until the send has moved or removed what GitHub has of it, none
- * of it is new.
+ * of it is new. Only where it is, though: a record left alone has no decision,
+ * so where GitHub renamed its file to a place the line doesn't match is no
+ * place of its, and the page there comes in as a new document, a visible page
+ * no active record covers (ruling 4b-R23).
  */
 function claimsOf(s: Scope, decisions: ReadonlyMap<string, Decision>, leftAt: Record<string, string>): string[] {
   const { branch, ignored, mappings, docs, records } = s;

@@ -113,6 +113,16 @@ test("a directory whose name a Bikeshed item holds in another case makes everyth
   ]);
 });
 
+test("a directory in the way accounts for what the classifier says beneath it, so each problem counts once (ruling 4b-R24)", () => {
+  const plan = arrive(["docs/guide/a.md", ["docs/guide/l.md", link()], "docs/guide/sub/x.md", "docs/guide/sub/X.md", "docs/guides.md", ["docs/other/l.md", link()]], {
+    folders: { G: folder("R", "Guide", "docs/Guide") },
+    names: { R: held([], ["Guide"]) },
+  });
+  // docs/guide waits for Guide, and with it the link and the case twins beneath it; a link beside it, and a name that only starts
+  // the same, are their own.
+  assert.deepEqual(short(plan), ["create docs/guides.md", "taken-in-bikeshed docs/guide (Guide) in R", "link-on-github docs/other/l.md in R"]);
+});
+
 test("a reservation is reused for its page, and dropped when no unit needs it", () => {
   const plan = arrive(["docs/travel.md", "docs/site/index.html", "docs/site/app.css", "docs/Plan.md"], {
     names: { R: held(["plan.md"]) },

@@ -205,6 +205,11 @@ const finished = (w, root) => {
 const answer = (r) => ({ status: r.status, body: r.body });
 const tokenRequests = (w) => w.gh.requests.filter((r) => r.method === "POST" && r.path.startsWith("/app/installations/")).length;
 const repoReads = (w) => w.gh.requests.filter((r) => r.path === "/repositories/101").length;
+/**
+ * An answer for the repository itself, `/repositories/101`, which the fake matches as a prefix: anything beneath it, the branch
+ * a connected folder's pass reads, gets the fake's own answer for a repository with no branch, 404.
+ */
+const repoOnly = (answer) => (req) => (new URL(req.url).pathname === "/repositories/101" ? answer(req) : { status: 404, headers: {}, body: JSON.stringify({ message: "Not Found" }) });
 
 test("a kick from a reader opening a document is quiet like a document's: it skips the check of GitHub made under a minute ago, and a webhook's does not", async () => {
   const w = world();
@@ -231,8 +236,9 @@ test("marking a tree of three folders and five documents completes in one pass, 
   assert.equal(conn.lease, undefined, "the lease is released");
   assert.equal(conn.dirty, undefined);
   assert.deepEqual(w.kickPaths(), [], "nothing was left for another pass");
-  // It asked GitHub as the App: a token first, on its own, then the repository by id.
-  assert.deepEqual(w.gh.requests.map((r) => `${r.method} ${r.path}`), ["POST /app/installations/7/access_tokens", "GET /repositories/101"]);
+  // It asked GitHub as the App: a token first, on its own, then the repository by id, then, its folder connected, the branch, for
+  // what GitHub has there that may be new (lib/github/arrive.ts); this repository has no such branch.
+  assert.deepEqual(w.gh.requests.map((r) => `${r.method} ${r.path}`), ["POST /app/installations/7/access_tokens", "GET /repositories/101", "GET /repositories/101/branches/main"]);
 });
 
 test("with a deadline forcing chunks, marking completes across continuation kicks with the same end state as one pass", async () => {
@@ -312,14 +318,14 @@ test("a kick while the lease is held sets dirty and asks GitHub nothing, and the
   let open;
   const gate = new Promise((r) => (open = r));
   let calls = 0;
-  w.gh.state.fail["/repositories/101"] = async () => {
+  w.gh.state.fail["/repositories/101"] = repoOnly(async () => {
     calls += 1;
     if (calls === 1) {
       reached();
       await gate;
     }
     return { status: 200, headers: {}, body: JSON.stringify(w.repo()) };
-  };
+  });
   const holder = w.pass({ kick: { source: "connect", ref: "101", type: "connect" } });
   await blocked;
   const asked = w.gh.requests.length;
@@ -440,10 +446,10 @@ test("a 401 with a cached token drops it and checks once more, so a token revoke
   const w = world();
   await w.pass();
   let refused = 0;
-  w.gh.state.fail["/repositories/101"] = () => {
+  w.gh.state.fail["/repositories/101"] = repoOnly(() => {
     if (refused++ === 0) return { status: 401, headers: {}, body: JSON.stringify({ message: "Bad credentials" }) };
     return { status: 200, headers: {}, body: JSON.stringify(w.repo()) };
-  };
+  });
   await w.pass();
   assert.equal(tokenRequests(w), 2, "a fresh token was asked for");
   assert.equal(repoReads(w), 3);
@@ -469,6 +475,7 @@ test("an App installed again is found through the repository, and the pass carri
     "GET /repos/ana-gh/notes/installation", // which installation holds the repository now
     "POST /app/installations/9/access_tokens",
     "GET /repositories/101",
+    "GET /repositories/101/branches/main", // the branch, for what GitHub has there that may be new
   ]);
   const lookup = w.gh.requests[2];
   assert.equal(lookup.headers.Authorization.replace(/^Bearer /, "").split(".").length, 3, "asked as the App, with its JWT");
@@ -476,10 +483,10 @@ test("an App installed again is found through the repository, and the pass carri
   assert.equal(w.conn().state, "active");
   assert.equal(w.conn().reason, undefined);
   finished(w, "handbook");
-  // The new installation's token is the one kept: the next pass asks for nothing else.
+  // The new installation's token is the one kept: the next pass asks for no token.
   w.gh.requests.length = 0;
   await w.pass();
-  assert.deepEqual(w.gh.requests.map((r) => `${r.method} ${r.path}`), ["GET /repositories/101"]);
+  assert.deepEqual(w.gh.requests.map((r) => `${r.method} ${r.path}`), ["GET /repositories/101", "GET /repositories/101/branches/main"]);
 });
 
 test("a connection that never reached its installation finds the new one on its first pass, and marks its tree", async () => {
