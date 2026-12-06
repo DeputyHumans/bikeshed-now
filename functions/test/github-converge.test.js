@@ -405,6 +405,8 @@ function look(w, M) {
       listers: (d.placements ?? []).map((x) => x.byUid),
       listings: (d.placements ?? []).map((x) => `${x.byUid} ${x.folderId}`),
       name: d.fileName,
+      // Whether Bikeshed moved, renamed or filed it since its record last placed it (`remember`).
+      movedSinceRecord: (M.movedAt.get(id) ?? 0) >= (M.recAt.get(id) ?? 0),
     });
   }
   const folders = new Map();
@@ -414,6 +416,9 @@ function look(w, M) {
     folders.set(id, { trashed: !!v.trashed, place: folderPlace(w, id) });
   }
   const records = new Map(w.items().map((k) => [k.slice(`${CONN}/items/`.length), w.store.get(k)]));
+  /** The records a write-ahead a dead pass left will settle, each as it agrees its commit, once that commit is on the branch. */
+  const ahead = w.store.get(CONN)?.pending;
+  const pending = new Map(ahead && M.landedAt.has(ahead.commit) ? (ahead.items ?? []).map((i) => [i.docId, i]) : []);
   const mappings = {};
   const trees = {};
   for (const r of Object.keys(ROOTS)) {
@@ -440,7 +445,7 @@ function look(w, M) {
     const root = M.ids.has(id) ? docs.get(id)?.place?.root : folderPlace(w, d.folderId)?.root;
     if (root && records.get(id)?.root === root) allLive[root] += 1;
   }
-  return { gh, docs, folders, records, mappings, trees, head: w.head().sha, paths: Object.keys(shas), shas, held, protect, allLive };
+  return { gh, docs, folders, records, pending, mappings, trees, head: w.head().sha, paths: Object.keys(shas), shas, held, protect, allLive };
 }
 
 /**
@@ -494,6 +499,8 @@ async function startWorld() {
     recSeen: new Map(),
     recAt: new Map(),
     movedAt: new Map(),
+    /** The step each of Bikeshed's commits was first seen on the branch at. */
+    landedAt: new Map(),
     step: 0,
     /** Each word a page new on GitHub came with, the document it became once it came in, and that document's id where the two differ. */
     fresh: new Set(),
@@ -580,7 +587,11 @@ function observe(w, M) {
   const walked = [];
   for (let sha = w.head().sha; sha && sha !== M.lastHead; ) {
     const c = w.gh.state.commits[`101:${sha}`];
-    if (!M.pushed.has(sha) && c.parents[0]) walked.push([c.parents[0], c.tree]);
+    if (!M.pushed.has(sha) && c.parents[0]) {
+      walked.push([c.parents[0], c.tree]);
+      // Bikeshed's commit, seen first in the step being remembered: a record a later pass settles from its write-ahead agrees it.
+      if (!M.landedAt.has(sha)) M.landedAt.set(sha, M.step + 1);
+    }
     sha = c.parents[0];
   }
   M.lastHead = w.head().sha;
@@ -634,12 +645,15 @@ function remember(w, M, s) {
   M.step += 1;
   if (s && (s.k === "bs-move" || s.k === "bs-place" || s.k === "bs-unplace" || s.k === "race-move" || s.k === "bs-rename") && (s.outcome === "done" || s.outcome === "raced")) M.movedAt.set(s.id, M.step);
   for (const id of M.ids) {
-    // Where its record places it: a record written again in place, a status's time or a SHA it learned, places it nowhere new.
+    // Where its record places it: a record written again in place, a status's time or a SHA it learned, places it nowhere new; nor,
+    // for a loose page, placed by its page alone, does a file handed over to it (ruling 4b-R49).
     const r = w.item(id);
-    const rec = JSON.stringify(r ? [r.root, r.path ?? null, Object.keys(r.paths ?? {}).sort()] : null);
+    const rec = JSON.stringify(r ? (r.shown ? [r.root, r.path ?? null] : [r.root, r.path ?? null, Object.keys(r.paths ?? {}).sort()]) : null);
     if (M.recSeen.get(id) !== rec) {
       M.recSeen.set(id, rec);
-      M.recAt.set(id, M.step);
+      // A record a pass settled from the write-ahead an earlier one left agrees that pass's commit, and dates from the step it landed
+      // (ruling 4b-R49).
+      M.recAt.set(id, Math.min(M.step, (r && M.landedAt.get(r.commit)) ?? M.step));
     }
   }
   for (const e of scanGithub(w, M).values()) (M.hist.get(e.id) ?? M.hist.set(e.id, new Set()).get(e.id)).add(e.loc);
@@ -1765,6 +1779,15 @@ function checkStep(w, M, s, before, after) {
     // A move its owner made while the step's pass ran is Bikeshed's: the pass may send it where Bikeshed has it now.
     const ownMove = s.k === "race-move" && s.id === id && s.outcome === "raced" && a.place?.layout === ga?.loc;
     if (pass && gb && ga && gb.loc !== ga.loc && b.place?.layout === gb.loc && !ownMove) out.push(`${id} moved on GitHub from ${gb.loc} to ${ga.loc}, though Bikeshed had it at ${gb.loc}`);
+    // Nor does a pass take GitHub's name or folder for a document over a place Bikeshed gave it and hasn't sent, since its record or
+    // the newer write-ahead the pass settles: GitHub's move then waits as a change on both sides (ruling R87). A move its owner made
+    // while the step's pass ran is that move, whatever the pass made of it.
+    const agreedAt = before.pending.get(id)?.path ?? rb?.path;
+    const unsent = b.movedSinceRecord && agreedAt !== undefined && agreedAt !== "" && b.place?.layout !== undefined && b.place.layout !== agreedAt;
+    const raced = s.k === "race-move" && s.id === id;
+    if (pass && !b.trashed && b.name && unsent && !raced && (a.name !== b.name || a.home !== b.home)) {
+      out.push(`${id} was moved by a pass from ${b.home}/${b.name} to ${a.home}/${a.name}, over the place Bikeshed gave it since its record`);
+    }
     // Nor does it write a document to GitHub where GitHub already has it somewhere else.
     if (pass && ga && ga.places.size > 1 && (gb?.places.size ?? 0) < ga.places.size) out.push(`${id} is on GitHub twice now, at ${[...ga.places].join(" and ")}`);
     // A document listed here keeps its home: a pass moves only a listing, and only one the owner of the mapping it lands in made
