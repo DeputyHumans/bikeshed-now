@@ -367,6 +367,8 @@ interface Live {
   gitOf: Record<string, Hashed>;
   /** Its page's repository path, the file a person reads and edits, as the layout names it, sent or not. */
   page: string;
+  /** Every file it would send that holds what looks like a credential, by repository path: each refuses it while it would go. */
+  credentials: string[];
 }
 
 interface Gathered {
@@ -868,7 +870,8 @@ function movedFiles(record: ItemRecord | undefined): string[] {
  * - In any other, each file it would send that matches is left out, and the
  *   item reads `partial` `ignored` naming them, unless it is partial for a
  *   reason of its own already, which it keeps (ruling 4b-R15). A credential
- *   found only in such a file refuses nothing, since that file doesn't go.
+ *   refusal is decided again over what still goes: a credential found only in
+ *   a file left out refuses nothing, and any other refuses it (`laid`).
  * - Each path its record names that matches, and each place GitHub moved it
  *   to that matches, is let go of in the plan: never deleted, and owned by
  *   nobody, so a document moved out of an ignored place goes to its new one
@@ -884,7 +887,7 @@ export function leftAlone(
   items: PlanItem[],
   records: ReadonlyMap<string, ItemRecord>,
   ignored: (path: string, dir: boolean) => boolean,
-  pages: ReadonlyMap<string, string> = new Map(),
+  laid: ReadonlyMap<string, Pick<Live, "page" | "credentials">> = new Map(),
 ): { items: PlanItem[]; records: Record<string, PlanRecord>; carried: Map<string, Record<string, string>> } {
   const weighed: Record<string, PlanRecord> = {};
   for (const [docId, r] of records) weighed[docId] = { paths: r.paths, version: r.version };
@@ -898,7 +901,7 @@ export function leftAlone(
     const refused =
       it.state === "live"
         ? (it.path !== undefined && ignored(it.path, !files.some((f) => f.repoPath === it.path))) ||
-          (pages.has(it.docId) && ignored(pages.get(it.docId)!, false)) ||
+          (laid.has(it.docId) && ignored(laid.get(it.docId)!.page, false)) ||
           (files.length > 0 && matched.size === files.length)
         : rec !== undefined && recordedAt !== "" && ignored(recordedAt, !Object.hasOwn(rec.paths, recordedAt));
     if (refused) {
@@ -914,11 +917,14 @@ export function leftAlone(
     if (matched.size > 0) {
       const { refuse, partial, ...rest } = next;
       const left = [...new Set([...(partial?.files ?? []), ...matched])].sort(byString);
+      // A credential refusal stands for the first file still going that holds one, and for none when every such file is left out.
+      const credential = (laid.get(it.docId)?.credentials ?? (refuse?.detail !== undefined ? [refuse.detail] : [])).find((p) => !matched.has(p));
       next = {
         ...rest,
         layout: { paths: files.filter((f) => !matched.has(f.repoPath)) },
         partial: { reason: partial?.reason ?? "ignored", files: left },
-        ...(refuse && !(refuse.reason === "credential" && refuse.detail !== undefined && matched.has(refuse.detail)) ? { refuse } : {}),
+        ...(refuse && refuse.reason !== "credential" ? { refuse } : {}),
+        ...(refuse?.reason === "credential" && credential !== undefined ? { refuse: { reason: "credential", detail: credential } } : {}),
       };
     }
     const movedTo = (next.movedTo ?? []).filter((p) => !ignored(p, false));
@@ -1001,6 +1007,7 @@ async function laidOut(
   const gitOf: Record<string, Hashed> = {};
   const sources = new Map<string, Source>();
   const tooLarge: string[] = [];
+  const credentials: string[] = [];
   const planFiles: PlanFile[] = [];
   let refuse: PlanItem["refuse"] = c.folderName !== undefined ? { reason: "folder-name", detail: c.folderName } : undefined;
   // One document's record is a whole path per file and a key per file's bytes; past this it would not fit in the write-ahead record
@@ -1038,9 +1045,11 @@ async function laidOut(
       const gitSha = hashed.gitSha;
       gitOf[cacheKey] = { gitSha, text: hashed.text };
       // Judged by where it lands, not by its name in the version: a page stored as index.md lands as agents.md for a title of "Agents".
-      // One agreed at this very path was read when it went; any other is read now, whatever the cache says.
-      if (!refuse && isAgentInstructions(repoPath) && !agreedAt(repoPath, gitSha) && credentialIn((await reader.bytes(f.key)).toString("utf8"))) {
-        refuse = { reason: "credential", detail: repoPath };
+      // One agreed at this very path was read when it went; any other is read now, whatever the cache says. Every one is read, not
+      // just the first: .bikeshedignore may leave one out of what is sent, and any other still refuses the document (`leftAlone`).
+      if ((!refuse || refuse.reason === "credential") && isAgentInstructions(repoPath) && !agreedAt(repoPath, gitSha) && credentialIn((await reader.bytes(f.key)).toString("utf8"))) {
+        credentials.push(repoPath);
+        refuse ??= { reason: "credential", detail: repoPath };
       }
       planFiles.push({ repoPath, gitSha, ...(size !== undefined ? { size } : {}) });
       sources.set(repoPath, { key: f.key, gitSha, text: hashed.text, ...(size !== undefined ? { size } : {}) });
@@ -1064,7 +1073,7 @@ async function laidOut(
     ...(refuse ? { refuse } : {}),
     ...(partial ? { partial } : {}),
   };
-  return { item, live: { docId: c.doc.id, root: c.root, version, sources, gitOf, page: placeOf(page) } };
+  return { item, live: { docId: c.doc.id, root: c.root, version, sources, gitOf, page: placeOf(page), credentials } };
 }
 
 // --- GitHub's side ------------------------------------------------------------------------
@@ -1924,7 +1933,7 @@ async function execute(s: Send, g: Gathered, reader: Reader): Promise<SendOutcom
     // GitHub moved since ingest read it this loop: what it changed comes home before anything is planned against it.
     if (s.read && head.sha !== s.read.head.sha) return startOver(s);
     // What .bikeshedignore leaves alone at this head is refused, its record kept, or let go of, never deleted (ruling 4b-R14).
-    const left = leftAlone(g.items, g.records, ignored, new Map([...g.live].map(([docId, l]) => [docId, l.page])));
+    const left = leftAlone(g.items, g.records, ignored, g.live);
     const plan = planOutbound({ items: left.items, records: left.records, github: Object.fromEntries([...github].map(([path, e]) => [path, e.sha])) });
     carry(plan, left.carried);
     if (plan.unsettled) console.error(`[github] outbound unsettled: ${p.connId}`);

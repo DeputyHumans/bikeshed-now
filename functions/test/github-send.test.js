@@ -4084,6 +4084,7 @@ test("what .bikeshedignore matches is refused ignored, a refusal for anything el
     live("moved", ["docs/f.md"], { movedTo: ["docs/drafts/f.md"] }),
     { ...live("agents-there", ["docs/g2/index.md", "docs/g2/drafts/AGENTS.md"], { refuse: { reason: "credential", detail: "docs/g2/drafts/AGENTS.md" } }), path: "docs/g2" },
     { ...live("nothing-left", ["docs/g3/drafts/index.md"]), path: "docs/g3" },
+    { ...live("two-credentials", ["docs/g4/index.md", "docs/g4/drafts/AGENTS.md", "docs/g4/CLAUDE.md"], { refuse: { reason: "credential", detail: "docs/g4/drafts/AGENTS.md" } }), path: "docs/g4" },
   ];
   const records = new Map([
     ["coming-out", rec("docs/drafts/a.md")],
@@ -4092,7 +4093,8 @@ test("what .bikeshedignore matches is refused ignored, a refusal for anything el
     ["waiting", rec("docs/drafts/e.md")],
     ["moved", rec("docs/f.md")],
   ]);
-  const left = leftAlone(items, records, ignored);
+  const laid = new Map([["two-credentials", { page: "docs/g4/index.md", credentials: ["docs/g4/drafts/AGENTS.md", "docs/g4/CLAUDE.md"] }]]);
+  const left = leftAlone(items, records, ignored, laid);
   const out = Object.fromEntries(left.items.map((it) => [it.docId, it]));
   for (const id of ["going-there", "credential-there", "trashed"]) {
     assert.deepEqual(out[id].refuse, { reason: "ignored" }, id);
@@ -4105,6 +4107,8 @@ test("what .bikeshedignore matches is refused ignored, a refusal for anything el
   // A credential found only in a file it leaves out refuses nothing: that file doesn't go.
   assert.equal(out["agents-there"].refuse, undefined);
   assert.deepEqual(out["agents-there"].partial, { reason: "ignored", files: ["docs/g2/drafts/AGENTS.md"] });
+  // Another file still going holds one too: refused for that one.
+  assert.deepEqual(out["two-credentials"].refuse, { reason: "credential", detail: "docs/g4/CLAUDE.md" });
   // Nothing left to send once what it matches is left out: refused whole.
   assert.deepEqual(out["nothing-left"].refuse, { reason: "ignored" });
   assert.deepEqual(out.credential.refuse, { reason: "credential", detail: "docs/b.md" }, "outside what it matches, as it was");
@@ -4141,4 +4145,19 @@ test("reading the branch whole, its .bikeshedignore within the limit, ends an ig
   const got = await read();
   assert.equal(got.ignored("docs/drafts/x.md", false), true);
   assert.deepEqual([w.conn().state, w.conn().reason, w.conn().triedAt, refreshed], ["active", undefined, undefined, 1]);
+});
+
+test("a credential in a file Bikeshed would send refuses the document, though another file holding one is left out by .bikeshedignore", async () => {
+  const w = world();
+  w.push({ ".bikeshedignore": "AGENTS.md\n" });
+  const key = () => ["gh", "p_", randomBytes(18).toString("hex")].join("");
+  const [first, second] = [key(), key()];
+  w.publish("g", "hb", { title: "G", files: { "index.md": "# G\n", "index.html": "<p>G</p>", "AGENTS.md": `key ${first}\n`, "CLAUDE.md": `key ${second}\n` }, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
+  const head = w.head().sha;
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.head().sha, head, "nothing written to GitHub");
+  assert.deepEqual(Object.keys(w.files()).filter((p) => p.startsWith("docs/g/")), []);
+  assert.deepEqual(stateOf(w, "g"), ["refused", "credential", "docs/g"]);
+  assert.deepEqual(w.doc("g").sync.detail, ["docs/g/CLAUDE.md"], "naming the file that would have gone");
 });
