@@ -794,6 +794,45 @@ test("a rename renames the file name, logs file.renamed and mints no version", a
   assert.equal(w.item("plan").moved, undefined);
 });
 
+test("a template's directory on GitHub is its name, a page's extension and all, and GitHub's rename of it is its new name, sent nowhere again", async () => {
+  const w = world();
+  w.publish("t", "hb", { title: "T", kind: "template", files: { "index.html": "<p>[Title]</p>", "AGENTS.md": "A template for notes.\n" }, format: "html", entry: "index.html" });
+  w.store.get("docs/t").fileName = "notes.md";
+  await w.pass();
+  const sent = () => Object.keys(w.files()).filter((p) => p.startsWith("docs/")).sort();
+  assert.deepEqual(sent(), ["docs/notes.md/AGENTS.md", "docs/notes.md/index.html"]);
+  assert.deepEqual(stateOf(w, "t"), ["synced", undefined, "docs/notes.md"]);
+  assert.equal(w.item("t").path, "docs/notes.md");
+
+  w.push(
+    { "docs/notes.md/index.html": null, "docs/notes.md/AGENTS.md": null, "docs/memo.md/index.html": "<p>[Title]</p>", "docs/memo.md/AGENTS.md": "A template for notes.\n" },
+    { renames: { "docs/notes.md/index.html": "docs/memo.md/index.html", "docs/notes.md/AGENTS.md": "docs/memo.md/AGENTS.md" } },
+  );
+  w.clock += MIN;
+  w.gh.requests.length = 0;
+  // Where it is written ahead that GitHub has it, in case the pass dies after the rename, is GitHub's directory.
+  const ahead = [];
+  const set = w.store.set;
+  w.store.set = function (k, v) {
+    if (k === `${CONN}/items/t` && v?.moved !== undefined) ahead.push(v.moved);
+    return set.call(w.store, k, v);
+  };
+  await w.pass();
+  w.store.set = set;
+  assert.deepEqual([...new Set(ahead)], ["docs/memo.md"]);
+  assert.equal(w.doc("t").fileName, "memo.md");
+  assert.equal(w.doc("t").currentVersion, "v1", "no version");
+  assert.deepEqual(gitWrites(w), [], "nothing moves back");
+  assert.deepEqual(sent(), ["docs/memo.md/AGENTS.md", "docs/memo.md/index.html"]);
+  assert.deepEqual(stateOf(w, "t"), ["synced", undefined, "docs/memo.md"]);
+  assert.equal(w.item("t").path, "docs/memo.md");
+  assert.equal(w.item("t").moved, undefined);
+  w.clock += MIN;
+  w.gh.requests.length = 0;
+  await w.pass();
+  assert.deepEqual(gitWrites(w), [], "and the next pass writes nothing");
+});
+
 test("a rename Bikeshed refuses waits as move-refused-on-github, naming GitHub's place, and the document stays", async () => {
   const w = await sentPlan();
   // Never sent, but holding the name in Bikeshed's folder.
@@ -2761,6 +2800,35 @@ test("GitHub renaming a placed document renames its file when Dana can edit it, 
   assert.deepEqual(w.doc("visa").sync.detail, ["docs/Guides/visas.md"]);
   assert.equal(w.item("visa").moved, "docs/Guides/visas.md");
   assert.deepEqual(gitWrites(w), [], "GitHub keeps both where it put them");
+});
+
+test("GitHub's edit of a template listing named notes.md comes in at its directory, notes.md/, and its removal names who added the listing there now (ruling R77)", async () => {
+  const w = danas();
+  for (const id of ["hb", "guides"]) w.store.get(`folders/${id}`).kind = "template";
+  // A public repository, and Guides as public as Handbook, so a private template's copy goes.
+  Object.assign(w.gh.state.repos[7][0], { visibility: "public", private: false });
+  Object.assign(w.store.get(CONN), { visibility: "public", private: false });
+  const open = [{ folderId: "hb", visibility: "public", expiresAt: null }];
+  Object.assign(w.store.get("folders/hb"), { visibility: "public", reach: open });
+  Object.assign(w.store.get("folders/guides"), { reach: open });
+  // Sam's public template, which Ben lists in Guides: its record is sent through Ben's listing.
+  w.publish("tpl", "sams", { title: "Tpl", by: "sam", kind: "template", files: { "index.html": "<p>[Title]</p>", "AGENTS.md": "A template.\n" }, format: "html", entry: "index.html" });
+  Object.assign(w.doc("tpl"), { fileName: "notes.md", visibility: "public", editors: ["ben@example.com", "dana@example.com"] });
+  await w.run(() => persistDocMembership(w.db, w.db.collection("docs").doc("tpl")));
+  await fileAs(w, "tpl", { folder: "guides", role: "editor" }, "ben");
+  await w.pass();
+  assert.deepEqual(stateOf(w, "tpl"), ["synced", undefined, "docs/Guides/notes.md"]);
+  assert.equal(w.item("tpl").by, "u-ben");
+  // Ben takes his listing out and Dana lists it in Guides, at the same place. GitHub edits it, and it turns private, so it goes.
+  await fileAs(w, "tpl", { removeFrom: "guides" }, "ben");
+  await fileAs(w, "tpl", { folder: "guides", role: "editor" }, "dana");
+  w.push({ "docs/Guides/notes.md/index.html": "<p>[Title], edited on GitHub</p>" });
+  w.doc("tpl").visibility = "private";
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.doc("tpl").currentVersion, "v2", "GitHub's edit came in");
+  assert.equal(w.files()["docs/Guides/notes.md/index.html"], undefined);
+  assert.match(w.commits()[0].message, /added to Guides by Dana R/, "the listing at its place is Dana's now");
 });
 
 test("a listing's rename leaves the listing as Bikeshed has it when the listing moved during the pass", async () => {

@@ -151,6 +151,19 @@ test("a rename in the same folder renames the file", () => {
   );
 });
 
+test("a template's or a design's directory is its name verbatim, so GitHub's rename of it is its new name, a page's extension and all", () => {
+  check(
+    "a template named notes.md renamed to memo.md, and a design named acme.md renamed to brand",
+    input({
+      docs: { d1: dirDoc("notes.md", { kind: "template", page: "index.html" }), d2: dirDoc("acme.md", { kind: "design", page: "DESIGN.md" }) },
+      records: { d1: rec("docs/notes.md", { "docs/notes.md/index.html": A, "docs/notes.md/AGENTS.md": B }), d2: rec("docs/acme.md", { "docs/acme.md/DESIGN.md": C }) },
+      github: { "docs/memo.md/index.html": A, "docs/memo.md/AGENTS.md": B, "docs/brand/DESIGN.md": C },
+      renames: { R: [["docs/notes.md/index.html", "docs/memo.md/index.html"], ["docs/notes.md/AGENTS.md", "docs/memo.md/AGENTS.md"], ["docs/acme.md/DESIGN.md", "docs/brand/DESIGN.md"]] },
+    }),
+    plan({ actions: [{ kind: "rename", docId: "d1", fileName: "memo.md" }, { kind: "rename", docId: "d2", fileName: "brand" }] }),
+  );
+});
+
 test("a rename into another folder moves it", () => {
   check(
     "docs/plan.md to docs/archive/plan.md",

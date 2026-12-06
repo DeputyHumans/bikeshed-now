@@ -93,11 +93,11 @@ import { branchPath, publicByHome, publicNow, repoMayHold, visibilityOf } from "
 import { gitBlobSha, isUtf8Text } from "./gitsha";
 import { IGNORE_FILE, IGNORE_MAX_BYTES, ignoring, parseIgnore, type IgnoreRules } from "./ignore";
 import { IMPORTED_MODES, pageOfRecord, shapeOf, type InboundHold } from "./inbound";
-import { layoutOf, type LayoutOutput } from "./layout";
+import { directoryOf, layoutOf, type LayoutOutput } from "./layout";
 import { connectionRef, leaseOf, ours, stillOurs, type LeaseRun } from "./lease";
 import { markerOf } from "./marker";
 import { changesOf, commitMessage, displayName, SOMEONE, usesConventional, type DocLine } from "./message";
-import { directoryForm, nameKey, seedFileName, type SeedFormat } from "./names";
+import { nameKey, seedFileName, type SeedFormat } from "./names";
 import { commitGroups, keepsRecord, planOutbound, rollupOf, type Attention, type Rollup, type Plan, type PlanFile, type PlanItem, type PlanRecord, type PlanWrite, type PlannedItem } from "./outbound";
 import { folderNameRefusals, listTree, type ListedDoc, type TreeListing } from "./tree";
 
@@ -465,6 +465,17 @@ const sameGitOf = (a: Record<string, Hashed>, b: Record<string, Hashed>) => {
 };
 /** What an item's record says a file is, by the key its cache keeps it under. */
 const cachedIn = (record: ItemRecord | undefined, key: string): Hashed | undefined => (record?.gitOf && Object.hasOwn(record.gitOf, key) ? record.gitOf[key] : undefined);
+
+/**
+ * How an item's record has it on GitHub (inbound.ts's `shapeOf`): what the
+ * send's layout and ingest's plan both take as its `shape`, from here alone,
+ * so the two never lay it out apart. Undefined with no record, or one that
+ * names no file yet, which says nothing of one.
+ */
+export function recordShape(record: Pick<ItemRecord, "path" | "paths"> | undefined): "file" | "directory" | undefined {
+  if (!record || Object.keys(record.paths).length === 0) return undefined;
+  return shapeOf({ path: record.path ?? mainPath(Object.keys(record.paths)), paths: record.paths });
+}
 
 /** A path's directory when several files, the file when one: where an item without a recorded path is. */
 export function mainPath(paths: string[]): string {
@@ -1000,8 +1011,9 @@ function withHold(item: PlanItem, holds: Send["holds"]): PlanItem {
  * shrank to its page never moves its file there.
  */
 function layoutFor(c: Candidate, version: DocumentData, fileName: string, files: VersionFile[], record: ItemRecord | undefined): LayoutOutput {
+  const shape = recordShape(record);
   return layoutOf({
-    ...(record && Object.keys(record.paths).length > 0 ? { shape: shapeOf({ path: record.path ?? mainPath(Object.keys(record.paths)), paths: record.paths }) } : {}),
+    ...(shape ? { shape } : {}),
     kind: kindOf(c.doc.data),
     format: version.format === "markdown" ? "markdown" : "html",
     fileName,
@@ -1035,7 +1047,7 @@ async function laidOut(
   const format = version.format === "markdown" ? "markdown" : "html";
   const entry = typeof version.entry === "string" ? version.entry : null;
   const sourceEntry = typeof version.sourceEntry === "string" ? version.sourceEntry : null;
-  const stem = directoryForm(fileName);
+  const stem = directoryOf(kindOf(c.doc.data), fileName);
   // As layout.ts names the page, so a file it leaves out is named where it would have gone.
   const page = sourceEntry ?? (format === "markdown" ? "index.md" : entry ?? "index.html");
   const placed = new Map(layout.paths.map((x) => [x.rel, x.repoPath]));

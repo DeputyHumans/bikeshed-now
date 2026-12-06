@@ -146,11 +146,11 @@ import { compareCommits, Paused, type TreeEntry } from "./branch";
 import { answers, leaveOut, letGo, letGoListed, putBackEvery, settleGone, spend, tripBreaker, verdict, type Verdict } from "./breaker";
 import { GithubError, installationApi, type GithubApi } from "./client";
 import { gitBlobSha, isUtf8Text } from "./gitsha";
-import { IMPORTED_MODES, leftOut, planInbound, shapeOf, type InboundAction, type InboundDoc, type InboundHold, type InboundHoldEntry, type InboundInput, type InboundPlan } from "./inbound";
+import { IMPORTED_MODES, leftOut, planInbound, type InboundAction, type InboundDoc, type InboundHold, type InboundHoldEntry, type InboundInput, type InboundPlan } from "./inbound";
+import { directoryOf } from "./layout";
 import { connectionRef, ours, stillOurs } from "./lease";
 import { isOtherRoot } from "./marker";
-import { directoryForm } from "./names";
-import { HASH_MEMORY_MS, LeaseLost, listMapped, mainPath, MAX_FILE_BYTES, readBranch, writeTimeoutMs, type BranchRead, type ItemRecord, type Listed, type SendHooks, type SendPass } from "./send";
+import { HASH_MEMORY_MS, LeaseLost, listMapped, mainPath, MAX_FILE_BYTES, readBranch, recordShape, writeTimeoutMs, type BranchRead, type ItemRecord, type Listed, type SendHooks, type SendPass } from "./send";
 
 /** The most documents, a folder counting as one, a loop of ingest takes; the rest wait for the next loop. */
 export const INGEST_DOCUMENTS = 100;
@@ -284,7 +284,8 @@ function keysOf(docId: string, versionId: string, v: DocumentData): (rel: string
 
 /** A record's main path: its own, or for one written before it was kept, what its files say. */
 const pathOf = (rec: ItemRecord) => rec.path ?? mainPath(Object.keys(rec.paths));
-const shapeOfRecord = (rec: ItemRecord) => shapeOf({ path: pathOf(rec), paths: rec.paths });
+/** A record's shape, from where the send's layout takes it (`recordShape`); one naming no file yet reads as a directory, as `shapeOf` reads it. */
+const shapeOfRecord = (rec: ItemRecord) => recordShape(rec) ?? "directory";
 
 /** The page of a version: the file a one-file document is. */
 const pageOf = (v: DocumentData) =>
@@ -753,7 +754,7 @@ class Run {
         currentVersion: typeof d.data.currentVersion === "string" ? d.data.currentVersion : null,
         draft: d.data.draft !== undefined && d.data.draft !== null,
         page: v ? pageOf(v) : "",
-        shape: rec && Object.keys(rec.paths).length > 0 ? shapeOfRecord(rec) : "file",
+        shape: recordShape(rec) ?? "file",
         fileName: typeof d.data.fileName === "string" ? d.data.fileName : "",
         kind: kindOf(d.data),
         ...(d.placed ? { placedBy: storedPlacements(d.data).find((p) => p.folderId === d.folderId)?.byUid ?? "" } : {}),
@@ -970,8 +971,9 @@ class Run {
 
   /** Where a relocated document lands on GitHub: its main path, a rename's in the directory Bikeshed has it in now. */
   private targetOf(a: Extract<InboundAction, { kind: "move" | "place" | "rename" }>, rec: ItemRecord): string {
-    const dir = a.kind === "rename" ? (this.folders.get(this.docs.get(a.docId)?.folderId ?? "")?.dir ?? dirOf(pathOf(rec))) : a.toDir;
-    return join(dir, shapeOfRecord(rec) === "directory" ? directoryForm(a.fileName) : a.fileName);
+    const listed = this.docs.get(a.docId);
+    const dir = a.kind === "rename" ? (this.folders.get(listed?.folderId ?? "")?.dir ?? dirOf(pathOf(rec))) : a.toDir;
+    return join(dir, shapeOfRecord(rec) === "directory" ? directoryOf(kindOf(listed?.data ?? {}), a.fileName) : a.fileName);
   }
 
   /**
@@ -1345,7 +1347,7 @@ class Run {
     const listing = this.docs.get(a.docId);
     const dir = listing?.placed ? this.folders.get(listing.folderId)?.dir : undefined;
     const fileName = typeof listing?.data.fileName === "string" ? listing.data.fileName : "";
-    const listedHere = dir !== undefined && fileName !== "" && join(dir, shape === "directory" ? directoryForm(fileName) : fileName) === place;
+    const listedHere = dir !== undefined && fileName !== "" && join(dir, shape === "directory" ? directoryOf(kindOf(listing!.data), fileName) : fileName) === place;
     const added = listedHere ? storedPlacements(listing!.data).find((x) => x.folderId === listing!.folderId)?.byUid : undefined;
     const by = listedHere ? (typeof added === "string" && added !== "" ? added : undefined) : rec.by;
     return {

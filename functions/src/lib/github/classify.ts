@@ -1,0 +1,279 @@
+// SPDX-License-Identifier: Apache-2.0
+// What a mapping's files on GitHub are to Bikeshed, by the layout table: units, folders, pages that don't sync and why, and files left alone (SPEC §27).
+
+import { isLeftOut, safeBundleRelPath } from "../bundle";
+import { IMPORTED_MODES, type InboundEntry } from "./inbound";
+import { DESIGN_WRITTEN } from "./layout";
+import { nameKey } from "./names";
+
+/**
+ * The layout table read from GitHub's side: the inverse of `layoutOf`, which
+ * says where Bikeshed puts an item, and held to it by a round-trip property.
+ * It is pure: no read, no clock, the same answer however the entries are
+ * ordered.
+ *
+ * The mapping's own directory is a folder. Every directory beneath it is
+ * read by one rule per row, in order, for the mapping's space:
+ *
+ * | The directory                                    | Documents      | Templates  | Design systems |
+ * |--------------------------------------------------|----------------|------------|----------------|
+ * | `index.html` or `index.htm` at its root          | an HTML bundle | a template | (next row)     |
+ * | its only Markdown pages, at any depth, are       | a Markdown     | a template | (next row)     |
+ * | `index.md` and a root `AGENTS.md` or `VOICE.md`  | bundle         |            |                |
+ * | `DESIGN.md` at its root, in any case             | (next row)     | (next row) | a design       |
+ * | anything else                                    | a folder       | a folder   | a folder       |
+ *
+ * A page directly in a folder is a document in Documents; in Templates a
+ * single-page template, but a README (`README.md`, in any case, `.markdown`
+ * included: N4), which is `not-a-template`; in Design systems always
+ * `not-a-design`. The Markdown-bundle row is narrow on purpose: `index.md`
+ * beside other pages is how MkDocs and Docusaurus lay out a section, so it
+ * is a folder and each page its own document.
+ *
+ * A unit holds every file of mode 100644 or 100755 beneath its directory but
+ * what every folder leaves out (`isLeftOut`), a path a version can't hold
+ * (`safeBundleRelPath`), `_design/**`, and for a design what its build
+ * writes (`DESIGN_WRITTEN`). Only such files decide a row, so a link named
+ * `index.html` makes no bundle.
+ *
+ * Left alone: what every folder leaves out (a dot-path, `node_modules/`,
+ * `__MACOSX/`, `Thumbs.db`), what .bikeshedignore matches, a submodule, any
+ * file that is not a page and that no unit holds, and what a unit leaves
+ * out. A page that is a link is not synced, `link-on-github`, wherever it is.
+ *
+ * What Bikeshed already has keeps its identity. A directory that is a
+ * Bikeshed folder (`known.folders`), or that holds one or a path a record
+ * accounts for (`known.claimed`), stays a folder; a claimed path is no part
+ * of anything here, never made again.
+ *
+ * Names beside each other in a folder that share `nameKey` (pages, and
+ * directories holding a page) keep one: a directory Bikeshed already has, so
+ * that it stays a folder, else the first in code-unit order. Each other is
+ * not synced, `name-clash-on-github`, naming the one kept, and a directory
+ * so reported accounts for everything beneath it.
+ */
+
+export type Space = "document" | "template" | "design";
+export type UnitKind = "markdown" | "html" | "markdown-bundle" | "html-bundle" | "template" | "design";
+
+export interface Unit {
+  kind: UnitKind;
+  /** The repository directory it sits in. */
+  dir: string;
+  /** Its file or directory name, exactly as GitHub has it. */
+  name: string;
+  /** Its main path: the file, or the directory. */
+  path: string;
+  /** The page's repository path. */
+  page: string;
+  /** Every file it holds, the page included, sorted. */
+  files: string[];
+}
+
+export type PageReason = "not-a-template" | "not-a-design" | "name-clash-on-github" | "link-on-github";
+
+export interface ClassifyInput {
+  /** The mapping's directory on the branch, `""` for the repository's root. */
+  root: string;
+  space: Space;
+  /** The mapping's entries, by repository path. Any outside `root`, a case twin of it included, is no part of it. */
+  entries: Map<string, InboundEntry>;
+  /** What .bikeshedignore leaves alone (`BranchRead.ignored`). */
+  ignored: (path: string, dir: boolean) => boolean;
+  /** Directories that are Bikeshed folders, and paths records account for. */
+  known: { folders: Set<string>; claimed: Set<string> };
+}
+
+export interface Classified {
+  /** In path order. */
+  units: Unit[];
+  /** The folders beneath the mapping's directory that units sit in, in path order. */
+  folders: string[];
+  /** In path order. */
+  notSynced: { path: string; reason: PageReason; detail?: string[] }[];
+  /** In path order. */
+  leftAlone: string[];
+}
+
+const PAGE = /\.(md|markdown|html|htm)$/i;
+const MARKDOWN = /\.(md|markdown)$/i;
+const README = /^readme\.(md|markdown)$/i;
+const LINK = "120000";
+/** A Markdown bundle's own Markdown pages, by their paths in it. */
+const BUNDLE_MARKDOWN = new Set(["index.md", "AGENTS.md", "VOICE.md"]);
+
+/** Code-unit order, never the locale's, so a classification is the same on every machine. */
+const byString = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+const join = (...parts: string[]) => parts.filter((p) => p !== "").join("/");
+const dirOf = (p: string) => p.slice(0, Math.max(p.lastIndexOf("/"), 0));
+const imported = (e: InboundEntry) => e.type === "blob" && IMPORTED_MODES.includes(e.mode);
+const isLink = (e: InboundEntry) => e.type === "blob" && e.mode === LINK;
+
+/** A directory beneath the mapping's, as the branch holds it, less what is left alone everywhere and what records account for. */
+interface Dir {
+  path: string;
+  name: string;
+  dirs: Map<string, Dir>;
+  files: Map<string, InboundEntry>;
+  /** Pages at any depth beneath it, links included. */
+  pages: number;
+  /** A Bikeshed folder, or holding one, or a path a record accounts for: never a unit. */
+  held: boolean;
+}
+
+const dirAt = (path: string, name: string): Dir => ({ path, name, dirs: new Map(), files: new Map(), pages: 0, held: false });
+
+/** Every file beneath a directory, by its path relative to it, in path order. */
+function filesBeneath(d: Dir, prefix = ""): [string, string, InboundEntry][] {
+  const out: [string, string, InboundEntry][] = [];
+  for (const [name, e] of d.files) out.push([join(d.path, name), prefix + name, e]);
+  for (const sub of d.dirs.values()) out.push(...filesBeneath(sub, `${prefix}${sub.name}/`));
+  return out.sort((a, b) => byString(a[0], b[0]));
+}
+
+export function classify(input: ClassifyInput): Classified {
+  const { root, space, known } = input;
+  const prefix = root === "" ? "" : root + "/";
+  const units: Unit[] = [];
+  const notSynced: Classified["notSynced"] = [];
+  const leftAlone: string[] = [];
+
+  // What .bikeshedignore matches: a file, or any directory above it beneath the mapping's, each directory asked once, so a plain
+  // function reads as BranchRead's does.
+  const ignoredDirs = new Map<string, boolean>();
+  const ignoredDir = (d: string): boolean => {
+    let hit = ignoredDirs.get(d);
+    if (hit === undefined) {
+      hit = (dirOf(d) !== root && ignoredDir(dirOf(d))) || input.ignored(d, true);
+      ignoredDirs.set(d, hit);
+    }
+    return hit;
+  };
+  const ignoredFile = (p: string) => (dirOf(p) !== root && ignoredDir(dirOf(p))) || input.ignored(p, false);
+
+  const top = dirAt(root, "");
+  for (const [path, e] of input.entries) {
+    if (!path.startsWith(prefix) || known.claimed.has(path)) continue;
+    const rel = path.slice(prefix.length);
+    if (isLeftOut(rel) || !(imported(e) || isLink(e)) || ignoredFile(path)) {
+      leftAlone.push(path);
+      continue;
+    }
+    const parts = rel.split("/");
+    let d = top;
+    for (const part of parts.slice(0, -1)) {
+      let sub = d.dirs.get(part);
+      if (!sub) d.dirs.set(part, (sub = dirAt(join(d.path, part), part)));
+      d = sub;
+    }
+    d.files.set(parts[parts.length - 1], e);
+  }
+  // What Bikeshed has: each known folder or claimed path, and every directory above it.
+  for (const p of [...known.folders, ...known.claimed]) {
+    if (!p.startsWith(prefix)) continue;
+    let d: Dir | undefined = top;
+    for (const part of p.slice(prefix.length).split("/")) {
+      d = d.dirs.get(part);
+      if (!d) break;
+      d.held = true;
+    }
+  }
+  const count = (d: Dir): number => (d.pages = [...d.files.keys()].filter((n) => PAGE.test(n)).length + [...d.dirs.values()].reduce((n, sub) => n + count(sub), 0));
+  count(top);
+
+  /** Everything beneath a directory no unit takes, left alone. */
+  const leave = (d: Dir) => {
+    for (const [path] of filesBeneath(d)) leftAlone.push(path);
+  };
+
+  /** Whether a unit of `kind` takes the file at `rel` beneath its directory. */
+  const holds = (rel: string, kind: UnitKind) => safeBundleRelPath(rel) !== null && !rel.startsWith("_design/") && !(kind === "design" && DESIGN_WRITTEN(rel));
+
+  /** Which row a directory is, and its page, or null for a folder. */
+  const rowOf = (d: Dir): { kind: UnitKind; page: string } | null => {
+    if (d.held) return null;
+    const has = (name: string) => {
+      const e = d.files.get(name);
+      return e !== undefined && imported(e);
+    };
+    if (space !== "design") {
+      const index = has("index.html") ? "index.html" : has("index.htm") ? "index.htm" : null;
+      if (index) return { kind: space === "document" ? "html-bundle" : "template", page: index };
+      const markdown = filesBeneath(d).filter(([, rel, e]) => imported(e) && MARKDOWN.test(rel) && holds(rel, "markdown-bundle"));
+      if (has("index.md") && markdown.every(([, rel]) => BUNDLE_MARKDOWN.has(rel))) return { kind: space === "document" ? "markdown-bundle" : "template", page: "index.md" };
+      return null;
+    }
+    const design = [...d.files].filter(([name, e]) => name.toLowerCase() === "design.md" && imported(e)).map(([name]) => name).sort(byString)[0];
+    return design ? { kind: "design", page: design } : null;
+  };
+
+  const unitOf = (d: Dir, kind: UnitKind, page: string) => {
+    const files: string[] = [];
+    for (const [path, rel, e] of filesBeneath(d)) {
+      if (!holds(rel, kind)) leftAlone.push(path);
+      else if (imported(e)) files.push(path);
+      else if (PAGE.test(rel)) notSynced.push({ path, reason: "link-on-github" });
+      else leftAlone.push(path);
+    }
+    units.push({ kind, dir: dirOf(d.path), name: d.name, path: d.path, page: join(d.path, page), files: files.sort(byString) });
+  };
+
+  const pageIn = (path: string, name: string, e: InboundEntry) => {
+    if (!imported(e)) notSynced.push({ path, reason: "link-on-github" });
+    else if (space === "design") notSynced.push({ path, reason: "not-a-design" });
+    else if (space === "template" && README.test(name)) notSynced.push({ path, reason: "not-a-template" });
+    else {
+      const kind: UnitKind = space === "template" ? "template" : MARKDOWN.test(name) ? "markdown" : "html";
+      units.push({ kind, dir: dirOf(path), name, path, page: path, files: [path] });
+    }
+  };
+
+  const folder = (d: Dir) => {
+    type Named = { name: string; path: string; held: boolean } & ({ file: InboundEntry } | { dir: Dir });
+    const named: Named[] = [];
+    for (const [name, e] of d.files) {
+      const path = join(d.path, name);
+      if (PAGE.test(name)) named.push({ name, path, held: false, file: e });
+      else leftAlone.push(path);
+    }
+    for (const sub of d.dirs.values()) {
+      if (sub.pages > 0) named.push({ name: sub.name, path: sub.path, held: sub.held, dir: sub });
+      else leave(sub);
+    }
+    const twins = new Map<string, Named[]>();
+    for (const n of named) twins.set(nameKey(n.name), [...(twins.get(nameKey(n.name)) ?? []), n]);
+    for (const group of twins.values()) {
+      group.sort((a, b) => Number(b.held) - Number(a.held) || byString(a.name, b.name));
+      const [kept, ...others] = group;
+      for (const o of others) notSynced.push({ path: o.path, reason: "name-clash-on-github", detail: [kept.path] });
+      if ("file" in kept) pageIn(kept.path, kept.name, kept.file);
+      else {
+        const row = rowOf(kept.dir);
+        if (row) unitOf(kept.dir, row.kind, row.page);
+        else folder(kept.dir);
+      }
+    }
+  };
+  folder(top);
+
+  const folders = new Set<string>();
+  for (const u of units) for (let d = u.dir; d.length > root.length && d.startsWith(prefix); d = dirOf(d)) folders.add(d);
+  return {
+    units: units.sort((a, b) => byString(a.path, b.path)),
+    folders: [...folders].sort(byString),
+    notSynced: notSynced.sort((a, b) => byString(a.path, b.path)),
+    leftAlone: leftAlone.sort(byString),
+  };
+}
+
+/**
+ * The file name a unit comes into Bikeshed with: a page's own name; a
+ * bundle's directory with the extension its format gives (`<dir>.md`,
+ * `<dir>.html`), which its directory form drops again on the way out; a
+ * template's or a design's directory name, exactly.
+ */
+export function fileNameOf(unit: Unit): string {
+  if (unit.kind === "markdown-bundle") return `${unit.name}.md`;
+  if (unit.kind === "html-bundle") return `${unit.name}.html`;
+  return unit.name;
+}

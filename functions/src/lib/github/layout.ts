@@ -13,6 +13,12 @@ import { directoryForm, isPortableName, nameKey } from "./names";
  * never moves its file. The function is pure: the caller says where the
  * folder is, and gets back the paths, and every file it is not sending with
  * the reason.
+ *
+ * A document's directory is its name less its page's extension, which its
+ * format gives back when GitHub's directory comes home: `plan.md` is
+ * `plan/`. A template's or a design's is its name exactly, since it has no
+ * page's extension to drop: one named `notes.md` is `notes.md/`, and comes
+ * home by that name (`directoryOf`; `classify.ts` reads it back).
  */
 
 export interface LayoutFile {
@@ -44,8 +50,13 @@ export interface LayoutOutput {
   left: { rel: string; why: LeftReason }[];
 }
 
-/** What a design's build writes itself (SPEC §25): never authored, so never sent. */
-const DESIGN_WRITTEN = (rel: string) => rel === "index.html" || rel.startsWith("_design/") || rel.startsWith("exports/");
+/** What a design's build writes itself (SPEC §25): never authored, so never sent, and never taken from GitHub as its own. */
+export const DESIGN_WRITTEN = (rel: string) => rel === "index.html" || rel.startsWith("_design/") || rel.startsWith("exports/");
+
+/** An item's directory on GitHub when it is one: a template's or a design's is its name, verbatim; a document's, its name less its page's extension. */
+export function directoryOf(kind: string | undefined, fileName: string): string {
+  return kind === "template" || kind === "design" ? fileName : directoryForm(fileName);
+}
 
 /** Joins path parts with single slashes, so an empty part, a trailing slash or a doubled one never makes `//` or a leading `/`. */
 const join = (...parts: string[]) => parts.flatMap((p) => p.split("/")).filter((p) => p !== "").join("/");
@@ -101,7 +112,7 @@ export function layoutOf(input: LayoutInput): LayoutOutput {
     files.some((file) => file.rel === "AGENTS.md") ||
     (files.length === 1 && files[0].rel !== page);
   const paths = directory
-    ? files.map((file) => ({ repoPath: join(dir, directoryForm(fileName), file.rel), rel: file.rel }))
+    ? files.map((file) => ({ repoPath: join(dir, directoryOf(kind, fileName), file.rel), rel: file.rel }))
     : files.map((file) => ({ repoPath: join(dir, fileName), rel: file.rel }));
   return { paths, directory, left };
 }

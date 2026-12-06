@@ -1,0 +1,441 @@
+// SPDX-License-Identifier: Apache-2.0
+// What a mapping's files on GitHub are to Bikeshed, by the layout table, and how that inverts where the send puts them (SPEC §27).
+
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+
+/** Required when a test runs, so a missing module fails the tests that use it and not the whole file. */
+const lib = () => require("../lib/lib/github/classify.js");
+const { layoutOf } = require("../lib/lib/github/layout.js");
+const { parseIgnore, ignoring } = require("../lib/lib/github/ignore.js");
+const { nameKey, directoryForm } = require("../lib/lib/github/names.js");
+const { isLeftOut } = require("../lib/lib/bundle.js");
+
+const SHA = "a".repeat(40);
+const blob = (sha = SHA) => ({ sha, mode: "100644", type: "blob" });
+const link = () => ({ sha: "f".repeat(40), mode: "120000", type: "blob" });
+const submodule = () => ({ sha: "e".repeat(40), mode: "160000", type: "commit" });
+/** A branch's entries: a path alone is an ordinary file; a pair gives its entry. */
+const branch = (paths) => new Map(paths.map((p) => (typeof p === "string" ? [p, blob()] : p)));
+
+/** Classify `paths` under the mapping `docs` (or `root`), whose own folder is always known. */
+function run(paths, { root = "docs", space = "document", ignored = () => false, folders = [], claimed = [] } = {}) {
+  return lib().classify({ root, space, entries: branch(paths), ignored, known: { folders: new Set([root, ...folders]), claimed: new Set(claimed) } });
+}
+
+const unit = (kind, path, page, files) => {
+  const at = path.lastIndexOf("/");
+  return { kind, dir: at === -1 ? "" : path.slice(0, at), name: path.slice(at + 1), path, page, files: [...files].sort() };
+};
+const loose = (kind, path) => unit(kind, path, path, [path]);
+const none = { units: [], folders: [], notSynced: [], leftAlone: [] };
+
+// ── The design's Scenarios, a push under docs/ in a Documents mapping ───────────────────────────
+
+test("policies/travel.md is a Markdown document in a folder policies, and the image beside it is left alone", () => {
+  const c = run(["docs/policies/travel.md", "docs/policies/img/map.png"]);
+  assert.deepEqual(c, { ...none, units: [loose("markdown", "docs/policies/travel.md")], folders: ["docs/policies"], leftAlone: ["docs/policies/img/map.png"] });
+  assert.equal(lib().fileNameOf(c.units[0]), "travel.md");
+});
+
+test("AGENTS.md, CLAUDE.md, CONTRIBUTING.md, index.md and notes.markdown are each a Markdown document of that name", () => {
+  const names = ["AGENTS.md", "CLAUDE.md", "CONTRIBUTING.md", "index.md", "notes.markdown"];
+  const c = run(names.map((n) => `docs/${n}`));
+  assert.deepEqual(c, { ...none, units: names.map((n) => loose("markdown", `docs/${n}`)) });
+  assert.deepEqual(c.units.map(lib().fileNameOf), names);
+});
+
+test("guide/index.md with only images beside it is one Markdown bundle, guide, named guide.md", () => {
+  const files = ["docs/guide/index.md", "docs/guide/img/a.png", "docs/guide/logo.svg"];
+  const c = run(files);
+  assert.deepEqual(c, { ...none, units: [unit("markdown-bundle", "docs/guide", "docs/guide/index.md", files)] });
+  assert.equal(lib().fileNameOf(c.units[0]), "guide.md");
+  // A root AGENTS.md or VOICE.md is the bundle's too.
+  const withAgents = [...files, "docs/guide/AGENTS.md", "docs/guide/VOICE.md"];
+  assert.deepEqual(run(withAgents).units, [unit("markdown-bundle", "docs/guide", "docs/guide/index.md", withAgents)]);
+});
+
+test("guide/ holding index.md and faq.md is a folder of two documents, index.md one like any other", () => {
+  const c = run(["docs/guide/index.md", "docs/guide/faq.md", "docs/guide/a.png"]);
+  assert.deepEqual(c, { ...none, units: [loose("markdown", "docs/guide/faq.md"), loose("markdown", "docs/guide/index.md")], folders: ["docs/guide"], leftAlone: ["docs/guide/a.png"] });
+  // At any depth, and a nested AGENTS.md is no root one.
+  for (const other of ["docs/guide/sub/more.md", "docs/guide/sub/AGENTS.md", "docs/guide/notes.markdown"]) {
+    const d = run(["docs/guide/index.md", other]);
+    assert.deepEqual(d.units.map((u) => u.path), [other, "docs/guide/index.md"].sort(), other);
+    assert.ok(d.folders.includes("docs/guide"), other);
+  }
+});
+
+test("site/index.html with CSS, JS and more pages is one HTML bundle, site, named site.html, holding them all", () => {
+  const files = ["docs/site/index.html", "docs/site/about.html", "docs/site/notes.md", "docs/site/app.css", "docs/site/js/app.js"];
+  const c = run(files);
+  assert.deepEqual(c, { ...none, units: [unit("html-bundle", "docs/site", "docs/site/index.html", files)] });
+  assert.equal(lib().fileNameOf(c.units[0]), "site.html");
+  // index.htm does as well.
+  assert.deepEqual(run(["docs/site/index.htm", "docs/site/a.png"]).units, [unit("html-bundle", "docs/site", "docs/site/index.htm", ["docs/site/index.htm", "docs/site/a.png"])]);
+});
+
+test("pricing.htm is an HTML document of that name", () => {
+  const c = run(["docs/pricing.htm", "docs/pricing.html"]);
+  assert.deepEqual(c, { ...none, units: [loose("html", "docs/pricing.htm"), loose("html", "docs/pricing.html")] });
+  assert.deepEqual(c.units.map(lib().fileNameOf), ["pricing.htm", "pricing.html"]);
+});
+
+test("README.md is a Markdown document, in the mapping's folder and in any other", () => {
+  const c = run(["docs/README.md", "docs/guide/README.md", "docs/guide/a.md"]);
+  assert.deepEqual(c.units, [loose("markdown", "docs/README.md"), loose("markdown", "docs/guide/README.md"), loose("markdown", "docs/guide/a.md")]);
+});
+
+test("in a Templates mapping, invoice/index.html with AGENTS.md is a template named invoice", () => {
+  const files = ["docs/invoice/index.html", "docs/invoice/AGENTS.md", "docs/invoice/logo.png"];
+  const c = run(files, { space: "template" });
+  assert.deepEqual(c, { ...none, units: [unit("template", "docs/invoice", "docs/invoice/index.html", files)] });
+  assert.equal(lib().fileNameOf(c.units[0]), "invoice");
+});
+
+test("in a Design systems mapping, acme/DESIGN.md with fonts is a design named acme, and what its build writes is left alone", () => {
+  const files = ["docs/acme/DESIGN.md", "docs/acme/VOICE.md", "docs/acme/fonts/a.woff2"];
+  const written = ["docs/acme/index.html", "docs/acme/exports/tailwind.css", "docs/acme/_design/tokens.css"];
+  const c = run([...files, ...written], { space: "design" });
+  assert.deepEqual(c, { ...none, units: [unit("design", "docs/acme", "docs/acme/DESIGN.md", files)], leftAlone: written.sort() });
+  assert.equal(lib().fileNameOf(c.units[0]), "acme");
+  // DESIGN.md in any case.
+  assert.deepEqual(run(["docs/acme/design.md"], { space: "design" }).units, [unit("design", "docs/acme", "docs/acme/design.md", ["docs/acme/design.md"])]);
+});
+
+test("a file no page is, report.pdf, logo.png, a .txt or an .rst, is left alone", () => {
+  const files = ["docs/report.pdf", "docs/logo.png", "docs/notes.txt", "docs/guide.rst"];
+  assert.deepEqual(run(files), { ...none, leftAlone: files.sort() });
+});
+
+test("LICENSE, .github/ and package.json are left alone, pages in .github/ included", () => {
+  const files = ["docs/LICENSE", "docs/package.json", "docs/.github/workflows/ci.yml", "docs/.github/PULL_REQUEST_TEMPLATE.md", "docs/.bikeshedignore"];
+  assert.deepEqual(run(files), { ...none, leftAlone: files.sort() });
+});
+
+// ── The three spaces, row by row ───────────────────────────────────────────────────────────────
+
+/** What one space makes of a fixture, in short: `kind path` for a unit, `reason path` for a page that doesn't sync. */
+const short = (c) => [...c.units.map((u) => `${u.kind} ${u.path}`), ...c.notSynced.map((n) => `${n.reason} ${n.path}`)];
+
+const ROWS = [
+  {
+    row: "a directory with index.html at its root",
+    paths: ["docs/x/index.html", "docs/x/a.png"],
+    document: ["html-bundle docs/x"],
+    template: ["template docs/x"],
+    design: ["not-a-design docs/x/index.html"],
+  },
+  {
+    row: "a directory whose only Markdown page is index.md",
+    paths: ["docs/x/index.md", "docs/x/a.png"],
+    document: ["markdown-bundle docs/x"],
+    template: ["template docs/x"],
+    design: ["not-a-design docs/x/index.md"],
+  },
+  {
+    row: "a directory with DESIGN.md at its root",
+    paths: ["docs/x/DESIGN.md", "docs/x/fonts/a.woff2"],
+    document: ["markdown docs/x/DESIGN.md"],
+    template: ["template docs/x/DESIGN.md"],
+    design: ["design docs/x"],
+  },
+  {
+    row: "any other directory",
+    paths: ["docs/x/notes.md", "docs/x/a.png"],
+    document: ["markdown docs/x/notes.md"],
+    template: ["template docs/x/notes.md"],
+    design: ["not-a-design docs/x/notes.md"],
+  },
+  {
+    row: "README.md directly in a folder, in any case",
+    paths: ["docs/README.md", "docs/x/readme.markdown"],
+    document: ["markdown docs/README.md", "markdown docs/x/readme.markdown"],
+    template: ["not-a-template docs/README.md", "not-a-template docs/x/readme.markdown"],
+    design: ["not-a-design docs/README.md", "not-a-design docs/x/readme.markdown"],
+  },
+  {
+    row: "any other page directly in a folder",
+    paths: ["docs/plan.md", "docs/deck.html", "docs/x.htm", "docs/y.markdown"],
+    document: ["html docs/deck.html", "markdown docs/plan.md", "html docs/x.htm", "markdown docs/y.markdown"],
+    template: ["template docs/deck.html", "template docs/plan.md", "template docs/x.htm", "template docs/y.markdown"],
+    design: ["not-a-design docs/deck.html", "not-a-design docs/plan.md", "not-a-design docs/x.htm", "not-a-design docs/y.markdown"],
+  },
+];
+
+for (const r of ROWS) {
+  test(`each space's column: ${r.row}`, () => {
+    for (const space of ["document", "template", "design"]) assert.deepEqual(short(run(r.paths, { space })), r[space], space);
+  });
+}
+
+test("a single-page template is the page itself, named as its file", () => {
+  const c = run(["docs/notes.md"], { space: "template" });
+  assert.deepEqual(c.units, [loose("template", "docs/notes.md")]);
+  assert.equal(lib().fileNameOf(c.units[0]), "notes.md");
+});
+
+// ── Every page is accounted for ────────────────────────────────────────────────────────────────
+
+/** Every row above, and links, twins, ignored files and what a unit leaves out, in one repository. */
+const EVERY_ROW = [
+  "docs/policies/travel.md", "docs/policies/img/map.png",
+  "docs/AGENTS.md", "docs/CLAUDE.md", "docs/CONTRIBUTING.md", "docs/index.md", "docs/notes.markdown", "docs/README.md",
+  "docs/guide/index.md", "docs/guide/img/a.png",
+  "docs/handbook/index.md", "docs/handbook/faq.md", "docs/handbook/sub/more.md",
+  "docs/site/index.html", "docs/site/about.html", "docs/site/notes.md", "docs/site/app.css", "docs/site/_design/x.md", "docs/site/node_modules/m/README.md",
+  "docs/invoice/index.html", "docs/invoice/AGENTS.md",
+  "docs/acme/DESIGN.md", "docs/acme/fonts/a.woff2", "docs/acme/index.html", "docs/acme/exports/x.html",
+  "docs/pricing.htm", "docs/report.pdf", "docs/LICENSE", "docs/.github/PULL_REQUEST_TEMPLATE.md",
+  "docs/Plan.md", "docs/plan.md", "docs/Twins/a.md", "docs/twins/b.md", "docs/twins/c.png",
+  ["docs/linked.md", link()], ["docs/site/linked.html", link()], ["docs/logo-link.png", link()], ["docs/vendor", submodule()],
+  "docs/drafts/wip.md", "docs/scratch.tmp.md",
+];
+const IGNORE = ignoring(parseIgnore("drafts/\n*.tmp.md\n"));
+const PAGE = /\.(md|markdown|html|htm)$/i;
+const at = (p, path) => p === path || p.startsWith(path + "/");
+
+test("every page is a unit's page, inside a unit, or at or beneath a not-synced path", () => {
+  for (const space of ["document", "template", "design"]) {
+    const c = run(EVERY_ROW, { space, ignored: IGNORE });
+    const pages = EVERY_ROW.map((e) => (typeof e === "string" ? e : e[0])).filter((p) => PAGE.test(p));
+    for (const p of pages) {
+      // What every folder leaves out, a dot-path or node_modules/, and what .bikeshedignore matches, are no page of the mapping's.
+      if (isLeftOut(p.slice("docs/".length)) || IGNORE(p, false)) {
+        assert.ok(c.leftAlone.includes(p), `${space}: ${p} is left alone`);
+        continue;
+      }
+      const ok = c.units.some((u) => u.page === p || u.files.includes(p) || at(p, u.path)) || c.notSynced.some((n) => at(p, n.path));
+      assert.ok(ok, `${space}: ${p} is accounted for`);
+    }
+  }
+});
+
+test("every file is held by a unit, left alone, or not synced, and nothing a unit holds is anything else", () => {
+  for (const space of ["document", "template", "design"]) {
+    const c = run(EVERY_ROW, { space, ignored: IGNORE });
+    const held = c.units.flatMap((u) => u.files);
+    assert.equal(new Set(held).size, held.length, `${space}: no file is held twice`);
+    for (const e of EVERY_ROW) {
+      const p = typeof e === "string" ? e : e[0];
+      const covered = c.notSynced.some((n) => at(p, n.path));
+      const kinds = [held.includes(p), c.leftAlone.includes(p), covered && !c.leftAlone.includes(p)].filter(Boolean).length;
+      assert.equal(kinds, 1, `${space}: ${p} is exactly one`);
+      if (held.includes(p)) assert.ok(!covered, `${space}: ${p} is held and not synced`);
+    }
+    for (const u of c.units) assert.ok(u.files.includes(u.page), `${space}: ${u.path} holds its page`);
+    for (const list of [c.units.map((u) => u.path), c.folders, c.notSynced.map((n) => n.path), c.leftAlone]) assert.deepEqual(list, [...list].sort(), `${space}: in path order`);
+  }
+});
+
+// ── Links, submodules, .bikeshedignore and what a unit leaves out ──────────────────────────────
+
+test("a page that is a link is not synced link-on-github, inside a bundle too; any other link and a submodule are left alone", () => {
+  const c = run([["docs/x.md", link()], ["docs/img.png", link()], ["docs/vendor", submodule()], "docs/site/index.html", ["docs/site/about.html", link()], ["docs/site/a.png", link()]]);
+  assert.deepEqual(c.units, [unit("html-bundle", "docs/site", "docs/site/index.html", ["docs/site/index.html"])]);
+  assert.deepEqual(c.notSynced, [{ path: "docs/site/about.html", reason: "link-on-github" }, { path: "docs/x.md", reason: "link-on-github" }]);
+  assert.deepEqual(c.leftAlone, ["docs/img.png", "docs/site/a.png", "docs/vendor"]);
+  // A link named index.html makes no bundle: the directory is a folder.
+  const d = run([["docs/site/index.html", link()], "docs/site/about.html"]);
+  assert.deepEqual(short(d), ["html docs/site/about.html", "link-on-github docs/site/index.html"]);
+});
+
+test(".bikeshedignore: a matched file never comes in, and a directory whose page is matched is no bundle", () => {
+  // Mapped at the repository's root, where the patterns are read from.
+  const ignored = ignoring(parseIgnore("drafts/\n*.tmp.md\nsite/index.html\nguide/faq.md\n"));
+  const d = run(["drafts/a.md", "x.tmp.md", "site/index.html", "site/about.html", "site/app.css", "guide/index.md", "guide/faq.md", "guide/a.png"], { root: "", ignored });
+  assert.deepEqual(d.units, [unit("markdown-bundle", "guide", "guide/index.md", ["guide/index.md", "guide/a.png"]), loose("html", "site/about.html")]);
+  assert.deepEqual(d.leftAlone, ["drafts/a.md", "guide/faq.md", "site/app.css", "site/index.html", "x.tmp.md"]);
+  assert.deepEqual(d.folders, ["site"]);
+  // A plain function asked of a directory alone leaves everything beneath it.
+  const e = run(["docs/old/a.md", "docs/old/sub/b.md", "docs/new.md"], { ignored: (p, dir) => dir && p === "docs/old" });
+  assert.deepEqual(short(e), ["markdown docs/new.md"]);
+  assert.deepEqual(e.leftAlone, ["docs/old/a.md", "docs/old/sub/b.md"]);
+});
+
+test("a unit holds every file beneath it but what every folder leaves out and _design/", () => {
+  const files = ["docs/site/index.html", "docs/site/exports/x.css", "docs/site/index.md"];
+  const out = ["docs/site/.DS_Store", "docs/site/node_modules/x.js", "docs/site/_design/tokens.css", "docs/site/__MACOSX/x", "docs/site/Thumbs.db"];
+  const c = run([...files, ...out]);
+  assert.deepEqual(c, { ...none, units: [unit("html-bundle", "docs/site", "docs/site/index.html", files)], leftAlone: out.sort() });
+  // A _design/ Markdown page makes no folder of a Markdown bundle either.
+  assert.deepEqual(short(run(["docs/guide/index.md", "docs/guide/_design/DESIGN.md"])), ["markdown-bundle docs/guide"]);
+});
+
+// ── The mapping, and what Bikeshed already has ─────────────────────────────────────────────────
+
+test("the mapping's own directory is a folder, whatever it holds, and nothing outside it counts", () => {
+  const c = run(["docs/index.html", "docs/about.html", "Docs/x.md", "other/y.md", "docs"]);
+  assert.deepEqual(c, { ...none, units: [loose("html", "docs/about.html"), loose("html", "docs/index.html")] });
+  const r = run(["index.md", "a.png", "guide/index.md"], { root: "" });
+  assert.deepEqual(r, { ...none, units: [unit("markdown-bundle", "guide", "guide/index.md", ["guide/index.md"]), loose("markdown", "index.md")], leftAlone: ["a.png"] });
+});
+
+test("a known folder with an index.html now at its root stays a folder", () => {
+  const c = run(["docs/site/index.html", "docs/site/about.html", "docs/site/app.css"], { folders: ["docs/site"] });
+  assert.deepEqual(c, { ...none, units: [loose("html", "docs/site/about.html"), loose("html", "docs/site/index.html")], folders: ["docs/site"], leftAlone: ["docs/site/app.css"] });
+  // So does one whose only Markdown page is index.md, or that holds a DESIGN.md, and one above a known folder.
+  assert.deepEqual(short(run(["docs/guide/index.md"], { folders: ["docs/guide"] })), ["markdown docs/guide/index.md"]);
+  assert.deepEqual(short(run(["docs/acme/DESIGN.md"], { space: "design", folders: ["docs/acme"] })), ["not-a-design docs/acme/DESIGN.md"]);
+  assert.deepEqual(short(run(["docs/site/index.html", "docs/site/sub/a.md"], { folders: ["docs/site/sub"] })), ["html docs/site/index.html", "markdown docs/site/sub/a.md"]);
+});
+
+test("claimed paths are never units", () => {
+  // A one-file document's record, a directory document's, and a rename waiting at GitHub's place.
+  const claimed = ["docs/plan.md", "docs/guide/index.md", "docs/guide/a.png", "docs/archive/old.md"];
+  const c = run([...claimed, "docs/new.md"], { claimed });
+  assert.deepEqual(c, { ...none, units: [loose("markdown", "docs/new.md")] });
+  // A directory holding a claimed path is never a unit: what else is there comes in as it would in a folder.
+  const d = run(["docs/site/index.html", "docs/site/about.html", "docs/site/a.png"], { claimed: ["docs/site/about.html"] });
+  assert.deepEqual(d, { ...none, units: [loose("html", "docs/site/index.html")], folders: ["docs/site"], leftAlone: ["docs/site/a.png"] });
+  // Nor is a directory a record names as its own.
+  assert.deepEqual(short(run(["docs/deck/index.html"], { claimed: ["docs/deck"] })), ["html docs/deck/index.html"]);
+});
+
+// ── Case twins ─────────────────────────────────────────────────────────────────────────────────
+
+test("Plan.md and plan.md keep Plan.md", () => {
+  const c = run(["docs/Plan.md", "docs/plan.md"]);
+  assert.deepEqual(c, { ...none, units: [loose("markdown", "docs/Plan.md")], notSynced: [{ path: "docs/plan.md", reason: "name-clash-on-github", detail: ["docs/Plan.md"] }] });
+});
+
+test("case twins among units, folders and pages keep the first in code-unit order, and a directory reported accounts for everything beneath it", () => {
+  const c = run(["docs/Guide/index.md", "docs/guide/a.md", "docs/guide/b.png", "docs/guide/sub/c.md", "docs/Notes.md/index.md", "docs/notes.md"]);
+  assert.deepEqual(short(c), ["markdown-bundle docs/Guide", "markdown-bundle docs/Notes.md", "name-clash-on-github docs/guide", "name-clash-on-github docs/notes.md"]);
+  assert.deepEqual(c.notSynced.map((n) => n.detail), [["docs/Guide"], ["docs/Notes.md"]]);
+  assert.deepEqual(c.leftAlone, []);
+  assert.deepEqual(c.folders, []);
+  // Composed and decomposed are one name too, and a twin inside a folder is found there.
+  const cafe = ["docs/x/café.md", "docs/x/café.md"].sort();
+  const d = run(cafe);
+  assert.equal(nameKey(cafe[0]), nameKey(cafe[1]));
+  assert.deepEqual(short(d), [`markdown ${cafe[0]}`, `name-clash-on-github ${cafe[1]}`]);
+  // A link is a page among them: one that comes first keeps the name, and doesn't sync either.
+  assert.deepEqual(short(run([["docs/A.md", link()], "docs/a.md"])), ["link-on-github docs/A.md", "name-clash-on-github docs/a.md"]);
+  // A directory with no page, and a non-page file, are no twin of anything.
+  assert.deepEqual(short(run(["docs/IMG/x.png", "docs/img/index.md", "docs/Img"])), ["markdown-bundle docs/img"]);
+});
+
+test("a known folder keeps its name against a twin GitHub added, whatever their order", () => {
+  const c = run(["docs/guide/a.md", "docs/Guide/b.md"], { folders: ["docs/guide"] });
+  assert.deepEqual(short(c), ["markdown docs/guide/a.md", "name-clash-on-github docs/Guide"]);
+  assert.deepEqual(c.notSynced[0].detail, ["docs/guide"]);
+});
+
+// ── layoutOf, inverted ─────────────────────────────────────────────────────────────────────────
+
+/** A 32-bit generator (mulberry32), as the other properties here use: every seed has its own long sequence. */
+function prng(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), a | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const CASES = 500;
+const FIRST_SEED = 20261206;
+const join = (...parts) => parts.filter((p) => p !== "").join("/");
+const STEMS = ["plan", "Roadmap", "notes", "índice", "deck", "README", "index", "AGENTS", "a b", "x.y", "Übersicht", "2026"];
+const FOLDER_NAMES = ["guides", "Policies", "archive", "Über", "notes.md", "img"];
+/** Files beside a page: pictures, styles, data, a file some build names exports/, case twins and a name no clone holds, which the layout leaves. */
+const ASSETS = ["img/a.png", "img/A.png", "a.png", "style.css", "data/x.json", "fonts/f.woff2", "exports/x.css", "a:b.png", ".DS_Store", "_design/tokens.css", "node_modules/m.js"];
+const OTHER_PAGES = ["about.html", "notes.md", "sub/page.html", "README.md"];
+
+/**
+ * One generated world: a mapping of one space at a root, its folders, and in
+ * them items of that space's kind with names unique as Bikeshed keeps them
+ * (N5: a name and its directory form, in any case). Documents are Markdown
+ * or HTML, one file or a directory; templates and designs are directories,
+ * their names sometimes carrying a page's extension. Not generated, as the
+ * layout table can't read them back: a Markdown version holding a Markdown
+ * page besides its page and a root AGENTS.md or VOICE.md; an HTML directory
+ * document whose page isn't index.html or index.htm; and a directory
+ * document named with `.markdown` or `.htm`, since a directory keeps no
+ * extension and comes back as `.md` or `.html`.
+ */
+function generate(seed) {
+  const r = prng(seed);
+  const pick = (xs) => xs[Math.floor(r() * xs.length)];
+  const some = (xs, n) => xs.filter(() => r() < n);
+  const space = pick(["document", "template", "design"]);
+  const root = pick(["", "docs", "docs/handbook"]);
+  const folders = [{ dir: root, used: new Set() }];
+  for (let i = Math.floor(r() * 3); i > 0; i--) {
+    const parent = pick(folders);
+    const name = pick(FOLDER_NAMES);
+    if (parent.used.has(nameKey(name))) continue;
+    parent.used.add(nameKey(name));
+    folders.push({ dir: join(parent.dir, name), used: new Set() });
+  }
+  const items = [];
+  for (let i = 1 + Math.floor(r() * 6); i > 0; i--) {
+    const f = pick(folders);
+    let input;
+    if (space === "document") {
+      const markdown = r() < 0.5;
+      const files = markdown
+        ? ["index.md", "index.html", ...(r() < 0.25 ? ["AGENTS.md"] : []), ...(r() < 0.15 ? ["VOICE.md"] : []), ...some(ASSETS, 0.15)]
+        : [pick(["index.html", "index.htm"]), ...some(ASSETS, 0.15), ...some(OTHER_PAGES, 0.1)];
+      input = {
+        kind: "document", format: markdown ? "markdown" : "html", dir: f.dir, files: files.map((rel) => ({ rel, size: 1 })),
+        entry: markdown ? "index.html" : files[0], sourceEntry: markdown ? "index.md" : null, ...(r() < 0.15 ? { shape: "directory" } : {}),
+      };
+      const directory = layoutOf({ ...input, fileName: "x.md" }).directory;
+      const ext = markdown ? (directory ? ".md" : pick([".md", ".markdown"])) : directory ? ".html" : pick([".html", ".htm"]);
+      input.fileName = pick(STEMS) + ext;
+    } else if (space === "template") {
+      const markdown = r() < 0.5;
+      const files = markdown
+        ? ["index.md", "index.html", ...(r() < 0.5 ? ["AGENTS.md"] : []), ...(r() < 0.15 ? ["VOICE.md"] : []), ...some(ASSETS, 0.15)]
+        : [pick(["index.html", "index.htm"]), ...(r() < 0.5 ? ["AGENTS.md"] : []), ...some(ASSETS, 0.15), ...some(OTHER_PAGES, 0.1)];
+      input = {
+        kind: "template", format: markdown ? "markdown" : "html", dir: f.dir, files: files.map((rel) => ({ rel, size: 1 })),
+        entry: markdown ? "index.html" : files[0], sourceEntry: markdown ? "index.md" : null, fileName: pick(STEMS) + pick(["", "", ".md", ".html"]),
+      };
+    } else {
+      const files = ["DESIGN.md", "index.html", "_design/tokens.css", "exports/tailwind.css", ...(r() < 0.3 ? ["VOICE.md"] : []), ...(r() < 0.3 ? ["AGENTS.md"] : []), ...(r() < 0.2 ? ["docs/usage.md"] : []), ...some(ASSETS, 0.15)];
+      input = { kind: "design", format: "html", dir: f.dir, files: files.map((rel) => ({ rel, size: 1 })), entry: "index.html", sourceEntry: "DESIGN.md", fileName: pick(STEMS) + pick(["", "", ".md"]) };
+    }
+    const keys = [nameKey(input.fileName), nameKey(directoryForm(input.fileName))];
+    if (keys.some((k) => f.used.has(k))) continue;
+    for (const k of keys) f.used.add(k);
+    items.push(input);
+  }
+  return { space, root, folders: folders.map((f) => f.dir), items };
+}
+
+const KIND = { markdown: ["markdown", "markdown-bundle"], html: ["html", "html-bundle"] };
+
+test("what layoutOf sends classifies back as the same unit, with the same fileName and files", () => {
+  const { classify, fileNameOf } = lib();
+  let units = 0;
+  const kinds = new Set();
+  for (let seed = FIRST_SEED; seed < FIRST_SEED + CASES; seed++) {
+    const g = generate(seed);
+    const entries = new Map([[join(g.root, "LICENSE"), blob()], [join(g.root, ".github/workflows/ci.yml"), blob()]]);
+    const want = [];
+    for (const item of g.items) {
+      const out = layoutOf(item);
+      if (out.paths.length === 0) continue;
+      for (const { repoPath } of out.paths) entries.set(repoPath, blob());
+      const page = item.sourceEntry ?? (item.format === "markdown" ? "index.md" : item.entry);
+      const path = out.directory ? out.paths[0].repoPath.slice(0, out.paths[0].repoPath.length - out.paths[0].rel.length - 1) : join(item.dir, item.fileName);
+      const kind = item.kind !== "document" ? item.kind : KIND[item.format][out.directory ? 1 : 0];
+      want.push({ kind, path, page: out.paths.find((p) => p.rel === page).repoPath, files: out.paths.map((p) => p.repoPath).sort(), fileName: item.fileName });
+    }
+    const c = classify({ root: g.root, space: g.space, entries, ignored: () => false, known: { folders: new Set(g.folders), claimed: new Set() } });
+    const got = c.units.map((u) => ({ kind: u.kind, path: u.path, page: u.page, files: u.files, fileName: fileNameOf(u) }));
+    const label = `seed ${seed}: ${JSON.stringify(g)}`;
+    assert.deepEqual(got, want.sort((a, b) => (a.path < b.path ? -1 : 1)), label);
+    assert.deepEqual(c.notSynced, [], label);
+    for (const f of c.folders) assert.ok(g.folders.includes(f), `${label}: ${f} is one of its folders`);
+    units += got.length;
+    for (const u of got) kinds.add(u.kind);
+  }
+  // The generator reaches every kind, and enough of them to mean something.
+  assert.deepEqual([...kinds].sort(), ["design", "html", "html-bundle", "markdown", "markdown-bundle", "template"]);
+  assert.ok(units > CASES * 2, `${units} units`);
+});

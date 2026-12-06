@@ -2,7 +2,8 @@
 // What a push changed in documents Bikeshed already syncs, decided from both sides and the record between them (SPEC §27).
 
 import { isLeftOut, safeBundleRelPath } from "../bundle";
-import { directoryForm, nameKey } from "./names";
+import { DESIGN_WRITTEN, directoryOf } from "./layout";
+import { nameKey } from "./names";
 
 /**
  * Ingest's plan compares the same three states the send's plan does, from
@@ -305,7 +306,7 @@ class Branch {
 /** A version's path that is never a directory document's own file on GitHub: what every folder leaves out, and what a build writes. */
 export function leftOut(rel: string, kind: InboundDoc["kind"]): boolean {
   if (safeBundleRelPath(rel) === null || isLeftOut(rel) || rel.startsWith("_design/")) return true;
-  return kind === "design" && (rel === "index.html" || rel.startsWith("exports/"));
+  return kind === "design" && DESIGN_WRITTEN(rel);
 }
 
 /** What a plan leaves alone: nothing, unless .bikeshedignore says so. */
@@ -427,7 +428,7 @@ export function planInbound(input: InboundInput): InboundPlan {
   const currentPath = (doc: InboundDoc): string | undefined => {
     const f = folders.get(doc.folder);
     if (!f) return undefined;
-    return doc.shape === "file" ? join(f.dir, doc.fileName) : join(f.dir, directoryForm(doc.fileName));
+    return doc.shape === "file" ? join(f.dir, doc.fileName) : join(f.dir, directoryOf(doc.kind, doc.fileName));
   };
   /**
    * Changed in Bikeshed since its record: a newer version, a draft, the Trash, or, in the version the record names, a file the record
@@ -745,8 +746,9 @@ export function planInbound(input: InboundInput): InboundPlan {
       actions.push({ kind: "revise", docId, ...d.revise, baseVersion });
     } else if (d.kind === "relocate") {
       if (!folderTarget.has(docId)) {
-        // A directory document's file name keeps its page's extension, so its directory is the one GitHub named.
-        const stem = directoryForm(doc.fileName);
+        // A directory document's file name keeps its page's extension, so its directory is the one GitHub named. A template's or a
+        // design's directory is its name, so its new name is GitHub's directory, exactly.
+        const stem = directoryOf(doc.kind, doc.fileName);
         const extension = doc.shape === "directory" && doc.fileName.startsWith(stem) ? doc.fileName.slice(stem.length) : "";
         const fileName = baseOf(d.target) + extension;
         if (dirOf(d.target) === dirOf(d.from)) actions.push({ kind: "rename", docId, fileName });

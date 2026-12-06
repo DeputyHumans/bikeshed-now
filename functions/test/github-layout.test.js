@@ -3,7 +3,8 @@
 
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { layoutOf } = require("../lib/lib/github/layout.js");
+const { layoutOf, DESIGN_WRITTEN: written } = require("../lib/lib/github/layout.js");
+const { leftOut } = require("../lib/lib/github/inbound.js");
 
 const f = (rel, size = 10) => ({ rel, size, sha256: "ab".repeat(32) });
 const base = { kind: "document", format: "markdown", fileName: "plan.md", dir: "docs", entry: "index.html", sourceEntry: "index.md" };
@@ -182,6 +183,20 @@ const table = [
     left: [["index.html", "rendered"], ["a:b.md", "name"]],
   },
   {
+    name: "a template's directory is its name verbatim, a page's extension and all",
+    input: { ...base, kind: "template", format: "html", fileName: "notes.md", entry: "index.html", sourceEntry: undefined, files: [f("index.html"), f("AGENTS.md")] },
+    directory: true,
+    paths: [["docs/notes.md/index.html", "index.html"], ["docs/notes.md/AGENTS.md", "AGENTS.md"]],
+    left: [],
+  },
+  {
+    name: "a design's directory is its name verbatim too",
+    input: { ...base, kind: "design", format: "html", fileName: "brand.html", entry: "index.html", sourceEntry: "DESIGN.md", files: [f("DESIGN.md"), f("index.html")] },
+    directory: true,
+    paths: [["docs/brand.html/DESIGN.md", "DESIGN.md"]],
+    left: [["index.html", "generated"]],
+  },
+  {
     name: "a trailing or doubled slash in dir makes no empty segment",
     input: { ...base, dir: "docs//sub/", files: [f("index.md"), f("index.html")] },
     directory: false,
@@ -198,3 +213,12 @@ for (const row of table) {
     assert.deepEqual(out.left.map((l) => [l.rel, l.why]), row.left);
   });
 }
+
+test("layout: what a design's build writes is one rule, which ingest leaves out of a design as the send does", () => {
+  assert.equal(typeof written, "function");
+  for (const rel of ["index.html", "exports/a.css", "_design/x.css", "DESIGN.md", "sub/index.html", "fonts/a.woff2", "exportsx.css"]) {
+    const sent = layoutOf({ ...base, kind: "design", format: "html", fileName: "brand", entry: "index.html", sourceEntry: "DESIGN.md", files: [f("DESIGN.md"), ...(rel === "DESIGN.md" ? [] : [f(rel)])] });
+    assert.equal(written(rel), sent.left.some((l) => l.rel === rel && l.why === "generated"), rel);
+    assert.equal(leftOut(rel, "design"), written(rel), rel);
+  }
+});
