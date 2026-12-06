@@ -143,6 +143,28 @@ test("handOver gives a file no record writes any more to the first page by path 
   assert.deepEqual([...handOver(records, () => true).keys()], [], "nothing moves while a record writes it");
 });
 
+test("handOver gives nothing a page still writes by its version, nor anything .bikeshedignore leaves out (ruling 4b-R46)", () => {
+  const { handOver } = lib();
+  const records = new Map([
+    // Put back let a's record go of its files: its version still writes the picture, which b holds a copy of.
+    ["a", { path: "docs/a.md", paths: {}, shown: { base: "docs", copies: {} } }],
+    ["b", { path: "docs/b.md", paths: { "docs/b.md": "1".repeat(40) }, shown: { base: "docs", copies: { "docs/img/map.png": "2".repeat(40), "docs/img/left.png": "3".repeat(40) } } }],
+  ]);
+  assert.deepEqual([...handOver(records, () => true).keys()], ["b"], "with nothing said, b takes both");
+  const out = handOver(records, () => true, { writing: new Map([["docs/img/map.png", "a"]]), skip: (p) => p === "docs/img/left.png" });
+  assert.deepEqual([...out.keys()], [], "a keeps its picture, and the one the line leaves out goes to nobody");
+});
+
+test("writesOf: what a loose page's version writes but its record doesn't name, each where its layout puts it, its page and its copies aside (ruling 4b-R46)", () => {
+  const { writesOf } = lib();
+  const rels = ["index.md", "img/map.png", "img/own.png", "css/site.css"];
+  // Put back let its record go of every file: all but its page and its copy are its to write, beside the page at its version's root.
+  assert.deepEqual(writesOf({ path: "docs/a.md", paths: {}, shown: { base: "docs", copies: { "docs/img/map.png": "1".repeat(40) } } }, rels, "index.md", "docs/a.md"), ["docs/css/site.css", "docs/img/own.png"]);
+  // A file its record names already is no claim; nor, once Bikeshed moved the page, is any it wrote where it was.
+  assert.deepEqual(writesOf({ path: "docs/a.md", paths: { "docs/a.md": "2".repeat(40), "docs/img/own.png": "3".repeat(40) }, shown: { base: "docs", copies: {} } }, rels, "index.md", "docs/a.md"), ["docs/css/site.css", "docs/img/map.png"]);
+  assert.deepEqual(writesOf({ path: "docs/a.md", paths: {}, shown: { base: "docs", copies: {} } }, ["sub/a.md", "img/x.png"], "sub/a.md", "docs/sub/a.md"), ["docs/img/x.png"], "a page below its version's root leaves the root where it was");
+});
+
 // --- A copy, compared --------------------------------------------------------------------------------
 
 test("copyStates: a copy changed only in Bikeshed is shared-file, one GitHub changed to something else too is changed-on-github, and one Bikeshed dropped or left alone is neither", () => {

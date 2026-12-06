@@ -107,7 +107,7 @@ import { markerOf } from "./marker";
 import { changesOf, commitMessage, displayName, SOMEONE, usesConventional, type DocLine } from "./message";
 import { nameKey, seedFileName, type SeedFormat } from "./names";
 import { attentionOf, commitGroups, keepsRecord, planOutbound, rollupOf, ROLLUP_FOLDERS_CAP, type Attention, type PageEntry, type Rollup, type Plan, type PlanFile, type PlanItem, type PlanRecord, type PlanWrite, type PlannedItem } from "./outbound";
-import { copyStates, handOver, placedAt, rootOf } from "./shown";
+import { copyStates, handOver, placedAt, rootOf, writesOf } from "./shown";
 import { folderNameRefusals, listTree, type ListedDoc, type TreeListing } from "./tree";
 
 /** The most paths one commit changes. */
@@ -791,13 +791,6 @@ async function gather(s: Send, reader: Reader, hashes: Hashes): Promise<Gathered
     const movedTo = movedFiles(rec);
     return { leaves: true, ...(movedTo.length > 0 ? { movedTo } : {}) };
   };
-  // A file a loose page shows that no record writes any more goes to the first page here holding it as a copy, before anything is
-  // laid out, so that page sends it from the hash its copy agreed (lib/github/shown.ts). A loose page Put back let go of its files
-  // (lib/github/breaker.ts `letGo`) sends them again as it wrote them, so a file it wrote only looks written by nobody: until its
-  // record names its files again, no page of its folder takes one over.
-  const lettingGo = new Set([...records.values()].filter((r) => r.shown && r.version !== null && Object.keys(r.paths).length === 0).map((r) => r.root));
-  const handed = handOver(records, (docId) => seen.has(docId) && roots.has(records.get(docId)?.root ?? "") && !lettingGo.has(records.get(docId)!.root));
-  if (handed.size > 0) await handOverRecords(p, handed, records);
   const versions = new Map<string, DocumentData>();
   for (let i = 0; i < candidates.length; i += 100) {
     const chunk = candidates.slice(i, i + 100);
@@ -808,6 +801,27 @@ async function gather(s: Send, reader: Reader, hashes: Hashes): Promise<Gathered
     });
   }
   const live = candidates.filter((c) => versions.has(c.doc.id));
+  // A file a loose page shows that no record writes any more goes to the first page here holding it as a copy, before anything is
+  // laid out, so that page sends it from the hash its copy agreed (lib/github/shown.ts). One a page's version still writes, as its
+  // layout puts it, and its record doesn't name yet stays that page's: a page Put back let go of its files (lib/github/breaker.ts
+  // `letGo`) sends them again as it wrote them, and so does one whose record lost a file the line left out (ruling 4b-R46). One
+  // .bikeshedignore leaves out goes to nobody, by the lines ingest read this loop; without them, the hand-over waits for a pass that
+  // has them.
+  const ignoredNow = s.read?.ignored;
+  if (ignoredNow) {
+    const claims = new Map<string, string>();
+    for (const c of [...live].sort((a, b) => byString(a.doc.id, b.doc.id))) {
+      const rec = records.get(c.doc.id);
+      const fileName = c.doc.data.fileName;
+      if (!rec?.shown || rec.root !== c.root || typeof fileName !== "string" || fileName === "") continue;
+      const v = versions.get(c.doc.id)!;
+      const page = pageOfVersion(v);
+      const rels = (Array.isArray(v.files) ? (v.files as unknown[]) : []).filter((rel): rel is string => typeof rel === "string" && !renderedIn(v, rel));
+      for (const path of writesOf(rec, rels, page, joinRepo(c.doc.dir, fileName))) if (!claims.has(path)) claims.set(path, c.doc.id);
+    }
+    const handed = handOver(records, (docId) => seen.has(docId) && roots.has(records.get(docId)?.root ?? ""), { writing: claims, skip: (path) => ignoredNow(path, false) });
+    if (handed.size > 0) await handOverRecords(p, handed, records);
+  }
   const formatOf = (v: DocumentData): SeedFormat => (v.format === "markdown" ? "markdown" : "html");
 
   const unnamed = new Map<string, Candidate[]>();
@@ -1154,6 +1168,10 @@ function withHold(item: PlanItem, holds: Send["holds"]): PlanItem {
 
 /** A layout, and for a loose page where its version's root sits now and the repository path of each copy, by its path in the version. */
 type Laid = LayoutOutput & { root?: string; copyAt: Map<string, string> };
+
+/** Whether a version's file is the rendering of its Markdown page, which the layout never sends. */
+const renderedIn = (version: DocumentData, rel: string) =>
+  rel === version.entry && rel !== pageOfVersion(version) && (typeof version.sourceEntry === "string" || version.format === "markdown");
 
 /** A version's page, as the layout names it: the Markdown source if there is one, else the entry. */
 const pageOfVersion = (version: DocumentData) =>

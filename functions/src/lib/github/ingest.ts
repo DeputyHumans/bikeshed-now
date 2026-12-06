@@ -159,7 +159,7 @@ import { GithubError, installationApi, type GithubApi } from "./client";
 import { gitBlobSha, isUtf8Text } from "./gitsha";
 import { IMPORTED_MODES, leftOut, planInbound, type InboundAction, type InboundDoc, type InboundHold, type InboundHoldEntry, type InboundInput, type InboundPlan } from "./inbound";
 import { directoryOf } from "./layout";
-import { assignWriters, eligibility, placedAt, rootOf, scanShown, shownAgain, shownDirectories, textKindOf, versionRoom } from "./shown";
+import { assignWriters, eligibility, placedAt, rootOf, scanShown, shownAgain, shownDirectories, textKindOf, versionRoom, writesOf } from "./shown";
 import { connectionRef, ours, stillOurs } from "./lease";
 import { isOtherRoot } from "./marker";
 import { HASH_MEMORY_MS, LeaseLost, listMapped, mainPath, MAX_FILE_BYTES, readBranch, recordShape, writeTimeoutMs, type BranchRead, type ItemRecord, type Listed, type SendBucket, type SendHooks, type SendPass } from "./send";
@@ -443,6 +443,8 @@ class Run {
   private readonly versions = new Map<string, DocumentData>();
   /** For each of those whose current version is newer than its record's, with no draft, the version its record agrees. */
   private readonly agreedVersions = new Map<string, DocumentData>();
+  /** The current version of each loose page Put back let go of its files, which still writes them (ruling 4b-R46). */
+  private readonly letGoVersions = new Map<string, DocumentData>();
   /** For each newer version that differs from its record only in files never sent, those with a place on GitHub, by version path. */
   private readonly unsentMarked = new Map<string, string[]>();
   private readonly via: string;
@@ -841,6 +843,21 @@ class Run {
       for (const p of Object.keys(rec.paths)) if (!writing.has(p)) writing.set(p, docId);
       if (rec.shown) shows.set(docId, { page: pathOf(rec), shown: [...Object.keys(rec.paths).filter((p) => p !== pathOf(rec)), ...Object.keys(rec.shown.copies)] });
     }
+    // A loose page Put back let go of its files still writes them, as its version says, until its record names them again: a page that
+    // comes in meanwhile showing one holds it as a copy (ruling 4b-R46).
+    // One let go before this pass, or by this loop's own Put back, whose version was read for GitHub's change.
+    for (const docId of [...this.listed.records.keys()].sort(byString)) {
+      const rec = this.listed.records.get(docId)!;
+      if (!rec.shown || rec.version === null || Object.keys(rec.paths).length > 0) continue;
+      const v = this.letGoVersions.get(docId) ?? this.versions.get(docId);
+      const d = this.docs.get(docId);
+      const dir = d ? this.folders.get(d.folderId)?.dir : undefined;
+      const fileName = d?.data.fileName;
+      if (!v || dir === undefined || typeof fileName !== "string" || fileName === "") continue;
+      const page = pageOf(v);
+      const rels = (Array.isArray(v.files) ? (v.files as unknown[]) : []).filter((rel): rel is string => typeof rel === "string" && !isRendering(rel, v));
+      for (const p of writesOf(rec, rels, page, join(dir, fileName))) if (!writing.has(p)) writing.set(p, docId);
+    }
     this.writers = { writing, shows };
     return this.writers;
   }
@@ -980,7 +997,16 @@ class Run {
       const d = this.docs.get(docId)!;
       if (typeof rec.version === "string" && rec.version !== v && safeSegment(rec.version) && (d.data.draft === undefined || d.data.draft === null)) agreed.push([docId, rec.version]);
     }
-    for (const [list, into] of [[wanted, this.versions], [agreed, this.agreedVersions]] as const) {
+    // A loose page whose record Put back let go of its files: its version says what it writes, until its record names it again.
+    const letGo: [string, string][] = [];
+    for (const [docId, rec] of this.listed.records) {
+      const d = this.docs.get(docId);
+      const v = d?.data.currentVersion;
+      if (!rec.shown || rec.version === null || Object.keys(rec.paths).length > 0 || rec.moved !== undefined || !d || d.root !== rec.root) continue;
+      if (isTrashed(d.data) || isPurged(d.data) || typeof v !== "string" || !safeSegment(v)) continue;
+      letGo.push([docId, v]);
+    }
+    for (const [list, into] of [[wanted, this.versions], [agreed, this.agreedVersions], [letGo, this.letGoVersions]] as const) {
       for (let i = 0; i < list.length; i += CHUNK) {
         const chunk = list.slice(i, i + CHUNK);
         const snaps = await this.db.getAll(...chunk.map(([docId, v]) => docRef(this.db, asDocId(docId)).collection("versions").doc(v)));

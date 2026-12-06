@@ -109,12 +109,8 @@ const lib = {
 const SEEDS = 200;
 const STEPS = 20;
 const FIRST_SEED = 20261204;
-/**
- * Seeds left out of the run while the question they raise waits for a ruling, each kept failing as it is: a loose page Put back
- * let go of its files, and a page that came in meanwhile showing its picture writes it, so the page put back is refused for the
- * picture's path.
- */
-const LEFT_OUT = new Set([20261296]);
+/** Seeds left out of the run while a question they raise waits for a ruling: none now. */
+const LEFT_OUT = new Set([]);
 /** The seeds run: from the first, but those left out, until there are SEEDS of them. */
 const SEED_LIST = (() => {
   const out = [];

@@ -327,15 +327,48 @@ export interface ShownRecord {
 const sorted = (o: Record<string, string>) => Object.fromEntries(Object.entries(o).sort(([a], [b]) => byString(a, b)));
 
 /**
+ * What a loose page's version writes that its record doesn't name: each file
+ * but its page and its copies (`rels`, its version's files, the rendering
+ * left out), at its path from its version's root as its layout puts it
+ * (`rootOf`, `placedAt`), but one its record writes already. All of them for
+ * a page Put back let go of its files (lib/github/breaker.ts `letGo`), which
+ * sends them again as it wrote them; they stay its claim until its record
+ * names them again (ruling 4b-R46).
+ */
+export function writesOf(rec: ShownRecord, rels: readonly string[], page: string, pagePath: string): string[] {
+  const shown = rec.shown;
+  if (!shown) return [];
+  const root = rootOf(shown.base, page, pagePath);
+  const recordedPage = rec.path ?? "";
+  const others = rels.filter((r) => r !== page);
+  const placed = placedAt([...Object.keys(rec.paths).filter((p) => p !== recordedPage), ...Object.keys(shown.copies)], others, [shown.base, root]);
+  const taken = new Set(placed.values());
+  return others
+    .filter((r) => !taken.has(r))
+    .map((r) => (root === "" ? r : `${root}/${r}`))
+    .filter((p) => !Object.hasOwn(rec.paths, p))
+    .sort(byString);
+}
+
+/**
  * The records a hand-over changes: each file no record writes any more goes
  * from the `shown.copies` of the first page by path that holds it as a copy,
  * among those `holds` says are here to take it, into that record's `paths`
  * with the copy's agreed hash. Only that page's record changes, so exactly
- * one writes it.
+ * one writes it. A file a page's version still writes (`also.writing`, its
+ * path to that page, `writesOf`) is written, and one .bikeshedignore leaves
+ * out (`also.skip`) goes to nobody, since nothing writes it while the line
+ * stands (ruling 4b-R46).
  */
-export function handOver(records: ReadonlyMap<string, ShownRecord>, holds: (docId: string) => boolean): Map<string, { paths: Record<string, string>; copies: Record<string, string> }> {
+export function handOver(
+  records: ReadonlyMap<string, ShownRecord>,
+  holds: (docId: string) => boolean,
+  also: { writing?: ReadonlyMap<string, string>; skip?: (path: string) => boolean } = {},
+): Map<string, { paths: Record<string, string>; copies: Record<string, string> }> {
   const writing = new Map<string, string>();
   for (const docId of [...records.keys()].sort(byString)) for (const p of Object.keys(records.get(docId)!.paths)) if (!writing.has(p)) writing.set(p, docId);
+  for (const [p, docId] of also.writing ?? []) if (!writing.has(p)) writing.set(p, docId);
+  const skip = also.skip ?? (() => false);
   const holders = [...records].filter(([docId, r]) => r.shown !== undefined && holds(docId));
   const shows = Object.fromEntries(
     holders.map(([docId, r]) => [docId, { page: r.path ?? "", shown: [...Object.keys(r.paths).filter((p) => p !== r.path), ...Object.keys(r.shown!.copies)] }]),
@@ -344,7 +377,7 @@ export function handOver(records: ReadonlyMap<string, ShownRecord>, holds: (docI
   const out = new Map<string, { paths: Record<string, string>; copies: Record<string, string> }>();
   for (const [docId, r] of holders.sort(([a], [b]) => byString(a, b))) {
     const copies = r.shown!.copies;
-    const taken = Object.keys(copies).filter((c) => !writing.has(c) && writers[c] === docId);
+    const taken = Object.keys(copies).filter((c) => !writing.has(c) && !skip(c) && writers[c] === docId);
     if (taken.length === 0) continue;
     out.set(docId, {
       paths: sorted({ ...r.paths, ...Object.fromEntries(taken.map((c) => [c, copies[c]])) }),
