@@ -146,7 +146,7 @@ describe("every reason", () => {
       "unreadable-on-github",
       item({ state: "held", detail: ["docs/a.png"] }),
       "Bikeshed couldn't read docs/a.png from GitHub, so GitHub's change waits.",
-      "Bikeshed tries again with the next change on either side, the next time the document is opened, or on Sync now.",
+      "Bikeshed tries again within the hour, or at once when you choose Sync now.",
     ],
     [
       "move-refused-on-github",

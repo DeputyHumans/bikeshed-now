@@ -387,10 +387,12 @@ export function itemWords(
     case "invalid-on-github":
       return { fact: `Bikeshed can't take GitHub's change${to} as it stands, so it waits.`, fix: "Correct the file on GitHub, and the change comes in." };
     case "unreadable-on-github":
-      // GitHub refused the file, or didn't serve it in time three times over: every pass asks again.
+      // GitHub refused the file, served other bytes, or didn't serve it in time three times over. One it refused or served
+      // wrongly is asked for again by the next pass; one it didn't serve in time is not asked for again for an hour, unless
+      // Sync now, which makes the connection forget it, so the pass it starts asks at once.
       return {
         fact: file ? `Bikeshed couldn't read ${file} from GitHub, so GitHub's change waits.` : "Bikeshed couldn't read a file of GitHub's change, so it waits.",
-        fix: "Bikeshed tries again with the next change on either side, the next time the document is opened, or on Sync now.",
+        fix: "Bikeshed tries again within the hour, or at once when you choose Sync now.",
       };
     case "page-gone-on-github":
       return {

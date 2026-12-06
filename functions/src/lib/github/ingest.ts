@@ -15,8 +15,8 @@
  *    the second sees a file Bikeshed's own commit made renamed since; one
  *    GitHub fails three times to give is none, so that loop follows no rename
  *    from it, and nothing stalls (ruling R86), and it is remembered on the
- *    connection (`unreadable`), so for an hour no loop asks for it again
- *    (ruling R89). A
+ *    connection (`unreadable`), so for an hour, or until Sync now clears it
+ *    (lib/github/mappings.ts), no loop asks for it again (ruling R89). A
  *    mapping only ever compares from a head it has read: one the breaker
  *    paused waits at the head that paused it, and one no loop reads, paused
  *    for any reason or gone from GitHub, keeps the head it had, which the

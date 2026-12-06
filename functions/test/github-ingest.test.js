@@ -617,6 +617,29 @@ test("a blob that failed is read again after an hour", async () => {
   assert.deepEqual(stateOf(w, "plan"), ["synced", undefined, "docs/plan.md"]);
 });
 
+test("Sync now asks GitHub again for a file it couldn't read, within the hour", async () => {
+  const w = await sentPlan();
+  w.push({ "docs/plan.md": "# Plan, edited on GitHub\n" });
+  let reads = 0;
+  w.tap({ before: (req, path) => (req.method === "GET" && path.includes("/git/blobs/") ? (reads++, timesOut()) : undefined) });
+  await w.pass();
+  assert.equal(reads, 3);
+  // GitHub would serve it now, but a pass within the hour doesn't ask.
+  w.tap({ before: (req, path) => { if (req.method === "GET" && path.includes("/git/blobs/")) reads++; } });
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(reads, 3, "not asked without Sync now");
+  assert.deepEqual(stateOf(w, "plan"), ["held", "unreadable-on-github", "docs/plan.md"]);
+  // Sync now is the person asking it to try again: the connection forgets, and the pass it starts asks.
+  assert.equal((await w.op({ op: "syncNow", folderId: "hb" })).status, 200);
+  assert.equal(w.conn().unreadable, undefined, "what GitHub couldn't give is forgotten with the kick");
+  w.clock += MIN;
+  await w.drain();
+  assert.equal(reads, 4, "asked again");
+  assert.equal(w.doc("plan").currentVersion, "v2");
+  assert.deepEqual(stateOf(w, "plan"), ["synced", undefined, "docs/plan.md"]);
+});
+
 test("compares failing for two mappings plan both with no renames, and aren't asked again from the same base within an hour", async () => {
   const w = world({ maps: ["hb", "ben"] });
   w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });

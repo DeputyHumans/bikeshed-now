@@ -24,7 +24,7 @@ import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { canManageFolder, canReadFolder, type FolderAclData } from "../acl";
 import { folderName, load, ManagementError, type ManagementContext } from "../management";
 import { resumed } from "./breaker";
-import { kick } from "./kicks";
+import { kick, kickRecord, type Kick } from "./kicks";
 import { markerOf } from "./marker";
 import { ANSWERED, connectionRef, effectiveState, mappingRef, settleMapping, type MappingState } from "./reconcile";
 
@@ -145,8 +145,23 @@ function decideFor(op: ManageOp, name: string) {
   };
 }
 
+/**
+ * Kick the reconciler for an op. Sync now is the person asking it to try
+ * again, so in the same write it clears what GitHub couldn't give
+ * (`unreadable`, lib/github/ingest.ts), and the pass it starts asks GitHub
+ * for every such file and compare again.
+ */
 async function kickFor(ctx: ManagementContext, connId: string, conn: DocumentData, type: string): Promise<void> {
-  await kick(ctx.db, `op:${randomBytes(16).toString("hex")}`, { conn: connId, source: "op", ref: String(conn.repoId ?? ""), type, at: Timestamp.now() });
+  const eventId = `op:${randomBytes(16).toString("hex")}`;
+  const k: Kick = { conn: connId, source: "op", ref: String(conn.repoId ?? ""), type, at: Timestamp.now() };
+  if (type !== "syncNow") return kick(ctx.db, eventId, k);
+  const { ref, data } = kickRecord(ctx.db, eventId, k);
+  const connRef = connectionRef(ctx.db, connId);
+  await ctx.db.runTransaction(async (tx) => {
+    const c = await tx.get(connRef);
+    tx.create(ref, data);
+    if (c.exists && c.data()?.unreadable !== undefined) tx.update(connRef, { unreadable: DELETE });
+  });
 }
 
 /**
@@ -156,7 +171,8 @@ async function kickFor(ctx: ManagementContext, connId: string, conn: DocumentDat
  * `marking`, and refuses a pause the system made, saying why. Remove makes it
  * `removing`; the reconciler then clears every marker and deletes the
  * mapping. Sync now asks for one more walk of a connected tree, and for a
- * paused one, a pass that checks its cause again. The breaker's answers end a
+ * paused one, a pass that checks its cause again, and clears the
+ * connection's memory of what GitHub couldn't give. The breaker's answers end a
  * `deletes` pause, and nothing else does: Pause leaves it as it is, and
  * Resume refuses it. Put them in the Trash (`applyDeletes`) leaves
  * `allowDeletes`, and Put them back on GitHub (`putBack`) leaves `putBack`,
