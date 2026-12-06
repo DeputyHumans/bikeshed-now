@@ -77,8 +77,6 @@ const target = currentTarget();
 after(() => (target ? closeAdmin(target) : undefined));
 
 const SECOND = 1000;
-/** How long a reader's page is watched for a banner it must never show: the chip and a banner come from the same record, in the same render. */
-const NO_BANNER_MS = 3 * SECOND;
 /** The case: three sign-ins, seeding, the round trip and eight steps, three of them with a pass on a loaded stack. */
 const CASE_MS = 1500 * SECOND;
 export const E2E_FILE_TIMEOUT_MS = 1500 * SECOND;
@@ -165,16 +163,14 @@ function buttonFit(banner) {
   };
 }
 
-/** Every banner the page shows within `ms` that says any of `words`, watched every 250 ms: the page must show none. */
-async function bannersSaying(page, words, ms) {
-  const found = new Set();
-  const until = Date.now() + ms;
-  do {
-    for (const t of await page.locator(".banner").allInnerTexts()) if (words.some((w) => t.includes(w))) found.add(squash(t));
-    await page.waitForTimeout(250);
-  } while (Date.now() < until);
-  return [...found];
-}
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * Watch every banner a user's page shows that says any of `words`, from the
+ * next document's first script (User.watchFor): a page that must show none
+ * is judged on every render, never on a poll between two.
+ */
+const watchBanners = (u, words) => u.watchFor(".banner", new RegExp(words.map(escapeRe).join("|")));
 
 /**
  * From now on, every state the viewer's chip takes, kept in the page:
@@ -344,9 +340,13 @@ scenario("A45.1 a synced folder's state shows wherever it is listed: the root's 
     // --- 4 ---
     ctx.step("the reader opens it: the chip and its fact, and no banner");
     const reader = await person(ctx, R, "reader");
+    const banners = await watchBanners(reader.u, [changedFact(B_PATH), CHANGED_FIX]);
     await openDoc(reader.u, B.docId);
+    // The chip and the banner are drawn from one record in one render (app/src/viewer/useSyncNotice.ts): once the chip says its fact,
+    // a banner the reader was given would have been drawn with it.
+    await reader.u.page.locator(`.viewer-toolbar .sync-chip[data-sync="waiting"][title="${changedFact(B_PATH)}"]`).waitFor({ state: "visible", timeout: UI_MS });
     assert.deepEqual(await chipsOf(reader.u.page.locator(".viewer-toolbar")), [{ kind: "waiting", label: "Waiting", explanation: changedFact(B_PATH) }], "the reader's chip: Waiting, with its fact");
-    assert.deepEqual(await bannersSaying(reader.u.page, [changedFact(B_PATH), CHANGED_FIX], NO_BANNER_MS), [], "a reader sees the chip and its fact, and no banner: only an owner or an editor is told how to fix it");
+    assert.deepEqual((await banners.stop()).map((b) => squash(b.text)), [], "a reader sees the chip and its fact, and no banner: only an owner or an editor is told how to fix it");
 
     // --- 5 ---
     ctx.step("a new version of the synced document, with the reader on it: Syncing, then GitHub once the fake has the commit");

@@ -44,19 +44,22 @@
  *     8. The branch is deleted: the folder is paused, `branch-gone`, in the
  *        words of its card and its manage view, and nothing is removed.
  *   A47.2  The second account's document, at home in a folder of its own
- *          outside every synced tree, is shared with the superadmin, who
- *          adds it to a synced folder with Add to my folder…, giving that
- *          folder's people Can edit: the preview says it also goes to the
- *          repository; it lands at the folder's path in a commit naming the
- *          superadmin as the person who added it, and its chip says it is
- *          on GitHub through that folder. Its owner takes the superadmin's
- *          own grant away, so the superadmin edits it only through the
- *          folder's: GitHub's edit comes in as a new version of the second
- *          account's document, badged GitHub. In Share, the folder's people
- *          drop to Can view: GitHub's next edit waits, `no-access`, and
- *          Share still says it is on GitHub through the folder. GitHub
- *          deletes the file: the document is taken out of the folder, never
- *          trashed, and stays in its home with its version.
+ *          outside every synced tree, is shared with a third account, the
+ *          filer, who can edit the superadmin's synced folder too and adds
+ *          it there with Add to my folder…, giving that folder's people Can
+ *          edit: the preview says it also goes to the repository; it lands
+ *          at the folder's path in a commit naming the filer as the person
+ *          who added it, and its chip says it is on GitHub through that
+ *          folder. The superadmin, who connected the folder, edits it only
+ *          through the folder's grant: GitHub's edit comes in as a new
+ *          version of the second account's document, badged GitHub. In
+ *          Share, the folder's people drop to Can view: GitHub's next edit
+ *          waits, `no-access`, and Share still says it is on GitHub through
+ *          the folder. GitHub deletes the file: the document is taken out
+ *          of the folder, never trashed, and stays in its home with its
+ *          version. The two accounts a commit names are cast for the case
+ *          and given names of their own, so the superadmin every spec on
+ *          the stack shares keeps its own.
  *
  * Negative controls (e2e/patches/controls-a47-*, each on a --github-fake
  * stack): `overwrite` has ingest ignore what Bikeshed changed and revise from
@@ -73,8 +76,8 @@
  * `recent-own` has Recent count a version GitHub brought in as the owner's
  * own, so step 2 fails on "is nobody's own in the browser". And for A47.2:
  * `placed-author` has a commit name whoever published a filed document's
- * version, its owner, so the commit fails on "the commit names the
- * superadmin as the person who added it"; `placed-unlisted` never reads
+ * version, its owner, so the commit fails on "the commit names the filer
+ * as the person who added it"; `placed-unlisted` never reads
  * GitHub's deletion of a filed document as a listing to take out, so it
  * waits for its owner and fails on "GitHub's deletion takes it out of the
  * folder, and never puts it in the Trash". Eight in all.
@@ -89,9 +92,10 @@ import { after } from "node:test";
 import { answered, currentTarget, precondition, scenario } from "../../lib/test.mjs";
 import { cast, castSuperadmin, rand4, runTag } from "../../lib/accounts.mjs";
 import { createFolder, publish, updateUpload } from "../../lib/seed.mjs";
-import { share, shareFolder, unshare } from "../../lib/grant.mjs";
+import { share, shareFolder } from "../../lib/grant.mjs";
 import { mintToken, openSession, revokeToken } from "../../lib/session.mjs";
-import { adminFor, closeAdmin, queryCollection, readDoc, readVersionObject } from "../../lib/admin.mjs";
+import { adminFor, closeAdmin, emailKey, queryCollection, readDoc, readVersionObject, rtdbGet } from "../../lib/admin.mjs";
+import { sessionsFor } from "../../lib/presence.mjs";
 import { eventually } from "../../lib/assert.mjs";
 import { commitsSince, connectionIdOf, gitBlobSha, githubFake, githubScenario, historyFile, scenarioRepo } from "../../lib/github-fake.mjs";
 import { chooseAction, connectFolder, deliverPush, dialogOf, folderMenu, itemOn, MANAGE_ITEM, manageTitle, NO_COMMIT, openFolder, person, RECONCILE_MS, seeded, settled as settledOn, UI_MS } from "../../lib/github-case.mjs";
@@ -102,7 +106,7 @@ after(() => (target ? closeAdmin(target) : undefined));
 const SECOND = 1000;
 /** A47.1: three sign-ins, seeding nine documents, the round trip and eight steps, most with a pass on a loaded stack, and up to a minute for a fresh nudge. */
 const INBOUND_MS = 2400 * SECOND;
-/** A47.2: two sign-ins, seeding, the round trip, a filing and four passes. */
+/** A47.2: the superadmin's and the filer's sign-ins, seeding, the round trip, a filing and four passes. */
 const PLACED_MS = 1500 * SECOND;
 /** Their sum. */
 export const E2E_FILE_TIMEOUT_MS = 3900 * SECOND;
@@ -141,7 +145,6 @@ const PUT_BACK = "Put them back on GitHub";
 const caseTag = () => `${runTag(target.runId)}-${rand4()}`;
 const md = (title, words) => Buffer.from(`# ${title}\n\n${words}\n`, "utf8");
 const squash = (text) => text.replace(/\s+/g, " ").trim();
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const millisOf = (v) => (typeof v?.toMillis === "function" ? v.toMillis() : null);
 const baseName = (path) => path.slice(path.lastIndexOf("/") + 1);
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -224,17 +227,33 @@ const provenanceOf = (row) => row.evaluate((li) => {
 
 /**
  * Wait until a reader opening a synced document makes a kick of its own: one
- * nudge a minute per connection, named by the minute, so a document opened in
- * the same minute as the last one asks for nothing new.
+ * nudge a minute per connection, named by the minute its kick was made in
+ * (`nudge:<minute>`), so a document opened in the same minute as the last one
+ * asks for nothing new. The wait is for that minute to pass on the clock the
+ * kick was stamped with, which is this machine's.
  */
 async function freshNudgeMinute(ctx, conn) {
   const kicks = await queryCollection(target, "githubKicks", [["conn", "==", conn], ["source", "==", "open"]]);
-  const last = Math.max(0, ...kicks.map((k) => millisOf(k.data.at) ?? 0));
-  const wait = (Math.floor(last / NUDGE_MINUTE_MS) + 1) * NUDGE_MINUTE_MS - Date.now();
-  if (wait > 0) {
-    ctx.step(`waiting ${Math.ceil(wait / SECOND)} s for a minute no nudge of this connection has used`);
-    await sleep(wait + 500);
-  }
+  const used = Math.floor(Math.max(0, ...kicks.map((k) => millisOf(k.data.at) ?? 0)) / NUDGE_MINUTE_MS);
+  const minute = () => Math.floor(Date.now() / NUDGE_MINUTE_MS);
+  if (minute() > used) return;
+  ctx.step(`waiting for the minute after the last nudge's, ${new Date(used * NUDGE_MINUTE_MS).toISOString()}, to pass`);
+  await eventually(() => minute() > used, { timeout: NUDGE_MINUTE_MS + 30 * SECOND, interval: 250, message: "a minute no nudge of this connection has used" });
+}
+
+/**
+ * Until the product counts `account` as in the editor of `docId`, as a pass
+ * reads it before taking a change in (functions/src/lib/presence.ts
+ * `liveEditing`): one of their sessions in the Realtime Database in edit
+ * mode, under the document's live epoch, with editing mirrored for them.
+ */
+async function editorPresent(docId, account, what) {
+  await eventually(async () => {
+    const [peers, access] = await Promise.all([rtdbGet(target, `status/${docId}/peers`), rtdbGet(target, `editAccess/${docId}`)]);
+    const epoch = typeof access?.__liveEpoch === "string" ? access.__liveEpoch : "initial";
+    const may = access?.[emailKey(account.email)] === true || access?.["*"] === true;
+    return may && sessionsFor(peers, account.uid).some((p) => p.mode === "edit" && (p.liveEpoch ?? "initial") === epoch);
+  }, { timeout: UI_MS, interval: 250, message: what });
 }
 
 /** A phone as wide as most: the manage view is a sheet across it. */
@@ -335,8 +354,9 @@ scenario("A47.1 GitHub's changes come home through the pages: an edit is a new v
     ctx.step("the owner reads A; then GitHub edits it: its next version has GitHub's bytes");
     const read = await s.http.postJson("/view", { docId: docs.A, versionId: "v1", sessionId: `a47-${rand4()}-${Date.now()}`, ms: 0 });
     precondition(read.status === 200, `the owner's read of A: ${read.status}`);
-    await eventually(async () => Boolean((await readDoc(target, `docs/${docs.A}/viewers/${SA.uid}`))?.lastViewedAt), { timeout: UI_MS, interval: 500, message: "the owner's read of A is kept" });
-    await sleep(1100);
+    // Recent calls a version new when it was made after the read (app/src/workspace/recent.ts): GitHub's edit is made only once the
+    // read is kept, so the version it brings is later by the clock both are stamped with, which the summary below is held to.
+    const readAt = await eventually(async () => millisOf((await readDoc(target, `docs/${docs.A}/viewers/${SA.uid}`))?.lastViewedAt) ?? false, { timeout: UI_MS, interval: 500, message: "the owner's read of A is kept" });
     const A_PUSHED = md(titles.A, "What a new person reads first, now with a map of the office.");
     const aEdit = await onGitHub({ files: { [at.A]: A_PUSHED }, message: "Add a map to the welcome page" });
     await eventually(async () => (await readDoc(target, `docs/${docs.A}`))?.currentVersion === "v2", { timeout: RECONCILE_MS, interval: 1000, message: "A's change from GitHub comes in" });
@@ -354,6 +374,7 @@ scenario("A47.1 GitHub's changes come home through the pages: an edit is a new v
       return l?.version === "v2" ? l : false;
     }, { timeout: UI_MS, interval: 500, message: "A's summary names its new version" });
     precondition(summary.channel === "github" && summary.byEmail === SA.email.toLowerCase(), `the summary says GitHub brought it, as the owner: ${JSON.stringify([summary.channel, summary.byEmail])}`);
+    precondition((millisOf(summary.at) ?? 0) > readAt, `A's new version was made after the owner's read: ${JSON.stringify([millisOf(summary.at), readAt])}`);
     await u.page.goto("about:blank", { timeout: UI_MS });
     await u.goto("/", { timeout: UI_MS });
     await u.page.getByRole("heading", { level: 1, name: "Recent" }).waitFor({ timeout: UI_MS });
@@ -391,6 +412,9 @@ scenario("A47.1 GitHub's changes come home through the pages: an edit is a new v
     await openDoc(other, docs.B);
     await other.page.locator('.viewer-toolbar .sync-chip[data-sync="github"]').waitFor({ state: "visible", timeout: UI_MS });
     await settled(ctx, fake, sid, repo.id, conn, docIds, "B open in the editor and in another window");
+    // A pass asks the Realtime Database who is in the editor: GitHub's edit waits until the owner's editing session is there, or a pass
+    // could run before it and take the change in.
+    await editorPresent(docs.B, SA, "the owner's editing session on B is in the Realtime Database, as a pass reads it");
     const B_PUSHED = md(titles.B, "Your first week, day by day, with lunch on Friday.");
     const bEdit = await onGitHub({ files: { [at.B]: B_PUSHED }, message: "Add lunch to the first week" });
     await eventually(async () => {
@@ -576,20 +600,16 @@ scenario("A47.2 a document someone filed in a synced folder syncs as far as its 
     await deliverPush(ctx, fake, { repoId: repo.id, installationId: repo.installationId, fullName: REPO, before, after: made.commit, login });
     return { ...made, before };
   };
-  let giveBack = null;
   try {
-    ctx.step("the second account keeps a document in a folder of its own, outside every synced tree, and shares it with the superadmin, who can edit it; the superadmin's folder holds one document and is connected");
+    ctx.step("the second account keeps a document in a folder of its own, outside every synced tree, and shares it with a filer, who can edit it and the superadmin's synced folder; that folder holds one document and is connected");
     const SA = await castSuperadmin(target, { notifications: false });
-    const [O] = await cast(target, ["owner"], { notifications: false });
-    // A commit names a person by the name they chose in Bikeshed (functions/src/lib/github/message.ts displayName). Neither account has
-    // one, so each is given one, as Account would keep it; the fixed superadmin's own is given back after.
+    const [O, X] = await cast(target, ["owner", "filer"], { notifications: false });
+    // A commit names a person by the name they chose in Bikeshed (functions/src/lib/github/message.ts displayName). The owner and the filer
+    // are this case's own, each given a name as Account would keep it; the superadmin every spec on the stack shares keeps its own.
     const profiles = adminFor(target).db.collection("profiles");
-    const had = await profiles.doc(SA.uid).get();
-    const kept = had.exists ? had.data() : null;
-    giveBack = () => (kept ? profiles.doc(SA.uid).set(kept) : profiles.doc(SA.uid).delete());
-    const saName = `Dana ${rand4()}`;
+    const filerName = `Dana ${rand4()}`;
     const ownerName = `Sam ${rand4()}`;
-    await profiles.doc(SA.uid).set({ name: saName, chosen: true, updatedAt: new Date() });
+    await profiles.doc(X.uid).set({ name: filerName, chosen: true, updatedAt: new Date() });
     await profiles.doc(O.uid).set({ name: ownerName, chosen: true, updatedAt: new Date() });
     const { u, s } = await person(ctx, SA, "superadmin");
     const owner = await openSession(target, O);
@@ -598,14 +618,16 @@ scenario("A47.2 a document someone filed in a synced folder syncs as far as its 
     const wTitle = `Code of conduct ${tag}`;
     const W = await publish(s.http, { body: md(wTitle, "Be kind."), filename: "notes.md", title: wTitle, folderId: F.folderId, name: "a47-conduct", ownerEmail: SA.email, timeoutMs: SEED_MS });
     precondition(W.versionId === "v1", `publish the folder's own document: ${W.status}`);
+    const opened = await shareFolder(target, { owner: s, folder: F, account: X, role: "editor", timeoutMs: SEED_MS });
+    precondition(opened.status === 200, `share the synced folder with the filer as an editor: ${opened.status}`);
     const H = await createFolder(owner.http, { name: homeName, ownerEmail: O.email, timeoutMs: SEED_MS });
     precondition(H.status === 200 && H.folderId, `create the owner's folder: ${H.status}`);
     const pTitle = `Travel policy ${tag}`;
     const P_MD = [md(pTitle, "Book the train where you can."), md(pTitle, "Book the train where you can, and keep the receipt."), md(pTitle, "Book the train where you can; fly only over 500 km.")];
     const Pd = await publish(owner.http, { body: P_MD[0], filename: "notes.md", title: pTitle, folderId: H.folderId, name: "a47-travel", ownerEmail: O.email, timeoutMs: SEED_MS });
     precondition(Pd.versionId === "v1", `publish the owner's document: ${Pd.status}`);
-    const lent = await share(target, { owner, doc: Pd.docId, account: SA, role: "editor", timeoutMs: SEED_MS });
-    precondition(lent.status === 200, `share it with the superadmin as an editor: ${lent.status}`);
+    const lent = await share(target, { owner, doc: Pd.docId, account: X, role: "editor", timeoutMs: SEED_MS });
+    precondition(lent.status === 200, `share it with the filer as an editor: ${lent.status}`);
     await connectFolder(u, fake, sid, { folderId: F.folderId, name, repoId: repo.id, repo: REPO, path: "policies" });
     await eventually(async () => (await history()).head !== root.sha, { timeout: RECONCILE_MS, interval: 1000, message: "the first commit lands on main" });
     const docIds = [W.docId, Pd.docId];
@@ -614,31 +636,32 @@ scenario("A47.2 a document someone filed in a synced folder syncs as far as its 
     const firstHead = now.hist.head;
     const P_PATH = `policies/${seeded(pTitle, ".md")}`;
 
-    ctx.step("the superadmin adds it to the synced folder with Add to my folder…, giving the folder's people Can edit: the preview says it also goes to GitHub");
-    await u.page.goto("about:blank", { timeout: UI_MS });
-    await u.goto("/shared", { timeout: UI_MS });
-    await listed(u, Pd.docId);
-    await chooseAction(u, { docId: Pd.docId }, pTitle, "Add to my folder…");
-    const filing = dialogOf(u, `Add “${pTitle}” to a folder`);
+    ctx.step("the filer adds it to the synced folder with Add to my folder…, giving the folder's people Can edit: the preview says it also goes to GitHub");
+    const { u: x } = await person(ctx, X, "filer");
+    await x.page.goto("about:blank", { timeout: UI_MS });
+    await x.goto("/shared", { timeout: UI_MS });
+    await listed(x, Pd.docId);
+    await chooseAction(x, { docId: Pd.docId }, pTitle, "Add to my folder…");
+    const filing = dialogOf(x, `Add “${pTitle}” to a folder`);
     await filing.waitFor({ state: "visible", timeout: UI_MS });
-    const firstPreview = await posting(u, "/organize", () => filing.getByRole("option", { name: new RegExp(escapeRe(name)) }).first().click());
+    const firstPreview = await posting(x, "/organize", () => filing.getByRole("option", { name: new RegExp(escapeRe(name)) }).first().click());
     precondition(firstPreview.status === 200 && firstPreview.json?.dryRun === true, `the filing's dry run: ${JSON.stringify(firstPreview)}`);
-    const editPreview = await posting(u, "/organize", () => filing.getByLabel("That folder’s people").selectOption("editor"));
+    const editPreview = await posting(x, "/organize", () => filing.getByLabel("That folder’s people").selectOption("editor"));
     precondition(editPreview.json?.role === "editor" && editPreview.json?.dryRun === true, `previewed with Can edit: ${JSON.stringify(editPreview.json)}`);
     const hint = filing.locator("[data-github-move]");
     await hint.first().waitFor({ state: "visible", timeout: UI_MS });
     assert.deepEqual((await hint.allInnerTexts()).map(squash), [alsoGoes(REPO)], "the filing preview says it also goes to the repository");
     const add = filing.getByRole("button", { name: "Add", exact: true });
     await eventually(async () => !(await add.isDisabled()), { timeout: UI_MS, interval: 200, message: "Add, once the preview is in" });
-    const filed = await posting(u, "/organize", () => add.click());
+    const filed = await posting(x, "/organize", () => add.click());
     assert.deepEqual([filed.status, filed.json?.kind, filed.json?.role, filed.json?.dryRun], [200, "placed", "editor", false], `filed, giving the folder's people Can edit: ${JSON.stringify(filed.json)}`);
 
-    ctx.step("it lands at the folder's path in one commit naming the superadmin as the person who added it, and its chip says it is on GitHub through the folder; its home is the owner's folder still");
+    ctx.step("it lands at the folder's path in one commit naming the filer as the person who added it, and its chip says it is on GitHub through the folder; its home is the owner's folder still");
     await eventually(async () => historyFile(await history(), P_PATH) !== null, { timeout: RECONCILE_MS, interval: 1000, message: "the filed document reaches GitHub" });
     now = await settled(ctx, fake, sid, repo.id, conn, docIds, "the filing's pass");
     const sent = commitsSince(now.hist, firstHead);
     assert.deepEqual(sent.map((c) => c.changed), [{ [P_PATH]: gitBlobSha(P_MD[0]) }], "one commit, adding the document at the folder's path, named by its title");
-    assert.ok(sent[0].message.includes(`- ${P_PATH}: added (added to ${name} by ${saName})`), `the commit names the superadmin as the person who added it to the folder: ${sent[0].message}`);
+    assert.ok(sent[0].message.includes(`- ${P_PATH}: added (added to ${name} by ${filerName})`), `the commit names the filer as the person who added it to the folder: ${sent[0].message}`);
     assert.ok(!sent[0].message.includes(ownerName), `and never its owner: ${sent[0].message}`);
     const placed = now.docs[1];
     assert.deepEqual({ folderId: placed?.folderId, placedIn: placed?.placedIn, marker: [placed?.sync?.root, placed?.sync?.conn, placed?.sync?.via], status: statusOf(placed) }, { folderId: H.folderId, placedIn: [F.folderId], marker: [F.folderId, conn, F.folderId], status: { state: "synced", reason: null, path: P_PATH, detail: null } }, "its home is the owner's folder still; it syncs through the folder it was filed in");
@@ -646,11 +669,12 @@ scenario("A47.2 a document someone filed in a synced folder syncs as far as its 
     await u.page.locator('.viewer-toolbar .sync-chip[data-sync="github"]').waitFor({ state: "visible", timeout: UI_MS });
     assert.deepEqual(await chipsOf(u.page.locator(".viewer-toolbar")), [{ kind: "github", label: "GitHub", explanation: onGitHubThrough(name) }], "its chip: on GitHub through the folder");
 
-    ctx.step("its owner takes the superadmin's own grant away, so the superadmin edits it only through the folder's; GitHub's edit comes in as a new version of the owner's document, badged GitHub");
-    const taken = await unshare(target, { owner, doc: Pd.docId, account: SA, timeoutMs: SEED_MS });
-    precondition(taken.status === 200, `take the superadmin's own grant away: ${taken.status}`);
+    ctx.step("the superadmin, who connected the folder, edits it only through the folder's grant; GitHub's edit comes in as a new version of the owner's document, badged GitHub");
     const through = await readDoc(target, `docs/${Pd.docId}`);
     precondition(!(through?.editors ?? []).includes(SA.email.toLowerCase()) && (through?.editors ?? []).includes(`folder:${F.folderId}`) && (through?.editorMembers ?? []).includes(SA.email.toLowerCase()), `the superadmin edits it through the folder's grant alone: ${JSON.stringify([through?.editors, through?.editorMembers])}`);
+    // Opening it asked for a pass over the connection (its nudge), and so did the filing: GitHub's edit waits until the connection holds
+    // still, or a pass already under way could read the new head before the push's delivery says who pushed it.
+    now = await settled(ctx, fake, sid, repo.id, conn, docIds, "the opening's pass");
     const edit1 = await onGitHub({ files: { [P_PATH]: P_MD[1] }, message: "Keep the receipt" });
     await eventually(async () => {
       const d = await readDoc(target, `docs/${Pd.docId}`);
@@ -720,7 +744,6 @@ scenario("A47.2 a document someone filed in a synced folder syncs as far as its 
     await itemOn(u, { docId: W.docId }).waitFor({ state: "visible", timeout: UI_MS });
     assert.equal(await itemOn(u, { docId: Pd.docId }).count(), 0, "the folder no longer lists it");
   } finally {
-    if (giveBack) await giveBack().catch(() => undefined);
     await fake.forget(sid).catch(() => undefined);
   }
 });

@@ -9,6 +9,6 @@
     "--github-fake"
   ],
   "expect": {
-    "message": "the commit names the superadmin as the person who added it"
+    "message": "the commit names the filer as the person who added it"
   }
 }
