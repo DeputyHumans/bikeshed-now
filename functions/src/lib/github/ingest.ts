@@ -140,7 +140,7 @@ import { load, ManagementError, moveDocument, ONLY_OWNER_MOVES, organizeFolder, 
 import { fileDocument, type FileRequest, type Following } from "../placements";
 import { reviseDocument } from "../publish";
 import { isStageable } from "../staging";
-import { isStoredLayout, storedFiles, versionStoragePrefix } from "../storage";
+import { isStoredLayout, storedFiles, versionObjectKey } from "../storage";
 import { trashDocument, trashFolder } from "../trash";
 import { compareCommits, Paused, type TreeEntry } from "./branch";
 import { answers, leaveOut, letGo, letGoListed, putBackEvery, settleGone, spend, tripBreaker, verdict, type Verdict } from "./breaker";
@@ -713,18 +713,15 @@ class Run {
     if (typeof versionId !== "string" || !safeSegment(versionId) || !rec.gitOf) return [];
     const path = pathOf(rec);
     const file = shapeOfRecord(rec) === "file";
-    let keyOf: (rel: string) => string | undefined;
-    try {
-      if (isStoredLayout(v)) {
-        const keys = new Map(storedFiles(asDocId(docId), v).map((f) => [f.rel, f.sha256 ?? f.key]));
-        keyOf = (rel) => keys.get(rel);
-      } else {
-        const prefix = versionStoragePrefix(asDocId(docId), versionId, v);
-        keyOf = (rel) => `${prefix}/${rel}`;
+    // The key `gitOf` keeps a file by: a stored version's file by its SHA-256, an older version's by its object (lib/storage.ts).
+    const stored = isStoredLayout(v) ? new Map(storedFiles(asDocId(docId), v).map((f) => [f.rel, f.sha256 ?? f.key])) : null;
+    const keyOf = (rel: string): string | undefined => {
+      try {
+        return stored ? stored.get(rel) : versionObjectKey(asDocId(docId), versionId, v, rel) ?? undefined;
+      } catch {
+        return undefined;
       }
-    } catch {
-      return [];
-    }
+    };
     const out: string[] = [];
     for (const [p, sha] of Object.entries(rec.paths)) {
       const rel = file ? (p === path ? pageOf(v) : undefined) : p.startsWith(`${path}/`) ? p.slice(path.length + 1) : undefined;

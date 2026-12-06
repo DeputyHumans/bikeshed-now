@@ -3367,12 +3367,12 @@ test("a file a record names that .bikeshedignore matches is no file of the docum
   assert.deepEqual(stateOf(w, "guide").slice(0, 2), ["synced", undefined]);
 });
 
-test("a file both sides changed while .bikeshedignore left it alone waits as changed on GitHub once the line goes, as one never left alone would", async () => {
+for (const legacy of [false, true]) test(`a file both sides changed while .bikeshedignore left it alone waits as changed on GitHub once the line goes, as one never left alone would${legacy ? ", for versions under their own prefix" : ""}`, async () => {
   const w = world();
-  w.publish("guide", "hb", guideWith("# Guide\n", "PSD"));
+  w.publish("guide", "hb", { ...guideWith("# Guide\n", "PSD"), legacy });
   await w.pass();
   w.push({ ".bikeshedignore": "*.psd\n" });
-  w.publish("guide", "hb", guideWith("# Guide, edited here\n", "PSD, changed here"));
+  w.publish("guide", "hb", { ...guideWith("# Guide, edited here\n", "PSD, changed here"), legacy });
   w.clock += MIN;
   await w.pass();
   w.push({ "docs/guide/art.psd": "PSD, changed on GitHub" });
@@ -3383,7 +3383,8 @@ test("a file both sides changed while .bikeshedignore left it alone waits as cha
   w.clock += MIN;
   await w.pass();
   assert.equal(w.doc("guide").currentVersion, "v2", "GitHub's change doesn't replace Bikeshed's");
-  assert.equal(textOf(w, "guide", "v2", "art.psd"), "PSD, changed here");
+  const here = legacy ? w.bucket.objects.get("docs/guide/v2/art.psd")?.toString("utf8") : textOf(w, "guide", "v2", "art.psd");
+  assert.equal(here, "PSD, changed here");
   assert.equal(w.files()["docs/guide/art.psd"], "PSD, changed on GitHub", "nor Bikeshed's GitHub's");
   assert.deepEqual(stateOf(w, "guide").slice(0, 2), ["held", "changed-on-github"]);
   assert.deepEqual(w.doc("guide").sync.detail, ["docs/guide/art.psd"]);
