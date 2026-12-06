@@ -272,22 +272,62 @@ test("a branch with a slash is asked for with its slash kept, as the rules op as
   assert.equal(w.store.get("folders/handbook").sync.branch, "release/1.0");
 });
 
-test("a path holding only LICENSE and an image connects; one holding a page at any depth, in any case, is refused; a folder named like a page is not one", async () => {
-  const ok = world();
+/** A document of Ana's at home in Handbook: what makes it a folder that isn't empty. */
+const HELD = { "docs/hb-doc": { docId: "hb-doc", folderId: "handbook", ...owned("ana"), visibility: "private", currentVersion: "v1", createdAt: at, updatedAt: at } };
+const notEmpty = (shown, branch = "main", name = "Handbook") => `${shown} on ${branch} already has pages, and ${name} isn't empty. To bring them in, connect an empty folder.`;
+
+test("a path holding only LICENSE and an image connects; one holding a page at any depth, in any case, is refused while the folder isn't empty; a folder named like a page is not one", async () => {
+  const ok = world({ seed: HELD });
   assert.equal((await ok.op(connect(ANA_LINK, REPO.notes, "main", [{ folderId: "handbook", path: "docs/handbook" }]))).status, 200);
-  const shelf = world();
+  const shelf = world({ seed: HELD });
   assert.equal((await shelf.op(connect(ANA_LINK, REPO.notes, "main", [{ folderId: "handbook", path: "shelf.md" }]))).status, 200);
   // docs-private/notes.md is not under docs.
-  const boundary = world();
+  const boundary = world({ seed: HELD });
   assert.equal((await boundary.op(connect(ANA_LINK, REPO.notes, "main", [{ folderId: "handbook", path: "docs" }]))).status, 200);
 
   for (const [path, shown] of [["a", "a"], ["a/b", "a/b"], ["upper", "upper"], ["pages", "pages"], ["old", "old"], ["long", "long"], ["", "The root of ana-gh/notes"]]) {
-    const w = world();
+    const w = world({ seed: HELD });
     const before = w.snapshot();
     const r = await w.op(connect(ANA_LINK, REPO.notes, "main", [{ folderId: "handbook", path }]));
-    assert.deepEqual(answer(r), { status: 409, body: { error: `${shown} on main already has pages. Connecting to a folder that has pages comes with importing.` } }, path);
+    assert.deepEqual(answer(r), { status: 409, body: { error: notEmpty(shown) } }, path);
     assert.equal(w.snapshot(), before, `${path}: nothing written`);
   }
+});
+
+test("it is refused, by name, when the folder holds a document, a listing or a subfolder; what is in the Trash, or deleted, doesn't count", async () => {
+  const binned = { trashed: { at, by: "u-ana" } };
+  const doc = (id, extra) => ({ docId: id, ...owned("ana"), visibility: "private", currentVersion: "v1", createdAt: at, updatedAt: at, ...extra });
+  const holds = {
+    "a document at home in it": { "docs/d-home": doc("d-home", { folderId: "handbook" }) },
+    "a document listed in it": { "docs/d-listed": doc("d-listed", { folderId: "guides", placements: [{ folderId: "handbook", by: "u-ana" }], placedIn: ["handbook"] }) },
+    "a subfolder": { "folders/hb-sub": folder("hb-sub", "Sub", under("handbook", ["handbook"])) },
+  };
+  for (const [label, seed] of Object.entries(holds)) {
+    const w = world({ seed });
+    const before = w.snapshot();
+    const r = await w.op(connect(ANA_LINK, REPO.notes, "main", [{ folderId: "handbook", path: "a" }]));
+    assert.deepEqual(answer(r), { status: 409, body: { error: notEmpty("a") } }, label);
+    assert.equal(w.snapshot(), before, `${label}: nothing written`);
+  }
+  // The second of two is named, as its own folder and path; an empty folder beside it takes its pages.
+  const two = world({ seed: holds["a subfolder"] });
+  const r = await two.op(connect(ANA_LINK, REPO.notes, "main", [{ folderId: "forms", path: "long" }, { folderId: "handbook", path: "a/b" }]));
+  assert.deepEqual(answer(r), { status: 409, body: { error: notEmpty("a/b") } });
+  // The root, by the repository's name.
+  const whole = world({ seed: holds["a subfolder"] });
+  assert.deepEqual(answer(await whole.op(connect(ANA_LINK, REPO.notes, "main", [{ folderId: "handbook", path: "" }]))), { status: 409, body: { error: notEmpty("The root of ana-gh/notes") } });
+
+  const gone = world({
+    seed: {
+      "docs/d-home": doc("d-home", { folderId: "handbook", ...binned }),
+      "docs/d-purged": doc("d-purged", { folderId: "handbook", purgedAt: at }),
+      "docs/d-listed": doc("d-listed", { folderId: "guides", placedIn: ["handbook"], ...binned }),
+      "folders/hb-sub": folder("hb-sub", "Sub", { ...under("handbook", ["handbook"]), ...binned }),
+    },
+  });
+  const ok = await gone.op(connect(ANA_LINK, REPO.notes, "main", [{ folderId: "handbook", path: "a" }]));
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  assert.equal(gone.store.get("folders/handbook").sync.path, "a");
 });
 
 test("the tree is read once per connect, however many folders it maps", async () => {
@@ -501,10 +541,10 @@ test("a submodule at the path or above it is refused as a file, and so is a file
     ["NOTES", "notes on cases is a file, not a folder."],
     ["Notes/handbook", "notes on cases is a file, not a folder."],
     ["caf\u00e9", "Cafe\u0301 on cases is a file, not a folder."],
-    ["docs", "docs on cases already has pages. Connecting to a folder that has pages comes with importing."],
-    ["DOCS", "DOCS on cases already has pages. Connecting to a folder that has pages comes with importing."],
+    ["docs", notEmpty("docs", "cases")],
+    ["DOCS", notEmpty("DOCS", "cases")],
   ]) {
-    const w = world({ github: structuredClone(github) });
+    const w = world({ github: structuredClone(github), seed: HELD });
     const before = w.snapshot();
     const r = await w.op(connect(ANA_LINK, REPO.notes, "cases", [{ folderId: "handbook", path }]));
     assert.deepEqual(answer(r), { status: 409, body: { error } }, path);
@@ -681,7 +721,7 @@ test("validation runs in order: the folders, the repository, the branch, the pat
   assert.match(await first([{ folderId: "handbook", path: "x" }], REPO.site, "main"), /isn't public/);
   const pagesFirst = GITHUB();
   pagesFirst.trees["202:t202"].tree.push(blob("x/a.md"));
-  const w = world({ github: pagesFirst });
+  const w = world({ github: pagesFirst, seed: HELD });
   assert.match((await w.op(connect(ANA_LINK, REPO.site, "main", [{ folderId: "handbook", path: "x" }]))).body.error, /already has pages/);
   // Visibility before nesting, nesting before overlap.
   assert.match(await first([{ folderId: "synced", path: "x" }], REPO.site, "main"), /isn't public/);
@@ -820,6 +860,230 @@ for (const trackQueries of [true, false]) {
     assert.deepEqual(w.under("githubPaths/").map(([, d]) => d.folderId), ["guides"]);
   });
 }
+
+// --- A path that holds pages, and the preview (SPEC §27) ------------------------------------------------------------------------
+
+const sync = require("./github-world.js");
+const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0xff, 0xfe]);
+const NONE = { markdown: 0, markdownBundles: 0, html: 0, htmlBundles: 0, folders: 0, templates: 0, designs: 0, notSynced: 0, leftAlone: 0 };
+const preview = (state, repo, branch, mappings) => ({ ...connect(state, repo, branch, mappings), op: "preview" });
+
+/**
+ * What the passes brought into a mapping's tree, counted as a preview counts: each document by its kind, a loose page by its
+ * record's `shown`, every folder made beneath the root, each page listed as not synced, and every file under the path that no
+ * record holds and no such entry names.
+ */
+function arrivedIn(w, root, path) {
+  const counts = { ...NONE };
+  const held = new Set();
+  for (const [key, d] of w.store.entries()) {
+    if (!/^docs\/[^/]+$/.test(key) || d.sync?.root !== root) continue;
+    const id = key.slice("docs/".length);
+    const rec = w.item(id);
+    for (const p of Object.keys(rec.paths)) held.add(p);
+    const v = w.store.get(`docs/${id}/versions/${d.currentVersion}`);
+    if (d.kind === "template") counts.templates += 1;
+    else if (d.kind === "design") counts.designs += 1;
+    else counts[`${v.format === "markdown" ? "markdown" : "html"}${rec.shown ? "" : "Bundles"}`] += 1;
+  }
+  counts.folders = [...w.store.entries()].filter(([k, f]) => /^folders\/[^/]+$/.test(k) && f.sync?.root === root && k !== `folders/${root}`).length;
+  const pages = (w.mapping(root).attention ?? []).filter((a) => a.docId === undefined);
+  counts.notSynced = pages.length;
+  counts.leftAlone = Object.keys(w.files()).filter((p) => p.startsWith(`${path}/`) && !held.has(p) && !pages.some((a) => a.path === p)).length;
+  return counts;
+}
+
+test("a path with pages connects when the folder is empty, and the first pass brings them in, as its preview counted", async () => {
+  const w = sync.world();
+  const state = STATE("p");
+  w.store.set(`githubLinks/${state}`, link("u-ana", "ana-gh", 4242, [{ id: 101, fullName: "ana-gh/notes", private: true, visibility: "private", defaultBranch: "main", installationId: 7 }]));
+  w.push({
+    ".bikeshedignore": "notes/drafts/\n",
+    "notes/README.md": "# Notes\n",
+    "notes/Plan.md": "# Plan\n",
+    "notes/plan.md": "# An older plan\n",
+    "notes/guide/index.md": "# Guide\n\n![](shot.png)\n",
+    "notes/guide/shot.png": PNG,
+    "notes/site/index.html": "<!doctype html><html><head><title>Site</title></head><body><p>Site</p></body></html>\n",
+    "notes/site/style.css": "body { margin: 0 }\n",
+    "notes/about.html": "<!doctype html><html><head><title>About</title></head><body><p>About</p></body></html>\n",
+    "notes/team/a.md": "# A\n",
+    "notes/team/b.md": "# B\n",
+    "notes/drafts/x.md": "# X\n",
+    "notes/report.pdf": "%PDF-1.4\n",
+  });
+  const mappings = [{ folderId: "plain", path: "notes" }];
+  const body = { state, repoId: 101, branch: "main", mappings };
+  const before = JSON.stringify([...w.store.entries()].sort());
+  const asked = w.gh.requests.length;
+  const seen = await w.op({ op: "preview", ...body });
+  assert.equal(seen.status, 200, JSON.stringify(seen.body));
+  assert.equal(seen.headers["cache-control"], "private, no-store");
+  const counts = { ...NONE, markdown: 4, markdownBundles: 1, html: 1, htmlBundles: 1, folders: 1, notSynced: 1, leftAlone: 2 };
+  assert.deepEqual(seen.body, { rows: [{ folderId: "plain", path: "notes", counts, notSynced: [{ path: "notes/plan.md", reason: "name-clash-on-github" }] }] });
+  assert.equal(JSON.stringify([...w.store.entries()].sort()), before, "the preview writes nothing");
+  assert.deepEqual(w.gh.requests.slice(asked).map((q) => `${q.method} ${q.path.replace(/\?.*$/, "")}`), [
+    "POST /app/installations/7/access_tokens",
+    "GET /repos/ana-gh/notes/branches/main",
+    `GET /repos/ana-gh/notes/git/trees/${w.head().tree}`,
+    `GET /repos/ana-gh/notes/git/blobs/${sync.gitSha("notes/drafts/\n")}`,
+  ], "the branch, its tree once and its ignore file once");
+
+  const r = await w.op({ op: "connect", ...body });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  await w.drain();
+  assert.equal(w.mapping("plain").state, "connected");
+  assert.deepEqual(arrivedIn(w, "plain", "notes"), counts, "what came in is what the preview counted");
+  const team = [...w.store.entries()].find(([k, f]) => /^folders\/[^/]+$/.test(k) && f.name === "team");
+  assert.deepEqual([team?.[1].parentId, team?.[1].sync?.root], ["plain", "plain"]);
+});
+
+test("preview counts each kind, lists at most five that won't sync, counts what is left alone, and writes nothing", async () => {
+  const github = GITHUB();
+  const file = (path, sha = "f") => ({ path, mode: "100644", type: "blob", sha });
+  github.branches[101].preview = { sha: "c101p", tree: "t101p" };
+  github.trees["101:t101p"] = {
+    tree: [
+      file(".bikeshedignore", "ign"), file("LICENSE"),
+      file("docs/a.md"), file("docs/b.markdown"), file("docs/page.html"), file("docs/old.htm"), file("docs/LICENSE"),
+      file("docs/guide/index.md"), file("docs/guide/shot.png"), file("docs/site/index.html"), file("docs/site/style.css"),
+      file("docs/team/c.md"), file("docs/drafts/x.md"), file("docs/.notes/y.md"),
+      { path: "docs/link.md", mode: "120000", type: "blob", sha: "l" },
+      ...[1, 2, 3, 4, 5, 6].flatMap((i) => [file(`docs/T${i}.md`), file(`docs/t${i}.md`)]),
+      file("forms/invoice/index.html"), file("forms/brief.md"), file("forms/README.md"),
+      file("brand/acme/DESIGN.md"), file("brand/loose.md"),
+    ],
+  };
+  github.blobs = { "101:ign": Buffer.from("docs/drafts/\n").toString("base64") };
+  const w = world({ github, seed: { "folders/brand": folder("brand", "Brand", { kind: "design" }) } });
+  const before = w.snapshot();
+  const r = await w.op(preview(ANA_LINK, REPO.notes, "preview", [{ folderId: "handbook", path: "/docs/" }, { folderId: "forms", path: "forms" }, { folderId: "brand", path: "brand" }]));
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.headers["cache-control"], "private, no-store");
+  const twin = (i) => ({ path: `docs/t${i}.md`, reason: "name-clash-on-github" });
+  assert.deepEqual(r.body, {
+    rows: [
+      {
+        folderId: "handbook", path: "docs",
+        counts: { ...NONE, markdown: 9, markdownBundles: 1, html: 2, htmlBundles: 1, folders: 1, notSynced: 7, leftAlone: 3 },
+        notSynced: [{ path: "docs/link.md", reason: "link-on-github" }, twin(1), twin(2), twin(3), twin(4)],
+      },
+      { folderId: "forms", path: "forms", counts: { ...NONE, templates: 2, notSynced: 1 }, notSynced: [{ path: "forms/README.md", reason: "not-a-template" }] },
+      { folderId: "brand", path: "brand", counts: { ...NONE, designs: 1, notSynced: 1 }, notSynced: [{ path: "brand/loose.md", reason: "not-a-design" }] },
+    ],
+  });
+  assert.equal(w.snapshot(), before, "nothing written: no link spent or claimed, no kick, no claim, mapping or connection");
+  assert.deepEqual(w.gh.requests.map((q) => `${q.method} ${q.path}`), [
+    "POST /app/installations/7/access_tokens",
+    "GET /repos/ana-gh/notes/branches/preview",
+    "GET /repos/ana-gh/notes/git/trees/t101p?recursive=1",
+    "GET /repos/ana-gh/notes/git/blobs/ign",
+  ], "the tree read once and the ignore file once, however many rows");
+  // The same link previews again, and still connects.
+  assert.equal((await w.op(preview(ANA_LINK, REPO.notes, "preview", [{ folderId: "handbook", path: "docs" }]))).status, 200);
+  assert.equal((await w.op(connect(ANA_LINK, REPO.notes, "preview", [{ folderId: "handbook", path: "docs" }]))).status, 200);
+});
+
+test("preview of a path not there yet counts nothing, and with no ignore file reads none", async () => {
+  const w = world();
+  const r = await w.op(preview(ANA_LINK, REPO.notes, "main", [{ folderId: "handbook", path: "new/place" }]));
+  assert.deepEqual(answer(r), { status: 200, body: { rows: [{ folderId: "handbook", path: "new/place", counts: NONE, notSynced: [] }] } });
+  assert.equal(w.trees().length, 1);
+  assert.equal(w.gh.requests.filter((q) => q.path.includes("/git/blobs/")).length, 0);
+});
+
+test("preview of a tree whose .bikeshedignore is over 1 MiB can't say what comes in, and says why without reading it", async () => {
+  const github = GITHUB();
+  github.trees["101:t101"].tree.push({ path: ".bikeshedignore", mode: "100644", type: "blob", sha: "big", size: 1_048_577 });
+  const w = world({ github });
+  const before = w.snapshot();
+  const r = await w.op(preview(ANA_LINK, REPO.notes, "main", [{ folderId: "handbook", path: "docs/handbook" }]));
+  assert.deepEqual(answer(r), { status: 409, body: { error: ".bikeshedignore in ana-gh/notes is over 1 MB, so Bikeshed can't tell what to leave alone. Make it smaller on GitHub." } });
+  assert.equal(w.gh.requests.filter((q) => q.path.includes("/git/blobs/")).length, 0);
+  assert.equal(w.snapshot(), before);
+  // Exactly 1 MiB is read, as a pass reads it.
+  github.trees["101:t101"].tree.at(-1).size = 1_048_576;
+  github.blobs = { "101:big": Buffer.from("docs/handbook/\n").toString("base64") };
+  const at1 = world({ github });
+  const ok = await at1.op(preview(ANA_LINK, REPO.notes, "main", [{ folderId: "handbook", path: "docs" }]));
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  assert.deepEqual(at1.gh.requests.filter((q) => q.path.includes("/git/blobs/")).map((q) => q.path), ["/repos/ana-gh/notes/git/blobs/big"]);
+});
+
+test("preview of a tree GitHub truncates says it is too large, as connecting does, and writes nothing", async () => {
+  const github = GITHUB();
+  github.trees["101:t101"].truncated = true;
+  const w = world({ github });
+  const before = w.snapshot();
+  const r = await w.op(preview(ANA_LINK, REPO.notes, "main", [{ folderId: "handbook", path: "docs/handbook" }]));
+  assert.deepEqual(answer(r), { status: 409, body: { error: "ana-gh/notes on main is too large to connect: GitHub won't list all of its files at once." } });
+  assert.equal(w.snapshot(), before);
+});
+
+test("preview's rows carry connect's refusals in its words: pages in a folder that isn't empty, a file in the way, a folder that isn't public", async () => {
+  const w = world({ seed: HELD });
+  const before = w.snapshot();
+  const r = await w.op(preview(ANA_LINK, REPO.notes, "main", [{ folderId: "handbook", path: "a" }, { folderId: "guides", path: "LICENSE" }, { folderId: "forms", path: "docs/guides" }]));
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual(r.body.rows.map((row) => [row.folderId, row.refusal]), [
+    ["handbook", notEmpty("a")],
+    ["guides", "LICENSE on main is a file, not a folder."],
+    ["forms", undefined],
+  ]);
+  assert.deepEqual(r.body.rows[1].counts, NONE);
+  assert.equal(w.snapshot(), before);
+
+  // A public repository: each folder that isn't public now is refused in its row, as connecting refuses it.
+  const site = GITHUB();
+  site.trees["202:t202"].tree.push(blob("news/a.md"));
+  const pub = world({ github: site });
+  const seen = await pub.op(preview(ANA_LINK, REPO.site, "main", [{ folderId: "site-news", path: "news" }, { folderId: "lapsed", path: "old" }]));
+  assert.deepEqual(seen.body.rows.map((row) => [row.folderId, row.refusal]), [
+    ["site-news", undefined],
+    ["lapsed", "acme/site is public on GitHub, and Lapsed isn't public here. Make Lapsed public first, or choose a private repository."],
+  ]);
+  const refused = await pub.op(connect(ANA_LINK, REPO.site, "main", [{ folderId: "lapsed", path: "old" }]));
+  assert.equal(refused.body.error, seen.body.rows[1].refusal, "the same words connecting answers");
+});
+
+test("preview refuses as connect does, before GitHub's tree is read: the flag, ownership, the link, push access, the branch, and a path", async () => {
+  const expired = STATE("e");
+  const w = world({ seed: { [`githubLinks/${expired}`]: link("u-ana", "ana-gh", 4242, [REPO.notes], { expireAt: Timestamp.fromMillis(Date.now() - 1000) }) } });
+  const before = w.snapshot();
+  const one = (folderId, path = "a") => [{ folderId, path }];
+  const NOT_PUSHABLE = "That repository isn't one you can push to with Bikeshed's GitHub App. If you've just installed the App on it, start again from the folder.";
+  const cases = [
+    ["a stranger's folder", preview(BEN_LINK, REPO.handbook, "main", one("handbook")), { as: "ben-id" }, { status: 404, body: undefined }],
+    ["a reader's folder", preview(BEN_LINK, REPO.handbook, "main", one("shared")), { as: "ben-id" }, { status: 403, body: undefined }],
+    ["another account's link", preview(BEN_LINK, REPO.handbook, "main", one("handbook")), {}, { status: 404, body: undefined }],
+    ["an expired link", preview(expired, REPO.notes, "main", one("handbook")), {}, { status: 404, body: undefined }],
+    ["no link", preview(STATE("z"), REPO.notes, "main", one("handbook")), {}, { status: 404, body: undefined }],
+    ["a repository not verified", { ...preview(ANA_LINK, REPO.notes, "main", one("handbook")), repoId: 102 }, {}, { status: 409, body: { error: NOT_PUSHABLE } }],
+    ["a repository Ben can't push to", preview(BEN_LINK, REPO.notes, "main", one("ben-notes")), { as: "ben-id" }, { status: 409, body: { error: NOT_PUSHABLE } }],
+    ["a folder in the Trash", preview(ANA_LINK, REPO.notes, "main", one("binned")), {}, { status: 409, body: { trashed: true, error: "this folder is in the Trash — restore it first" } }],
+    ["a missing branch", preview(ANA_LINK, REPO.notes, "nope", one("handbook")), {}, { status: 409, body: { error: "There's no branch nope in ana-gh/notes." } }],
+    ["a path that is no folder's", preview(ANA_LINK, REPO.notes, "main", one("handbook", "a/../b")), {}, { status: 409, body: { error: `"a/../b" isn't a folder path in a repository: use folder names separated by /, without "." or "..".` } }],
+    ["a malformed request", { ...preview(ANA_LINK, REPO.notes, "main", one("handbook")), mappings: [] }, {}, { status: 400 }],
+  ];
+  for (const [label, body, opts, expected] of cases) {
+    const r = answer(await w.op(body, opts));
+    if (expected.body === undefined && expected.status === 400) assert.equal(r.status, 400, label);
+    else assert.deepEqual(r, expected, label);
+    // Every refusal is connect's own, word for word.
+    const c = answer(await w.op({ ...body, op: "connect" }, opts));
+    assert.deepEqual(c, r, `${label}: as connect answers`);
+  }
+  assert.equal(w.snapshot(), before, "no refusal writes anything");
+  assert.deepEqual(w.trees(), [], "no tree was read for anyone who could not connect");
+
+  // The flag decides it as it decides connecting, per caller: a bare 404, before anything is read. Ana is no superadmin.
+  for (const mode of ["superadmins", "off"]) {
+    process.env.BIKESHED_GITHUB_SYNC = mode;
+    const off = world();
+    assert.deepEqual(answer(await off.op(preview(ANA_LINK, REPO.notes, "main", one("handbook")))), { status: 404, body: undefined }, mode);
+    assert.deepEqual(off.gh.requests, [], mode);
+  }
+});
 
 // --- The nudge: opening a synced document asks for a pass (SPEC §27) ---------------------------------------------------------
 

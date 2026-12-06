@@ -24,6 +24,7 @@ import {
   nudge,
   onGitHubUrl,
   pauseMapping,
+  preview,
   removeMapping,
   resumeMapping,
   startConnect,
@@ -169,6 +170,20 @@ describe("each op", () => {
     ]);
   });
 
+  it("asks what connecting would bring in with the ID token and connect's body, and says a spent flow in the flow's words", async () => {
+    const rows = [{ folderId: "plans", path: "docs", counts: { markdown: 2, markdownBundles: 0, html: 0, htmlBundles: 0, folders: 1, templates: 0, designs: 0, notSynced: 0, leftAlone: 0 }, notSynced: [] }];
+    answer = () => json({ rows });
+    expect(await preview({ state: "STATE", repoId: 7, branch: "main", mappings: [{ folderId: "plans", path: "docs" }] })).toEqual({ rows });
+    expect(sent[sent.length - 1]).toMatchObject({
+      url: "/github",
+      authorization: "Bearer id-token-u1",
+      credentials: "omit",
+      body: { op: "preview", state: "STATE", repoId: 7, branch: "main", mappings: [{ folderId: "plans", path: "docs" }] },
+    });
+    answer = () => new Response(null, { status: 404 });
+    await expect(preview({ state: "STATE", repoId: 7, branch: "main", mappings: [] })).rejects.toThrow("That connection to GitHub has run out, or was already used. Start again from the folder.");
+  });
+
   it("asks about a branch's rules with the ID token, and carries the names a refusal lists", async () => {
     answer = () => json({ rules: true });
     expect(await branchRules({ state: "STATE", repoId: 7, branch: "release/1.0" })).toEqual({ rules: true });
@@ -192,10 +207,10 @@ describe("each op", () => {
   });
 
   it("shows the server's words for a refusal", async () => {
-    answer = () => json({ error: "docs/handbook on main already has pages. Connecting to a folder that has pages comes with importing." }, 409);
+    answer = () => json({ error: "docs/handbook on main already has pages, and Plans isn't empty. To bring them in, connect an empty folder." }, 409);
     await expect(connect({ state: "S", repoId: 7, branch: "main", mappings: [{ folderId: "plans", path: "docs/handbook" }] })).rejects.toMatchObject({
       status: 409,
-      message: "docs/handbook on main already has pages. Connecting to a folder that has pages comes with importing.",
+      message: "docs/handbook on main already has pages, and Plans isn't empty. To bring them in, connect an empty folder.",
     });
   });
 

@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-// What the connect flow and the manage view of a GitHub connection share beyond words: an error's text, a banner for it, and a root's live state (SPEC §27).
+// What the connect flow and the manage view of a GitHub connection share beyond words: an error's text, a banner for it, a root's live state, and a mapping's preview (SPEC §27).
 
 import type { ReactNode } from "react";
 
-import { syncRootOf } from "../github";
+import { syncRootOf, type PreviewRow } from "../github";
 import type { FolderMeta, SyncState } from "../types";
+import { previewLines, previewPageLine } from "../workspace/sync";
 
 export const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -27,5 +28,24 @@ export function ErrorBanner({ children, names = [] }: { children: ReactNode; nam
         </ul>
       ) : null}
     </div>
+  );
+}
+
+/** What connecting a mapping brings in, under its line: the counts, then each page the preview names that won't sync, with why. */
+export function PreviewLines({ row }: { row: PreviewRow }) {
+  const pages = Array.isArray(row.notSynced) ? row.notSynced : [];
+  return (
+    <>
+      {previewLines(row).map((line) => (
+        <span key={line} className="share-sub">
+          {line}
+        </span>
+      ))}
+      {pages.map((page) => (
+        <span key={page.path} className="share-sub">
+          {previewPageLine(page)}
+        </span>
+      ))}
+    </>
   );
 }

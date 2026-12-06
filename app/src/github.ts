@@ -198,6 +198,33 @@ export function connect(choice: { state: string; repoId: number; branch: string;
   return op({ op: "connect", state: choice.state, repoId: choice.repoId, branch: choice.branch, mappings: choice.mappings }, FLOW);
 }
 
+/** What a path holds, by what each comes into Bikeshed as, counted as the first pass after connecting would make it. */
+export interface PreviewCounts {
+  markdown: number;
+  markdownBundles: number;
+  html: number;
+  htmlBundles: number;
+  folders: number;
+  templates: number;
+  designs: number;
+  notSynced: number;
+  leftAlone: number;
+}
+
+/** One mapping as connecting would take it: what it brings in, the first five pages that won't sync, and connect's refusal of it, if any. */
+export interface PreviewRow {
+  folderId: string;
+  path: string;
+  counts: PreviewCounts;
+  notSynced: { path: string; reason: string }[];
+  refusal?: string;
+}
+
+/** What connecting these mappings would bring in, row by row, asked when Confirm opens; it writes nothing (functions/src/lib/github/connect.ts `previewMappings`). */
+export function preview(choice: { state: string; repoId: number; branch: string; mappings: MappingChoice[] }): Promise<{ rows: PreviewRow[] }> {
+  return op({ op: "preview", state: choice.state, repoId: choice.repoId, branch: choice.branch, mappings: choice.mappings }, FLOW);
+}
+
 /** Whether GitHub holds pushes to this branch to rules, asked before connecting so Confirm can say so (functions/src/lib/github/connect.ts `branchRules`). */
 export function branchRules(choice: { state: string; repoId: number; branch: string }): Promise<{ rules: boolean }> {
   return op({ op: "branch", state: choice.state, repoId: choice.repoId, branch: choice.branch }, FLOW);

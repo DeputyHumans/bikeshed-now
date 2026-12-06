@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// Every word GitHub sync says about an item, in one place: chips, reasons, pauses, audiences, filings and the comments banner (SPEC §27).
+// Every word GitHub sync says about an item, in one place: chips, reasons, pauses, audiences, filings, what connecting brings in and the comments banner (SPEC §27).
 
 import type { DocMeta, DocSync, FolderMeta, ItemReason, ItemState, PageReason, Role, SyncMarker, SyncState } from "../types";
-import type { GitHubRepo } from "../github";
+import type { GitHubRepo, PreviewCounts, PreviewRow } from "../github";
 import type { IconName } from "../components/Icon";
 import { isTrashed } from "../trash";
 
@@ -817,6 +817,34 @@ export function folderChips(folder: FolderMeta, folders: readonly FolderMeta[], 
 }
 
 export const pathWords = (path: string) => (path === "" ? "the whole repository" : path);
+
+/** Each kind a preview counts, in the order a row says them, the folders they sit in last. */
+const BROUGHT: [keyof PreviewCounts, string, string][] = [
+  ["markdown", "Markdown document", "Markdown documents"],
+  ["markdownBundles", "Markdown bundle", "Markdown bundles"],
+  ["html", "HTML document", "HTML documents"],
+  ["htmlBundles", "HTML bundle", "HTML bundles"],
+  ["templates", "template", "templates"],
+  ["designs", "design system", "design systems"],
+  ["folders", "folder", "folders"],
+];
+
+/**
+ * What connecting a path brings in, as the last step before Connect says it
+ * under the mapping's line: each kind there is any of, then, when there are
+ * any, the pages that won't sync and the other files left alone.
+ */
+export function previewLines(row: Pick<PreviewRow, "path" | "counts">): string[] {
+  const n = (k: keyof PreviewCounts) => (Number.isSafeInteger(row.counts?.[k]) ? row.counts[k] : 0);
+  const kinds = BROUGHT.filter(([k]) => n(k) > 0).map(([k, one, many]) => `${n(k)} ${n(k) === 1 ? one : many}`);
+  const lines = [`Brings in ${kinds.length > 0 ? listed(kinds) : "nothing"} from ${pathWords(row.path)}.`];
+  if (n("notSynced") > 0) lines.push(n("notSynced") === 1 ? "1 page won't sync." : `${n("notSynced")} pages won't sync.`);
+  if (n("leftAlone") > 0) lines.push(n("leftAlone") === 1 ? "1 other file is left alone." : `${n("leftAlone")} other files are left alone.`);
+  return lines;
+}
+
+/** One of the pages a preview names that won't sync: its path, then its reason's fact, as the manage view says it once connected. */
+export const previewPageLine = (page: { path: string; reason: string }) => `${page.path}: ${pageWords(isPageReason(page.reason) ? page.reason : undefined, {}).fact}`;
 
 /** One mapping as a line: the repository, its branch and path, and the folder it syncs with. */
 export const mappingLine = (repo: string, branch: string, path: string, name: string) => `${repo} · ${branch} · ${pathWords(path)} ⇄ ${name}`;

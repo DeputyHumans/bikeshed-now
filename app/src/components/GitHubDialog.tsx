@@ -1,30 +1,34 @@
 // SPDX-License-Identifier: Apache-2.0
 // Connect to GitHub…: a folder's owner pairs folders with paths on a branch, sees who reads what on each side, and manages the connection once made (SPEC §27).
 
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 
 import {
   branchRules,
   connect,
   finishConnect,
   goToGitHub,
+  preview,
   startConnect,
   syncRootOf,
   verifiedRepos,
   type Connected,
   type GitHubRepo,
+  type PreviewRow,
   type Verified,
 } from "../github";
 import { ApiError } from "../api";
+import { createFolder } from "../folders";
 import { readership } from "../templates";
 import type { FolderMeta, SyncMarker } from "../types";
 import { liveReach } from "../visibility";
 import { mappingLine, onGitHub, pathWords, pauseWhy, stateWords } from "../workspace/sync";
-import { SPACE, kindOf } from "../workspace/spaces";
+import { SPACE, kindOf, type Kind } from "../workspace/spaces";
 import { locationOf } from "../workspace/tree";
 import { Icon } from "./Icon";
 import { ManageConnection } from "./GitHubManage";
-import { ErrorBanner, liveState, messageOf } from "./GitHubParts";
+import { NEW_FOLDER, NewFolderOptions, madeFolder, newFolderName, normalPath } from "./GitHubNewFolder";
+import { ErrorBanner, PreviewLines, liveState, messageOf } from "./GitHubParts";
 import { Modal } from "./Modal";
 
 /**
@@ -91,8 +95,6 @@ const INCOMPLETE =
   "Only the first 1,000 repositories in each account or organisation are listed. If yours isn't here, ask an organisation owner to give Bikeshed's GitHub App access to fewer repositories, or to yours alone.";
 
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-/** A path as the server keeps it: no spaces around it, no leading or trailing slash. */
-const normalPath = (path: string) => path.trim().replace(/^\/+|\/+$/g, "");
 
 /** "Handbook", "Handbook and Policies", "Handbook, Policies and Eng notes". */
 function listed(names: string[]): string {
@@ -102,6 +104,7 @@ function listed(names: string[]): string {
 
 /** The names a refusal lists beside its sentence, when the server lists any. */
 const namesOf = (e: unknown): string[] => (e instanceof ApiError && e.names ? e.names : []);
+
 
 
 export function GitHubDialog(props: GitHubDialogProps) {
@@ -139,7 +142,13 @@ function ConnectFlow({ folder, folders, me, builtIn, start, onShare, onClose }: 
       : { repoId: null, branch: "", rows: [adding ? { folderId: "", path: "" } : { folderId: folder.folderId, path: folder.slug ?? "" }] },
   );
   const [made, setMade] = useState<Connected | null>(null);
-  const [busy, setBusy] = useState<"go" | "install" | "connect" | null>(null);
+  // What each row would bring in, asked when Confirm opens; a failure is said, and gates nothing.
+  const [previewed, setPreviewed] = useState<{ rows: PreviewRow[] } | { error: string } | null>(null);
+  // Folders New folder made here, until the person's list holds them.
+  const [madeHere, setMadeHere] = useState<FolderMeta[]>([]);
+  // The row New folder is making a folder for, and the server's refusal of it.
+  const [newFolder, setNewFolder] = useState<{ row: number; refused?: string } | null>(null);
+  const [busy, setBusy] = useState<"go" | "install" | "connect" | "folder" | null>(null);
   // The state above disables the buttons on the next render; this stops a second click before it.
   const inFlight = useRef(false);
   // A code is exchanged once: React's second mount in development reuses the first answer.
@@ -170,7 +179,9 @@ function ConnectFlow({ folder, folders, me, builtIn, start, onShare, onClose }: 
     // Asked once, for the start the dialog opened with.
   }, []);
 
-  const byId = new Map(folders.map((f) => [f.folderId, f]));
+  const listedIds = new Set(folders.map((f) => f.folderId));
+  const pool = [...folders, ...madeHere.filter((f) => !listedIds.has(f.folderId))];
+  const byId = new Map(pool.map((f) => [f.folderId, f]));
   byId.set(folder.folderId, folder);
   const nameOf = (id: string) => byId.get(id)?.name ?? "";
   const repo = proof?.repos.find((r) => r.id === draft.repoId) ?? null;
@@ -197,6 +208,27 @@ function ConnectFlow({ folder, folders, me, builtIn, start, onShare, onClose }: 
     // Asked for the branch Confirm shows, once for each time it opens.
   }, [confirming, proof?.state, repo?.id, confirmedBranch]);
 
+  const choices = draft.rows.map((r) => ({ folderId: r.folderId, path: normalPath(r.path) }));
+  const choicesKey = JSON.stringify(choices);
+  useEffect(() => {
+    if (!confirming || !proof || !repo) return;
+    let live = true;
+    setPreviewed(null);
+    preview({ state: proof.state, repoId: repo.id, branch: confirmedBranch, mappings: choices }).then(
+      (answer) => {
+        if (live) setPreviewed(Array.isArray(answer?.rows) ? { rows: answer.rows } : null);
+      },
+      (e: unknown) => {
+        // Said, never a gate: the connect itself refuses what it must.
+        if (live) setPreviewed({ error: messageOf(e) });
+      },
+    );
+    return () => {
+      live = false;
+    };
+    // Asked for the rows Confirm shows, once for each time it opens.
+  }, [confirming, proof?.state, repo?.id, confirmedBranch, choicesKey]);
+
   const go = async (install: boolean) => {
     if (inFlight.current) return;
     inFlight.current = true;
@@ -220,12 +252,7 @@ function ConnectFlow({ folder, folders, me, builtIn, start, onShare, onClose }: 
     setError(null);
     setErrorNames([]);
     try {
-      const answer = await connect({
-        state: proof.state,
-        repoId: repo.id,
-        branch: draft.branch.trim(),
-        mappings: draft.rows.map((r) => ({ folderId: r.folderId, path: normalPath(r.path) })),
-      });
+      const answer = await connect({ state: proof.state, repoId: repo.id, branch: draft.branch.trim(), mappings: choices });
       setMade(answer);
       setStep("progress");
     } catch (e) {
@@ -393,6 +420,12 @@ function ConnectFlow({ folder, folders, me, builtIn, start, onShare, onClose }: 
 
   if (step === "confirm" && repo) {
     const branch = draft.branch.trim();
+    // The server answers in the request's order; a row it answered for another folder is none of this row's.
+    const seen = draft.rows.map((r, i) => {
+      const row = previewed && "rows" in previewed ? previewed.rows[i] : undefined;
+      return row?.folderId === r.folderId ? row : undefined;
+    });
+    const refusals = seen.flatMap((row) => (row?.refusal ? [row.refusal] : []));
     return (
       <Modal
         title={title}
@@ -400,7 +433,13 @@ function ConnectFlow({ folder, folders, me, builtIn, start, onShare, onClose }: 
         onClose={onClose}
         footer={
           <>
-            <button type="button" className="btn btn-primary" disabled={busy !== null} aria-busy={busy === "connect"} onClick={() => void connectNow()}>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={busy !== null || refusals.length > 0}
+              aria-busy={busy === "connect"}
+              onClick={() => void connectNow()}
+            >
               Connect
             </button>
             <span className="spacer" />
@@ -411,6 +450,14 @@ function ConnectFlow({ folder, folders, me, builtIn, start, onShare, onClose }: 
         }
       >
         {error ? <ErrorBanner names={errorNames}>{error}</ErrorBanner> : null}
+        {refusals.map((words, i) => (
+          <ErrorBanner key={i}>{words}</ErrorBanner>
+        ))}
+        {previewed && "error" in previewed ? (
+          <div className="banner banner-warn" role="status">
+            {previewed.error}
+          </div>
+        ) : null}
         {rules ? (
           <div className="banner banner-warn" role="status">
             {`${branch} has protection rules. Bikeshed's App must be allowed to push to it, or the first push will be refused.`}
@@ -418,12 +465,18 @@ function ConnectFlow({ folder, folders, me, builtIn, start, onShare, onClose }: 
         ) : null}
         <h3>Ready to connect</h3>
         <ul className="member-list">
-          {draft.rows.map((r) => (
-            <li key={r.folderId} className="member-row">
-              <Icon name="sync" size={16} />
-              <span className="share-name">{mappingLine(repo.fullName, branch, normalPath(r.path), nameOf(r.folderId))}</span>
-            </li>
-          ))}
+          {draft.rows.map((r, i) => {
+            const row = seen[i];
+            return (
+              <li key={r.folderId} className="member-row">
+                <Icon name="sync" size={16} />
+                <span className="share-principal">
+                  <span className="share-name">{mappingLine(repo.fullName, branch, normalPath(r.path), nameOf(r.folderId))}</span>
+                  {row ? <PreviewLines row={row} /> : null}
+                </span>
+              </li>
+            );
+          })}
         </ul>
         <p>Changes here become commits there, and pushes there become new versions here. Comments, suggestions and sharing stay in Bikeshed.</p>
       </Modal>
@@ -431,20 +484,53 @@ function ConnectFlow({ folder, folders, me, builtIn, start, onShare, onClose }: 
   }
 
   // Choose: the repository, the branch, and each folder's path.
-  const free = folders
+  const labelOf = (f: FolderMeta) => {
+    const kind = kindOf(f);
+    const where = locationOf(f.folderId, folders, kind) ?? f.name;
+    return kind === "document" ? where : `${where} (${SPACE[kind].name})`;
+  };
+  const free = pool
     .filter((f) => f.ownerEmail === me && !builtIn.has(f.folderId) && !f.trashed && !f.sync?.root && f.folderId !== folder.folderId)
-    .map((f) => {
-      const kind = kindOf(f);
-      const where = locationOf(f.folderId, folders, kind) ?? f.name;
-      return { f, label: kind === "document" ? where : `${where} (${SPACE[kind].name})` };
-    })
+    .map((f) => ({ f, label: labelOf(f) }))
     .sort((a, b) => a.label.localeCompare(b.label));
   const takenElsewhere = (i: number) => new Set(draft.rows.filter((_, j) => j !== i).map((r) => r.folderId));
   const optionsFor = (i: number) => free.filter((o) => !takenElsewhere(i).has(o.f.folderId));
+  // The folder it was opened on starts the first row; only a folder New folder made replaces it there, carried on after Share too.
+  const firstOptions = () => [
+    { f: folder, label: folder.name },
+    ...optionsFor(0).filter((o) => o.f.folderId === draft.rows[0]?.folderId || madeHere.some((m) => m.folderId === o.f.folderId)),
+  ];
   const canAdd = draft.rows.length < MAX_ROWS && optionsFor(draft.rows.length).length > 0;
   const ready = repo !== null && draft.branch.trim() !== "" && draft.rows.length > 0 && draft.rows.every((r) => r.folderId !== "");
-  const setRow = (i: number, next: Partial<DraftRow>) =>
+  const setRow = (i: number, next: Partial<DraftRow>) => {
+    // A change to the row clears its refusal of New folder.
+    setNewFolder((n) => (n?.row === i && n.refused !== undefined ? null : n));
     setDraft((d) => ({ ...d, rows: d.rows.map((r, j) => (j === i ? { ...r, ...next } : r)) }));
+  };
+  /**
+   * New folder: an empty folder at the root of the space chosen, named after
+   * the row's path, selected in the row. A name the server refuses is said in
+   * the row as it says it, and nothing is selected: no other name is tried,
+   * since a name never changes behind the person's back.
+   */
+  const makeFolder = async (i: number, kind: Kind) => {
+    const name = newFolderName(draft.rows[i]?.path ?? "", repo);
+    if (inFlight.current || name === null) return;
+    inFlight.current = true;
+    setBusy("folder");
+    setNewFolder({ row: i });
+    try {
+      const made = await createFolder(name, null, SPACE[kind].param);
+      setMadeHere((m) => [...m, madeFolder({ folderId: made.folderId, name: made.name || name }, kind, me)]);
+      setDraft((d) => ({ ...d, rows: d.rows.map((r, j) => (j === i ? { ...r, folderId: made.folderId } : r)) }));
+      setNewFolder(null);
+    } catch (e) {
+      setNewFolder({ row: i, refused: messageOf(e) });
+    } finally {
+      inFlight.current = false;
+      setBusy(null);
+    }
+  };
   const chooseRepo = (value: string) => {
     const picked = proof.repos.find((r) => String(r.id) === value) ?? null;
     setDraft((d) => ({
@@ -464,7 +550,7 @@ function ConnectFlow({ folder, folders, me, builtIn, start, onShare, onClose }: 
         <button
           type="button"
           className="btn btn-primary"
-          disabled={!ready}
+          disabled={!ready || busy === "folder"}
           onClick={() => {
             setError(null);
             setStep("audience");
@@ -519,50 +605,66 @@ function ConnectFlow({ folder, folders, me, builtIn, start, onShare, onClose }: 
         <span className="field-label">Folders, each with its path in the repository</span>
         {draft.rows.map((row, i) => {
           const name = nameOf(row.folderId);
+          const first = i === 0 && fixedFirst;
+          const refused = newFolder?.row === i ? newFolder.refused : undefined;
           return (
-            <div key={i} className="field-row">
-              {i === 0 && fixedFirst ? (
-                <span className="share-name">{folder.name}</span>
-              ) : (
+            <Fragment key={i}>
+              <div className="field-row">
                 <select
                   // `.input` shares `.select`'s look, and takes the row's share of its width rather than a line of its own.
                   className="input"
                   aria-label={`Folder ${i + 1}`}
                   value={row.folderId}
+                  disabled={busy === "folder"}
+                  aria-busy={busy === "folder" && newFolder?.row === i}
                   onChange={(e) => {
-                    const picked = byId.get(e.target.value);
-                    setRow(i, { folderId: e.target.value, ...(row.path === "" && picked ? { path: picked.slug ?? "" } : {}) });
+                    const value = e.target.value;
+                    if (value.startsWith(NEW_FOLDER)) {
+                      void makeFolder(i, value.slice(NEW_FOLDER.length) as Kind);
+                      return;
+                    }
+                    const picked = byId.get(value);
+                    setRow(i, { folderId: value, ...(row.path === "" && picked ? { path: picked.slug ?? "" } : {}) });
                   }}
                 >
-                  <option value="">Choose a folder</option>
-                  {optionsFor(i).map((o) => (
+                  {first ? null : <option value="">Choose a folder</option>}
+                  {(first ? firstOptions() : optionsFor(i)).map((o) => (
                     <option key={o.f.folderId} value={o.f.folderId}>
                       {o.label}
                     </option>
                   ))}
+                  <NewFolderOptions named={newFolderName(row.path, repo) !== null} />
                 </select>
-              )}
-              <Icon name="sync" size={16} />
-              <input
-                className="input"
-                aria-label={`Path for ${name || `folder ${i + 1}`}`}
-                placeholder="docs/handbook"
-                value={row.path}
-                autoComplete="off"
-                spellCheck={false}
-                onChange={(e) => setRow(i, { path: e.target.value })}
-              />
-              {(i > 0 || !fixedFirst) && draft.rows.length > 1 ? (
-                <button
-                  type="button"
-                  className="btn btn-quiet btn-sm"
-                  aria-label={`Remove folder ${i + 1}`}
-                  onClick={() => setDraft((d) => ({ ...d, rows: d.rows.filter((_, j) => j !== i) }))}
-                >
-                  Remove
-                </button>
+                <Icon name="sync" size={16} />
+                <input
+                  className="input"
+                  aria-label={`Path for ${name || `folder ${i + 1}`}`}
+                  placeholder="docs/handbook"
+                  value={row.path}
+                  autoComplete="off"
+                  spellCheck={false}
+                  onChange={(e) => setRow(i, { path: e.target.value })}
+                />
+                {(i > 0 || !fixedFirst) && draft.rows.length > 1 ? (
+                  <button
+                    type="button"
+                    className="btn btn-quiet btn-sm"
+                    aria-label={`Remove folder ${i + 1}`}
+                    onClick={() => {
+                      setNewFolder(null);
+                      setDraft((d) => ({ ...d, rows: d.rows.filter((_, j) => j !== i) }));
+                    }}
+                  >
+                    Remove
+                  </button>
+                ) : null}
+              </div>
+              {refused ? (
+                <p className="field-error" role="alert">
+                  {refused}
+                </p>
               ) : null}
-            </div>
+            </Fragment>
           );
         })}
         <span className="field-hint">A path is a folder in the repository, such as docs/handbook. Leave it empty for the whole repository.</span>

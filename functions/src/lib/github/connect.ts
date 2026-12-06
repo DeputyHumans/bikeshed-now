@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Connecting folders to GitHub: the link a flow starts, the way back from GitHub, the repositories the person proved they can push to, and the mappings (SPEC §27).
+// Connecting folders to GitHub: the link a flow starts, the way back from GitHub, the repositories the person proved they can push to, the mappings, and what connecting them would bring in (SPEC §27).
 
 /**
  * A flow is one `githubLinks/{state}` record, `{ uid, folderId, createdAt,
@@ -18,20 +18,24 @@
  * `connect` spends the link on folders the person owns, each paired with a
  * path on one branch of one repository they proved they can push to. GitHub is
  * read first, the branch and then its whole tree once; then one transaction
- * decides on what it reads and writes everything, or nothing.
+ * decides on what it reads and writes everything, or nothing. `preview` takes
+ * the same body, reads as `connect` does, and writes nothing.
  */
 
 import { randomBytes } from "node:crypto";
-import type { DocumentData, DocumentSnapshot, Firestore } from "firebase-admin/firestore";
+import type { DocumentData, DocumentSnapshot, Firestore, Query } from "firebase-admin/firestore";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { githubAppSlug, githubClientId } from "../../config";
-import { canManageFolder, canReadFolder, isExpired, openedReach, visibilityOf as docVisibility, type DocAclData, type FolderAclData } from "../acl";
+import { canManageFolder, canReadFolder, isExpired, isPurged, isTrashed, openedReach, visibilityOf as docVisibility, type DocAclData, type FolderAclData } from "../acl";
 import { kindOf } from "../folders";
 import { safeSegment } from "../http";
 import { folderName, foldersBeneath, load, ManagementError, mappingRootBeneath, refuseNameProblems, refuseTrashed, type ManagementContext } from "../management";
 import { platformRootAmong, platformRootOf, spaceRootId } from "../platform";
+import { classify, type Classified, type UnitKind } from "./classify";
 import { exchangeCode, GithubError, installationApi, installationToken, userApi, webBase } from "./client";
 import { connectionId, pathId } from "./ids";
+import { IGNORE_FILE, IGNORE_MAX_BYTES, ignoring, parseIgnore } from "./ignore";
+import { IMPORTED_MODES, type InboundEntry } from "./inbound";
 import { kick } from "./kicks";
 import { isMappingRoot, markerOf } from "./marker";
 import { folderNameProblems, nameKey, type NameProblem } from "./names";
@@ -418,19 +422,15 @@ export async function branchRules(ctx: ManagementContext, body: Record<string, u
   return { rules: (found as { protected?: unknown } | null)?.protected === true };
 }
 
+/** A branch's whole tree, as connecting reads it: every entry that is not a directory, a blob or a submodule, by its path as the branch spells it. */
+type WholeTree = Map<string, InboundEntry & { size?: number }>;
+
 /**
- * Connecting in this stage needs each path to be a folder, or nothing yet, and
- * to hold no pages: no `.md`, `.markdown`, `.html` or `.htm` file at any depth
- * beneath it. Anything else, a LICENSE or an image, is left alone, and so is
- * anything with a segment starting with a dot, `.github` among them, which
- * sync never imports, writes or deletes. A file or a submodule at the path, or
- * at a folder above it, is no folder, and is named as the branch spells it.
- * Both are judged by `pathKey`, as a clone on macOS or Windows would see them.
- * The branch's whole tree is read once, whatever the number of paths. A tree
- * GitHub truncates, or whose listing is over the client's cap, is too large,
- * which no retry changes.
+ * The branch's whole tree, read once as the App, whatever the number of
+ * paths. A tree GitHub truncates, or whose listing is over the client's cap,
+ * is too large, which no retry changes.
  */
-async function refusePages(repo: VerifiedRepo, branch: string, treeSha: string, paths: string[]): Promise<void> {
+async function wholeTree(repo: VerifiedRepo, branch: string, treeSha: string): Promise<WholeTree> {
   const tooBig = () => new ManagementError(409, `${repo.fullName} on ${branch} is too large to connect: GitHub won't list all of its files at once.`);
   let listed: { tree?: unknown; truncated?: unknown } | null;
   try {
@@ -441,22 +441,83 @@ async function refusePages(repo: VerifiedRepo, branch: string, treeSha: string, 
   }
   if (!Array.isArray(listed?.tree)) throw unanswered(malformed());
   if (listed.truncated === true) throw tooBig();
-  const entries = (listed.tree as { path?: unknown; type?: unknown }[]).filter((e): e is { path: string; type: unknown } => typeof e?.path === "string");
-  // A submodule stands where a folder would, and nothing can be written beneath it.
-  const files = new Map(entries.filter((e) => e.type === "blob" || e.type === "commit").map((e) => [pathKey(e.path), e.path]));
-  const pages = entries.filter((e) => e.type === "blob" && PAGE.test(e.path) && !e.path.split("/").some((s) => s.startsWith("."))).map((e) => pathKey(e.path));
-  for (const path of paths) {
-    const key = pathKey(path);
-    const parts = key === "" ? [] : key.split("/");
-    for (let i = 1; i <= parts.length; i++) {
-      const file = files.get(parts.slice(0, i).join("/"));
-      if (file !== undefined) throw new ManagementError(409, `${file} on ${branch} is a file, not a folder.`);
-    }
-    if (pages.some((p) => within(p, key))) {
-      throw new ManagementError(409, `${named(path, repo.fullName, true)} on ${branch} already has pages. Connecting to a folder that has pages comes with importing.`);
-    }
+  const tree: WholeTree = new Map();
+  for (const e of listed.tree as { path?: unknown; type?: unknown; sha?: unknown; mode?: unknown; size?: unknown }[]) {
+    if (typeof e?.path !== "string" || (e.type !== "blob" && e.type !== "commit")) continue;
+    const size = typeof e.size === "number" && Number.isSafeInteger(e.size) && e.size >= 0 ? { size: e.size } : {};
+    tree.set(e.path, { sha: typeof e.sha === "string" ? e.sha : "", mode: String(e.mode ?? ""), type: e.type, ...size });
   }
+  return tree;
 }
+
+/**
+ * What connecting judges a path by, as a clone on macOS or Windows would see
+ * the tree (`pathKey`): each file or submodule, which stands where a folder
+ * would and has nothing written beneath it, named as the branch spells it;
+ * and each page, a `.md`, `.markdown`, `.html` or `.htm` file with no segment
+ * starting with a dot, which sync never imports, writes or deletes.
+ */
+interface TreeFacts {
+  files: Map<string, string>;
+  pages: string[];
+}
+
+function factsOf(tree: WholeTree): TreeFacts {
+  const files = new Map([...tree.keys()].map((p) => [pathKey(p), p]));
+  const pages = [...tree].filter(([p, e]) => e.type === "blob" && PAGE.test(p) && !p.split("/").some((s) => s.startsWith("."))).map(([p]) => pathKey(p));
+  return { files, pages };
+}
+
+/**
+ * Connecting in this stage needs each path to be a folder, or nothing yet: a
+ * file or a submodule at the path, or at a folder above it, is no folder.
+ * Anything else, a LICENSE or an image, is left alone. A path that holds
+ * pages at any depth connects only to an empty folder (`folderIsEmpty`),
+ * whose first pass then brings them in (lib/github/arrive.ts); connecting
+ * when both sides hold pages comes with conflicts. Emptiness is asked only of
+ * a path that holds pages, outside the transaction: something put in the
+ * folder after it is asked is what anything put there a moment after
+ * connecting is, which sync takes as it takes any change. The words, or null.
+ */
+async function pathRefusal(db: Firestore, repo: VerifiedRepo, branch: string, facts: TreeFacts, f: { id: string; data: DocumentData; path: string }): Promise<string | null> {
+  const key = pathKey(f.path);
+  const parts = key === "" ? [] : key.split("/");
+  for (let i = 1; i <= parts.length; i++) {
+    const file = facts.files.get(parts.slice(0, i).join("/"));
+    if (file !== undefined) return `${file} on ${branch} is a file, not a folder.`;
+  }
+  if (facts.pages.some((p) => within(p, key)) && !(await folderIsEmpty(db, f.id))) {
+    return `${named(f.path, repo.fullName, true)} on ${branch} already has pages, and ${folderName(f.data)} isn't empty. To bring them in, connect an empty folder.`;
+  }
+  return null;
+}
+
+/** How many of a query's records are read before all of them are: a folder holding anything that counts usually shows it at once. */
+const FIRST_LOOK = 20;
+
+/** Whether any record the query finds is `live`, read a few first, and all of them only when those few are all in the Trash. */
+async function holdsLive(query: Query, live: (data: DocumentData) => boolean): Promise<boolean> {
+  const first = await query.limit(FIRST_LOOK).get();
+  if (first.docs.some((d) => live(d.data()))) return true;
+  if (first.size < FIRST_LOOK) return false;
+  return (await query.get()).docs.some((d) => live(d.data()));
+}
+
+/**
+ * A folder with no live subfolder, no live document at home in it, and no
+ * live listing in it (a placement, lib/placements.ts): what is in the Trash,
+ * or deleted forever, doesn't count. The connect a path with pages needs.
+ */
+export async function folderIsEmpty(db: Firestore, folderId: string): Promise<boolean> {
+  const liveDoc = (d: DocumentData) => !isTrashed(d) && !isPurged(d);
+  if (await holdsLive(db.collection("folders").where("parentId", "==", folderId), (d) => !isTrashed(d))) return false;
+  if (await holdsLive(db.collection("docs").where("folderId", "==", folderId), liveDoc)) return false;
+  return !(await holdsLive(db.collection("docs").where("placedIn", "array-contains", folderId), liveDoc));
+}
+
+/** A public or internal repository refusing a folder that isn't public now: connect's words, and the preview's. */
+const notPublic = (repo: { fullName: string; visibility: string }, name: string) =>
+  `${repo.fullName} is ${repo.visibility} on GitHub, and ${name} isn't public here. Make ${name} public first, or choose a private repository.`;
 
 /** Anyone at all can read it now: a public entry in its reach, its own or a folder's above it, that has not ended. An unlisted one needs its link. */
 export function publicNow(data: DocumentData, nowMs: number): boolean {
@@ -561,6 +622,41 @@ function refuseOverlap(paths: string[], claimed: string[], repo: string, branch:
   }
 }
 
+/** What connecting and its preview have read and decided once the tree is read. */
+interface Readied {
+  want: Asked;
+  loaded: { id: string; data: DocumentData }[];
+  repo: VerifiedRepo;
+  /** Each mapping's path, normalised, in the request's order. */
+  paths: string[];
+  tree: WholeTree;
+}
+
+/**
+ * Connect's steps 1 to 5 (below), each refusing as connect does, then the
+ * branch's whole tree, read once: what `connect` and `preview` share, so the
+ * preview never reads a tree its caller could not connect.
+ */
+async function readied(ctx: ManagementContext, body: Record<string, unknown>): Promise<Readied> {
+  const want = asked(body);
+  const loaded = [];
+  for (const m of want.mappings) loaded.push(await load(ctx, "folder", m.folderId, true));
+  for (const f of loaded) await refuseUnconnectable(ctx.db, f.id, f.data);
+  // A folder listed twice is refused below; its problems are listed once.
+  const problems = new Map<string, NameProblem>();
+  for (const f of loaded) {
+    for (const p of folderNameProblems({ id: f.id, name: String(f.data.name ?? "") }, await foldersBeneath(ctx.db, f.id))) problems.set(`${p.entry}\n${p.why}`, p);
+  }
+  refuseNameProblems([...problems.values()]);
+  const verified = await verifiedFor(ctx.db, ctx.caller.uid, want.state);
+  if (!verified) throw gone();
+  const repo = verified.repos.find((r) => r.id === want.repoId);
+  if (!repo) throw new ManagementError(409, NOT_PUSHABLE);
+  const treeSha = await branchTree(repo, want.branch);
+  const paths = want.mappings.map((m) => repoPathOf(m.path));
+  return { want, loaded, repo, paths, tree: await wholeTree(repo, want.branch, treeSha) };
+}
+
 /**
  * `connect`: map each folder to a path on `branch` of a repository the link
  * verified, refusing in this order, each with a 409 in plain words unless
@@ -575,7 +671,8 @@ function refuseOverlap(paths: string[], claimed: string[], repo: string, branch:
  *    not theirs, expired or spent is 404);
  * 4. the branch exists;
  * 5. each path is a folder path, never `.github`;
- * 6. no path holds pages yet;
+ * 6. each path is a folder on the branch, or nothing yet, and one that holds
+ *    pages is connected to an empty folder (`pathRefusal`);
  * 7. a public or internal repository has every folder public now;
  * 8. no mapping nests on Bikeshed's side;
  * 9. no two paths overlap on the repository's.
@@ -598,23 +695,12 @@ function refuseOverlap(paths: string[], claimed: string[], repo: string, branch:
  * reconciler's, which the kick after the transaction asks for.
  */
 export async function connectFolders(ctx: ManagementContext, body: Record<string, unknown>): Promise<Connected> {
-  const want = asked(body);
-  const loaded = [];
-  for (const m of want.mappings) loaded.push(await load(ctx, "folder", m.folderId, true));
-  for (const f of loaded) await refuseUnconnectable(ctx.db, f.id, f.data);
-  // A folder listed twice is refused below; its problems are listed once.
-  const problems = new Map<string, NameProblem>();
-  for (const f of loaded) {
-    for (const p of folderNameProblems({ id: f.id, name: String(f.data.name ?? "") }, await foldersBeneath(ctx.db, f.id))) problems.set(`${p.entry}\n${p.why}`, p);
+  const { want, loaded, repo, paths, tree } = await readied(ctx, body);
+  const facts = factsOf(tree);
+  for (const [i, f] of loaded.entries()) {
+    const why = await pathRefusal(ctx.db, repo, want.branch, facts, { id: f.id, data: f.data, path: paths[i] });
+    if (why !== null) throw new ManagementError(409, why);
   }
-  refuseNameProblems([...problems.values()]);
-  const verified = await verifiedFor(ctx.db, ctx.caller.uid, want.state);
-  if (!verified) throw gone();
-  const repo = verified.repos.find((r) => r.id === want.repoId);
-  if (!repo) throw new ManagementError(409, NOT_PUSHABLE);
-  const treeSha = await branchTree(repo, want.branch);
-  const paths = want.mappings.map((m) => repoPathOf(m.path));
-  await refusePages(repo, want.branch, treeSha, paths);
 
   const state = want.state as string;
   const { db } = ctx;
@@ -656,10 +742,7 @@ export async function connectFolders(ctx: ManagementContext, body: Record<string
     if (chosen.visibility !== "private") {
       const nowMs = Date.now();
       for (const f of mapped) {
-        if (!publicNow(f.data, nowMs)) {
-          const name = folderName(f.data);
-          throw new ManagementError(409, `${chosen.fullName} is ${chosen.visibility} on GitHub, and ${name} isn't public here. Make ${name} public first, or choose a private repository.`);
-        }
+        if (!publicNow(f.data, nowMs)) throw new ManagementError(409, notPublic(chosen, folderName(f.data)));
       }
     }
     refuseNested(ctx, mapped, records, beneath);
@@ -705,4 +788,99 @@ export async function connectFolders(ctx: ManagementContext, body: Record<string
     console.warn(`[github] connect: the kick failed: ${cause(error)}`);
   }
   return done;
+}
+
+// --- What connecting will bring in ------------------------------------------
+
+/** What a mapping's path holds, by what each comes into Bikeshed as, as a pass's classification reads it (lib/github/classify.ts). */
+export interface PreviewCounts {
+  markdown: number;
+  markdownBundles: number;
+  html: number;
+  htmlBundles: number;
+  folders: number;
+  templates: number;
+  designs: number;
+  notSynced: number;
+  leftAlone: number;
+}
+
+export interface PreviewRow {
+  folderId: string;
+  path: string;
+  counts: PreviewCounts;
+  /** The first pages that won't sync, in path order, at most `PREVIEW_NAMED`; `counts.notSynced` says how many there are. */
+  notSynced: { path: string; reason: string }[];
+  /** What connecting would refuse this row with, in its words. */
+  refusal?: string;
+}
+
+/** The most pages that won't sync a preview's row names. */
+const PREVIEW_NAMED = 5;
+const COUNTED: Record<UnitKind, keyof PreviewCounts> = {
+  markdown: "markdown",
+  "markdown-bundle": "markdownBundles",
+  html: "html",
+  "html-bundle": "htmlBundles",
+  template: "templates",
+  design: "designs",
+};
+
+function countsOf(c: Classified): PreviewCounts {
+  const counts: PreviewCounts = { markdown: 0, markdownBundles: 0, html: 0, htmlBundles: 0, folders: c.folders.length, templates: 0, designs: 0, notSynced: c.notSynced.length, leftAlone: c.leftAlone.length };
+  for (const u of c.units) counts[COUNTED[u.kind]] += 1;
+  return counts;
+}
+
+/**
+ * What the root's .bikeshedignore leaves alone, read as a pass reads it
+ * (lib/github/send.ts `readIgnore`): none, or a link or a submodule, leaves
+ * nothing alone. One over 1 MiB can't say what it leaves alone, which the
+ * first pass would pause for, so the preview can't say what comes in.
+ */
+async function ignoredBy(repo: VerifiedRepo, tree: WholeTree): Promise<(path: string, dir: boolean) => boolean> {
+  const entry = tree.get(IGNORE_FILE);
+  if (!entry || entry.type !== "blob" || !IMPORTED_MODES.includes(entry.mode)) return () => false;
+  const tooLarge = () => new ManagementError(409, `${IGNORE_FILE} in ${repo.fullName} is over 1 MB, so Bikeshed can't tell what to leave alone. Make it smaller on GitHub.`);
+  if (entry.size !== undefined && entry.size > IGNORE_MAX_BYTES) throw tooLarge();
+  let bytes: Buffer;
+  try {
+    bytes = await installationApi(repo.installationId, repo.id).raw(`${repoRoute(repo.fullName)}/git/blobs/${encodeURIComponent(entry.sha)}`, { maxBytes: IGNORE_MAX_BYTES });
+  } catch (error) {
+    if (error instanceof GithubError && error.tooLarge) throw tooLarge();
+    throw unanswered(error);
+  }
+  return ignoring(parseIgnore(bytes.toString("utf8")));
+}
+
+/**
+ * `preview`: connect's body, and what each mapping would bring in, writing
+ * nothing. It refuses as connect does up to the tree (`readied`), so nobody
+ * reads a tree they could not connect, and the link is neither spent nor
+ * claimed. The tree is read once, and its .bikeshedignore once. Each row then
+ * counts what the first pass after connecting would make of the path, by
+ * the classification a pass makes (`classify`) of an empty folder, which
+ * knows no folder or record yet, with the ignore file read as a pass reads
+ * it; it names the first five pages that won't sync. A row connect would
+ * refuse, for a file in the way, pages in a folder that isn't empty, or a
+ * folder that isn't public for a public or internal repository, carries
+ * connect's words as `refusal`. Nesting and overlap are connect's own to
+ * decide, in its transaction.
+ */
+export async function previewMappings(ctx: ManagementContext, body: Record<string, unknown>): Promise<{ rows: PreviewRow[] }> {
+  const { want, loaded, repo, paths, tree } = await readied(ctx, body);
+  const facts = factsOf(tree);
+  const ignored = await ignoredBy(repo, tree);
+  const nowMs = Date.now();
+  const rows: PreviewRow[] = [];
+  for (const [i, f] of loaded.entries()) {
+    const path = paths[i];
+    const refusal =
+      (await pathRefusal(ctx.db, repo, want.branch, facts, { id: f.id, data: f.data, path })) ??
+      (repo.visibility !== "private" && !publicNow(f.data, nowMs) ? notPublic(repo, folderName(f.data)) : null);
+    const c = classify({ root: path, space: kindOf(f.data), entries: tree, ignored, known: { folders: new Set(), claimed: new Set() } });
+    const notSynced = c.notSynced.slice(0, PREVIEW_NAMED).map((n) => ({ path: n.path, reason: n.reason }));
+    rows.push({ folderId: f.id, path, counts: countsOf(c), notSynced, ...(refusal !== null ? { refusal } : {}) });
+  }
+  return { rows };
 }

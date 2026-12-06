@@ -18,6 +18,8 @@ import {
   pageFact,
   pageWords,
   pausedWords,
+  previewLines,
+  previewPageLine,
   removalWords,
   removedLine,
   rootOf,
@@ -791,5 +793,36 @@ describe("the words said where they show, kept here with the rest (SPEC §27)", 
   it("says the comments banner's count and the version they stayed on, word for word", () => {
     expect(leftBehindWords(3, "v2")).toBe("This version came from GitHub. 3 open comments stay on v2, where they were made.");
     expect(leftBehindWords(1, "v2")).toBe("This version came from GitHub. 1 open comment stays on v2, where it was made.");
+  });
+});
+
+describe("what connecting a path brings in, as the last step before Connect says it (SPEC §27)", () => {
+  const NONE = { markdown: 0, markdownBundles: 0, html: 0, htmlBundles: 0, folders: 0, templates: 0, designs: 0, notSynced: 0, leftAlone: 0 };
+
+  it("names each kind that comes in, joined, then from where, and what won't sync or is left alone only when there is any", () => {
+    expect(previewLines({ path: "docs/handbook", counts: { ...NONE, markdown: 12, htmlBundles: 2, folders: 3 } })).toEqual([
+      "Brings in 12 Markdown documents, 2 HTML bundles and 3 folders from docs/handbook.",
+    ]);
+    expect(previewLines({ path: "docs", counts: { ...NONE, markdown: 2, markdownBundles: 3, html: 4, htmlBundles: 5, templates: 6, designs: 7, folders: 8, notSynced: 7, leftAlone: 3 } })).toEqual([
+      "Brings in 2 Markdown documents, 3 Markdown bundles, 4 HTML documents, 5 HTML bundles, 6 templates, 7 design systems and 8 folders from docs.",
+      "7 pages won't sync.",
+      "3 other files are left alone.",
+    ]);
+  });
+
+  it("says one as one, the whole repository by name, and nothing as nothing", () => {
+    expect(previewLines({ path: "", counts: { markdown: 1, markdownBundles: 1, html: 1, htmlBundles: 1, templates: 1, designs: 1, folders: 1, notSynced: 1, leftAlone: 1 } })).toEqual([
+      "Brings in 1 Markdown document, 1 Markdown bundle, 1 HTML document, 1 HTML bundle, 1 template, 1 design system and 1 folder from the whole repository.",
+      "1 page won't sync.",
+      "1 other file is left alone.",
+    ]);
+    expect(previewLines({ path: "docs", counts: { ...NONE, templates: 1 } })).toEqual(["Brings in 1 template from docs."]);
+    expect(previewLines({ path: "docs/new", counts: NONE })).toEqual(["Brings in nothing from docs/new."]);
+  });
+
+  it("says a page that won't sync by its path and its reason's fact", () => {
+    expect(previewPageLine({ path: "docs/link.md", reason: "link-on-github" })).toBe("docs/link.md: It's a link or a submodule, which Bikeshed can't bring in.");
+    expect(previewPageLine({ path: "docs/README.md", reason: "not-a-template" })).toBe("docs/README.md: A Templates folder holds only templates, so this doesn't sync.");
+    expect(previewPageLine({ path: "docs/x.md", reason: "something-new" })).toBe("docs/x.md: It doesn't come into Bikeshed.");
   });
 });

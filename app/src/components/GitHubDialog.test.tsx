@@ -58,10 +58,12 @@ beforeEach(() => {
   };
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (_url: string, init?: RequestInit) => {
+    vi.fn(async (url: string, init?: RequestInit) => {
       const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
-      posted.push(body);
-      const reply = replies[String(body.op)];
+      // POST /folder, the app's own New folder, has no op: it is posted as `folder`.
+      const op = String(url).startsWith("/folder") ? "folder" : String(body.op);
+      posted.push(op === "folder" ? { op, ...body } : body);
+      const reply = replies[op];
       return reply ? reply() : json({ state: "connected" });
     }),
   );
@@ -161,7 +163,7 @@ describe("back from GitHub", () => {
     await chooseHandbookRepo();
     fireEvent.click(button("Add a mapping"));
     const options = within(screen.getByLabelText("Folder 2")).getAllByRole("option").map((o) => o.textContent);
-    expect(options).toEqual(["Choose a folder", "Policies"]);
+    expect(options).toEqual(["Choose a folder", "Policies", "New folder in Documents", "New folder in Templates", "New folder in Design systems"]);
     expect(button("Next").disabled).toBe(true);
     fireEvent.change(screen.getByLabelText("Folder 2"), { target: { value: "policies" } });
     expect(button("Next").disabled).toBe(false);
@@ -202,7 +204,7 @@ describe("back from GitHub", () => {
     expect((screen.getByLabelText("Repository") as HTMLSelectElement).value).toBe("1");
     expect((screen.getByLabelText("Branch") as HTMLInputElement).value).toBe("main");
     const options = within(screen.getByLabelText("Folder 1")).getAllByRole("option").map((o) => o.textContent);
-    expect(options).toEqual(["Choose a folder", "Policies"]);
+    expect(options).toEqual(["Choose a folder", "Policies", "New folder in Documents", "New folder in Templates", "New folder in Design systems"]);
   });
 });
 
@@ -266,7 +268,8 @@ describe("connecting", () => {
   it("connects exactly what was chosen, and only on the button", async () => {
     await toConfirm();
     expect(screen.getByText("acme/handbook · main · docs/handbook ⇄ Handbook")).toBeTruthy();
-    await waitFor(() => expect(ops()).toEqual(["finish", "branch"]));
+    // Confirm asks about the branch's rules, and what each row brings in, before anything is connected.
+    await waitFor(() => expect(ops()).toEqual(["finish", "branch", "preview"]));
     fireEvent.click(button("Connect"));
     fireEvent.click(button("Connect"));
     await heading(/^Connecting/);
@@ -285,12 +288,12 @@ describe("connecting", () => {
   });
 
   it("says a refusal in the server's words, and stays to let it be changed", async () => {
-    replies.connect = () => json({ error: "docs/handbook on main already has pages. Connecting to a folder that has pages comes with importing." }, 409);
+    replies.connect = () => json({ error: "docs/handbook on main already has pages, and Handbook isn't empty. To bring them in, connect an empty folder." }, 409);
     await toConfirm();
     fireEvent.click(button("Connect"));
     const alert = await screen.findByRole("alert");
     expect(alert.className).toContain("banner-error");
-    expect(alert.textContent).toBe("docs/handbook on main already has pages. Connecting to a folder that has pages comes with importing.");
+    expect(alert.textContent).toBe("docs/handbook on main already has pages, and Handbook isn't empty. To bring them in, connect an empty folder.");
     expect(button("Back")).toBeTruthy();
   });
 
@@ -360,6 +363,92 @@ describe("connecting", () => {
     await heading("Connected");
   });
 
+  const NONE = { markdown: 0, markdownBundles: 0, html: 0, htmlBundles: 0, folders: 0, templates: 0, designs: 0, notSynced: 0, leftAlone: 0 };
+
+  it("the dialog shows each row's counts before Connect", async () => {
+    replies.preview = () =>
+      json({
+        rows: [
+          {
+            folderId: "handbook",
+            path: "docs/handbook",
+            counts: { ...NONE, markdown: 12, htmlBundles: 2, folders: 3, notSynced: 7, leftAlone: 3 },
+            notSynced: [
+              { path: "docs/handbook/link.md", reason: "link-on-github" },
+              { path: "docs/handbook/t1.md", reason: "name-clash-on-github" },
+            ],
+          },
+          { folderId: "policies", path: "docs/policies", counts: NONE, notSynced: [] },
+        ],
+      });
+    await toConfirm();
+    await screen.findByText("Brings in 12 Markdown documents, 2 HTML bundles and 3 folders from docs/handbook.");
+    expect(posted.filter((p) => p.op === "preview")).toEqual([
+      {
+        op: "preview",
+        state: STATE,
+        repoId: 1,
+        branch: "main",
+        mappings: [
+          { folderId: "handbook", path: "docs/handbook" },
+          { folderId: "policies", path: "docs/policies" },
+        ],
+      },
+    ]);
+    // Each row's lines sit under its own mapping, which keeps its own line.
+    const [handbook, policies] = screen.getAllByRole("listitem");
+    expect(within(handbook).getByText("acme/handbook · main · docs/handbook ⇄ Handbook")).toBeTruthy();
+    expect([...handbook.querySelectorAll(".share-sub")].map((e) => e.textContent)).toEqual([
+      "Brings in 12 Markdown documents, 2 HTML bundles and 3 folders from docs/handbook.",
+      "7 pages won't sync.",
+      "3 other files are left alone.",
+      "docs/handbook/link.md: It's a link or a submodule, which Bikeshed can't bring in.",
+      "docs/handbook/t1.md: A file on GitHub has the same name in another letter case or with another extension, and a folder in Bikeshed can't hold both.",
+    ]);
+    expect([...policies.querySelectorAll(".share-sub")].map((e) => e.textContent)).toEqual(["Brings in nothing from docs/policies."]);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(button("Connect").disabled).toBe(false);
+    fireEvent.click(button("Connect"));
+    await heading(/^Connecting/);
+  });
+
+  it("a row connecting would refuse says so in connect's words, and Connect waits until it changes", async () => {
+    const words = "docs/handbook on main already has pages, and Handbook isn't empty. To bring them in, connect an empty folder.";
+    replies.preview = () =>
+      json({
+        rows: [
+          { folderId: "handbook", path: "docs/handbook", counts: { ...NONE, markdown: 2 }, notSynced: [], refusal: words },
+          { folderId: "policies", path: "docs/policies", counts: NONE, notSynced: [] },
+        ],
+      });
+    await toConfirm();
+    const alert = await screen.findByRole("alert");
+    expect(alert.className).toContain("banner-error");
+    expect(alert.textContent).toBe(words);
+    expect(button("Connect").disabled).toBe(true);
+    expect(posted.filter((p) => p.op === "connect")).toEqual([]);
+    // Back to change it: Confirm asks again.
+    replies.preview = () => json({ rows: [{ folderId: "handbook", path: "docs/handbook", counts: NONE, notSynced: [] }] });
+    fireEvent.click(button("Back"));
+    await heading("Who can read it");
+    fireEvent.click(button("Next"));
+    await heading("Ready to connect");
+    await waitFor(() => expect(posted.filter((p) => p.op === "preview")).toHaveLength(2));
+    await waitFor(() => expect(button("Connect").disabled).toBe(false));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("a preview that fails says why, and never stops Connect", async () => {
+    replies.preview = () => json({ error: "GitHub didn't answer. Try again in a moment." }, 502);
+    await toConfirm();
+    const note = await screen.findByText("GitHub didn't answer. Try again in a moment.");
+    expect(note.className).toContain("banner-warn");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(button("Connect").disabled).toBe(false);
+    fireEvent.click(button("Connect"));
+    await heading(/^Connecting/);
+  });
+
   it("says so in words when a folder pauses while it connects, rather than go on saying it is connecting", async () => {
     const { rerender } = await chooseHandbookRepo();
     fireEvent.click(button("Next"));
@@ -373,5 +462,69 @@ describe("connecting", () => {
     // Said as what to fix: Sync now is in GitHub…, not on this step.
     expect(screen.getByRole("status").textContent).toBe("Handbook is paused: acme/handbook is archived on GitHub. Unarchive it.");
     await heading("Paused");
+  });
+});
+
+describe("New folder", () => {
+  it("New folder makes an empty folder at the space's root, named after the path's last segment (the repository's name for the root), and selects it", async () => {
+    replies.folder = () => json({ folderId: "made-policies", name: "policies", space: "Templates" });
+    await chooseHandbookRepo();
+    fireEvent.click(button("Add a mapping"));
+    fireEvent.change(screen.getByLabelText("Path for folder 2"), { target: { value: " /docs/policies/ " } });
+    fireEvent.change(screen.getByLabelText("Folder 2"), { target: { value: "new:template" } });
+    await waitFor(() => expect((screen.getByLabelText("Folder 2") as HTMLSelectElement).value).toBe("made-policies"));
+    expect(posted.filter((p) => p.op === "folder")).toEqual([{ op: "folder", name: "policies", parentId: null, space: "templates" }]);
+    expect((screen.getByLabelText("Path for policies") as HTMLInputElement).value).toBe(" /docs/policies/ ");
+    // The first row, from the folder it was opened on: the whole repository makes a folder named as the repository.
+    replies.folder = () => json({ folderId: "made-root", name: "handbook", space: "Documents" });
+    fireEvent.change(screen.getByLabelText("Path for Handbook"), { target: { value: "" } });
+    fireEvent.change(screen.getByLabelText("Folder 1"), { target: { value: "new:document" } });
+    await waitFor(() => expect((screen.getByLabelText("Folder 1") as HTMLSelectElement).value).toBe("made-root"));
+    expect(posted.filter((p) => p.op === "folder").at(-1)).toEqual({ op: "folder", name: "handbook", parentId: null, space: "documents" });
+    // The folder it was opened on is still a choice there, and each made folder is offered once.
+    const first = within(screen.getByLabelText("Folder 1")).getAllByRole("option").map((o) => o.textContent);
+    expect(first).toEqual(["Handbook", "handbook", "New folder in Documents", "New folder in Templates", "New folder in Design systems"]);
+    const second = within(screen.getByLabelText("Folder 2")).getAllByRole("option").map((o) => o.textContent);
+    expect(second).toEqual(["Choose a folder", "Policies", "policies (Templates)", "New folder in Documents", "New folder in Templates", "New folder in Design systems"]);
+
+    fireEvent.click(button("Next"));
+    await heading("Who can read it");
+    fireEvent.click(button("Next"));
+    await heading("Ready to connect");
+    fireEvent.click(button("Connect"));
+    await heading(/^Connecting/);
+    expect(posted.filter((p) => p.op === "connect").at(-1)?.mappings).toEqual([
+      { folderId: "made-root", path: "" },
+      { folderId: "made-policies", path: "docs/policies" },
+    ]);
+  });
+
+  it("a name the server refuses is said in the row in its words, nothing is selected, and no other name is tried", async () => {
+    const refused = "There's already a folder called “policies” there.";
+    replies.folder = () => json({ error: refused }, 409);
+    await chooseHandbookRepo();
+    fireEvent.click(button("Add a mapping"));
+    fireEvent.change(screen.getByLabelText("Path for folder 2"), { target: { value: "docs/policies" } });
+    fireEvent.change(screen.getByLabelText("Folder 2"), { target: { value: "new:document" } });
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe(refused);
+    expect(alert.className).toContain("field-error");
+    expect((screen.getByLabelText("Folder 2") as HTMLSelectElement).value).toBe("");
+    expect(posted.filter((p) => p.op === "folder")).toEqual([{ op: "folder", name: "policies", parentId: null, space: "documents" }]);
+    expect(button("Next").disabled).toBe(true);
+    // Choosing another folder clears it.
+    fireEvent.change(screen.getByLabelText("Folder 2"), { target: { value: "policies" } });
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("offers no New folder until it has a name: a path, or a repository for the whole of it", async () => {
+    mount({ kind: "finish", state: STATE, code: "CODE" });
+    await heading("Where it syncs");
+    fireEvent.change(screen.getByLabelText("Path for Handbook"), { target: { value: " / " } });
+    const news = within(screen.getByLabelText("Folder 1")).getAllByRole("option").filter((o) => o.textContent?.startsWith("New folder")) as HTMLOptionElement[];
+    expect(news.map((o) => o.disabled)).toEqual([true, true, true]);
+    fireEvent.change(screen.getByLabelText("Repository"), { target: { value: "2" } });
+    const named = within(screen.getByLabelText("Folder 1")).getAllByRole("option").filter((o) => o.textContent?.startsWith("New folder")) as HTMLOptionElement[];
+    expect(named.map((o) => o.disabled)).toEqual([false, false, false]);
   });
 });
