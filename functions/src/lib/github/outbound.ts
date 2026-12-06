@@ -147,6 +147,8 @@ export interface PlanItem {
 export interface PlanRecord {
   paths: Record<string, string>;
   version?: string | null;
+  /** A loose page's own path (lib/github/shown.ts): its status names it, never the directory of what it writes (ruling 4b-R50). */
+  page?: string;
 }
 
 export interface PlanInput {
@@ -293,6 +295,8 @@ interface Entry {
   item?: PlanItem;
   recorded: Paths;
   recordedKeys: Set<string>;
+  /** A loose page's own path, by its record (`PlanRecord.page`). */
+  page?: string;
   /** What it would send: a live, unrefused item's layout; nothing for any other. */
   wanted: Paths;
   /** Recorded files it leaves out at the same path, which stay as they were. */
@@ -493,7 +497,8 @@ export function planOutbound(input: PlanInput, options: PlanOptions = {}): Plan 
     if (left.size > 0) for (const p of wanted.keys()) sends.add({ key: keyOf(p) });
     const kept = new Map([...recorded].filter(([p]) => left.has(p) && sends.against(keyOf(p)).length === 0));
     const recordedKeys = new Set([...recorded.keys()].map(keyOf));
-    return { docId, item, recorded, recordedKeys, wanted, kept, target: new Map([...kept, ...wanted]), keeps: new Set(item?.keeps ?? []) };
+    const page = records.get(docId)?.page;
+    return { docId, item, recorded, recordedKeys, ...(page !== undefined ? { page } : {}), wanted, kept, target: new Map([...kept, ...wanted]), keeps: new Set(item?.keeps ?? []) };
   };
   for (const item of input.items) {
     if (item.state === "live" && !item.layout) throw new Error(`a live item needs its layout: ${item.docId}`);
@@ -866,6 +871,8 @@ function recordedPath(e: Entry, going: string | undefined): string | undefined {
   const paths = [...e.recorded.keys()];
   if (paths.length === 0) return undefined;
   if (going !== undefined && (e.recorded.has(going) || paths.some((p) => p.startsWith(going + "/")))) return going;
+  // A loose page is its page, wherever else the files it writes are (ruling 4b-R50).
+  if (e.page !== undefined && e.recorded.has(e.page)) return e.page;
   if (paths.length > 1) return mainPathOf(paths);
   // One recorded file: a directory item keeps its page at the same place inside wherever it moved.
   if (going !== undefined) {

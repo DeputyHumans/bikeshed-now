@@ -1064,7 +1064,9 @@ export function leftAlone(
   gonePages: ReadonlyMap<string, string | null> = new Map(),
 ): { items: PlanItem[]; records: Record<string, PlanRecord>; carried: Map<string, Record<string, string>> } {
   const weighed: Record<string, PlanRecord> = {};
-  for (const [docId, r] of records) weighed[docId] = { paths: r.paths, version: r.version };
+  /** A loose page's record names its page, which its status says (ruling 4b-R50). */
+  const pageOf = (r: ItemRecord) => (r.shown && typeof r.path === "string" && r.path !== "" ? { page: r.path } : {});
+  for (const [docId, r] of records) weighed[docId] = { paths: r.paths, version: r.version, ...pageOf(r) };
   const carried = new Map<string, Record<string, string>>();
   const out = items.map((it): PlanItem => {
     if (it.withheld || it.hold?.reason === "folder-paused") return it;
@@ -1089,7 +1091,7 @@ export function leftAlone(
     }
     let next: PlanItem = it;
     if (rec && Object.keys(rec.paths).some((p) => ignored(p, false))) {
-      weighed[it.docId] = { paths: Object.fromEntries(Object.entries(rec.paths).filter(([p]) => !ignored(p, false))), version: rec.version };
+      weighed[it.docId] = { paths: Object.fromEntries(Object.entries(rec.paths).filter(([p]) => !ignored(p, false))), version: rec.version, ...pageOf(rec) };
       const kept = Object.entries(rec.paths).filter(([p]) => matched.has(p));
       if (kept.length > 0) carried.set(it.docId, Object.fromEntries(kept));
     }

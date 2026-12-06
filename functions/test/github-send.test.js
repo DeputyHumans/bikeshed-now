@@ -4663,6 +4663,21 @@ test("two loose pages back from the Trash together that show one picture nobody 
   await sendsNothing(w);
 });
 
+test("a held loose page that writes its picture too is named by its page, in its status and in what needs attention, never by the directory they share (ruling 4b-R50)", async () => {
+  const w = world();
+  w.push({ "docs/travel.md": "# Travel\n\n![Map](img/map.png)\n", "docs/img/map.png": PNG });
+  await w.pass();
+  assert.deepEqual(Object.keys(w.item("travel").paths).sort(), ["docs/img/map.png", "docs/travel.md"]);
+  // Renamed in Bikeshed while GitHub renames it too: changed on both sides, and held.
+  w.doc("travel").fileName = "trip.md";
+  w.push({ "docs/travel.md": null, "docs/voyage.md": "# Travel\n\n![Map](img/map.png)\n" }, { renames: { "docs/travel.md": "docs/voyage.md" } });
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(stateOf(w, "travel").slice(0, 2), ["held", "changed-on-github"]);
+  assert.equal(w.doc("travel").sync.path, "docs/travel.md", "its status names its page");
+  assert.deepEqual(w.mapping("hb").attention.map((a) => [a.docId, a.path]), [["travel", "docs/travel.md"]], "and so does what needs attention");
+});
+
 test("two pages arriving in one pass that show one new file: exactly one writes it, at the send's hand-over too", async () => {
   const w = world();
   w.push({ ...SHARED, "docs/gamma.md": "# Gamma\n\n![Map](img/map.png)\n" });
