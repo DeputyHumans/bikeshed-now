@@ -145,7 +145,7 @@ import { compareCommits, Paused, type TreeEntry } from "./branch";
 import { answers, leaveOut, letGo, letGoListed, putBackEvery, settleGone, spend, tripBreaker, verdict, type Verdict } from "./breaker";
 import { GithubError, installationApi, type GithubApi } from "./client";
 import { gitBlobSha, isUtf8Text } from "./gitsha";
-import { IMPORTED_MODES, leftOut, planInbound, recordIgnored, shapeOf, type InboundAction, type InboundDoc, type InboundHold, type InboundHoldEntry, type InboundInput, type InboundPlan } from "./inbound";
+import { IMPORTED_MODES, leftOut, planInbound, shapeOf, type InboundAction, type InboundDoc, type InboundHold, type InboundHoldEntry, type InboundInput, type InboundPlan } from "./inbound";
 import { connectionRef, ours, stillOurs } from "./lease";
 import { isOtherRoot } from "./marker";
 import { directoryForm } from "./names";
@@ -351,8 +351,6 @@ async function ingest(s: IngestPass): Promise<Ingested> {
   // A mapping whose folder is gone from GitHub is planned no part of: none of its documents reads as removed.
   await settleGone(s.p, s.hooks, s.mappings, listed, branch.folders);
   for (const [docId, r] of mine) if (!roots.has(r.root) || (Object.keys(r.paths).length === 0 && r.moved === undefined)) mine.delete(docId);
-  // What .bikeshedignore leaves alone is none of this loop's: its record stays as it is, its version unread (lib/github/inbound.ts).
-  for (const [docId, r] of mine) if (recordIgnored({ path: pathOf(r), paths: r.paths, ...(r.moved !== undefined ? { moved: r.moved } : {}) }, read.ignored)) mine.delete(docId);
   const run = new Run(s, api, listed, mine, read);
   return { ...(await run.go()), mappings: serving() };
 }
@@ -459,6 +457,9 @@ class Run {
       throw error;
     }
     const plan = planInbound(input);
+    // What .bikeshedignore leaves alone is none of this loop's: its record stays as it is, `moved` and `followed` included, and it
+    // counts for nothing the breaker weighs (lib/github/inbound.ts).
+    for (const docId of plan.alone ?? []) this.mine.delete(docId);
     for (const [docId, hold] of Object.entries(plan.holds)) this.hold(docId, hold);
     // A document that left its tree: where GitHub has it, which its record keeps, so the send removes it there too (ruling R64).
     for (const [docId, place] of Object.entries(plan.leftAt)) this.movedWant.set(docId, place);
@@ -1281,6 +1282,11 @@ class Run {
       if (gone.has(rel) || isRendering(rel, v) || leftOut(rel, kindOf(this.docs.get(a.docId)?.data ?? {}))) continue;
       if (shape === "file" && rel !== page) continue;
       const at = shape === "file" ? place : join(place, rel);
+      // A file .bikeshedignore leaves alone was never compared: what was agreed for it stands, whatever GitHub holds there now.
+      if (this.read.ignored(at, false)) {
+        if (Object.hasOwn(rec.paths, at)) paths[at] = rec.paths[at];
+        continue;
+      }
       const e = this.read.github.get(at);
       if (imported(e)) paths[at] = e.sha;
     }

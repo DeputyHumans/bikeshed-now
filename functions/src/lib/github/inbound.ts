@@ -88,14 +88,16 @@ import { directoryForm, nameKey } from "./names";
  * are read, which ingest does, not this plan.
  *
  * What .bikeshedignore leaves alone (`ignored`, lib/github/ignore.ts) is
- * none of this plan's. A record any of whose paths, its main path or the
- * place GitHub moved it to matches is planned nothing at all, whatever GitHub
- * did: it keeps its record, and the next plan after the line goes decides it
- * from there. A file that matches is no document's file, so GitHub's new or
- * changed file there brings nothing in, and a place that matches is no place
- * a rename lands, so a document GitHub moved there reads as gone, behind the
- * breaker, as one moved out of its mapping does. A folder holding a record
- * left alone never moves as one.
+ * none of this plan's. A record whose main path matches, or whose document
+ * Bikeshed has at a place that matches, is planned nothing at all, whatever
+ * GitHub did (`alone`): it keeps its record, and is decided from there once
+ * the line goes, or once the send has taken a document moved out of such a
+ * place to where it is now and its record names only that (ruling 4b-R14).
+ * A file that matches is no document's file, recorded or not, so GitHub's
+ * new, changed or deleted file there changes nothing, and a place that
+ * matches is no place a rename lands, so a document GitHub moved there reads
+ * as gone, behind the breaker, as one moved out of its mapping does. A folder
+ * holding a record left alone never moves as one.
  */
 
 export type InboundHold =
@@ -210,6 +212,8 @@ export interface InboundPlan {
    * it there, so no later compare must find the rename again.
    */
   metAt: Record<string, string>;
+  /** The records .bikeshedignore leaves alone, which this plan planned nothing for: each stays exactly as it is. Absent when there are none. */
+  alone?: string[];
 }
 
 /** The only modes a document's file has on GitHub. */
@@ -294,25 +298,18 @@ export function leftOut(rel: string, kind: InboundDoc["kind"]): boolean {
   return kind === "design" && (rel === "index.html" || rel.startsWith("exports/"));
 }
 
-/** The files a record names, by version path. */
-function recordedFiles(doc: InboundDoc, rec: InboundRecord): Files {
+/** What a plan leaves alone: nothing, unless .bikeshedignore says so. */
+type Ignored = (path: string, dir: boolean) => boolean;
+
+/** The files a record names, by version path, but any .bikeshedignore leaves alone, which are no file of the document's (ruling 4b-R14). */
+function recordedFiles(doc: InboundDoc, rec: InboundRecord, ignored: Ignored): Files {
   const out: Files = new Map();
   if (doc.shape === "file") {
     if (Object.hasOwn(rec.paths, rec.path)) out.set(doc.page, { repoPath: rec.path, sha: rec.paths[rec.path] });
     return out;
   }
-  for (const [p, sha] of Object.entries(rec.paths)) if (beneath(rec.path, p)) out.set(p.slice(rec.path.length + 1), { repoPath: p, sha });
+  for (const [p, sha] of Object.entries(rec.paths)) if (beneath(rec.path, p) && !ignored(p, false)) out.set(p.slice(rec.path.length + 1), { repoPath: p, sha });
   return out;
-}
-
-/** What a plan leaves alone: nothing, unless .bikeshedignore says so. */
-type Ignored = (path: string, dir: boolean) => boolean;
-
-/** Whether .bikeshedignore leaves a record alone: any of its files, its main path, or the place GitHub moved it to, matches. */
-export function recordIgnored(rec: { path: string; paths: Record<string, string>; moved?: string }, ignored: Ignored): boolean {
-  const directory = shapeOf({ path: rec.path, paths: rec.paths ?? {} }) === "directory";
-  if (Object.keys(rec.paths ?? {}).some((p) => ignored(p, false))) return true;
-  return [rec.path, rec.moved].some((p) => p !== undefined && p !== "" && ignored(p, directory));
 }
 
 /**
@@ -429,11 +426,14 @@ export function planInbound(input: InboundInput): InboundPlan {
   for (const [docId, rec] of records) {
     if (!mappings.has(rec.root)) continue;
     if (Object.keys(rec.paths ?? {}).length === 0 && rec.moved === undefined) continue;
-    if (recordIgnored(rec, ignored)) {
+    const doc = docs.get(docId);
+    // Where its record has it, or where Bikeshed has it now, is left alone: so is it, until the send moves it out (ruling 4b-R14).
+    const directory = shapeOf(rec) === "directory";
+    const now = doc ? currentPath(doc) : undefined;
+    if ([rec.path, now].some((p) => p !== undefined && p !== "" && ignored(p, directory))) {
       alone.add(docId);
       continue;
     }
-    const doc = docs.get(docId);
     // One in the Trash, wherever it is listed, has not left: GitHub's change to it is a conflict, decided as ever (ruling R69).
     if (doc && (doc.root === rec.root || !doc.live)) decided.push([docId, doc, rec]);
     else left.push([docId, rec]);
@@ -544,7 +544,7 @@ export function planInbound(input: InboundInput): InboundPlan {
       // One Bikeshed changed, or whose rename already waits, is decided on its own.
       if (bikeshedChanged(doc, rec)) return false;
       if (rec.moved !== undefined) return false;
-      const recorded = recordedFiles(doc, rec);
+      const recorded = recordedFiles(doc, rec, ignored);
       const at = footprintAt(doc, next + rec.path.slice(f.dir.length), recorded, branch, ignored);
       if (at.files.size === 0 && at.blocked.length === 0) return true;
       lands++;
@@ -565,7 +565,7 @@ export function planInbound(input: InboundInput): InboundPlan {
   // ── Each document ──────────────────────────────────────────────────────
   const decide = (docId: string, doc: InboundDoc, rec: InboundRecord): Decision => {
     const m = mappings.get(rec.root)!;
-    const recorded = recordedFiles(doc, rec);
+    const recorded = recordedFiles(doc, rec, ignored);
     const here = footprintAt(doc, rec.path, recorded, branch, ignored);
     // Just what was agreed, where it was agreed: nothing to bring home, and any rename that waited is over.
     if (here.blocked.length === 0 && same(diff(here.files, recorded))) return { kind: "none" };
@@ -730,5 +730,5 @@ export function planInbound(input: InboundInput): InboundPlan {
   }
   const idOf = (a: InboundAction) => ("docId" in a ? a.docId : a.folderId);
   actions.sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || byString(idOf(a), idOf(b)));
-  return { actions, holds, deletes, leftAt, followed: followedAt, metAt };
+  return { actions, holds, deletes, leftAt, followed: followedAt, metAt, ...(alone.size > 0 ? { alone: [...alone].sort(byString) } : {}) };
 }

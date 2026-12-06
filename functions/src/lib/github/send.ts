@@ -20,7 +20,8 @@
  *    tree, read once a loop (lib/github/branch.ts; lib/github/outbound.ts),
  *    by ingest when it read the same paths, each document ingest couldn't
  *    bring home held for its reason, and each one the root's .bikeshedignore
- *    leaves alone refused `ignored` (`leftAlone`), and take whole groups into
+ *    leaves alone refused `ignored`, or let go of what it leaves alone
+ *    (`leftAlone`), and take whole groups into
  *    this loop's commit within its budgets (`pack`); the rest wait for the
  *    next loop, which `dirty` asks for.
  * 3. **Execute.** Blobs, then the tree on `base_tree` with text inline and
@@ -851,26 +852,49 @@ function movedFiles(record: ItemRecord | undefined): string[] {
 }
 
 /**
- * Each item .bikeshedignore leaves alone refused `ignored`, nothing of it
- * written or deleted and its record kept (lib/github/outbound.ts): one where
- * it goes now, any file it would send, or anything its record names or GitHub
- * moved it to, matches. A refusal for anything else gives way to it, since
- * none of it goes. Not one that may not be on GitHub at all, whose files go
- * whatever else would keep them (ruling R56), nor one waiting for a paused
- * folder, which stays as it was (ruling R65).
+ * What .bikeshedignore leaves alone, applied to a pass's items and the records
+ * the plan weighs them against (lib/github/outbound.ts). An item is refused
+ * `ignored`, nothing of it written or deleted and its record kept, when where
+ * it goes now or any file it would send matches, or, for one gone from its
+ * tree, the place its record has it. A refusal for anything else gives way to
+ * it, since none of it goes. Any other item goes, or leaves GitHub, from where
+ * it is now: each path its record names that matches, and each place GitHub
+ * moved it to that matches, is let go of, never deleted, and stays on GitHub
+ * owned by nobody, so a document moved out of an ignored place goes to its new
+ * one, and its record then names only that (ruling 4b-R14). Not one that may
+ * not be on GitHub at all, whose files go whatever else would keep them
+ * (ruling R56), nor one waiting for a paused folder, which stays as it was
+ * (ruling R65). Every other record goes to the plan as it is.
  */
-export function leftAlone(items: PlanItem[], records: ReadonlyMap<string, ItemRecord>, ignored: (path: string, dir: boolean) => boolean): PlanItem[] {
-  return items.map((it) => {
+export function leftAlone(
+  items: PlanItem[],
+  records: ReadonlyMap<string, ItemRecord>,
+  ignored: (path: string, dir: boolean) => boolean,
+): { items: PlanItem[]; records: Record<string, PlanRecord> } {
+  const weighed: Record<string, PlanRecord> = {};
+  for (const [docId, r] of records) weighed[docId] = { paths: r.paths, version: r.version };
+  const out = items.map((it): PlanItem => {
     if (it.withheld || it.hold?.reason === "folder-paused") return it;
     const rec = records.get(it.docId);
-    const files = [...(it.state === "live" ? it.layout!.paths.map((f) => f.repoPath) : []), ...Object.keys(rec?.paths ?? {}), ...(it.movedTo ?? [])];
-    const going = it.state === "live" && it.path !== undefined ? [[it.path, !files.includes(it.path)] as const] : [];
-    const recorded = rec?.path !== undefined && rec.path !== "" ? [[rec.path, !Object.hasOwn(rec.paths, rec.path)] as const] : [];
-    const hit = files.some((f) => ignored(f, false)) || [...going, ...recorded].some(([path, dir]) => ignored(path, dir));
-    if (!hit) return it;
-    const { refuse: _refused, partial: _partial, ...rest } = it;
-    return { ...rest, refuse: { reason: "ignored" } };
+    const sends = it.state === "live" ? it.layout!.paths.map((f) => f.repoPath) : [];
+    const recordedAt = rec ? rec.path ?? mainPath(Object.keys(rec.paths)) : "";
+    const refused =
+      it.state === "live"
+        ? (it.path !== undefined && ignored(it.path, !sends.includes(it.path))) || sends.some((f) => ignored(f, false))
+        : rec !== undefined && recordedAt !== "" && ignored(recordedAt, !Object.hasOwn(rec.paths, recordedAt));
+    if (refused) {
+      const { refuse: _refused, partial: _partial, ...rest } = it;
+      return { ...rest, refuse: { reason: "ignored" } };
+    }
+    if (rec && Object.keys(rec.paths).some((p) => ignored(p, false))) {
+      weighed[it.docId] = { paths: Object.fromEntries(Object.entries(rec.paths).filter(([p]) => !ignored(p, false))), version: rec.version };
+    }
+    const movedTo = (it.movedTo ?? []).filter((p) => !ignored(p, false));
+    if (movedTo.length === (it.movedTo ?? []).length) return it;
+    const { movedTo: _moved, ...rest } = it;
+    return movedTo.length > 0 ? { ...rest, movedTo } : rest;
   });
+  return { items: out, records: weighed };
 }
 
 /** An item ingest couldn't bring home is held for it (lib/github/ingest.ts). */
@@ -1844,8 +1868,6 @@ async function execute(s: Send, g: Gathered, reader: Reader): Promise<SendOutcom
   const api = installationApi(Number(conn.installationId), Number(conn.repoId));
   const repo = repoRoute(conn);
   const branch = String(conn.branch);
-  const records: Record<string, PlanRecord> = {};
-  for (const [docId, r] of g.records) records[docId] = { paths: r.paths, version: r.version };
   // Ingest read the branch this loop: the first plan takes that read when it was of just these paths, and a restart reads again.
   let read = s.read && new Set(s.read.paths).size === new Set(g.read).size && g.read.every((path) => s.read!.paths.includes(path)) ? s.read : undefined;
   for (;;) {
@@ -1853,8 +1875,8 @@ async function execute(s: Send, g: Gathered, reader: Reader): Promise<SendOutcom
     read = undefined;
     // GitHub moved since ingest read it this loop: what it changed comes home before anything is planned against it.
     if (s.read && head.sha !== s.read.head.sha) return startOver(s);
-    // What .bikeshedignore leaves alone at this head is refused, its record kept, nothing of it written or deleted.
-    const items = leftAlone(g.items, g.records, ignored);
+    // What .bikeshedignore leaves alone at this head is refused, its record kept, or let go of, never deleted (ruling 4b-R14).
+    const { items, records } = leftAlone(g.items, g.records, ignored);
     const plan = planOutbound({ items, records, github: Object.fromEntries([...github].map(([path, e]) => [path, e.sha])) });
     if (plan.unsettled) console.error(`[github] outbound unsettled: ${p.connId}`);
     // Every record goes to the plan, so its paths stay owned; only one of a connected mapping that names no document is news.

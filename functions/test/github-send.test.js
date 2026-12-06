@@ -4066,7 +4066,7 @@ test("an ignore file over 1 MiB pauses the connection ignore-too-large, and maki
   assert.equal(w.files()["docs/plan.md"], "# Plan 2\n");
 });
 
-test("what .bikeshedignore matches is refused ignored, a refusal for anything else giving way, but never one a public repository may not hold, nor one waiting for a paused folder", () => {
+test("what .bikeshedignore matches is refused ignored, a refusal for anything else giving way, but never one a public repository may not hold, nor one waiting for a paused folder; one moved out of what it matches goes, letting go of what it matches (ruling 4b-R14)", () => {
   const { leftAlone } = require("../lib/lib/github/send.js");
   const { parseIgnore, ignoring } = require("../lib/lib/github/ignore.js");
   const ignored = ignoring(parseIgnore("drafts/\n"));
@@ -4090,14 +4090,24 @@ test("what .bikeshedignore matches is refused ignored, a refusal for anything el
     ["waiting", rec("docs/drafts/e.md")],
     ["moved", rec("docs/f.md")],
   ]);
-  const out = Object.fromEntries(leftAlone(items, records, ignored).map((it) => [it.docId, it]));
-  for (const id of ["going-there", "coming-out", "credential-there", "picture", "trashed", "moved"]) {
+  const left = leftAlone(items, records, ignored);
+  const out = Object.fromEntries(left.items.map((it) => [it.docId, it]));
+  for (const id of ["going-there", "credential-there", "picture", "trashed"]) {
     assert.deepEqual(out[id].refuse, { reason: "ignored" }, id);
     assert.equal(out[id].partial, undefined, id);
   }
   assert.deepEqual(out.credential.refuse, { reason: "credential", detail: "docs/b.md" }, "outside what it matches, as it was");
   assert.equal(out.withheld.refuse, undefined, "a document a public repository may not hold leaves it whatever else would keep it");
   assert.equal(out.waiting.refuse, undefined, "one waiting for a paused folder stays as it was");
+  // Moved out of what it matches: it goes, and the plan weighs it against a record that names nothing there, so nothing there is deleted.
+  assert.equal(out["coming-out"].refuse, undefined);
+  assert.deepEqual(left.records["coming-out"], { paths: {}, version: "v1" });
+  // GitHub's place for it matches: it goes from where it is, and that place is no file of its record's.
+  assert.equal(out.moved.refuse, undefined);
+  assert.equal(out.moved.movedTo, undefined);
+  // Records it refuses, or no item names, go to the plan as they are.
+  assert.deepEqual(left.records.trashed, { paths: { "docs/drafts/c.md": "1".repeat(40) }, version: "v1" });
+  assert.deepEqual(left.records.waiting, { paths: { "docs/drafts/e.md": "1".repeat(40) }, version: "v1" });
 });
 
 test("reading the branch whole, its .bikeshedignore within the limit, ends an ignore-too-large pause before anything is sent; still too large, the read throws and the pause stays", async () => {
