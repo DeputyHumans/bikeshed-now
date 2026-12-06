@@ -158,7 +158,7 @@ import { GithubError, installationApi, type GithubApi } from "./client";
 import { gitBlobSha, isUtf8Text } from "./gitsha";
 import { IMPORTED_MODES, leftOut, planInbound, type InboundAction, type InboundDoc, type InboundHold, type InboundHoldEntry, type InboundInput, type InboundPlan } from "./inbound";
 import { directoryOf } from "./layout";
-import { assignWriters, eligibility, placedAt, rootOf, scanShown, shownAgain, textKindOf, versionRoom } from "./shown";
+import { assignWriters, eligibility, placedAt, rootOf, scanShown, shownAgain, shownDirectories, textKindOf, versionRoom } from "./shown";
 import { connectionRef, ours, stillOurs } from "./lease";
 import { isOtherRoot } from "./marker";
 import { HASH_MEMORY_MS, LeaseLost, listMapped, mainPath, MAX_FILE_BYTES, readBranch, recordShape, writeTimeoutMs, type BranchRead, type ItemRecord, type Listed, type SendBucket, type SendHooks, type SendPass } from "./send";
@@ -816,8 +816,8 @@ class Run {
     const path = this.listed.roots.get(root) ?? "";
     const folders = new Set([...this.folders.values()].filter((f) => f.root === root).map((f) => f.dir));
     const classified = classify({ root: path, space: kindOf({ kind: this.mappingData.get(root)?.space }), entries: this.read.github, ignored: this.read.ignored, known: { folders, claimed: new Set(claimed) } });
-    const inside = [...classified.units.filter((u) => u.path !== u.page).map((u) => u.path), ...classified.notSynced.map((n) => n.path), ...claimed];
-    const scope = eligibility({ root: path, entries: this.read.github, ignored: this.read.ignored, directories: inside.filter((d) => this.entries.beneath(d).length > 0) });
+    const directories = shownDirectories(classified, claimed, (d) => this.entries.beneath(d).length > 0);
+    const scope = eligibility({ root: path, entries: this.read.github, ignored: this.read.ignored, directories });
     this.scopes.set(root, scope);
     return scope;
   }

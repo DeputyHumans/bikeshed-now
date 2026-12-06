@@ -3,7 +3,7 @@
 
 import { isLeftOut, safeBundleRelPath } from "../bundle";
 import { referencesIn } from "../design/fetches";
-import { isMarkdown, isPage } from "./classify";
+import { isMarkdown, isPage, type Classified } from "./classify";
 import { IMPORTED_MODES } from "./inbound";
 
 /**
@@ -116,6 +116,17 @@ export function eligibility(input: {
     for (let i = 1; i < parts.length; i++) if (directories.has(parts.slice(0, i).join("/"))) return false;
     return true;
   };
+}
+
+/**
+ * The directories `eligibility` shows nothing inside, from the classifier's
+ * reading of a mapping: each unit's own directory, each page's that doesn't
+ * sync, and each path a record accounts for, those that are directories on
+ * the branch. What a pass's loose pages may show, and what connecting's
+ * preview counts as coming in only with a page that shows it.
+ */
+export function shownDirectories(classified: Classified, claimed: Iterable<string>, isDirectory: (path: string) => boolean): string[] {
+  return [...classified.units.filter((u) => u.path !== u.page).map((u) => u.path), ...classified.notSynced.map((n) => n.path), ...claimed].filter(isDirectory);
 }
 
 /** What a page or a stylesheet shows directly: each file it loads that the branch holds and may be shown, once, in the order it shows them. */

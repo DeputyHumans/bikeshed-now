@@ -28,7 +28,7 @@ import type { DocumentData, DocumentSnapshot, Firestore, Query } from "firebase-
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { githubAppSlug, githubClientId } from "../../config";
 import { canManageFolder, canReadFolder, isExpired, isPurged, isTrashed, openedReach, visibilityOf as docVisibility, type DocAclData, type FolderAclData } from "../acl";
-import { kindOf } from "../folders";
+import { kindOf, type Kind } from "../folders";
 import { safeSegment } from "../http";
 import { folderName, foldersBeneath, load, ManagementError, mappingRootBeneath, refuseNameProblems, refuseTrashed, type ManagementContext } from "../management";
 import { platformRootAmong, platformRootOf, spaceRootId } from "../platform";
@@ -40,6 +40,7 @@ import { IMPORTED_MODES, type InboundEntry } from "./inbound";
 import { kick } from "./kicks";
 import { isMappingRoot, markerOf } from "./marker";
 import { folderNameProblems, nameKey, type NameProblem } from "./names";
+import { eligibility, shownDirectories } from "./shown";
 
 /** How long a flow has, from start to connect. */
 export const LINK_TTL_MS = 30 * 60 * 1000;
@@ -453,13 +454,35 @@ async function wholeTree(repo: VerifiedRepo, branch: string, treeSha: string): P
  * The branch as connecting reads it, once whatever the number of paths: its
  * whole tree; each file or submodule in it by its key as a clone on macOS or
  * Windows sees it (`pathKey`), named as the branch spells it, which stands
- * where a folder would and has nothing written beneath it; and what its
+ * where a folder would and has nothing written beneath it; each directory,
+ * and by its key every spelling the branch has of it; and what its
  * .bikeshedignore leaves alone, read as a pass reads it (`ignoredBy`).
  */
 interface BranchView {
   tree: WholeTree;
   files: Map<string, string>;
+  directories: Set<string>;
+  spellings: Map<string, string[]>;
   ignored: (path: string, dir: boolean) => boolean;
+}
+
+/** The view of a tree whose ignore file says `ignored`: one walk over its paths. */
+function viewOf(tree: WholeTree, ignored: BranchView["ignored"]): BranchView {
+  const files = new Map<string, string>();
+  const directories = new Set<string>();
+  const spellings = new Map<string, string[]>();
+  for (const p of tree.keys()) {
+    files.set(pathKey(p), p);
+    for (let at = p.lastIndexOf("/"); at > 0; at = p.lastIndexOf("/", at - 1)) {
+      const dir = p.slice(0, at);
+      if (directories.has(dir)) break;
+      directories.add(dir);
+      const key = pathKey(dir);
+      spellings.set(key, [...(spellings.get(key) ?? []), dir]);
+    }
+  }
+  for (const list of spellings.values()) list.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  return { tree, files, directories, spellings, ignored };
 }
 
 /** What connecting a folder to a path would do: what the first pass would make of the path, counted, and connect's refusal in its words, or null. */
@@ -469,8 +492,12 @@ interface Judged {
   refusal: string | null;
 }
 
-/** Whether a path holds pages: anything the preview shows coming in, or not syncing. A folder counts only for the pages in it, and what is left alone not at all. */
+/** Whether a path holds pages: anything the preview shows coming in, or not syncing. A folder counts only for the pages in it, and other files not at all. */
 const holdsPages = (c: PreviewCounts): boolean => c.markdown + c.markdownBundles + c.html + c.htmlBundles + c.templates + c.designs + c.notSynced > 0;
+
+/** What the first pass after connecting would make of `root` for a folder of `space`: the classification of an empty folder, which knows no folder or record yet. */
+const firstPass = (view: BranchView, root: string, space: Kind) =>
+  classify({ root, space, entries: view.tree, ignored: view.ignored, known: { folders: new Set(), claimed: new Set() } });
 
 /**
  * Connecting in this stage needs each path to be a folder, or nothing yet: a
@@ -478,26 +505,42 @@ const holdsPages = (c: PreviewCounts): boolean => c.markdown + c.markdownBundles
  * What the path holds is what the first pass after connecting would make of
  * it: the classification a pass makes of an empty folder, which knows no
  * folder or record yet (lib/github/classify.ts), with the ignore file applied
- * as a pass applies it. A path that holds pages by it (`holdsPages`) connects
- * only to an empty folder (`folderIsEmpty`), whose first pass then brings them
- * in (lib/github/arrive.ts); connecting when both sides hold pages comes with
- * conflicts. What is left alone, ignored or beneath a dot-folder or
- * `node_modules/`, holds none, and neither does a folder that only a clone
- * would take for this one (`Docs` for `docs`), whose pages the send then
- * stands clear of. Connect and the preview both judge a path here, so the
- * preview's counts and connect's refusal never disagree. Emptiness is asked
- * only of a path that holds pages, outside the transaction: something put in
- * the folder after it is asked is what anything put there a moment after
- * connecting is, which sync takes as it takes any change.
+ * as a pass applies it, and of the other files, those a loose page there may
+ * show, by the rule a pass keeps (lib/github/shown.ts `eligibility`). What is
+ * left alone, ignored or beneath a dot-folder or `node_modules/`, holds no
+ * page.
+ *
+ * Another spelling of the path, `Docs` for `docs`, is another folder on
+ * GitHub that a clone on macOS or Windows takes for this one, and a pass
+ * reads only this spelling, so its pages would never come in yet share the
+ * folder in a clone: one that holds pages refuses connecting for any folder,
+ * naming the spelling GitHub has. A path that holds pages itself
+ * (`holdsPages`) connects only to an empty folder (`folderIsEmpty`), whose
+ * first pass then brings them in (lib/github/arrive.ts); connecting when both
+ * sides hold pages comes with conflicts.
+ *
+ * Connect and the preview both judge a path here, so the preview's counts and
+ * connect's refusal never disagree, and the dialog shows a refused row's
+ * refusal alone. Emptiness is asked only of a path that holds pages, outside
+ * the transaction: something put in the folder after it is asked is what
+ * anything put there a moment after connecting is, which sync takes as it
+ * takes any change.
  */
 async function judge(db: Firestore, repo: VerifiedRepo, branch: string, view: BranchView, f: { id: string; data: DocumentData; path: string }): Promise<Judged> {
-  const classified = classify({ root: f.path, space: kindOf(f.data), entries: view.tree, ignored: view.ignored, known: { folders: new Set(), claimed: new Set() } });
-  const counts = countsOf(classified);
+  const space = kindOf(f.data);
+  const classified = firstPass(view, f.path, space);
+  const directories = shownDirectories(classified, [], (d) => view.directories.has(d));
+  const counts = countsOf(classified, eligibility({ root: f.path, entries: view.tree, ignored: view.ignored, directories }));
   const key = pathKey(f.path);
   const parts = key === "" ? [] : key.split("/");
   for (let i = 1; i <= parts.length; i++) {
     const file = view.files.get(parts.slice(0, i).join("/"));
     if (file !== undefined) return { classified, counts, refusal: `${file} on ${branch} is a file, not a folder.` };
+  }
+  const other = (view.spellings.get(key) ?? []).find((s) => s !== f.path && holdsPages(countsOf(firstPass(view, s, space), () => false)));
+  if (other !== undefined) {
+    const refusal = `${named(other, repo.fullName, true)} on ${branch} has pages too, and a Mac or Windows clone sees it as the same folder as ${named(f.path, repo.fullName)}. Rename one of them on GitHub, or connect ${named(other, repo.fullName)} instead.`;
+    return { classified, counts, refusal };
   }
   if (holdsPages(counts) && !(await folderIsEmpty(db, f.id))) {
     const refusal = `${named(f.path, repo.fullName, true)} on ${branch} already has pages, and ${folderName(f.data)} isn't empty. To bring them in, connect an empty folder.`;
@@ -670,8 +713,7 @@ async function readied(ctx: ManagementContext, body: Record<string, unknown>): P
   const treeSha = await branchTree(repo, want.branch);
   const paths = want.mappings.map((m) => repoPathOf(m.path));
   const tree = await wholeTree(repo, want.branch, treeSha);
-  const files = new Map([...tree.keys()].map((p) => [pathKey(p), p]));
-  return { want, loaded, repo, paths, view: { tree, files, ignored: await ignoredBy(repo, tree) } };
+  return { want, loaded, repo, paths, view: viewOf(tree, await ignoredBy(repo, tree)) };
 }
 
 /**
@@ -688,9 +730,9 @@ async function readied(ctx: ManagementContext, body: Record<string, unknown>): P
  *    not theirs, expired or spent is 404);
  * 4. the branch exists;
  * 5. each path is a folder path, never `.github`;
- * 6. each path is a folder on the branch, or nothing yet, and one that holds
- *    pages, anything the preview shows coming in or not syncing, is
- *    connected to an empty folder (`judge`);
+ * 6. each path is a folder on the branch, or nothing yet; no other spelling
+ *    of it holds pages; and one that holds pages, anything the preview shows
+ *    coming in or not syncing, is connected to an empty folder (`judge`);
  * 7. a public or internal repository has every folder public now;
  * 8. no mapping nests on Bikeshed's side;
  * 9. no two paths overlap on the repository's.
@@ -819,6 +861,9 @@ export interface PreviewCounts {
   templates: number;
   designs: number;
   notSynced: number;
+  /** Other files a loose page there may show, so they come in only with a page that shows them (lib/github/shown.ts `eligibility`). */
+  ifShown: number;
+  /** Other files no page may show: left alone. */
   leftAlone: number;
 }
 
@@ -843,8 +888,13 @@ const COUNTED: Record<UnitKind, keyof PreviewCounts> = {
   design: "designs",
 };
 
-function countsOf(c: Classified): PreviewCounts {
-  const counts: PreviewCounts = { markdown: 0, markdownBundles: 0, html: 0, htmlBundles: 0, folders: c.folders.length, templates: 0, designs: 0, notSynced: c.notSynced.length, leftAlone: c.leftAlone.length };
+/** A classification counted: each unit by its kind, and each file no unit holds as coming in only if shown, by `eligible`, or left alone. */
+function countsOf(c: Classified, eligible: (path: string) => boolean): PreviewCounts {
+  const ifShown = c.leftAlone.filter(eligible).length;
+  const counts: PreviewCounts = {
+    markdown: 0, markdownBundles: 0, html: 0, htmlBundles: 0, folders: c.folders.length, templates: 0, designs: 0,
+    notSynced: c.notSynced.length, ifShown, leftAlone: c.leftAlone.length - ifShown,
+  };
   for (const u of c.units) counts[COUNTED[u.kind]] += 1;
   return counts;
 }

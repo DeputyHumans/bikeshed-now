@@ -106,7 +106,6 @@ function listed(names: string[]): string {
 const namesOf = (e: unknown): string[] => (e instanceof ApiError && e.names ? e.names : []);
 
 
-
 export function GitHubDialog(props: GitHubDialogProps) {
   // Decided once: a root that a flow connects meanwhile stays in the flow.
   const [managing] = useState(props.start.kind === "open" && syncRootOf(props.folder) !== null);
@@ -472,7 +471,8 @@ function ConnectFlow({ folder, folders, me, builtIn, start, onShare, onClose }: 
                 <Icon name="sync" size={16} />
                 <span className="share-principal">
                   <span className="share-name">{mappingLine(repo.fullName, branch, normalPath(r.path), nameOf(r.folderId))}</span>
-                  {row ? <PreviewLines row={row} /> : null}
+                  {/* A refused row says its refusal alone, above: never counts beside it. */}
+                  {row && !row.refusal ? <PreviewLines row={row} /> : null}
                 </span>
               </li>
             );

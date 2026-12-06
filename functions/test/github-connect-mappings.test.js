@@ -866,22 +866,26 @@ for (const trackQueries of [true, false]) {
 
 const sync = require("./github-world.js");
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0xff, 0xfe]);
-const NONE = { markdown: 0, markdownBundles: 0, html: 0, htmlBundles: 0, folders: 0, templates: 0, designs: 0, notSynced: 0, leftAlone: 0 };
+const NONE = { markdown: 0, markdownBundles: 0, html: 0, htmlBundles: 0, folders: 0, templates: 0, designs: 0, notSynced: 0, ifShown: 0, leftAlone: 0 };
 const preview = (state, repo, branch, mappings) => ({ ...connect(state, repo, branch, mappings), op: "preview" });
 
 /**
  * What the passes brought into a mapping's tree, counted as a preview counts: each document by its kind, a loose page by its
- * record's `shown`, every folder made beneath the root, each page listed as not synced, and every file under the path that no
- * record holds and no such entry names.
+ * record's `shown`, every other file a loose page's record holds, written or a copy, as come in with a page that shows it, every
+ * folder made beneath the root, each page listed as not synced, and every file under the path that no record holds and no such
+ * entry names. `held` collects every file a record holds.
  */
-function arrivedIn(w, root, path) {
+function arrivedIn(w, root, path, held = new Set()) {
   const counts = { ...NONE };
-  const held = new Set();
+  const shownIn = new Set();
   for (const [key, d] of w.store.entries()) {
     if (!/^docs\/[^/]+$/.test(key) || d.sync?.root !== root) continue;
     const id = key.slice("docs/".length);
     const rec = w.item(id);
-    for (const p of Object.keys(rec.paths)) held.add(p);
+    for (const p of [...Object.keys(rec.paths), ...Object.keys(rec.shown?.copies ?? {})]) {
+      held.add(p);
+      if (rec.shown && p !== rec.path) shownIn.add(p);
+    }
     const v = w.store.get(`docs/${id}/versions/${d.currentVersion}`);
     if (d.kind === "template") counts.templates += 1;
     else if (d.kind === "design") counts.designs += 1;
@@ -890,11 +894,12 @@ function arrivedIn(w, root, path) {
   counts.folders = [...w.store.entries()].filter(([k, f]) => /^folders\/[^/]+$/.test(k) && f.sync?.root === root && k !== `folders/${root}`).length;
   const pages = (w.mapping(root).attention ?? []).filter((a) => a.docId === undefined);
   counts.notSynced = pages.length;
+  counts.ifShown = shownIn.size;
   counts.leftAlone = Object.keys(w.files()).filter((p) => p.startsWith(`${path}/`) && !held.has(p) && !pages.some((a) => a.path === p)).length;
   return counts;
 }
 
-test("a path with pages connects when the folder is empty, and the first pass brings them in, as its preview counted", async () => {
+test("a path with pages connects when the folder is empty, and the first pass brings them in, as its preview counted, what a loose page shows included", async () => {
   const w = sync.world();
   const state = STATE("p");
   w.store.set(`githubLinks/${state}`, link("u-ana", "ana-gh", 4242, [{ id: 101, fullName: "ana-gh/notes", private: true, visibility: "private", defaultBranch: "main", installationId: 7 }]));
@@ -907,11 +912,16 @@ test("a path with pages connects when the folder is empty, and the first pass br
     "notes/guide/shot.png": PNG,
     "notes/site/index.html": "<!doctype html><html><head><title>Site</title></head><body><p>Site</p></body></html>\n",
     "notes/site/style.css": "body { margin: 0 }\n",
-    "notes/about.html": "<!doctype html><html><head><title>About</title></head><body><p>About</p></body></html>\n",
+    // A loose page beside the folders of what it shows, as a docs folder lays one out.
+    "notes/about.html": '<!doctype html><html><head><title>About</title><link rel="stylesheet" href="css/site.css"></head><body><img src="pics/logo.png"></body></html>\n',
+    "notes/css/site.css": "body { margin: 0 }\n",
+    "notes/pics/logo.png": PNG,
     "notes/team/a.md": "# A\n",
     "notes/team/b.md": "# B\n",
+    // Left alone: ignored, beneath a dot-folder, beneath node_modules.
     "notes/drafts/x.md": "# X\n",
-    "notes/report.pdf": "%PDF-1.4\n",
+    "notes/.cache/x.png": PNG,
+    "notes/node_modules/pkg/index.js": "module.exports = 1;\n",
   });
   const mappings = [{ folderId: "plain", path: "notes" }];
   const body = { state, repoId: 101, branch: "main", mappings };
@@ -920,7 +930,7 @@ test("a path with pages connects when the folder is empty, and the first pass br
   const seen = await w.op({ op: "preview", ...body });
   assert.equal(seen.status, 200, JSON.stringify(seen.body));
   assert.equal(seen.headers["cache-control"], "private, no-store");
-  const counts = { ...NONE, markdown: 4, markdownBundles: 1, html: 1, htmlBundles: 1, folders: 1, notSynced: 1, leftAlone: 2 };
+  const counts = { ...NONE, markdown: 4, markdownBundles: 1, html: 1, htmlBundles: 1, folders: 1, notSynced: 1, ifShown: 2, leftAlone: 3 };
   assert.deepEqual(seen.body, { rows: [{ folderId: "plain", path: "notes", counts, notSynced: [{ path: "notes/plan.md", reason: "name-clash-on-github" }] }] });
   assert.equal(JSON.stringify([...w.store.entries()].sort()), before, "the preview writes nothing");
   assert.deepEqual(w.gh.requests.slice(asked).map((q) => `${q.method} ${q.path.replace(/\?.*$/, "")}`), [
@@ -934,12 +944,19 @@ test("a path with pages connects when the folder is empty, and the first pass br
   assert.equal(r.status, 200, JSON.stringify(r.body));
   await w.drain();
   assert.equal(w.mapping("plain").state, "connected");
-  assert.deepEqual(arrivedIn(w, "plain", "notes"), counts, "what came in is what the preview counted");
+  const held = new Set();
+  assert.deepEqual(arrivedIn(w, "plain", "notes", held), counts, "what came in is what the preview counted");
+  // File by file: what about.html shows came in with it, and nothing counted as left alone came in.
+  const shown = ["notes/css/site.css", "notes/pics/logo.png"];
+  const ruledOut = ["notes/.cache/x.png", "notes/drafts/x.md", "notes/node_modules/pkg/index.js"];
+  assert.deepEqual(shown.filter((p) => held.has(p)), shown, "every file a loose page shows is held by a record");
+  assert.deepEqual(ruledOut.filter((p) => held.has(p)), [], "no file counted as left alone is held by a record");
+  assert.deepEqual([counts.ifShown, counts.leftAlone], [shown.length, ruledOut.length]);
   const team = [...w.store.entries()].find(([k, f]) => /^folders\/[^/]+$/.test(k) && f.name === "team");
   assert.deepEqual([team?.[1].parentId, team?.[1].sync?.root], ["plain", "plain"]);
 });
 
-test("preview counts each kind, lists at most five that won't sync, counts what is left alone, and writes nothing", async () => {
+test("preview counts each kind, lists at most five that won't sync, counts what comes in only if shown and what is left alone, and writes nothing", async () => {
   const github = GITHUB();
   const file = (path, sha = "f") => ({ path, mode: "100644", type: "blob", sha });
   github.branches[101].preview = { sha: "c101p", tree: "t101p" };
@@ -952,7 +969,8 @@ test("preview counts each kind, lists at most five that won't sync, counts what 
       { path: "docs/link.md", mode: "120000", type: "blob", sha: "l" },
       ...[1, 2, 3, 4, 5, 6].flatMap((i) => [file(`docs/T${i}.md`), file(`docs/t${i}.md`)]),
       file("forms/invoice/index.html"), file("forms/brief.md"), file("forms/README.md"),
-      file("brand/acme/DESIGN.md"), file("brand/loose.md"),
+      // What a design's build writes stays inside the design's directory, which no loose page shows into: left alone.
+      file("brand/acme/DESIGN.md"), file("brand/acme/exports/logo.svg"), file("brand/loose.md"),
     ],
   };
   github.blobs = { "101:ign": Buffer.from("docs/drafts/\n").toString("base64") };
@@ -966,11 +984,12 @@ test("preview counts each kind, lists at most five that won't sync, counts what 
     rows: [
       {
         folderId: "handbook", path: "docs",
-        counts: { ...NONE, markdown: 9, markdownBundles: 1, html: 2, htmlBundles: 1, folders: 1, notSynced: 7, leftAlone: 3 },
+        // docs/LICENSE may be shown by a loose page; drafts/ is ignored and .notes/ a dot-folder.
+        counts: { ...NONE, markdown: 9, markdownBundles: 1, html: 2, htmlBundles: 1, folders: 1, notSynced: 7, ifShown: 1, leftAlone: 2 },
         notSynced: [{ path: "docs/link.md", reason: "link-on-github" }, twin(1), twin(2), twin(3), twin(4)],
       },
       { folderId: "forms", path: "forms", counts: { ...NONE, templates: 2, notSynced: 1 }, notSynced: [{ path: "forms/README.md", reason: "not-a-template" }] },
-      { folderId: "brand", path: "brand", counts: { ...NONE, designs: 1, notSynced: 1 }, notSynced: [{ path: "brand/loose.md", reason: "not-a-design" }] },
+      { folderId: "brand", path: "brand", counts: { ...NONE, designs: 1, notSynced: 1, leftAlone: 1 }, notSynced: [{ path: "brand/loose.md", reason: "not-a-design" }] },
     ],
   });
   assert.equal(w.snapshot(), before, "nothing written: no link spent or claimed, no kick, no claim, mapping or connection");
@@ -1047,7 +1066,7 @@ test("a folder that isn't empty connects to a path whose only pages are ignored 
   });
   const w = world({ github, seed: HELD });
   const seen = await w.op(preview(ANA_LINK, REPO.notes, "judged", [{ folderId: "handbook", path: "docs" }]));
-  assert.deepEqual(seen.body.rows, [{ folderId: "handbook", path: "docs", counts: { ...NONE, leftAlone: 7 }, notSynced: [] }], "Brings in nothing, and nothing won't sync");
+  assert.deepEqual(seen.body.rows, [{ folderId: "handbook", path: "docs", counts: { ...NONE, ifShown: 1, leftAlone: 6 }, notSynced: [] }], "Brings in nothing, and nothing won't sync");
   w.gh.requests.length = 0;
   const r = await w.op(connect(ANA_LINK, REPO.notes, "judged", [{ folderId: "handbook", path: "docs" }]));
   assert.equal(r.status, 200, JSON.stringify(r.body));
@@ -1058,6 +1077,47 @@ test("a folder that isn't empty connects to a path whose only pages are ignored 
     "/repos/ana-gh/notes/git/trees/t101j?recursive=1",
     "/repos/ana-gh/notes/git/blobs/s0",
   ], "the branch, the tree once and the ignore file once");
+});
+
+/** 4b-R38's words: pages under `other`, a spelling a clone takes for `path`. */
+const twinWords = (other, path, branch) =>
+  `${other} on ${branch} has pages too, and a Mac or Windows clone sees it as the same folder as ${path}. Rename one of them on GitHub, or connect ${other} instead.`;
+
+test("pages under another letter-case spelling of the path refuse connecting for an empty folder and one that isn't, as the preview's row says, word for word", async () => {
+  const cases = [
+    ["Docs for docs", { "Docs/a.md": "# A\n", "docs/logo.png": "png" }, "docs", "Docs"],
+    ["pages under both spellings", { "Docs/a.md": "# A\n", "docs/b.md": "# B\n" }, "docs", "Docs"],
+    ["a deeper segment", { "docs/Handbook/x.md": "# X\n" }, "docs/handbook", "docs/Handbook"],
+    ["another Unicode form", { "Cafe\u0301/menu.md": "# Menu\n" }, "caf\u00e9", "Cafe\u0301"],
+    ["a page that won't sync", { "Docs/x.md": { mode: "120000", type: "blob", sha: "l" } }, "docs", "Docs"],
+  ];
+  for (const [label, files, path, other] of cases) {
+    for (const seed of [{}, HELD]) {
+      const which = `${label}, ${seed === HELD ? "a folder that isn't empty" : "an empty folder"}`;
+      const w = world({ github: judgedTree(files), seed });
+      const before = w.snapshot();
+      const seen = await w.op(preview(ANA_LINK, REPO.notes, "judged", [{ folderId: "handbook", path }]));
+      const r = await w.op(connect(ANA_LINK, REPO.notes, "judged", [{ folderId: "handbook", path }]));
+      assert.deepEqual(answer(r), { status: 409, body: { error: twinWords(other, path, "judged") } }, which);
+      assert.equal(seen.body.rows[0].refusal, r.body.error, `${which}: the preview's row says what connect does`);
+      assert.equal(w.snapshot(), before, `${which}: nothing written`);
+    }
+  }
+});
+
+test("another spelling of the path refuses only for pages that would come in or not sync there, and the exact path's pages still connect an empty folder", async () => {
+  for (const [label, files] of [
+    ["no page at all", { "Docs/logo.png": "png", "docs/a.md": "# A\n" }],
+    ["pages only beneath node_modules or a dot-folder", { "Docs/node_modules/x/a.md": "# A\n", "Docs/.cache/b.md": "# B\n", "docs/a.md": "# A\n" }],
+    ["pages only the ignore file matches", { ".bikeshedignore": "Docs/\n", "Docs/a.md": "# A\n", "docs/a.md": "# A\n" }],
+  ]) {
+    const w = world({ github: judgedTree(files) });
+    const seen = await w.op(preview(ANA_LINK, REPO.notes, "judged", [{ folderId: "handbook", path: "docs" }]));
+    assert.equal(seen.body.rows[0].refusal, undefined, label);
+    assert.equal(seen.body.rows[0].counts.markdown, 1, `${label}: docs/a.md comes in`);
+    const r = await w.op(connect(ANA_LINK, REPO.notes, "judged", [{ folderId: "handbook", path: "docs" }]));
+    assert.equal(r.status, 200, `${label}: ${JSON.stringify(r.body)}`);
+  }
 });
 
 test("a folder that isn't empty is refused for a path whose only pages are case twins, as its preview shows one that won't sync", async () => {
@@ -1072,7 +1132,7 @@ test("a folder that isn't empty is refused for a path whose only pages are case 
   assert.equal(w.snapshot(), before);
 });
 
-test("preview and connect agree: a folder that isn't empty is refused exactly when the preview shows anything that comes in or won't sync", async () => {
+test("preview and connect agree: a folder that isn't empty is refused for pages exactly when the preview shows anything that comes in or won't sync, and for another spelling's pages whatever it shows", async () => {
   const LINK = { mode: "120000", type: "blob", sha: "l" };
   const cases = [
     ["an image alone", "document", { "docs/logo.png": "png" }, false],
@@ -1083,8 +1143,8 @@ test("preview and connect agree: a folder that isn't empty is refused exactly wh
     ["pages only the ignore file matches", "document", { ".bikeshedignore": "/docs/\n", "docs/a.md": "# A\n" }, false],
     ["a README in a Templates folder, which won't sync", "template", { "docs/README.md": "# Forms\n" }, true],
     ["a page in a Design systems folder, which won't sync", "design", { "docs/notes.md": "# Notes\n" }, true],
-    // Another spelling of the path is another folder on GitHub: nothing of it comes in, and the send stands clear of it.
-    ["pages only under another spelling of the path", "document", { "Docs/a.md": "# A\n" }, false],
+    // Another spelling of the path: nothing of it comes in, yet a clone takes it for this folder (4b-R38).
+    ["pages only under another spelling of the path", "document", { "Docs/a.md": "# A\n" }, "twin"],
   ];
   for (const [label, space, files, refused] of cases) {
     const kind = space === "document" ? {} : { kind: space };
@@ -1093,11 +1153,12 @@ test("preview and connect agree: a folder that isn't empty is refused exactly wh
     const seen = await w.op(preview(ANA_LINK, REPO.notes, "judged", [{ folderId: "judged", path: "docs" }]));
     assert.equal(seen.status, 200, `${label}: ${JSON.stringify(seen.body)}`);
     const row = seen.body.rows[0];
-    const shows = Object.entries(row.counts).some(([k, n]) => !["folders", "leftAlone"].includes(k) && n > 0);
-    assert.equal(shows, refused, `${label}: the preview ${refused ? "shows" : "shows nothing of"} what comes in or won't sync`);
+    const shows = Object.entries(row.counts).some(([k, n]) => !["folders", "ifShown", "leftAlone"].includes(k) && n > 0);
+    assert.equal(shows, refused === true, `${label}: the preview ${refused === true ? "shows" : "shows nothing of"} what comes in or won't sync`);
     const r = await w.op(connect(ANA_LINK, REPO.notes, "judged", [{ folderId: "judged", path: "docs" }]));
     if (refused) {
-      assert.deepEqual(answer(r), { status: 409, body: { error: notEmpty("docs", "judged", "Judged") } }, label);
+      const error = refused === "twin" ? twinWords("Docs", "docs", "judged") : notEmpty("docs", "judged", "Judged");
+      assert.deepEqual(answer(r), { status: 409, body: { error } }, label);
       assert.equal(row.refusal, r.body.error, `${label}: the preview's words are connect's`);
     } else {
       assert.equal(r.status, 200, `${label}: ${JSON.stringify(r.body)}`);

@@ -208,6 +208,9 @@ export interface PreviewCounts {
   templates: number;
   designs: number;
   notSynced: number;
+  /** Other files a loose page there may show, which come in only with a page that shows them. */
+  ifShown: number;
+  /** Other files no page may show. */
   leftAlone: number;
 }
 

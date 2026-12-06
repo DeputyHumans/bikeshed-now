@@ -363,7 +363,7 @@ describe("connecting", () => {
     await heading("Connected");
   });
 
-  const NONE = { markdown: 0, markdownBundles: 0, html: 0, htmlBundles: 0, folders: 0, templates: 0, designs: 0, notSynced: 0, leftAlone: 0 };
+  const NONE = { markdown: 0, markdownBundles: 0, html: 0, htmlBundles: 0, folders: 0, templates: 0, designs: 0, notSynced: 0, ifShown: 0, leftAlone: 0 };
 
   it("the dialog shows each row's counts before Connect", async () => {
     replies.preview = () =>
@@ -372,7 +372,7 @@ describe("connecting", () => {
           {
             folderId: "handbook",
             path: "docs/handbook",
-            counts: { ...NONE, markdown: 12, htmlBundles: 2, folders: 3, notSynced: 7, leftAlone: 3 },
+            counts: { ...NONE, markdown: 12, htmlBundles: 2, folders: 3, notSynced: 7, ifShown: 2, leftAlone: 3 },
             notSynced: [
               { path: "docs/handbook/link.md", reason: "link-on-github" },
               { path: "docs/handbook/t1.md", reason: "name-clash-on-github" },
@@ -401,6 +401,7 @@ describe("connecting", () => {
     expect([...handbook.querySelectorAll(".share-sub")].map((e) => e.textContent)).toEqual([
       "Brings in 12 Markdown documents, 2 HTML bundles and 3 folders from docs/handbook.",
       "7 pages won't sync.",
+      "2 other files come in only with a page that shows them.",
       "3 other files are left alone.",
       "docs/handbook/link.md: It's a link or a submodule, which Bikeshed can't bring in.",
       "docs/handbook/t1.md: A file on GitHub has the same name in another letter case or with another extension, and a folder in Bikeshed can't hold both.",
@@ -425,6 +426,11 @@ describe("connecting", () => {
     const alert = await screen.findByRole("alert");
     expect(alert.className).toContain("banner-error");
     expect(alert.textContent).toBe(words);
+    // The refused row says nothing of what it brings in, so no "Brings in nothing" ever sits beside a refusal; the other row does.
+    await screen.findByText("Brings in nothing from docs/policies.");
+    const [refusedRow, otherRow] = screen.getAllByRole("listitem");
+    expect(refusedRow.querySelectorAll(".share-sub")).toHaveLength(0);
+    expect(otherRow.querySelectorAll(".share-sub")).toHaveLength(1);
     expect(button("Connect").disabled).toBe(true);
     expect(posted.filter((p) => p.op === "connect")).toEqual([]);
     // Back to change it: Confirm asks again.

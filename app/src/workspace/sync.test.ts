@@ -797,23 +797,29 @@ describe("the words said where they show, kept here with the rest (SPEC §27)", 
 });
 
 describe("what connecting a path brings in, as the last step before Connect says it (SPEC §27)", () => {
-  const NONE = { markdown: 0, markdownBundles: 0, html: 0, htmlBundles: 0, folders: 0, templates: 0, designs: 0, notSynced: 0, leftAlone: 0 };
+  const NONE = { markdown: 0, markdownBundles: 0, html: 0, htmlBundles: 0, folders: 0, templates: 0, designs: 0, notSynced: 0, ifShown: 0, leftAlone: 0 };
 
   it("names each kind that comes in, joined, then from where, and what won't sync or is left alone only when there is any", () => {
     expect(previewLines({ path: "docs/handbook", counts: { ...NONE, markdown: 12, htmlBundles: 2, folders: 3 } })).toEqual([
       "Brings in 12 Markdown documents, 2 HTML bundles and 3 folders from docs/handbook.",
     ]);
-    expect(previewLines({ path: "docs", counts: { ...NONE, markdown: 2, markdownBundles: 3, html: 4, htmlBundles: 5, templates: 6, designs: 7, folders: 8, notSynced: 7, leftAlone: 3 } })).toEqual([
+    expect(previewLines({ path: "docs", counts: { ...NONE, markdown: 2, markdownBundles: 3, html: 4, htmlBundles: 5, templates: 6, designs: 7, folders: 8, notSynced: 7, ifShown: 4, leftAlone: 3 } })).toEqual([
       "Brings in 2 Markdown documents, 3 Markdown bundles, 4 HTML documents, 5 HTML bundles, 6 templates, 7 design systems and 8 folders from docs.",
       "7 pages won't sync.",
+      "4 other files come in only with a page that shows them.",
       "3 other files are left alone.",
+    ]);
+    expect(previewLines({ path: "docs", counts: { ...NONE, markdown: 1, ifShown: 2 } })).toEqual([
+      "Brings in 1 Markdown document from docs.",
+      "2 other files come in only with a page that shows them.",
     ]);
   });
 
   it("says one as one, the whole repository by name, and nothing as nothing", () => {
-    expect(previewLines({ path: "", counts: { markdown: 1, markdownBundles: 1, html: 1, htmlBundles: 1, templates: 1, designs: 1, folders: 1, notSynced: 1, leftAlone: 1 } })).toEqual([
+    expect(previewLines({ path: "", counts: { markdown: 1, markdownBundles: 1, html: 1, htmlBundles: 1, templates: 1, designs: 1, folders: 1, notSynced: 1, ifShown: 1, leftAlone: 1 } })).toEqual([
       "Brings in 1 Markdown document, 1 Markdown bundle, 1 HTML document, 1 HTML bundle, 1 template, 1 design system and 1 folder from the whole repository.",
       "1 page won't sync.",
+      "1 other file comes in only with a page that shows it.",
       "1 other file is left alone.",
     ]);
     expect(previewLines({ path: "docs", counts: { ...NONE, templates: 1 } })).toEqual(["Brings in 1 template from docs."]);
