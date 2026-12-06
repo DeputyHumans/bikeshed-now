@@ -92,7 +92,7 @@ import { descendsFrom, entryIn, Paused, READ_PAUSES, readHead, readMappingTrees,
 import { branchPath, publicByHome, publicNow, repoMayHold, visibilityOf } from "./connect";
 import { gitBlobSha, isUtf8Text } from "./gitsha";
 import { IGNORE_FILE, IGNORE_MAX_BYTES, ignoring, parseIgnore, type IgnoreRules } from "./ignore";
-import { IMPORTED_MODES, shapeOf, type InboundHold } from "./inbound";
+import { IMPORTED_MODES, pageOfRecord, shapeOf, type InboundHold } from "./inbound";
 import { layoutOf, type LayoutOutput } from "./layout";
 import { connectionRef, leaseOf, ours, stillOurs, type LeaseRun } from "./lease";
 import { markerOf } from "./marker";
@@ -862,10 +862,11 @@ function movedFiles(record: ItemRecord | undefined): string[] {
  *
  * - An item whose own place matches, where it goes now or, for one gone from
  *   its tree, where its record has it, is refused `ignored`, nothing of it
- *   written or deleted and its record kept; so is one whose page matches
- *   (`pages`), since a directory without its page reads as no document at all
- *   (ruling 4b-R16), and one with nothing left to send once what matches is
- *   left out. A refusal for anything else gives way to it, since none of it
+ *   written or deleted and its record kept; so is one whose page matches,
+ *   as the layout names it (`laid`), or for one gone, as its record does
+ *   (`pageOfRecord`), since a directory without its page reads as no
+ *   document at all (ruling 4b-R16), and one with nothing left to send once
+ *   what matches is left out. A refusal for anything else gives way to it, since none of it
  *   goes.
  * - In any other, each file it would send that matches is left out, and the
  *   item reads `partial` `ignored` naming them, unless it is partial for a
@@ -903,7 +904,9 @@ export function leftAlone(
         ? (it.path !== undefined && ignored(it.path, !files.some((f) => f.repoPath === it.path))) ||
           (laid.has(it.docId) && ignored(laid.get(it.docId)!.page, false)) ||
           (files.length > 0 && matched.size === files.length)
-        : rec !== undefined && recordedAt !== "" && ignored(recordedAt, !Object.hasOwn(rec.paths, recordedAt));
+        : rec !== undefined &&
+          recordedAt !== "" &&
+          (ignored(recordedAt, !Object.hasOwn(rec.paths, recordedAt)) || [pageOfRecord({ path: recordedAt, paths: rec.paths })].some((p) => p !== undefined && ignored(p, false)));
     if (refused) {
       const { refuse: _refused, partial: _partial, ...rest } = it;
       return { ...rest, refuse: { reason: "ignored" } };

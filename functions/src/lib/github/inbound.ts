@@ -88,8 +88,9 @@ import { directoryForm, nameKey } from "./names";
  * are read, which ingest does, not this plan.
  *
  * What .bikeshedignore leaves alone (`ignored`, lib/github/ignore.ts) is
- * none of this plan's. A record whose main path matches, or whose document
- * Bikeshed has at a place that matches, is planned nothing at all, whatever
+ * none of this plan's. A record whose main path or page matches, or whose
+ * document Bikeshed has at a place, or with a page, that matches
+ * (`pageOfRecord`), is planned nothing at all, whatever
  * GitHub did (`alone`): it keeps its record, and is decided from there once
  * the line goes, or once the send has taken a document moved out of such a
  * place to where it is now and its record names only that (ruling 4b-R14).
@@ -310,6 +311,21 @@ export function leftOut(rel: string, kind: InboundDoc["kind"]): boolean {
 /** What a plan leaves alone: nothing, unless .bikeshedignore says so. */
 type Ignored = (path: string, dir: boolean) => boolean;
 
+/** The names a directory's page has, as the layout names it, in the order a record without its version is read for one. */
+const PAGE_NAMES: readonly string[] = ["index.md", "index.html", "index.htm", "DESIGN.md"];
+
+/**
+ * A record's page, the file a person reads and edits, as the layout names it
+ * (lib/github/layout.ts): a one-file record's own file; in a directory, the
+ * version's `page` when it is known, else the first of `PAGE_NAMES` the
+ * record names. Undefined for a directory with none of them.
+ */
+export function pageOfRecord(rec: { path: string; paths: Record<string, string> }, page?: string): string | undefined {
+  if (shapeOf(rec) === "file") return rec.path;
+  if (page) return join(rec.path, page);
+  return PAGE_NAMES.map((name) => join(rec.path, name)).find((p) => Object.hasOwn(rec.paths, p));
+}
+
 /** The files a record names, by version path, but any .bikeshedignore leaves alone, which are no file of the document's (ruling 4b-R14). */
 function recordedFiles(doc: InboundDoc, rec: InboundRecord, ignored: Ignored): Files {
   const out: Files = new Map();
@@ -442,9 +458,11 @@ export function planInbound(input: InboundInput): InboundPlan {
     if (Object.keys(rec.paths ?? {}).length === 0 && rec.moved === undefined) continue;
     const doc = docs.get(docId);
     // Where its record has it, or where Bikeshed has it now, is left alone: so is it, until the send moves it out (ruling 4b-R14).
+    // So is one whose page is, at either place, since without its page a directory reads as no document at all (ruling 4b-R16).
     const directory = shapeOf(rec) === "directory";
     const now = doc ? currentPath(doc) : undefined;
-    if ([rec.path, now].some((p) => p !== undefined && p !== "" && ignored(p, directory))) {
+    const pages = [pageOfRecord(rec, doc?.page || undefined), directory && now !== undefined && doc?.page ? join(now, doc.page) : undefined];
+    if ([rec.path, now].some((p) => p !== undefined && p !== "" && ignored(p, directory)) || pages.some((p) => p !== undefined && ignored(p, false))) {
       alone.add(docId);
       continue;
     }

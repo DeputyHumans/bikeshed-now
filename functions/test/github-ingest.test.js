@@ -3388,3 +3388,54 @@ test("a file both sides changed while .bikeshedignore left it alone waits as cha
   assert.deepEqual(w.doc("guide").sync.detail, ["docs/guide/art.psd"]);
   assert.deepEqual(w.mapping("hb").attention.map((a) => [a.docId, a.reason]), [["guide", "changed-on-github"]]);
 });
+
+/** A directory document synced, then its page matched by `*.md`: what its record agreed then, to check it is kept. */
+async function pageMatched(w) {
+  w.publish("guide", "hb", guideWith("# Guide\n", null));
+  await w.pass();
+  const had = { paths: w.item("guide").paths, version: w.item("guide").version, path: w.item("guide").path };
+  w.push({ ".bikeshedignore": "*.md\n" });
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(stateOf(w, "guide").slice(0, 2), ["refused", "ignored"]);
+  return had;
+}
+const agreed = (w, id) => ({ paths: w.item(id)?.paths, version: w.item(id)?.version, path: w.item(id)?.path });
+
+test("a document whose page .bikeshedignore matches is left alone when GitHub removes the rest of its files: nothing is put in the Trash, and its record stays (ruling 4b-R16)", async () => {
+  const w = world();
+  const had = await pageMatched(w);
+  w.push({ "docs/guide/img/a.png": null });
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.doc("guide").trashed, undefined);
+  assert.equal(w.doc("guide").currentVersion, "v1");
+  assert.deepEqual(agreed(w, "guide"), had);
+  assert.equal(w.files()["docs/guide/index.md"], "# Guide\n", "nothing removed on GitHub");
+  assert.equal(w.mapping("hb").state, "connected");
+});
+
+test("a document whose page .bikeshedignore matches is left alone when GitHub renames its directory: neither moved nor put in the Trash, its record stays, and GitHub's copy too (ruling 4b-R16)", async () => {
+  const w = world();
+  const had = await pageMatched(w);
+  w.push(
+    { "docs/guide/img/a.png": null, "docs/guide/index.md": null, "docs/guide2/img/a.png": "PNG", "docs/guide2/index.md": "# Guide\n" },
+    { renames: { "docs/guide/img/a.png": "docs/guide2/img/a.png", "docs/guide/index.md": "docs/guide2/index.md" } },
+  );
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.doc("guide").trashed, undefined);
+  assert.deepEqual([w.doc("guide").folderId, w.doc("guide").fileName], ["hb", "guide.md"]);
+  assert.deepEqual(agreed(w, "guide"), had);
+  assert.deepEqual([w.files()["docs/guide2/index.md"], w.files()["docs/guide2/img/a.png"]], ["# Guide\n", "PNG"]);
+});
+
+test("a document whose page .bikeshedignore matches, put in the Trash in Bikeshed, removes nothing from GitHub and keeps its record (ruling 4b-R16)", async () => {
+  const w = world();
+  const had = await pageMatched(w);
+  await w.run(() => require("../lib/lib/trash.js").trashDocument(anasCtx(w), "guide"));
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual([w.files()["docs/guide/index.md"], w.files()["docs/guide/img/a.png"]], ["# Guide\n", "PNG"], "nothing removed on GitHub");
+  assert.deepEqual(agreed(w, "guide"), had);
+});
