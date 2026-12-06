@@ -63,6 +63,14 @@ test("referencesIn reads a Markdown image only in Markdown, and a stylesheet onl
   assert.deepEqual(urls(css, "css"), ["base.css", "base.css", "../fonts/a.woff2", "img/x.png"], "an @import url() is both, and a src= in a stylesheet is no load");
 });
 
+test("referencesIn reads a quoted address to its own closing quote, whatever it holds, and nothing inside it is a load of its own", () => {
+  assert.deepEqual(urls('<img src="img/data=1.png">', "html"), ["img/data=1.png"]);
+  assert.deepEqual(urls('.x { background: url("img/a-url(1).png") }', "css"), ["img/a-url(1).png"]);
+  assert.deepEqual(urls('<img srcset="a.png 1x, img/poster=2.png 2x">', "html"), ["a.png", "img/poster=2.png"]);
+  assert.deepEqual(urls("![a](<img/data=1.png>)", "markdown"), ["img/data=1.png"]);
+  assert.deepEqual(urls('<video src="a.mp4" poster=still.png></video><img src=b.png>', "html"), ["a.mp4", "still.png", "b.png"], "outside a quote, each is its own");
+});
+
 test("referencesIn keeps each load's place in the text, so the first a page shows comes first", () => {
   const got = lib().referencesIn('<p>![b](b.png)</p><img src="a.png">![c](c.png)', "markdown");
   assert.deepEqual(got.map((r) => [r.url, r.how]), [["b.png", "a Markdown image"], ["a.png", "a src="], ["c.png", "a Markdown image"]]);
@@ -113,6 +121,12 @@ const CORPUS = [
   "<p>src= //x.example</p>",
   "<p>src=//x.example data=/local</p>",
   "<style>.a{background:url(\"//x.example/a.png\")}</style>",
+  // Markdown takes no space after its `<`, so none of these is another site's address.
+  "![a](< //x.example/a.png>)",
+  "![a](<\t//x.example/a.png>)",
+  "![a](< https://x.example/a.png>)",
+  "<img src=\" //x.example/a.png\">",
+  "url( ' //x.example/a.png' )",
 ];
 
 test("externalFetches answers exactly what it answered before, on every text the corpus holds", () => {
@@ -124,6 +138,8 @@ test("externalFetches answers exactly what it answered before, on 10,000 texts m
     "<img ", "<link ", "<iframe ", "<object ", "<embed ", "<a ", "<video ", "src", "srcset", "poster", "data", "href", "data-src", "src2",
     "=", " = ", '"', "'", " ", "\t", "\n", ">", "<", "url(", "url( ", ")", "@import ", "@import url(", "![", "](", "]", "[", "<", ",",
     "//", "https://", "HTTP://", "http:", "x.example/a.png", "a.png", "1x", "2x", ";", "local.css", "my", "url",
+    // Whitespace after each opener and each quote, which an address may or may not start with.
+    "](< ", "](<\t", "(< ", "< ", "=\" ", "=' ", "url(\" ", "url(' ", "@import \" ", "src= ", "data=\t",
   ];
   let seed = 20261206;
   const random = () => {
@@ -185,6 +201,16 @@ function timed(fn) {
  */
 const TIME_BUDGET_MS = 3_000;
 const MEGABYTE = 1024 * 1024;
+
+test("a megabyte after one unclosed quote scans in linear time: the quote is read as far as its cap, and what follows on its own", () => {
+  for (const text of ['src="' + "src=".repeat(MEGABYTE / 4), "url('" + "url(".repeat(MEGABYTE / 4), 'srcset="' + "a.png 1x, ".repeat(MEGABYTE / 10), 'src="' + "a".repeat(MEGABYTE)]) {
+    const ms = timed(() => {
+      lib().externalFetches(text);
+      for (const kind of ["html", "markdown", "css"]) lib().referencesIn(text, kind);
+    });
+    assert.ok(ms < TIME_BUDGET_MS, `${JSON.stringify(text.slice(0, 12))}: took ${ms.toFixed(0)} ms`);
+  }
+});
 
 for (const opener of ["src=", "srcset=", "url(", "src=\"", "srcset='", "url('", "@import ", "<link href=", "<iframe src=", "![", "![a](<"]) {
   test(`a megabyte of ${JSON.stringify(opener)} repeated scans in linear time, whatever it is read as`, () => {

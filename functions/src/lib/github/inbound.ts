@@ -172,6 +172,13 @@ export interface InboundDoc {
    * which it isn't while GitHub holds just what its record agrees: each is then known by its repository path alone.
    */
   rels?: Record<string, string>;
+  /**
+   * Set when its current version is newer than its record's but differs from it only in files that are never sent: a loose page's
+   * copy, a file .bikeshedignore leaves out, a Markdown page's rendering, what a build writes (ruling 4b-R35). It holds the copies
+   * among them, by repository path. Such a version is no change of Bikeshed's against GitHub's change to the rest, which is
+   * revised onto it; GitHub's change to one of those copies still makes the whole a change on both sides.
+   */
+  unsent?: string[];
 }
 
 export interface InboundRecord {
@@ -540,7 +547,7 @@ function scopeOf(input: InboundInput): Scope {
    * rest of GitHub's change comes in beside them, and one to such a copy too is a change on both sides, which waits whole.
    */
   const keptCopies = (doc: InboundDoc, rec: InboundRecord): string[] =>
-    rec.shown ? (doc.differs ?? []).filter((p) => Object.hasOwn(rec.shown!.copies, p) && !ignored(p, false)) : [];
+    rec.shown ? [...new Set([...(doc.differs ?? []), ...(doc.unsent ?? [])])].filter((p) => Object.hasOwn(rec.shown!.copies, p) && !ignored(p, false)) : [];
   /**
    * Whether the mapping's owner may follow GitHub's rename of a document from
    * `from` to `to`: one of their own at home; or a listing, renamed where it
@@ -767,7 +774,10 @@ function decisionsOf(s: Scope, decided: Decided[], folderTarget: ReadonlyMap<str
     if (here.blocked.length === 0 && same(diff(here.files, recorded))) return { kind: "none" };
     if (rec.version === null) return { kind: "none" };
     const theirs = (p: string) => branch.get(p);
-    const changed = bikeshedChanged(doc, rec) || ownCopies.some((p) => theirs(p)?.sha !== rec.shown!.copies[p] || !imported(theirs(p)!));
+    // A newer version that differs from its record only in files never sent is no change of Bikeshed's against GitHub's change to
+    // the rest, which is revised onto it (ruling 4b-R35); a draft still is one.
+    const agreed = doc.unsent !== undefined ? { ...doc, currentVersion: rec.version } : doc;
+    const changed = bikeshedChanged(agreed, rec) || ownCopies.some((p) => theirs(p)?.sha !== rec.shown!.copies[p] || !imported(theirs(p)!));
     // A one-file document is gone with its page, whatever a loose page showed beside it.
     const gone = doc.shape === "file" ? !here.files.has(doc.page) && here.blocked.length === 0 : here.files.size === 0 && here.blocked.length === 0;
     const inFolder = folderTarget.get(docId);
@@ -896,6 +906,9 @@ function claimsOf(s: Scope, decisions: ReadonlyMap<string, Decision>, leftAt: Re
   return [...claims].sort(byString);
 }
 
+/** The version a revise goes onto: its record's, or a newer one that differs from it only in files never sent (ruling 4b-R35). */
+const onto = (doc: InboundDoc, recorded: string): string => (doc.unsent !== undefined && doc.currentVersion !== null ? doc.currentVersion : recorded);
+
 export function planInbound(input: InboundInput): InboundPlan {
   const s = scopeOf(input);
   const { chain } = s;
@@ -929,7 +942,7 @@ export function planInbound(input: InboundInput): InboundPlan {
       if (!inTrashedFolder(doc)) actions.push({ kind: d.kind, docId });
       deleting(docId, rec);
     } else if (d.kind === "revise") {
-      actions.push({ kind: "revise", docId, ...d.revise, baseVersion });
+      actions.push({ kind: "revise", docId, ...d.revise, baseVersion: onto(doc, baseVersion) });
     } else if (d.kind === "relocate") {
       if (!folderTarget.has(docId)) {
         // A directory document's file name keeps its page's extension, so its directory is the one GitHub named. A template's or a
@@ -940,7 +953,7 @@ export function planInbound(input: InboundInput): InboundPlan {
         if (dirOf(d.target) === dirOf(d.from)) actions.push({ kind: "rename", docId, fileName });
         else actions.push({ kind: doc.placedBy !== undefined ? "place" : "move", docId, toDir: dirOf(d.target), fileName });
       }
-      if (d.revise) actions.push({ kind: "revise", docId, ...d.revise, baseVersion });
+      if (d.revise) actions.push({ kind: "revise", docId, ...d.revise, baseVersion: onto(doc, baseVersion) });
     }
   }
 

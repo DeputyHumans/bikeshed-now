@@ -93,33 +93,48 @@ function markdownImages(text: string): Found[] {
 }
 
 /**
- * The address beginning at `at`: as far as its quote, or for none as far as
- * whitespace or one of `ends`, and never past `limit`, the next match of its
- * pattern or `ADDRESS_MAX`, so no two of one pattern's addresses overlap and
- * the whole scan reads each character a bounded number of times. Another
- * site's address is told by its first eight characters, which no match of
- * any pattern can start inside, so the bound never changes which ones are.
+ * The address beginning at `at`, and where it ends: as far as its quote, or
+ * for none as far as whitespace or one of `ends`, never past `limit`. A `"`
+ * or `'` address goes as far as its own closing quote or `ADDRESS_MAX`: each
+ * such match brings the quote that closes the one of its kind before it, so
+ * no two of a kind overlap. Every other, unquoted or `<…>`, stops too at the
+ * next match of its pattern, so the whole scan reads each character a
+ * bounded number of times. Nothing is trimmed from its front: what a pattern
+ * lets stand before an address is already behind `at`, and Markdown lets
+ * nothing stand after `<`. Another site's address is told by its first eight
+ * characters, which no bound cuts and no match starts inside.
  */
-function addressAt(text: string, at: number, limit: number, quote: string, ends: string): string {
+function addressAt(text: string, at: number, limit: number, quote: string, ends: string): { url: string; end: number } {
   const close = quote === "<" ? ">" : quote;
   let end = at;
   if (close !== "") {
     while (end < limit && text[end] !== close) end++;
-    return text.slice(at, end).trim();
+    return { url: text.slice(at, end).trimEnd(), end };
   }
   while (end < limit && !SPACE.test(text[end]) && !ends.includes(text[end])) end++;
-  return text.slice(at, end);
+  return { url: text.slice(at, end), end };
+}
+
+/** One load as the scan finds it: inside another's quoted address when `inner`, which no browser loads, though the refusal still weighs it. */
+interface Load {
+  index: number;
+  at: number;
+  order: number;
+  sub: number;
+  url: string;
+  how: string;
+  inner?: true;
 }
 
 /**
- * Every load the scanner's patterns find in `text`, read as `kind`, another
- * site's or a file's beside it, in the order they appear: each with its
- * address and how it loads, in the words `externalFetches` uses. A `srcset`
- * gives each of its entries, the first as the scanner finds it and the rest
- * as `a srcset entry`. It reads in time linear in the text.
+ * Every match of the scanner's patterns in `text`, read as `kind`, in the
+ * order they appear, each with its address, how it loads, and whether it lies
+ * inside another match's quoted address (`inner`). Linear in the text.
  */
-export function referencesIn(text: string, kind: Kind): { url: string; how: string }[] {
-  const found: { at: number; order: number; sub: number; url: string; how: string }[] = [];
+function scan(text: string, kind: Kind): Load[] {
+  const found: Load[] = [];
+  /** Each quoted address's span, from where it starts to where it ends. */
+  const spans: [number, number][] = [];
   let closes: number[] | null = null;
   /** The first `>` at or after `from`, or the text's end. */
   const closeAfter = (from: number): number => {
@@ -149,23 +164,56 @@ export function referencesIn(text: string, kind: Kind): { url: string; how: stri
         if (tags.length === 0 || tags[tag] > m.index || closeAfter(tags[tag]) < m.index) return;
       }
       const { at, quote } = m;
-      const limit = Math.min(k + 1 < matches.length ? matches[k + 1].index : text.length, at + ADDRESS_MAX);
+      const next = quote === "\"" || quote === "'" ? text.length : k + 1 < matches.length ? matches[k + 1].index : text.length;
+      const limit = Math.min(next, at + ADDRESS_MAX);
       // `@import url(` reads as far as `url(` does.
       const ends = p.how === "an @import" && m.name ? ")\"'" : p.ends;
-      const url = addressAt(text, at, limit, quote, ends);
+      const { url, end } = addressAt(text, at, limit, quote, ends);
+      if (quote !== "") spans.push([at, end]);
+      const index = m.index;
       if (p.how === "a src=" && m.name.toLowerCase() === "srcset") {
-        const entries = url.split(",");
-        entries.forEach((e, sub) => {
+        url.split(",").forEach((e, sub) => {
           const each = e.trim().split(/\s+/)[0];
-          if (each !== "") found.push({ at, order, sub, url: each, how: sub === 0 ? p.how : "a srcset entry" });
+          if (each !== "") found.push({ index, at, order, sub, url: each, how: sub === 0 ? p.how : "a srcset entry" });
         });
         return;
       }
-      if (url !== "") found.push({ at, order, sub: 0, url, how: p.how });
+      if (url !== "") found.push({ index, at, order, sub: 0, url, how: p.how });
     });
   });
-  found.sort((a, b) => a.at - b.at || a.order - b.order || a.sub - b.sub);
-  return found.map(({ url, how }) => ({ url, how }));
+  // What starts inside a quoted address is part of that address, not a load of its own.
+  spans.sort((a, b) => a[0] - b[0]);
+  const merged: [number, number][] = [];
+  for (const [from, to] of spans) {
+    const last = merged[merged.length - 1];
+    if (last && from <= last[1]) last[1] = Math.max(last[1], to);
+    else merged.push([from, to]);
+  }
+  for (const f of found) {
+    let lo = 0;
+    let hi = merged.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (merged[mid][0] <= f.index) lo = mid + 1;
+      else hi = mid;
+    }
+    if (lo > 0 && f.index < merged[lo - 1][1]) f.inner = true;
+  }
+  return found.sort((a, b) => a.at - b.at || a.order - b.order || a.sub - b.sub);
+}
+
+/**
+ * Every load the scanner's patterns find in `text`, read as `kind`, another
+ * site's or a file's beside it, in the order they appear: each with its
+ * address and how it loads, in the words `externalFetches` uses. A `srcset`
+ * gives each of its entries, the first as the scanner finds it and the rest
+ * as `a srcset entry`. What lies inside a quoted address is that address's,
+ * never a load of its own. It reads in time linear in the text.
+ */
+export function referencesIn(text: string, kind: Kind): { url: string; how: string }[] {
+  return scan(text, kind)
+    .filter((f) => !f.inner)
+    .map(({ url, how }) => ({ url, how }));
 }
 
 /**
@@ -173,7 +221,8 @@ export function referencesIn(text: string, kind: Kind): { url: string; how: stri
  * is another site's. Any file is read as Markdown, which every pattern applies to.
  */
 export function externalFetches(text: string): string[] {
-  const found = new Set(referencesIn(text, "markdown").filter((r) => EXTERNAL.test(r.url)).map((r) => r.how));
+  // Every match counts, one inside another's quoted address too, as the scanner it replaced counted them.
+  const found = new Set(scan(text, "markdown").filter((r) => EXTERNAL.test(r.url)).map((r) => r.how));
   return SCANNED.filter((how) => found.has(how));
 }
 

@@ -438,6 +438,8 @@ class Run {
   private readonly atDir = new Map<string, string>();
   /** The current version of each document GitHub changed. */
   private readonly versions = new Map<string, DocumentData>();
+  /** For each of those whose current version is newer than its record's, with no draft, the version its record agrees. */
+  private readonly agreedVersions = new Map<string, DocumentData>();
   private readonly via: string;
   /** What this loop holds, by document. */
   private readonly holds = new Map<string, InboundHoldEntry>();
@@ -961,14 +963,57 @@ class Run {
       if (!d || typeof v !== "string" || !safeSegment(v) || this.entries.agrees(rec)) continue;
       wanted.push([docId, v]);
     }
-    for (let i = 0; i < wanted.length; i += CHUNK) {
-      const chunk = wanted.slice(i, i + CHUNK);
-      const snaps = await this.db.getAll(...chunk.map(([docId, v]) => docRef(this.db, asDocId(docId)).collection("versions").doc(v)));
-      snaps.forEach((snap, j) => {
-        const data = snap.data();
-        if (snap.exists && data) this.versions.set(chunk[j][0], data);
-      });
+    // For one whose current version is newer than its record's and has no draft, the version its record agrees too, to tell a change
+    // never sent from one that is (ruling 4b-R35).
+    const agreed: [string, string][] = [];
+    for (const [docId, v] of wanted) {
+      const rec = this.mine.get(docId)!;
+      const d = this.docs.get(docId)!;
+      if (typeof rec.version === "string" && rec.version !== v && safeSegment(rec.version) && (d.data.draft === undefined || d.data.draft === null)) agreed.push([docId, rec.version]);
     }
+    for (const [list, into] of [[wanted, this.versions], [agreed, this.agreedVersions]] as const) {
+      for (let i = 0; i < list.length; i += CHUNK) {
+        const chunk = list.slice(i, i + CHUNK);
+        const snaps = await this.db.getAll(...chunk.map(([docId, v]) => docRef(this.db, asDocId(docId)).collection("versions").doc(v)));
+        snaps.forEach((snap, j) => {
+          const data = snap.data();
+          if (snap.exists && data) into.set(chunk[j][0], data);
+        });
+      }
+    }
+  }
+
+  /**
+   * Whether a document's newer current version differs from the version its
+   * record agrees only in files that are never sent (ruling 4b-R35): a loose
+   * page's copy, a file .bikeshedignore leaves out, a Markdown page's
+   * rendering, what every folder leaves out or a build writes. Answers the
+   * copies among them, by repository path, or null when a file it would send
+   * differs, its page included, one is added that it would send, or either
+   * version isn't one of stored files.
+   */
+  private unsentOf(docId: string, rec: ItemRecord, now: DocumentData, then: DocumentData): string[] | null {
+    if (!isStoredLayout(now) || !isStoredLayout(then) || pageOf(now) !== pageOf(then) || now.format !== then.format) return null;
+    const sums = (v: DocumentData) => new Map(storedFiles(asDocId(docId), v).map((f) => [f.rel, f.sha256]));
+    const [before, after] = [sums(then), sums(now)];
+    if (before.size === 0 || after.size === 0) return null;
+    const kind = kindOf(this.docs.get(docId)?.data ?? {});
+    const path = pathOf(rec);
+    const page = pageOf(now);
+    // Where each of its files is on GitHub: a loose page's where its record has it or beneath its version's root, a directory's
+    // beneath it; a one-file document has no other file.
+    const loose = rec.shown ? new Map([...looseRels(rec, then)].map(([p, rel]) => [rel, p])) : null;
+    const root = rec.shown ? rootOf(rec.shown.base, page, path) : "";
+    const copies: string[] = [];
+    for (const rel of new Set([...before.keys(), ...after.keys()])) {
+      if (before.get(rel) === after.get(rel) || isRendering(rel, now) || isRendering(rel, then) || leftOut(rel, kind)) continue;
+      if (rel === page) return null;
+      const at = loose ? loose.get(rel) ?? join(root, rel) : shapeOfRecord(rec) === "directory" ? join(path, rel) : null;
+      if (at === null) return null;
+      if (rec.shown && Object.hasOwn(rec.shown.copies, at)) copies.push(at);
+      else if (!this.read.ignored(at, false)) return null;
+    }
+    return copies.sort(byString);
   }
 
   /**
@@ -1015,8 +1060,13 @@ class Run {
       };
       const differs = rec && v ? this.differs(docId, rec, v, d.data.currentVersion) : [];
       if (differs.length > 0) docs[docId].differs = differs;
+      // A newer version that differs from its record only in files never sent: GitHub's change to the rest is revised onto it
+      // (ruling 4b-R35).
+      const then = this.agreedVersions.get(docId);
+      const unsent = rec && v && then ? this.unsentOf(docId, rec, v, then) : null;
+      if (unsent) docs[docId].unsent = unsent;
       // A loose page's copies Bikeshed changed: GitHub's change to the rest comes in beside them (ruling 4b-R33).
-      const kept = differs.filter((p) => !!rec?.shown && Object.hasOwn(rec.shown.copies, p));
+      const kept = [...differs, ...(unsent ?? [])].filter((p) => !!rec?.shown && Object.hasOwn(rec.shown.copies, p));
       if (kept.length > 0) this.keptCopies.set(docId, new Set(kept));
     }
     const records: InboundInput["records"] = {};

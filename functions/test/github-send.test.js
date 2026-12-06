@@ -4677,3 +4677,67 @@ test("the hand-over writes nothing, and stops the pass, once the lease isn't thi
   await w.run(() => handOverRecords(p, handed, new Map([["beta", beta]])));
   assert.deepEqual(w.item("beta").shown.copies, {}, "under its own lease, it writes");
 });
+
+// --- A change Bikeshed never sends, and GitHub's edit, in one interval (ruling 4b-R35) ----------------------
+
+test("4b-R35: a copy changed in Bikeshed and GitHub's page edit in one interval: GitHub's edit comes in onto Bikeshed's version, which keeps its copy, and the page reads partial shared-file", async () => {
+  const w = await sharedWorld();
+  w.publish("beta", "hb", loosePage(SHARED["docs/beta.md"], { "img/map.png": PNG2 }));
+  const edited = "# Beta\n\nEdited on GitHub.\n\n![Map](img/map.png)\n";
+  w.push({ "docs/beta.md": edited });
+  const commits = w.commits().length;
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.doc("beta").currentVersion, "v3", "GitHub's edit is a version of its own, onto Bikeshed's");
+  assert.equal(storedAt(w, "beta", "index.md").toString("utf8"), edited);
+  assert.deepEqual(storedAt(w, "beta", "img/map.png"), PNG2, "Bikeshed's copy stays");
+  assert.deepEqual(stateOf(w, "beta"), ["partial", "shared-file", "docs/beta.md"]);
+  assert.deepEqual([w.item("beta").version, w.item("beta").paths], ["v3", { "docs/beta.md": gitSha(edited) }], "the record settles");
+  assert.equal(w.commits().length, commits, "nothing goes to GitHub");
+  await sendsNothing(w);
+});
+
+test("4b-R35: a file .bikeshedignore leaves out changed in Bikeshed and GitHub's page edit in one interval: GitHub's edit comes in onto Bikeshed's version, which keeps the file, and the document reads partial ignored", async () => {
+  const w = world();
+  const guide = (index, psd) => ({ title: "Guide", files: { "index.md": index, "index.html": "<p>Guide</p>", "img/a.png": "PNG", "art.psd": psd }, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
+  w.publish("guide", "hb", guide("# Guide\n", "PSD"));
+  await w.pass();
+  w.push({ ".bikeshedignore": "*.psd\n" });
+  w.clock += MIN;
+  await w.pass();
+  w.publish("guide", "hb", guide("# Guide\n", "PSD, changed here"));
+  const mine = w.doc("guide").currentVersion;
+  w.push({ "docs/guide/index.md": "# Guide, edited on GitHub\n" });
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.doc("guide").currentVersion, `v${Number(mine.slice(1)) + 1}`, "GitHub's edit is a version of its own, onto Bikeshed's");
+  assert.equal(storedAt(w, "guide", "index.md").toString("utf8"), "# Guide, edited on GitHub\n");
+  assert.equal(storedAt(w, "guide", "art.psd").toString("utf8"), "PSD, changed here", "Bikeshed's file stays");
+  assert.deepEqual(stateOf(w, "guide"), ["partial", "ignored", "docs/guide"]);
+  assert.equal(w.item("guide").version, w.doc("guide").currentVersion, "the record settles");
+  assert.equal(w.files()["docs/guide/art.psd"], "PSD", "nothing of it goes to GitHub");
+  await sendsNothing(w);
+});
+
+test("a newer version that changes the page as well as a copy still holds GitHub's page edit changed-on-github", async () => {
+  const w = await sharedWorld();
+  w.publish("beta", "hb", loosePage("# Beta, edited in Bikeshed\n\n![Map](img/map.png)\n", { "img/map.png": PNG2 }));
+  w.push({ "docs/beta.md": "# Beta\n\nEdited on GitHub.\n\n![Map](img/map.png)\n" });
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.doc("beta").currentVersion, "v2", "GitHub's edit doesn't come in");
+  assert.deepEqual(stateOf(w, "beta"), ["held", "changed-on-github", "docs/beta.md"]);
+  assert.equal(w.item("beta").version, "v1");
+});
+
+test("a draft saved beside a copy change still holds GitHub's page edit", async () => {
+  const w = await sharedWorld();
+  w.publish("beta", "hb", loosePage(SHARED["docs/beta.md"], { "img/map.png": PNG2 }));
+  w.doc("beta").draft = { at, by: "u-ana" };
+  w.push({ "docs/beta.md": "# Beta\n\nEdited on GitHub.\n\n![Map](img/map.png)\n" });
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.doc("beta").currentVersion, "v2", "GitHub's edit doesn't come in");
+  assert.equal(w.item("beta").version, "v1");
+  assert.equal(stateOf(w, "beta")[0], "held");
+});

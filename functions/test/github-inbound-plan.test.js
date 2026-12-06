@@ -1247,3 +1247,24 @@ test("a copy Bikeshed changed holds back only GitHub's change to that file: GitH
     plan(),
   );
 });
+
+test("a newer version that differs from its record only in files never sent is no change of Bikeshed's against GitHub's to the rest: GitHub's edit is revised onto it, and GitHub's change to such a file still waits (ruling 4b-R35)", () => {
+  const newer = (extra = {}) => looseDoc({ currentVersion: "v2", ...extra });
+  check(
+    "a copy changed in the newer version, GitHub editing the page",
+    input({ docs: { d1: newer({ unsent: ["docs/img/c.png"] }) }, records: { d1: looseRec() }, github: { ...LOOSE, "docs/a.md": D } }),
+    plan({ actions: [revise("d1", [["docs/a.md", "index.md", D]], [], "v2")] }),
+  );
+  check(
+    "nothing sent differs at all",
+    input({ docs: { d1: newer({ unsent: [] }) }, records: { d1: looseRec() }, github: { ...LOOSE, "docs/a.md": D } }),
+    plan({ actions: [revise("d1", [["docs/a.md", "index.md", D]], [], "v2")] }),
+  );
+  check(
+    "GitHub changed that copy too",
+    input({ docs: { d1: newer({ unsent: ["docs/img/c.png"] }) }, records: { d1: looseRec() }, github: { ...LOOSE, "docs/a.md": D, "docs/img/c.png": E } }),
+    plan(),
+  );
+  check("a newer version that changes a file it sends", input({ docs: { d1: newer() }, records: { d1: looseRec() }, github: { ...LOOSE, "docs/a.md": D } }), plan());
+  check("a draft beside it", input({ docs: { d1: newer({ unsent: [], draft: true }) }, records: { d1: looseRec() }, github: { ...LOOSE, "docs/a.md": D } }), plan());
+});
