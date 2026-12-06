@@ -2115,6 +2115,19 @@ test("threads left on the base are counted on the new version", async () => {
   assert.equal(versionOf(w, "plan", "v3").threadsLeftBehind, undefined, "none open on v2");
 });
 
+test("the threads an import leaves are counted for its head in the write that mints it, so a pass dying right after keeps the count (ruling 4b-R42)", async () => {
+  const w = await sentPlan();
+  w.store.set("docs/plan/versions/v1/annotations/t1", { resolved: false, anchor: { exact: "Plan" }, authorEmail: "ben@example.com" });
+  w.push({ "docs/plan.md": "# Plan, edited on GitHub\n" });
+  const head = w.head().sha;
+  await passDyingAfter(w, "docs/plan/versions/v2");
+  assert.equal(w.doc("plan").currentVersion, "v2");
+  assert.deepEqual(w.conn().leftBehind, { head, count: 1 }, "counted with the version, before the pass died");
+  await w.pass();
+  const said = (w.gh.state.statuses[101]?.[head] ?? []).map((s) => [s.state, s.description]);
+  assert.deepEqual(said, [["success", "Synced with Bikeshed; 1 open comment stays on an earlier version"]], "so the next pass at that head says it");
+});
+
 test("a version a Bikeshed commit carried names that commit", async () => {
   const w = world();
   w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });

@@ -70,7 +70,8 @@
  *    gates as any change, the lease checked before each. A revise is
  *    `reviseDocument` with the files that differ and those GitHub removed,
  *    editors only, naming GitHub's head and the open threads it leaves on
- *    its base, and never over a draft saved since this pass read the
+ *    its base, which the connection counts for that head in the same write
+ *    (`leftBehind`), and never over a draft saved since this pass read the
  *    document. Its record, what it agrees with GitHub, is written in the
  *    transaction that makes the version current, under the lease: GitHub's
  *    place for it and each of its files there at GitHub's head, so a pass
@@ -244,10 +245,9 @@ interface Outcome {
 export interface IngestPass {
   /**
    * The pass, and what each unit of work it refused came to across its loops, for the head it read then: a change to what a
-   * mapping syncs, and a new file that didn't come in (lib/github/arrive.ts); and how many open threads its imports from that
-   * head left on the versions they replaced, which its commit status says (lib/github/status.ts).
+   * mapping syncs, and a new file that didn't come in (lib/github/arrive.ts).
    */
-  p: SendPass & { ingested?: { head: string; units: Map<string, Outcome>; arrived?: Map<string, PageEntry>; askedForNewFiles?: true; leftBehind?: number } };
+  p: SendPass & { ingested?: { head: string; units: Map<string, Outcome>; arrived?: Map<string, PageEntry>; askedForNewFiles?: true } };
   conn: DocumentData;
   /** Every connected mapping, and every one paused `path-gone`, which is read again, by its root folder's id, in a stable order. */
   mappings: [string, DocumentData][];
@@ -1718,23 +1718,30 @@ class Run {
       versionFields: { github: { commit: this.head.sha }, threadsLeftBehind: threads },
       // A draft saved since this pass read the document is Bikeshed's change: refused as stale, it is never replaced.
       noDraft: true,
-      // What was agreed is written with the version, under the lease, so the import is never read as Bikeshed's own change.
+      // What was agreed is written with the version, under the lease, so the import is never read as Bikeshed's own change; and so
+      // are the open threads it leaves on its base, counted for this head on the connection, which its commit status says however
+      // its posts fare (`leftBehind`, lib/github/status.ts). Another head's count starts again from these.
       alongside: async (tx, versionId) => {
         // Each attempt of the transaction decides afresh: one run again that finds no record keeps nothing of the one before.
         agreed = null;
-        const c = await tx.get(connectionRef(this.db, this.p.connId));
+        const connRef = connectionRef(this.db, this.p.connId);
+        const c = await tx.get(connRef);
         if (!c.exists || !ours(this.p, c.data()?.lease)) throw new LeaseLost();
+        const had = c.data()?.leftBehind as { head?: unknown; count?: unknown } | undefined;
+        const counted = had?.head === this.head.sha && Number.isSafeInteger(had.count) ? (had.count as number) : 0;
+        const left = threads > 0 ? { head: this.head.sha, count: counted + threads } : null;
         const item = await tx.get(itemRef);
-        if (!item.exists) return null;
+        if (!item.exists) return left ? (t) => t.update(connRef, { leftBehind: left }) : null;
         agreed = this.agreement(a, rec, ready, versionId);
         const record = agreed;
-        return (t) => t.set(itemRef, record);
+        return (t) => {
+          t.set(itemRef, record);
+          if (left) t.update(connRef, { leftBehind: left });
+        };
       },
     });
     if ("versionId" in result) {
       if (!result.deduped) this.wrote = this.p.worked = true;
-      // A version GitHub's change made leaves its base's open threads behind: the commit status says how many (lib/github/status.ts).
-      if (!result.deduped && threads > 0) this.p.ingested!.leftBehind = (this.p.ingested!.leftBehind ?? 0) + threads;
       for (const f of ready.overlay) this.hashes.set(createHash("sha256").update(f.data).digest("hex"), { gitSha: gitBlobSha(f.data), text: isUtf8Text(f.data) });
       if (agreed) {
         // Its place is settled: its record names where GitHub has it, so nothing of it is left for this loop's `moved`.

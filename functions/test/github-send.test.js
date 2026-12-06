@@ -3641,8 +3641,7 @@ async function publicTravelInGuides(w) {
 }
 
 /** What a pass of `w` asked GitHub to write, and how many trees it posted. */
-/** Every write to the repository a pass asked for; a commit status is none (lib/github/status.ts). */
-const writesOf = (w) => w.gh.requests.filter((r) => r.method !== "GET" && !r.path.includes("/statuses/"));
+const writesOf = (w) => w.gh.requests.filter((r) => r.method !== "GET");
 const treePosts = (w) => w.gh.requests.filter((r) => r.method === "POST" && r.path.endsWith("/git/trees")).length;
 
 test("a listing that may not be public waits while its folder, the connection's only one, is paused, and leaves GitHub with the first pass once it is sent again", async () => {
@@ -3657,7 +3656,9 @@ test("a listing that may not be public waits while its folder, the connection's 
     w.clock += MIN;
     w.gh.requests.length = 0;
     await w.pass();
-    assert.deepEqual(writesOf(w), [], `pass ${i + 1} commits nothing: a pause freezes its folder on GitHub (ruling R76)`);
+    // The first says, as the commit status, that the folder is paused (lib/github/status.ts); the second has nothing new to say.
+    const said = i === 0 ? [["POST", `/repositories/101/statuses/${head}`, "error", "Bikeshed paused docs"]] : [];
+    assert.deepEqual(writesOf(w).map((r) => [r.method, r.path, r.json?.state, r.json?.description]), said, `pass ${i + 1} commits nothing: a pause freezes its folder on GitHub (ruling R76)`);
   }
   assert.equal(w.head().sha, head);
   assert.equal(w.files()["docs/Guides/travel.md"], "# Travel\n", "its copy stays as it is while the folder is paused");

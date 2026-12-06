@@ -12,10 +12,13 @@
  * there is `failure`, "Bikeshed: 2 not synced, 1 waiting"; anything that
  * waits for something to pass on its own, or pages still coming in, is
  * `pending`, "Bikeshed: 1 waiting" or "Bikeshed is bringing in 40 more";
- * otherwise `success`, "Synced with Bikeshed". When an import from that head
- * left open threads on the versions it replaced, "; 2 open comments stay on
- * earlier versions" follows, and a later pass at the same head keeps the
- * count it posted. What is kept off GitHub on purpose is not counted at all:
+ * otherwise `success`, "Synced with Bikeshed". When imports from that head
+ * left open threads on the versions they replaced, "; 2 open comments stay
+ * on earlier versions" follows. Ingest counts them on the connection for the
+ * head, in the write that mints each version (`leftBehind`, ruling 4b-R42),
+ * so every status at that head says them, whatever became of the first:
+ * failed, skipped, cut for length or never posted. What is kept off GitHub
+ * on purpose is not counted at all:
  * a document withheld from a public repository, one .bikeshedignore leaves
  * alone, whole or in part, and a loose page's copy changed in Bikeshed, which
  * stays there by design while another page sends that file (rulings 4b-R15,
@@ -112,14 +115,13 @@ export function countOf(items: Iterable<{ state: string; reason?: string }>, pag
   return out;
 }
 
-/** The comments clause, after which the description is matched to read a count back. */
+/** The comments clause. */
 const comments = (c: number) => (c === 1 ? "; 1 open comment stays on an earlier version" : `; ${c} open comments stay on earlier versions`);
-const COMMENTS = /; (\d+) open comments? stays? on (?:an )?earlier versions?$/;
 
-/** How many open comments a description says stay behind: 0 when it says none. */
-export function commentsIn(description: unknown): number {
-  const m = typeof description === "string" ? COMMENTS.exec(description) : null;
-  return m ? Number(m[1]) : 0;
+/** The open threads imports from `sha` left, as the connection counts them: none for any other head. */
+function leftBehindAt(conn: DocumentData, sha: string): number {
+  const left = conn.leftBehind as { head?: unknown; count?: unknown } | undefined;
+  return left?.head === sha && Number.isSafeInteger(left.count) && (left.count as number) > 0 ? (left.count as number) : 0;
 }
 
 /**
@@ -208,22 +210,8 @@ export async function postStatus(p: SendPass, api: GithubApi, conn: DocumentData
  */
 export type Report = { kind: "sent"; settled: Settled } | { kind: "read"; head: string } | { kind: "paused" };
 
-/** A pass as its status reads it: the connection's status as the pass found it, and what ingest took in at which head. */
-export interface StatusPass extends SendPass {
-  /** `status` on the connection when the pass started: the comments a head was said to leave are read back from it. */
-  foundStatus?: unknown;
-  ingested?: { head: string; leftBehind?: number };
-}
-
-/** The open threads imports from `sha` left: those said already at that head when the pass started, and those this pass's imports left there. */
-function leftBehindAt(p: StatusPass, sha: string): number {
-  const found = p.foundStatus as { sha?: unknown; description?: unknown } | undefined;
-  const said = found?.sha === sha ? commentsIn(found.description) : 0;
-  return said + (p.ingested?.head === sha ? (p.ingested.leftBehind ?? 0) : 0);
-}
-
 /** Tell GitHub how this loop took the branch (see the top of this file). Never throws. */
-export async function reportStatus(p: StatusPass, report: Report): Promise<void> {
+export async function reportStatus(p: SendPass, report: Report): Promise<void> {
   try {
     const ref = connectionRef(p.db, p.connId);
     const conn = (await ref.get()).data();
@@ -246,9 +234,9 @@ export async function reportStatus(p: StatusPass, report: Report): Promise<void>
     const targetUrl = mappings.length === 1 && origin !== "" ? `${origin}/folder/${encodeURIComponent(mappings[0].id)}` : undefined;
     // The head read first, then the commit made on it, so the branch's own head is the one the connection keeps.
     for (const sha of commit !== undefined && commit !== head ? [head, commit] : [head]) {
-      const status = statusFor({ ...counts, arriving, paused, leftBehind: sha === head ? leftBehindAt(p, sha) : 0 });
       const now = (await ref.get()).data();
       if (!now) return;
+      const status = statusFor({ ...counts, arriving, paused, leftBehind: leftBehindAt(now, sha) });
       await postStatus(p, api, now, sha, { ...status, ...(targetUrl ? { targetUrl } : {}) });
     }
   } catch (error) {

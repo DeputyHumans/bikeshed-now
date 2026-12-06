@@ -316,6 +316,75 @@ test("an import that left comments says so, and a later pass at the head keeps i
   assert.deepEqual(said(w, w.head().sha), [["failure", "Bikeshed: 1 not synced"]]);
 });
 
+/** Plan, sent, with `n` open threads on its current version, then edited on GitHub: the head whose import leaves them behind. */
+function threadsThenEdit(w, n, text = "# Plan, edited on GitHub\n") {
+  const v = w.doc("plan").currentVersion;
+  for (let i = 0; i < n; i++) w.store.set(`docs/plan/versions/${v}/annotations/t${v}-${i}`, { resolved: false, anchor: { exact: "Plan" }, authorEmail: "ben@example.com" });
+  w.push({ "docs/plan.md": text });
+  return w.head().sha;
+}
+
+test("an import whose status post failed still says its comments on the next pass at that head", async () => {
+  const w = await sentPlan();
+  w.gh.state.fail["/repositories/101/statuses/"] = 502;
+  const before = w.conn().status;
+  const pushed = threadsThenEdit(w, 2);
+  await quietly(() => w.pass());
+  assert.equal(w.doc("plan").currentVersion, "v2", "GitHub's edit came in");
+  assert.deepEqual([w.conn().status, posted(w, pushed)], [before, []], "GitHub took nothing");
+  assert.deepEqual(w.conn().leftBehind, { head: pushed, count: 2 }, "counted with the version");
+  delete w.gh.state.fail["/repositories/101/statuses/"];
+  w.clock += MIN;
+  await w.kick("op", "hb", "syncNow");
+  assert.deepEqual(said(w, pushed), [["success", "Synced with Bikeshed; 2 open comments stay on earlier versions"]]);
+});
+
+test("an import whose loop handed over before posting still says its comments on the next pass at that head", async () => {
+  const w = await sentPlan();
+  const pushed = threadsThenEdit(w, 2);
+  assert.equal((await w.pass({ deadlineMs: 0 })).outcome, "continued", "it handed over");
+  assert.equal(w.doc("plan").currentVersion, "v2", "after GitHub's edit came in");
+  assert.deepEqual(statusPosts(w), [], "and before any status");
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(said(w, pushed), [["success", "Synced with Bikeshed; 2 open comments stay on earlier versions"]]);
+});
+
+test("comments the 140 characters left out come back at that head once the pause that crowded them out lifts", async () => {
+  const w = world({ maps: ["hb", "ben"] });
+  const long = "a-long-folder-name/".repeat(5) + "end";
+  Object.assign(w.mapping("ben-notes"), { state: "paused", reason: "by-owner", path: long });
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  await w.pass();
+  w.clock += MIN;
+  const pushed = threadsThenEdit(w, 2);
+  await w.pass();
+  assert.deepEqual(said(w, pushed), [["error", `Bikeshed paused ${long}`]], "the path fits, its comments don't");
+  Object.assign(w.mapping("ben-notes"), { state: "connected", path: "ben" });
+  delete w.mapping("ben-notes").reason;
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.head().sha, pushed, "the same head");
+  assert.deepEqual(said(w, pushed).at(-1), ["success", "Synced with Bikeshed; 2 open comments stay on earlier versions"]);
+});
+
+test("a new head starts its own count: one that leaves no comments says none, and the next counts only its own", async () => {
+  const w = await sentPlan();
+  const first = threadsThenEdit(w, 2);
+  await w.pass();
+  assert.deepEqual(said(w, first), [["success", "Synced with Bikeshed; 2 open comments stay on earlier versions"]]);
+  w.clock += MIN;
+  const second = threadsThenEdit(w, 0, "# Plan, edited again\n");
+  await w.pass();
+  assert.equal(w.doc("plan").currentVersion, "v3");
+  assert.deepEqual(said(w, second), [["success", "Synced with Bikeshed"]], "nothing left behind by this head's import");
+  w.clock += MIN;
+  const third = threadsThenEdit(w, 1, "# Plan, edited a third time\n");
+  await w.pass();
+  assert.deepEqual(w.conn().leftBehind, { head: third, count: 1 });
+  assert.deepEqual(said(w, third), [["success", "Synced with Bikeshed; 1 open comment stays on an earlier version"]], "its own, not the first head's too");
+});
+
 test("a refused status pauses nothing and isn't asked again within the hour", async () => {
   const w = world();
   w.gh.state.fail["/repositories/101/statuses/"] = 403;

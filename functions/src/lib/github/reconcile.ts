@@ -473,8 +473,6 @@ interface Pass extends LeasePass {
   /** What this loop's send settled, and what its commit status is told from (lib/github/status.ts). */
   settled?: Settled;
   report?: Report;
-  /** The connection's commit status as the pass found it. */
-  foundStatus?: unknown;
 }
 
 const past = (p: Pass) => p.worked && p.now() >= p.deadline;
@@ -823,7 +821,6 @@ export async function runPass(db: Firestore, connId: string, deps: PassDeps = {}
     ...(kick ? { kick } : {}),
     bucket: () => (opened ??= admin.storage().bucket(bucketName()) as unknown as SendBucket),
     sleep: deps.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms))),
-    foundStatus: before.status,
   };
   const took = await takeLease(p);
   if (took !== "taken") return { outcome: took, loops: 0 };
