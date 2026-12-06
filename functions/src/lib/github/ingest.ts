@@ -413,6 +413,8 @@ interface Ready {
   remove: string[];
   detail: string[];
   loose?: { writes: Map<string, string>; copies: Map<string, string> };
+  /** The never-sent files a revise onto a newer version keeps, hashed from Bikeshed's bytes, by the key a record's cache keeps each under. */
+  kept?: Record<string, { gitSha: string; text: boolean }>;
 }
 
 /** The most bytes a file read from GitHub may have: 100 MB for a picture, a film or a recording, 25 MB for any other. */
@@ -440,6 +442,8 @@ class Run {
   private readonly versions = new Map<string, DocumentData>();
   /** For each of those whose current version is newer than its record's, with no draft, the version its record agrees. */
   private readonly agreedVersions = new Map<string, DocumentData>();
+  /** For each newer version that differs from its record only in files never sent, those with a place on GitHub, by version path. */
+  private readonly unsentMarked = new Map<string, string[]>();
   private readonly via: string;
   /** What this loop holds, by document. */
   private readonly holds = new Map<string, InboundHoldEntry>();
@@ -988,11 +992,13 @@ class Run {
    * record agrees only in files that are never sent (ruling 4b-R35): a loose
    * page's copy, a file .bikeshedignore leaves out, a Markdown page's
    * rendering, what every folder leaves out or a build writes. Answers the
-   * copies among them, by repository path, or null when a file it would send
-   * differs, its page included, one is added that it would send, or either
-   * version isn't one of stored files.
+   * copies among them, by repository path, and every such file that has a
+   * place on GitHub, a copy or a file the line leaves out, by its path in the
+   * version (`marked`); or null when a file it would send differs, its page
+   * included, one is added that it would send, or either version isn't one of
+   * stored files.
    */
-  private unsentOf(docId: string, rec: ItemRecord, now: DocumentData, then: DocumentData): string[] | null {
+  private unsentOf(docId: string, rec: ItemRecord, now: DocumentData, then: DocumentData): { copies: string[]; marked: string[] } | null {
     if (!isStoredLayout(now) || !isStoredLayout(then) || pageOf(now) !== pageOf(then) || now.format !== then.format) return null;
     const sums = (v: DocumentData) => new Map(storedFiles(asDocId(docId), v).map((f) => [f.rel, f.sha256]));
     const [before, after] = [sums(then), sums(now)];
@@ -1005,6 +1011,7 @@ class Run {
     const loose = rec.shown ? new Map([...looseRels(rec, then)].map(([p, rel]) => [rel, p])) : null;
     const root = rec.shown ? rootOf(rec.shown.base, page, path) : "";
     const copies: string[] = [];
+    const marked: string[] = [];
     for (const rel of new Set([...before.keys(), ...after.keys()])) {
       if (before.get(rel) === after.get(rel) || isRendering(rel, now) || isRendering(rel, then) || leftOut(rel, kind)) continue;
       if (rel === page) return null;
@@ -1012,8 +1019,36 @@ class Run {
       if (at === null) return null;
       if (rec.shown && Object.hasOwn(rec.shown.copies, at)) copies.push(at);
       else if (!this.read.ignored(at, false)) return null;
+      if (after.has(rel)) marked.push(rel);
     }
-    return copies.sort(byString);
+    return { copies: copies.sort(byString), marked: marked.sort(byString) };
+  }
+
+  /**
+   * Each never-sent file a revise onto a newer version keeps (`unsentOf`'s
+   * `marked`), hashed from the bytes Bikeshed stored for it, by the key a
+   * record's cache keeps it under. The import's record then still reads each
+   * as Bikeshed's change against the hash it agrees with GitHub, whatever
+   * follows: a pass that hands over, a folder the breaker pauses, or a
+   * `.bikeshedignore` line that goes, so GitHub's later change to it waits as
+   * a change on both sides (rulings 4b-R33, 4b-R35). A file Storage doesn't
+   * have is left to the send.
+   */
+  private async keptHashes(docId: string, v: DocumentData, rels: string[]): Promise<Record<string, { gitSha: string; text: boolean }>> {
+    const files = new Map(storedFiles(asDocId(docId), v).map((f) => [f.rel, f]));
+    const bucket = (this.s.bucket ?? (() => admin.storage().bucket(bucketName()) as unknown as SendBucket))();
+    const out: Record<string, { gitSha: string; text: boolean }> = {};
+    for (const rel of rels) {
+      const f = files.get(rel);
+      if (!f?.sha256) continue;
+      try {
+        const [data] = await bucket.file(f.key).download();
+        out[f.sha256] = { gitSha: gitBlobSha(data), text: isUtf8Text(data) };
+      } catch (error) {
+        if ((error as { code?: unknown } | null)?.code !== 404) throw error;
+      }
+    }
+    return out;
   }
 
   /**
@@ -1064,9 +1099,12 @@ class Run {
       // (ruling 4b-R35).
       const then = this.agreedVersions.get(docId);
       const unsent = rec && v && then ? this.unsentOf(docId, rec, v, then) : null;
-      if (unsent) docs[docId].unsent = unsent;
+      if (unsent) {
+        docs[docId].unsent = unsent.copies;
+        if (unsent.marked.length > 0) this.unsentMarked.set(docId, unsent.marked);
+      }
       // A loose page's copies Bikeshed changed: GitHub's change to the rest comes in beside them (ruling 4b-R33).
-      const kept = [...differs, ...(unsent ?? [])].filter((p) => !!rec?.shown && Object.hasOwn(rec.shown.copies, p));
+      const kept = [...differs, ...(unsent?.copies ?? [])].filter((p) => !!rec?.shown && Object.hasOwn(rec.shown.copies, p));
       if (kept.length > 0) this.keptCopies.set(docId, new Set(kept));
     }
     const records: InboundInput["records"] = {};
@@ -1204,6 +1242,10 @@ class Run {
     if ("late" in read) return { bytes: read.bytes, late: true };
     if ("hold" in read) return { bytes: read.bytes, hold: read.hold };
     const ready: Ready = { overlay: put.map((f) => ({ rel: f.rel, data: read.got.get(f.repoPath)! })), remove: a.remove, detail };
+    // Onto a newer version that differs only in files never sent: what Bikeshed holds of each is hashed now, before anything is
+    // written, for the record the import agrees (ruling 4b-R35).
+    const marked = this.unsentMarked.get(a.docId);
+    if (marked) ready.kept = await this.keptHashes(a.docId, v, marked);
     if (!loose) return { bytes: read.bytes, ready };
     const again = await this.rescan(a, rec, v, loose, read.got);
     if ("late" in again) return { bytes: read.bytes + again.bytes, late: true };
@@ -1779,6 +1821,9 @@ class Run {
     }
     const shas = new Set([...Object.values(paths), ...Object.values(copies)]);
     const gitOf = Object.fromEntries(Object.entries(rec.gitOf ?? {}).filter(([k, g]) => shas.has(g.gitSha) || alone.has(k)));
+    // Bikeshed's bytes for each never-sent file kept from a newer version, beside the hash GitHub still has for it, so the next
+    // pass reads it as Bikeshed's change (ruling 4b-R35).
+    for (const [key, hashed] of Object.entries(ready.kept ?? {})) gitOf[key] = hashed;
     for (const f of ready.overlay) gitOf[createHash("sha256").update(f.data).digest("hex")] = { gitSha: gitBlobSha(f.data), text: isUtf8Text(f.data) };
     // Which head its mapping compared from: until it compares from another, this import is unfinished (ruling R73).
     const over = this.baseOf(rec.root);

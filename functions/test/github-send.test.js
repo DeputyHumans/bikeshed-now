@@ -4741,3 +4741,113 @@ test("a draft saved beside a copy change still holds GitHub's page edit", async 
   assert.equal(w.item("beta").version, "v1");
   assert.equal(stateOf(w, "beta")[0], "held");
 });
+
+// --- What a revise onto a version never sent keeps of Bikeshed's bytes, whatever follows it (ruling 4b-R35) ----------------
+
+/** A pass that hands over before its send, its ingest done: the next pass's send is the first to see what it took. */
+const handsOver = (w) => w.pass({ deadlineMs: 0 });
+
+for (const ordering of ["handed over", "paused by the breaker"]) {
+  test(`4b-R35, ${ordering}: a copy Bikeshed changed stays Bikeshed's after GitHub's page edit comes in onto it, and GitHub then changing the copy holds the page changed-on-github`, async () => {
+    const w = world();
+    const others = ordering === "handed over" ? {} : { "docs/d1.md": "# D1\n", "docs/d2.md": "# D2\n", "docs/d3.md": "# D3\n" };
+    w.push({ ...SHARED, ...others });
+    await w.pass();
+    w.publish("beta", "hb", loosePage(SHARED["docs/beta.md"], { "img/map.png": PNG2 }));
+    const edited = "# Beta\n\nEdited on GitHub.\n\n![Map](img/map.png)\n";
+    w.push({ "docs/beta.md": edited, ...Object.fromEntries(Object.keys(others).map((p) => [p, null])) });
+    w.clock += MIN;
+    if (ordering === "handed over") await handsOver(w);
+    else {
+      await w.pass();
+      assert.deepEqual([w.mapping("hb").state, w.mapping("hb").reason], ["paused", "deletes"]);
+    }
+    assert.deepEqual([w.doc("beta").currentVersion, w.item("beta").version], ["v3", "v3"], "GitHub's edit came in onto Bikeshed's version, with no send after it");
+    assert.ok(Object.values(w.item("beta").gitOf).some((g) => g.gitSha === gitSha(PNG2)), "its record still knows Bikeshed's bytes for the copy");
+    w.push({ "docs/img/map.png": PNG3 });
+    w.clock += MIN;
+    await w.pass();
+    // An answer anchors to the folder as GitHub had it when it paused, so one given after GitHub changed it is spent and asked
+    // again: whoever manages it answers until the folder syncs.
+    for (let i = 0; i < 3 && w.mapping("hb").state === "paused"; i++) {
+      assert.equal((await w.op({ op: "putBack", folderId: "hb" })).status, 200);
+      await w.drain();
+      w.clock += MIN;
+      await w.pass();
+    }
+    assert.equal(w.mapping("hb").state, "connected");
+    w.clock += MIN;
+    await w.pass();
+    assert.equal(w.doc("beta").currentVersion, "v3", "GitHub's change to the copy doesn't come in over Bikeshed's");
+    assert.deepEqual(storedAt(w, "beta", "img/map.png"), PNG2);
+    assert.equal(storedAt(w, "beta", "index.md").toString("utf8"), edited);
+    assert.deepEqual(stateOf(w, "beta"), ["held", "changed-on-github", "docs/beta.md"]);
+    assert.deepEqual(w.doc("beta").sync.detail, ["docs/img/map.png"]);
+    assert.deepEqual(onGithub(w, "docs/img/map.png"), PNG3, "and nothing on GitHub is overwritten");
+  });
+
+  test(`4b-R35, ${ordering}: a file .bikeshedignore leaves out, changed on both sides, stays Bikeshed's once the line goes, and holds the document changed-on-github`, async () => {
+    const w = world();
+    const guide = (index, psd) => ({ title: "Guide", files: { "index.md": index, "index.html": "<p>Guide</p>", "img/a.png": "PNG", "art.psd": psd }, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
+    w.publish("guide", "hb", guide("# Guide\n", "PSD"));
+    w.publish("d1", "hb", { title: "D1", ...md("# D1\n") });
+    w.publish("d2", "hb", { title: "D2", ...md("# D2\n") });
+    await w.pass();
+    w.push({ ".bikeshedignore": "*.psd\n" });
+    w.clock += MIN;
+    await w.pass();
+    w.publish("guide", "hb", guide("# Guide\n", "PSD, changed here"));
+    const mine = Number(w.doc("guide").currentVersion.slice(1));
+    w.push({ "docs/guide/art.psd": "PSD, changed on GitHub", "docs/guide/index.md": "# Guide, edited on GitHub\n", ...(ordering === "handed over" ? {} : { "docs/d1.md": null, "docs/d2.md": null }) });
+    w.clock += MIN;
+    if (ordering === "handed over") await handsOver(w);
+    else {
+      await w.pass();
+      assert.deepEqual([w.mapping("hb").state, w.mapping("hb").reason], ["paused", "deletes"]);
+    }
+    assert.equal(w.doc("guide").currentVersion, `v${mine + 1}`, "GitHub's page edit came in onto Bikeshed's version, with no send after it");
+    w.push({ ".bikeshedignore": null });
+    w.clock += MIN;
+    if (ordering !== "handed over") {
+      assert.equal((await w.op({ op: "putBack", folderId: "hb" })).status, 200);
+      await w.drain();
+    }
+    await w.pass();
+    w.clock += MIN;
+    await w.pass();
+    assert.equal(w.doc("guide").currentVersion, `v${mine + 1}`, "GitHub's change to the file doesn't come in over Bikeshed's");
+    assert.equal(storedAt(w, "guide", "art.psd").toString("utf8"), "PSD, changed here");
+    assert.deepEqual(stateOf(w, "guide"), ["held", "changed-on-github", "docs/guide"]);
+    assert.equal(w.files()["docs/guide/art.psd"], "PSD, changed on GitHub", "and nothing on GitHub is overwritten");
+  });
+}
+
+test("a newer version that changes a sent file other than the page still holds GitHub's edit to the page and that file, Bikeshed's bytes kept", async () => {
+  const w = world();
+  const guide = (index, png) => ({ title: "Guide", files: { "index.md": index, "index.html": "<p>Guide</p>", "img/a.png": png }, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
+  w.publish("guide", "hb", guide("# Guide\n", "PNG"));
+  await w.pass();
+  w.publish("guide", "hb", guide("# Guide\n", "PNG, changed here"));
+  w.push({ "docs/guide/index.md": "# Guide, edited on GitHub\n", "docs/guide/img/a.png": "PNG, changed on GitHub" });
+  w.clock += MIN;
+  await w.pass();
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.doc("guide").currentVersion, "v2", "GitHub's edit doesn't come in");
+  assert.equal(storedAt(w, "guide", "img/a.png").toString("utf8"), "PNG, changed here");
+  assert.deepEqual(stateOf(w, "guide"), ["held", "changed-on-github", "docs/guide"]);
+  assert.equal(w.files()["docs/guide/img/a.png"], "PNG, changed on GitHub");
+});
+
+test("a newer version that changes a loose page's own page still holds GitHub's edit to it, even where .bikeshedignore matches the name its version keeps the page under", async () => {
+  const w = await sharedWorld();
+  w.push({ ".bikeshedignore": "index.md\n" });
+  w.clock += MIN;
+  await w.pass();
+  w.publish("beta", "hb", loosePage("# Beta, edited in Bikeshed\n\n![Map](img/map.png)\n", { "img/map.png": PNG }));
+  w.push({ "docs/beta.md": "# Beta\n\nEdited on GitHub.\n\n![Map](img/map.png)\n" });
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.doc("beta").currentVersion, "v2", "GitHub's edit doesn't come in over Bikeshed's page");
+  assert.deepEqual(stateOf(w, "beta"), ["held", "changed-on-github", "docs/beta.md"]);
+});
