@@ -109,14 +109,8 @@ const lib = {
 const SEEDS = 200;
 const STEPS = 20;
 const FIRST_SEED = 20261204;
-/** Seeds left out of the run while a question they raise waits for a ruling: none now. */
-const LEFT_OUT = new Set([]);
-/** The seeds run: from the first, but those left out, until there are SEEDS of them. */
-const SEED_LIST = (() => {
-  const out = [];
-  for (let seed = FIRST_SEED; out.length < SEEDS; seed++) if (!LEFT_OUT.has(seed)) out.push(seed);
-  return out;
-})();
+/** The seeds run, every one from the first: none is ever left out. */
+const SEED_LIST = Array.from({ length: SEEDS }, (_, i) => FIRST_SEED + i);
 
 /** A 32-bit generator (mulberry32), as the outbound plan's properties use: every seed has its own long sequence. */
 function prng(seed) {
@@ -2014,8 +2008,30 @@ function checkEnd(w, M) {
 }
 
 /**
+ * Whether a name a page waits for is still in its way: a live document's file name or a live subfolder's name in `folderId`, or a
+ * path a record holds in `dir`, by the keys a name meets another by (lib/github/arrivals.ts `inTheWay`).
+ */
+function inTheWayStill(w, L, folderId, dir, name) {
+  const { fileKeys, nameKey } = lib.names();
+  const keys = fileKeys(name);
+  const meets = (n) => [...fileKeys(n)].some((k) => keys.has(k)) || nameKey(n) === nameKey(name);
+  for (const [k, x] of w.store) {
+    if (x?.trashed) continue;
+    if (/^docs\/[^/]+$/.test(k) && x.folderId === folderId && typeof x.fileName === "string" && meets(x.fileName)) return true;
+    if (/^folders\/[^/]+$/.test(k) && x.parentId === folderId && typeof x.name === "string" && meets(x.name)) return true;
+  }
+  for (const r of L.records.values()) {
+    for (const q of [r?.path, r?.moved, r?.followed, ...Object.keys(r?.paths ?? {})]) {
+      if (typeof q === "string" && q !== "" && dirOf(q) === dir && meets(q.slice(dir === "" ? 0 : dir.length + 1))) return true;
+    }
+  }
+  return false;
+}
+
+/**
  * The end, for what came from GitHub: every page under a mapping is a document, inside one, not synced and saying so in its
- * mapping's attention list (or counted past its cap), or what .bikeshedignore leaves out (as Task 8's accounting has it); nothing
+ * mapping's attention list (or counted past its cap), or what .bikeshedignore leaves out (as Task 8's accounting has it); each
+ * that waits for a name in its way, or as a twin, still meets that name or that twin; one record at most writes any path; nothing
  * is still arriving, and no reservation outlives the passes; every document that came in that the steps don't act on is synced
  * where its record says, with its record, a copy GitHub moved across mappings as a new document in the folder GitHub put it in
  * (ruling R85), never its own document's.
@@ -2034,7 +2050,20 @@ function checkArrivals(w, M, L) {
     // Past the list's cap, the pages its rollup counts and it doesn't list.
     const unlisted = (m.attention ?? []).length >= 50 ? (m.rollup?.notSynced?.count ?? 0) - pages.length : 0;
     if (unaccounted.length > unlisted) out.push(`${root}'s ${unaccounted.join(", ")} ${unaccounted.length === 1 ? "is" : "are"} no document, in none, and not said not to sync`);
+    // A page that waits is weighed again: one in a name's way still meets that name, a live document's or subfolder's in the folder
+    // it would go in, or a path a record holds beside it; a twin's other spelling is still on GitHub. Renaming either one lets the
+    // page through (Review Focus 2).
+    for (const a of pages) {
+      const name = a.detail?.[0];
+      if (a.reason === "taken-in-bikeshed") {
+        if (typeof name !== "string" || !inTheWayStill(w, L, a.folder, dirOf(a.path), name)) out.push(`${a.path} waits taken-in-bikeshed for ${name}, which nothing in its way holds now`);
+      } else if (a.reason === "name-clash-on-github") {
+        if (typeof name !== "string" || !(L.shas[name] !== undefined || L.paths.some((p) => p.startsWith(`${name}/`)))) out.push(`${a.path} waits as a twin of ${name}, which GitHub no longer has`);
+      }
+    }
   }
+  // One record writes each path, whatever .bikeshedignore leaves in view and whether GitHub has it.
+  for (const [p, ids] of holdings(w).writers) if (ids.length > 1) out.push(`${p} is written by ${ids.join(" and ")}`);
   for (const [k, d] of w.store) {
     if (!/^docs\/[^/]+$/.test(k) || d.trashed) continue;
     const id = k.slice("docs/".length);
