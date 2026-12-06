@@ -267,6 +267,21 @@ async function guard(p: SendPass): Promise<void> {
   if (!(await stillOurs(p.db, p.connId, p))) throw new LeaseLost();
 }
 
+/**
+ * The key a record's `gitOf` keeps each file of a version under: a stored version's by its SHA-256, an older version's by its
+ * object (lib/storage.ts), as the send keys them. Undefined for a file the version doesn't hold.
+ */
+function keysOf(docId: string, versionId: string, v: DocumentData): (rel: string) => string | undefined {
+  const stored = isStoredLayout(v) ? new Map(storedFiles(asDocId(docId), v).map((f) => [f.rel, f.sha256 ?? f.key])) : null;
+  return (rel) => {
+    try {
+      return stored ? stored.get(rel) : versionObjectKey(asDocId(docId), versionId, v, rel) ?? undefined;
+    } catch {
+      return undefined;
+    }
+  };
+}
+
 /** A record's main path: its own, or for one written before it was kept, what its files say. */
 const pathOf = (rec: ItemRecord) => rec.path ?? mainPath(Object.keys(rec.paths));
 const shapeOfRecord = (rec: ItemRecord) => shapeOf({ path: pathOf(rec), paths: rec.paths });
@@ -713,15 +728,7 @@ class Run {
     if (typeof versionId !== "string" || !safeSegment(versionId) || !rec.gitOf) return [];
     const path = pathOf(rec);
     const file = shapeOfRecord(rec) === "file";
-    // The key `gitOf` keeps a file by: a stored version's file by its SHA-256, an older version's by its object (lib/storage.ts).
-    const stored = isStoredLayout(v) ? new Map(storedFiles(asDocId(docId), v).map((f) => [f.rel, f.sha256 ?? f.key])) : null;
-    const keyOf = (rel: string): string | undefined => {
-      try {
-        return stored ? stored.get(rel) : versionObjectKey(asDocId(docId), versionId, v, rel) ?? undefined;
-      } catch {
-        return undefined;
-      }
-    };
+    const keyOf = keysOf(docId, versionId, v);
     const out: string[] = [];
     for (const [p, sha] of Object.entries(rec.paths)) {
       const rel = file ? (p === path ? pageOf(v) : undefined) : p.startsWith(`${path}/`) ? p.slice(path.length + 1) : undefined;
@@ -1309,20 +1316,27 @@ class Run {
     const gone = new Set(ready.remove);
     const rels = new Set<string>([...(Array.isArray(v.files) ? (v.files as string[]) : [page]), ...ready.overlay.map((f) => f.rel)]);
     const paths: Record<string, string> = {};
+    /** The cache keys of files .bikeshedignore leaves alone, whose entries stay with what was agreed for them. */
+    const alone = new Set<string>();
+    const keyOf = keysOf(a.docId, a.baseVersion, v);
     for (const rel of [...rels].sort(byString)) {
       if (gone.has(rel) || isRendering(rel, v) || leftOut(rel, kindOf(this.docs.get(a.docId)?.data ?? {}))) continue;
       if (shape === "file" && rel !== page) continue;
       const at = shape === "file" ? place : join(place, rel);
-      // A file .bikeshedignore leaves alone was never compared: what was agreed for it stands, whatever GitHub holds there now.
+      // A file .bikeshedignore leaves alone was never compared: what was agreed for it stands, whatever GitHub holds there now, and so
+      // does what the cache says the version holds there, so a change Bikeshed made to it still reads as one once the line goes,
+      // even when no send settles the document first: a pass that hands over, or a breaker that pauses the folder.
       if (this.read.ignored(at, false)) {
         if (Object.hasOwn(rec.paths, at)) paths[at] = rec.paths[at];
+        const key = keyOf(rel);
+        if (key !== undefined) alone.add(key);
         continue;
       }
       const e = this.read.github.get(at);
       if (imported(e)) paths[at] = e.sha;
     }
     const shas = new Set(Object.values(paths));
-    const gitOf = Object.fromEntries(Object.entries(rec.gitOf ?? {}).filter(([, g]) => shas.has(g.gitSha)));
+    const gitOf = Object.fromEntries(Object.entries(rec.gitOf ?? {}).filter(([k, g]) => shas.has(g.gitSha) || alone.has(k)));
     for (const f of ready.overlay) gitOf[createHash("sha256").update(f.data).digest("hex")] = { gitSha: gitBlobSha(f.data), text: isUtf8Text(f.data) };
     // Which head its mapping compared from: until it compares from another, this import is unfinished (ruling R73).
     const over = this.baseOf(rec.root);

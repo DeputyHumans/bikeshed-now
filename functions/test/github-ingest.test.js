@@ -3549,3 +3549,64 @@ test("an HTML bundle whose page is deck.html and only another file of which .bik
   assert.deepEqual(Object.fromEntries(Object.entries(w.files()).filter(([p]) => p.startsWith("docs/deck/"))), { "docs/deck/art.psd": "PSD" }, "the Trash takes the rest off GitHub");
   assert.equal(w.item("deck"), undefined, "and its record goes");
 });
+
+/**
+ * Bikeshed changes art.psd while `*.psd` is left alone, and its version goes; GitHub then changes art.psd and img/a.png, and the
+ * pass that takes img/a.png home stops before its send settles the document (`stop`); then the line goes.
+ */
+async function changedThenStopped(w, stop) {
+  w.publish("guide", "hb", guideWith("# Guide\n", "PSD"));
+  w.publish("d1", "hb", { title: "D1", ...md("# D1\n") });
+  w.publish("d2", "hb", { title: "D2", ...md("# D2\n") });
+  await w.pass();
+  w.push({ ".bikeshedignore": "*.psd\n" });
+  w.publish("guide", "hb", guideWith("# Guide\n", "PSD, changed here"));
+  w.clock += MIN;
+  await w.pass();
+  await stop();
+  assert.equal(w.doc("guide").currentVersion, "v3", "GitHub's change to the rest of it came in");
+  assert.equal(textOf(w, "guide", "v3", "art.psd"), "PSD, changed here");
+}
+
+/** Once the line is gone: GitHub's change to art.psd waits beside Bikeshed's, and neither replaces the other. */
+function heldBothWays(w) {
+  assert.equal(w.doc("guide").currentVersion, "v3", "GitHub's change to the file doesn't replace Bikeshed's");
+  assert.equal(textOf(w, "guide", "v3", "art.psd"), "PSD, changed here");
+  assert.equal(w.files()["docs/guide/art.psd"], "PSD, changed on GitHub");
+  assert.deepEqual(stateOf(w, "guide").slice(0, 2), ["held", "changed-on-github"]);
+  assert.deepEqual(w.doc("guide").sync.detail, ["docs/guide/art.psd"]);
+}
+
+test("a file Bikeshed changed while .bikeshedignore left it alone still reads as changed once the line goes, though the pass that took GitHub's change to the rest home handed over before sending", async () => {
+  const w = world();
+  await changedThenStopped(w, async () => {
+    w.push({ "docs/guide/art.psd": "PSD, changed on GitHub", "docs/guide/img/a.png": "PNG, changed on GitHub" });
+    w.clock += MIN;
+    assert.equal((await w.pass({ deadlineMs: 0 })).outcome, "continued", "it handed over");
+  });
+  w.push({ ".bikeshedignore": null });
+  w.clock += MIN;
+  await w.pass();
+  await w.pass();
+  heldBothWays(w);
+});
+
+for (const answer of ["putBack", "applyDeletes"]) {
+  test(`a file Bikeshed changed while .bikeshedignore left it alone still reads as changed once the line goes, though the breaker paused its folder in the loop that took GitHub's change to the rest home (${answer})`, async () => {
+    const w = world();
+    await changedThenStopped(w, async () => {
+      w.push({ "docs/guide/art.psd": "PSD, changed on GitHub", "docs/guide/img/a.png": "PNG, changed on GitHub", "docs/d1.md": null, "docs/d2.md": null });
+      w.clock += MIN;
+      await w.pass();
+      assert.deepEqual([w.mapping("hb").state, w.mapping("hb").reason], ["paused", "deletes"]);
+    });
+    w.push({ ".bikeshedignore": null });
+    w.clock += MIN;
+    assert.equal((await w.op({ op: answer, folderId: "hb" })).status, 200);
+    await w.drain();
+    w.clock += MIN;
+    await w.pass();
+    assert.equal(w.mapping("hb").state, "connected");
+    heldBothWays(w);
+  });
+}
