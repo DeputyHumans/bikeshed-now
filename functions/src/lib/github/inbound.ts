@@ -93,6 +93,10 @@ import { directoryForm, nameKey } from "./names";
  * GitHub did (`alone`): it keeps its record, and is decided from there once
  * the line goes, or once the send has taken a document moved out of such a
  * place to where it is now and its record names only that (ruling 4b-R14).
+ * Once the line no longer matches a file its record agrees, the file counts
+ * as changed in Bikeshed when its bytes there are something else (`differs`),
+ * as a file sent while it was would be, so GitHub's change to it then waits
+ * as changed on both sides rather than replace Bikeshed's.
  * A file that matches is no document's file, recorded or not, so GitHub's
  * new, changed or deleted file there changes nothing, and a place that
  * matches is no place a rename lands, so a document GitHub moved there reads
@@ -146,6 +150,11 @@ export interface InboundDoc {
   kind?: "document" | "template" | "design";
   /** Listed in `folder` by somebody other than its owner, its home elsewhere (ADR 0055): who listed it there. Absent at home. */
   placedBy?: string;
+  /**
+   * Files its record agrees, by repository path, whose bytes in its current version are something else: one .bikeshedignore left
+   * out of what was sent while the version moved on. Each counts as changed in Bikeshed once the line no longer matches it.
+   */
+  differs?: string[];
 }
 
 export interface InboundRecord {
@@ -404,7 +413,12 @@ export function planInbound(input: InboundInput): InboundPlan {
     if (!f) return undefined;
     return doc.shape === "file" ? join(f.dir, doc.fileName) : join(f.dir, directoryForm(doc.fileName));
   };
-  const bikeshedChanged = (doc: InboundDoc, rec: InboundRecord) => doc.currentVersion !== rec.version || doc.draft || !doc.live;
+  /**
+   * Changed in Bikeshed since its record: a newer version, a draft, the Trash, or, in the version the record names, a file the record
+   * agrees that holds something else there now and that the line no longer leaves alone, as a file sent while it was would be.
+   */
+  const bikeshedChanged = (doc: InboundDoc, rec: InboundRecord) =>
+    doc.currentVersion !== rec.version || doc.draft || !doc.live || (doc.differs ?? []).some((p) => Object.hasOwn(rec.paths, p) && !ignored(p, false));
   /**
    * Whether the mapping's owner may follow GitHub's rename of a document from
    * `from` to `to`: one of their own at home; or a listing, renamed where it

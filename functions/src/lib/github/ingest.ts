@@ -140,6 +140,7 @@ import { load, ManagementError, moveDocument, ONLY_OWNER_MOVES, organizeFolder, 
 import { fileDocument, type FileRequest, type Following } from "../placements";
 import { reviseDocument } from "../publish";
 import { isStageable } from "../staging";
+import { isStoredLayout, storedFiles, versionStoragePrefix } from "../storage";
 import { trashDocument, trashFolder } from "../trash";
 import { compareCommits, Paused, type TreeEntry } from "./branch";
 import { answers, leaveOut, letGo, letGoListed, putBackEvery, settleGone, spend, tripBreaker, verdict, type Verdict } from "./breaker";
@@ -703,6 +704,37 @@ class Run {
     }
   }
 
+  /**
+   * The files a record agrees whose bytes in the current version are something else, by the git SHA its `gitOf` keeps for the
+   * version's file there: the send writes `gitOf` for every file of the version, a file .bikeshedignore left out included, so a
+   * file sent while the line stood can't be one. A file `gitOf` names nothing for is taken as it was agreed.
+   */
+  private differs(docId: string, rec: ItemRecord, v: DocumentData, versionId: unknown): string[] {
+    if (typeof versionId !== "string" || !safeSegment(versionId) || !rec.gitOf) return [];
+    const path = pathOf(rec);
+    const file = shapeOfRecord(rec) === "file";
+    let keyOf: (rel: string) => string | undefined;
+    try {
+      if (isStoredLayout(v)) {
+        const keys = new Map(storedFiles(asDocId(docId), v).map((f) => [f.rel, f.sha256 ?? f.key]));
+        keyOf = (rel) => keys.get(rel);
+      } else {
+        const prefix = versionStoragePrefix(asDocId(docId), versionId, v);
+        keyOf = (rel) => `${prefix}/${rel}`;
+      }
+    } catch {
+      return [];
+    }
+    const out: string[] = [];
+    for (const [p, sha] of Object.entries(rec.paths)) {
+      const rel = file ? (p === path ? pageOf(v) : undefined) : p.startsWith(`${path}/`) ? p.slice(path.length + 1) : undefined;
+      const key = rel === undefined ? undefined : keyOf(rel);
+      const now = key !== undefined && Object.hasOwn(rec.gitOf, key) ? rec.gitOf[key].gitSha : undefined;
+      if (now !== undefined && now !== sha) out.push(p);
+    }
+    return out.sort(byString);
+  }
+
   /** The plan's input: every listed document and folder, every record, and GitHub's side with compare's renames. */
   private async input(): Promise<InboundInput> {
     const docs: Record<string, InboundDoc> = {};
@@ -722,6 +754,8 @@ class Run {
         kind: kindOf(d.data),
         ...(d.placed ? { placedBy: storedPlacements(d.data).find((p) => p.folderId === d.folderId)?.byUid ?? "" } : {}),
       };
+      const differs = rec && v ? this.differs(docId, rec, v, d.data.currentVersion) : [];
+      if (differs.length > 0) docs[docId].differs = differs;
     }
     const records: InboundInput["records"] = {};
     for (const [docId, rec] of this.listed.records) {

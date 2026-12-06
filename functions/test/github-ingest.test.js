@@ -3365,3 +3365,26 @@ test("a file a record names that .bikeshedignore matches is no file of the docum
   assert.equal(w.files()["docs/guide/img/a.png"], "PNG, changed on GitHub");
   assert.deepEqual(stateOf(w, "guide").slice(0, 2), ["synced", undefined]);
 });
+
+test("a file both sides changed while .bikeshedignore left it alone waits as changed on GitHub once the line goes, as one never left alone would", async () => {
+  const w = world();
+  w.publish("guide", "hb", guideWith("# Guide\n", "PSD"));
+  await w.pass();
+  w.push({ ".bikeshedignore": "*.psd\n" });
+  w.publish("guide", "hb", guideWith("# Guide, edited here\n", "PSD, changed here"));
+  w.clock += MIN;
+  await w.pass();
+  w.push({ "docs/guide/art.psd": "PSD, changed on GitHub" });
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.doc("guide").currentVersion, "v2");
+  w.push({ ".bikeshedignore": null });
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.doc("guide").currentVersion, "v2", "GitHub's change doesn't replace Bikeshed's");
+  assert.equal(textOf(w, "guide", "v2", "art.psd"), "PSD, changed here");
+  assert.equal(w.files()["docs/guide/art.psd"], "PSD, changed on GitHub", "nor Bikeshed's GitHub's");
+  assert.deepEqual(stateOf(w, "guide").slice(0, 2), ["held", "changed-on-github"]);
+  assert.deepEqual(w.doc("guide").sync.detail, ["docs/guide/art.psd"]);
+  assert.deepEqual(w.mapping("hb").attention.map((a) => [a.docId, a.reason]), [["guide", "changed-on-github"]]);
+});
