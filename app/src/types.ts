@@ -637,9 +637,10 @@ export interface DocVersion {
   publishedVia?: "cli" | "upload" | "editor" | "mcp" | "api" | "app" | "operator" | "github" | "fork" | "duplicate";
   /**
    * SERVER-ONLY. The commit a version brought in from GitHub came from, or the first Bikeshed commit that carried it there, as the
-   * full SHA, with the repository it is in by its full name; a version named before the repository was kept has no `repo` (SPEC §27).
+   * full SHA, with the connection it went through as the marker's opaque `conn`, never the repository's name; a version named before
+   * the connection was kept has no `conn` (SPEC §27, ruling 5a-R9).
    */
-  github?: { commit: string; repo?: string };
+  github?: { commit: string; conn?: string };
   /** SERVER-ONLY. How many open threads stayed on the version this one replaced, for one brought in from GitHub (SPEC §27). */
   threadsLeftBehind?: number;
   publishedByEmail?: string;

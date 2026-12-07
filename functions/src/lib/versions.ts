@@ -26,9 +26,9 @@ export function publishedViaOf(origin: VersionOrigin, actor: Pick<Actor, "channe
 
 /**
  * What a version brought in from GitHub records beside its own fields (SPEC
- * §27): the commit it came from, as the full SHA, with the repository it is
- * in by its full name, and how many open threads stayed on the version it
- * replaced. Only the server writes them, when the version is minted.
+ * §27): the commit it came from, as the full SHA, with the connection it came
+ * through, and how many open threads stayed on the version it replaced. Only
+ * the server writes them, when the version is minted.
  */
 export interface VersionFields {
   github?: VersionCommit;
@@ -37,25 +37,25 @@ export interface VersionFields {
 
 /**
  * A GitHub commit a version names (SPEC §27): the one it came from, or the
- * first that carried it there, with the repository that holds it as GitHub
- * named it then, so the commit is linked there wherever the document syncs
- * later. A version named before the repository was kept has no `repo`.
+ * first that carried it there, with the connection it went through or came
+ * from as its opaque id, the marker's `conn`, never the repository's name:
+ * every reader of a version reads it, after the document leaves the tree
+ * too, so it says no more than the marker did (ruling 5a-R9). History links
+ * the commit only while the document still syncs through that connection.
+ * A version named before the connection was kept has no `conn`.
  */
 export interface VersionCommit {
   commit: string;
-  repo?: string;
+  conn?: string;
 }
 
 const FULL_SHA = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
-/**
- * A repository's full name as GitHub gives one, `owner/name`, each of letters, digits, `-`, `_` and `.`: an owner starting with a
- * letter or a digit (a managed user's has an `_`), and a name that isn't `.` or `..`, so a link made of it stays on GitHub.
- */
-const REPO_FULL_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}\/(?!\.\.?$)[A-Za-z0-9_.-]{1,100}$/;
+/** A connection's id (lib/github/ids.ts `connectionId`): the hex SHA-256 of the repository's id and the branch. */
+const CONNECTION_ID = /^[0-9a-f]{64}$/;
 
-/** A commit and its repository as a version records them: the repository only when it has a full name's shape. */
-export function versionCommit(commit: string, repo: unknown): VersionCommit {
-  return { commit, ...(typeof repo === "string" && REPO_FULL_NAME.test(repo) ? { repo } : {}) };
+/** A commit and its connection as a version records them: the connection only in an id's shape, so nothing else rides in on it. */
+export function versionCommit(commit: string, conn: unknown): VersionCommit {
+  return { commit, ...(typeof conn === "string" && CONNECTION_ID.test(conn) ? { conn } : {}) };
 }
 
 /**
@@ -66,7 +66,7 @@ export function versionFieldsOf(fields: VersionFields | undefined): VersionField
   const commit = fields?.github?.commit;
   const left = fields?.threadsLeftBehind;
   return {
-    ...(typeof commit === "string" && FULL_SHA.test(commit) ? { github: versionCommit(commit, fields?.github?.repo) } : {}),
+    ...(typeof commit === "string" && FULL_SHA.test(commit) ? { github: versionCommit(commit, fields?.github?.conn) } : {}),
     ...(typeof left === "number" && Number.isSafeInteger(left) && left > 0 ? { threadsLeftBehind: left } : {}),
   };
 }

@@ -71,7 +71,7 @@ test("an edit on GitHub becomes the next version, by the owner on channel github
   const v2 = versionOf(w, "plan", "v2");
   assert.deepEqual(v2.publishedBy, { uid: "u-ana", email: "ana@example.com", channel: "github", tokenId: "github:hb", via: `GitHub, pushed by @dana-gh (${head.slice(0, 7)})` });
   assert.equal(v2.publishedByEmail, "ana@example.com");
-  assert.deepEqual(v2.github, { commit: head, repo: "ana-gh/notes" });
+  assert.deepEqual(v2.github, { commit: head, conn: C });
   assert.equal(textOf(w, "plan", "v2", "index.md"), "# Plan, edited on GitHub\n");
   assert.equal(w.doc("plan").trusted, false, "trust is withdrawn, as by any update");
   assert.deepEqual(gitWrites(w), [], "nothing goes back to GitHub");
@@ -2460,23 +2460,23 @@ test("a version a Bikeshed commit carried names that commit", async () => {
   w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
   await w.pass();
   const first = w.head().sha;
-  assert.deepEqual(versionOf(w, "plan", "v1").github, { commit: first, repo: "ana-gh/notes" });
+  assert.deepEqual(versionOf(w, "plan", "v1").github, { commit: first, conn: C });
   w.publish("plan", "hb", md("# Plan, second\n"));
   w.clock += MIN;
   await w.pass();
-  assert.deepEqual(versionOf(w, "plan", "v2").github, { commit: w.head().sha, repo: "ana-gh/notes" });
-  assert.deepEqual(versionOf(w, "plan", "v1").github, { commit: first, repo: "ana-gh/notes" }, "an earlier version keeps its own");
+  assert.deepEqual(versionOf(w, "plan", "v2").github, { commit: w.head().sha, conn: C });
+  assert.deepEqual(versionOf(w, "plan", "v1").github, { commit: first, conn: C }, "an earlier version keeps its own");
   // A version GitHub's commit made keeps that commit, whatever carries it later.
   w.push({ "docs/plan.md": "# Plan, from GitHub\n" });
   const theirs = w.head().sha;
   w.clock += MIN;
   await w.pass();
-  assert.deepEqual(versionOf(w, "plan", "v3").github, { commit: theirs, repo: "ana-gh/notes" });
+  assert.deepEqual(versionOf(w, "plan", "v3").github, { commit: theirs, conn: C });
   w.store.get("docs/plan").folderId = "guides";
   w.clock += MIN;
   await w.pass();
   assert.equal(w.files()["docs/Guides/plan.md"], "# Plan, from GitHub\n");
-  assert.deepEqual(versionOf(w, "plan", "v3").github, { commit: theirs, repo: "ana-gh/notes" });
+  assert.deepEqual(versionOf(w, "plan", "v3").github, { commit: theirs, conn: C });
 });
 
 test("ingest keeps each imported file's git SHA, so the send reads no bytes back", async () => {
@@ -2949,7 +2949,7 @@ test("GitHub's edit of a placed document comes in when Dana can edit it, as a ve
   const v2 = versionOf(w, "travel", "v2");
   assert.deepEqual(v2.publishedBy, { uid: "u-dana", email: "dana@example.com", channel: "github", tokenId: "github:hb", via: `GitHub, pushed by @dana-gh (${head.slice(0, 7)})` }, "badged GitHub, made as Dana");
   assert.equal(v2.publishedByEmail, "dana@example.com");
-  assert.deepEqual(v2.github, { commit: head, repo: "ana-gh/notes" });
+  assert.deepEqual(v2.github, { commit: head, conn: C });
   assert.equal(textOf(w, "travel", "v2", "index.md"), "# Travel, edited on GitHub\n");
   assert.deepEqual(gitWrites(w), [], "nothing goes back to GitHub");
   assert.deepEqual(stateOf(w, "travel"), ["synced", undefined, "docs/Guides/travel.md"]);

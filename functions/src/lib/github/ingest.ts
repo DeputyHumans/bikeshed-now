@@ -1868,7 +1868,7 @@ class Run {
       actor: this.ctxOf(rec.root).actor,
       authorEmail: m.ownerEmail,
       editorsOnly: true,
-      versionFields: { github: { commit: this.head.sha, repo: this.s.conn.repoFullName }, threadsLeftBehind: threads },
+      versionFields: { github: { commit: this.head.sha, conn: this.p.connId }, threadsLeftBehind: threads },
       // A draft saved since this pass read the document is Bikeshed's change: refused as stale, it is never replaced.
       noDraft: true,
       // What was agreed is written with the version, under the lease, so the import is never read as Bikeshed's own change; and so

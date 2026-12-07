@@ -38,8 +38,8 @@
  *    App; each of these POSTs a second after the last ended. Then the
  *    write-ahead record `pending`, the visibility read live again, the lease
  *    checked, and the branch fast-forwarded. Only then is each version the
- *    commit carried for the first time named by it, with its repository
- *    (`github`), and the item records written, the last write letting the
+ *    commit carried for the first time named by it, with the connection's
+ *    id (`github`), and the item records written, the last write letting the
  *    write-ahead record go, then each document's status and each mapping's
  *    attention list.
  *
@@ -2082,7 +2082,7 @@ async function settleLoop(s: Send, g: Gathered, plan: Plan, loop: Loop, commit: 
     const next = nextRecord(docId, plan, g, commit, now);
     if (next !== undefined) changes.push([docId, next]);
   }
-  if (!(await stampLoop(s.p, g, plan, loop, commit, s.conn.repoFullName))) return false;
+  if (!(await stampLoop(s.p, g, plan, loop, commit))) return false;
   const done = await writeRecords(s.p, changes, (had) => ({
     ...(had.pending !== undefined ? { pending: DELETE } : {}),
     ...(had.headSha !== commit ? { headSha: commit } : {}),
@@ -2111,7 +2111,7 @@ function firstCarried(p: SendPass, docId: string, carried: boolean, had: ItemRec
 }
 
 /** Each version this loop's landed commit carried for the first time. */
-async function stampLoop(p: SendPass, g: Gathered, plan: Plan, loop: Loop, commit: string, repo: unknown): Promise<boolean> {
+async function stampLoop(p: SendPass, g: Gathered, plan: Plan, loop: Loop, commit: string): Promise<boolean> {
   const carried = carriedBy(loop);
   const refs: DocumentReference[] = [];
   for (const docId of [...loop.committed].sort(byString)) {
@@ -2120,22 +2120,22 @@ async function stampLoop(p: SendPass, g: Gathered, plan: Plan, loop: Loop, commi
     const ref = firstCarried(p, docId, carried.has(docId), g.records.get(docId), planned.version);
     if (ref) refs.push(ref);
   }
-  return stampVersions(p, refs, commit, repo);
+  return stampVersions(p, refs, commit);
 }
 
 /**
  * Each version a landed commit carried for the first time names it, as
- * `github`, the commit with the repository's full name as the connection
- * has it (`versionCommit`), whether the pass that made it settles it or the
- * next one finds it landed (`settlePending`), and before the write-ahead
- * record goes. A version that names a commit already, the GitHub commit it
+ * `github`, the commit with this connection's id, never the repository's
+ * name (`versionCommit`, ruling 5a-R9), whether the pass that made it
+ * settles it or the next one finds it landed (`settlePending`), and before
+ * the write-ahead record goes. A version that names a commit already, the GitHub commit it
  * came from or an earlier one of Bikeshed's, keeps it, so naming one again
  * changes nothing. Under the lease, a hundred at a time; a loop with nothing
  * to write carried nothing. False when the lease was lost.
  */
-async function stampVersions(p: SendPass, refs: DocumentReference[], commit: string, repo: unknown): Promise<boolean> {
+async function stampVersions(p: SendPass, refs: DocumentReference[], commit: string): Promise<boolean> {
   const connRef = connectionRef(p.db, p.connId);
-  const github = versionCommit(commit, repo);
+  const github = versionCommit(commit, p.connId);
   for (let i = 0; i < refs.length; i += STATUS_CHUNK) {
     const chunk = refs.slice(i, i + STATUS_CHUNK);
     const kept = await p.db.runTransaction(async (tx) => {
@@ -2792,7 +2792,7 @@ export async function settlePending(p: SendPass, conn: DocumentData, hooks: Pick
   if (!(await keepBases(p, hooks, null, pending.commit))) return "lost";
   // As the pass that made it would have: each version the commit carried for the first time names it, before the records' last
   // write lets the write-ahead record go, so dying between the two still leaves them named.
-  if (!(await stampVersions(p, stamps, pending.commit, conn.repoFullName))) return "lost";
+  if (!(await stampVersions(p, stamps, pending.commit))) return "lost";
   const done = await writeRecords(p, changes, (had) => ({
     ...((had.pending as { commit?: unknown } | undefined)?.commit === pending.commit ? { pending: DELETE } : {}),
     headSha: pending.commit,

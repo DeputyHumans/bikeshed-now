@@ -6,7 +6,7 @@ const assert = require("node:assert/strict");
 const { randomBytes } = require("node:crypto");
 const { readFileSync } = require("node:fs");
 const { join } = require("node:path");
-const { useWorldEnv, world, md, gitSha, sha256, CONN, MIN, at, IN, folder } = require("./github-world.js");
+const { useWorldEnv, world, md, gitSha, sha256, C, CONN, MIN, at, IN, folder } = require("./github-world.js");
 
 useWorldEnv();
 
@@ -72,7 +72,7 @@ test("a page pushed to a connected folder becomes a document by the owner on cha
   assert.deepEqual(d.sync, { ...IN("hb"), state: "synced", path: "docs/travel.md", version: "v1", at: d.sync.at, sent: true, base: "docs" }, "its marker keeps where its version's root sits, from its first batch (ruling 4b-R47)");
   const v1 = versionOf(w, "travel-policy", "v1");
   assert.deepEqual(v1.publishedBy, { uid: "u-ana", email: "ana@example.com", channel: "github", tokenId: "github:hb", via: `GitHub, pushed by @dana-gh (${head.slice(0, 7)})` });
-  assert.deepEqual(v1.github, { commit: head, repo: "ana-gh/notes" });
+  assert.deepEqual(v1.github, { commit: head, conn: C });
   assert.equal(v1.sourceEntry, "index.md", "a loose page is index.md, whatever its name");
   assert.equal(bytesOf(w, "travel-policy", "v1", "index.md").toString("utf8"), text, "GitHub's exact bytes");
   const rec = w.item("travel-policy");

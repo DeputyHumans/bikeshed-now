@@ -190,17 +190,18 @@ test("versionFields land on the minted version only", async () => {
   const commit = "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d";
   await world(storedRecord(files), storedObjects(files), async ({ db, store, docRef }) => {
     const next = "<!doctype html><title>Deck</title><p>from GitHub</p>";
-    const fields = { github: { commit, repo: "acme/hand-book.v2" }, threadsLeftBehind: 2 };
+    const conn = "9".repeat(64);
+    const fields = { github: { commit, conn }, threadsLeftBehind: 2 };
     const minted = await reviseDocument({ db, docRef, baseVersion: "v1", title: "Deck", overlay: overlayOf([["index.html", next]]), versionFields: fields, actor, authorEmail: actor.email });
     assert.equal(minted.versionId, "v2", JSON.stringify(minted));
     const v2 = store.get("docs/d/versions/v2");
-    assert.deepEqual([v2.github, v2.threadsLeftBehind], [{ commit, repo: "acme/hand-book.v2" }, 2]);
+    assert.deepEqual([v2.github, v2.threadsLeftBehind], [{ commit, conn }, 2]);
     assert.deepEqual([v2.versionId, v2.origin, v2.publishedBy, v2.publishedByEmail], ["v2", "upload", actor, actor.email], "the record's own fields are its own");
 
     // The same bytes again mint nothing, and write nothing of these either.
     const again = await reviseDocument({ db, docRef, baseVersion: "v2", title: "Deck", overlay: overlayOf([["index.html", next]]), versionFields: { github: { commit: "f".repeat(40) }, threadsLeftBehind: 9 }, actor, authorEmail: actor.email });
     assert.deepEqual([again.deduped, again.versionId], [true, "v2"]);
-    assert.deepEqual([store.get("docs/d/versions/v2").github, store.get("docs/d/versions/v2").threadsLeftBehind], [{ commit, repo: "acme/hand-book.v2" }, 2], "nothing written on a dedup");
+    assert.deepEqual([store.get("docs/d/versions/v2").github, store.get("docs/d/versions/v2").threadsLeftBehind], [{ commit, conn }, 2], "nothing written on a dedup");
     assert.equal(store.get("docs/d/versions/v1").github, undefined);
 
     // Only those two, in their shapes: nothing else rides in on them.
@@ -209,15 +210,16 @@ test("versionFields land on the minted version only", async () => {
     const v3 = store.get(`docs/d/versions/${odd.versionId}`);
     assert.deepEqual([odd.versionId, v3.github, v3.threadsLeftBehind, v3.publishedByEmail, v3.origin], ["v3", undefined, undefined, actor.email, "upload"]);
 
-    // A repository only in a full name's shape, `owner/name`: one in any other is dropped, and the commit kept.
-    for (const [i, repo] of ["acme", "acme/hand/book", "../acme/handbook", "../handbook", "acme/..", "-acme/handbook", "acme/hand book", 7].entries()) {
-      const text = `<!doctype html><title>Deck</title><p>odd repository ${i}</p>`;
-      const made = await reviseDocument({ db, docRef, baseVersion: store.get("docs/d").currentVersion, title: "Deck", overlay: overlayOf([["index.html", text]]), versionFields: { github: { commit, repo } }, actor, authorEmail: actor.email });
-      assert.deepEqual(store.get(`docs/d/versions/${made.versionId}`).github, { commit }, String(repo));
+    // A connection only in its id's shape, the hex SHA-256 the marker carries: anything else, a repository's name among them, is dropped,
+    // and the commit kept (ruling 5a-R9).
+    for (const [i, odd] of ["acme/handbook", "9".repeat(63), "9".repeat(65), "A".repeat(64), `${"9".repeat(63)}/`, 7].entries()) {
+      const text = `<!doctype html><title>Deck</title><p>odd connection ${i}</p>`;
+      const made = await reviseDocument({ db, docRef, baseVersion: store.get("docs/d").currentVersion, title: "Deck", overlay: overlayOf([["index.html", text]]), versionFields: { github: { commit, conn: odd } }, actor, authorEmail: actor.email });
+      assert.deepEqual(store.get(`docs/d/versions/${made.versionId}`).github, { commit }, String(odd));
     }
-    // A managed user's repository keeps its name.
-    const managed = await reviseDocument({ db, docRef, baseVersion: store.get("docs/d").currentVersion, title: "Deck", overlay: overlayOf([["index.html", "<!doctype html><title>Deck</title><p>managed</p>"]]), versionFields: { github: { commit, repo: "octocat_acme/handbook" } }, actor, authorEmail: actor.email });
-    assert.deepEqual(store.get(`docs/d/versions/${managed.versionId}`).github, { commit, repo: "octocat_acme/handbook" });
+    // A repository's name passed beside it never rides in either.
+    const named = await reviseDocument({ db, docRef, baseVersion: store.get("docs/d").currentVersion, title: "Deck", overlay: overlayOf([["index.html", "<!doctype html><title>Deck</title><p>named</p>"]]), versionFields: { github: { commit, conn, repo: "acme/handbook" } }, actor, authorEmail: actor.email });
+    assert.deepEqual(store.get(`docs/d/versions/${named.versionId}`).github, { commit, conn });
   });
 });
 

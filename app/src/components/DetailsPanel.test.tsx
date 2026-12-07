@@ -176,25 +176,32 @@ describe("a version that came from GitHub", () => {
     expect(github.available).not.toHaveBeenCalled();
   });
 
-  it("a version records the repository it was sent to, and History links its commit there after the document moves to another repository's mapping", async () => {
+  it("a version records the connection it was sent through, and History doesn't link its commit to another repository after the document moves to that repository's mapping", async () => {
     github.available.mockResolvedValue({ available: true, web: "https://git.test" });
-    const OLDER = "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c";
-    // v1 was stamped before versions kept their repository; v2 went to acme/handbook, and the document is now in acme/site's mapping.
-    const versions = [{ ...VERSIONS[0], github: { commit: OLDER } }, { ...FROM_GITHUB[1], github: { commit: SHA, repo: "acme/handbook" } }] as unknown as DocVersion[];
-    const dialog = open({ meta: META, versions, githubRepo: "acme/site" });
-    const link = await within(dialog).findByRole("link", { name: "1a2b3c4" });
-    expect(link.getAttribute("href")).toBe(`https://git.test/acme/handbook/commit/${SHA}`);
-    expect(within(dialog).getByRole("link", { name: "0f1e2d3" }).getAttribute("href")).toBe(`https://git.test/acme/site/commit/${OLDER}`);
+    const [HERE, THERE] = ["1".repeat(64), "2".repeat(64)];
+    const [LEGACY, OTHER] = ["0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c", "9a8b7c6d5e4f30211203f4e5d6c7b8a99a8b7c6d"];
+    // v1 was named before versions kept their connection; v2 went through another repository's connection, before the document moved
+    // into this one's mapping; v3 came through the connection it syncs through now.
+    const versions = [
+      { ...VERSIONS[0], github: { commit: LEGACY } },
+      { ...VERSIONS[1], github: { commit: OTHER, conn: THERE } },
+      { ...FROM_GITHUB[1], versionId: "v3", github: { commit: SHA, conn: HERE } },
+    ] as unknown as DocVersion[];
+    const dialog = open({ meta: { ...META, currentVersion: "v3", sync: { root: "site", conn: HERE } } as unknown as DocMeta, versions, githubRepo: "acme/site" });
+    expect((await within(dialog).findByRole("link", { name: "1a2b3c4" })).getAttribute("href")).toBe(`https://git.test/acme/site/commit/${SHA}`);
+    expect(within(dialog).getByRole("link", { name: "0f1e2d3" }).getAttribute("href")).toBe(`https://git.test/acme/site/commit/${LEGACY}`);
+    expect(within(dialog).queryByRole("link", { name: "9a8b7c6" })).toBeNull();
+    expect(rows(dialog).find((r) => r?.startsWith("v2"))).toContain("9a8b7c6");
   });
 
-  it("links a version's commit in the repository it names where the person's list doesn't hold the document's root, and one that names none stays text", async () => {
-    github.available.mockResolvedValue({ available: true, web: "https://git.test" });
-    const OLDER = "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c";
-    const versions = [{ ...VERSIONS[0], github: { commit: OLDER } }, { ...FROM_GITHUB[1], github: { commit: SHA, repo: "acme/handbook" } }] as unknown as DocVersion[];
-    const unknown = open({ meta: META, versions, githubRepo: null });
-    expect((await within(unknown).findByRole("link", { name: "1a2b3c4" })).getAttribute("href")).toBe(`https://git.test/acme/handbook/commit/${SHA}`);
-    expect(within(unknown).queryByRole("link", { name: "0f1e2d3" })).toBeNull();
-    expect(rows(unknown)[1]).toContain("0f1e2d3");
+  it("shows a commit from the connection the document syncs through as text where the person's list doesn't hold the document's root, and asks nothing", () => {
+    github.available.mockClear();
+    const HERE = "1".repeat(64);
+    const versions = [VERSIONS[0], { ...FROM_GITHUB[1], github: { commit: SHA, conn: HERE } }] as unknown as DocVersion[];
+    const dialog = open({ meta: { ...META, sync: { root: "site", conn: HERE } } as unknown as DocMeta, versions, githubRepo: null });
+    expect(within(dialog).queryByRole("link", { name: "1a2b3c4" })).toBeNull();
+    expect(rows(dialog)[0]).toContain("1a2b3c4");
+    expect(github.available).not.toHaveBeenCalled();
   });
 
   it("asks for GitHub's address only for a version that names a commit", () => {

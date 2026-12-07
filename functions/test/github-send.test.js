@@ -206,7 +206,7 @@ test("a commit found landed after a crash names each version it carried, as the 
   w.clock += MIN;
   await w.pass();
   assert.equal(w.conn().pending, undefined);
-  for (const id of FIVE_IDS) assert.deepEqual(w.store.get(`docs/${id}/versions/v1`).github, { commit: moved, repo: "ana-gh/notes" }, id);
+  for (const id of FIVE_IDS) assert.deepEqual(w.store.get(`docs/${id}/versions/v1`).github, { commit: moved, conn: C }, id);
 });
 
 /** Stop the instance once a transaction that writes item records has committed, the first time only: the next step never runs. */
@@ -272,19 +272,24 @@ function siteRepo(w) {
   return { C2, head, files, pass2 };
 }
 
-test("a version records the repository it was sent to, and History links its commit there after the document moves to another repository's mapping", async () => {
+test("a version records the connection it was sent through, and History doesn't link its commit to another repository after the document moves to that repository's mapping", async () => {
   const w = world();
   const site = siteRepo(w);
+  /** No version names a repository: every reader of a version reads it, the document's marker names only the connection's id. */
+  const namesNoRepository = () => {
+    for (const [k, v] of w.store.entries()) if (/^docs\/[^/]+\/versions\//.test(k) && v.github) assert.deepEqual(Object.keys(v.github).sort(), ["commit", "conn"], k);
+  };
   w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
   await w.pass();
   const sent = w.head().sha;
-  assert.deepEqual(w.store.get("docs/plan/versions/v1").github, { commit: sent, repo: "ana-gh/notes" }, "a Bikeshed commit names the repository it went to");
-  // GitHub's edit comes in as v2, naming where it came from.
+  assert.deepEqual(w.store.get("docs/plan/versions/v1").github, { commit: sent, conn: C }, "a Bikeshed commit names the connection it went through");
+  assert.equal(w.doc("plan").sync.conn, C, "the same id the document's marker carries");
+  // GitHub's edit comes in as v2, naming the connection it came through.
   w.push({ "docs/plan.md": "# Plan, edited on GitHub\n" });
   const theirs = w.head().sha;
   w.clock += MIN;
   await w.pass();
-  assert.deepEqual(w.store.get("docs/plan/versions/v2").github, { commit: theirs, repo: "ana-gh/notes" }, "so does a version GitHub's commit made");
+  assert.deepEqual(w.store.get("docs/plan/versions/v2").github, { commit: theirs, conn: C }, "so does a version GitHub's commit made");
   // So does a document new on GitHub.
   w.push({ "docs/ideas.md": "# Ideas\n" });
   const arrived = w.head().sha;
@@ -292,8 +297,9 @@ test("a version records the repository it was sent to, and History links its com
   await w.pass();
   const ideas = [...w.store.entries()].find(([k, v]) => k.startsWith("docs/") && !k.includes("/", 5) && v.fileName === "ideas.md");
   assert.ok(ideas, "the new file came in");
-  assert.deepEqual(w.store.get(`${ideas[0]}/versions/v1`).github, { commit: arrived, repo: "ana-gh/notes" });
-  // Moved to Site, synced with another repository: there v2 goes again, and keeps the repository it was first sent to.
+  assert.deepEqual(w.store.get(`${ideas[0]}/versions/v1`).github, { commit: arrived, conn: C });
+  // Moved to Site, synced with another repository: there v2 goes again, and keeps the connection its commit went through, which is no
+  // longer the document's, so History shows that commit unlinked.
   const d = w.doc("plan");
   d.folderId = "site";
   d.sync = { root: "site", conn: site.C2 };
@@ -302,12 +308,14 @@ test("a version records the repository it was sent to, and History links its com
   await site.pass2();
   assert.equal(site.files()["site/plan.md"], "# Plan, edited on GitHub\n", "it went to Site's repository");
   assert.equal(w.files()["docs/plan.md"], undefined, "and left Handbook's");
-  assert.deepEqual(w.store.get("docs/plan/versions/v2").github, { commit: theirs, repo: "ana-gh/notes" }, "the version keeps the repository its commit is in");
-  // A version made there names that repository.
+  assert.deepEqual(w.store.get("docs/plan/versions/v2").github, { commit: theirs, conn: C }, "the version keeps the connection its commit is in");
+  assert.notEqual(w.doc("plan").sync.conn, C);
+  // A version made there names that connection.
   w.publish("plan", "site", md("# Plan, on the site\n"));
   w.clock += MIN;
   await site.pass2();
-  assert.deepEqual(w.store.get("docs/plan/versions/v3").github, { commit: site.head(), repo: "ana-gh/site" });
+  assert.deepEqual(w.store.get("docs/plan/versions/v3").github, { commit: site.head(), conn: site.C2 });
+  namesNoRepository();
 });
 
 test("a crash after the branch moved, with nothing changed since, sends nothing more", async () => {
