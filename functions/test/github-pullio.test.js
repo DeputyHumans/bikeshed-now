@@ -175,6 +175,12 @@ test("gh.closePull closes without merging, and a merge needs no resolution when 
   assert.equal(w.files()["a.md"], "mine");
   await assert.rejects(api().patch("/repositories/101/pulls/1", { state: "open" }), lasting(422));
   assert.equal((await io.getPull(api(), 101, 1)).merged, true);
+  // Closing what is already merged un-merges nothing, and its head stays the one it merged.
+  const merged = await io.getPull(api(), 101, 1);
+  w.push({ "z.md": "z" }, { branch: "bikeshed/handbook" });
+  w.gh.closePull(101, 1);
+  assert.deepEqual(await io.getPull(api(), 101, 1), merged);
+  assert.equal((await io.getPull(api(), 101, 1)).merged, true);
 });
 
 test("a second world push on another branch leaves the world's own branch alone", () => {

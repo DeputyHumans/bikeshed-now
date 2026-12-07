@@ -436,7 +436,8 @@ function fakeGithub(options = {}) {
   function closePull(repoId, n) {
     const p = pullOf(String(repoId), n);
     if (!p) throw new Error(`no pull request ${n}`);
-    closeIt(String(repoId), p, false);
+    // GitHub cannot un-merge a pull request, so closing a closed one changes nothing.
+    if (p.state === "open") closeIt(String(repoId), p, false);
   }
 
   function pullWrite(method, repoId, rest, b) {

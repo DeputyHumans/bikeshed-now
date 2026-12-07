@@ -558,6 +558,8 @@ test("pull requests as the unit fake serves them: a branch made and deleted by r
   assert.deepEqual([(await call("GET", `${byId}/pulls/4`)).json.state, (await call("GET", `${byId}/pulls/4`)).json.merged], ["closed", false], "deleting the head closes it, unmerged");
   const via = await control("POST", `/scenarios/${sid}/repos/${repo.id}/pulls/2/close`);
   assert.equal(via.status, 200, "closing one already closed is nothing");
+  const still = (await call("GET", `${byId}/pulls/2`)).json;
+  assert.deepEqual([still.state, still.merged, still.merged_at !== null], ["closed", true, true], "and a merged one stays merged");
   assert.equal((await control("GET", `/scenarios/${sid}/repos/${repo.id}/pulls/1/merge`)).status, 405);
   assert.equal((await control("POST", `/scenarios/${sid}/repos/${repo.id}/pulls`)).status, 405);
 });
