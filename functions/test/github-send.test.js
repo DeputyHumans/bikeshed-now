@@ -3614,6 +3614,26 @@ test("a document in the Trash that GitHub moved out of its folder keeps its reco
   assert.deepEqual(stateOf(w, "deploy"), ["synced", undefined, "docs/moved/deploy.md"], "Deploy moves alone");
 });
 
+test("a new document is never named where a document in the Trash keeps its record, so it never waits on a name nobody chose (ruling 4b-R54)", async () => {
+  const w = world();
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  await w.pass();
+  // GitHub changes it, and Ana puts it in the Trash before a pass sees that: its record stays, a conflict (ruling R69).
+  w.push({ "docs/plan.md": "# Plan, edited on GitHub\n" });
+  await w.run(() => trashDocument(ctxOf(w, "ana"), "plan"));
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(stateOf(w, "plan").slice(0, 2), ["held", "changed-on-github"]);
+  assert.equal(w.item("plan")?.path, "docs/plan.md", "its record is kept");
+  // A new document of that title, with no file name yet: the send names it.
+  w.publish("plan2", "hb", { title: "Plan", ...md("# Another plan\n") });
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.doc("plan2").fileName, "plan-2.md", "never plan.md, which the kept record writes");
+  assert.deepEqual(stateOf(w, "plan2"), ["synced", undefined, "docs/plan-2.md"]);
+  assert.equal(w.files()["docs/plan.md"], "# Plan, edited on GitHub\n", "GitHub's copy stays");
+});
+
 // --- A document whose record's folder is paused waits for it (ruling R65) ----------------------------------------------
 
 /**

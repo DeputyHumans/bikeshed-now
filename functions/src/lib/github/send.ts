@@ -635,7 +635,9 @@ class Hashes {
  * Give each document here that has no file name its name, once, in its
  * folder's transaction: what its folder's other documents and subfolders are
  * called is read with it, so two seeded at once never collide, and a
- * document yields to a folder (lib/github/names.ts). A document listed here
+ * document yields to a folder (lib/github/names.ts). One in the Trash that
+ * reached GitHub keeps its name taken, since its record may stay there
+ * (ruling 4b-R54). A document listed here
  * by somebody else, whose sync home this folder is, is named and counted
  * here as one at home is (ruling R46). A name already there is kept. Never
  * moves `updatedAt`: a name is not an edit.
@@ -657,7 +659,10 @@ async function seedFolder(db: Firestore, folderId: string, wanted: { id: string;
       const byId = new Map(docs.map((d) => [d.id, d]));
       for (const d of docs) {
         const x = d.data();
-        if (!isTrashed(x) && !isPurged(x) && typeof x.fileName === "string" && x.fileName !== "") taken.add(nameKey(x.fileName));
+        // One in the Trash that reached GitHub may keep its record at its name, a change of GitHub's to it waiting (rulings R69,
+        // R72): a document named there would wait on a name nobody chose, so its name stays taken (ruling 4b-R54).
+        const kept = isTrashed(x) && x.sync?.sent === true;
+        if ((!isTrashed(x) || kept) && !isPurged(x) && typeof x.fileName === "string" && x.fileName !== "") taken.add(nameKey(x.fileName));
       }
       const made = new Map<string, string>();
       for (const w of chunk) {
