@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Both sides converge, and nothing is overwritten, whatever order edits, pushes, new files, kicks, crashes and the breaker's answers come in: 200 seeded interleavings over the fake GitHub (SPEC §27).
+// Both sides converge, and nothing is overwritten, whatever order edits, pushes, new files, kicks, crashes and the breaker's answers come in: 200 seeded interleavings over the fake GitHub, and every seed a fresh search found failing (SPEC §27).
 
 /**
  * Each seed builds the same world: one connection holding two mappings, Ana's
@@ -44,7 +44,9 @@
  *
  * After each step: no version GitHub's change made replaced one GitHub never
  * had, or a draft, or a document in the Trash; nothing went to the Trash, or
- * out of the folder somebody listed it in, that GitHub still had; a document
+ * out of the folder somebody listed it in, that GitHub still had, but one
+ * GitHub renamed while .bikeshedignore left it alone (SPEC §27 "As it
+ * stands"); a document
  * in the Trash that GitHub changed, or moved away from where its record
  * places it, keeps that copy and its record, a conflict and never a
  * departure (rulings R69, R72); a pass never moved the home of a document
@@ -106,11 +108,18 @@ const lib = {
   folders: () => require("../lib/lib/folders.js"),
 };
 
-const SEEDS = 200;
+const RANGE = 200;
 const STEPS = 20;
 const FIRST_SEED = 20261204;
-/** The seeds run, every one from the first: none is ever left out. */
-const SEED_LIST = Array.from({ length: SEEDS }, (_, i) => FIRST_SEED + i);
+/**
+ * Seeds fresh searches found failing, kept since: what each found is fixed, in the product or in what these checks know (the stage's
+ * final review: rulings 4b-R54 to 4b-R56, and the checks' own precision for a page back from the Trash, a dead pass's commit, a
+ * listing's name, a rename made while ignored, and a dead pass's write-ahead).
+ */
+const FOUND_SEEDS = [40000034, 40002244, 40000062, 40000865, 40001439, 40001872, 40004071, 40000583, 40002037, 40003649, 40002490, 50002015, 50002298, 50002342];
+/** The seeds run, every one of the range from the first and every one found: none is ever left out. */
+const SEED_LIST = [...Array.from({ length: RANGE }, (_, i) => FIRST_SEED + i), ...FOUND_SEEDS];
+const SEEDS = SEED_LIST.length;
 
 /** A 32-bit generator (mulberry32), as the outbound plan's properties use: every seed has its own long sequence. */
 function prng(seed) {
@@ -426,7 +435,8 @@ function look(w, M) {
   // moved into the other mapping's folder (ruling R85), or any file that is no page and names no document, a picture say.
   const protect = new Map();
   for (const [p, sha] of Object.entries(shas)) {
-    if (held.holds(p)) continue;
+    // A file the write-ahead of a dead pass names, its commit on the branch, is Bikeshed's as a record's is: that pass wrote it.
+    if (held.holds(p) || [...pending.values()].some((i) => Object.hasOwn(i.paths ?? {}, p))) continue;
     const word = wordOf(rawOf(w, sha).toString("utf8"));
     const tracked = word !== undefined && M.ids.has(M.alias.get(word) ?? word);
     if (strayAt(M, p) || (isPagePath(p) ? word !== undefined && M.fresh.has(word) && !tracked : !tracked)) protect.set(p, sha);
@@ -518,6 +528,8 @@ async function startWorld() {
     reservedFor: new Map(),
     arrivedNow: [],
     violations: [],
+    /** Documents a pass found GitHub had renamed or moved while .bikeshedignore left their record's place alone. */
+    renamedAlone: new Set(),
   };
   w.M = M;
   w.store.set("folders/arch", folder("arch", "Archive", "ben-notes", ["ben-notes"], "ben", { sync: IN("ben-notes") }));
@@ -650,7 +662,16 @@ function remember(w, M, s) {
       M.recAt.set(id, Math.min(M.step, (r && M.landedAt.get(r.commit)) ?? M.step));
     }
   }
-  for (const e of scanGithub(w, M).values()) (M.hist.get(e.id) ?? M.hist.set(e.id, new Set()).get(e.id)).add(e.loc);
+  const seenNow = scanGithub(w, M);
+  for (const e of seenNow.values()) (M.hist.get(e.id) ?? M.hist.set(e.id, new Set()).get(e.id)).add(e.loc);
+  // A pass that ran while the line left a record's place alone, GitHub having it somewhere else: a rename it never follows.
+  if (s && PASSES.has(s.k)) {
+    for (const id of M.ids) {
+      const r = w.item(id);
+      const e = seenNow.get(id);
+      if (r?.paths !== undefined && typeof r.path === "string" && ignoredBy(M.ignore, r.path) && e && e.loc !== r.path) M.renamedAlone.add(id);
+    }
+  }
   const paths = Object.keys(w.files());
   for (const x of [...M.strays]) if (!paths.some((p) => p === x || p.startsWith(`${x}/`))) M.strays.delete(x);
 }
@@ -1743,8 +1764,10 @@ function checkStep(w, M, s, before, after) {
         if (was && !(now && now.equals(was)) && !blobs.has(gitSha(was))) out.push(`${id} v${n} from GitHub ${now ? "replaced" : "dropped"} ${rel}, whose bytes in v${n - 1} GitHub never had`);
       }
     }
-    // Nothing went to the Trash in a pass that GitHub still had, nor out of the folder somebody listed it in.
-    if (pass && !b.trashed && a.trashed && stillOnGithub(before, id)) out.push(`${id} went to the Trash while GitHub still had ${before.gh.get(id).all.join(", ")}`);
+    // Nothing went to the Trash in a pass that GitHub still had, nor out of the folder somebody listed it in. One GitHub renamed while
+    // .bikeshedignore left its place alone reads as removed once the line goes, its file coming in as a new document: the limit SPEC
+    // §27 "As it stands" states (rulings 4b-R13, 4b-R23).
+    if (pass && !b.trashed && a.trashed && stillOnGithub(before, id) && !M.renamedAlone.has(id)) out.push(`${id} went to the Trash while GitHub still had ${before.gh.get(id).all.join(", ")}`);
     if (pass && b.place?.placed && !a.listers.includes(b.place.by) && stillOnGithub(before, id)) out.push(`${id} was taken out of ${b.place.folderId} while GitHub still had ${before.gh.get(id).all.join(", ")}`);
     // In the Trash, a file GitHub changed since its record, one it records holding other bytes, is a conflict and never a
     // departure: that file and the record stay (ruling R69). A file GitHub added beside them is no change of what was agreed.
@@ -1763,7 +1786,10 @@ function checkStep(w, M, s, before, after) {
       if (!after.records.get(id)) out.push(`${id} is in the Trash and GitHub had changed ${changedFiles.join(", ")}, yet its record went`);
     }
     // And a copy GitHub moved from where its record places it, elsewhere now and nowhere there, is a change as surely (ruling R72).
-    if (pass && b.trashed && a.trashed && rb && gbt && gbt.places.size > 0 && !gbt.places.has(rb.path)) {
+    // Where its record places it is where the write-ahead a dead pass left settles it, once that pass's commit is on the branch: that
+    // commit's move is Bikeshed's own, never GitHub's.
+    const placedAt = before.pending.get(id)?.path ?? rb?.path;
+    if (pass && b.trashed && a.trashed && rb && gbt && gbt.places.size > 0 && !gbt.places.has(placedAt)) {
       if (!after.records.get(id)) out.push(`${id} is in the Trash and GitHub had moved it to ${[...gbt.places].join(", ")}, yet its record went`);
       if (![...gbt.places].some((x) => after.shas[x] !== undefined || after.paths.some((q) => q.startsWith(`${x}/`)))) out.push(`${id} is in the Trash and GitHub had moved it to ${[...gbt.places].join(", ")}, yet that went`);
     }
@@ -1844,6 +1870,13 @@ function checkStep(w, M, s, before, after) {
       // its records were written leaves no record naming it yet).
       if (c.to !== null && M.copiesEver.has(c.path)) {
         const writers = [...after.records].filter(([, r]) => r?.shown && r.paths !== undefined && !Object.hasOwn(r.shown.copies, c.path) && (Object.hasOwn(r.paths, c.path) || Object.keys(r.paths).length === 0)).map(([wr]) => wr);
+        // A page back from the Trash is laid out loose from its marker's base before its record says so again (ruling 4b-R47): with no
+        // record yet, or one a pass settled without `shown`, it writes what its version shows as any writer does.
+        for (const [k, d] of w.store) {
+          if (!/^docs\/[^/]+$/.test(k) || d.trashed || typeof d.sync?.base !== "string") continue;
+          const wr = k.slice("docs/".length);
+          if (!writers.includes(wr) && !after.records.get(wr)?.shown) writers.push(wr);
+        }
         const theirs = writers.map((wr) => {
           const d = w.doc(wr);
           const v = d && w.store.get(`docs/${wr}/versions/${d.currentVersion}`);
@@ -2017,7 +2050,8 @@ function inTheWayStill(w, L, folderId, dir, name) {
   const meets = (n) => [...fileKeys(n)].some((k) => keys.has(k)) || nameKey(n) === nameKey(name);
   for (const [k, x] of w.store) {
     if (x?.trashed) continue;
-    if (/^docs\/[^/]+$/.test(k) && x.folderId === folderId && typeof x.fileName === "string" && meets(x.fileName)) return true;
+    // A document listed in the folder holds its name there as one at home does (ADR 0055): the folder it syncs through.
+    if (/^docs\/[^/]+$/.test(k) && (x.sync?.via ?? x.folderId) === folderId && typeof x.fileName === "string" && meets(x.fileName)) return true;
     if (/^folders\/[^/]+$/.test(k) && x.parentId === folderId && typeof x.name === "string" && meets(x.name)) return true;
   }
   for (const r of L.records.values()) {
@@ -2230,7 +2264,7 @@ const results = [];
 /** Run one seed quietly. Whatever it meets, it comes back named, with the steps it ran. */
 const runQuietly = (seed) => quietly(() => runSeed(seed)).catch((error) => ({ seed, steps: [], logs: [], failure: `threw: ${error?.stack ?? error}` }));
 
-test("200 seeded interleavings converge, and nothing is overwritten", async () => {
+test(`${RANGE} seeded interleavings, and ${FOUND_SEEDS.length} a search found, converge, and nothing is overwritten`, async () => {
   const failures = [];
   for (const seed of SEED_LIST) {
     const r = await runQuietly(seed);
@@ -2247,7 +2281,7 @@ test("200 seeded interleavings converge, and nothing is overwritten", async () =
   }
 });
 
-test("the seeds draw distinct step lists, at least 190 of 200, so the fuzz never runs a few lists many times", async () => {
+test("the seeds draw distinct step lists, all but at most 10, so the fuzz never runs a few lists many times", async () => {
   // Run on its own, it draws every seed's list itself.
   let lists = results;
   if (lists.length !== SEEDS) {
@@ -2256,7 +2290,7 @@ test("the seeds draw distinct step lists, at least 190 of 200, so the fuzz never
   }
   // What each seed drew, and nothing of how it went: a step's outcome, and the answers given after the steps, are left out.
   const distinct = new Set(lists.map((r) => JSON.stringify(r.steps.filter((s) => !s.final).map(({ outcome, ...s }) => s)))).size;
-  assert.ok(distinct >= 190, `${distinct} distinct step lists of ${SEEDS}`);
+  assert.ok(distinct >= SEEDS - 10, `${distinct} distinct step lists of ${SEEDS}`);
 });
 
 /** The steps added for a review's findings, each of which must actually run, done, in enough seeds to mean something. */
