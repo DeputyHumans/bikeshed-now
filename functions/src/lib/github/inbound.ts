@@ -24,10 +24,14 @@ import { nameKey } from "./names";
  * is followed as within one, and its record becomes that mapping's (ruling
  * R85). One that mapping's compare names is a rename too, since each mapping
  * compares from its own base, but a place within its own mapping comes first
- * (ruling 4b-R59). No rename lands in another owner's mapping, on a folder's
- * directory, nor at, inside or around a path another record names: such a
- * place is read as no rename at all, so a deletion stays one, behind the
- * breaker, and a file in another owner's mapping is new there.
+ * (ruling 4b-R59). One into a mapping of the same owner that takes no
+ * changes this pass (`resting`), whose part of the branch isn't read, waits
+ * for it, held `folder-paused`, its record keeping GitHub's place, and
+ * follows from there once that mapping takes changes (ruling 5a-R12). No
+ * rename lands in another owner's mapping, on a folder's directory, nor at,
+ * inside or around a path another record names: such a place is read as no
+ * rename at all, so a deletion stays one, behind the breaker, and a file in
+ * another owner's mapping is new there.
  *
  * - **At its place, in place**: when Bikeshed has changed it too (a newer
  *   version, a saved draft, or the Trash), it is left to the send, which
@@ -70,9 +74,13 @@ import { nameKey } from "./names";
  * record then keeps as `moved` (`leftAt`), so the send removes its files
  * there too (ruling R64). But one a pass took into another mapping of the
  * same owner, following GitHub, that stopped before its record became that
- * mapping's, is where GitHub had it, at the place its record keeps: it is
- * decided as its record's still, so GitHub's edit that came with the move
- * comes in, and the send then makes its record that mapping's (ruling R85).
+ * mapping's, is where GitHub had it, at the place its record keeps: its record
+ * becomes that mapping's first (`rehome`), and it is decided there, so
+ * GitHub's edit that came with the move comes in, and a hold holds it (ruling
+ * R85). And one whose record keeps a place in a mapping that takes no changes
+ * this pass waits exactly as it is, held `folder-paused` (`waiting`): nothing
+ * there may be written or deleted for it until that mapping takes changes
+ * (ruling 5a-R13).
  *
  * A document somebody other than its owner listed in a folder here, its home
  * elsewhere (`placedBy`, ADR 0055), is only ever that listing to this plan:
@@ -145,7 +153,9 @@ export type InboundHold =
   | "move-refused-on-github"
   | "changed-on-github"
   | "invalid-on-github"
-  | "unreadable-on-github";
+  | "unreadable-on-github"
+  /** Waiting for a mapping that takes no changes this pass, by its path: GitHub moved it there (rulings 5a-R12, 5a-R13). */
+  | "folder-paused";
 
 /** What one branch entry is, as the tree listing gives it. */
 export interface InboundEntry {
@@ -230,6 +240,12 @@ export interface InboundInput {
   folders: Record<string, { parentId: string | null; name: string; dir: string; ownerUid: string }>;
   /** What .bikeshedignore leaves alone: a repository path, a directory when `dir` says so (`BranchRead.ignored`). Nothing when absent. */
   ignored?: (path: string, dir: boolean) => boolean;
+  /**
+   * The connection's other mappings, which take no changes this pass: paused, not connected yet, or left out of this loop. Nothing
+   * of the branch beneath one is read. GitHub's move into one of the same owner's waits for it, and a record keeping a place in any
+   * of them waits too, so nothing there is written or deleted for it until that mapping takes changes (rulings 5a-R12, 5a-R13).
+   */
+  resting?: { folderId: string; path: string; ownerUid: string }[];
 }
 
 /**
@@ -277,6 +293,17 @@ export interface InboundPlan {
   metAt: Record<string, string>;
   /** The records .bikeshedignore leaves alone, which this plan planned nothing for: each stays exactly as it is. Absent when there are none. */
   alone?: string[];
+  /**
+   * Records this plan planned nothing for but a hold, `folder-paused`: each one's document is no longer in its tree, and its record
+   * keeps a place on GitHub inside a mapping that takes no changes this pass, where nothing may be written or deleted for it. Each
+   * stays exactly as it is until that mapping takes changes (ruling 5a-R13). Absent when there are none.
+   */
+  waiting?: string[];
+  /**
+   * Records whose documents a pass took into another mapping of the same owner, which stopped before each became that mapping's: the
+   * mapping each is now, which this plan decided it as, written before anything else (ruling R85). Absent when there are none.
+   */
+  rehome?: Record<string, string>;
   /**
    * Every path a record of this pass accounts for on the branch, in path
    * order: the files of its footprint, and a directory document's directory,
@@ -497,6 +524,7 @@ function movedOn(rec: InboundRecord, at: string, rn: Map<string, string | null>)
 }
 
 type Mapping = InboundInput["mappings"][number];
+type Resting = NonNullable<InboundInput["resting"]>[number];
 
 /** A document the plan decides: its id, what Bikeshed holds of it, and its record. */
 type Decided = [string, InboundDoc, InboundRecord];
@@ -521,6 +549,10 @@ interface Scope {
   landing: (root: string, p: string) => Mapping | undefined;
   /** Whether a rename of a record in `root` may land at `p` at all: beneath its own mapping or another of the same owner's. */
   insideOwn: (root: string, p: string) => boolean;
+  /** The mapping taking no changes this pass whose path holds `p`, whoever owns it. */
+  restingAt: (p: string) => Resting | undefined;
+  /** The one of those a rename of a record in `root` to `p` waits for: the same owner's (ruling 5a-R12). */
+  waitsFor: (root: string, p: string) => Resting | undefined;
   currentPath: (doc: InboundDoc) => string | undefined;
   bikeshedChanged: (doc: InboundDoc, rec: InboundRecord) => boolean;
   unsentLarge: (doc: InboundDoc, rec: InboundRecord) => string[];
@@ -554,6 +586,13 @@ function scopeOf(input: InboundInput): Scope {
     return input.mappings.find((m) => m.folderId !== root && m.ownerUid === own.ownerUid && beneath(m.path, p));
   };
   const insideOwn = (root: string, p: string) => landing(root, p) !== undefined;
+  const resting = input.resting ?? [];
+  const restingAt = (p: string) => resting.find((r) => beneath(r.path, p));
+  const waitsFor = (root: string, p: string) => {
+    const own = mappings.get(root);
+    const r = restingAt(p);
+    return own !== undefined && own.ownerUid !== "" && r?.ownerUid === own.ownerUid ? r : undefined;
+  };
 
   // Compare's renames per mapping, from → to: from its own compare, and, for a place in another mapping of the same owner, from that
   // mapping's compare too, whose base is its own, which names what came into it from outside (ruling R85). A place within its own mapping comes first: a file renamed there is
@@ -567,9 +606,10 @@ function scopeOf(input: InboundInput): Scope {
     const across = new Map<string, Set<string>>();
     const list = lists.get(m.folderId);
     for (const [from, to] of list ?? []) {
+      // A place in a mapping of the same owner that takes no changes this pass is one too: the move waits for it (ruling 5a-R12).
       const at = landing(m.folderId, to);
       if (at === m) pair(own, from, to);
-      else if (at !== undefined) pair(across, from, to);
+      else if (at !== undefined || waitsFor(m.folderId, to) !== undefined) pair(across, from, to);
     }
     for (const o of input.mappings) {
       if (o.folderId === m.folderId || m.ownerUid === "" || o.ownerUid !== m.ownerUid) continue;
@@ -681,7 +721,7 @@ function scopeOf(input: InboundInput): Scope {
     return false;
   };
 
-  return { branch, ignored, mappings, docs, records, folders, renames, landing, insideOwn, currentPath, bikeshedChanged, unsentLarge, keptCopies, mayFollow, chain, subFolders, subDocs, mappingOfFolder, refusedPlace };
+  return { branch, ignored, mappings, docs, records, folders, renames, landing, insideOwn, restingAt, waitsFor, currentPath, bikeshedChanged, unsentLarge, keptCopies, mayFollow, chain, subFolders, subDocs, mappingOfFolder, refusedPlace };
 }
 
 /**
@@ -689,10 +729,14 @@ function scopeOf(input: InboundInput): Scope {
  * that mapping's tree, or in the Trash wherever it is listed. One whose record is here but which is listed in no folder of it
  * any more has left it.
  */
-function partition(s: Scope): { decided: Decided[]; left: [string, InboundRecord][]; alone: Set<string> } {
-  const { mappings, docs, records, ignored, currentPath, landing } = s;
+function partition(s: Scope): { decided: Decided[]; left: [string, InboundRecord][]; alone: Set<string>; waiting: Map<string, string>; rehome: Record<string, string> } {
+  const { mappings, docs, records, ignored, currentPath, landing, restingAt } = s;
   const decided: Decided[] = [];
   const left: [string, InboundRecord][] = [];
+  /** Records waiting for a mapping that takes no changes this pass, by its path (ruling 5a-R13). */
+  const waiting = new Map<string, string>();
+  /** Records decided as the mapping their documents were taken into, which each becomes first (ruling R85). */
+  const rehome: Record<string, string> = {};
   /** Records .bikeshedignore leaves alone: planned nothing, and kept as they are. */
   const alone = new Set<string>();
   for (const [docId, rec] of records) {
@@ -711,16 +755,27 @@ function partition(s: Scope): { decided: Decided[]; left: [string, InboundRecord
       continue;
     }
     // One a pass took into another mapping of the same owner, following GitHub, that stopped before its record became that mapping's:
-    // where GitHub had it, never a move of Bikeshed's out of the tree, so it is decided as its record's still, and GitHub's edit that
-    // came with the move comes in (ruling R85). The send then makes its record that mapping's, as for any document syncing there now.
+    // where GitHub had it, never a move of Bikeshed's out of the tree. Its record becomes that mapping's first, as the pass would have
+    // made it, and it is decided as that mapping's, so GitHub's edit that came with the move comes in, and a hold holds it: read as
+    // having left, it would be sent over GitHub's edit whatever held it (ruling R85).
     const carried = !!doc?.live && now !== undefined && (now === rec.moved || now === rec.followed) && landing(rec.root, now)?.folderId === doc.root;
     // One in the Trash, wherever it is listed, has not left: GitHub's change to it is a conflict, decided as ever (ruling R69).
-    if (doc && (doc.root === rec.root || !doc.live || carried)) decided.push([docId, doc, rec]);
-    else left.push([docId, rec]);
+    if (doc && (doc.root === rec.root || !doc.live)) decided.push([docId, doc, rec]);
+    else if (carried) {
+      decided.push([docId, doc!, { ...rec, root: doc!.root }]);
+      rehome[docId] = doc!.root;
+    } else {
+      // Out of its tree, or in no tree this pass reads, while its record keeps GitHub's place in a mapping that takes no changes, a
+      // pass having stopped after taking it there, say: nothing there is read, or may be written or deleted for it, so it waits for
+      // that mapping, its record exactly as it is, and the move completes once that mapping takes changes (ruling 5a-R13).
+      const at = [rec.moved, rec.followed].find((p) => p !== undefined && restingAt(p) !== undefined);
+      if (at !== undefined) waiting.set(docId, restingAt(at)!.path);
+      else left.push([docId, rec]);
+    }
   }
   decided.sort(([a], [b]) => byString(a, b));
   left.sort(([a], [b]) => byString(a, b));
-  return { decided, left, alone };
+  return { decided, left, alone, waiting, rehome };
 }
 
 /** The folders GitHub moved whole, each with its new directory, and where each document in one goes with it. */
@@ -804,7 +859,11 @@ function wholeFolderMoves(s: Scope, decided: Decided[], alone: ReadonlySet<strin
  * Where GitHub has a document it renamed, and what it holds there: where its
  * folder went (`inFolder`), the place its record keeps, or a rename compare
  * names once nothing is left at its own place; each only while that place
- * holds its files. Nulls when it is at its own place, or gone.
+ * holds its files. Nulls when it is at its own place, or gone. A place in a
+ * mapping of the same owner that takes no changes this pass, whose part of
+ * the branch is never read, is where it went, unread (`waits`): it waits
+ * there, keeping that place, and follows once that mapping takes changes,
+ * whatever compare says by then (ruling 5a-R12).
  */
 function renamedTo(
   s: Scope,
@@ -814,8 +873,8 @@ function renamedTo(
   recorded: Files,
   gone: boolean,
   inFolder: string | undefined,
-): { target: string; there: Footprint } | { target: null; there: null } {
-  const { branch, ignored, renames, insideOwn, refusedPlace } = s;
+): { target: string; there: Footprint; waits?: undefined } | { target: string; there: null; waits: Resting } | { target: null; there: null; waits?: undefined } {
+  const { branch, ignored, renames, insideOwn, waitsFor, refusedPlace } = s;
   const rn = renames.get(rec.root);
   const rels = [...recorded.keys()];
   const places: (string | null)[] = [];
@@ -828,10 +887,13 @@ function renamedTo(
   for (const place of places) {
     // Back at its own place is no rename: compare may name the way home. Nor is a place another folder or document
     // has: it is read as if nothing were renamed, so a deletion stays one, behind the breaker.
-    if (place === null || place === rec.path || !insideOwn(rec.root, place)) continue;
+    if (place === null || place === rec.path) continue;
+    const waits = insideOwn(rec.root, place) ? undefined : waitsFor(rec.root, place);
+    if (!insideOwn(rec.root, place) && waits === undefined) continue;
     if (place !== inFolder && refusedPlace(place, self)) continue;
     // A place .bikeshedignore leaves alone is no rename: the document reads as gone, behind the breaker.
     if (ignored(place, doc.shape === "directory")) continue;
+    if (waits !== undefined) return { target: place, there: null, waits };
     const at = footprintAt(doc, place, recorded, branch, ignored);
     // A one-file document is where its page is, whatever a loose page shows beside it.
     if (doc.shape === "file" ? !at.files.has(doc.page) && at.blocked.length === 0 : at.files.size === 0 && at.blocked.length === 0) continue;
@@ -861,7 +923,20 @@ function decisionsOf(s: Scope, decided: Decided[], folderTarget: ReadonlyMap<str
     // A one-file document is gone with its page, whatever a loose page showed beside it.
     const gone = doc.shape === "file" ? !here.files.has(doc.page) && here.blocked.length === 0 : here.files.size === 0 && here.blocked.length === 0;
     const inFolder = folderTarget.get(docId);
-    const { target, there } = renamedTo(s, docId, doc, rec, recorded, gone, inFolder);
+    const found = renamedTo(s, docId, doc, rec, recorded, gone, inFolder);
+    if (found.waits !== undefined) {
+      // Moved into a mapping of the same owner that takes no changes this pass: by 4a's rules as far as they need nothing of GitHub's
+      // there, which isn't read, it waits for that mapping, its record keeping GitHub's place, never put in the Trash (ruling 5a-R12).
+      const current = currentPath(doc);
+      const followed = rec.moved !== undefined && current !== undefined && (current === rec.moved || current === rec.followed);
+      const kept = followed && current !== found.target ? { followed: current } : {};
+      if (changed || (current !== rec.path && current !== found.target && !followed)) {
+        return { kind: "hold", hold: { reason: "changed-on-github", detail: [...recorded.values()].map((f) => f.repoPath).sort(byString), moved: found.target }, ...kept };
+      }
+      if (!mayFollow(doc, m.ownerUid, followed ? current : rec.path, found.target)) return { kind: "hold", hold: { reason: "moved-on-github", detail: [found.target], moved: found.target }, ...kept };
+      return { kind: "hold", hold: { reason: "folder-paused", detail: [found.waits.path], moved: found.target }, ...kept };
+    }
+    const { target, there } = found;
     if (target === null || there === null) {
       // At its own place, or gone from GitHub. A newer version only in files never sent lets GitHub's edit in (ruling 4b-R35), never
       // its removal: the Trash's own transaction counts any newer version as Bikeshed's change, so gone, it is left to the send.
@@ -1009,7 +1084,7 @@ const onto = (doc: InboundDoc, recorded: string): string => (doc.unsent !== unde
 export function planInbound(input: InboundInput): InboundPlan {
   const s = scopeOf(input);
   const { chain } = s;
-  const { decided, left, alone } = partition(s);
+  const { decided, left, alone, waiting, rehome } = partition(s);
   const { movedFolders, folderTarget } = wholeFolderMoves(s, decided, alone);
   const decisions = decisionsOf(s, decided, folderTarget);
   const leftAt = leftPlaces(s, left);
@@ -1067,5 +1142,18 @@ export function planInbound(input: InboundInput): InboundPlan {
   }
   const idOf = (a: InboundAction) => ("docId" in a ? a.docId : a.folderId);
   actions.sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || byString(idOf(a), idOf(b)));
-  return { actions, holds, deletes, leftAt, followed: followedAt, metAt, ...(alone.size > 0 ? { alone: [...alone].sort(byString) } : {}), claims };
+  // Each waits for the mapping that takes no changes this pass, by its path, as one moved or syncing from a paused one does (ruling R70).
+  for (const [docId, path] of waiting) holds[docId] = { reason: "folder-paused", detail: [path] };
+  return {
+    actions,
+    holds,
+    deletes,
+    leftAt,
+    followed: followedAt,
+    metAt,
+    ...(alone.size > 0 ? { alone: [...alone].sort(byString) } : {}),
+    ...(waiting.size > 0 ? { waiting: [...waiting.keys()].sort(byString) } : {}),
+    ...(Object.keys(rehome).length > 0 ? { rehome } : {}),
+    claims,
+  };
 }

@@ -672,10 +672,13 @@ async function cycle(p: Pass): Promise<"done" | "deadline" | "flag-off" | "gone"
   // was gone from GitHub is read again with them, and sent with them once it is back.
   const sending: [string, DocumentData][] = [];
   const paused: [string, DocumentData][] = [];
+  /** Every other mapping, paused or not connected yet: GitHub's move into one waits for it, and nothing in it is written (rulings 5a-R12, 5a-R13). */
+  const resting: [string, DocumentData][] = [];
   for (const id of await mappingIds(db, connId)) {
     const m = (await mappingRef(db, connId, id).get()).data();
     if (m?.state === "connected" || (m?.state === "paused" && m.reason === "path-gone")) sending.push([id, m]);
-    else if (m?.state === "paused") paused.push([id, m]);
+    else if (m) resting.push([id, m]);
+    if (m?.state === "paused" && m.reason !== "path-gone") paused.push([id, m]);
   }
   // A paused folder is left as it is on GitHub; a listing in it that may no longer be in a public repository says it waits (ruling R76).
   const held = await holdPausedWithheld(p, conn, paused);
@@ -690,7 +693,7 @@ async function cycle(p: Pass): Promise<"done" | "deadline" | "flag-off" | "gone"
   const now = (await connectionRef(db, connId).get()).data();
   if (!now) return "gone";
   // What GitHub changed comes home first (lib/github/ingest.ts); the send then records it, and holds what couldn't.
-  const send = { p, conn: now, mappings: sending, bucket: p.bucket, hooks: sendHooks(p) };
+  const send = { p, conn: now, mappings: sending, resting, bucket: p.bucket, hooks: sendHooks(p) };
   const brought = await ingestConnection(send);
   if (brought.outcome !== "done") return brought.outcome;
   const read: Report | undefined = brought.read ? { kind: "read", head: brought.read.head.sha } : undefined;
@@ -704,6 +707,8 @@ async function cycle(p: Pass): Promise<"done" | "deadline" | "flag-off" | "gone"
   const sent = await sendOutbound({
     ...send,
     mappings: brought.mappings,
+    // What ingest paused or left out this loop rests too.
+    resting: [...resting, ...sending.filter(([id]) => !brought.mappings.some(([b]) => b === id))],
     holds: brought.holds,
     ...(brought.listed ? { listed: brought.listed } : {}),
     ...(brought.read ? { read: brought.read } : {}),

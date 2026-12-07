@@ -507,9 +507,74 @@ test("a document a pass took into another mapping of the same owner, which stopp
       renames: { R: [], S: [] },
       folders: OTHER_ROOT,
     }),
-    plan({ actions: [revise("d1", [["ben/plan.md", "index.md", B]])], deletes: NONE_DELETED }),
+    { ...plan({ actions: [revise("d1", [["ben/plan.md", "index.md", B]])], deletes: NONE_DELETED }), rehome: { d1: "S" } },
+  );
+  // Decided as ben's, which its record becomes first: a move GitHub made since is planned from there.
+  for (const [name, to, action] of [
+    ["moved on within ben's", "ben/archive/plan.md", { kind: "move", docId: "d1", toDir: "ben/archive", fileName: "plan.md" }],
+    ["moved back into docs", "docs/back/plan.md", { kind: "move", docId: "d1", toDir: "docs/back", fileName: "plan.md", into: "R" }],
+  ]) {
+    // Moved on from where a pass took it, which its record keeps beside GitHub's new place until it lands (ruling R93).
+    check(
+      name,
+      input({
+        mappings: [mapping(), OTHER],
+        docs: { d1: doc({ root: "S", folder: "S" }) },
+        records: { d1: rec("docs/plan.md", { "docs/plan.md": A }, { moved: "ben/plan.md" }) },
+        github: { [to]: A },
+        renames: { R: [], S: [["ben/plan.md", to]] },
+        folders: OTHER_ROOT,
+      }),
+      { ...plan({ actions: [action], deletes: NONE_DELETED, followed: { d1: "ben/plan.md" } }), rehome: { d1: "S" } },
+    );
+  }
+});
+
+/** Ben's folder S, mapped by Dana, taking no changes this pass: paused, say. Nothing of the branch beneath it is read. */
+const RESTING = { folderId: "S", path: "ben", ownerUid: DANA };
+
+test("GitHub's move into a mapping of the same owner that takes no changes this pass waits for it, keeping GitHub's place, never the Trash (ruling 5a-R12)", () => {
+  const row = (extra) => input({ docs: { d1: doc() }, records: { d1: rec("docs/plan.md", { "docs/plan.md": A }) }, github: {}, renames: { R: [["docs/plan.md", "ben/plan.md"]] }, ...extra });
+  const waits = { reason: "folder-paused", detail: ["ben"], moved: "ben/plan.md" };
+  check("compare names the move into ben's", { ...row({}), resting: [RESTING] }, plan({ holds: { d1: waits } }));
+  check(
+    "a later pass, whose compare no longer names it: the place its record keeps says where it went",
+    { ...row({ records: { d1: rec("docs/plan.md", { "docs/plan.md": A }, { moved: "ben/plan.md" }) }, renames: { R: [] } }), resting: [RESTING] },
+    plan({ holds: { d1: waits } }),
+  );
+  check(
+    "changed in Bikeshed too, it waits as changed on both sides, keeping GitHub's place",
+    { ...row({ docs: { d1: doc({ currentVersion: "v2" }) } }), resting: [RESTING] },
+    plan({ holds: { d1: { reason: "changed-on-github", detail: ["docs/plan.md"], moved: "ben/plan.md" } } }),
+  );
+  check(
+    "someone else's document waits for its owner, as within one mapping",
+    { ...row({ docs: { d1: doc({ ownerUid: LEE }) } }), resting: [RESTING] },
+    plan({ holds: { d1: { reason: "moved-on-github", detail: ["ben/plan.md"], moved: "ben/plan.md" } } }),
+  );
+  check(
+    "another owner's mapping is read as before: a removal, behind the breaker",
+    { ...row({}), resting: [{ ...RESTING, ownerUid: "ben" }] },
+    plan({ actions: [{ kind: "trash", docId: "d1" }], deletes: { R: { count: 1, items: [{ docId: "d1", path: "docs/plan.md" }] } } }),
   );
 });
+
+test("a record keeping GitHub's place in a mapping that takes no changes this pass, its document in no tree this pass reads, waits exactly as it is (ruling 5a-R13)", () => {
+  const kept = rec("docs/plan.md", { "docs/plan.md": A }, { moved: "ben/plan.md" });
+  const waits = { holds: { d1: { reason: "folder-paused", detail: ["ben"] } } };
+  check(
+    "taken into ben's by a pass that stopped before its record became ben's, while ben's is paused",
+    { ...input({ docs: {}, records: { d1: kept }, github: {}, renames: { R: [] } }), resting: [RESTING] },
+    { ...plan(waits), waiting: ["d1"] },
+  );
+  check(
+    "moved out of docs in Bikeshed while it waits for ben's, whoever's ben's is: nothing there is removed for it",
+    { ...input({ docs: { d1: doc({ root: "X", folder: "X" }) }, records: { d1: kept }, github: {}, renames: { R: [] } }), resting: [{ ...RESTING, ownerUid: "ben" }] },
+    { ...plan(waits), waiting: ["d1"] },
+  );
+});
+
+
 
 test("a record whose document left its tree keeps where GitHub moved it, so the send removes it there, and nowhere another record names (ruling R64)", () => {
   check(
@@ -1392,6 +1457,7 @@ function respelled(row) {
     folders: Object.fromEntries(Object.entries(row.folders).map(([id, f]) => [id, { ...f, name: respell(f.name), dir: respell(f.dir) }])),
     // Respelling twice gives the path back, so what .bikeshedignore leaves alone is asked of the path as it was.
     ...(row.ignored ? { ignored: (p, dir) => row.ignored(respell(p), dir) } : {}),
+    ...(row.resting ? { resting: row.resting.map((r) => ({ ...r, path: respell(r.path) })) } : {}),
   };
 }
 
@@ -1414,6 +1480,8 @@ function substance(p, map = (x) => x) {
     metAt: Object.fromEntries(Object.entries(p.metAt).map(([id, at]) => [id, map(at)])),
     ...(p.alone ? { alone: p.alone } : {}),
     claims: sorted(p.claims.map(map)),
+    ...(p.waiting ? { waiting: sorted(p.waiting) } : {}),
+    ...(p.rehome ? { rehome: p.rehome } : {}),
   };
 }
 
@@ -1446,6 +1514,7 @@ test("the plan is the same however paths are spelled or ordered", () => {
       renames: Object.fromEntries(shuffled(Object.entries(row.renames), n + 5).map(([m, list]) => [m, list && shuffled(list, n + 6)])),
       folders: reorder(row.folders, n + 7),
       ...(row.ignored ? { ignored: row.ignored } : {}),
+      ...(row.resting ? { resting: shuffled(row.resting, n + 8) } : {}),
     };
     assert.deepEqual(planInbound(reordered), p, `reordered case ${n}`);
   });

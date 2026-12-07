@@ -91,7 +91,9 @@
  *    listing's or a folder's, is one write (ruling R88). A move into another
  *    mapping of the same owner goes into that mapping's folder there, and once
  *    it is made its record, and every record a folder moved so holds, is that
- *    mapping's (ruling R85). A folder GitHub
+ *    mapping's (ruling R85); one a pass took there and stopped before that
+ *    becomes that mapping's first, and while such a mapping takes no changes,
+ *    a move into it waits for it (rulings 5a-R12, 5a-R13). A folder GitHub
  *    names that Bikeshed lacks is made with GitHub's name, but only once
  *    everything that would refuse the move wherever it went has been asked,
  *    so a move refused for the document itself makes none, however often it
@@ -287,6 +289,8 @@ export interface IngestPass {
   hooks: SendHooks;
   /** Storage, where a new document's id may be claimed already. */
   bucket?: () => SendBucket;
+  /** The connection's other mappings, which this pass sends nothing for: paused, or not connected yet (rulings 5a-R12, 5a-R13). */
+  resting?: [string, DocumentData][];
 }
 
 export interface Ingested {
@@ -593,7 +597,15 @@ class Run {
     // What .bikeshedignore leaves alone is none of this loop's: its record stays as it is, `moved` and `followed` included, and it
     // counts for nothing the breaker weighs (lib/github/inbound.ts).
     for (const docId of plan.alone ?? []) this.mine.delete(docId);
+    // One whose record keeps a place in a mapping that takes no changes now stays exactly as it is, held for that mapping: nothing of
+    // it there is read, and its `moved` must outlast this loop (ruling 5a-R13).
+    for (const docId of plan.waiting ?? []) this.mine.delete(docId);
     for (const [docId, hold] of Object.entries(plan.holds)) this.hold(docId, hold);
+    // One a pass took into another mapping of the same owner and stopped before its record became that mapping's: it becomes it now,
+    // before anything else, as the plan decided it (ruling R85).
+    const rehomed = new Map<string, string[]>();
+    for (const [docId, root] of Object.entries(plan.rehome ?? {})) rehomed.set(root, [...(rehomed.get(root) ?? []), docId]);
+    for (const [root, docIds] of [...rehomed].sort(([a], [b]) => byString(a, b))) await this.rehome(docIds.sort(byString), root);
     // A document that left its tree: where GitHub has it, which its record keeps, so the send removes it there too (ruling R64).
     for (const [docId, place] of Object.entries(plan.leftAt)) this.movedWant.set(docId, place);
     // Where a pass took a document following GitHub, which its record keeps while it waits (ruling R93).
@@ -1274,7 +1286,11 @@ class Run {
     for (const [id, f] of this.folders) folders[id] = { parentId: f.parentId, name: f.name, dir: f.dir, ownerUid: f.ownerUid };
     const live = this.liveCounts();
     const mappings = [...this.listed.roots].map(([folderId, path]) => ({ folderId, path, ownerUid: this.mapping(folderId).ownerUid, live: live.get(folderId) ?? 0 }));
-    return { mappings, docs, records, github: this.read.github, renames: await this.renames(), folders, ignored: this.read.ignored };
+    // The connection's other mappings, this loop's left out among them: none takes changes now (rulings 5a-R12, 5a-R13).
+    const resting = [...(this.s.resting ?? []), ...this.s.mappings]
+      .filter(([id]) => !this.listed.roots.has(id))
+      .map(([folderId, m]) => ({ folderId, path: typeof m.path === "string" ? m.path : "", ownerUid: String(m.ownerUid ?? "") }));
+    return { mappings, docs, records, github: this.read.github, renames: await this.renames(), folders, ignored: this.read.ignored, resting };
   }
 
   /**
@@ -2192,9 +2208,10 @@ class Run {
 
   /**
    * Records whose documents this loop moved into another mapping of the same
-   * owner, following GitHub, its folder's included: each is that mapping's
-   * from then on, written under the lease once the move is made, so a move
-   * refused leaves it where it was (ruling R85). Its place there is the one
+   * owner, following GitHub, its folder's included, or that a pass took there
+   * and stopped before this write (the plan's `rehome`): each is that
+   * mapping's from then on, written under the lease once the move is made, so
+   * a move refused leaves it where it was (ruling R85). Its place there is the one
    * written ahead as `moved`, which the send agrees. It keeps the head it was
    * agreed at, and `over` becomes the head that mapping compares from, so
    * while that mapping still compares from there, it is compared from its own

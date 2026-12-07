@@ -313,6 +313,11 @@ export interface Send {
    * (lib/github/arrive.ts). A mapping that planned none keeps the ones last written, so none flickers out for a loop.
    */
   notSynced?: Readonly<Record<string, PageEntry[]>>;
+  /**
+   * The connection's other mappings, which this pass sends nothing for: paused, not connected yet, or left out by ingest this loop.
+   * Nothing beneath one is written or deleted (rulings 5a-R12, 5a-R13).
+   */
+  resting?: [string, DocumentData][];
 }
 
 /** What a loop lists of Bikeshed: each connected tree, and every record of the connection. */
@@ -796,12 +801,19 @@ async function gather(s: Send, reader: Reader, hashes: Hashes): Promise<Gathered
    * GitHub moved it, whatever GitHub did to it (ruling R64). One in the Trash, put there itself or with its folder, has not:
    * GitHub's change to it is a conflict, which holds it, its record kept, for Restore to send it back (ruling R69). Nor has one
    * deleted for good, but nothing can be restored: GitHub's change to it lets its record go, and everything its record names stays
-   * on GitHub, to come in as a new document (`forgotten`, call 8, ruling 5a-R11).
+   * on GitHub, to come in as a new document (`forgotten`, call 8, ruling 5a-R11). One whose record keeps GitHub's place in a mapping
+   * this pass doesn't serve, where nothing may be written or deleted, hasn't left yet either: it waits for that mapping, held
+   * `folder-paused` naming its path, its record as it is, and leaves, or completes a move a pass stopped part way, once that mapping
+   * is served (ruling 5a-R13).
    */
-  const leaving = (docId: string, listedRoot: string | undefined, data: DocumentData | undefined): Pick<PlanItem, "leaves" | "movedTo"> => {
+  const resting = [...(s.resting ?? []), ...s.mappings].filter(([id]) => !roots.has(id)).map(([, m]) => (typeof m.path === "string" ? m.path : ""));
+  const restingAt = (p: string | undefined) => (p === undefined ? undefined : resting.find((r) => (r === "" ? p !== "" : p.startsWith(`${r}/`))));
+  const leaving = (docId: string, listedRoot: string | undefined, data: DocumentData | undefined): Pick<PlanItem, "leaves" | "movedTo" | "hold"> => {
     const rec = records.get(docId);
     if (!rec || rec.root === listedRoot) return {};
     if (!data || isTrashed(data) || isPurged(data) || isUnpublished(data)) return {};
+    const waits = restingAt(rec.moved) ?? restingAt(rec.followed);
+    if (waits !== undefined) return { hold: { reason: "folder-paused", detail: [waits] } };
     const movedTo = movedFiles(rec);
     return { leaves: true, ...(movedTo.length > 0 ? { movedTo } : {}) };
   };

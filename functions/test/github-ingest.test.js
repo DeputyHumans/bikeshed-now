@@ -1321,6 +1321,96 @@ test("a pass that stops after taking a document into another mapping of the same
   assert.deepEqual(docIds(w), ["note", "other", "plan"]);
 });
 
+/** GitHub refusing every compare from now on, as one it can't give: only a place a record keeps can still say where a document went. */
+const noCompares = (w) => w.tap({ before: (req, path) => (req.method === "GET" && path.includes("/compare/") ? { status: 404, headers: {}, body: JSON.stringify({ message: "Not Found" }) } : undefined) });
+/** Ana's own manage op on one of her mappings. */
+const manageAs = (w, op, root) => w.run(() => require("../lib/lib/github/mappings.js").manageMapping(anasCtx(w), op, root));
+/** The branch's files beneath `dir`, path to text. */
+const filesIn = (w, dir) => Object.fromEntries(Object.entries(w.files()).filter(([p]) => p.startsWith(`${dir}/`)));
+
+test("GitHub's move into another mapping of the same owner that is paused waits for it, never the Trash, and follows once it is resumed, whatever compare says by then (ruling 5a-R12)", async () => {
+  const w = anasTwo();
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  w.publish("other", "hb", { title: "Other", ...md("# Other\n") });
+  w.publish("note", "ben-notes", { title: "Note", ...md("# Note\n") });
+  w.store.set("docs/plan/versions/v1/annotations/t1", { resolved: false, anchor: { exact: "Plan" }, authorEmail: "ana@example.com" });
+  await w.pass();
+  await manageAs(w, "pause", "ben-notes");
+  w.push({ "docs/plan.md": null, "ben/plan.md": "# Plan, moved\n" }, { renames: { "docs/plan.md": "ben/plan.md" } });
+  const notes = filesIn(w, "ben");
+  for (let i = 0; i < 2; i++) {
+    w.clock += MIN;
+    await w.pass();
+  }
+  assert.deepEqual([w.doc("plan").folderId, w.doc("plan").trashed, w.doc("plan").currentVersion], ["hb", undefined, "v1"], "it waits in Handbook, never in the Trash");
+  assert.deepEqual([...stateOf(w, "plan"), w.doc("plan").sync.detail], ["held", "folder-paused", "docs/plan.md", ["ben"]], "waiting for Notes on GitHub");
+  assert.deepEqual([w.item("plan").root, w.item("plan").moved], ["hb", "ben/plan.md"], "its record keeps GitHub's place in Notes");
+  assert.equal(w.mapping("hb").state, "connected", "no removal for the breaker to weigh");
+  assert.deepEqual(filesIn(w, "ben"), notes, "and nothing in Notes on GitHub is touched");
+  // Resumed, while GitHub no longer gives any compare: the place its record keeps says where it went.
+  noCompares(w);
+  await manageAs(w, "resume", "ben-notes");
+  for (let i = 0; i < 2; i++) {
+    w.clock += MIN;
+    await w.pass();
+  }
+  assert.deepEqual([w.doc("plan").folderId, w.doc("plan").trashed, w.doc("plan").currentVersion], ["ben-notes", undefined, "v2"], "the same document, followed into Notes with GitHub's edit");
+  assert.deepEqual(w.store.get("docs/plan/versions/v1/annotations/t1").anchor, { exact: "Plan" }, "its comments with it");
+  assert.equal(w.item("plan").root, "ben-notes");
+  assert.deepEqual(stateOf(w, "plan"), ["synced", undefined, "ben/plan.md"]);
+  assert.deepEqual(docIds(w), ["note", "other", "plan"], "and the file never came in as a new document");
+  assert.equal(w.files()["ben/plan.md"], "# Plan, moved\n");
+});
+
+test("a pass that stops after taking a document into another mapping of the same owner never sends Bikeshed's copy over GitHub's edit while that edit waits (ruling R85)", async () => {
+  const w = anasTwo();
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  w.publish("other", "hb", { title: "Other", ...md("# Other\n") });
+  w.publish("note", "ben-notes", { title: "Note", ...md("# Note\n") });
+  await w.pass();
+  w.push({ "docs/plan.md": null, "ben/plan.md": "# Plan, moved\n" }, { renames: { "docs/plan.md": "ben/plan.md" } });
+  // As a pass leaves it that stops right after the move: GitHub's place written ahead, the document moved, its record still Handbook's.
+  w.item("plan").moved = "ben/plan.md";
+  await w.run(() => require("../lib/lib/management.js").moveDocument(anasCtx(w), "plan", "ben-notes"));
+  // A pending suggestion refuses GitHub's edit: the document waits for it, and nothing of Bikeshed's goes over GitHub's.
+  w.store.set("docs/plan/versions/v1/annotations/s1", { resolved: false, suggestion: { state: "pending" }, anchor: { exact: "Plan" } });
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.files()["ben/plan.md"], "# Plan, moved\n", "GitHub's edit stays on GitHub");
+  assert.deepEqual([w.doc("plan").currentVersion, ...stateOf(w, "plan").slice(0, 2)], ["v1", "held", "suggestion"]);
+  assert.deepEqual([w.item("plan").root, w.item("plan").moved], ["ben-notes", "ben/plan.md"], "its record is Notes' now, keeping GitHub's place");
+});
+
+test("after a pass stops between taking a document into another mapping of the same owner and its record write, nothing is written or deleted in that mapping while it is paused, and the move completes once it is resumed (ruling 5a-R13)", async () => {
+  const w = anasTwo();
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  w.publish("other", "hb", { title: "Other", ...md("# Other\n") });
+  w.publish("note", "ben-notes", { title: "Note", ...md("# Note\n") });
+  await w.pass();
+  w.push({ "docs/plan.md": null, "ben/plan.md": "# Plan, moved\n" }, { renames: { "docs/plan.md": "ben/plan.md" } });
+  w.item("plan").moved = "ben/plan.md";
+  await w.run(() => require("../lib/lib/management.js").moveDocument(anasCtx(w), "plan", "ben-notes"));
+  await manageAs(w, "pause", "ben-notes");
+  const notes = filesIn(w, "ben");
+  for (let i = 0; i < 2; i++) {
+    w.clock += MIN;
+    await w.pass();
+  }
+  assert.deepEqual(filesIn(w, "ben"), notes, "nothing in Notes on GitHub is written or deleted while it is paused");
+  assert.deepEqual([w.item("plan")?.root, w.item("plan")?.moved], ["hb", "ben/plan.md"], "its record waits as the pass left it");
+  assert.deepEqual([w.doc("plan").folderId, w.doc("plan").currentVersion], ["ben-notes", "v1"], "and so does the document, in Notes");
+  const base = w.mapping("ben-notes").seenSha ?? w.conn().headSha;
+  await manageAs(w, "resume", "ben-notes");
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual([w.doc("plan").folderId, w.doc("plan").currentVersion], ["ben-notes", "v2"], "the move completes, with GitHub's edit");
+  assert.equal(w.item("plan").root, "ben-notes", "its record Notes'");
+  assert.deepEqual(stateOf(w, "plan"), ["synced", undefined, "ben/plan.md"]);
+  assert.equal(w.files()["ben/plan.md"], "# Plan, moved\n");
+  assert.deepEqual(docIds(w), ["note", "other", "plan"]);
+  assert.ok(typeof base === "string");
+});
+
 /** Ana, in her own browser. */
 const anasCtx = (w) => ({ db: w.db, caller: { uid: "u-ana", emailLower: "ana@example.com", email: "ana@example.com", channel: "web" }, actor: { uid: "u-ana", email: "ana@example.com", channel: "web" } });
 /** Run `act` once, as GitHub's compare is first asked for: while the pass is under way, after it listed what it moves. */
