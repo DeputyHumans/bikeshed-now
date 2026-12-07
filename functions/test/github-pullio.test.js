@@ -72,6 +72,33 @@ test("openPull, findOpenPull, listOpenPulls and getPull read a pull request as t
   assert.equal((await io.getPull(api(), 101, 1)).headSha, w.gh.state.branches[101]["bikeshed/handbook"].sha);
 });
 
+test("a pull request GitHub answers with no number to act on, or a state it never gives, is an answer to retry, never acted on", async () => {
+  const good = { number: 4, state: "open", merged: false, head: { ref: "bikeshed/a", sha: "a".repeat(40) }, base: { ref: "main" }, html_url: "u" };
+  assert.deepEqual(io.toPull(good), { number: 4, state: "open", merged: false, headRef: "bikeshed/a", headSha: "a".repeat(40), baseRef: "main", url: "u" });
+  const transient = (e) => e instanceof GithubError && !e.permanent;
+  for (const number of [undefined, 0, -1, 1.5, "4", Number.MAX_SAFE_INTEGER + 2]) assert.throws(() => io.toPull({ ...good, number }), transient, `number ${String(number)}`);
+  for (const state of [undefined, "merged", "OPEN", ""]) assert.throws(() => io.toPull({ ...good, state }), transient, `state ${String(state)}`);
+  // What the fake answers for one is read through the same check.
+  const w = newWorld();
+  await branched(w);
+  w.gh.state.fail["/repositories/101/pulls/9"] = { status: 200, headers: { "content-type": "application/json" }, body: JSON.stringify({ ...good, number: null }) };
+  await assert.rejects(io.getPull(api(), 101, 9), transient);
+});
+
+test("readCommit names a commit's tree, and none for a sha that is no commit", async () => {
+  const w = newWorld();
+  await branched(w);
+  const head = w.gh.state.branches[101]["bikeshed/handbook"];
+  assert.deepEqual(await io.readCommit(api(), 101, head.sha), { sha: head.sha, tree: head.tree });
+  assert.equal(await io.readCommit(api(), 101, "9".repeat(40)), null);
+});
+
+test("a pull request GitHub refuses for a head the base already holds: No commits between", async () => {
+  newWorld();
+  assert.equal(await io.createBranch(api(), 101, "bikeshed/empty", BASE), "made");
+  await assert.rejects(io.openPull(api(), 101, { title: "t", head: "bikeshed/empty", base: "main", body: "" }), (e) => lasting(422)(e) && /No commits between main and bikeshed\/empty/.test(e.message));
+});
+
 test("listOpenPulls pages through every open pull request", async () => {
   const w = newWorld();
   w.gh.state.perPage = 2;

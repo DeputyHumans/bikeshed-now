@@ -46,7 +46,9 @@
 //   DELETE git/refs/heads/{b}                    -> 204; 422 when the branch is gone. An open pull request whose head it was is closed, unmerged
 //   GET   pulls?state=&base=&head=owner:branch   -> open (the default), closed or all, paged; each {number, state, merged_at, head: {ref, sha}, base: {ref}, html_url, title, body}
 //   GET   pulls/{n}                              -> the same, with `merged`; 404 for none
-//   POST  pulls {title, head, base, body}        -> 201; 422 for a branch it does not know, or when a pull request is open for that head
+//   POST  pulls {title, head, base, body}        -> 201; 422 for a branch it does not know, when a pull request is open for that head, or
+//                                                    "No commits between" when the head holds no commit the base doesn't
+//   GET   git/commits/{sha}                      -> {sha, tree: {sha}, parents: [{sha}]}; 404 for a sha that is no commit
 //   PATCH pulls/{n} {state: closed|open}         -> 200; a merged one stays closed
 //   POST  issues/{n}/labels {labels}             -> 200 the labels; POST issues/{n}/comments {body} -> 201
 //   POST  pulls/{n}/requested_reviewers {reviewers} -> 201; 422 for a login `collaborators` ({ [repoId]: [login] }, when set) does not list
@@ -224,6 +226,13 @@ function fakeGithub(options = {}) {
       return json(200, { sha: m[1], tree, truncated: recursive && t.truncated });
     }
     if (repoId && rest === "commits") return commitList(repoId, url);
+    if (repoId && (m = /^git\/commits\/([^/]+)$/.exec(rest))) {
+      const sha = decodeURIComponent(m[1]);
+      const c = state.commits[`${repoId}:${sha}`];
+      const held = c ? null : Object.values(state.branches[repoId] || {}).map((br) => (typeof br === "string" ? { sha: br, tree: br } : br)).find((br) => br.sha === sha);
+      if (!c && !held) return json(404, { message: "Not Found" });
+      return json(200, { sha, tree: { sha: c ? c.tree : held.tree }, parents: (c?.parents ?? []).map((p) => ({ sha: p })), message: c?.message ?? "" });
+    }
     if (repoId && rest === "pulls") return pullList(repoId, url, req.url);
     if (repoId && (m = /^pulls\/(\d+)$/.exec(rest))) {
       const pull = pullOf(repoId, Number(m[1]));
@@ -464,6 +473,8 @@ function fakeGithub(options = {}) {
       if (!headOf(repoId, head)) return invalid("head is invalid");
       if (!headOf(repoId, b.base)) return invalid("base is invalid");
       if ((state.pulls[repoId] || []).some((p) => p.state === "open" && p.head === head)) return invalid(`A pull request already exists for ${repoName(repoId).split("/")[0]}:${head}.`);
+      // A head the base already holds, its start included, has nothing to pull.
+      if (descends(repoId, headOf(repoId, b.base).sha, headOf(repoId, head).sha)) return invalid(`No commits between ${b.base} and ${head}`);
       const list = (state.pulls[repoId] ??= []);
       const number = list.reduce((n, p) => Math.max(n, p.number), 0) + 1;
       const pull = { number, state: "open", merged: false, title: b.title, body: typeof b.body === "string" ? b.body : "", head, base: b.base, sha: headOf(repoId, head).sha, labels: [], comments: [], reviewers: [] };

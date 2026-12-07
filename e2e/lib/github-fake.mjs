@@ -42,6 +42,8 @@
  *        serves every tree it names; every blob with its `size`, its
  *        bytes' length where the fake holds them), commits?sha=&per_page=
  *        (newest first, along first parents)
+ *   GET  git/commits/{sha}                         {sha, tree: {sha}, parents,
+ *        message}; 404 for a sha that is no commit of the repository
  *   GET  git/blobs/{sha}                           with Accept
  *        application/vnd.github.raw+json, the bytes themselves; without
  *        it, {sha, size, encoding: "base64", content}; 404 for a sha whose
@@ -84,7 +86,8 @@
  *        merged_at, head: {ref, sha}, base: {ref}, html_url, labels}; paged
  *        with a Link header. GET pulls/{n} adds `merged`
  *   POST pulls {title, head, base, body}           201; 422 for a branch it
- *        does not know, or when a pull request is open for that head
+ *        does not know, when a pull request is open for that head, or "No
+ *        commits between" when the head holds no commit the base doesn't
  *   PATCH pulls/{n} {state, title?, body?}         200; a merged one is not
  *        reopened (422)
  *   POST issues/{n}/labels {labels}, issues/{n}/comments {body},
@@ -778,6 +781,11 @@ export async function startGithubFake({ listenPort = 0, host = "127.0.0.1", conf
       const p = pullOf(r, Number(m[1]));
       return p ? [200, pullView(r, p, true)] : [404, notFound];
     }
+    if ((m = /^git\/commits\/([^/]+)$/.exec(rest))) {
+      const sha = decodeURIComponent(m[1]);
+      const c = r.git.commits.get(sha);
+      return c ? [200, { sha, tree: { sha: c.tree }, parents: c.parents.map((p) => ({ sha: p })), message: c.message }] : [404, notFound];
+    }
     if ((m = /^git\/blobs\/([^/]+)$/.exec(rest))) {
       const sha = decodeURIComponent(m[1]);
       const bytes = r.git.blobs.get(sha);
@@ -927,6 +935,8 @@ export async function startGithubFake({ listenPort = 0, host = "127.0.0.1", conf
       if (!r.repo.branches[head]) return invalid("head is invalid");
       if (!r.repo.branches[b.base]) return invalid("base is invalid");
       if (r.git.pulls.some((p) => p.state === "open" && p.head === head)) return invalid(`A pull request already exists for ${r.repo.full_name.split("/")[0]}:${head}.`);
+      // A head the base already holds, its start included, has nothing to pull.
+      if (descends(r, r.repo.branches[b.base].sha, r.repo.branches[head].sha)) return invalid(`No commits between ${b.base} and ${head}`);
       const number = r.git.pulls.reduce((n, p) => Math.max(n, p.number), 0) + 1;
       const p = { number, state: "open", merged: false, title: b.title, body: typeof b.body === "string" ? b.body : "", head, base: b.base, sha: r.repo.branches[head].sha, labels: [], comments: [], reviewers: [], url: `${origin}/${r.repo.full_name}/pull/${number}` };
       r.git.pulls.push(p);

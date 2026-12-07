@@ -9,10 +9,14 @@ export type Pull = { number: number; state: "open" | "closed"; merged: boolean; 
 
 const route = (repoId: number | string) => `/repositories/${repoId}`;
 
-function toPull(raw: any): Pull {
+/** A pull request as GitHub answers it. One with no number to act on, or a state GitHub never gives, is an answer to retry, never to act on. */
+export function toPull(raw: any): Pull {
+  const number = raw?.number;
+  if (typeof number !== "number" || !Number.isSafeInteger(number) || number <= 0) throw new GithubError("GitHub named no pull request", 0, false);
+  if (raw?.state !== "open" && raw?.state !== "closed") throw new GithubError("GitHub gave a pull request no state", 0, false);
   return {
-    number: Number(raw?.number),
-    state: raw?.state === "open" ? "open" : "closed",
+    number,
+    state: raw.state,
     merged: raw?.merged === true || (typeof raw?.merged_at === "string" && raw.merged_at !== ""),
     headRef: String(raw?.head?.ref ?? ""),
     headSha: String(raw?.head?.sha ?? ""),
@@ -22,6 +26,20 @@ function toPull(raw: any): Pull {
 }
 
 const refused = (e: unknown, ...statuses: number[]): boolean => e instanceof GithubError && statuses.includes(e.status);
+
+/** A commit and its tree, or none when GitHub has no such commit. */
+export async function readCommit(api: GithubApi, repoId: number | string, sha: string): Promise<{ sha: string; tree: string } | null> {
+  let raw: { sha?: unknown; tree?: { sha?: unknown } } | null;
+  try {
+    raw = await api.get(`${route(repoId)}/git/commits/${encodeURIComponent(sha)}`);
+  } catch (e) {
+    if (refused(e, 404, 422)) return null;
+    throw e;
+  }
+  const tree = raw?.tree?.sha;
+  if (typeof tree !== "string" || tree === "") throw new GithubError("GitHub named no tree for the commit", 0, false);
+  return { sha, tree };
+}
 
 /** Make the branch at a commit. A name already taken is `exists`; GitHub's other refusals, a commit it does not hold among them, are the caller's. */
 export async function createBranch(api: GithubApi, repoId: number | string, branch: string, sha: string): Promise<"made" | "exists"> {

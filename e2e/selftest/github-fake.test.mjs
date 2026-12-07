@@ -467,11 +467,18 @@ test("reading what GitHub changed: a raw blob is its bytes, a tree lists each bl
 });
 
 /** An installation token for the repository, as the Authorization header carries it. */
-test("pull requests as the unit fake serves them: a branch made and deleted by ref, a pull request opened once a head, listed, labelled, commented, reviewed and closed, and a merge or a close made on GitHub's side", async (t) => {
+test("pull requests as the unit fake serves them: a branch made and deleted by ref, a pull request opened once a head and never for a head the base holds, listed, labelled, commented, reviewed and closed, and a merge or a close made on GitHub's side", async (t) => {
   const { f, control, sid, repo, call, head, byId, byName } = await asApp(t, ["README.md", "docs/a.md", "docs/b.md"]);
   const b64 = (x) => Buffer.from(x).toString("base64");
   const push = (body) => control("POST", `/scenarios/${sid}/repos/${repo.id}/push`, { branch: "main", ...body });
   const ref = (branch, sha = head.sha) => call("POST", `${byId}/git/refs`, { ref: `refs/heads/${branch}`, sha });
+  /** A branch with a commit of its own on main's head: something to pull. */
+  const own = async (branch) => {
+    const at = (await call("GET", `${byId}/branches/main`)).json.commit;
+    const tree = (await call("POST", `${byId}/git/trees`, { base_tree: at.commit.tree.sha, tree: [{ path: `${branch.replace(/\//g, "-")}.md`, mode: "100644", type: "blob", content: branch }] })).json.sha;
+    const sha = (await call("POST", `${byId}/git/commits`, { message: branch, tree, parents: [at.sha] })).json.sha;
+    return ref(branch, sha);
+  };
   // Branches by ref.
   assert.equal((await ref("bikeshed/a")).status, 201);
   assert.equal((await ref("bikeshed/a")).status, 422, "a name in use");
@@ -490,6 +497,16 @@ test("pull requests as the unit fake serves them: a branch made and deleted by r
   assert.equal((await call("POST", `${byId}/pulls`, { title: "t", head: "bikeshed/none", base: "main", body: "" })).status, 422, "a head it does not know");
   assert.equal((await call("POST", `${byId}/pulls`, { title: "t", head: "bikeshed/a", base: "nope", body: "" })).status, 422, "a base it does not know");
   assert.equal((await call("POST", `${byId}/pulls`, { head: "bikeshed/a", base: "main" })).status, 422, "no title");
+  // A head main already holds, made at main's head or at a commit below it, has no commits to pull, as GitHub refuses it.
+  for (const [name, sha] of [["bikeshed/same", (await call("GET", `${byId}/branches/main`)).json.commit.sha], ["bikeshed/below", head.sha]]) {
+    assert.equal((await ref(name, sha)).status, 201);
+    const none = await call("POST", `${byId}/pulls`, { title: "t", head: name, base: "main", body: "" });
+    assert.deepEqual([none.status, /^No commits between main and /.test(none.json.message)], [422, true], `${name}: nothing to pull`);
+  }
+  // A commit and its tree, by its sha.
+  const read = await call("GET", `${byId}/git/commits/${commit}`);
+  assert.deepEqual([read.status, read.json.sha, read.json.tree.sha, read.json.parents], [200, commit, tree, [{ sha: head.sha }]]);
+  assert.equal((await call("GET", `${byId}/git/commits/${"9".repeat(40)}`)).status, 404, "a sha that is no commit");
   const opened = await call("POST", `${byId}/pulls`, { title: "Bikeshed's copy of a.md", head: "bikeshed/a", base: "main", body: "body" });
   assert.equal(opened.status, 201);
   assert.deepEqual([opened.json.number, opened.json.state, opened.json.merged, opened.json.head, opened.json.base], [1, "open", false, { ref: "bikeshed/a", sha: commit }, { ref: "main" }]);
@@ -505,7 +522,7 @@ test("pull requests as the unit fake serves them: a branch made and deleted by r
   assert.deepEqual([(await call("GET", `${byId}/pulls/1`)).json.merged, (await call("GET", `${byId}/pulls/9`)).status], [false, 404]);
   // Paging: Link header, as the client follows it.
   for (const n of ["b", "c"]) {
-    await ref(`bikeshed/${n}`);
+    await own(`bikeshed/${n}`);
     assert.equal((await call("POST", `${byId}/pulls`, { title: n, head: `bikeshed/${n}`, base: "main", body: "" })).status, 201);
   }
   assert.equal((await fetch(`${f.url}${byId}/pulls?per_page=2`)).status, 401, "the App only");
@@ -548,7 +565,7 @@ test("pull requests as the unit fake serves them: a branch made and deleted by r
   assert.equal((await call("PATCH", `${byId}/pulls/3`, { state: "open" })).json.state, "open", "an unmerged one reopens");
   assert.equal((await control("POST", `/scenarios/${sid}/repos/${repo.id}/pulls/3/close`)).status, 200);
   assert.deepEqual([(await call("GET", `${byId}/pulls/3`)).json.state, (await call("GET", `${byId}/pulls/3`)).json.merged_at], ["closed", null]);
-  await ref("bikeshed/d");
+  await own("bikeshed/d");
   await call("POST", `${byId}/pulls`, { title: "d", head: "bikeshed/d", base: "main", body: "" });
   const authorization = await tokenOf(f, repo);
   const del = (b) => fetch(`${f.url}${byId}/git/refs/heads/${b}`, { method: "DELETE", headers: { authorization } });
@@ -601,14 +618,21 @@ test("the aux process serves the fake on its own port and its scenarios, histori
   assert.throws(() => client.push(hsid, hrepo.id, { renames: { "a.md": null } }), TypeError);
   // A pull request through the client: made by ref and by POST as the App would, then merged and closed from the case's side.
   const hdefToken = await tokenOf({ url: client.origin }, hrepo);
-  const api = async (method, path, body) => (await fetch(`${client.origin}/repositories/${hrepo.id}${path}`, { method, headers: { authorization: hdefToken, "content-type": "application/json" }, body: body ? JSON.stringify(body) : undefined })).status;
-  assert.equal(await api("POST", "/git/refs", { ref: "refs/heads/bikeshed/q", sha: renamed.commit }), 201);
+  const asApi = (method, path, body) => fetch(`${client.origin}/repositories/${hrepo.id}${path}`, { method, headers: { authorization: hdefToken, "content-type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+  const api = async (method, path, body) => (await asApi(method, path, body)).status;
+  /** A commit of its own on main's head, which a pull request needs. */
+  const onMain = async (name) => {
+    const at = (await (await asApi("GET", "/branches/main")).json()).commit;
+    const tree = (await (await asApi("POST", "/git/trees", { base_tree: at.commit.tree.sha, tree: [{ path: `${name}.md`, mode: "100644", type: "blob", content: name }] })).json()).sha;
+    return (await (await asApi("POST", "/git/commits", { message: name, tree, parents: [at.sha] })).json()).sha;
+  };
+  assert.equal(await api("POST", "/git/refs", { ref: "refs/heads/bikeshed/q", sha: await onMain("q") }), 201);
   assert.equal(await api("POST", "/pulls", { title: "q", head: "bikeshed/q", base: "main", body: "" }), 201);
   assert.deepEqual((await client.pulls(hsid, hrepo.id)).pulls.map((p) => [p.number, p.state, p.head, p.base]), [[1, "open", "bikeshed/q", "main"]]);
   const squashed = await client.mergePull(hsid, hrepo.id, 1, { method: "squash" });
   assert.equal((await client.history(hsid, hrepo.id)).head, squashed.commit);
   assert.equal((await client.pulls(hsid, hrepo.id)).pulls[0].merged, true);
-  assert.equal(await api("POST", "/git/refs", { ref: "refs/heads/bikeshed/r", sha: renamed.commit }), 201);
+  assert.equal(await api("POST", "/git/refs", { ref: "refs/heads/bikeshed/r", sha: await onMain("r") }), 201);
   assert.equal(await api("POST", "/pulls", { title: "r", head: "bikeshed/r", base: "main", body: "" }), 201);
   await client.closePull(hsid, hrepo.id, 2);
   assert.deepEqual((await client.pulls(hsid, hrepo.id)).pulls.map((p) => [p.state, p.merged]), [["closed", true], ["closed", false]]);
