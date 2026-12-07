@@ -1,15 +1,15 @@
 --- a/functions/src/lib/github/inbound.ts
 +++ b/functions/src/lib/github/inbound.ts
-@@ -534,7 +534,7 @@
-    * agrees that holds something else there now and that the line no longer leaves alone, as a file sent while it was would be.
+@@ -562,7 +562,7 @@
+    * one over GitHub's limit it never named where GitHub has a file (`unsentLarge`).
     */
    const bikeshedChanged = (doc: InboundDoc, rec: InboundRecord) =>
--    doc.currentVersion !== rec.version || doc.draft || !doc.live || (doc.differs ?? []).some((p) => Object.hasOwn(rec.paths, p) && !ignored(p, false));
-+    rec.version === null || doc.draft || !doc.live || (doc.differs ?? []).some((p) => Object.hasOwn(rec.paths, p) && !ignored(p, false));
-   /**
-    * A loose page's copies Bikeshed changed (`differs`), which hold back GitHub's change to those files alone (ruling 4b-R33): the
-    * rest of GitHub's change comes in beside them, and one to such a copy too is a change on both sides, which waits whole.
-@@ -920,7 +920,7 @@
+-    doc.currentVersion !== rec.version ||
++    rec.version === null ||
+     doc.draft ||
+     !doc.live ||
+     (doc.differs ?? []).some((p) => Object.hasOwn(rec.paths, p) && !ignored(p, false)) ||
+@@ -979,7 +979,7 @@
    for (const id of trashedFolders) actions.push({ kind: "trashFolder", folderId: id });
    for (const [docId, doc, rec] of decided) {
      const d = decisions.get(docId)!;
