@@ -631,6 +631,26 @@ test("a folder renamed on GitHub is one moveFolder", () => {
   );
 });
 
+test("a folder never moves whole while a document in it, in the Trash too, waits on a rename GitHub made of it elsewhere (ruling 4b-R55)", () => {
+  // Guides holds Dana's g and Sam's s2, listed there by Lee, which GitHub moved out to docs/s2.md, its rename waiting, and Sam then
+  // put in the Trash. GitHub moves g to docs/moved, so nothing is left at docs/Guides. Moved whole, the folder would take s2's
+  // record to docs/moved/s2.md, where GitHub has nothing, and the conflict GitHub's copy is would be forgotten (ruling R72).
+  check(
+    "g moves alone, and s2 waits in the Trash where GitHub has it",
+    input({
+      docs: { g: doc({ folder: "F", fileName: "g.md" }), s2: doc({ folder: "F", ownerUid: "sam", placedBy: LEE, fileName: "s2.md", live: false }) },
+      records: { g: rec("docs/Guides/g.md", { "docs/Guides/g.md": A }), s2: rec("docs/Guides/s2.md", { "docs/Guides/s2.md": B }, { moved: "docs/s2.md" }) },
+      github: { "docs/moved/g.md": A, "docs/s2.md": C },
+      renames: { R: [["docs/Guides/g.md", "docs/moved/g.md"]] },
+      folders: { F: folder("R", "Guides", "docs/Guides") },
+    }),
+    plan({
+      actions: [{ kind: "move", docId: "g", toDir: "docs/moved", fileName: "g.md" }],
+      holds: { s2: { reason: "changed-on-github", detail: ["docs/Guides/s2.md"], moved: "docs/s2.md" } },
+    }),
+  );
+});
+
 // ── A place a rename may not land on ────────────────────────────────────
 
 const deck = (fileName, extra = {}) => dirDoc(fileName, { page: "index.html", ...extra });

@@ -79,7 +79,8 @@ import { nameKey } from "./names";
  * inside, that directory is a place a rename may land on (no other folder's,
  * nothing another record names), the folder and all it holds are the mapping
  * owner's, and each of its documents is unchanged in Bikeshed, where its
- * record says, with no rename waiting; its documents then move with it, and
+ * record says, with no rename waiting, one in the Trash included (ruling
+ * 4b-R55); its documents then move with it, and
  * are revised or put in the Trash by what they hold there. A folder goes to
  * the Trash as one when nothing of it is left on GitHub and every live
  * document in it is the owner's and gone. A document listed in it by somebody
@@ -694,13 +695,15 @@ function wholeFolderMoves(s: Scope, decided: Decided[], alone: ReadonlySet<strin
     });
     let lands = 0;
     const whole = members.every(([, doc, rec]) => {
+      // One whose rename waits, in the Trash too, keeps where GitHub has it: moved with the folder, its record would name a place
+      // GitHub has nothing of it, and the conflict GitHub's copy is would be forgotten (rulings R72, 4b-R55).
+      if (rec.moved !== undefined) return false;
       if (!doc.live) return true;
       // One Bikeshed moved out of it, or within it, since its record is decided where Bikeshed has it.
       if (!inside.has(doc.folder)) return false;
       if (currentPath(doc) !== rec.path) return false;
-      // One Bikeshed changed, or whose rename already waits, is decided on its own.
+      // One Bikeshed changed is decided on its own.
       if (bikeshedChanged(doc, rec) || keptCopies(doc, rec).length > 0) return false;
-      if (rec.moved !== undefined) return false;
       const recorded = recordedFiles(doc, rec, ignored);
       const at = footprintAt(doc, next + rec.path.slice(f.dir.length), recorded, branch, ignored);
       // A one-file document lands with its page, whatever a loose page showed beside it.

@@ -3595,6 +3595,25 @@ test("a document its owner moves to another synced folder and puts in the Trash,
   assert.equal(w.files()["ben/travel.md"], undefined);
 });
 
+test("a document in the Trash that GitHub moved out of its folder keeps its record when GitHub then moves the rest of the folder (ruling 4b-R55)", async () => {
+  const w = world();
+  w.publish("setup", "guides", { title: "Setup", ...md("# Setup\n") });
+  w.publish("deploy", "guides", { title: "Deploy", ...md("# Deploy\n") });
+  await w.pass();
+  await w.run(() => trashDocument(ctxOf(w, "ana"), "setup"));
+  w.push({ "docs/Guides/setup.md": null, "docs/setup.md": "# Setup\n" }, { renames: { "docs/Guides/setup.md": "docs/setup.md" } });
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual([w.item("setup")?.path, w.item("setup")?.moved], ["docs/Guides/setup.md", "docs/setup.md"], "a conflict, its record keeping where GitHub put it (ruling R72)");
+  // Nothing is left at docs/Guides once GitHub moves Deploy: the folder may not move whole while Setup's rename waits.
+  w.push({ "docs/Guides/deploy.md": null, "docs/moved/deploy.md": "# Deploy\n" }, { renames: { "docs/Guides/deploy.md": "docs/moved/deploy.md" } });
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual([w.item("setup")?.path, w.item("setup")?.moved], ["docs/Guides/setup.md", "docs/setup.md"], "Setup's record stays, keeping where GitHub has it");
+  assert.equal(w.files()["docs/setup.md"], "# Setup\n", "and GitHub's copy");
+  assert.deepEqual(stateOf(w, "deploy"), ["synced", undefined, "docs/moved/deploy.md"], "Deploy moves alone");
+});
+
 // --- A document whose record's folder is paused waits for it (ruling R65) ----------------------------------------------
 
 /**
