@@ -190,10 +190,21 @@ function namesFiles(root: string, path: string, records: Map<string, ItemRecord>
  * the paths the read found folders, or null when the branch wasn't read. A
  * mapping paused `path-gone` that this loop can't tell back is left out with
  * the rest it pauses. Answers the roots this loop leaves out, each also taken
- * out of `listed`.
+ * out of `listed`. `pathGone`, when given, gets those of them its settle
+ * found paused `path-gone` as it stands now, read in the settle's own
+ * transaction: never one paused for anything else meanwhile, by hand say, as
+ * a mapping it found no longer connected is (ruling 5a-R16).
  */
-export async function settleGone(p: LeaseRun, hooks: SendHooks, mappings: [string, DocumentData][], listed: Listed, folders: ReadonlyMap<string, string> | null): Promise<Set<string>> {
+export async function settleGone(
+  p: LeaseRun,
+  hooks: SendHooks,
+  mappings: [string, DocumentData][],
+  listed: Listed,
+  folders: ReadonlyMap<string, string> | null,
+  pathGone?: Set<string>,
+): Promise<Set<string>> {
   const out = new Set<string>();
+  const isPathGone = (m: DocumentData | null) => m?.state === "paused" && m.reason === "path-gone";
   const states = new Map(mappings);
   for (const [root, path] of listed.roots) {
     const m = states.get(root) ?? {};
@@ -206,7 +217,8 @@ export async function settleGone(p: LeaseRun, hooks: SendHooks, mappings: [strin
     }
     const gone = names && !folders!.has(path);
     if (gone) {
-      if (!wasGone) await settleUnderLease(p, hooks, root, (now) => (now.state === "connected" ? { state: "paused", reason: "path-gone", cursor: DELETE, walk: DELETE } : null));
+      const after = await settleUnderLease(p, hooks, root, (now) => (!wasGone && now.state === "connected" ? { state: "paused", reason: "path-gone", cursor: DELETE, walk: DELETE } : null));
+      if (isPathGone(after)) pathGone?.add(root);
       out.add(root);
     } else if (wasGone) {
       const after = await settleUnderLease(p, hooks, root, (now) => (now.state === "paused" && now.reason === "path-gone" ? { state: resumed(now), reason: DELETE } : null));

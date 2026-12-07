@@ -1519,6 +1519,106 @@ test("a file waiting in a mapping for its document's paused mapping comes in as 
   assert.equal(w.mapping("ben-notes").parked, undefined, "and nothing waits for the one deleted");
 });
 
+/** Passes that may throw, as a pass a wait GitHub asked for stops: each error's message, in order. */
+const passesThrough = async (w, n) => {
+  const errors = [];
+  for (let i = 0; i < n; i++) {
+    w.clock += MIN;
+    try {
+      await w.pass();
+    } catch (error) {
+      errors.push(String(error?.message ?? error));
+    }
+  }
+  return errors;
+};
+
+test("a loop that stops before following a move out of a resumed mapping never loses where it went: the next follows it, whatever compare says (ruling 5a-R16)", async () => {
+  const w = anasTwo();
+  await threeSent(w);
+  await manageAs(w, "pause", "hb");
+  w.push({ "docs/plan.md": null, "ben/plan.md": "# Plan, moved\n" }, { renames: { "docs/plan.md": "ben/plan.md" } });
+  await passes(w, 2);
+  w.push({ "ben/note.md": "# Note, edited\n" });
+  await passes(w, 2);
+  assert.deepEqual(Object.keys(w.mapping("ben-notes").parked ?? {}), ["plan"]);
+  await manageAs(w, "resume", "hb");
+  // No compare from now on, and the first file read of the loop that resumes Handbook answered with a wait: that loop stops.
+  let once = true;
+  w.tap({
+    before: (req, path) => {
+      if (req.method === "GET" && path.includes("/compare/")) return { status: 404, headers: {}, body: JSON.stringify({ message: "Not Found" }) };
+      if (once && req.method === "GET" && path.includes("/git/blobs/")) {
+        once = false;
+        return { status: 429, headers: { "retry-after": "60" }, body: "{}" };
+      }
+      return undefined;
+    },
+  });
+  const stopped = await passesThrough(w, 1);
+  assert.equal(stopped.length, 1, "the loop stopped");
+  assert.equal(w.item("plan").moved, "ben/plan.md", "its record keeps where it went before Notes lets the claim go");
+  w.clock += 5 * MIN;
+  assert.deepEqual(await passesThrough(w, 3), []);
+  assert.deepEqual([w.doc("plan").folderId, w.doc("plan").trashed, w.doc("plan").currentVersion], ["ben-notes", undefined, "v2"], "the same document, followed");
+  assert.deepEqual(docIds(w), ["note", "other", "plan"], "and nothing new came in");
+});
+
+for (const edited of [true, false]) {
+  test(`a pass after one that stopped part way through a merge, ${edited ? "with" : "without"} GitHub's edit on the way, finishes it (ruling 5a-R16)`, async () => {
+    const w = anasTwo();
+    await threeSent(w);
+    w.push(
+      { "docs/plan.md": null, "docs/other.md": null, "ben/plan.md": edited ? "# Plan, moved\n" : "# Plan\n", "ben/other.md": "# Other\n" },
+      { renames: { "docs/plan.md": "ben/plan.md", "docs/other.md": "ben/other.md" } },
+    );
+    // As the merge pass leaves it that stops right after taking Plan: GitHub's place written ahead, Plan moved, its record Handbook's.
+    w.item("plan").moved = "ben/plan.md";
+    await w.run(() => require("../lib/lib/management.js").moveDocument(anasCtx(w), "plan", "ben-notes"));
+    assert.deepEqual(await passesThrough(w, 3), [], "no pass throws");
+    assert.deepEqual(docIds(w), ["note", "other", "plan"], "nothing new came in");
+    for (const id of ["plan", "other"]) assert.deepEqual([w.doc(id).folderId, w.item(id).root, ...stateOf(w, id)], ["ben-notes", "ben-notes", "synced", undefined, `ben/${id}.md`], id);
+    assert.equal(w.doc("plan").currentVersion, edited ? "v2" : "v1");
+  });
+}
+
+test("a mapping paused by hand while a pass runs, its folder emptied into another of the same owner, has nothing followed out of it: its files wait, claimed, until it is resumed (ruling 5a-R16)", async () => {
+  const w = anasTwo();
+  await threeSent(w);
+  w.push({ "docs/plan.md": null, "docs/other.md": null, "ben/plan.md": "# Plan\n", "ben/other.md": "# Other\n" }, { renames: { "docs/plan.md": "ben/plan.md", "docs/other.md": "ben/other.md" } });
+  // Ana pauses Handbook after the pass listed it, as it reads the branch.
+  let paused = false;
+  w.tap({
+    before: async (req, path) => {
+      if (!paused && req.method === "GET" && path.includes("/git/trees/")) {
+        paused = true;
+        await manageAs(w, "pause", "hb");
+      }
+      return undefined;
+    },
+  });
+  await passes(w, 2);
+  assert.equal(paused, true);
+  assert.deepEqual([w.mapping("hb").state, w.mapping("hb").reason === "path-gone"], ["paused", false], "paused by hand, as Ana left it");
+  for (const id of ["plan", "other"]) assert.deepEqual([w.doc(id).folderId, w.item(id).root], ["hb", "hb"], `${id} stays in Handbook`);
+  assert.deepEqual(docIds(w), ["note", "other", "plan"], "and nothing new came in: its files wait in Notes");
+  await manageAs(w, "resume", "hb");
+  await passes(w, 3);
+  for (const id of ["plan", "other"]) assert.deepEqual([w.doc(id).folderId, w.item(id).root], ["ben-notes", "ben-notes"], `${id} followed once resumed`);
+  assert.deepEqual(docIds(w), ["note", "other", "plan"]);
+});
+
+test("a document a merge takes whose edit waits is the other mapping's at once, compared from that mapping's base (rulings 5a-R10, 5a-R15)", async () => {
+  const w = anasTwo();
+  await threeSent(w);
+  w.store.set("docs/plan/versions/v1/annotations/s1", { resolved: false, suggestion: { state: "pending" }, anchor: { exact: "Plan" } });
+  const base = w.mapping("ben-notes").seenSha ?? w.conn().headSha;
+  w.push({ "docs/plan.md": null, "docs/other.md": null, "ben/plan.md": "# Plan, moved\n", "ben/other.md": "# Other\n" }, { renames: { "docs/plan.md": "ben/plan.md", "docs/other.md": "ben/other.md" } });
+  await passes(w, 1);
+  assert.deepEqual([w.doc("plan").folderId, w.doc("plan").currentVersion, ...stateOf(w, "plan").slice(0, 2)], ["ben-notes", "v1", "held", "suggestion"], "moved with the merge, its edit waiting");
+  assert.deepEqual([w.item("plan").root, w.item("plan").moved, w.item("plan").over], ["ben-notes", "ben/plan.md", base], "its record Notes', compared from Notes' base");
+});
+
 /** Ana, in her own browser. */
 const anasCtx = (w) => ({ db: w.db, caller: { uid: "u-ana", emailLower: "ana@example.com", email: "ana@example.com", channel: "web" }, actor: { uid: "u-ana", email: "ana@example.com", channel: "web" } });
 /** Run `act` once, as GitHub's compare is first asked for: while the pass is under way, after it listed what it moves. */

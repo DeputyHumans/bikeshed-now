@@ -331,6 +331,12 @@ export interface InboundPlan {
   /** Records of a `gone` mapping this plan follows into another, or holds there: every other record of it stays exactly as it is. */
   departing?: string[];
   /**
+   * Records this plan found where a served mapping remembers they went (`InboundInput.parked`), their own mapping served now: that
+   * place, which each record keeps as `moved` from before anything else is done, so forgetting the claim never loses it, whether
+   * or not this loop gets as far as the move (ruling 5a-R16).
+   */
+  adopted?: Record<string, string>;
+  /**
    * Every path a record of this pass accounts for on the branch, in path
    * order: the files of its footprint, and a directory document's directory,
    * at its place, at the place its record keeps (`moved`), and where this plan
@@ -1256,6 +1262,12 @@ export function planInbound(input: InboundInput): InboundPlan {
   actions.sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || byString(idOf(a), idOf(b)));
   // Each waits for the mapping that takes no changes this pass, by its path, as one moving from a paused one does (ruling R70).
   for (const [docId, path] of waiting) holds[docId] = { reason: "folder-paused", detail: [path] };
+  // Where a served mapping remembered a record went, found again now its own mapping is served: its record keeps it from now on.
+  const adopted: Record<string, string> = {};
+  for (const [docId] of decided) {
+    const kept = s.remembered.get(docId)?.place;
+    if (kept !== undefined && renamedPlace(decisions.get(docId)) === kept) adopted[docId] = kept;
+  }
   return {
     actions,
     holds,
@@ -1268,6 +1280,7 @@ export function planInbound(input: InboundInput): InboundPlan {
     ...(Object.keys(rehome).length > 0 ? { rehome } : {}),
     ...(Object.keys(parked).length > 0 ? { parked } : {}),
     ...(leaving.length > 0 ? { departing: leaving } : {}),
+    ...(Object.keys(adopted).length > 0 ? { adopted } : {}),
     claims,
   };
 }

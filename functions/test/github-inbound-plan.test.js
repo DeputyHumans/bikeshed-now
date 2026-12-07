@@ -1456,14 +1456,15 @@ test("a record of a mapping taking no changes, whose file GitHub moved into a se
   claimed("ben's is another owner's: the file is new there, as before", row({ mappings: [BENS], folders: BENS_ROOT }));
 });
 
-test("a record a served mapping remembers is followed there once its own mapping is served, whatever compare says (ruling 5a-R15)", () => {
+test("a record a served mapping remembers is followed there once its own mapping is served, whatever compare says, keeping that place as its own first (rulings 5a-R15, 5a-R16)", () => {
   check(
     "docs resumed, no compare naming the move",
     {
       ...input({ mappings: [mapping(), OTHER], docs: { d1: doc() }, records: { d1: rec("docs/plan.md", { "docs/plan.md": A }) }, github: { "ben/plan.md": A }, renames: { R: [], S: [] }, folders: OTHER_ROOT }),
       parked: { d1: { root: "S", place: "ben/plan.md" } },
     },
-    plan({ actions: [{ kind: "move", docId: "d1", toDir: "ben", fileName: "plan.md", into: "S" }], deletes: NONE_DELETED }),
+    // Its record keeps the place before the claim is let go, so a loop that stops before the move loses nothing.
+    { ...plan({ actions: [{ kind: "move", docId: "d1", toDir: "ben", fileName: "plan.md", into: "S" }], deletes: NONE_DELETED }), adopted: { d1: "ben/plan.md" } },
   );
 });
 
@@ -1545,6 +1546,7 @@ function substance(p, map = (x) => x) {
     ...(p.rehome ? { rehome: p.rehome } : {}),
     ...(p.parked ? { parked: Object.fromEntries(Object.entries(p.parked).map(([id, e]) => [id, { ...e, place: map(e.place), from: map(e.from) }])) } : {}),
     ...(p.departing ? { departing: p.departing } : {}),
+    ...(p.adopted ? { adopted: Object.fromEntries(Object.entries(p.adopted).map(([id, at]) => [id, map(at)])) } : {}),
   };
 }
 

@@ -449,9 +449,11 @@ async function ingest(s: IngestPass): Promise<Ingested> {
   // into another mapping of the same owner follows it from there, since nothing else could ever answer that move (ruling 5a-R15): so
   // its tree, as listed, and its records stay with the loop, for the plan to decide only that.
   const before = { roots: new Map(roots), listings: [...listed.listings] };
-  const left = await settleGone(s.p, s.hooks, s.mappings, listed, branch.folders);
+  // Only a mapping its settle left paused `path-gone` departs: never one paused by hand meanwhile (ruling 5a-R16).
+  const pathGone = new Set<string>();
+  await settleGone(s.p, s.hooks, s.mappings, listed, branch.folders, pathGone);
   const departed: Departed[] = [];
-  for (const root of [...left].sort(byString)) {
+  for (const root of [...pathGone].sort(byString)) {
     const listing = before.listings.find((l) => l.root === root)?.listing;
     const path = before.roots.get(root);
     if (listing && path !== undefined) departed.push({ root, path, listing });
@@ -654,9 +656,16 @@ class Run {
     for (const docId of plan.waiting ?? []) this.mine.delete(docId);
     // A folder gone from GitHub: only what the plan follows out of it is this loop's, and every other record of it stays exactly as it
     // is, its folder paused `path-gone` (ruling 5a-R15).
-    const departing = new Set(plan.departing ?? []);
+    // One the plan re-roots, a pass having stopped after taking it out of such a folder, is the plan's too (ruling 5a-R16).
+    const departing = new Set([...(plan.departing ?? []), ...Object.keys(plan.rehome ?? {})]);
     for (const [docId, rec] of [...this.mine]) if (this.departed.some((d) => d.root === rec.root) && !departing.has(docId)) this.mine.delete(docId);
     for (const [docId, hold] of Object.entries(plan.holds)) this.hold(docId, hold);
+    // Where a mapping remembered a record went, found again now that record's own mapping is served: written as its `moved` before the
+    // memory is let go, so a loop that stops before the move, a wait GitHub asks for or the loop's budget, never loses the place
+    // (ruling 5a-R16).
+    const adopted = Object.entries(plan.adopted ?? {}).sort(([a], [b]) => byString(a, b));
+    for (const [docId, place] of adopted) this.movedWant.set(docId, place);
+    await this.writeMoved(adopted.map(([docId, place]) => [docId, place, Object.hasOwn(plan.followed, docId) ? plan.followed[docId] : this.followedOf(docId)]));
     this.parked = plan.parked ?? {};
     await this.rememberParked();
     // One a pass took into another mapping of the same owner and stopped before its record became that mapping's: it becomes it now,
