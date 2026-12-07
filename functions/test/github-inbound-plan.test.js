@@ -1368,3 +1368,18 @@ test("a newer version that differs from its record only in files never sent lets
     plan(),
   );
 });
+
+test("only a file the document's tooLarge lists counts as one over GitHub's limit that Bikeshed never sent: another path differs names outside its record is no change of Bikeshed's", () => {
+  const github = { ...PLAN_DIR, "docs/plan/index.md": D, "docs/plan/film.mp4": E };
+  const records = { d1: rec("docs/plan", PLAN_DIR) };
+  check(
+    "the film, which its version holds over the limit, under GitHub's file at its place: Bikeshed's, so the document waits",
+    input({ docs: { d1: dirDoc("plan.md", { tooLarge: ["film.mp4"], differs: ["docs/plan/film.mp4"] }) }, records, github }),
+    plan({ holds: { d1: { reason: "changed-on-github", detail: ["docs/plan/film.mp4", "docs/plan/index.md"] } } }),
+  );
+  check(
+    "the same path in differs with nothing in tooLarge to say it is such a film: GitHub's change comes in",
+    input({ docs: { d1: dirDoc("plan.md", { differs: ["docs/plan/film.mp4"] }) }, records, github }),
+    plan({ actions: [revise("d1", [["docs/plan/film.mp4", "film.mp4", E], ["docs/plan/index.md", "index.md", D]])] }),
+  );
+});

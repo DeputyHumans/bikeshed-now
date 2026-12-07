@@ -899,6 +899,11 @@ async function unsentFilm(others, folderId = "hb", dir = "docs/guide") {
 }
 const fromGithub = (w, id) => [...w.store.entries()].filter(([k, v]) => k.startsWith(`docs/${id}/versions/`) && v.publishedBy?.channel === "github").map(([k]) => k);
 
+/** What GitHub may put at a path that isn't an ordinary file: a link, or a submodule's commit. */
+const NOT_A_FILE = [
+  ["a link", { mode: "120000", type: "blob" }],
+  ["a submodule", { mode: "160000", type: "commit", sha: "c".repeat(40) }],
+];
 for (const [label, others] of UNSENT_FILM) {
   test(`a film Bikeshed added over 100 MB and never sent waits as changed on both sides when GitHub adds a file at its path, Bikeshed's film kept: ${label}`, async () => {
     const w = await unsentFilm(others);
@@ -930,16 +935,33 @@ for (const [label, others] of UNSENT_FILM) {
     assert.equal(textOf(w, "guide", v, "film.mp4"), "FILM, Bikeshed's", "beside Bikeshed's film");
     assert.deepEqual(stateOf(w, "guide"), ["partial", "too-large", "docs/guide"]);
   });
+
+  for (const [what, entry] of NOT_A_FILE) {
+    test(`${what} GitHub puts at an unsent film's path doesn't count: GitHub's edit elsewhere in the document still comes in, and the film stays Bikeshed's (ruling 5a-R3): ${label}`, async () => {
+      const w = await unsentFilm(others);
+      w.push({ "docs/guide/index.md": "# Guide, edited on GitHub\n", "docs/guide/film.mp4": "elsewhere/film.mp4" });
+      Object.assign(w.gh.state.trees[`101:${w.head().tree}`].tree.find((e) => e.path === "docs/guide/film.mp4"), entry);
+      for (let i = 0; i < 3; i++) {
+        w.clock += MIN;
+        await w.pass();
+      }
+      const v = w.doc("guide").currentVersion;
+      assert.equal(textOf(w, "guide", v, "index.md"), "# Guide, edited on GitHub\n", "GitHub's edit came in");
+      assert.equal(textOf(w, "guide", v, "film.mp4"), "FILM, Bikeshed's", "beside Bikeshed's film");
+      assert.deepEqual(stateOf(w, "guide").slice(0, 2), ["partial", "too-large"], "nothing waits on it");
+    });
+  }
 }
 
-test("GitHub's move of a document holding an unsent film, or of its folder, waits where GitHub has a file at the film's place, and is followed where it hasn't, Bikeshed's film kept", async () => {
-  const rows = [
-    ["renamed", "hb", "docs/guide", "docs/manual", (w, film) => assert.equal(w.doc("guide").fileName, film ? "guide.md" : "manual.md")],
-    ["its folder moved", "guides", "docs/Guides/guide", "docs/Manuals/guide", (w) => assert.equal(w.store.get("folders/guides").name, "Manuals", "the folder follows GitHub either way")],
-  ];
-  for (const [label, folderId, from, to, placed] of rows) {
-    for (const film of [true, false]) {
-      const what = `${label}, ${film ? "with" : "without"} GitHub's film there`;
+/** GitHub moving a document holding an unsent film, or its folder: where from and to, and what Bikeshed's side is then. */
+const UNSENT_FILM_MOVES = [
+  ["renamed", "hb", "docs/guide", "docs/manual", (w, film) => assert.equal(w.doc("guide").fileName, film ? "guide.md" : "manual.md")],
+  ["its folder moved", "guides", "docs/Guides/guide", "docs/Manuals/guide", (w) => assert.equal(w.store.get("folders/guides").name, "Manuals", "the folder follows GitHub either way")],
+];
+for (const [label, folderId, from, to, placed] of UNSENT_FILM_MOVES) {
+  for (const film of [true, false]) {
+    const what = `${label}, ${film ? "with" : "without"} GitHub's film there`;
+    test(`GitHub's move of a document holding an unsent film, or of its folder, waits where GitHub has a file at the film's place, and is followed where it hasn't, Bikeshed's film kept: ${what}`, async () => {
       const w = await unsentFilm({ "notes.txt": "Notes\n" }, folderId, from);
       const v = w.doc("guide").currentVersion;
       const moved = { [`${to}/index.md`]: "# Guide\n", [`${to}/notes.txt`]: "Notes\n", ...(film ? { [`${to}/film.mp4`]: "FILM, GitHub's" } : {}) };
@@ -958,9 +980,26 @@ test("GitHub's move of a document holding an unsent film, or of its folder, wait
       } else {
         assert.deepEqual(stateOf(w, "guide"), ["partial", "too-large", to], `${what}: followed, the film still never sent`);
       }
-    }
+    });
   }
-});
+}
+
+for (const [what, entry] of NOT_A_FILE) {
+  test(`GitHub's rename of a document holding an unsent film onto a place where ${what} stands at the film's path is followed, Bikeshed's film kept (ruling 5a-R3)`, async () => {
+    const w = await unsentFilm({ "notes.txt": "Notes\n" });
+    const [from, to] = ["docs/guide", "docs/manual"];
+    w.push({ [`${from}/index.md`]: null, [`${from}/notes.txt`]: null, [`${to}/index.md`]: "# Guide\n", [`${to}/notes.txt`]: "Notes\n", [`${to}/film.mp4`]: "elsewhere/film.mp4" }, { renames: { [`${from}/index.md`]: `${to}/index.md`, [`${from}/notes.txt`]: `${to}/notes.txt` } });
+    Object.assign(w.gh.state.trees[`101:${w.head().tree}`].tree.find((e) => e.path === `${to}/film.mp4`), entry);
+    for (let i = 0; i < 3; i++) {
+      w.clock += MIN;
+      await w.pass();
+    }
+    assert.equal(w.doc("guide").fileName, "manual.md", "GitHub's rename was followed");
+    assert.deepEqual(stateOf(w, "guide"), ["partial", "too-large", to]);
+    assert.equal(textOf(w, "guide", w.doc("guide").currentVersion, "film.mp4"), "FILM, Bikeshed's");
+    assert.deepEqual(fromGithub(w, "guide"), [], "no version came from GitHub");
+  });
+}
 
 // --- Renames, moves and deletions ------------------------------------------------------
 

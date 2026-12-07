@@ -168,8 +168,8 @@ export interface InboundDoc {
   /**
    * Files its record agrees, by repository path, whose bytes in its current version are something else: one .bikeshedignore left
    * out of what was sent while the version moved on, or a loose page's copy Bikeshed changed. Each counts as changed in Bikeshed
-   * once the line no longer matches it. A directory's file over GitHub's 100 MB limit that its record never named is among them
-   * once GitHub has a file at its place, which is never what Bikeshed holds there (`tooLarge`).
+   * once the line no longer matches it. A directory's file over GitHub's 100 MB limit that its record never named, one `tooLarge`
+   * lists, is among them once GitHub has an ordinary file at its place, which is never what Bikeshed holds there.
    */
   differs?: string[];
   /**
@@ -551,11 +551,14 @@ function scopeOf(input: InboundInput): Scope {
     return doc.shape === "file" ? join(f.dir, doc.fileName) : join(f.dir, directoryOf(doc.kind, doc.fileName));
   };
   /**
-   * A directory's files over GitHub's 100 MB limit that its record never named, since none of them ever went, where GitHub now has a
-   * file (`differs`): Bikeshed's own, which GitHub's file there would replace.
+   * A directory's files over GitHub's 100 MB limit that its record never named (`tooLarge`), since none of them ever went, where
+   * GitHub now has a file (`differs`): Bikeshed's own, which GitHub's file there would replace. Each is found at its place in the
+   * directory the record names, as ingest lays it out, never by what else `differs` holds.
    */
-  const unsentLarge = (doc: InboundDoc, rec: InboundRecord): string[] =>
-    (doc.differs ?? []).filter((p) => !Object.hasOwn(rec.paths, p) && !Object.hasOwn(rec.shown?.copies ?? {}, p) && !ignored(p, false));
+  const unsentLarge = (doc: InboundDoc, rec: InboundRecord): string[] => {
+    const large = new Set((doc.tooLarge ?? []).map((rel) => join(rec.path, rel)));
+    return (doc.differs ?? []).filter((p) => large.has(p) && !ignored(p, false));
+  };
   /**
    * Changed in Bikeshed since its record: a newer version, a draft, the Trash, or, in the version the record names, a file the record
    * agrees that holds something else there now and that the line no longer leaves alone, as a file sent while it was would be, or

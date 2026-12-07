@@ -1177,10 +1177,11 @@ class Run {
    * GitHub holds, which the send never keys: that is never what was agreed, so it differs wherever GitHub no longer has the agreed
    * bytes, and GitHub's change to it waits as a change on both sides, while GitHub's change elsewhere still comes in beside it
    * (ruling 4b-R52). So does one in a directory that the record never named, since it was over that limit when the send first met
-   * it: GitHub's file at its place is never what Bikeshed holds there, so it differs once GitHub has a file there, known by its size
-   * alone and never downloaded.
+   * it (`large`, the document's `unnamedLarge`, worked out once for this and the plan's `tooLarge`): GitHub's file at its place is
+   * never what Bikeshed holds there, so it differs once GitHub has an ordinary file there, known by its size alone and never
+   * downloaded.
    */
-  private differs(docId: string, rec: ItemRecord, v: DocumentData, versionId: unknown): string[] {
+  private differs(docId: string, rec: ItemRecord, v: DocumentData, versionId: unknown, large: readonly string[]): string[] {
     if (typeof versionId !== "string" || !safeSegment(versionId)) return [];
     const gitOf = rec.gitOf ?? {};
     const path = pathOf(rec);
@@ -1198,7 +1199,7 @@ class Run {
     }
     // One the record never named, where the send lays it out in the directory: GitHub's file there is one the revise would take,
     // so it differs. A link there is never taken.
-    for (const rel of this.unnamedLarge(docId, rec, v)) if (imported(this.read.github.get(join(path, rel)))) out.push(join(path, rel));
+    for (const rel of large) if (imported(this.read.github.get(join(path, rel)))) out.push(join(path, rel));
     return out.sort(byString);
   }
 
@@ -1236,11 +1237,12 @@ class Run {
         ...(d.placed ? { placedBy: storedPlacements(d.data).find((p) => p.folderId === d.folderId)?.byUid ?? "" } : {}),
         ...(rec?.shown && v ? { rels: Object.fromEntries(looseRels(rec, v)) } : {}),
       };
-      const known = rec?.shown && v ? { ...rec, gitOf: await this.knownBytes(docId, rec, v, d.data.currentVersion) } : rec;
-      const differs = known && v ? this.differs(docId, known, v, d.data.currentVersion) : [];
-      if (differs.length > 0) docs[docId].differs = differs;
+      // Its files over GitHub's limit that its record never names, once, for `differs` and the plan alike, so the two never disagree.
       const large = rec && v ? this.unnamedLarge(docId, rec, v) : [];
       if (large.length > 0) docs[docId].tooLarge = large;
+      const known = rec?.shown && v ? { ...rec, gitOf: await this.knownBytes(docId, rec, v, d.data.currentVersion) } : rec;
+      const differs = known && v ? this.differs(docId, known, v, d.data.currentVersion, large) : [];
+      if (differs.length > 0) docs[docId].differs = differs;
       // A newer version that differs from its record only in files never sent: GitHub's change to the rest is revised onto it
       // (ruling 4b-R35).
       const then = this.agreedVersions.get(docId);
