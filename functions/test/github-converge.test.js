@@ -71,8 +71,9 @@
  * inside one, not synced and saying so, or left out; nothing is still
  * arriving and no reservation outlives the passes; every document that came
  * in is synced, a copy moved across mappings as a new one in the folder
- * GitHub put it in (ruling R85); and one more pass writes nothing to either
- * side.
+ * GitHub put it in (ruling R85), unless its own document lays itself out
+ * there through its own listing, identical (ruling 4b-R57); and one more pass
+ * writes nothing to either side.
  *
  * Where a document syncs from is worked out here from its records alone, as
  * ruling R45 says it: its home folder when that is in a live tree, otherwise
@@ -113,10 +114,10 @@ const STEPS = 20;
 const FIRST_SEED = 20261204;
 /**
  * Seeds fresh searches found failing, kept since: what each found is fixed, in the product or in what these checks know (the stage's
- * final review: rulings 4b-R54 to 4b-R56, and the checks' own precision for a page back from the Trash, a dead pass's commit, a
- * listing's name, a rename made while ignored, and a dead pass's write-ahead).
+ * final review: rulings 4b-R54 to 4b-R57, and the checks' own precision for a page back from the Trash, a dead pass's commit, a
+ * listing's name, a rename made while ignored, a dead pass's write-ahead, and a document's own listing where GitHub moved its copy).
  */
-const FOUND_SEEDS = [40000034, 40002244, 40000062, 40000865, 40001439, 40001872, 40004071, 40000583, 40002037, 40003649, 40002490, 50002015, 50002298, 50002342];
+const FOUND_SEEDS = [40000034, 40002244, 40000062, 40000865, 40001439, 40001872, 40004071, 40000583, 40002037, 40003649, 40002490, 50002015, 50002298, 50002342, 50002499];
 /** The seeds run, every one of the range from the first and every one found: none is ever left out. */
 const SEED_LIST = [...Array.from({ length: RANGE }, (_, i) => FIRST_SEED + i), ...FOUND_SEEDS];
 const SEEDS = SEED_LIST.length;
@@ -2068,7 +2069,7 @@ function inTheWayStill(w, L, folderId, dir, name) {
  * that waits for a name in its way, or as a twin, still meets that name or that twin; one record at most writes any path; nothing
  * is still arriving, and no reservation outlives the passes; every document that came in that the steps don't act on is synced
  * where its record says, with its record, a copy GitHub moved across mappings as a new document in the folder GitHub put it in
- * (ruling R85), never its own document's.
+ * (ruling R85), never its own document's, but where that document lays itself out through its own listing there (ruling 4b-R57).
  */
 function checkArrivals(w, M, L) {
   const out = [];
@@ -2130,8 +2131,14 @@ function checkArrivals(w, M, L) {
     }
     for (const id of owners) {
       const d = w.doc(id);
-      if (M.ids.has(id) && !M.untracked.has(id)) out.push(`GitHub moved ${x} across mappings, and ${id}, its own document, took it`);
-      else if (!d || d.trashed || folderPlace(w, d.folderId)?.dir !== dirOf(x) || d.sync?.state !== "synced" || d.sync.path !== x) out.push(`GitHub moved ${x} across mappings, and ${id} ends ${JSON.stringify([d?.folderId, d?.trashed ?? false, d?.sync?.state, d?.sync?.path])}`);
+      // Its own document takes it only where it lays itself out there: synced at exactly that path through its own listing in the
+      // folder at that directory, its home in no live tree, the identical copy adopted as any identical file nobody owns is (ruling
+      // 4b-R57). One at home there, or anywhere else, took a move across mappings, which is never followed (ruling R85).
+      const place = M.ids.has(id) && !M.untracked.has(id) ? placeOf(w, M, id) : undefined;
+      const laidOutThere = !!place?.placed && place.layout === x && d.sync?.via === place.folderId && d.sync?.state === "synced" && d.sync.path === x;
+      if (M.ids.has(id) && !M.untracked.has(id)) {
+        if (!laidOutThere) out.push(`GitHub moved ${x} across mappings, and ${id}, its own document, took it`);
+      } else if (!d || d.trashed || folderPlace(w, d.folderId)?.dir !== dirOf(x) || d.sync?.state !== "synced" || d.sync.path !== x) out.push(`GitHub moved ${x} across mappings, and ${id} ends ${JSON.stringify([d?.folderId, d?.trashed ?? false, d?.sync?.state, d?.sync?.path])}`);
     }
   }
   return out;
