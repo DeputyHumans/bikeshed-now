@@ -1282,14 +1282,16 @@ class Run {
    * Bikeshed's own commit made after ingest read the head. Null when neither
    * can say: no base yet, history rewritten, or too many files.
    *
-   * An import its mapping hasn't finished is compared from the head it was
-   * agreed at too, and only for its own files: one whose record was written
-   * while the mapping compared from the head it still compares from (`over`,
-   * ruling R73), a head this mapping read and wrote with the import (rulings
-   * R42, R43), when nothing of it is where its record says, nor where a
-   * rename that waits put it, and only for those of its files no compare
-   * from the mapping's bases lists, so they came after those heads (ruling
-   * 4b-R48). A compare from an older head names the path GitHub renamed
+   * A record its mapping hasn't finished is compared from the head it was
+   * agreed at too, and only for its own files: one written while the mapping
+   * compared from the head it still compares from (`over`), an import's, at
+   * a head this mapping read and wrote with the import (rulings R42, R43,
+   * R73), or one Bikeshed's own commit agreed, sent or settled from a
+   * write-ahead, which only the connection's head covers until that moves on
+   * while the mapping isn't read, paused say (ruling 5a-R10); when nothing of
+   * it is where its record says, nor where a rename that waits put it, and
+   * only for those of its files no compare from the mapping's bases lists, so
+   * they came after those heads (ruling 4b-R48). A compare from an older head names the path GitHub renamed
    * first, never the one the record agrees. A record held over from a pass
    * its mapping finished, a removal waiting for its owner say, is never
    * compared so, however old its head. Only its own files' renames are

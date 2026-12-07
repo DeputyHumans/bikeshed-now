@@ -3908,6 +3908,138 @@ test("deleting for good a document held in the Trash for GitHub's move lets go o
   assert.deepEqual(w.doc("plan"), { purgedAt: w.doc("plan").purgedAt }, "the document deleted for good stays a tombstone");
 });
 
+// --- A folder no pass reads keeps GitHub's renames of what Bikeshed last sent it (ruling 5a-R10) ------------------------
+
+/**
+ * Ana's Handbook holding d00 to d03 and Ben's folder holding bn, sent; then GitHub edits d03, so the pass that takes it home gives
+ * Handbook a compare base of its own, the head it read, which Bikeshed's later commits for it are after.
+ */
+async function handbookWithABase() {
+  const w = world({ maps: ["hb", "ben"] });
+  for (const d of ["d00", "d01", "d02", "d03"]) w.publish(d, "hb", { title: d, ...md(`# ${d}\n`) });
+  w.publish("bn", "ben-notes", { title: "bn", by: "ben", ...md("# bn\n") });
+  await w.pass();
+  w.push({ "docs/d03.md": "# d03, edited on GitHub\n" });
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.mapping("hb").seenSha, w.head().sha, "Handbook compares from the head it read");
+  w.clock += MIN;
+  return w;
+}
+
+/** A pass that dies once GitHub has moved the branch to its commit, before its records: only the write-ahead knows what it agreed. */
+async function diesAtItsRef(w) {
+  let lost = false;
+  w.tap({
+    after: (req) => {
+      if (req.method === "PATCH" && !lost) {
+        lost = true;
+        throw new TypeError("fetch failed", { cause: Object.assign(new Error("other side closed"), { code: "UND_ERR_SOCKET" }) });
+      }
+    },
+  });
+  await assert.rejects(w.pass());
+  setTransport(w.gh.transport);
+  w.clock += require("../lib/lib/github/lease.js").LEASE_MS + MIN;
+}
+
+/** A pass that dies right after the breaker pauses `root`, before it moves that folder's compare to the head it read. */
+async function diesOncePaused(w, root) {
+  const { store } = w;
+  const own = { set: store.set, delete: store.delete, clear: store.clear };
+  let dead = false;
+  let restoring = false;
+  const died = () => {
+    throw Object.assign(new Error("the pass died"), { code: 14 });
+  };
+  store.set = function (k, v) {
+    if (dead && !restoring) died();
+    const out = own.set.call(store, k, v);
+    if (k === `${CONN}/mappings/${root}` && v?.state === "paused" && !restoring) queueMicrotask(() => (dead = true));
+    return out;
+  };
+  store.delete = function (k) {
+    if (dead && !restoring) died();
+    return own.delete.call(store, k);
+  };
+  // A transaction that fails puts the store back as it was: that is no write of the dead pass's.
+  store.clear = function () {
+    restoring = true;
+    queueMicrotask(() => (restoring = false));
+    return own.clear.call(store);
+  };
+  w.tap({ before: () => (dead ? Promise.reject(new TypeError("fetch failed")) : undefined) });
+  try {
+    await w.pass();
+  } catch (error) {
+    if (!dead) throw error;
+  } finally {
+    Object.assign(store, own);
+    setTransport(w.gh.transport);
+  }
+  assert.ok(dead, "the pass died once it paused the folder");
+  w.clock += require("../lib/lib/github/lease.js").LEASE_MS + MIN;
+}
+
+test("GitHub's rename of a restored page is followed after Put them back, never read as a removal", async () => {
+  const w = await handbookWithABase();
+  await w.run(() => trashDocument(ctxOf(w, "ana"), "d02"));
+  await w.pass();
+  w.clock += MIN;
+  await w.run(() => restoreDocument(ctxOf(w, "ana"), "d02"));
+  // The pass sending it back dies once its commit is in; the next settles its record from the write-ahead, trips Handbook's breaker
+  // over GitHub's two removals and dies before Handbook compares from the head it read, so Handbook waits at a head d02 wasn't at.
+  await diesAtItsRef(w);
+  w.push({ "docs/d00.md": null, "docs/d01.md": null });
+  await diesOncePaused(w, "hb");
+  assert.deepEqual([w.mapping("hb").state, w.mapping("hb").reason], ["paused", "deletes"]);
+  assert.notEqual(w.mapping("hb").seenSha, w.item("d02").commit, "Handbook compares from before the commit that sent d02 back");
+  // GitHub renames d02 while Handbook waits, and Ben's next send moves the connection's head past that rename.
+  w.push({ "docs/d02.md": null, "docs/d02-r.md": "# d02\n" }, { renames: { "docs/d02.md": "docs/d02-r.md" } });
+  w.publish("bn", "ben-notes", { by: "ben", ...md("# bn, again\n") });
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.conn().headSha, w.head().sha, "the connection's head is past GitHub's rename");
+  await w.op({ op: "putBack", folderId: "hb" });
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.doc("d02").fileName, "d02-r.md", "GitHub's rename is followed");
+  assert.ok(!w.doc("d02").trashed, "and it stays out of the Trash");
+  assert.deepEqual(w.mapping("hb").deletes?.items.map((i) => i.docId), ["d00", "d01"], "and never counted as a removal");
+  await w.op({ op: "applyDeletes", folderId: "hb" });
+  for (let i = 0; i < 2; i++) {
+    w.clock += MIN;
+    await w.pass();
+  }
+  assert.ok(!w.doc("d02").trashed, "Put them in the Trash takes only GitHub's removals");
+  assert.deepEqual(stateOf(w, "d02"), ["synced", undefined, "docs/d02-r.md"]);
+  assert.deepEqual(Object.keys(w.files()).filter((p) => p.startsWith("docs/d02")), ["docs/d02-r.md"], "one copy, where GitHub put it");
+});
+
+test("GitHub's rename of a document Bikeshed just sent, made while its folder is paused by hand, is followed on resume, never read as a removal", async () => {
+  const w = await handbookWithABase();
+  w.publish("nw", "hb", { title: "nw", ...md("# nw\n") });
+  await w.pass();
+  assert.notEqual(w.mapping("hb").seenSha, w.item("nw").commit, "the commit that sent nw is after the head Handbook compares from");
+  w.clock += MIN;
+  await w.op({ op: "pause", folderId: "hb" });
+  w.push({ "docs/nw.md": null, "docs/nw2.md": "# nw\n" }, { renames: { "docs/nw.md": "docs/nw2.md" } });
+  w.publish("bn", "ben-notes", { by: "ben", ...md("# bn, again\n") });
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.conn().headSha, w.head().sha, "Ben's send moved the connection's head past GitHub's rename");
+  await w.op({ op: "resume", folderId: "hb" });
+  w.clock += MIN;
+  await w.pass();
+  assert.ok(!w.doc("nw").trashed, "never put in the Trash");
+  assert.equal(w.doc("nw").fileName, "nw2.md", "GitHub's rename is followed");
+  assert.deepEqual(stateOf(w, "nw"), ["synced", undefined, "docs/nw2.md"]);
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(Object.keys(w.files()).filter((p) => p.startsWith("docs/nw")), ["docs/nw2.md"], "one copy, where GitHub put it");
+  assert.equal([...w.store.keys()].filter((k) => /^docs\/[^/]+$/.test(k) && w.store.get(k).sync?.path === "docs/nw2.md").length, 1, "and no second document of it");
+});
+
 // --- A document whose record's folder is paused waits for it (ruling R65) ----------------------------------------------
 
 /**

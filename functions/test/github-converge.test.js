@@ -116,9 +116,10 @@ const FIRST_SEED = 20261204;
  * Seeds fresh searches found failing, kept since: what each found is fixed, in the product or in what these checks know (the stage's
  * final review: rulings 4b-R54 to 4b-R59, and the checks' own precision for a page back from the Trash, a dead pass's commit, a
  * listing's name, a rename made while ignored, a dead pass's write-ahead, and a document's own listing where GitHub moved its copy),
- * and stage 5a's: a document in the Trash whose folder .bikeshedignore leaves alone keeps its conflict with GitHub's move.
+ * and stage 5a's: a document in the Trash whose folder .bikeshedignore leaves alone keeps its conflict with GitHub's move, and a
+ * folder no pass read follows GitHub's rename of what Bikeshed last sent it (ruling 5a-R10).
  */
-const FOUND_SEEDS = [40000034, 40002244, 40000062, 40000865, 40001439, 40001872, 40004071, 40000583, 40002037, 40003649, 40002490, 50002015, 50002298, 50002342, 50002499, 60000247, 60001324, 60001618, 80000667];
+const FOUND_SEEDS = [40000034, 40002244, 40000062, 40000865, 40001439, 40001872, 40004071, 40000583, 40002037, 40003649, 40002490, 50002015, 50002298, 50002342, 50002499, 60000247, 60001324, 60001618, 80000667, 70001489];
 /** `ONE_SEED=<seed>` runs that seed alone, to trace one failure; the coverage tests below are skipped then, since one seed meets few steps. */
 const ONE_SEED = process.env.ONE_SEED ? Number(process.env.ONE_SEED) : undefined;
 /** The seeds run, every one of the range from the first and every one found: none is ever left out. */

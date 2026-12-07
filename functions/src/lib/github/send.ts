@@ -381,9 +381,11 @@ export interface ItemRecord {
   moved?: string;
   followed?: string;
   /**
-   * An import's record: the head its mapping compared from when GitHub's
-   * change came in with it. While the mapping still compares from there, it
-   * hasn't finished the head this record agrees (ruling R73).
+   * A record agreed at a commit after the head its mapping compares from,
+   * an import's or one Bikeshed's own commit agreed, sent or settled from a
+   * write-ahead: that head. While the mapping still compares from there, it
+   * hasn't finished the head this record agrees, so its compare starts from
+   * the record's commit too (rulings R73, 5a-R10).
    */
   over?: string;
   /**
@@ -1704,8 +1706,11 @@ async function describe(s: Send, g: Gathered, plan: Plan, loop: Loop, github: Ma
   });
 }
 
-/** An item's record after this loop, or null for none, or undefined when it stays as it is. */
-function nextRecord(docId: string, plan: Plan, g: Gathered, commit: string, now: Timestamp): ItemRecord | null | undefined {
+/**
+ * An item's record after this loop, or null for none, or undefined when it stays as it is. One agreed at `commit` keeps the head its
+ * mapping compares from, when that is another (`bases`, `overOf`); one agreed where it was keeps what it had.
+ */
+function nextRecord(docId: string, plan: Plan, g: Gathered, commit: string, now: Timestamp, bases: ReadonlyMap<string, string | undefined>): ItemRecord | null | undefined {
   const planned = plan.items[docId];
   const old = g.records.get(docId);
   const gitOf = g.live.get(docId)?.gitOf;
@@ -1730,6 +1735,7 @@ function nextRecord(docId: string, plan: Plan, g: Gathered, commit: string, now:
     gitOf: gitOf ?? old?.gitOf ?? {},
     ...(by ? { by } : {}),
     ...(shown ? { shown } : {}),
+    ...(changed ? overOf(bases, planned.root, commit) : old!.over !== undefined ? { over: old!.over } : {}),
   };
   if (!changed && sameGitOf(old!.gitOf ?? {}, next.gitOf ?? {}) && sameJson(old!.shown ?? null, next.shown ?? null)) return undefined;
   return next;
@@ -2050,23 +2056,40 @@ async function writeAttention(s: Send, items: Readonly<Record<string, PlannedIte
  * `seenSha` of its own takes the head as it stands, under the lease. A
  * mapping's compare then never starts past a head it hasn't read: one paused
  * meanwhile, for the breaker, a folder gone from GitHub or any other reason,
- * still sees what GitHub renamed while it waited (SPEC §27). False when the
- * pass no longer holds the lease.
+ * still sees what GitHub renamed while it waited (SPEC §27).
+ *
+ * Answers, from the same reads, every mapping by id with the head its compare
+ * starts from once this settles, its `seenSha`, or undefined for one with
+ * none, which compares from the connection's head, `next`; null when the pass
+ * no longer holds the lease. A record agreed at `next` keeps a head other than
+ * that as `over` (`overOf`), since the connection's head, which covers the
+ * files `next` wrote, moves on while a mapping no loop reads keeps its own.
  */
-async function keepBases(p: SendPass, hooks: Pick<SendHooks, "settleMapping">, served: ReadonlySet<string> | null, next: string): Promise<boolean> {
-  const ids = (await connectionRef(p.db, p.connId).collection("mappings").get()).docs.map((d) => d.id).sort(byString);
-  for (const id of ids) {
-    if (served?.has(id)) continue;
+async function keepBases(p: SendPass, hooks: Pick<SendHooks, "settleMapping">, served: ReadonlySet<string> | null, next: string): Promise<Map<string, string | undefined> | null> {
+  const docs = (await connectionRef(p.db, p.connId).collection("mappings").get()).docs.sort((a, b) => byString(a.id, b.id));
+  const seenOf = (m: DocumentData | undefined) => (typeof m?.seenSha === "string" && m.seenSha !== "" ? m.seenSha : undefined);
+  const bases = new Map<string, string | undefined>();
+  for (const d of docs) {
+    bases.set(d.id, seenOf(d.data()));
+    if (served?.has(d.id)) continue;
     let held = true;
-    await hooks.settleMapping(id, (m, c) => {
+    await hooks.settleMapping(d.id, (m, c) => {
       held = ours(p, c.lease);
       const head = c.headSha;
-      return held && m.seenSha === undefined && typeof head === "string" && head !== "" && head !== next ? { seenSha: head } : null;
+      const patch = held && m.seenSha === undefined && typeof head === "string" && head !== "" && head !== next ? { seenSha: head } : null;
+      bases.set(d.id, patch?.seenSha ?? seenOf(m));
+      return patch;
     });
-    if (!held) return false;
+    if (!held) return null;
   }
-  return true;
+  return bases;
 }
+
+/** What a record agreed at `commit` keeps as `over`: the head its mapping compares from, when that is another (ruling 5a-R10). */
+const overOf = (bases: ReadonlyMap<string, string | undefined>, root: string, commit: string): { over?: string } => {
+  const base = bases.get(root);
+  return base !== undefined && base !== commit ? { over: base } : {};
+};
 
 /**
  * Settle this loop, read at `head`: each version the commit carried named, then the records, then statuses and attention, the
@@ -2075,11 +2098,13 @@ async function keepBases(p: SendPass, hooks: Pick<SendHooks, "settleMapping">, s
  * them named, and one that dies before both leaves the record, which the next pass settles (`settlePending`).
  */
 async function settleLoop(s: Send, g: Gathered, plan: Plan, loop: Loop, commit: string, head: string): Promise<boolean> {
-  if (s.conn.headSha !== commit && !(await keepBases(s.p, s.hooks, new Set(s.mappings.map(([id]) => id)), commit))) return false;
+  // A loop that moves no head agrees its records at the one every mapping it serves compares from already: ingest finished them there.
+  const bases = s.conn.headSha !== commit ? await keepBases(s.p, s.hooks, new Set(s.mappings.map(([id]) => id)), commit) : new Map<string, string | undefined>();
+  if (bases === null) return false;
   const now = Timestamp.fromMillis(s.p.now());
   const changes: [string, ItemRecord | null][] = [];
   for (const docId of [...loop.applied].sort(byString)) {
-    const next = nextRecord(docId, plan, g, commit, now);
+    const next = nextRecord(docId, plan, g, commit, now, bases);
     if (next !== undefined) changes.push([docId, next]);
   }
   if (!(await stampLoop(s.p, g, plan, loop, commit))) return false;
@@ -2535,8 +2560,9 @@ async function execute(s: Send, g: Gathered, reader: Reader): Promise<SendOutcom
     const removed: string[] = [];
     for (const docId of [...loop.committed].sort(byString)) {
       const planned = plan.items[docId];
-      // A held or refused item agrees nothing new, so the record names only what this commit changes.
-      const next = planned && !keepsRecord(planned) ? nextRecord(docId, plan, g, commit, now) : undefined;
+      // A held or refused item agrees nothing new, so the record names only what this commit changes. What its mapping compares from
+      // is read when the record is settled, never here (`over`).
+      const next = planned && !keepsRecord(planned) ? nextRecord(docId, plan, g, commit, now, new Map()) : undefined;
       if (next === null) removed.push(docId);
       // Whether the commit writes its files, so a pass that finds the commit landed names it on the version it carried.
       // A loose page's `shown` with it, so a record settled from this alone is still a loose page's (ruling 4b-R58).
@@ -2772,24 +2798,25 @@ export async function settlePending(p: SendPass, conn: DocumentData, hooks: Pick
     return kept ? "done" : "lost";
   }
   const items = connectionRef(p.db, p.connId).collection("items");
-  const mapped = new Set((await connectionRef(p.db, p.connId).collection("mappings").get()).docs.map((d) => d.id));
+  // Which mappings the pass that left it had read is not known: every one with no base of its own keeps the head as it stands, and
+  // each record keeps the head its mapping compares from then, which the commit is after (`over`, ruling 5a-R10).
+  const bases = await keepBases(p, hooks, null, pending.commit);
+  if (!bases) return "lost";
   const now = Timestamp.fromMillis(p.now());
   const changes: [string, ItemRecord | null][] = [];
   const stamps: DocumentReference[] = [];
   for (const i of pending.items) {
-    if (!mapped.has(i.root)) continue;
+    if (!bases.has(i.root)) continue;
     const had = recordOf((await items.doc(i.docId).get()).data());
     // A loose page's `shown` as the pass that made the commit agreed it, whatever record is here now: one back from the Trash has
     // none (ruling 4b-R58). A write-ahead from before it carried one keeps the record's, and one the commit took into another
     // synced folder is one there beside its page, as the pass would have written it.
     const shown = i.shown ? { shown: i.shown } : had?.shown ? { shown: had.root === i.root ? had.shown : { base: dirOf(i.path), copies: {} } } : {};
-    changes.push([i.docId, { root: i.root, path: i.path, paths: i.paths, version: i.version, commit: pending.commit, at: now, gitOf: had?.gitOf ?? {}, ...(i.by ? { by: i.by } : {}), ...shown }]);
+    changes.push([i.docId, { root: i.root, path: i.path, paths: i.paths, version: i.version, commit: pending.commit, at: now, gitOf: had?.gitOf ?? {}, ...(i.by ? { by: i.by } : {}), ...shown, ...overOf(bases, i.root, pending.commit) }]);
     const ref = firstCarried(p, i.docId, i.carried, had, i.version);
     if (ref) stamps.push(ref);
   }
   for (const docId of pending.removed) changes.push([docId, null]);
-  // Which mappings the pass that left it had read is not known: every one with no base of its own keeps the head as it stands.
-  if (!(await keepBases(p, hooks, null, pending.commit))) return "lost";
   // As the pass that made it would have: each version the commit carried for the first time names it, before the records' last
   // write lets the write-ahead record go, so dying between the two still leaves them named.
   if (!(await stampVersions(p, stamps, pending.commit))) return "lost";
