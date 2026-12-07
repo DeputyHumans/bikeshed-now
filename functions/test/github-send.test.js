@@ -3908,6 +3908,79 @@ test("deleting for good a document held in the Trash for GitHub's move lets go o
   assert.deepEqual(w.doc("plan"), { purgedAt: w.doc("plan").purgedAt }, "the document deleted for good stays a tombstone");
 });
 
+/** The documents a pass made, by id, other than `known`: what came in from GitHub. */
+const madeBesides = (w, known) => [...w.store.keys()].filter((k) => /^docs\/[^/]+$/.test(k) && !known.includes(k.slice("docs/".length))).map((k) => k.slice("docs/".length));
+
+test("deleting for good a document held in the Trash for GitHub's edit lets go of its record, deletes nothing on GitHub, and GitHub's copy comes in as a new document on the next pass (ruling 5a-R11)", async () => {
+  const w = world();
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  await w.pass();
+  await w.run(() => trashDocument(ctxOf(w, "ana"), "plan"));
+  w.push({ "docs/plan.md": "# Plan, edited on GitHub\n" });
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(stateOf(w, "plan").slice(0, 2), ["held", "changed-on-github"], "GitHub's edit of it in the Trash is a conflict (ruling R69)");
+  assert.deepEqual([w.conn().status?.state, w.conn().status?.description], ["failure", "Bikeshed: 1 not synced"], "which the commit status counts");
+  assert.equal(await w.run(() => require("../lib/lib/purge.js").purgeDocument(w.db, "plan", { ownerUid: "u-ana" })), "purged");
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.item("plan"), undefined, "its record goes");
+  assert.equal(w.files()["docs/plan.md"], "# Plan, edited on GitHub\n", "GitHub's copy stays, as GitHub made it");
+  assert.deepEqual([w.conn().status?.sha, w.conn().status?.state], [w.head().sha, "success"], "nothing is left that isn't synced");
+  w.clock += MIN;
+  await w.pass();
+  const arrived = madeBesides(w, ["plan"]);
+  assert.equal(arrived.length, 1, "one new document");
+  assert.deepEqual(stateOf(w, arrived[0]), ["synced", undefined, "docs/plan.md"], "where GitHub has it");
+  assert.deepEqual(Object.keys(w.item(arrived[0]).paths), ["docs/plan.md"]);
+  assert.deepEqual(Object.keys(w.files()).sort(), ["README.md", "docs/plan.md"], "and nothing was deleted on GitHub");
+  assert.equal(w.conn().status?.state, "success");
+});
+
+test("deleting for good a document GitHub left as agreed, before a pass saw it in the Trash, takes it off GitHub as the Trash does", async () => {
+  const w = world();
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  w.publish("other", "hb", { title: "Other", ...md("# Other\n") });
+  await w.pass();
+  await w.run(() => trashDocument(ctxOf(w, "ana"), "plan"));
+  assert.equal(await w.run(() => require("../lib/lib/purge.js").purgeDocument(w.db, "plan", { ownerUid: "u-ana" })), "purged");
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.item("plan"), undefined, "its record goes");
+  assert.deepEqual(Object.keys(w.files()).sort(), ["README.md", "docs/other.md"], "and so does its file: GitHub changed nothing of it");
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(madeBesides(w, ["plan", "other"]), [], "nothing comes in");
+});
+
+test("deleting for good a directory document held in the Trash for GitHub's edit of one of its files keeps both on GitHub, and they come in together as one new document (ruling 5a-R11)", async () => {
+  const w = world();
+  w.publish("guide", "hb", { title: "Guide", files: { "index.md": "# Guide\n", "index.html": "<p>Guide</p>", "notes.txt": "notes\n" }, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
+  await w.pass();
+  assert.deepEqual(Object.keys(w.item("guide").paths).sort(), ["docs/guide/index.md", "docs/guide/notes.txt"]);
+  await w.run(() => trashDocument(ctxOf(w, "ana"), "guide"));
+  w.push({ "docs/guide/notes.txt": "notes, edited on GitHub\n" });
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(stateOf(w, "guide").slice(0, 2), ["held", "changed-on-github"]);
+  assert.equal(await w.run(() => require("../lib/lib/purge.js").purgeDocument(w.db, "guide", { ownerUid: "u-ana" })), "purged");
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.item("guide"), undefined, "its record goes");
+  // GitHub's copy is a whole: the page GitHub left as it was stays beside the file GitHub changed.
+  assert.deepEqual(
+    Object.fromEntries(Object.entries(w.files()).filter(([p]) => p.startsWith("docs/guide/"))),
+    { "docs/guide/index.md": "# Guide\n", "docs/guide/notes.txt": "notes, edited on GitHub\n" },
+    "nothing of it deleted on GitHub",
+  );
+  w.clock += MIN;
+  await w.pass();
+  const arrived = madeBesides(w, ["guide"]);
+  assert.equal(arrived.length, 1, "one new document");
+  assert.deepEqual(Object.keys(w.item(arrived[0]).paths).sort(), ["docs/guide/index.md", "docs/guide/notes.txt"], "holding both files");
+  assert.equal(w.conn().status?.state, "success");
+});
+
 // --- A folder no pass reads keeps GitHub's renames of what Bikeshed last sent it (ruling 5a-R10) ------------------------
 
 /**

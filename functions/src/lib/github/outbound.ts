@@ -49,7 +49,10 @@ import { nameKey } from "./names";
  * files outside where it goes now: Bikeshed moved it while a pass followed
  * GitHub's move of it or of its folder, so Bikeshed's place stands and it
  * waits as changed on both sides, nothing written beside GitHub's copy
- * (ruling R87).
+ * (ruling R87). A gone item deleted for good (`forgotten`) that GitHub
+ * changed is held for nothing, since nothing can restore it: its record
+ * lets go of every file it names, each kept on GitHub as it is, so GitHub's
+ * copy comes in whole as a new document (ruling 5a-R11).
  * A partial item's left-out file stays as it was while it stays at a recorded
  * path that nothing it now sends needs, neither updated nor deleted; when the
  * item moves, or its new files need that name or place, the old file goes
@@ -130,6 +133,12 @@ export interface PlanItem {
   withheld?: { reason: Withheld };
   /** It left the tree its record is in: what it recorded goes whatever GitHub did to it, GitHub's history keeping any edit (ruling R64). */
   leaves?: true;
+  /**
+   * Gone, deleted for good: nothing is left in Bikeshed to settle a change of GitHub's against. One GitHub changed lets its record go
+   * and keeps every file it names, as GitHub has it, so GitHub's copy comes in whole as a new document (call 8, ruling 5a-R11); one
+   * GitHub left as agreed goes from GitHub as the Trash takes it.
+   */
+  forgotten?: true;
   /**
    * The repository paths it writes but never deletes: a loose page's files but its page (lib/github/shown.ts), since another page,
    * or a person's own link, may use any of them. One it no longer sends, gone or out of its layout, is let go of: dropped from its
@@ -548,6 +557,12 @@ export function planOutbound(input: PlanInput, options: PlanOptions = {}): Plan 
     const elsewhere = (p: string) => going === undefined || (p !== going && !p.startsWith(`${going}/`));
     const movedAway = !e.item.leaves ? (e.item.movedTo ?? []).filter((p) => github.has(p) && elsewhere(p)) : [];
     if (changed.length > 0 || movedAway.length > 0) {
+      // Deleted for good, there is nothing to hold: every file its record names stays as GitHub has it, changed or not, since a
+      // copy is a whole, and its record lets go of them (ruling 5a-R11).
+      if (e.item.forgotten) {
+        for (const p of e.recorded.keys()) e.keeps.add(p);
+        continue;
+      }
       held.set(docId, { state: "held", reason: "changed-on-github", detail: [...changed, ...movedAway].sort(byString) });
       continue;
     }

@@ -141,6 +141,23 @@ const rules = [
     items: { d1: { state: "held", reason: "changed-on-github", detail: ["docs/plan/a.png"], paths: { "docs/plan/index.md": A, "docs/plan/a.png": B }, version: "v1" } },
   },
   {
+    // Nothing can restore it to settle GitHub's change: its record lets go of everything it names, which stays whole (ruling 5a-R11).
+    name: "deleted for good with GitHub changed: synced with nothing recorded, and nothing is deleted, the file GitHub left as agreed included",
+    input: {
+      items: [gone("d1", { forgotten: true })],
+      records: { d1: rec({ "docs/plan/index.md": A, "docs/plan/a.png": B }) },
+      github: { "docs/plan/index.md": A, "docs/plan/a.png": C },
+    },
+    writes: [],
+    items: { d1: { state: "synced", path: "docs/plan", paths: {}, version: null } },
+  },
+  {
+    name: "deleted for good with GitHub as agreed: its recorded paths are deleted, as for any gone item",
+    input: { items: [gone("d1", { forgotten: true })], records: { d1: rec({ "docs/plan.md": A }) }, github: { "docs/plan.md": A } },
+    writes: [del("docs/plan.md")],
+    items: { d1: { state: "synced", path: "docs/plan.md", paths: {}, version: null } },
+  },
+  {
     name: "gone from both sides is synced, with nothing left to record",
     input: { items: [gone("d1")], records: { d1: rec({ "docs/plan.md": A }) }, github: {} },
     writes: [],

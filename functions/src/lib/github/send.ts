@@ -793,8 +793,10 @@ async function gather(s: Send, reader: Reader, hashes: Hashes): Promise<Gathered
   }
   /**
    * A document listed in another tree than its record's, or in none, has left that tree: what its record names goes, wherever
-   * GitHub moved it, whatever GitHub did to it (ruling R64). One in the Trash, put there itself or with its folder, or deleted, has
-   * not: GitHub's change to it is a conflict, which holds it, its record kept, for Restore to send it back (ruling R69).
+   * GitHub moved it, whatever GitHub did to it (ruling R64). One in the Trash, put there itself or with its folder, has not:
+   * GitHub's change to it is a conflict, which holds it, its record kept, for Restore to send it back (ruling R69). Nor has one
+   * deleted for good, but nothing can be restored: GitHub's change to it lets its record go, and everything its record names stays
+   * on GitHub, to come in as a new document (`forgotten`, call 8, ruling 5a-R11).
    */
   const leaving = (docId: string, listedRoot: string | undefined, data: DocumentData | undefined): Pick<PlanItem, "leaves" | "movedTo"> => {
     const rec = records.get(docId);
@@ -934,10 +936,11 @@ async function gather(s: Send, reader: Reader, hashes: Hashes): Promise<Gathered
     const leave = leaving(docId, listedIn.get(docId), data);
     // In the Trash, with its record keeping where GitHub moved it: GitHub changed it, a conflict that keeps its record (ruling R72).
     const conflict = !leave.leaves && data && isTrashed(data) ? movedFiles(rec) : [];
+    const forgotten = !leave.leaves && data !== undefined && isPurged(data);
     const keeps = keptBy(rec);
     items.push(
       withHold(
-        { docId, root: rec.root, state: "gone", ...(rec.path !== undefined ? { path: rec.path } : {}), version: null, ...leave, ...(conflict.length > 0 ? { movedTo: conflict } : {}), ...(keeps.length > 0 ? { keeps } : {}) },
+        { docId, root: rec.root, state: "gone", ...(rec.path !== undefined ? { path: rec.path } : {}), version: null, ...leave, ...(conflict.length > 0 ? { movedTo: conflict } : {}), ...(forgotten ? { forgotten: true as const } : {}), ...(keeps.length > 0 ? { keeps } : {}) },
         s.holds,
       ),
     );
