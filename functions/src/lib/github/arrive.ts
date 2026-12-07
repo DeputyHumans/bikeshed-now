@@ -467,7 +467,7 @@ async function bringOne(run: ArriveContext, unit: Unit, reserved: string | undef
         docId: id,
         exact: true,
         fileName,
-        versionFields: { github: { commit: run.head.sha } },
+        versionFields: { github: { commit: run.head.sha, repo: run.conn.repoFullName } },
         // What it agrees with GitHub, over its reservation, in the batch that makes it: never one without the other.
         together: (batch, versionId) => {
           batch.set(items.doc(id), {

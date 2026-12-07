@@ -37,9 +37,10 @@
  *    the commit, with no author and no committer, so GitHub signs it as the
  *    App; each of these POSTs a second after the last ended. Then the
  *    write-ahead record `pending`, the visibility read live again, the lease
- *    checked, and the branch fast-forwarded. Only then are the item records
- *    written, each version the commit carried for the first time named by it
- *    (`github.commit`), then each document's status and each mapping's
+ *    checked, and the branch fast-forwarded. Only then is each version the
+ *    commit carried for the first time named by it, with its repository
+ *    (`github`), and the item records written, the last write letting the
+ *    write-ahead record go, then each document's status and each mapping's
  *    attention list.
  *
  * The lease is checked before every write to GitHub, and a pass that lost it
@@ -95,6 +96,7 @@ import { credentialIn, isAgentInstructions } from "../credentials";
 import { kindOf } from "../folders";
 import { safeSegment } from "../http";
 import { versionFiles, type ListingBucket, type VersionFile } from "../storage";
+import { versionCommit } from "../versions";
 import { forgetInstallationToken, GithubError, installationApi, type GithubApi } from "./client";
 import { descendsFrom, entryIn, Paused, READ_PAUSES, readHead, readMappingTrees, treeLister, type PauseReason, type TreeEntry } from "./branch";
 import { branchPath, publicByHome, publicNow, repoMayHold, visibilityOf } from "./connect";
@@ -182,8 +184,11 @@ export const MAX_COMMIT_RECORD_ENTRIES = 4000;
 /**
  * What the documents a commit carries may weigh between them in the write-ahead
  * record, by `recordBytes` over their paths and each one's main path, which it
- * names beside them: a path's entry holds the path itself, so long folder
- * names weigh as much as many files. A group larger than this goes alone.
+ * names beside them, and by `storedBytes` over a loose page's `shown`, which
+ * names each copy it holds: a path's entry holds the path itself, so long
+ * folder names weigh as much as many files. What the connection keeps of the
+ * units it refused counts against it too, since the record is written on the
+ * connection beside them. A group larger than what is left goes alone.
  */
 export const MAX_COMMIT_RECORD_BYTES = 512 * 1024;
 /**
@@ -1550,18 +1555,31 @@ function sourceOf(w: PlanWrite, g: Gathered): Source | undefined {
 }
 
 /**
+ * What the connection keeps of the units of new files it refused
+ * (`refusedUnits`, lib/github/ingest.ts), by `storedBytes`, read as it is
+ * now, since ingest may have added to it in this very loop: the write-ahead
+ * record goes on the connection beside it, which Firestore keeps to 1 MiB.
+ */
+async function refusedWeight(p: SendPass): Promise<number> {
+  const units = (await connectionRef(p.db, p.connId).get()).data()?.refusedUnits;
+  return units === undefined || units === null ? 0 : storedBytes(units);
+}
+
+/**
  * This loop's commit: whole groups (`commitGroups`), in order, each taken
  * while the commit stays within 300 paths, 20 MiB of text that may go inline
  * and 200 MiB of blobs, every binary file and every text file over 512 KiB
  * counted, and a file the branch already has counting for nothing; and while
  * the records of the documents it carries hold 4,000 entries and 512 KiB
- * between them, their main paths counted too, since the write-ahead record
- * names every one.
+ * between them, their main paths and a loose page's `shown` counted too,
+ * since the write-ahead record names every one, and `reserved`, what the
+ * connection keeps beside it of the units it refused (`refusedUnits`), with
+ * them, since the write-ahead record is written on the connection.
  * The first group always goes, however large; whatever doesn't fit waits for
  * the next loop. A group with no writes needs no commit, and is
  * settled with this one.
  */
-function pack(plan: Plan, g: Gathered, onHead: Set<string>): Loop {
+function pack(plan: Plan, g: Gathered, onHead: Set<string>, reserved: number): Loop {
   const groups = commitGroups(plan);
   const groupOf = new Map<string, number>();
   groups.forEach((group, i) => group.forEach((d) => groupOf.set(d, i)));
@@ -1589,11 +1607,17 @@ function pack(plan: Plan, g: Gathered, onHead: Set<string>): Loop {
   };
   /** Its main path, which the write-ahead record names beside them: as long as its file's own, for a document that is one file. */
   const mainOf = (d: string): string[] => (pathsOf(d).length > 0 ? [plan.items[d].path] : []);
+  /** A loose page's `shown`, which the write-ahead record carries beside its paths, every copy it holds named in it (ruling 4b-R58). */
+  const shownOf = (d: string): number => {
+    if (pathsOf(d).length === 0) return 0;
+    const shown = g.live.get(d)?.shown ?? g.records.get(d)?.shown;
+    return shown ? storedBytes(shown) : 0;
+  };
   const loop: Loop = { writes: [], applied: new Set(), committed: new Set(), deferred: false };
   let inline = 0;
   let blobBytes = 0;
   let recordEntries = 0;
-  let recordWeight = 0;
+  let recordWeight = reserved;
   groups.forEach((group, i) => {
     const writes = writesOf.get(i) ?? [];
     if (writes.length > 0) {
@@ -1602,7 +1626,7 @@ function pack(plan: Plan, g: Gathered, onHead: Set<string>): Loop {
       const blob = sizes.reduce((n, x) => n + x.blob, 0);
       const groupPaths = group.flatMap(pathsOf);
       const entries = groupPaths.length;
-      const weight = recordBytes(groupPaths) + recordBytes(group.flatMap(mainOf));
+      const weight = recordBytes(groupPaths) + recordBytes(group.flatMap(mainOf)) + group.reduce((n, d) => n + shownOf(d), 0);
       // A budget a group adds nothing to never keeps it out, even behind a lone group larger than the budget.
       const full =
         loop.writes.length + writes.length > MAX_PATHS ||
@@ -2045,8 +2069,10 @@ async function keepBases(p: SendPass, hooks: Pick<SendHooks, "settleMapping">, s
 }
 
 /**
- * Settle this loop, read at `head`: the records, then statuses and attention, the connection told the head it agrees with, and
- * what it came to kept for the commit status (`settled`).
+ * Settle this loop, read at `head`: each version the commit carried named, then the records, then statuses and attention, the
+ * connection told the head it agrees with, and what it came to kept for the commit status (`settled`). The versions are named
+ * while the write-ahead record is still there, since the records' last write lets it go: a pass that dies between the two leaves
+ * them named, and one that dies before both leaves the record, which the next pass settles (`settlePending`).
  */
 async function settleLoop(s: Send, g: Gathered, plan: Plan, loop: Loop, commit: string, head: string): Promise<boolean> {
   if (s.conn.headSha !== commit && !(await keepBases(s.p, s.hooks, new Set(s.mappings.map(([id]) => id)), commit))) return false;
@@ -2056,6 +2082,7 @@ async function settleLoop(s: Send, g: Gathered, plan: Plan, loop: Loop, commit: 
     const next = nextRecord(docId, plan, g, commit, now);
     if (next !== undefined) changes.push([docId, next]);
   }
+  if (!(await stampLoop(s.p, g, plan, loop, commit, s.conn.repoFullName))) return false;
   const done = await writeRecords(s.p, changes, (had) => ({
     ...(had.pending !== undefined ? { pending: DELETE } : {}),
     ...(had.headSha !== commit ? { headSha: commit } : {}),
@@ -2064,7 +2091,6 @@ async function settleLoop(s: Send, g: Gathered, plan: Plan, loop: Loop, commit: 
   }));
   if (!done.ours) return false;
   if (done.cleared) await s.hooks.refreshRoots();
-  if (!(await stampLoop(s.p, g, plan, loop, commit))) return false;
   if (!(await writeStatuses(s, g, plan, [...loop.applied]))) return false;
   const pages = await writeAttention(s, plan.items, g.parents, g.roots.keys());
   s.p.settled = { head, ...(commit !== head ? { commit } : {}), items: plan.items, pages };
@@ -2085,7 +2111,7 @@ function firstCarried(p: SendPass, docId: string, carried: boolean, had: ItemRec
 }
 
 /** Each version this loop's landed commit carried for the first time. */
-async function stampLoop(p: SendPass, g: Gathered, plan: Plan, loop: Loop, commit: string): Promise<boolean> {
+async function stampLoop(p: SendPass, g: Gathered, plan: Plan, loop: Loop, commit: string, repo: unknown): Promise<boolean> {
   const carried = carriedBy(loop);
   const refs: DocumentReference[] = [];
   for (const docId of [...loop.committed].sort(byString)) {
@@ -2094,19 +2120,22 @@ async function stampLoop(p: SendPass, g: Gathered, plan: Plan, loop: Loop, commi
     const ref = firstCarried(p, docId, carried.has(docId), g.records.get(docId), planned.version);
     if (ref) refs.push(ref);
   }
-  return stampVersions(p, refs, commit);
+  return stampVersions(p, refs, commit, repo);
 }
 
 /**
  * Each version a landed commit carried for the first time names it, as
- * `github.commit`, whether the pass that made it settles it or the next one
- * finds it landed (`settlePending`). A version that names a commit already,
- * the GitHub commit it came from or an earlier one of Bikeshed's, keeps it.
- * Under the lease, a hundred at a time; a loop with nothing to write carried
- * nothing. False when the lease was lost.
+ * `github`, the commit with the repository's full name as the connection
+ * has it (`versionCommit`), whether the pass that made it settles it or the
+ * next one finds it landed (`settlePending`), and before the write-ahead
+ * record goes. A version that names a commit already, the GitHub commit it
+ * came from or an earlier one of Bikeshed's, keeps it, so naming one again
+ * changes nothing. Under the lease, a hundred at a time; a loop with nothing
+ * to write carried nothing. False when the lease was lost.
  */
-async function stampVersions(p: SendPass, refs: DocumentReference[], commit: string): Promise<boolean> {
+async function stampVersions(p: SendPass, refs: DocumentReference[], commit: string, repo: unknown): Promise<boolean> {
   const connRef = connectionRef(p.db, p.connId);
+  const github = versionCommit(commit, repo);
   for (let i = 0; i < refs.length; i += STATUS_CHUNK) {
     const chunk = refs.slice(i, i + STATUS_CHUNK);
     const kept = await p.db.runTransaction(async (tx) => {
@@ -2114,7 +2143,7 @@ async function stampVersions(p: SendPass, refs: DocumentReference[], commit: str
       if (!c.exists || !ours(p, c.data()?.lease)) return false;
       const snaps: DocumentSnapshot[] = [];
       for (const ref of chunk) snaps.push(await tx.get(ref));
-      for (const snap of snaps) if (snap.exists && snap.data()?.github === undefined) tx.update(snap.ref, { github: { commit } });
+      for (const snap of snaps) if (snap.exists && snap.data()?.github === undefined) tx.update(snap.ref, { github });
       return true;
     });
     if (!kept) return false;
@@ -2424,7 +2453,7 @@ async function execute(s: Send, g: Gathered, reader: Reader): Promise<SendOutcom
     const orphans = plan.orphans.filter((d) => g.roots.has(g.records.get(d)?.root ?? ""));
     if (orphans.length > 0) console.warn(`[github] outbound: ${orphans.length} records name no document here, on ${p.connId}`);
     const onHead = new Set([...github.values()].map((e) => e.sha));
-    const loop = pack(plan, g, onHead);
+    const loop = pack(plan, g, onHead, plan.writes.length > 0 ? await refusedWeight(p) : 0);
     if (loop.writes.length === 0) {
       if (!(await settleLoop(s, g, plan, loop, head.sha, head.sha))) throw new LeaseLost();
       return "done";
@@ -2761,6 +2790,9 @@ export async function settlePending(p: SendPass, conn: DocumentData, hooks: Pick
   for (const docId of pending.removed) changes.push([docId, null]);
   // Which mappings the pass that left it had read is not known: every one with no base of its own keeps the head as it stands.
   if (!(await keepBases(p, hooks, null, pending.commit))) return "lost";
+  // As the pass that made it would have: each version the commit carried for the first time names it, before the records' last
+  // write lets the write-ahead record go, so dying between the two still leaves them named.
+  if (!(await stampVersions(p, stamps, pending.commit, conn.repoFullName))) return "lost";
   const done = await writeRecords(p, changes, (had) => ({
     ...((had.pending as { commit?: unknown } | undefined)?.commit === pending.commit ? { pending: DELETE } : {}),
     headSha: pending.commit,
@@ -2768,8 +2800,6 @@ export async function settlePending(p: SendPass, conn: DocumentData, hooks: Pick
   }));
   if (!done.ours) return "lost";
   if (done.cleared) await hooks.refreshRoots();
-  // As the pass that made it would have: each version the commit carried for the first time names it.
-  if (!(await stampVersions(p, stamps, pending.commit))) return "lost";
   return "done";
 }
 

@@ -176,6 +176,27 @@ describe("a version that came from GitHub", () => {
     expect(github.available).not.toHaveBeenCalled();
   });
 
+  it("a version records the repository it was sent to, and History links its commit there after the document moves to another repository's mapping", async () => {
+    github.available.mockResolvedValue({ available: true, web: "https://git.test" });
+    const OLDER = "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c";
+    // v1 was stamped before versions kept their repository; v2 went to acme/handbook, and the document is now in acme/site's mapping.
+    const versions = [{ ...VERSIONS[0], github: { commit: OLDER } }, { ...FROM_GITHUB[1], github: { commit: SHA, repo: "acme/handbook" } }] as unknown as DocVersion[];
+    const dialog = open({ meta: META, versions, githubRepo: "acme/site" });
+    const link = await within(dialog).findByRole("link", { name: "1a2b3c4" });
+    expect(link.getAttribute("href")).toBe(`https://git.test/acme/handbook/commit/${SHA}`);
+    expect(within(dialog).getByRole("link", { name: "0f1e2d3" }).getAttribute("href")).toBe(`https://git.test/acme/site/commit/${OLDER}`);
+  });
+
+  it("links a version's commit in the repository it names where the person's list doesn't hold the document's root, and one that names none stays text", async () => {
+    github.available.mockResolvedValue({ available: true, web: "https://git.test" });
+    const OLDER = "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c";
+    const versions = [{ ...VERSIONS[0], github: { commit: OLDER } }, { ...FROM_GITHUB[1], github: { commit: SHA, repo: "acme/handbook" } }] as unknown as DocVersion[];
+    const unknown = open({ meta: META, versions, githubRepo: null });
+    expect((await within(unknown).findByRole("link", { name: "1a2b3c4" })).getAttribute("href")).toBe(`https://git.test/acme/handbook/commit/${SHA}`);
+    expect(within(unknown).queryByRole("link", { name: "0f1e2d3" })).toBeNull();
+    expect(rows(unknown)[1]).toContain("0f1e2d3");
+  });
+
   it("asks for GitHub's address only for a version that names a commit", () => {
     github.available.mockClear();
     open({ meta: META, versions: VERSIONS, githubRepo: "acme/handbook" });

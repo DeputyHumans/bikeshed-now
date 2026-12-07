@@ -26,16 +26,37 @@ export function publishedViaOf(origin: VersionOrigin, actor: Pick<Actor, "channe
 
 /**
  * What a version brought in from GitHub records beside its own fields (SPEC
- * §27): the commit it came from, as the full SHA, and how many open threads
- * stayed on the version it replaced. Only the server writes them, when the
- * version is minted.
+ * §27): the commit it came from, as the full SHA, with the repository it is
+ * in by its full name, and how many open threads stayed on the version it
+ * replaced. Only the server writes them, when the version is minted.
  */
 export interface VersionFields {
-  github?: { commit: string };
+  github?: VersionCommit;
   threadsLeftBehind?: number;
 }
 
+/**
+ * A GitHub commit a version names (SPEC §27): the one it came from, or the
+ * first that carried it there, with the repository that holds it as GitHub
+ * named it then, so the commit is linked there wherever the document syncs
+ * later. A version named before the repository was kept has no `repo`.
+ */
+export interface VersionCommit {
+  commit: string;
+  repo?: string;
+}
+
 const FULL_SHA = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+/**
+ * A repository's full name as GitHub gives one, `owner/name`, each of letters, digits, `-`, `_` and `.`: an owner starting with a
+ * letter or a digit (a managed user's has an `_`), and a name that isn't `.` or `..`, so a link made of it stays on GitHub.
+ */
+const REPO_FULL_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}\/(?!\.\.?$)[A-Za-z0-9_.-]{1,100}$/;
+
+/** A commit and its repository as a version records them: the repository only when it has a full name's shape. */
+export function versionCommit(commit: string, repo: unknown): VersionCommit {
+  return { commit, ...(typeof repo === "string" && REPO_FULL_NAME.test(repo) ? { repo } : {}) };
+}
 
 /**
  * Those two, in their shapes and nothing else, so nothing a caller passes can
@@ -45,7 +66,7 @@ export function versionFieldsOf(fields: VersionFields | undefined): VersionField
   const commit = fields?.github?.commit;
   const left = fields?.threadsLeftBehind;
   return {
-    ...(typeof commit === "string" && FULL_SHA.test(commit) ? { github: { commit } } : {}),
+    ...(typeof commit === "string" && FULL_SHA.test(commit) ? { github: versionCommit(commit, fields?.github?.repo) } : {}),
     ...(typeof left === "number" && Number.isSafeInteger(left) && left > 0 ? { threadsLeftBehind: left } : {}),
   };
 }

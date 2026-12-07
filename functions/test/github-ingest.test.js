@@ -71,7 +71,7 @@ test("an edit on GitHub becomes the next version, by the owner on channel github
   const v2 = versionOf(w, "plan", "v2");
   assert.deepEqual(v2.publishedBy, { uid: "u-ana", email: "ana@example.com", channel: "github", tokenId: "github:hb", via: `GitHub, pushed by @dana-gh (${head.slice(0, 7)})` });
   assert.equal(v2.publishedByEmail, "ana@example.com");
-  assert.deepEqual(v2.github, { commit: head });
+  assert.deepEqual(v2.github, { commit: head, repo: "ana-gh/notes" });
   assert.equal(textOf(w, "plan", "v2", "index.md"), "# Plan, edited on GitHub\n");
   assert.equal(w.doc("plan").trusted, false, "trust is withdrawn, as by any update");
   assert.deepEqual(gitWrites(w), [], "nothing goes back to GitHub");
@@ -640,6 +640,38 @@ test("Sync now asks GitHub again for a file it couldn't read, within the hour", 
   assert.deepEqual(stateOf(w, "plan"), ["synced", undefined, "docs/plan.md"]);
 });
 
+test("a blob GitHub refuses for good is not asked for again within the hour, and Sync now forgets it", async () => {
+  const answers = [
+    ["refused", { status: 404, headers: {}, body: JSON.stringify({ message: "Not Found" }) }],
+    ["served as other bytes", { status: 200, headers: {}, body: "", bytes: Buffer.from("not the blob\n") }],
+  ];
+  for (const [label, answer] of answers) {
+    const w = await sentPlan();
+    w.push({ "docs/plan.md": "# Plan, edited on GitHub\n" });
+    const refusedAt = w.clock;
+    let reads = 0;
+    w.tap({ before: (req, path) => (req.method === "GET" && path.includes("/git/blobs/") ? (reads++, answer) : undefined) });
+    await w.pass();
+    assert.equal(reads, 1, `${label}: asked once`);
+    assert.deepEqual(stateOf(w, "plan"), ["held", "unreadable-on-github", "docs/plan.md"], label);
+    assert.deepEqual(w.conn().unreadable, { [`blob:${gitSha("# Plan, edited on GitHub\n")}`]: refusedAt }, `${label}: the connection keeps when`);
+    // GitHub would serve it now, but within the hour nothing asks: the document is held at once, naming the file.
+    w.tap({ before: (req, path) => { if (req.method === "GET" && path.includes("/git/blobs/")) reads++; } });
+    w.clock = refusedAt + HOUR - 1;
+    await w.pass();
+    assert.equal(reads, 1, `${label}: not asked within the hour`);
+    assert.deepEqual(stateOf(w, "plan"), ["held", "unreadable-on-github", "docs/plan.md"], label);
+    assert.deepEqual(w.doc("plan").sync.detail, ["docs/plan.md"], label);
+    // Sync now is the person asking it to try again: the connection forgets, and the pass it starts asks.
+    assert.equal((await w.op({ op: "syncNow", folderId: "hb" })).status, 200);
+    assert.equal(w.conn().unreadable, undefined, `${label}: forgotten with the kick`);
+    await w.drain();
+    assert.equal(reads, 2, `${label}: asked again`);
+    assert.equal(w.doc("plan").currentVersion, "v2", label);
+    assert.deepEqual(stateOf(w, "plan"), ["synced", undefined, "docs/plan.md"], label);
+  }
+});
+
 test("compares failing for two mappings plan both with no renames, and aren't asked again from the same base within an hour", async () => {
   const w = world({ maps: ["hb", "ben"] });
   w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
@@ -1065,7 +1097,7 @@ for (const alone of [false, true]) {
 }
 
 /** Ana, in her own browser. */
-const anasCtx = (w) =>({ db: w.db, caller: { uid: "u-ana", emailLower: "ana@example.com", email: "ana@example.com", channel: "web" }, actor: { uid: "u-ana", email: "ana@example.com", channel: "web" } });
+const anasCtx = (w) => ({ db: w.db, caller: { uid: "u-ana", emailLower: "ana@example.com", email: "ana@example.com", channel: "web" }, actor: { uid: "u-ana", email: "ana@example.com", channel: "web" } });
 /** Run `act` once, as GitHub's compare is first asked for: while the pass is under way, after it listed what it moves. */
 function duringThePass(w, act) {
   let done = false;
@@ -1441,7 +1473,8 @@ test("a mapping with a document it couldn't take keeps the head it compares from
   assert.equal(w.files()["docs/other.md"], "# Other, second\n", "the rest went, moving the connection's head");
   delete w.gh.state.fail[`/repositories/101/git/blobs/${gitSha("# Roadmap\n")}`];
   w.push({ "README.md": "# Notes, again\n" });
-  w.clock += MIN;
+  // GitHub refused it for good, so it is asked for again once the hour it is remembered for is over.
+  w.clock += HOUR;
   await w.pass();
   assert.equal(w.doc("plan").trashed, undefined, "never read as a deletion");
   assert.deepEqual([w.doc("plan").fileName, w.doc("plan").currentVersion], ["roadmap.md", "v2"]);
@@ -2388,23 +2421,23 @@ test("a version a Bikeshed commit carried names that commit", async () => {
   w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
   await w.pass();
   const first = w.head().sha;
-  assert.deepEqual(versionOf(w, "plan", "v1").github, { commit: first });
+  assert.deepEqual(versionOf(w, "plan", "v1").github, { commit: first, repo: "ana-gh/notes" });
   w.publish("plan", "hb", md("# Plan, second\n"));
   w.clock += MIN;
   await w.pass();
-  assert.deepEqual(versionOf(w, "plan", "v2").github, { commit: w.head().sha });
-  assert.deepEqual(versionOf(w, "plan", "v1").github, { commit: first }, "an earlier version keeps its own");
+  assert.deepEqual(versionOf(w, "plan", "v2").github, { commit: w.head().sha, repo: "ana-gh/notes" });
+  assert.deepEqual(versionOf(w, "plan", "v1").github, { commit: first, repo: "ana-gh/notes" }, "an earlier version keeps its own");
   // A version GitHub's commit made keeps that commit, whatever carries it later.
   w.push({ "docs/plan.md": "# Plan, from GitHub\n" });
   const theirs = w.head().sha;
   w.clock += MIN;
   await w.pass();
-  assert.deepEqual(versionOf(w, "plan", "v3").github, { commit: theirs });
+  assert.deepEqual(versionOf(w, "plan", "v3").github, { commit: theirs, repo: "ana-gh/notes" });
   w.store.get("docs/plan").folderId = "guides";
   w.clock += MIN;
   await w.pass();
   assert.equal(w.files()["docs/Guides/plan.md"], "# Plan, from GitHub\n");
-  assert.deepEqual(versionOf(w, "plan", "v3").github, { commit: theirs });
+  assert.deepEqual(versionOf(w, "plan", "v3").github, { commit: theirs, repo: "ana-gh/notes" });
 });
 
 test("ingest keeps each imported file's git SHA, so the send reads no bytes back", async () => {
@@ -2877,7 +2910,7 @@ test("GitHub's edit of a placed document comes in when Dana can edit it, as a ve
   const v2 = versionOf(w, "travel", "v2");
   assert.deepEqual(v2.publishedBy, { uid: "u-dana", email: "dana@example.com", channel: "github", tokenId: "github:hb", via: `GitHub, pushed by @dana-gh (${head.slice(0, 7)})` }, "badged GitHub, made as Dana");
   assert.equal(v2.publishedByEmail, "dana@example.com");
-  assert.deepEqual(v2.github, { commit: head });
+  assert.deepEqual(v2.github, { commit: head, repo: "ana-gh/notes" });
   assert.equal(textOf(w, "travel", "v2", "index.md"), "# Travel, edited on GitHub\n");
   assert.deepEqual(gitWrites(w), [], "nothing goes back to GitHub");
   assert.deepEqual(stateOf(w, "travel"), ["synced", undefined, "docs/Guides/travel.md"]);

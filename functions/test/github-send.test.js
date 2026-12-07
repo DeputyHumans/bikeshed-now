@@ -206,7 +206,108 @@ test("a commit found landed after a crash names each version it carried, as the 
   w.clock += MIN;
   await w.pass();
   assert.equal(w.conn().pending, undefined);
-  for (const id of FIVE_IDS) assert.deepEqual(w.store.get(`docs/${id}/versions/v1`).github, { commit: moved }, id);
+  for (const id of FIVE_IDS) assert.deepEqual(w.store.get(`docs/${id}/versions/v1`).github, { commit: moved, repo: "ana-gh/notes" }, id);
+});
+
+/** Stop the instance once a transaction that writes item records has committed, the first time only: the next step never runs. */
+function stopsAfterTheRecords(w) {
+  const real = w.db.runTransaction.bind(w.db);
+  let stopped = false;
+  w.db.runTransaction = async (fn, opts) => {
+    let records = false;
+    const out = await real(async (tx) => {
+      const set = tx.set;
+      tx.set = (ref, ...rest) => {
+        if (ref.path.includes("/items/")) records = true;
+        return set(ref, ...rest);
+      };
+      return fn(tx);
+    }, opts);
+    if (records && !stopped) {
+      stopped = true;
+      throw new Error("the instance stopped");
+    }
+    return out;
+  };
+}
+
+const STAMP_DEATHS = [
+  ["the pass that made the commit", async () => {}],
+  ["the pass that settles its write-ahead record", diesAfterTheBranchMoves],
+];
+for (const [label, before] of STAMP_DEATHS) {
+  test(`a pass dying after its records are written still leaves every version it sent stamped with its commit: ${label}`, async () => {
+    const w = world();
+    fiveDocs(w);
+    await before(w);
+    stopsAfterTheRecords(w);
+    w.clock += MIN;
+    await assert.rejects(w.pass(), /the instance stopped/);
+    const moved = w.head().sha;
+    assert.equal(w.items().length, 5, "the records were written");
+    assert.equal(w.conn().pending, undefined, "and the write-ahead record went with them");
+    for (const id of FIVE_IDS) assert.equal(w.store.get(`docs/${id}/versions/v1`).github?.commit, moved, `${id}: stamped before the record that could have said so went`);
+    w.clock += MIN;
+    await w.pass();
+    assert.equal(w.head().sha, moved, "nothing more to send");
+    for (const id of FIVE_IDS) assert.equal(w.store.get(`docs/${id}/versions/v1`).github?.commit, moved, id);
+  });
+}
+
+/** A second connection, to another repository of Ana's, `ana-gh/site` (202) on `main`, holding her folder Site at `site`. */
+function siteRepo(w) {
+  const C2 = connectionId(202, "main");
+  w.gh.state.repos[7].push({ ...REPO(), id: 202, full_name: "ana-gh/site" });
+  w.gh.state.branches[202] = { main: { sha: BASE, tree: TREE0 } };
+  w.gh.state.trees[`202:${TREE0}`] = { tree: [{ path: "README.md", mode: "100644", type: "blob", sha: gitSha(README) }] };
+  w.gh.state.blobs[`202:${gitSha(README)}`] = Buffer.from(README).toString("base64");
+  w.gh.state.commits[`202:${BASE}`] = { message: "Initial commit", tree: TREE0, parents: [] };
+  w.store.set(`githubConnections/${C2}`, { repoId: 202, repoFullName: "ana-gh/site", private: true, visibility: "private", branch: "main", installationId: 7, state: "active", createdAt: at, claimsVersion: 1 });
+  w.store.set(`githubConnections/${C2}/mappings/site`, mapping("ana", "site"));
+  w.store.set(`githubPaths/${pathId(202, "main", "site")}`, { conn: C2, repoId: 202, branch: "main", path: "site", folderId: "site" });
+  w.store.set("folders/site", folder("site", "Site", null, [], "ana", { sync: { ...ROOT("site", "site"), conn: C2, repo: "ana-gh/site" } }));
+  const head = () => w.gh.state.branches[202].main.sha;
+  const files = () => Object.fromEntries(w.gh.state.trees[`202:${w.gh.state.branches[202].main.tree}`].tree.filter((e) => e.type !== "tree").map((e) => [e.path, Buffer.from(w.gh.state.blobs[`202:${e.sha}`], "base64").toString("utf8")]));
+  const pass2 = () => w.run(() => reconcile().runPass(w.db, C2, { bucket: w.bucket, now: () => w.clock, sleep: async () => {} }));
+  return { C2, head, files, pass2 };
+}
+
+test("a version records the repository it was sent to, and History links its commit there after the document moves to another repository's mapping", async () => {
+  const w = world();
+  const site = siteRepo(w);
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  await w.pass();
+  const sent = w.head().sha;
+  assert.deepEqual(w.store.get("docs/plan/versions/v1").github, { commit: sent, repo: "ana-gh/notes" }, "a Bikeshed commit names the repository it went to");
+  // GitHub's edit comes in as v2, naming where it came from.
+  w.push({ "docs/plan.md": "# Plan, edited on GitHub\n" });
+  const theirs = w.head().sha;
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(w.store.get("docs/plan/versions/v2").github, { commit: theirs, repo: "ana-gh/notes" }, "so does a version GitHub's commit made");
+  // So does a document new on GitHub.
+  w.push({ "docs/ideas.md": "# Ideas\n" });
+  const arrived = w.head().sha;
+  w.clock += MIN;
+  await w.pass();
+  const ideas = [...w.store.entries()].find(([k, v]) => k.startsWith("docs/") && !k.includes("/", 5) && v.fileName === "ideas.md");
+  assert.ok(ideas, "the new file came in");
+  assert.deepEqual(w.store.get(`${ideas[0]}/versions/v1`).github, { commit: arrived, repo: "ana-gh/notes" });
+  // Moved to Site, synced with another repository: there v2 goes again, and keeps the repository it was first sent to.
+  const d = w.doc("plan");
+  d.folderId = "site";
+  d.sync = { root: "site", conn: site.C2 };
+  w.clock += MIN;
+  await w.pass();
+  await site.pass2();
+  assert.equal(site.files()["site/plan.md"], "# Plan, edited on GitHub\n", "it went to Site's repository");
+  assert.equal(w.files()["docs/plan.md"], undefined, "and left Handbook's");
+  assert.deepEqual(w.store.get("docs/plan/versions/v2").github, { commit: theirs, repo: "ana-gh/notes" }, "the version keeps the repository its commit is in");
+  // A version made there names that repository.
+  w.publish("plan", "site", md("# Plan, on the site\n"));
+  w.clock += MIN;
+  await site.pass2();
+  assert.deepEqual(w.store.get("docs/plan/versions/v3").github, { commit: site.head(), repo: "ana-gh/site" });
 });
 
 test("a crash after the branch moved, with nothing changed since, sends nothing more", async () => {
@@ -2633,6 +2734,75 @@ test("a commit's write-ahead record counts each document's main path, so documen
   assert.equal(Object.keys(w.files()).length, 301, "all of them went");
   for (const p of pendings) assert.ok(storedBytes(p) < 700 * 1024, `the write-ahead record weighs ${storedBytes(p)} bytes, for ${p.items.length} documents`);
   assert.equal(pendings.length, 3, "137 documents a commit: each one's path and main path weigh about 2 * (1,860 + 42)");
+});
+
+test("a commit's write-ahead weighs its items' shown copies and the connection's refused units against the record budget", async () => {
+  const { recordBytes, MAX_COMMIT_RECORD_BYTES } = require("../lib/lib/github/send.js");
+  /** What the write-ahead record and the refused units beside it on the connection weigh, as the budget counts them. */
+  const weighed = ([pending, refusedUnits]) =>
+    pending.items.reduce((n, it) => n + recordBytes(Object.keys(it.paths)) + recordBytes([it.path]) + (it.shown ? storedBytes(it.shown) : 0), 0) + (refusedUnits ? storedBytes(refusedUnits) : 0);
+  /** Each write-ahead record as the branch moves, with the connection's refused units then. */
+  const watch = (w) => {
+    const seen = [];
+    w.tap({ before: (req) => { if (req.method === "PATCH") seen.push([structuredClone(w.conn().pending), structuredClone(w.conn().refusedUnits)]); } });
+    return seen;
+  };
+  const passes = async (w) => {
+    for (let k = 0; k < 10 && (k === 0 || w.conn().dirty); k++) {
+      w.clock += MIN;
+      await w.pass();
+    }
+  };
+
+  // Fifteen pages that came from GitHub alone, each showing the same 150 pictures under long names: the first by path writes them,
+  // and each of the others names all 150 in its shown, about 43 KB, which its paths, its page alone, don't count.
+  {
+    const w = world();
+    const rel = (i) => `img/${"a-picture-with-a-long-descriptive-name-".repeat(5)}${String(i).padStart(3, "0")}.png`;
+    const pics = Object.fromEntries(Array.from({ length: 150 }, (_, i) => [rel(i), Buffer.concat([PNG, Buffer.from(String(i))])]));
+    const text = (n, rev) => `# Page ${n}${rev}\n\n${Object.keys(pics).map((p) => `![](${p})`).join("\n")}\n`;
+    const names = Array.from({ length: 15 }, (_, i) => `p${String(i).padStart(2, "0")}`);
+    w.push({ ...Object.fromEntries(names.map((n) => [`docs/${n}.md`, text(n, "")])), ...Object.fromEntries(Object.entries(pics).map(([r, b]) => [`docs/${r}`, b])) });
+    await passes(w);
+    const ids = names.map((n) => [...w.store.entries()].find(([k, v]) => /^docs\/[^/]+$/.test(k) && v.fileName === `${n}.md`)?.[0].slice(5));
+    assert.equal(ids.filter(Boolean).length, 15, "every page came in");
+    assert.equal(Object.keys(w.item(ids[1]).shown.copies).length, 150, "each page after the first holds the pictures as copies");
+    for (const [i, id] of ids.entries()) w.publish(id, "hb", loosePage(text(names[i], ", edited"), pics));
+    const seen = watch(w);
+    await passes(w);
+    assert.equal(names.filter((n) => w.files()[`docs/${n}.md`]?.startsWith(`# Page ${n}, edited`)).length, 15, "every edit went");
+    assert.ok(seen.length >= 2, `the copies alone take the fifteen past the budget, so they go in more than one commit: ${seen.length}`);
+    for (const s of seen) assert.ok(weighed(s) <= MAX_COMMIT_RECORD_BYTES, `a write-ahead record weighs ${weighed(s)} with its copies, for ${s[0].items.length} pages`);
+  }
+
+  // Four decks of 300 files under long names, one file of each changed, beside the newest 200 refused units the connection keeps,
+  // about 320 KB: the decks' records weigh about 83 KB each.
+  {
+    const dir = "quarterly-review-".repeat(11);
+    const deck = (i, rev) => {
+      const files = { "index.html": `<!doctype html><title>Deck ${i}</title><p>rev ${rev}</p>\n` };
+      for (let j = 0; j < 299; j++) files[`${dir}/slide-image-with-a-long-name-${String(j).padStart(3, "0")}.svg`] = `<svg xmlns="http://www.w3.org/2000/svg"><!-- ${i}-${j} --></svg>\n`;
+      return { files, format: "html", entry: "index.html" };
+    };
+    const digest = (s) => createHash("sha1").update(s).digest("hex");
+    const unit = (k) => ({
+      at: T0,
+      blobs: digest(`blobs ${k}`),
+      entry: { root: "hb", path: `docs/${dir}/refused-${k}.html`, state: "refused", reason: "credential-on-github", detail: Array.from({ length: 6 }, (_, j) => `docs/${dir}/refused-${k}/AGENTS-${j}.md`) },
+    });
+    const refusedUnits = Object.fromEntries(Array.from({ length: 200 }, (_, k) => [digest(`unit ${k}`), unit(k)]));
+    const w = world({ conn: { refusedUnits } });
+    for (let i = 0; i < 4; i++) w.publish(`deck${i}`, "guides", { title: `Deck ${i}`, ...deck(i, 1) });
+    await passes(w);
+    assert.equal(Object.keys(w.files()).length, 1 + 4 * 300, "the first export landed");
+    for (let i = 0; i < 4; i++) w.publish(`deck${i}`, "guides", deck(i, 2));
+    const seen = watch(w);
+    await passes(w);
+    assert.equal(Object.values(w.files()).filter((t) => t.includes("rev 2")).length, 4, "every change went");
+    assert.deepEqual(w.conn().refusedUnits, refusedUnits, "the refused units are the connection's, untouched");
+    assert.equal(seen.length, 2, "two decks a commit, beside the refused units");
+    for (const s of seen) assert.ok(weighed(s) <= MAX_COMMIT_RECORD_BYTES, `a write-ahead record and the refused units weigh ${weighed(s)}, for ${s[0].items.length} decks`);
+  }
 });
 
 test("a write-ahead record waits while the branch can't be read, and the pass that reads it again settles it", async () => {

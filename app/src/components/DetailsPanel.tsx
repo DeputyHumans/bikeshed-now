@@ -79,7 +79,7 @@ export function DetailsPanel({
   emailLower,
   onClose,
 }: {
-  /** The repository the document syncs with, when its root is known: a version's commit links there. */
+  /** The repository the document syncs with, when its root is known: a version's commit links there when the version names none. */
   githubRepo?: string | null;
   /** Whose answer GitHub's address is asked as (it is kept per account). */
   emailLower?: string;
@@ -108,8 +108,10 @@ export function DetailsPanel({
   onClose: () => void;
 }) {
   const reading = readingTime(words);
+  // The repository a version's commit is in: the one the version names, or for one named before versions kept it, the root's now.
+  const repoOf = (v: DocVersion) => v.github?.repo || githubRepo || null;
   // GitHub's web address, asked for only where a commit is to be linked: a version that names one, in a repository we know.
-  const linking = Boolean(githubRepo) && versions.some((v) => v.github?.commit);
+  const linking = versions.some((v) => v.github?.commit && repoOf(v));
   const [web, setWeb] = useState<string | null>(null);
   useEffect(() => {
     if (!linking) return;
@@ -215,6 +217,7 @@ export function DetailsPanel({
               const how = origin ? ORIGIN[origin] : null;
               const length = readingTime(v.words);
               const current = v.versionId === meta?.currentVersion;
+              const repo = repoOf(v);
               return (
                 <li key={v.versionId} className="activity-row">
                   <span>
@@ -230,7 +233,7 @@ export function DetailsPanel({
                   <span className="details-how">
                     {how ?? "published"}
                     <Who uid={v.publishedBy?.uid} email={v.publishedByEmail} via={viaOf(v.publishedBy)} channel={v.publishedBy?.channel} />
-                    {v.github?.commit ? <Commit sha={v.github.commit} href={githubRepo && web ? commitUrl(web, githubRepo, v.github.commit) : null} /> : null}
+                    {v.github?.commit ? <Commit sha={v.github.commit} href={repo && web ? commitUrl(web, repo, v.github.commit) : null} /> : null}
                   </span>
                   {length ? <span className="caption">{length}</span> : null}
                   <span className="activity-when">{formatTimestamp(v.publishedAt)}</span>

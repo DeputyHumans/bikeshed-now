@@ -49,9 +49,9 @@
  *    `credential-on-github`; a file that is an LFS pointer `lfs-on-github`;
  *    and a file GitHub refuses, fails three times to serve in the time its
  *    size needs, or serves as other bytes `unreadable-on-github`, so one file
- *    never holds up the rest of the connection (ruling R86). One it failed to
- *    serve is remembered as a compare is, and for an hour holds every
- *    document needing it at once, none of their files read. A read that
+ *    never holds up the rest of the connection (ruling R86). Each such file
+ *    is remembered as a compare is, and for an hour holds every document
+ *    needing it at once, none of their files read. A read that
  *    could run past the hard stop is not started: when the loop has tried no
  *    document yet, the pass hands over to a continuation, and otherwise that
  *    document and every one after it wait for the next loop, while what the
@@ -559,7 +559,7 @@ class Run {
     return skipsUnreadable({ unreadable: this.unreadable }, key, this.p.now());
   }
 
-  /** GitHub still couldn't give `key` after its tries: remembered, here and on the connection, so no pass spends its time on it again within the hour. */
+  /** GitHub still couldn't give `key` after its tries, or refused it for good: remembered, here and on the connection, so no pass spends its time on it again within the hour. */
   private async remember(key: string): Promise<void> {
     this.unreadable[key] = this.p.now();
     await rememberUnreadable(this.p, [key]);
@@ -1503,10 +1503,11 @@ class Run {
    * starts that could run past the hard stop (`late`). A file GitHub refuses
    * for good, fails to serve three times, or whose bytes aren't the blob
    * named, holds it `unreadable-on-github`, naming it, and the rest of the
-   * connection goes on (ruling R86); one it failed to serve is remembered,
-   * and for an hour holds every unit needing it at once, reading none of its
-   * files (ruling R89); a wait GitHub asks for is thrown, so the connection
-   * waits as it asked. `bytes` is what was read, by the sizes GitHub lists.
+   * connection goes on (ruling R86); each of those is remembered, and for an
+   * hour, or until Sync now, holds every unit needing it at once, reading
+   * none of its files (ruling R89); a wait GitHub asks for is thrown, so the
+   * connection waits as it asked. `bytes` is what was read, by the sizes
+   * GitHub lists.
    * `where` and `unit` name it in the log, never a file or an address.
    */
   private async readWhole(files: ReadFile[], log: { where: string; unit?: string }): Promise<WholeRead> {
@@ -1534,14 +1535,16 @@ class Run {
       }
       if ("failed" in blob || "refused" in blob) {
         console.warn(`[github] ${log.where}: a file can't be read, ${named} ${("failed" in blob ? blob.failed : blob.refused).status}`);
-        // One GitHub failed to serve, after its tries, isn't asked for again within the hour; one it refused is, by the next pass.
-        if ("failed" in blob) await this.remember(`blob:${f.sha}`);
+        // One GitHub failed to serve after its tries, or refused for good, isn't asked for again within the hour.
+        await this.remember(`blob:${f.sha}`);
         return { bytes, hold: unreadable };
       }
       const data = blob.data;
       bytes += size ?? data.length;
       if (gitBlobSha(data) !== f.sha) {
         console.warn(`[github] ${log.where}: a file is not the blob named, ${named}`);
+        // Nor is one it served as other bytes, which it would serve so again.
+        await this.remember(`blob:${f.sha}`);
         return { bytes, hold: unreadable };
       }
       if (isAgentInstructions(f.repoPath) && credentialIn(data.toString("utf8"))) return { bytes, hold: { reason: "credential-on-github", detail: [f.repoPath] } };
@@ -1863,7 +1866,7 @@ class Run {
       actor: this.ctxOf(rec.root).actor,
       authorEmail: m.ownerEmail,
       editorsOnly: true,
-      versionFields: { github: { commit: this.head.sha }, threadsLeftBehind: threads },
+      versionFields: { github: { commit: this.head.sha, repo: this.s.conn.repoFullName }, threadsLeftBehind: threads },
       // A draft saved since this pass read the document is Bikeshed's change: refused as stale, it is never replaced.
       noDraft: true,
       // What was agreed is written with the version, under the lease, so the import is never read as Bikeshed's own change; and so
