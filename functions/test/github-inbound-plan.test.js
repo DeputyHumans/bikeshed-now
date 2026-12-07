@@ -651,6 +651,28 @@ test("a folder never moves whole while a document in it, in the Trash too, waits
   );
 });
 
+test("a folder never moves whole past a document listed in it whose rename waits, its record still where the folder was before (ruling 4b-R56)", () => {
+  // Guides is at docs/Guides2 since an earlier move. Sam's s2, listed there by Lee, waited through it: its record still names
+  // docs/Guides/s2.md and keeps docs/Guides2/s2.md as `moved`. GitHub renames docs/Guides2 again, taking s2, and moves Sam's s1,
+  // listed there by Dana, to docs/moved. Moved whole on s1's rename alone, the folder would take s2's listing where GitHub never
+  // put it, and s2 would read as moved in Bikeshed too.
+  check(
+    "Dana's listing moves alone, and s2 waits for Lee where GitHub has it",
+    input({
+      docs: { s1: doc({ folder: "F", ownerUid: "sam", placedBy: DANA, fileName: "s1.md" }), s2: doc({ folder: "F", ownerUid: "sam", placedBy: LEE, fileName: "s2.md" }) },
+      records: { s1: rec("docs/Guides2/s1.md", { "docs/Guides2/s1.md": A }), s2: rec("docs/Guides/s2.md", { "docs/Guides/s2.md": B }, { moved: "docs/Guides2/s2.md" }) },
+      github: { "docs/moved/s1.md": A, "docs/Guides3/s2.md": C },
+      renames: { R: [["docs/Guides2/s1.md", "docs/moved/s1.md"], ["docs/Guides2/s2.md", "docs/Guides3/s2.md"]] },
+      folders: { F: folder("R", "Guides2", "docs/Guides2") },
+    }),
+    plan({
+      actions: [{ kind: "place", docId: "s1", toDir: "docs/moved", fileName: "s1.md" }],
+      holds: { s2: { reason: "moved-on-github", detail: ["docs/Guides3/s2.md"], moved: "docs/Guides3/s2.md" } },
+      followed: { s2: "docs/Guides2/s2.md" },
+    }),
+  );
+});
+
 // ── A place a rename may not land on ────────────────────────────────────
 
 const deck = (fileName, extra = {}) => dirDoc(fileName, { page: "index.html", ...extra });

@@ -79,8 +79,9 @@ import { nameKey } from "./names";
  * inside, that directory is a place a rename may land on (no other folder's,
  * nothing another record names), the folder and all it holds are the mapping
  * owner's, and each of its documents is unchanged in Bikeshed, where its
- * record says, with no rename waiting, one in the Trash included (ruling
- * 4b-R55); its documents then move with it, and
+ * record says, with no rename waiting, one in the Trash included, and one
+ * listed in it whose record still names where the folder was before counting
+ * among them (rulings 4b-R55, 4b-R56); its documents then move with it, and
  * are revised or put in the Trash by what they hold there. A folder goes to
  * the Trash as one when nothing of it is left on GitHub and every live
  * document in it is the owner's and gone. A document listed in it by somebody
@@ -664,7 +665,10 @@ function wholeFolderMoves(s: Scope, decided: Decided[], alone: ReadonlySet<strin
     if (!m || !rn || f.ownerUid !== m.ownerUid) continue;
     // Nothing of it is left on GitHub.
     if (branch.beneath(f.dir).length > 0) continue;
-    const members = decided.filter(([, , rec]) => beneath(f.dir, rec.path));
+    // Its documents by where their records have them, and any listed in it whose rename waits while its record still names where
+    // the folder was before: moving whole, the folder would take that one where GitHub never put it (ruling 4b-R56).
+    const inside = new Set(subFolders.get(id) ?? []);
+    const members = decided.filter(([, doc, rec]) => beneath(f.dir, rec.path) || (doc.live && inside.has(doc.folder) && rec.moved !== undefined));
     if (members.length === 0) continue;
     // Every renamed file of it went to one new directory, keeping its place inside.
     let next: string | null = null;
@@ -687,7 +691,6 @@ function wholeFolderMoves(s: Scope, decided: Decided[], alone: ReadonlySet<strin
     const own = new Set([...records].filter(([, rec]) => beneath(f.dir, rec.path)).map(([docId]) => docId));
     if (refusedPlace(next, own, id)) continue;
     // Everything in it is the mapping owner's, unchanged in Bikeshed and where its record says, and lands whole.
-    const inside = new Set(subFolders.get(id) ?? []);
     // A listing of somebody else's document goes with the folder it names, its home where it is.
     const ownersOk = (subDocs.get(id) ?? []).every((d) => {
       const x = docs.get(d)!;
