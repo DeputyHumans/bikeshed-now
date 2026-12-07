@@ -114,10 +114,10 @@ const STEPS = 20;
 const FIRST_SEED = 20261204;
 /**
  * Seeds fresh searches found failing, kept since: what each found is fixed, in the product or in what these checks know (the stage's
- * final review: rulings 4b-R54 to 4b-R57, and the checks' own precision for a page back from the Trash, a dead pass's commit, a
+ * final review: rulings 4b-R54 to 4b-R59, and the checks' own precision for a page back from the Trash, a dead pass's commit, a
  * listing's name, a rename made while ignored, a dead pass's write-ahead, and a document's own listing where GitHub moved its copy).
  */
-const FOUND_SEEDS = [40000034, 40002244, 40000062, 40000865, 40001439, 40001872, 40004071, 40000583, 40002037, 40003649, 40002490, 50002015, 50002298, 50002342, 50002499];
+const FOUND_SEEDS = [40000034, 40002244, 40000062, 40000865, 40001439, 40001872, 40004071, 40000583, 40002037, 40003649, 40002490, 50002015, 50002298, 50002342, 50002499, 60000247, 60001324, 60001618];
 /** The seeds run, every one of the range from the first and every one found: none is ever left out. */
 const SEED_LIST = [...Array.from({ length: RANGE }, (_, i) => FIRST_SEED + i), ...FOUND_SEEDS];
 const SEEDS = SEED_LIST.length;
