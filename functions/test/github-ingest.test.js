@@ -1505,6 +1505,20 @@ test("a file waiting in a mapping for its document's paused mapping comes in as 
   assert.equal(w.mapping("ben-notes").parked, undefined);
 });
 
+test("a file waiting in a mapping for its document's paused mapping comes in as new once that document is deleted for good (ruling 5a-R15)", async () => {
+  const w = anasTwo();
+  await threeSent(w);
+  await manageAs(w, "pause", "hb");
+  w.push({ "docs/plan.md": null, "ben/plan.md": "# Plan, moved\n" }, { renames: { "docs/plan.md": "ben/plan.md" } });
+  await passes(w, 2);
+  assert.deepEqual(docIds(w), ["note", "other", "plan"]);
+  Object.assign(w.doc("plan"), { trashed: { at, by: "u-ana", batch: "b1" }, purgedAt: at });
+  await passes(w, 2);
+  const fresh = docIds(w).filter((id) => !["note", "other", "plan"].includes(id));
+  assert.deepEqual(fresh.map((id) => [w.doc(id).folderId, w.doc(id).sync?.path]), [["ben-notes", "ben/plan.md"]], "the file came in as a new document");
+  assert.equal(w.mapping("ben-notes").parked, undefined, "and nothing waits for the one deleted");
+});
+
 /** Ana, in her own browser. */
 const anasCtx = (w) => ({ db: w.db, caller: { uid: "u-ana", emailLower: "ana@example.com", email: "ana@example.com", channel: "web" }, actor: { uid: "u-ana", email: "ana@example.com", channel: "web" } });
 /** Run `act` once, as GitHub's compare is first asked for: while the pass is under way, after it listed what it moves. */
