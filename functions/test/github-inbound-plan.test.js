@@ -690,6 +690,31 @@ test("a folder never moves whole past a document listed in it whose rename waits
   );
 });
 
+test("a document in the Trash whose file GitHub moved keeps its record when the folder it moved to is then ignored", () => {
+  // g went to the Trash in Guides. GitHub renamed docs/Guides to docs/GuidesR1, and a pass followed it with the folder, keeping
+  // docs/GuidesR1/g.md as g's `moved` before it died. GitHub then moved g on, out to docs/g-m2.md, and .bikeshedignore came to
+  // leave docs/GuidesR1 alone. Where Bikeshed has g now is in that folder, but a document in the Trash goes nowhere until it is
+  // restored: only its record's place says whether it is left alone, as the send judges it, so GitHub's move is the conflict it
+  // was (ruling R72), and its record keeps GitHub's place.
+  const row = {
+    ...input({
+      docs: { g: doc({ folder: "F", fileName: "g.md", live: false }) },
+      records: { g: rec("docs/Guides/g.md", { "docs/Guides/g.md": A }, { moved: "docs/GuidesR1/g.md" }) },
+      github: { "docs/g-m2.md": A },
+      renames: { R: [["docs/Guides/g.md", "docs/g-m2.md"]] },
+      folders: { F: folder("R", "GuidesR1", "docs/GuidesR1") },
+    }),
+    ignored: (p) => p === "docs/GuidesR1" || p.startsWith("docs/GuidesR1/"),
+  };
+  check(
+    "g waits in the Trash where GitHub moved it, the place the pass followed it to kept beside (ruling R93)",
+    row,
+    plan({ holds: { g: { reason: "changed-on-github", detail: ["docs/Guides/g.md"], moved: "docs/g-m2.md" } }, followed: { g: "docs/GuidesR1/g.md" } }),
+  );
+  // Live there, it is left alone, as ever (ruling 4b-R14): only the Trash makes Bikeshed's place no place of its.
+  check("live in the ignored folder, g is left alone", { ...row, docs: { g: doc({ folder: "F", fileName: "g.md" }) } }, { ...plan(), alone: ["g"] });
+});
+
 // ── A place a rename may not land on ────────────────────────────────────
 
 const deck = (fileName, extra = {}) => dirDoc(fileName, { page: "index.html", ...extra });

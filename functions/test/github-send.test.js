@@ -3880,6 +3880,34 @@ test("a new document is never named where a document in the Trash keeps its reco
   assert.equal(w.files()["docs/plan.md"], "# Plan, edited on GitHub\n", "GitHub's copy stays");
 });
 
+test("deleting for good a document held in the Trash for GitHub's move lets go of its record, and GitHub's copy comes in as a new document on the next pass", async () => {
+  const w = world();
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  await w.pass();
+  await w.run(() => trashDocument(ctxOf(w, "ana"), "plan"));
+  w.push({ "docs/plan.md": null, "docs/archive/plan.md": "# Plan\n" }, { renames: { "docs/plan.md": "docs/archive/plan.md" } });
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(stateOf(w, "plan").slice(0, 2), ["held", "changed-on-github"], "GitHub's move of it in the Trash is a conflict (ruling R72)");
+  assert.deepEqual([w.item("plan")?.path, w.item("plan")?.moved], ["docs/plan.md", "docs/archive/plan.md"]);
+  // Deleted for good: nothing is left in Bikeshed to settle the conflict with, so its record goes, and GitHub's copy stays.
+  assert.equal(await w.run(() => require("../lib/lib/purge.js").purgeDocument(w.db, "plan", { ownerUid: "u-ana" })), "purged");
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.item("plan"), undefined, "its record goes");
+  assert.equal(w.files()["docs/archive/plan.md"], "# Plan\n", "GitHub's copy stays, as it was");
+  // No record names that copy now: the next pass brings it in as a new document, so neither side is written over.
+  w.clock += MIN;
+  await w.pass();
+  const arrived = [...w.store.keys()].filter((k) => /^docs\/[^/]+$/.test(k) && k !== "docs/plan" && w.store.get(k).sync?.path === "docs/archive/plan.md");
+  assert.equal(arrived.length, 1, "one new document, where GitHub has it");
+  const id = arrived[0].slice("docs/".length);
+  assert.deepEqual(stateOf(w, id), ["synced", undefined, "docs/archive/plan.md"]);
+  assert.equal(w.item(id)?.path, "docs/archive/plan.md", "its record names GitHub's copy");
+  assert.deepEqual(Object.keys(w.files()).sort(), ["README.md", "docs/archive/plan.md"], "and GitHub holds just that copy");
+  assert.deepEqual(w.doc("plan"), { purgedAt: w.doc("plan").purgedAt }, "the document deleted for good stays a tombstone");
+});
+
 // --- A document whose record's folder is paused waits for it (ruling R65) ----------------------------------------------
 
 /**

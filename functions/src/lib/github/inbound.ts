@@ -659,8 +659,10 @@ function partition(s: Scope): { decided: Decided[]; left: [string, InboundRecord
     const doc = docs.get(docId);
     // Where its record has it, or where Bikeshed has it now, is left alone: so is it, until the send moves it out (ruling 4b-R14).
     // So is one whose page is, at either place, since without its page a directory reads as no document at all (ruling 4b-R16).
+    // One in the Trash goes nowhere until it is restored, so only its record's place counts, as the send weighs it there: its
+    // folder at a place the line leaves alone never hides GitHub's move of it, a conflict that keeps its record (ruling R72).
     const directory = shapeOf(rec) === "directory";
-    const now = doc ? currentPath(doc) : undefined;
+    const now = doc?.live ? currentPath(doc) : undefined;
     const pages = [pageOfRecord(rec, doc?.page || undefined), directory && now !== undefined && doc?.page ? join(now, doc.page) : undefined];
     if ([rec.path, now].some((p) => p !== undefined && p !== "" && ignored(p, directory)) || pages.some((p) => p !== undefined && ignored(p, false))) {
       alone.add(docId);

@@ -115,11 +115,14 @@ const FIRST_SEED = 20261204;
 /**
  * Seeds fresh searches found failing, kept since: what each found is fixed, in the product or in what these checks know (the stage's
  * final review: rulings 4b-R54 to 4b-R59, and the checks' own precision for a page back from the Trash, a dead pass's commit, a
- * listing's name, a rename made while ignored, a dead pass's write-ahead, and a document's own listing where GitHub moved its copy).
+ * listing's name, a rename made while ignored, a dead pass's write-ahead, and a document's own listing where GitHub moved its copy),
+ * and stage 5a's: a document in the Trash whose folder .bikeshedignore leaves alone keeps its conflict with GitHub's move.
  */
-const FOUND_SEEDS = [40000034, 40002244, 40000062, 40000865, 40001439, 40001872, 40004071, 40000583, 40002037, 40003649, 40002490, 50002015, 50002298, 50002342, 50002499, 60000247, 60001324, 60001618];
+const FOUND_SEEDS = [40000034, 40002244, 40000062, 40000865, 40001439, 40001872, 40004071, 40000583, 40002037, 40003649, 40002490, 50002015, 50002298, 50002342, 50002499, 60000247, 60001324, 60001618, 80000667];
+/** `ONE_SEED=<seed>` runs that seed alone, to trace one failure; the coverage tests below are skipped then, since one seed meets few steps. */
+const ONE_SEED = process.env.ONE_SEED ? Number(process.env.ONE_SEED) : undefined;
 /** The seeds run, every one of the range from the first and every one found: none is ever left out. */
-const SEED_LIST = [...Array.from({ length: RANGE }, (_, i) => FIRST_SEED + i), ...FOUND_SEEDS];
+const SEED_LIST = ONE_SEED !== undefined ? [ONE_SEED] : [...Array.from({ length: RANGE }, (_, i) => FIRST_SEED + i), ...FOUND_SEEDS];
 const SEEDS = SEED_LIST.length;
 
 /** A 32-bit generator (mulberry32), as the outbound plan's properties use: every seed has its own long sequence. */
@@ -2271,7 +2274,8 @@ const results = [];
 /** Run one seed quietly. Whatever it meets, it comes back named, with the steps it ran. */
 const runQuietly = (seed) => quietly(() => runSeed(seed)).catch((error) => ({ seed, steps: [], logs: [], failure: `threw: ${error?.stack ?? error}` }));
 
-test(`${RANGE} seeded interleavings, and ${FOUND_SEEDS.length} a search found, converge, and nothing is overwritten`, async () => {
+const TITLE = ONE_SEED !== undefined ? `seed ${ONE_SEED}` : `${RANGE} seeded interleavings, and ${FOUND_SEEDS.length} a search found,`;
+test(`${TITLE} converge, and nothing is overwritten`, async () => {
   const failures = [];
   for (const seed of SEED_LIST) {
     const r = await runQuietly(seed);
@@ -2288,7 +2292,7 @@ test(`${RANGE} seeded interleavings, and ${FOUND_SEEDS.length} a search found, c
   }
 });
 
-test("the seeds draw distinct step lists, all but at most 10, so the fuzz never runs a few lists many times", async () => {
+test("the seeds draw distinct step lists, all but at most 10, so the fuzz never runs a few lists many times", { skip: ONE_SEED !== undefined }, async () => {
   // Run on its own, it draws every seed's list itself.
   let lists = results;
   if (lists.length !== SEEDS) {
@@ -2305,7 +2309,7 @@ const FINAL_REVIEW_STEPS = ["gh-cross", "gh-move-rename", "gh-dir-rename moved",
 /** A pass dying right after a write to one item must actually die in enough seeds for the steps above to meet it. */
 const CRASH_ON = "crash-on";
 
-test("each step a review added runs in at least 10 seeds", async (t) => {
+test("each step a review added runs in at least 10 seeds", { skip: ONE_SEED !== undefined }, async (t) => {
   let lists = results;
   if (lists.length !== SEEDS) {
     lists = [];
@@ -2350,7 +2354,7 @@ const NEW_FILE_STEPS = {
   "crash-ref": (s) => s.k === "crash-ref" && s.outcome === "crashed",
 };
 
-test("each step new files brought runs in at least 10 seeds", async (t) => {
+test("each step new files brought runs in at least 10 seeds", { skip: ONE_SEED !== undefined }, async (t) => {
   let lists = results;
   if (lists.length !== SEEDS) {
     lists = [];
