@@ -230,3 +230,74 @@ test("verifySignature compares in constant time, over bytes", () => {
   assert.match(src, /timingSafeEqual\(/);
   assert.doesNotMatch(src, /\b(?:given|expected)(?:\.toString\([^)]*\))?\s*[!=]==?\s*(?:given|expected)\b/);
 });
+
+// A pull request Bikeshed opened, closed or reopened on GitHub (SPEC §27 "The webhook").
+const pull = (action, over = {}) => ({
+  action, number: 7,
+  pull_request: { number: 7, merged: false, head: { ref: "bikeshed/handbook", sha: "a".repeat(40) }, base: { ref: "main" } },
+  repository: { id: 101, full_name: "acme/notes" }, installation: { id: 7 }, sender: { login: "dana-k", type: "User" },
+  ...over,
+});
+const conn = (w) => w.store.get(`githubConnections/${CONN}`);
+
+test("a closed pull request on a bikeshed/ branch kicks its connection and records its closer", async () => {
+  const w = world();
+  const r = await w.send("pull_request", pull("closed"));
+  assert.equal(r.status, 202);
+  assert.deepEqual(w.kicks().map(([, k]) => [k.conn, k.type, k.source, k.ref]), [[CONN, "pull_request", "webhook", "101"]]);
+  const closer = conn(w).closers["7"];
+  assert.deepEqual([closer.login, closer.bot, typeof closer.at], ["dana-k", false, "number"]);
+  assert.equal(conn(w).state, "active", "the rest of the connection is left as it was");
+  // A reopening kicks too, and records nobody.
+  const v = world();
+  await v.send("pull_request", pull("reopened"));
+  assert.equal(v.kicks().length, 1);
+  assert.equal(conn(v).closers, undefined);
+  // A redelivery adds no second kick.
+  await w.send("pull_request", pull("closed"));
+  assert.equal(w.kicks().length, 1);
+});
+
+test("a bot's close is recorded as a bot's", async () => {
+  const w = world();
+  await w.send("pull_request", pull("closed", { sender: { login: "stale[bot]", type: "Bot" } }));
+  assert.deepEqual([conn(w).closers["7"].login, conn(w).closers["7"].bot], ["stale[bot]", true]);
+  const v = world();
+  await v.send("pull_request", pull("closed", { sender: { login: "bad login\n", type: "User" } }));
+  assert.deepEqual([v.store.get(`githubConnections/${CONN}`).closers["7"].login, v.store.get(`githubConnections/${CONN}`).closers["7"].bot], ["", false], "a login that is not one names nobody");
+});
+
+test("a pull request on another branch, or not Bikeshed's, makes no kick", async () => {
+  const w = world();
+  const into = (base) => pull("closed", { pull_request: { number: 7, merged: false, head: { ref: "bikeshed/handbook", sha: "a".repeat(40) }, base: { ref: base } } });
+  const from = (head) => pull("closed", { pull_request: { number: 7, merged: false, head: { ref: head }, base: { ref: "main" } } });
+  for (const [event, p] of [
+    ["pull_request", pull("opened")], ["pull_request", pull("edited")], ["pull_request", pull("synchronize")], ["pull_request", pull("labeled")],
+    ["pull_request", from("feature/x")], ["pull_request", from("not-bikeshed/x")], ["pull_request", from("Bikeshed/x")],
+    ["pull_request", into("unconnected")], ["pull_request", pull("closed", { repository: { id: 999 } })],
+    ["pull_request", pull("closed", { pull_request: undefined })],
+  ]) {
+    assert.equal((await w.send(event, p)).status, 202);
+  }
+  assert.equal(w.kicks().length, 0);
+  assert.equal(conn(w).closers, undefined);
+  // A connected branch other than main is found by the pull request's base.
+  await w.send("pull_request", into("dev"), { delivery: "d-9" });
+  assert.deepEqual(w.kicks().map(([, k]) => k.conn), [connectionId(101, "dev")]);
+});
+
+test("closers keeps the newest 200", async () => {
+  const w = world();
+  const old = Object.fromEntries(Array.from({ length: 200 }, (_, i) => [String(1000 + i), { login: "x", bot: false, at: 1000 + i }]));
+  w.store.set(`githubConnections/${CONN}`, { ...conn(w), closers: old });
+  await w.send("pull_request", pull("closed", { number: 5, pull_request: { number: 5, head: { ref: "bikeshed/a" }, base: { ref: "main" } } }));
+  const kept = Object.keys(conn(w).closers);
+  assert.equal(kept.length, 200);
+  assert.ok(kept.includes("5") && !kept.includes("1000"), "the oldest goes, the new one stays");
+  assert.ok(kept.includes("1199"));
+  // A pull request closed again is one entry, the later close.
+  await w.send("pull_request", pull("closed", { sender: { login: "ben-s", type: "User" } }), { delivery: "d-2" });
+  await w.send("pull_request", pull("closed", { sender: { login: "ana-k", type: "User" } }), { delivery: "d-3" });
+  assert.equal(conn(w).closers["7"].login, "ana-k");
+  assert.equal(Object.keys(conn(w).closers).length, 200);
+});

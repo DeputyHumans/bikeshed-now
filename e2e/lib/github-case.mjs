@@ -199,6 +199,41 @@ export async function deliverPush(ctx, fake, { repoId, installationId, fullName,
   return id;
 }
 
+/**
+ * A pull request's event delivered to the App's webhook as GitHub delivers
+ * one, signed as `deliverPush` signs a push: `action` (closed, reopened and
+ * the like) on pull request `number`, from `head` into `base`, `merged`
+ * whether it was merged, by `login`, a bot when `bot` is set. The fake's
+ * control port closes or merges the pull request; this tells the function it
+ * changed, which kicks the connection and records who closed it. Answers the
+ * delivery id, once the function took it with its 202.
+ */
+export async function deliverPullRequest(ctx, fake, { repoId, installationId, fullName, number, action = "closed", merged = false, base = "main", head, login, bot = false }) {
+  if (!Number.isSafeInteger(number) || number <= 0) throw new TypeError(`deliverPullRequest: a pull request's number, got ${JSON.stringify(number)}`);
+  if (typeof head !== "string" || head === "") throw new TypeError(`deliverPullRequest: head is the branch the pull request is from, got ${JSON.stringify(head)}`);
+  const raw = Buffer.from(JSON.stringify({
+    action,
+    number,
+    pull_request: { number, merged, head: { ref: head }, base: { ref: base } },
+    repository: { id: repoId, full_name: fullName },
+    installation: { id: installationId },
+    sender: { login, type: bot ? "Bot" : "User" },
+  }));
+  const id = randomUUID();
+  const hook = ctx.http({ actor: "github", cutoffError: true, timeoutMs: 150 * SECOND });
+  const r = await hook.post("/github/webhook", {
+    body: raw,
+    headers: {
+      "content-type": "application/json",
+      "x-github-event": "pull_request",
+      "x-github-delivery": id,
+      "x-hub-signature-256": `sha256=${createHmac("sha256", fake.webhookSecret()).update(raw).digest("hex")}`,
+    },
+  });
+  precondition(r.status === 202, `the pull request's delivery: ${r.status}`);
+  return id;
+}
+
 // --- records --------------------------------------------------------------------
 
 /**

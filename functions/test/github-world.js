@@ -233,8 +233,8 @@ function world({ maps = ["hb"], conn = {}, history = [], branch = "main" } = {})
      * without it. Each blob is listed with its size, as GitHub lists one; `sizes` ({ path: n }) lists another, for a file too large to
      * hold here.
      */
-    push(changes, { message = "Edit on GitHub", renames, sizes = {} } = {}) {
-      const h = w.head();
+    push(changes, { message = "Edit on GitHub", renames, sizes = {}, branch: onto = branch } = {}) {
+      const h = onto === branch ? w.head() : { sha: gh.state.branches[101][onto].sha, tree: gh.state.branches[101][onto].tree };
       const entries = new Map(gh.state.trees[`101:${h.tree}`].tree.filter((e) => e.type !== "tree").map((e) => [e.path, e]));
       for (const [p, text] of Object.entries(changes)) {
         if (text === null) entries.delete(p);
@@ -251,7 +251,7 @@ function world({ maps = ["hb"], conn = {}, history = [], branch = "main" } = {})
       const sha = createHash("sha1").update(`push ${h.sha} ${treeSha} ${message}`).digest("hex");
       gh.state.commits[`101:${sha}`] = { message, tree: treeSha, parents: [h.sha] };
       if (renames) gh.state.renames[`101:${sha}`] = renames;
-      gh.state.branches[101][branch] = { sha, tree: treeSha };
+      gh.state.branches[101][onto] = { sha, tree: treeSha };
     },
     /** Run `before` ahead of each request GitHub serves, and `after` once it has, either able to answer instead. */
     tap({ before, after } = {}) {

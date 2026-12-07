@@ -1,0 +1,188 @@
+// SPDX-License-Identifier: Apache-2.0
+// The pull request calls and the fake GitHub that answers them: branches, pulls, merges, labels, reviewers (SPEC §27).
+
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const { world, useWorldEnv, BASE } = require("./github-world.js");
+const { installationApi, GithubError } = require("../lib/lib/github/client.js");
+const io = require("../lib/lib/github/pullio.js");
+
+useWorldEnv();
+
+const api = () => installationApi(7, 101);
+const newWorld = () => {
+  const w = world();
+  w.gh.state.repos[7][0].full_name = "ana-gh/notes";
+  return w;
+};
+const lasting = (status) => (e) => e instanceof GithubError && e.status === status && e.permanent;
+
+/** A branch from the base head with one commit of its own, the way Bikeshed makes one. */
+async function branched(w, name = "bikeshed/handbook", changes = { "a.md": "mine" }) {
+  assert.equal(await io.createBranch(api(), 101, name, BASE), "made");
+  w.push(changes, { branch: name, message: "Bikeshed's copy" });
+}
+
+test("createBranch makes the branch once, and a name in use is exists, whatever else GitHub refuses is thrown", async () => {
+  const w = newWorld();
+  assert.equal(await io.createBranch(api(), 101, "bikeshed/handbook", BASE), "made");
+  assert.equal(w.gh.state.branches[101]["bikeshed/handbook"].sha, BASE);
+  const post = w.asked("POST", "/git/refs")[0];
+  assert.deepEqual(post.json, { ref: "refs/heads/bikeshed/handbook", sha: BASE });
+  assert.equal(await io.createBranch(api(), 101, "bikeshed/handbook", BASE), "exists");
+  await assert.rejects(io.createBranch(api(), 101, "bikeshed/other", "f".repeat(40)), lasting(422), "a commit GitHub does not hold is not 'exists'");
+  w.gh.state.fail["/repositories/101/git/refs"] = 502;
+  await assert.rejects(io.createBranch(api(), 101, "bikeshed/x", BASE), (e) => e instanceof GithubError && !e.permanent);
+});
+
+test("deleteBranch deletes, and a branch already gone, 422 or 404, is gone", async () => {
+  const w = newWorld();
+  await branched(w);
+  assert.equal(await io.deleteBranch(api(), 101, "bikeshed/handbook"), "deleted");
+  assert.equal(w.gh.state.branches[101]["bikeshed/handbook"], undefined);
+  assert.equal(w.asked("DELETE", "/git/refs/heads/bikeshed/handbook").length, 1);
+  assert.equal(await io.deleteBranch(api(), 101, "bikeshed/handbook"), "gone");
+  w.gh.state.fail["/repositories/101/git/refs/heads/x"] = 404;
+  assert.equal(await io.deleteBranch(api(), 101, "x"), "gone");
+  w.gh.state.fail["/repositories/101/git/refs/heads/y"] = 500;
+  await assert.rejects(io.deleteBranch(api(), 101, "y"), (e) => e instanceof GithubError && !e.permanent);
+  w.gh.state.fail["/repositories/101/git/refs/heads/z"] = 403;
+  await assert.rejects(io.deleteBranch(api(), 101, "z"), lasting(403));
+});
+
+test("openPull, findOpenPull, listOpenPulls and getPull read a pull request as the sync needs it", async () => {
+  const w = newWorld();
+  await branched(w);
+  const made = await io.openPull(api(), 101, { title: "Bikeshed's copy of a.md", head: "bikeshed/handbook", base: "main", body: "body" });
+  assert.deepEqual(made, { number: 1, state: "open", merged: false, headRef: "bikeshed/handbook", headSha: w.gh.state.branches[101]["bikeshed/handbook"].sha, baseRef: "main", url: "https://github.example/ana-gh/notes/pull/1" });
+  assert.deepEqual(w.asked("POST", "/pulls")[0].json, { title: "Bikeshed's copy of a.md", head: "bikeshed/handbook", base: "main", body: "body" });
+  assert.deepEqual(await io.findOpenPull(api(), 101, "ana-gh", "bikeshed/handbook"), made);
+  assert.equal(await io.findOpenPull(api(), 101, "ana-gh", "bikeshed/other"), null);
+  assert.equal(await io.findOpenPull(api(), 101, "someone-else", "bikeshed/handbook"), null, "the owner is part of the head");
+  assert.deepEqual(await io.listOpenPulls(api(), 101, "main"), [made]);
+  assert.deepEqual(await io.listOpenPulls(api(), 101, "dev"), []);
+  assert.deepEqual(await io.getPull(api(), 101, 1), made);
+  assert.equal(await io.getPull(api(), 101, 99), null, "a number GitHub does not know is none");
+  w.gh.state.fail["/repositories/101/pulls/2"] = 500;
+  await assert.rejects(io.getPull(api(), 101, 2), (e) => e instanceof GithubError && !e.permanent);
+  // One open pull request a head: a second is refused, and the branch's head follows the branch.
+  await assert.rejects(io.openPull(api(), 101, { title: "t", head: "bikeshed/handbook", base: "main", body: "" }), lasting(422));
+  await assert.rejects(io.openPull(api(), 101, { title: "t", head: "bikeshed/none", base: "main", body: "" }), lasting(422));
+  w.push({ "b.md": "more" }, { branch: "bikeshed/handbook" });
+  assert.equal((await io.getPull(api(), 101, 1)).headSha, w.gh.state.branches[101]["bikeshed/handbook"].sha);
+});
+
+test("listOpenPulls pages through every open pull request", async () => {
+  const w = newWorld();
+  w.gh.state.perPage = 2;
+  for (const n of ["a", "b", "c", "d", "e"]) {
+    await io.createBranch(api(), 101, `bikeshed/${n}`, BASE);
+    w.push({ [`${n}.md`]: n }, { branch: `bikeshed/${n}` });
+    await io.openPull(api(), 101, { title: n, head: `bikeshed/${n}`, base: "main", body: "" });
+  }
+  assert.deepEqual((await io.listOpenPulls(api(), 101, "main")).map((p) => p.number), [1, 2, 3, 4, 5]);
+  assert.ok(w.asked("GET", "/pulls?").length >= 3);
+});
+
+test("closePull closes it unmerged, and closing what is gone or closed is nothing", async () => {
+  const w = newWorld();
+  await branched(w);
+  await io.openPull(api(), 101, { title: "t", head: "bikeshed/handbook", base: "main", body: "" });
+  await io.closePull(api(), 101, 1);
+  assert.deepEqual(await io.getPull(api(), 101, 1), { number: 1, state: "closed", merged: false, headRef: "bikeshed/handbook", headSha: w.gh.state.branches[101]["bikeshed/handbook"].sha, baseRef: "main", url: "https://github.example/ana-gh/notes/pull/1" });
+  assert.deepEqual(w.asked("PATCH", "/pulls/1")[0].json, { state: "closed" });
+  assert.deepEqual(await io.listOpenPulls(api(), 101, "main"), []);
+  await io.closePull(api(), 101, 1);
+  await io.closePull(api(), 101, 42);
+  w.gh.state.fail["/repositories/101/pulls/3"] = 403;
+  await assert.rejects(io.closePull(api(), 101, 3), lasting(403));
+});
+
+test("addLabel, requestReview and commentOn answer true, false for a lasting refusal, and throw a transient one", async () => {
+  const w = newWorld();
+  await branched(w);
+  await io.openPull(api(), 101, { title: "t", head: "bikeshed/handbook", base: "main", body: "" });
+  assert.equal(await io.addLabel(api(), 101, 1, "bikeshed"), true);
+  assert.deepEqual(w.asked("POST", "/issues/1/labels")[0].json, { labels: ["bikeshed"] });
+  assert.deepEqual(w.gh.state.pulls[101][0].labels, ["bikeshed"]);
+  assert.equal(await io.commentOn(api(), 101, 1, "Bikeshed closed this"), true);
+  assert.deepEqual(w.gh.state.pulls[101][0].comments, ["Bikeshed closed this"]);
+  assert.deepEqual(w.asked("POST", "/issues/1/comments")[0].json, { body: "Bikeshed closed this" });
+  assert.equal(await io.requestReview(api(), 101, 1, "dana-k"), true);
+  assert.deepEqual(w.asked("POST", "/pulls/1/requested_reviewers")[0].json, { reviewers: ["dana-k"] });
+  // Not a collaborator: 422. No such pull request: 404.
+  w.gh.state.collaborators[101] = ["ana-gh"];
+  assert.equal(await io.requestReview(api(), 101, 1, "dana-k"), false);
+  assert.equal(await io.requestReview(api(), 101, 1, "ana-gh"), true);
+  assert.equal(await io.addLabel(api(), 101, 9, "bikeshed"), false);
+  assert.equal(await io.commentOn(api(), 101, 9, "x"), false);
+  assert.equal(await io.requestReview(api(), 101, 9, "ana-gh"), false);
+  for (const call of [() => io.addLabel(api(), 101, 1, "x"), () => io.commentOn(api(), 101, 1, "x"), () => io.requestReview(api(), 101, 1, "ana-gh")]) {
+    w.gh.state.fail["/repositories/101/"] = 503;
+    await assert.rejects(call(), (e) => e instanceof GithubError && !e.permanent);
+    delete w.gh.state.fail["/repositories/101/"];
+  }
+  w.gh.state.fail["/repositories/101/issues/1/labels"] = 403;
+  assert.equal(await io.addLabel(api(), 101, 1, "x"), false, "a refusal for good is not a failure of the pass");
+});
+
+test("deleting an open pull request's head branch closes it unmerged, as GitHub does", async () => {
+  const w = newWorld();
+  await branched(w);
+  await io.openPull(api(), 101, { title: "t", head: "bikeshed/handbook", base: "main", body: "" });
+  await io.deleteBranch(api(), 101, "bikeshed/handbook");
+  const got = await io.getPull(api(), 101, 1);
+  assert.deepEqual([got.state, got.merged], ["closed", false]);
+  assert.deepEqual(await io.listOpenPulls(api(), 101, "main"), []);
+});
+
+test("gh.mergePull makes the base's new head: merge has two parents, squash and rebase one, and the tree is the three-way result", async () => {
+  for (const method of ["merge", "squash", "rebase"]) {
+    const w = newWorld();
+    // The branch starts at the base with a.md and c.md changed on it; the base then changes b.md and c.md.
+    w.push({ "a.md": "a0", "b.md": "b0", "c.md": "c0" });
+    const start = w.head().sha;
+    await io.createBranch(api(), 101, "bikeshed/x", start);
+    w.push({ "a.md": "a-pr", "c.md": "c-pr", "new.md": "n" }, { branch: "bikeshed/x" });
+    w.push({ "b.md": "b-base", "c.md": "c-base" });
+    await io.openPull(api(), 101, { title: "t", head: "bikeshed/x", base: "main", body: "" });
+    const before = w.head().sha;
+    const prHead = w.gh.state.branches[101]["bikeshed/x"].sha;
+    assert.throws(() => w.gh.mergePull(101, 1, { method }), /c\.md changed on both sides/, "a path both sides changed is refused without a resolution");
+    assert.deepEqual((await io.getPull(api(), 101, 1)).state, "open");
+    w.gh.mergePull(101, 1, { method, files: { "c.md": "c-resolved" } });
+    assert.deepEqual(w.files(), { "README.md": w.files()["README.md"], "a.md": "a-pr", "b.md": "b-base", "c.md": "c-resolved", "new.md": "n" }, method);
+    const made = w.commits()[0];
+    assert.deepEqual(made.parents, method === "merge" ? [before, prHead] : [before], method);
+    const got = await io.getPull(api(), 101, 1);
+    assert.deepEqual([got.state, got.merged], ["closed", true]);
+    assert.deepEqual(await io.listOpenPulls(api(), 101, "main"), []);
+    assert.throws(() => w.gh.mergePull(101, 1, { method }), /not open/);
+  }
+});
+
+test("gh.closePull closes without merging, and a merge needs no resolution when the sides never meet", async () => {
+  const w = newWorld();
+  await branched(w);
+  await io.openPull(api(), 101, { title: "t", head: "bikeshed/handbook", base: "main", body: "" });
+  w.gh.closePull(101, 1);
+  assert.deepEqual([(await io.getPull(api(), 101, 1)).state, (await io.getPull(api(), 101, 1)).merged], ["closed", false]);
+  assert.equal(w.files()["a.md"], undefined, "the base is as it was");
+  // PATCH state open reopens an unmerged one; a merged one stays closed.
+  await api().patch("/repositories/101/pulls/1", { state: "open" });
+  assert.equal((await io.getPull(api(), 101, 1)).state, "open");
+  w.gh.mergePull(101, 1, { method: "squash" });
+  assert.equal(w.files()["a.md"], "mine");
+  await assert.rejects(api().patch("/repositories/101/pulls/1", { state: "open" }), lasting(422));
+  assert.equal((await io.getPull(api(), 101, 1)).merged, true);
+});
+
+test("a second world push on another branch leaves the world's own branch alone", () => {
+  const w = newWorld();
+  w.gh.state.branches[101].side = { sha: BASE, tree: w.head().tree };
+  const main = w.head().sha;
+  w.push({ "x.md": "x" }, { branch: "side" });
+  assert.equal(w.head().sha, main);
+  assert.notEqual(w.gh.state.branches[101].side.sha, BASE);
+  assert.equal(w.gh.state.commits[`101:${w.gh.state.branches[101].side.sha}`].parents[0], BASE);
+});

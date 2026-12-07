@@ -27,6 +27,10 @@ const IN_MAX = 30;
 const FULL_SHA = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 /** A login as GitHub gives one: letters, digits and hyphens, at most 39, and a bot's `[bot]` after them. */
 const LOGIN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}(?:\[bot\])?$/;
+/** The branches Bikeshed opens a conflict's pull request from; a pull request from any other is not its business. */
+const PULL_BRANCH_PREFIX = "bikeshed/";
+/** How many pull requests' closers a connection keeps, newest first. */
+const CLOSERS_KEPT = 200;
 
 /**
  * The repository ids an installation event brings to an installation, each
@@ -75,7 +79,9 @@ const header = (req: Request, name: string): string | undefined => {
  * creates an installation or adds repositories to it also those on each
  * repository it brings: installing the App again makes a new installation
  * that no connection knows yet, and its event is what starts the pass that
- * finds it (lib/github/reconcile.ts). A push to a connected branch also
+ * finds it (lib/github/reconcile.ts). A `pull_request` closed or reopened from
+ * a `bikeshed/` branch into a connected branch kicks that connection, and a
+ * close also keeps who closed it, by the pull request's number (`closers`). A push to a connected branch also
  * keeps, as its connection's `lastPush`, who pushed and the head they pushed,
  * so what a pass brings in from that head can say who pushed it (SPEC §27).
  * Nothing else of the payload is stored, and nothing of it is logged.
@@ -100,12 +106,12 @@ async function webhook(req: Request, res: Response): Promise<void> {
     return;
   }
   const delivery = header(req, "x-github-delivery") ?? "";
-  const known = ["push", "installation", "installation_repositories", "repository"];
+  const known = ["push", "pull_request", "installation", "installation_repositories", "repository"];
   if (!known.includes(event) || delivery === "") {
     res.status(202).end();
     return;
   }
-  let payload: { ref?: unknown; after?: unknown; sender?: { login?: unknown }; action?: unknown; repository?: { id?: unknown }; installation?: { id?: unknown }; repositories?: unknown; repositories_added?: unknown };
+  let payload: { pull_request?: { number?: unknown; head?: { ref?: unknown }; base?: { ref?: unknown } }; ref?: unknown; after?: unknown; sender?: { login?: unknown }; action?: unknown; repository?: { id?: unknown }; installation?: { id?: unknown }; repositories?: unknown; repositories_added?: unknown };
   try {
     payload = JSON.parse(raw.toString("utf8"));
   } catch {
@@ -125,6 +131,29 @@ async function webhook(req: Request, res: Response): Promise<void> {
         const after = typeof payload.after === "string" && FULL_SHA.test(payload.after) ? payload.after : null;
         const login = typeof payload.sender?.login === "string" && LOGIN.test(payload.sender.login) ? payload.sender.login : null;
         if (after !== null) await one.ref.update({ lastPush: { login, after, at: Timestamp.now() } });
+      }
+    }
+  } else if (event === "pull_request") {
+    // Only a pull request Bikeshed opened, into a branch it syncs, being closed or reopened: the pass settles what GitHub then holds.
+    const pr = payload.pull_request;
+    const head = typeof pr?.head?.ref === "string" ? pr.head.ref : "";
+    const base = typeof pr?.base?.ref === "string" ? pr.base.ref : "";
+    const number = pr?.number;
+    if ((payload.action === "closed" || payload.action === "reopened") && head.startsWith(PULL_BRANCH_PREFIX) && base !== "" && (typeof repoId === "number" || typeof repoId === "string")) {
+      const id = connectionId(repoId, base);
+      const one = await db().collection("githubConnections").doc(id).get();
+      if (one.exists) {
+        conns.push({ id, repoId: one.data()?.repoId ?? repoId });
+        if (payload.action === "closed" && typeof number === "number" && Number.isSafeInteger(number) && number > 0) {
+          const sender = payload.sender as { login?: unknown; type?: unknown } | undefined;
+          const closer = { login: typeof sender?.login === "string" && LOGIN.test(sender.login) ? sender.login : "", bot: sender?.type === "Bot", at: Date.now() };
+          await db().runTransaction(async (tx) => {
+            const fresh = await tx.get(one.ref);
+            const kept = { ...((fresh.data()?.closers as Record<string, { at?: number }> | undefined) ?? {}), [String(number)]: closer };
+            const newest = Object.entries(kept).sort((a, b) => (b[1].at ?? 0) - (a[1].at ?? 0)).slice(0, CLOSERS_KEPT);
+            tx.update(one.ref, { closers: Object.fromEntries(newest) });
+          });
+        }
       }
     }
   } else {

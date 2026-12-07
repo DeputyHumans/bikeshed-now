@@ -42,6 +42,17 @@
 //   GET   compare/{base}...{head}   (a sha or a branch)  -> {status: ahead|identical when head descends from base, otherwise diverged, files: [{filename, status, previous_filename?}]}, files by name;
 //                                   a path that left and another that arrived with the same blob sha in one range is `renamed`, as is a declared rename; 404 for a ref it does not know
 //   GET   commits?sha=&per_page=                                               -> [{sha, commit: {message}}], newest first
+//   POST  git/refs {ref: refs/heads/<b>, sha}   -> 201; 422 "Reference already exists", or for a sha that is no commit
+//   DELETE git/refs/heads/{b}                    -> 204; 422 when the branch is gone. An open pull request whose head it was is closed, unmerged
+//   GET   pulls?state=&base=&head=owner:branch   -> open (the default), closed or all, paged; each {number, state, merged_at, head: {ref, sha}, base: {ref}, html_url, title, body}
+//   GET   pulls/{n}                              -> the same, with `merged`; 404 for none
+//   POST  pulls {title, head, base, body}        -> 201; 422 for a branch it does not know, or when a pull request is open for that head
+//   PATCH pulls/{n} {state: closed|open}         -> 200; a merged one stays closed
+//   POST  issues/{n}/labels {labels}             -> 200 the labels; POST issues/{n}/comments {body} -> 201
+//   POST  pulls/{n}/requested_reviewers {reviewers} -> 201; 422 for a login `collaborators` ({ [repoId]: [login] }, when set) does not list
+// `pulls` is { [repoId]: [pull] } with a `number` counter per repository; `gh.mergePull(repoId, n, {method, files?})` and `gh.closePull(repoId, n)` act as the
+// person on GitHub who merges or closes one: a merge makes the base branch's new head, and `files` ({ path: text|null }) stands for what a resolution put
+// where both sides changed a path, which is otherwise refused.
 // A branch moves to the commit and its tree, so `branches/{b}` and `git/trees/{sha}?recursive=1` show the result. A tree is stored as flat blob paths, and listed as GitHub lists one: a `type: "tree"` entry (mode 040000) for every directory, so a directory is gone when its last file is.
 // Tree and commit shas are not real git hashes; only `blobSha` is.
 // A request the fake does not know answers 404.
@@ -85,6 +96,8 @@ function fakeGithub(options = {}) {
     protected: {},
     ruled: {},
     guarded: {},
+    pulls: {},
+    collaborators: {},
     tokenLife: 60 * 60 * 1000,
     fail: {},
     perPage: 0,
@@ -141,7 +154,7 @@ function fakeGithub(options = {}) {
       minted += 1;
       return json(201, { token: `ghs_fake_${m[1]}_${minted}`, expires_at: new Date(Date.now() + state.tokenLife).toISOString(), permissions: parsed?.permissions, repository_selection: "selected" });
     }
-    const gitWrite = (req.method === "POST" || req.method === "PATCH") && /^\/(repos\/[^/]+\/[^/]+|repositories\/\d+)\//.test(url.pathname);
+    const gitWrite = (req.method === "POST" || req.method === "PATCH" || req.method === "DELETE") && /^\/(repos\/[^/]+\/[^/]+|repositories\/\d+)\//.test(url.pathname);
     if (req.method !== "GET" && !gitWrite) return json(404, { message: "Not Found" });
 
     if (url.pathname === "/user") {
@@ -211,6 +224,11 @@ function fakeGithub(options = {}) {
       return json(200, { sha: m[1], tree, truncated: recursive && t.truncated });
     }
     if (repoId && rest === "commits") return commitList(repoId, url);
+    if (repoId && rest === "pulls") return pullList(repoId, url, req.url);
+    if (repoId && (m = /^pulls\/(\d+)$/.exec(rest))) {
+      const pull = pullOf(repoId, Number(m[1]));
+      return pull ? json(200, pullView(repoId, pull, true)) : json(404, { message: "Not Found" });
+    }
     if (repoId && (m = /^git\/blobs\/([^/]+)$/.exec(rest))) {
       const stored = state.blobs[`${repoId}:${m[1]}`];
       if (stored === undefined) return json(404, { message: "Not Found" });
@@ -321,9 +339,179 @@ function fakeGithub(options = {}) {
     return json(200, out.slice(0, size));
   }
 
+
+  // ---- pull requests
+  const pullOf = (repoId, n) => (state.pulls[repoId] || []).find((p) => p.number === n);
+  const repoName = (repoId) => Object.values(state.repos).flat().find((r) => String(r.id) === String(repoId))?.full_name ?? `unknown/${repoId}`;
+  function pullView(repoId, p, detail) {
+    const sha = p.state === "open" ? headOf(repoId, p.head)?.sha ?? p.sha : p.sha;
+    return {
+      number: p.number, state: p.state, title: p.title, body: p.body, merged_at: p.merged ? p.mergedAt : null, ...(detail ? { merged: p.merged } : {}),
+      head: { ref: p.head, sha }, base: { ref: p.base }, html_url: `https://github.example/${repoName(repoId)}/pull/${p.number}`,
+      labels: p.labels.map((name) => ({ name })),
+    };
+  }
+  function pullList(repoId, url, full) {
+    const want = url.searchParams.get("state") || "open";
+    const base = url.searchParams.get("base");
+    const head = url.searchParams.get("head");
+    const items = (state.pulls[repoId] || [])
+      .filter((p) => (want === "all" || p.state === want) && (!base || p.base === base) && (!head || `${repoName(repoId).split("/")[0]}:${p.head}` === head || p.head === head))
+      .map((p) => pullView(repoId, p, false));
+    return paged(items, null, full);
+  }
+  /** The pull request stops being open, as GitHub has it: with the head it had. */
+  function closeIt(repoId, p, merged) {
+    p.sha = headOf(repoId, p.head)?.sha ?? p.sha;
+    p.state = "closed";
+    p.merged = merged;
+    if (merged) p.mergedAt = new Date().toISOString();
+  }
+  const treeSha = (tree) => crypto.createHash("sha1").update(`tree\n${tree.map((e) => `${e.mode} ${e.path} ${e.sha}`).join("\n")}`).digest("hex");
+  /** Someone merges the pull request on GitHub: the base branch's new head, which a test reads as the result. */
+  function mergePull(repoId, n, { method = "merge", files = {} } = {}) {
+    repoId = String(repoId);
+    const p = pullOf(repoId, n);
+    if (!p || p.state !== "open") throw new Error(`pull request ${n} is not open`);
+    const baseHead = headOf(repoId, p.base);
+    const prHead = headOf(repoId, p.head);
+    // Where the branch left the base: the first commit on its way down that the base's own history holds.
+    const history = new Set();
+    for (let todo = [baseHead.sha]; todo.length; ) {
+      const cur = todo.pop();
+      if (history.has(cur)) continue;
+      history.add(cur);
+      todo.push(...(state.commits[`${repoId}:${cur}`]?.parents || []));
+    }
+    let start = null;
+    for (let sha = prHead.sha, seen = new Set(); sha && !seen.has(sha); sha = state.commits[`${repoId}:${sha}`]?.parents[0]) {
+      if (history.has(sha)) { start = sha; break; }
+      seen.add(sha);
+    }
+    const mine = filesAt(repoId, baseHead.sha);
+    const theirs = filesAt(repoId, prHead.sha);
+    const origin = start ? filesAt(repoId, start) : new Map();
+    const out = new Map();
+    for (const path of new Set([...mine.keys(), ...theirs.keys(), ...origin.keys()])) {
+      const a = mine.get(path);
+      const b = theirs.get(path);
+      const o = origin.get(path);
+      const same = (x, y) => x?.sha === y?.sha;
+      let pick;
+      if (same(a, b)) pick = a;
+      else if (same(b, o)) pick = a;
+      else if (same(a, o)) pick = b;
+      else if (path in files) {
+        const text = files[path];
+        if (text === null) pick = undefined;
+        else {
+          const bytes = Buffer.from(text);
+          const sha = blobSha(bytes);
+          state.blobs[`${repoId}:${sha}`] = bytes.toString("base64");
+          pick = { sha, mode: "100644" };
+        }
+      } else throw Object.assign(new Error(`${path} changed on both sides, and no resolution was given`), { conflict: path });
+      if (pick) out.set(path, { path, mode: pick.mode, type: "blob", sha: pick.sha });
+    }
+    // A path a resolution names that neither side held still lands.
+    for (const [path, text] of Object.entries(files)) {
+      if (out.has(path) || text === null || mine.has(path) || theirs.has(path)) continue;
+      const bytes = Buffer.from(text);
+      const sha = blobSha(bytes);
+      state.blobs[`${repoId}:${sha}`] = bytes.toString("base64");
+      out.set(path, { path, mode: "100644", type: "blob", sha });
+    }
+    const tree = [...out.values()].sort((x, y) => (x.path < y.path ? -1 : 1));
+    const tsha = treeSha(tree);
+    state.trees[`${repoId}:${tsha}`] = { tree };
+    const parents = method === "merge" ? [baseHead.sha, prHead.sha] : [baseHead.sha];
+    const message = method === "merge" ? `Merge pull request #${n} from ${p.head}` : `${p.title} (#${n})`;
+    const sha = crypto.createHash("sha1").update(`commit\n${tsha}\n${parents.join(",")}\n${message}`).digest("hex");
+    state.commits[`${repoId}:${sha}`] = { message, tree: tsha, parents, authorSent: false, committerSent: false };
+    state.branches[repoId][p.base] = { sha, tree: tsha };
+    closeIt(repoId, p, true);
+    return sha;
+  }
+  /** Someone closes the pull request on GitHub without merging it. */
+  function closePull(repoId, n) {
+    const p = pullOf(String(repoId), n);
+    if (!p) throw new Error(`no pull request ${n}`);
+    closeIt(String(repoId), p, false);
+  }
+
+  function pullWrite(method, repoId, rest, b) {
+    let m;
+    if (method === "POST" && rest === "git/refs") {
+      const name = typeof b.ref === "string" && b.ref.startsWith("refs/heads/") ? b.ref.slice("refs/heads/".length) : "";
+      if (!name || typeof b.sha !== "string") return invalid("ref is invalid");
+      if (headOf(repoId, name)) return invalid("Reference already exists");
+      const c = state.commits[`${repoId}:${b.sha}`];
+      const held = Object.values(state.branches[repoId] || {}).map((br) => (typeof br === "string" ? { sha: br, tree: br } : br)).find((br) => br.sha === b.sha);
+      if (!c && !held) return invalid("Object does not exist");
+      (state.branches[repoId] ??= {})[name] = { sha: b.sha, tree: c ? c.tree : held.tree };
+      return json(201, { ref: `refs/heads/${name}`, object: { sha: b.sha, type: "commit" } });
+    }
+    if (method === "DELETE" && (m = /^git\/refs\/heads\/(.+)$/.exec(rest))) {
+      const name = decodeURIComponent(m[1]);
+      if (!headOf(repoId, name)) return invalid("Reference does not exist");
+      deleteBranch(repoId, name);
+      return { status: 204, headers: {}, body: "" };
+    }
+    if (method === "POST" && rest === "pulls") {
+      if (typeof b.title !== "string" || !b.title || typeof b.head !== "string" || typeof b.base !== "string") return invalid("title, head and base are required");
+      const head = b.head.includes(":") ? b.head.slice(b.head.indexOf(":") + 1) : b.head;
+      if (!headOf(repoId, head)) return invalid("head is invalid");
+      if (!headOf(repoId, b.base)) return invalid("base is invalid");
+      if ((state.pulls[repoId] || []).some((p) => p.state === "open" && p.head === head)) return invalid(`A pull request already exists for ${repoName(repoId).split("/")[0]}:${head}.`);
+      const list = (state.pulls[repoId] ??= []);
+      const number = list.reduce((n, p) => Math.max(n, p.number), 0) + 1;
+      const pull = { number, state: "open", merged: false, title: b.title, body: typeof b.body === "string" ? b.body : "", head, base: b.base, sha: headOf(repoId, head).sha, labels: [], comments: [], reviewers: [] };
+      list.push(pull);
+      return json(201, pullView(repoId, pull, true));
+    }
+    if (method === "PATCH" && (m = /^pulls\/(\d+)$/.exec(rest))) {
+      const p = pullOf(repoId, Number(m[1]));
+      if (!p) return json(404, { message: "Not Found" });
+      if (b.state !== undefined && b.state !== "open" && b.state !== "closed") return invalid("state is invalid");
+      if (typeof b.title === "string") p.title = b.title;
+      if (typeof b.body === "string") p.body = b.body;
+      if (b.state === "closed" && p.state === "open") closeIt(repoId, p, false);
+      else if (b.state === "open" && p.state === "closed") {
+        if (p.merged) return invalid("Cannot reopen a merged pull request");
+        if (!headOf(repoId, p.head)) return invalid("The head branch is gone");
+        p.state = "open";
+      }
+      return json(200, pullView(repoId, p, true));
+    }
+    if (method === "POST" && (m = /^issues\/(\d+)\/(labels|comments)$/.exec(rest))) {
+      const p = pullOf(repoId, Number(m[1]));
+      if (!p) return json(404, { message: "Not Found" });
+      if (m[2] === "labels") {
+        if (!Array.isArray(b.labels) || !b.labels.every((l) => typeof l === "string" && l)) return invalid("labels are invalid");
+        for (const l of b.labels) if (!p.labels.includes(l)) p.labels.push(l);
+        return json(200, p.labels.map((name) => ({ name })));
+      }
+      if (typeof b.body !== "string" || !b.body) return invalid("body is required");
+      p.comments.push(b.body);
+      return json(201, { id: p.comments.length, body: b.body });
+    }
+    if (method === "POST" && (m = /^pulls\/(\d+)\/requested_reviewers$/.exec(rest))) {
+      const p = pullOf(repoId, Number(m[1]));
+      if (!p) return json(404, { message: "Not Found" });
+      if (!Array.isArray(b.reviewers) || !b.reviewers.every((l) => typeof l === "string" && l)) return invalid("reviewers are invalid");
+      const known = state.collaborators[repoId];
+      if (known && b.reviewers.some((l) => !known.includes(l))) return invalid("Reviews may only be requested from collaborators.");
+      for (const l of b.reviewers) if (!p.reviewers.includes(l)) p.reviewers.push(l);
+      return json(201, pullView(repoId, p, true));
+    }
+    return null;
+  }
+
   function gitData(method, repoId, rest, body) {
     let m;
     const b = body && typeof body === "object" ? body : {};
+    const wrote = pullWrite(method, repoId, rest, b);
+    if (wrote) return wrote;
     if (method === "POST" && rest === "git/blobs") {
       if (typeof b.content !== "string") return invalid("content is required");
       if (b.encoding !== undefined && b.encoding !== "utf-8" && b.encoding !== "base64") return invalid("encoding is not supported");
@@ -399,10 +587,12 @@ function fakeGithub(options = {}) {
 
   /** Take a branch away, as someone deleting it on GitHub does: its commits stay, and the name answers 404. */
   function deleteBranch(repoId, branch) {
+    // GitHub closes a pull request whose head branch goes, and does not merge it.
+    for (const p of state.pulls[repoId] || []) if (p.state === "open" && p.head === branch) closeIt(repoId, p, false);
     delete state.branches[repoId]?.[branch];
   }
 
-  return { transport, requests, state, deleteBranch };
+  return { transport, requests, state, deleteBranch, mergePull, closePull };
 }
 
 module.exports = { fakeGithub };

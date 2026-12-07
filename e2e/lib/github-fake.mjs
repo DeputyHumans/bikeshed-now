@@ -74,6 +74,23 @@
  *        201, the commit status kept for the case to read back; 422 for a
  *        sha that is no commit of the repository, a state GitHub doesn't
  *        know, or a description over 140 characters, as GitHub refuses each
+ *   POST git/refs {ref: refs/heads/<b>, sha}      201, the branch made at a
+ *        commit; 422 when the name is taken ("Reference already exists") or
+ *        the sha is no commit of the repository
+ *   DELETE git/refs/heads/{b}                      204; 422 when the branch
+ *        is gone. An open pull request whose head it was is closed, unmerged
+ *   GET  pulls?state=&base=&head=owner:branch&per_page=&page=
+ *        open (the default), closed or all; each {number, state, title, body,
+ *        merged_at, head: {ref, sha}, base: {ref}, html_url, labels}; paged
+ *        with a Link header. GET pulls/{n} adds `merged`
+ *   POST pulls {title, head, base, body}           201; 422 for a branch it
+ *        does not know, or when a pull request is open for that head
+ *   PATCH pulls/{n} {state, title?, body?}         200; a merged one is not
+ *        reopened (422)
+ *   POST issues/{n}/labels {labels}, issues/{n}/comments {body},
+ *        pulls/{n}/requested_reviewers {reviewers}  200, 201, 201; the last
+ *        is 422 for a login that is not the scenario's user or an account of
+ *        its installations, as GitHub refuses a reviewer who is no collaborator
  *   anything else 404 {message: "Not Found"}
  *
  * SCENARIOS. The fake holds nothing until a case gives it a scenario: a
@@ -112,6 +129,21 @@
  *          → {branch, head}: the branch deleted on GitHub; its commits
  *          stay, so compare between their shas still answers, and its name
  *          answers 404 everywhere
+ *   GET    /github-fake/scenarios/<sid>/repos/<id>/pulls
+ *          {pulls: [{number, state, merged, title, body, head, base, sha,
+ *          labels, comments, reviewers, html_url}]}: every pull request,
+ *          oldest first, with what was added to it
+ *   POST   /github-fake/scenarios/<sid>/repos/<id>/pulls/<n>/merge
+ *          {method: merge | squash | rebase, files?: {path: base64 | null}}
+ *          → {commit}: someone merges it on GitHub. The base branch's new
+ *          head is a two-parent commit for `merge`, a one-parent commit on
+ *          the base head for the others, its tree the base's with the
+ *          branch's changes since it left the base (three-way: a path
+ *          changed on one side only takes that side's; where both changed it
+ *          `files` gives the resolution, else it is refused, 409). The pull
+ *          request is closed and merged
+ *   POST   /github-fake/scenarios/<sid>/repos/<id>/pulls/<n>/close
+ *          → {ok}: someone closes it on GitHub, unmerged
  *   PUT    /github-fake/scenarios/<sid>/repos/<id>/protection
  *          {branch, refuse?, flag?, rules?} → {branch, refuse, flag, rules}:
  *          `refuse` makes PATCH git/refs refuse with 422 and keep the head,
@@ -739,8 +771,13 @@ export async function startGithubFake({ listenPort = 0, host = "127.0.0.1", conf
   }
 
   /** GET under a repository. A raw blob answers its bytes, a Buffer. */
-  function gitRead(r, rest, url, accept = "") {
+  function gitRead(r, rest, url, accept = "", origin = "") {
     let m;
+    if (rest === "pulls") return pullList(r, url, origin);
+    if ((m = /^pulls\/(\d+)$/.exec(rest))) {
+      const p = pullOf(r, Number(m[1]));
+      return p ? [200, pullView(r, p, true)] : [404, notFound];
+    }
     if ((m = /^git\/blobs\/([^/]+)$/.exec(rest))) {
       const sha = decodeURIComponent(m[1]);
       const bytes = r.git.blobs.get(sha);
@@ -778,9 +815,166 @@ export async function startGithubFake({ listenPort = 0, host = "127.0.0.1", conf
     return [404, notFound];
   }
 
-  /** POST or PATCH under a repository: the Git Data API, as the unit fake (functions/test/github-fake.js) serves it. */
-  function gitWrite(r, method, rest, b) {
+
+  // --- Pull requests ---
+
+  const pullOf = (r, n) => r.git.pulls.find((p) => p.number === n);
+  function pullView(r, p, detail) {
+    const sha = p.state === "open" ? r.repo.branches[p.head]?.sha ?? p.sha : p.sha;
+    return {
+      number: p.number, state: p.state, title: p.title, body: p.body, merged_at: p.merged ? p.mergedAt : null, ...(detail ? { merged: p.merged } : {}),
+      head: { ref: p.head, sha }, base: { ref: p.base }, html_url: p.url, labels: p.labels.map((name) => ({ name })),
+    };
+  }
+  /** The pull requests as GitHub pages them: `per_page` at most 100, a Link header while more follow. */
+  function pullList(r, url, origin) {
+    const want = url.searchParams.get("state") || "open";
+    const base = url.searchParams.get("base");
+    const head = url.searchParams.get("head");
+    const owner = r.repo.full_name.split("/")[0];
+    const items = r.git.pulls
+      .filter((p) => (want === "all" || p.state === want) && (!base || p.base === base) && (!head || `${owner}:${p.head}` === head || p.head === head))
+      .map((p) => pullView(r, p, false));
+    const page = Math.max(1, Number(url.searchParams.get("page")) || 1);
+    const asked = Number(url.searchParams.get("per_page"));
+    const size = Number.isInteger(asked) && asked > 0 ? Math.min(asked, 100) : 30;
+    const headers = {};
+    if (page * size < items.length) {
+      const next = new URL(`${origin}${url.pathname}${url.search}`);
+      next.searchParams.set("page", String(page + 1));
+      headers.link = `<${next.toString()}>; rel="next"`;
+    }
+    return [200, items.slice((page - 1) * size, page * size), headers];
+  }
+  /** The pull request stops being open, with the head it had. */
+  function settle(r, p, merged) {
+    p.sha = r.repo.branches[p.head]?.sha ?? p.sha;
+    p.state = "closed";
+    p.merged = merged;
+    if (merged) p.mergedAt = new Date(now()).toISOString();
+  }
+  /** Someone merges it on GitHub; see the control route's account of what the base becomes. Throws a `conflict` for a path both sides changed and no resolution names. */
+  function mergePull(r, n, { method = "merge", files = {} } = {}) {
+    const p = pullOf(r, n);
+    if (!p || p.state !== "open") throw fakeError("E2E_GITHUB_FAKE", `pull request ${n} is not open`);
+    if (!["merge", "squash", "rebase"].includes(method)) throw fakeError("E2E_GITHUB_FAKE", "method is merge, squash or rebase");
+    const baseHead = r.repo.branches[p.base];
+    const prHead = r.repo.branches[p.head];
+    if (!baseHead || !prHead) throw fakeError("E2E_GITHUB_FAKE", "a branch of the pull request is gone");
+    const inBase = new Set(lineage(r, baseHead.sha));
+    const start = lineage(r, prHead.sha).find((sha) => inBase.has(sha)) ?? null;
+    const mine = filesAt(r, baseHead.sha);
+    const theirs = filesAt(r, prHead.sha);
+    const origin = start ? filesAt(r, start) : new Map();
+    const same = (x, y) => x?.sha === y?.sha;
+    const out = new Map();
+    for (const path of new Set([...mine.keys(), ...theirs.keys(), ...origin.keys()])) {
+      const a = mine.get(path);
+      const b = theirs.get(path);
+      const o = origin.get(path);
+      let pick;
+      if (same(a, b) || same(b, o)) pick = a;
+      else if (same(a, o)) pick = b;
+      else if (path in files) pick = files[path] === null ? undefined : resolved(r, files[path]);
+      else throw fakeError("E2E_GITHUB_FAKE_CONFLICT", `${path} changed on both sides, and no resolution was given`);
+      if (pick) out.set(path, { path, mode: pick.mode, type: "blob", sha: pick.sha });
+    }
+    for (const [path, content] of Object.entries(files)) if (!out.has(path) && content !== null && !mine.has(path) && !theirs.has(path)) out.set(path, { path, mode: "100644", type: "blob", ...resolved(r, content) });
+    const tree = keepTree(r, out.values());
+    const parents = method === "merge" ? [baseHead.sha, prHead.sha] : [baseHead.sha];
+    const message = method === "merge" ? `Merge pull request #${n} from ${p.head}` : `${p.title} (#${n})`;
+    const commit = keepCommit(r, { message, tree, parents, by: "merge", authorSent: true, committerSent: true });
+    r.repo.branches[p.base] = { sha: commit, tree };
+    settle(r, p, true);
+    return { commit };
+  }
+  function resolved(r, base64) {
+    const bytes = Buffer.from(String(base64), "base64");
+    const sha = gitBlobSha(bytes);
+    r.git.blobs.set(sha, bytes);
+    return { sha, mode: "100644" };
+  }
+  function closePull(r, n) {
+    const p = pullOf(r, n);
+    if (!p) throw fakeError("E2E_GITHUB_FAKE", `no pull request ${n}`);
+    if (p.state === "open") settle(r, p, false);
+  }
+
+  /** The logins a reviewer may be asked from: the scenario's user, and the accounts that hold its installations. */
+  const collaborators = (sc, r) => new Set([sc?.def.user.login, ...(sc?.def.installations ?? []).map((i) => i.account?.login)].filter(Boolean));
+
+  /** The writes of pull requests and branches by name; null for a route that is not one. */
+  function pullWrite(r, method, rest, b, origin) {
     let m;
+    if (method === "POST" && rest === "git/refs") {
+      const name = typeof b.ref === "string" && b.ref.startsWith("refs/heads/") ? b.ref.slice("refs/heads/".length) : "";
+      if (name === "" || typeof b.sha !== "string") return invalid("ref is invalid");
+      if (r.repo.branches[name]) return invalid("Reference already exists");
+      const c = r.git.commits.get(b.sha);
+      if (!c) return invalid("Object does not exist");
+      r.repo.branches[name] = { sha: b.sha, tree: c.tree };
+      return [201, { ref: `refs/heads/${name}`, object: { sha: b.sha, type: "commit" } }];
+    }
+    if (method === "DELETE" && (m = /^git\/refs\/heads\/(.+)$/.exec(rest))) {
+      const name = decodeURIComponent(m[1]);
+      if (!r.repo.branches[name]) return invalid("Reference does not exist");
+      deleteBranch(r, name);
+      return [204, ""];
+    }
+    if (method === "POST" && rest === "pulls") {
+      if (typeof b.title !== "string" || b.title === "" || typeof b.head !== "string" || typeof b.base !== "string") return invalid("title, head and base are required");
+      const head = b.head.includes(":") ? b.head.slice(b.head.indexOf(":") + 1) : b.head;
+      if (!r.repo.branches[head]) return invalid("head is invalid");
+      if (!r.repo.branches[b.base]) return invalid("base is invalid");
+      if (r.git.pulls.some((p) => p.state === "open" && p.head === head)) return invalid(`A pull request already exists for ${r.repo.full_name.split("/")[0]}:${head}.`);
+      const number = r.git.pulls.reduce((n, p) => Math.max(n, p.number), 0) + 1;
+      const p = { number, state: "open", merged: false, title: b.title, body: typeof b.body === "string" ? b.body : "", head, base: b.base, sha: r.repo.branches[head].sha, labels: [], comments: [], reviewers: [], url: `${origin}/${r.repo.full_name}/pull/${number}` };
+      r.git.pulls.push(p);
+      return [201, pullView(r, p, true)];
+    }
+    if (method === "PATCH" && (m = /^pulls\/(\d+)$/.exec(rest))) {
+      const p = pullOf(r, Number(m[1]));
+      if (!p) return [404, notFound];
+      if (b.state !== undefined && b.state !== "open" && b.state !== "closed") return invalid("state is invalid");
+      if (typeof b.title === "string") p.title = b.title;
+      if (typeof b.body === "string") p.body = b.body;
+      if (b.state === "closed" && p.state === "open") settle(r, p, false);
+      else if (b.state === "open" && p.state === "closed") {
+        if (p.merged) return invalid("Cannot reopen a merged pull request");
+        if (!r.repo.branches[p.head]) return invalid("The head branch is gone");
+        p.state = "open";
+      }
+      return [200, pullView(r, p, true)];
+    }
+    if (method === "POST" && (m = /^issues\/(\d+)\/(labels|comments)$/.exec(rest))) {
+      const p = pullOf(r, Number(m[1]));
+      if (!p) return [404, notFound];
+      if (m[2] === "labels") {
+        if (!Array.isArray(b.labels) || !b.labels.every((l) => typeof l === "string" && l !== "")) return invalid("labels are invalid");
+        for (const l of b.labels) if (!p.labels.includes(l)) p.labels.push(l);
+        return [200, p.labels.map((name) => ({ name }))];
+      }
+      if (typeof b.body !== "string" || b.body === "") return invalid("body is required");
+      p.comments.push(b.body);
+      return [201, { id: p.comments.length, body: b.body }];
+    }
+    if (method === "POST" && (m = /^pulls\/(\d+)\/requested_reviewers$/.exec(rest))) {
+      const p = pullOf(r, Number(m[1]));
+      if (!p) return [404, notFound];
+      if (!Array.isArray(b.reviewers) || !b.reviewers.every((l) => typeof l === "string" && l !== "")) return invalid("reviewers are invalid");
+      const known = collaborators(scenarios.get(r.sid), r);
+      if (b.reviewers.some((l) => !known.has(l))) return invalid("Reviews may only be requested from collaborators.");
+      for (const l of b.reviewers) if (!p.reviewers.includes(l)) p.reviewers.push(l);
+      return [201, pullView(r, p, true)];
+    }
+    return null;
+  }
+
+  /** POST, PATCH or DELETE under a repository: the Git Data API and pull requests, as the unit fake (functions/test/github-fake.js) serves them. */
+  function gitWrite(r, method, rest, b, origin = "") {
+    let m;
+    const pulled = pullWrite(r, method, rest, b, origin);
+    if (pulled) return pulled;
     if (method === "POST" && rest === "git/blobs") {
       if (typeof b.content !== "string") return invalid("content is required");
       if (b.encoding !== undefined && b.encoding !== "utf-8" && b.encoding !== "base64") return invalid("encoding is not supported");
@@ -895,6 +1089,8 @@ export async function startGithubFake({ listenPort = 0, host = "127.0.0.1", conf
   function deleteBranch(r, branch) {
     const head = r.repo.branches[branch];
     if (!head) throw fakeError("E2E_GITHUB_FAKE", `no branch ${branch}`);
+    // GitHub closes a pull request whose head branch goes, and does not merge it.
+    for (const p of r.git.pulls) if (p.state === "open" && p.head === branch) settle(r, p, false);
     delete r.repo.branches[branch];
     r.git.protection.delete(branch);
     return { branch, head: head.sha };
@@ -998,10 +1194,10 @@ export async function startGithubFake({ listenPort = 0, host = "127.0.0.1", conf
       if (rest !== null) {
         if (!mine(r)) return reply(404, notFound);
         if (method === "GET") {
-          const [status, body, headers] = gitRead(r, rest, url, String(req.headers.accept ?? ""));
+          const [status, body, headers] = gitRead(r, rest, url, String(req.headers.accept ?? ""), `http://${req.headers.host ?? "127.0.0.1"}`);
           return reply(status, body, headers);
         }
-        if (method === "POST" || method === "PATCH") {
+        if (method === "POST" || method === "PATCH" || method === "DELETE") {
           let body;
           try {
             body = JSON.parse((await readBody(req, GIT_BODY_MAX)) || "{}");
@@ -1009,7 +1205,7 @@ export async function startGithubFake({ listenPort = 0, host = "127.0.0.1", conf
             if (err?.code === "E2E_GITHUB_FAKE") return reply(413, { message: "the e2e fake takes bodies up to 140 MiB" });
             return reply(400, { message: "Problems parsing JSON" });
           }
-          const [status, out] = gitWrite(r, method, rest, body && typeof body === "object" ? body : {});
+          const [status, out] = gitWrite(r, method, rest, body && typeof body === "object" ? body : {}, `http://${req.headers.host ?? "127.0.0.1"}`);
           return reply(status, out);
         }
       }
@@ -1040,7 +1236,7 @@ export async function startGithubFake({ listenPort = 0, host = "127.0.0.1", conf
       installations.set(inst.id, { sid, inst });
       for (const r of inst.repositories) {
         r.trees ??= {};
-        const git = { blobs: new Map(), commits: new Map(), protection: new Map(), statuses: new Map() };
+        const git = { blobs: new Map(), commits: new Map(), protection: new Map(), statuses: new Map(), pulls: [] };
         // Each head the scenario names is where its branch starts: a root commit holding the scenario's tree.
         for (const b of Object.values(r.branches)) git.commits.set(b.sha, { message: ROOT_MESSAGE, tree: b.tree, parents: [], by: "scenario", authorSent: true, committerSent: true, at: new Date(now()).toISOString() });
         repos.set(r.id, { sid, installationId: inst.id, repo: r, git });
@@ -1110,6 +1306,37 @@ export async function startGithubFake({ listenPort = 0, host = "127.0.0.1", conf
         } catch (err) {
           send(res, 404, { error: String(err?.message ?? err) });
         }
+      }
+      return true;
+    }
+    const pulls = /^\/scenarios\/([0-9a-f]{32})\/repos\/(\d+)\/pulls(?:\/(\d+)\/(merge|close))?$/.exec(rest);
+    if (pulls) {
+      const r = repos.get(Number(pulls[2]));
+      const wanted = pulls[4] === undefined ? "GET" : "POST";
+      if (method !== wanted) {
+        req.resume();
+        send(res, 405, { error: `${pulls[4] ?? "pulls"} is ${wanted}` });
+      } else if (!r || r.sid !== pulls[1]) {
+        req.resume();
+        send(res, 404, { error: "no such repository in that scenario" });
+      } else if (pulls[4] === undefined) {
+        req.resume();
+        send(res, 200, { ok: true, pulls: r.git.pulls.map((p) => ({ number: p.number, state: p.state, merged: p.merged, title: p.title, body: p.body, head: p.head, base: p.base, sha: p.state === "open" ? r.repo.branches[p.head]?.sha ?? p.sha : p.sha, labels: [...p.labels], comments: [...p.comments], reviewers: [...p.reviewers], html_url: p.url })) });
+      } else {
+        readBody(req, GIT_BODY_MAX)
+          .then((text) => {
+            const body = JSON.parse(text || "{}") ?? {};
+            const n = Number(pulls[3]);
+            if (pulls[4] === "close") {
+              closePull(r, n);
+              log({ kind: "github-fake", scenario: r.sid, closePull: r.repo.id, number: n });
+              return send(res, 200, { ok: true });
+            }
+            const made = mergePull(r, n, { method: body.method, files: body.files ?? {} });
+            log({ kind: "github-fake", scenario: r.sid, mergePull: r.repo.id, number: n, method: body.method ?? "merge" });
+            return send(res, 200, { ok: true, ...made });
+          })
+          .catch((err) => send(res, err?.code === "E2E_GITHUB_FAKE_CONFLICT" ? 409 : 400, { error: String(err?.message ?? err) }));
       }
       return true;
     }
@@ -1217,6 +1444,10 @@ export async function startGithubFake({ listenPort = 0, host = "127.0.0.1", conf
  *   statuses(sid, repoId)     {statuses: {sha: [{state, description,
  *                             context, target_url}]}}: every commit status
  *                             GitHub took, oldest first
+ *   pulls(sid, repoId)        {pulls: [...]}: every pull request
+ *   mergePull(sid, repoId, n, {method, files})   merge it → {commit};
+ *                             `files` {path: Buffer | string | null}
+ *   closePull(sid, repoId, n) close it unmerged
  * E2E_CAPABILITY without the capability; E2E_GITHUB_FAKE when a control
  * route answers otherwise than 200.
  */
@@ -1275,6 +1506,17 @@ export function githubFake(target, { fetchImpl = fetch } = {}) {
     },
     protect: (scenario, repoId, { branch, refuse, flag, rules } = {}) => call("PUT", `${repoPath(scenario, repoId)}/protection`, { branch, refuse, flag, rules }),
     statuses: (scenario, repoId) => call("GET", `${repoPath(scenario, repoId)}/statuses`),
+    pulls: (scenario, repoId) => call("GET", `${repoPath(scenario, repoId)}/pulls`),
+    mergePull(scenario, repoId, n, { method = "merge", files = {} } = {}) {
+      if (!Number.isSafeInteger(n) || n <= 0) throw new TypeError("githubFake.mergePull: a pull request's number");
+      if (!files || typeof files !== "object" || Array.isArray(files)) throw new TypeError("githubFake.mergePull: files is {path: Buffer | string | null}");
+      const encoded = Object.fromEntries(Object.entries(files).map(([p, v]) => [p, v === null ? null : Buffer.from(v).toString("base64")]));
+      return call("POST", `${repoPath(scenario, repoId)}/pulls/${n}/merge`, { method, files: encoded });
+    },
+    closePull(scenario, repoId, n) {
+      if (!Number.isSafeInteger(n) || n <= 0) throw new TypeError("githubFake.closePull: a pull request's number");
+      return call("POST", `${repoPath(scenario, repoId)}/pulls/${n}/close`, {});
+    },
     webhookSecret() {
       const dir = target.stack?.treeDir;
       if (!dir) throw fakeError("E2E_CAPABILITY", `stack ${target.runId} names no tree`);

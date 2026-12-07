@@ -552,3 +552,26 @@ test("a 403 saying \"secondary rate limit\" with no headers is transient and wai
   const plain = await failing(403, {}, say("Resource not accessible by integration"));
   assert.deepEqual([plain.permanent, plain.retryAfter], [true, undefined]);
 });
+
+test("del sends a DELETE with no body under the same limits, and a 204 with nothing in it is success", async () => {
+  await withFetch(() => new Response(null, { status: 204 }), async (seen) => {
+    assert.equal(await gh.userApi("tok").del("/repos/acme/docs/git/refs/heads/bikeshed/x"), null);
+    const { url, init } = seen.calls[0];
+    assert.equal(init.method, "DELETE");
+    assert.equal(url, "https://api.github.com/repos/acme/docs/git/refs/heads/bikeshed/x");
+    assert.equal(init.body, undefined);
+    assert.equal(init.redirect, "error");
+    assert.equal(init.headers.Authorization, "Bearer tok");
+    assert.deepEqual(seen.timeouts, [10_000]);
+  });
+  await withFetch(() => new Response('{"message":"Reference does not exist"}', { status: 422 }), async () => {
+    await assert.rejects(gh.userApi("t").del("/x"), (e) => e instanceof gh.GithubError && e.status === 422 && e.permanent);
+  });
+  await withFetch(() => new Response("", { status: 502 }), async () => {
+    await assert.rejects(gh.userApi("t").del("/x"), (e) => e instanceof gh.GithubError && !e.permanent);
+  });
+  await withFetch(() => { throw new TypeError("fetch failed", { cause: new Error("unexpected redirect") }); }, async () => {
+    await assert.rejects(gh.userApi("t").del("/x"), (e) => e instanceof gh.GithubError && e.status === 0 && e.permanent && /redirect/.test(e.message));
+  });
+  await assert.rejects(gh.userApi("t").del("@elsewhere.example/x"), (e) => e instanceof gh.GithubError && e.permanent);
+});
