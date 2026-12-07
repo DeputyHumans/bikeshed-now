@@ -270,6 +270,30 @@ test("a refused pull request holds changed-on-github, its branch deleted, and is
   assert.equal(said(w, "deck").state, "conflict");
 });
 
+test("GitHub refusing for good to read what a resumed pull request needs is that pull request refused, never the connection's pause", async () => {
+  const w = world();
+  const agreed = await bothSides(w);
+  // The pass dies once the branch has moved to its commit, before the pull request is opened.
+  let died = false;
+  w.tap({
+    after: (req, path) => {
+      if (!died && req.method === "PATCH" && path.includes("/git/refs/heads/bikeshed/")) {
+        died = true;
+        throw new Error("the pass died");
+      }
+    },
+  });
+  await assert.rejects(w.pass());
+  w.tap({});
+  assert.equal(above(w, "bikeshed/deck", agreed).length, 1);
+  // The next pass looks for the pull request it may have opened, and GitHub refuses the list for good.
+  w.gh.state.fail["/repositories/101/pulls?"] = 403;
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(said(w, "deck"), { state: "held", reason: "changed-on-github", path: "docs/deck", detail: ["docs/deck/index.md"] });
+  assert.deepEqual([w.conn().state, typeof w.conn().unreadable?.["pull:deck"], w.item("deck").pr, ours(w), pulls(w).length], ["active", "number", undefined, [], 0], "remembered, its record and its own branch let go");
+});
+
 test("a working copy no different from the branch's start opens nothing and waits editing", async () => {
   const w = world();
   w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });

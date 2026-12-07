@@ -144,7 +144,16 @@ export async function runPulls(s: Send, g: Gathered, plan: Plan): Promise<void> 
       if (!(await patchConnection(p, { dirty: true }))) throw new LeaseLost();
       break;
     }
-    const got = await carry(run, docId, planned);
+    let got: Carried;
+    try {
+      got = await carry(run, docId, planned);
+    } catch (error) {
+      // GitHub refusing anything else of it for good, a read included, is its pull request refused, never the connection's pause:
+      // whatever its record has written ahead goes, and a branch still its own is deleted.
+      if (!refused(error)) throw error;
+      const now = recordOf((await connectionRef(p.db, p.connId).collection("items").doc(docId).get()).data())?.pr;
+      got = await refuse(run, docId, planned, now, true);
+    }
     if ("stop" in got) break;
     if (got.wrote) {
       made += 1;
@@ -174,10 +183,10 @@ async function paced<T>(p: SendPass, bytes: number, call: () => Promise<T>): Pro
 
 /**
  * Write a document's `pr` ahead of a request, or with `next` null let it go, under the lease and only while its record still holds
- * `expect`: a record changed since leaves the document for the next loop. A document never sent gets a record for it alone, naming no
- * file; one let go of with nothing else in it goes.
+ * `expect`, or whatever it holds (`any`): a record changed since leaves the document for the next loop. A document never sent gets a
+ * record for it alone, naming no file; one let go of with nothing else in it goes.
  */
-async function keepPr(p: SendPass, docId: string, planned: PlannedItem, expect: PullRecord | undefined, next: PullRecord | null): Promise<boolean> {
+async function keepPr(p: SendPass, docId: string, planned: PlannedItem, expect: PullRecord | undefined | "any", next: PullRecord | null): Promise<boolean> {
   const connRef = connectionRef(p.db, p.connId);
   const ref = connRef.collection("items").doc(docId);
   const same = (a: PullRecord | undefined, b: PullRecord | undefined) =>
@@ -187,7 +196,7 @@ async function keepPr(p: SendPass, docId: string, planned: PlannedItem, expect: 
     if (!c.exists || !ours(p, c.data()?.lease)) return "lost" as const;
     const snap = await tx.get(ref);
     const had = recordOf(snap.data());
-    if (!same(had?.pr, expect)) return "moved" as const;
+    if (expect !== "any" && !same(had?.pr, expect)) return "moved" as const;
     if (next !== null && !had) tx.set(ref, { root: planned.root, path: planned.path, paths: {}, version: null, gitOf: {}, pr: next });
     else if (next !== null) tx.update(ref, { pr: next });
     else if (had && Object.keys(had.paths).length === 0 && had.version === null) tx.delete(ref);
@@ -484,17 +493,18 @@ async function moveBranch(run: Run, docId: string, planned: PlannedItem, pr: Pul
 }
 
 /**
- * GitHub refused this document's pull request, or every name for its branch is in use: it is remembered for an hour, its `pr` goes,
- * a branch still its own (`ours`) is deleted, and it waits as it would have without one.
+ * GitHub refused this document's pull request, or every name for its branch is in use: it is remembered for an hour, whatever `pr`
+ * its record holds goes, a branch still its own (`ours`) is deleted, and it waits as it would have without one.
  */
 async function refuse(run: Run, docId: string, planned: PlannedItem, pr: PullRecord | undefined, ours_: boolean): Promise<Carried> {
   await rememberUnreadable(run.s.p, [pullKey(docId)]);
   if (pr) await drop(run, docId, planned, pr, ours_);
+  else await keepPr(run.s.p, docId, planned, "any", null);
   console.warn(`[github] pull request refused: ${run.s.p.connId}`);
   return { stands: { state: "held", reason: planned.reason ?? "changed-on-github", ...(planned.detail ? { detail: planned.detail } : {}) }, wrote: true };
 }
 
-/** Let a `pr` go, deleting its branch when that is still its own: at its start or at its commit. */
+/** Let a document's `pr` go, whatever its record holds, deleting `pr`'s branch when that is still its own: at its start or at its commit. */
 async function drop(run: Run, docId: string, planned: PlannedItem, pr: PullRecord, ours_: boolean): Promise<void> {
   const { s, api } = run;
   if (ours_) {
@@ -507,5 +517,5 @@ async function drop(run: Run, docId: string, planned: PlannedItem, pr: PullRecor
       }
     }
   }
-  await keepPr(s.p, docId, planned, pr, null);
+  await keepPr(s.p, docId, planned, "any", null);
 }
