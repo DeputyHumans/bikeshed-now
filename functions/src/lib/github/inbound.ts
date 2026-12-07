@@ -522,7 +522,9 @@ function scopeOf(input: InboundInput): Scope {
     return m !== undefined && beneath(m.path, p);
   };
 
-  // Compare's renames per mapping, from → to; a file named twice with two places is no rename at all.
+  // Compare's renames per mapping, from → to; a file named twice with two places is no rename at all. A place in another mapping is
+  // never a rename of this one's (ruling R85), so it makes no second place: a compare spanning Bikeshed's own commit can pair a file
+  // with an identical copy that commit sent there (ruling 4b-R59).
   const renames = new Map<string, Map<string, string | null> | null>();
   for (const m of input.mappings) {
     const list = Object.hasOwn(input.renames ?? {}, m.folderId) ? input.renames[m.folderId] : null;
@@ -531,7 +533,7 @@ function scopeOf(input: InboundInput): Scope {
       continue;
     }
     const map = new Map<string, string | null>();
-    for (const [from, to] of list) map.set(from, map.has(from) && map.get(from) !== to ? null : to);
+    for (const [from, to] of list) if (beneath(m.path, to)) map.set(from, map.has(from) && map.get(from) !== to ? null : to);
     renames.set(m.folderId, map);
   }
 

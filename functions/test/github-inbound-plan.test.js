@@ -259,6 +259,23 @@ test("a rename out of every synced folder is a deletion", () => {
 const OTHER = { folderId: "S", path: "ben", ownerUid: DANA, live: 10 };
 const OTHER_ROOT = { S: { parentId: null, name: "ben", dir: "ben", ownerUid: DANA } };
 
+test("a file a compare names renamed both into another mapping and within its own is renamed within its own: the place across is never one of its (ruling 4b-R59)", () => {
+  // A compare from an older base spans Bikeshed's own commit, which sent an identical copy into ben's folder, and GitHub's rename of
+  // Guides: git pairs the file with both. The place in ben's is no rename of this mapping's (ruling R85), so it is no second place.
+  check(
+    "docs/Guides/a.md to ben/a.md and to docs/Manuals/a.md",
+    input({
+      mappings: [mapping(), OTHER],
+      docs: { d1: doc({ folder: "F", fileName: "a.md" }), d2: doc({ folder: "F", fileName: "b.md" }) },
+      records: { d1: rec("docs/Guides/a.md", { "docs/Guides/a.md": A }), d2: rec("docs/Guides/b.md", { "docs/Guides/b.md": B }) },
+      github: { "ben/a.md": A, "docs/Manuals/a.md": A, "docs/Manuals/b.md": B },
+      renames: { R: [["docs/Guides/a.md", "ben/a.md"], ["docs/Guides/a.md", "docs/Manuals/a.md"], ["docs/Guides/b.md", "docs/Manuals/b.md"]], S: [] },
+      folders: { ...OTHER_ROOT, F: folder("R", "Guides", "docs/Guides") },
+    }),
+    plan({ actions: [{ kind: "moveFolder", folderId: "F", toDir: "docs", name: "Manuals" }], deletes: { R: { count: 0, items: [] }, S: { count: 0, items: [] } } }),
+  );
+});
+
 test("a rename into another mapping's folder is a deletion in its own, behind the breaker, and the file there is new to that mapping (ruling R85)", () => {
   check(
     "docs/plan.md to ben/plan.md, both mappings Dana's",
