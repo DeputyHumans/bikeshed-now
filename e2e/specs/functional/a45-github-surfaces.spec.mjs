@@ -51,11 +51,11 @@
  * whatever version GitHub holds, so the viewer never reads Syncing and step
  * 5 fails on "reads Syncing, then GitHub"; and `stale-status` reverts the
  * server's clearing of a gone document the walk didn't list, and step 8
- * fails on "keeps its marker and no status (M-7)"; and `banner-squeeze`
- * lets a banner's button shrink with its sentence again, so on a phone the
- * touch floor squeezes it and its label spills out over the sentence, and
- * step 3 fails on "keeps its words whole, inside it and the banner, clear
- * of the sentence". Five in all.
+ * fails on "keeps its marker and that it was sent, and no status (M-7)";
+ * and `banner-squeeze` lets a banner's button shrink with its sentence
+ * again, so on a phone the touch floor squeezes it and its label spills out
+ * over the sentence, and step 3 fails on "keeps its words whole, inside it
+ * and the banner, clear of the sentence". Five in all.
  *
  * When the stack does not answer: the case declares inconclusiveOnCaseTimeout
  * and inconclusiveOnRequestStall, so Hosting's cut-off ends it INCONCLUSIVE.

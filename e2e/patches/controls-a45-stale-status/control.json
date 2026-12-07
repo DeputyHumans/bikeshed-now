@@ -1,5 +1,5 @@
 {
-  "oracle": "A45.1 a document trashed with its subfolder keeps its marker and no status (M-7), so nothing says it is on GitHub",
+  "oracle": "A45.1 a document trashed with its subfolder keeps its marker and that it was sent, and no status (M-7), so nothing says what its state on GitHub is",
   "what": "writeStatuses (functions/src/lib/github/send.ts) again writes only documents the walk listed, so a document left in a trashed subfolder, which the walk never lists, keeps its synced status for good",
   "target": {
     "spec": "e2e/specs/functional/a45-github-surfaces.spec.mjs",
@@ -9,6 +9,6 @@
     "--github-fake"
   ],
   "expect": {
-    "message": "keeps its marker and no status \\(M-7\\)"
+    "message": "keeps its marker and that it was sent, and no status \\(M-7\\)"
   }
 }
