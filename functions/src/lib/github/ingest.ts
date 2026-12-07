@@ -93,7 +93,12 @@
  *    it is made its record, and every record a folder moved so holds, is that
  *    mapping's (ruling R85); one a pass took there and stopped before that
  *    becomes that mapping's first, and while such a mapping takes no changes,
- *    a move into it waits for it (rulings 5a-R12, 5a-R13). A folder GitHub
+ *    a move into it waits for it (rulings 5a-R12, 5a-R13). A move out of such
+ *    a mapping into a served one is claimed and remembered there, never new
+ *    there, until it follows; and a mapping whose folder is gone from GitHub
+ *    keeps its tree and records for the loop only to follow what GitHub
+ *    moved out of it into another of the same owner (ruling 5a-R15). A
+ *    folder GitHub
  *    names that Bikeshed lacks is made with GitHub's name, but only once
  *    everything that would refuse the move wherever it went has been asked,
  *    so a move refused for the document itself makes none, however often it
@@ -167,7 +172,7 @@ import { directoryOf } from "./layout";
 import { assignWriters, eligibility, placedAt, rootOf, scanShown, shownAgain, shownDirectories, textKindOf, versionRoom, writesOf } from "./shown";
 import { connectionRef, ours, stillOurs } from "./lease";
 import { isOtherRoot } from "./marker";
-import { HASH_MEMORY_MS, LeaseLost, listMapped, mainPath, MAX_FILE_BYTES, readBranch, recordShape, writeTimeoutMs, type BranchRead, type ItemRecord, type Listed, type SendBucket, type SendHooks, type SendPass } from "./send";
+import { HASH_MEMORY_MS, LeaseLost, listMapped, mainPath, MAX_FILE_BYTES, readBranch, recordShape, restingOf, writeTimeoutMs, type BranchRead, type ItemRecord, type Listed, type SendBucket, type SendHooks, type SendPass } from "./send";
 
 /** The most documents, a folder counting as one, a loop of ingest takes; the rest wait for the next loop. */
 export const INGEST_DOCUMENTS = 100;
@@ -440,10 +445,20 @@ async function ingest(s: IngestPass): Promise<Ingested> {
   const read: BranchRead = { paths, ...branch };
   // Put them back on GitHub for a folder still gone from GitHub: its records let go of their files before anything is decided.
   await putBackEvery(s.p, s.hooks, s.mappings, listed, branch.folders);
-  // A mapping whose folder is gone from GitHub is planned no part of: none of its documents reads as removed.
-  await settleGone(s.p, s.hooks, s.mappings, listed, branch.folders);
-  for (const [docId, r] of mine) if (!roots.has(r.root) || (Object.keys(r.paths).length === 0 && r.moved === undefined)) mine.delete(docId);
-  const run = new Run(s, api, listed, mine, read);
+  // A mapping whose folder is gone from GitHub is planned no part of: none of its documents reads as removed. But one GitHub moved
+  // into another mapping of the same owner follows it from there, since nothing else could ever answer that move (ruling 5a-R15): so
+  // its tree, as listed, and its records stay with the loop, for the plan to decide only that.
+  const before = { roots: new Map(roots), listings: [...listed.listings] };
+  const left = await settleGone(s.p, s.hooks, s.mappings, listed, branch.folders);
+  const departed: Departed[] = [];
+  for (const root of [...left].sort(byString)) {
+    const listing = before.listings.find((l) => l.root === root)?.listing;
+    const path = before.roots.get(root);
+    if (listing && path !== undefined) departed.push({ root, path, listing });
+  }
+  const kept = (root: string) => roots.has(root) || departed.some((d) => d.root === root);
+  for (const [docId, r] of mine) if (!kept(r.root) || (Object.keys(r.paths).length === 0 && r.moved === undefined)) mine.delete(docId);
+  const run = new Run(s, api, listed, mine, read, departed);
   return { ...(await run.go()), mappings: serving() };
 }
 
@@ -467,6 +482,31 @@ const fileCap = (rel: string): number => (isStageable(rel) ? MAX_FILE_BYTES : MA
 const unitOf = (a: InboundAction) => ("docId" in a ? a.docId : `folder:${a.folderId}`);
 /** A document or a folder put in the Trash, or a listing taken out of its folder: what the breaker weighs. */
 const isDeletion = (a: InboundAction) => a.kind === "trash" || a.kind === "trashFolder" || a.kind === "unplace";
+
+/** The most records of a resting mapping one mapping remembers waiting in it, the newest kept (ruling 5a-R15). */
+export const PARKED_KEPT = 500;
+
+/** What a mapping remembers of a resting mapping's records GitHub moved into it, by document: where, from which path, and since when. */
+type Remembered = Record<string, { place: string; from: string; at: number }>;
+
+/** A mapping's `parked`, what it remembers, read as it is stored, anything else dropped. */
+function rememberedOf(m: DocumentData | undefined): Remembered {
+  const out: Remembered = {};
+  const raw = m?.parked as Record<string, unknown> | undefined;
+  if (raw === null || typeof raw !== "object") return out;
+  for (const [docId, v] of Object.entries(raw)) {
+    const e = v as { place?: unknown; from?: unknown; at?: unknown } | null;
+    if (e && typeof e.place === "string" && typeof e.from === "string" && typeof e.at === "number") out[docId] = { place: e.place, from: e.from, at: e.at };
+  }
+  return out;
+}
+
+/** A mapping whose folder is gone from GitHub this loop, paused `path-gone`, with its tree as the loop listed it (ruling 5a-R15). */
+interface Departed {
+  root: string;
+  path: string;
+  listing: Listed["listings"][number]["listing"];
+}
 
 /** One loop's ingest, from what was listed and read. */
 class Run {
@@ -530,6 +570,8 @@ class Run {
   private writers: ArriveContext["owners"] | null = null;
   /** Every path the records account for on the branch, as this loop's inbound plan has them (`InboundPlan.claims`). */
   private claimed: ReadonlySet<string> = new Set();
+  /** Where each record of a resting mapping went, in a served mapping that claims it, as this loop's plan has it (ruling 5a-R15). */
+  private parked: NonNullable<InboundPlan["parked"]> = {};
   /** Each loose page's copies Bikeshed changed, which no import of GitHub's touches (ruling 4b-R33). */
   private readonly keptCopies = new Map<string, Set<string>>();
 
@@ -539,6 +581,7 @@ class Run {
     private readonly listed: Listed,
     private readonly mine: Map<string, ItemRecord>,
     private readonly read: BranchRead,
+    private readonly departed: Departed[] = [],
   ) {
     this.p = s.p;
     this.db = s.p.db;
@@ -552,6 +595,15 @@ class Run {
         this.atDir.set(f.dir, f.id);
       }
       for (const d of listing.docs) this.docs.set(d.id, { data: d.data, folderId: d.folderId, root, ...(d.placed ? { placed: true as const } : {}) });
+    }
+    // A folder gone from GitHub: its tree as listed, for the plan to follow what GitHub moved out of it into another mapping. A document
+    // a served tree lists is that tree's.
+    for (const { root, listing } of departed) {
+      for (const f of listing.folders) {
+        this.folders.set(f.id, { parentId: f.parentId, name: f.name, dir: f.dir, ownerUid: f.ownerUid, root });
+        this.atDir.set(f.dir, f.id);
+      }
+      for (const d of listing.docs) if (!this.docs.has(d.id)) this.docs.set(d.id, { data: d.data, folderId: d.folderId, root, ...(d.placed ? { placed: true as const } : {}) });
     }
     const push = s.conn.lastPush as { login?: unknown; after?: unknown } | undefined;
     this.via = githubVia(push?.after === this.head.sha && typeof push.login === "string" && push.login !== "" ? push.login : null, this.head.sha);
@@ -600,7 +652,13 @@ class Run {
     // One whose record keeps a place in a mapping that takes no changes now stays exactly as it is, held for that mapping: nothing of
     // it there is read, and its `moved` must outlast this loop (ruling 5a-R13).
     for (const docId of plan.waiting ?? []) this.mine.delete(docId);
+    // A folder gone from GitHub: only what the plan follows out of it is this loop's, and every other record of it stays exactly as it
+    // is, its folder paused `path-gone` (ruling 5a-R15).
+    const departing = new Set(plan.departing ?? []);
+    for (const [docId, rec] of [...this.mine]) if (this.departed.some((d) => d.root === rec.root) && !departing.has(docId)) this.mine.delete(docId);
     for (const [docId, hold] of Object.entries(plan.holds)) this.hold(docId, hold);
+    this.parked = plan.parked ?? {};
+    await this.rememberParked();
     // One a pass took into another mapping of the same owner and stopped before its record became that mapping's: it becomes it now,
     // before anything else, as the plan decided it (ruling R85).
     const rehomed = new Map<string, string[]>();
@@ -794,7 +852,7 @@ class Run {
       const got = await bringIn(this.arriveContext(root, used, memory, claimed), planned, budget);
       if (got.outcome !== "lost") await this.rememberRefused();
       if (got.outcome !== "done") return { outcome: got.outcome, waits, notSynced };
-      notSynced[root] = got.notSynced;
+      notSynced[root] = [...got.notSynced, ...this.parkedPages(root)];
       await this.writeArriving(root, got.waiting);
       if (got.waiting > 0) waits = true;
     }
@@ -952,6 +1010,36 @@ class Run {
       if (id !== undefined && this.folders.get(id)?.root === root) return id;
     }
     return root;
+  }
+
+  /**
+   * What each served mapping remembers of a resting mapping's records GitHub moved into it, as this loop's plan found them, under the
+   * lease: the newest `PARKED_KEPT`, each keeping when it was first remembered at the same place, deleted at none. One no longer found,
+   * its record served now and following, gone, or its document deleted for good, is forgotten, and its file comes in as any new one
+   * (ruling 5a-R15).
+   */
+  private async rememberParked(): Promise<void> {
+    for (const root of [...this.listed.roots.keys()].sort(byString)) {
+      const had = rememberedOf(this.mappingData.get(root));
+      const now = this.p.now();
+      const want: Remembered = {};
+      for (const [docId, e] of Object.entries(this.parked)) {
+        if (e.root !== root) continue;
+        want[docId] = { place: e.place, from: e.from, at: had[docId]?.place === e.place ? had[docId].at : now };
+      }
+      const kept = Object.fromEntries(Object.entries(want).sort(([a, x], [b, y]) => y.at - x.at || byString(a, b)).slice(0, PARKED_KEPT));
+      if (JSON.stringify(Object.entries(kept).sort(([a], [b]) => byString(a, b))) === JSON.stringify(Object.entries(had).sort(([a], [b]) => byString(a, b)))) continue;
+      const after = await this.s.hooks.settleMapping(root, (_m, c) => (ours(this.p, c.lease) ? { parked: Object.keys(kept).length > 0 ? kept : DELETE } : null));
+      if (after) this.mappingData.set(root, after as DocumentData);
+    }
+  }
+
+  /** The files a mapping claims for a resting mapping's records, each listed as waiting for that mapping, by its path (ruling 5a-R15). */
+  private parkedPages(root: string): PageEntry[] {
+    return Object.values(this.parked)
+      .filter((e) => e.root === root)
+      .map((e) => ({ root, path: e.place, state: "held" as const, reason: "folder-paused" as const, detail: [e.from], folder: this.nearestFolder(root, dirOf(e.place)) }))
+      .sort((a, b) => byString(a.path, b.path));
   }
 
   /** A mapping's `arriving`: how many units of its new files wait for a later loop, deleted at none. */
@@ -1232,6 +1320,29 @@ class Run {
     return [...tooLargeIn(docId, v)].filter((rel) => !Object.hasOwn(rec.paths, join(path, rel)) && !leftOut(rel, kind) && !isRendering(rel, v)).sort(byString);
   }
 
+  /**
+   * Of a resting mapping's records that a served mapping may claim, by what it remembers or its compare names renamed from their
+   * files, those whose documents are deleted for good, read a chunk at a time: none of them waits anywhere (ruling 5a-R15).
+   */
+  private async forgottenOf(resting: NonNullable<InboundInput["resting"]>, renames: InboundInput["renames"], parked: NonNullable<InboundInput["parked"]>): Promise<string[]> {
+    const restingRoots = new Set(resting.map((r) => r.folderId));
+    const renamedFrom = new Set(Object.values(renames).flatMap((list) => (list ?? []).map(([from]) => from)));
+    const ids = [...this.listed.records]
+      .filter(([docId, rec]) => restingRoots.has(rec.root) && (Object.hasOwn(parked, docId) || Object.keys(rec.paths).some((p) => renamedFrom.has(p))))
+      .map(([docId]) => docId)
+      .sort(byString);
+    const out: string[] = [];
+    for (let i = 0; i < ids.length; i += CHUNK) {
+      const chunk = ids.slice(i, i + CHUNK);
+      const snaps = await this.db.getAll(...chunk.map((id) => docRef(this.db, asDocId(id))));
+      snaps.forEach((snap, j) => {
+        const data = snap.data();
+        if (!snap.exists || !data || isPurged(data)) out.push(chunk[j]);
+      });
+    }
+    return out;
+  }
+
   /** The plan's input: every listed document and folder, every record, and GitHub's side with compare's renames. */
   private async input(): Promise<InboundInput> {
     const docs: Record<string, InboundDoc> = {};
@@ -1285,12 +1396,20 @@ class Run {
     const folders: InboundInput["folders"] = {};
     for (const [id, f] of this.folders) folders[id] = { parentId: f.parentId, name: f.name, dir: f.dir, ownerUid: f.ownerUid };
     const live = this.liveCounts();
-    const mappings = [...this.listed.roots].map(([folderId, path]) => ({ folderId, path, ownerUid: this.mapping(folderId).ownerUid, live: live.get(folderId) ?? 0 }));
-    // The connection's other mappings, this loop's left out among them: none takes changes now (rulings 5a-R12, 5a-R13).
-    const resting = [...(this.s.resting ?? []), ...this.s.mappings]
-      .filter(([id]) => !this.listed.roots.has(id))
-      .map(([folderId, m]) => ({ folderId, path: typeof m.path === "string" ? m.path : "", ownerUid: String(m.ownerUid ?? "") }));
-    return { mappings, docs, records, github: this.read.github, renames: await this.renames(), folders, ignored: this.read.ignored, resting };
+    const mappings: InboundInput["mappings"] = [
+      ...[...this.listed.roots].map(([folderId, path]) => ({ folderId, path, ownerUid: this.mapping(folderId).ownerUid, live: live.get(folderId) ?? 0 })),
+      // Gone from GitHub this loop: planned only to follow what GitHub moved out of it into another mapping (ruling 5a-R15).
+      ...this.departed.map((d) => ({ folderId: d.root, path: d.path, ownerUid: this.mapping(d.root).ownerUid, live: live.get(d.root) ?? 0, gone: true as const })),
+    ];
+    const resting = restingOf(this.s, (id) => this.listed.roots.has(id) || this.departed.some((d) => d.root === id));
+    const renames = await this.renames();
+    // What each mapping remembers of a resting one's records GitHub moved into it, and which of those documents are deleted for good.
+    const parked: NonNullable<InboundInput["parked"]> = {};
+    for (const [root, m] of [...this.s.mappings, ...(this.s.resting ?? [])]) {
+      for (const [docId, at] of Object.entries(rememberedOf(m))) if (!Object.hasOwn(parked, docId)) parked[docId] = { root, place: at.place };
+    }
+    const forgotten = await this.forgottenOf(resting, renames, parked);
+    return { mappings, docs, records, github: this.read.github, renames, folders, ignored: this.read.ignored, resting, parked, forgotten };
   }
 
   /**

@@ -574,8 +574,6 @@ test("a record keeping GitHub's place in a mapping that takes no changes this pa
   );
 });
 
-
-
 test("a record whose document left its tree keeps where GitHub moved it, so the send removes it there, and nowhere another record names (ruling R64)", () => {
   check(
     "four of Dana's documents moved out of her tree in Bikeshed: one renamed on GitHub, one whose record keeps GitHub's place, one where it was, and one renamed onto another record's path",
@@ -1430,6 +1428,67 @@ test("claims fed to the classifier leave a synced design's written files and a b
   }
 });
 
+/** Dana's docs mapping taking no changes this pass, paused, say, while ben's is served. */
+const DOCS_RESTING = { folderId: "R", path: "docs", ownerUid: DANA };
+const S_ONLY = { S: { count: 0, items: [] } };
+
+test("a record of a mapping taking no changes, whose file GitHub moved into a served mapping of the same owner, is claimed there and remembered, never new there (ruling 5a-R15)", () => {
+  const row = (over = {}, extra = {}) => ({
+    ...input({ mappings: [OTHER], docs: {}, records: { d1: rec("docs/plan.md", { "docs/plan.md": A }) }, github: { "ben/plan.md": A }, renames: { S: [["docs/plan.md", "ben/plan.md"]] }, folders: OTHER_ROOT, ...over }),
+    resting: [DOCS_RESTING],
+    ...extra,
+  });
+  const claimed = (name, r, parked) => {
+    check(name, r, { ...plan({ deletes: S_ONLY }), ...(parked ? { parked } : {}) });
+    return planInbound(r).claims;
+  };
+  const there = { d1: { root: "S", place: "ben/plan.md", from: "docs" } };
+  assert.deepEqual(claimed("ben's own compare names it", row(), there), ["ben/plan.md"], "ben's claims it");
+  const remembered = { parked: { d1: { root: "S", place: "ben/plan.md" } } };
+  assert.deepEqual(claimed("remembered, with ben's compare moved on", row({ renames: { S: [] } }, remembered), there), ["ben/plan.md"]);
+  claimed(
+    "remembered, and renamed within ben's since",
+    row({ github: { "ben/archive/plan.md": A }, renames: { S: [["ben/plan.md", "ben/archive/plan.md"]] } }, remembered),
+    { d1: { root: "S", place: "ben/archive/plan.md", from: "docs" } },
+  );
+  claimed("its document deleted for good: nothing waits for it", row({}, { forgotten: ["d1"] }));
+  claimed("gone from ben's too: nothing there to claim", row({ github: {}, renames: { S: [] } }, remembered));
+  claimed("ben's is another owner's: the file is new there, as before", row({ mappings: [BENS], folders: BENS_ROOT }));
+});
+
+test("a record a served mapping remembers is followed there once its own mapping is served, whatever compare says (ruling 5a-R15)", () => {
+  check(
+    "docs resumed, no compare naming the move",
+    {
+      ...input({ mappings: [mapping(), OTHER], docs: { d1: doc() }, records: { d1: rec("docs/plan.md", { "docs/plan.md": A }) }, github: { "ben/plan.md": A }, renames: { R: [], S: [] }, folders: OTHER_ROOT }),
+      parked: { d1: { root: "S", place: "ben/plan.md" } },
+    },
+    plan({ actions: [{ kind: "move", docId: "d1", toDir: "ben", fileName: "plan.md", into: "S" }], deletes: NONE_DELETED }),
+  );
+});
+
+test("a mapping whose folder is gone from GitHub follows each record GitHub moved into another of the same owner, and leaves every other exactly as it is (ruling 5a-R15)", () => {
+  check(
+    "docs gone: plan moved into ben's, Lee's renamed there, b.md gone with it",
+    input({
+      mappings: [mapping({ gone: true }), OTHER],
+      docs: { d1: doc(), d2: doc({ fileName: "b.md" }), d3: doc({ fileName: "c.md", ownerUid: LEE }) },
+      records: { d1: rec("docs/plan.md", { "docs/plan.md": A }), d2: rec("docs/b.md", { "docs/b.md": B }), d3: rec("docs/c.md", { "docs/c.md": C }) },
+      github: { "ben/plan.md": A, "ben/c.md": C },
+      renames: { S: [["docs/plan.md", "ben/plan.md"], ["docs/c.md", "ben/c.md"]] },
+      folders: OTHER_ROOT,
+    }),
+    {
+      ...plan({
+        actions: [{ kind: "move", docId: "d1", toDir: "ben", fileName: "plan.md", into: "S" }],
+        holds: { d3: { reason: "moved-on-github", detail: ["ben/c.md"], moved: "ben/c.md" } },
+        deletes: NONE_DELETED,
+      }),
+      departing: ["d1", "d3"],
+    },
+  );
+});
+
 // ── Spelling and order ──────────────────────────────────────────────────
 
 /** Names every rule reads, kept as they are: a page, what layout leaves out, and what a design writes. */
@@ -1458,6 +1517,8 @@ function respelled(row) {
     // Respelling twice gives the path back, so what .bikeshedignore leaves alone is asked of the path as it was.
     ...(row.ignored ? { ignored: (p, dir) => row.ignored(respell(p), dir) } : {}),
     ...(row.resting ? { resting: row.resting.map((r) => ({ ...r, path: respell(r.path) })) } : {}),
+    ...(row.parked ? { parked: Object.fromEntries(Object.entries(row.parked).map(([id, e]) => [id, { ...e, place: respell(e.place) }])) } : {}),
+    ...(row.forgotten ? { forgotten: row.forgotten } : {}),
   };
 }
 
@@ -1482,6 +1543,8 @@ function substance(p, map = (x) => x) {
     claims: sorted(p.claims.map(map)),
     ...(p.waiting ? { waiting: sorted(p.waiting) } : {}),
     ...(p.rehome ? { rehome: p.rehome } : {}),
+    ...(p.parked ? { parked: Object.fromEntries(Object.entries(p.parked).map(([id, e]) => [id, { ...e, place: map(e.place), from: map(e.from) }])) } : {}),
+    ...(p.departing ? { departing: p.departing } : {}),
   };
 }
 
@@ -1515,6 +1578,8 @@ test("the plan is the same however paths are spelled or ordered", () => {
       folders: reorder(row.folders, n + 7),
       ...(row.ignored ? { ignored: row.ignored } : {}),
       ...(row.resting ? { resting: shuffled(row.resting, n + 8) } : {}),
+      ...(row.parked ? { parked: reorder(row.parked, n + 9) } : {}),
+      ...(row.forgotten ? { forgotten: shuffled(row.forgotten, n + 10) } : {}),
     };
     assert.deepEqual(planInbound(reordered), p, `reordered case ${n}`);
   });

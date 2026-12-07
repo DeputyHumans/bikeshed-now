@@ -242,7 +242,8 @@ export type PageReason =
   | "link-on-github"
   | "invalid-on-github"
   | "no-access"
-  | "unreadable-on-github";
+  | "unreadable-on-github"
+  | "folder-paused";
 
 /** A document's marker: its root, its connection, and how it stands. */
 export interface DocSync {

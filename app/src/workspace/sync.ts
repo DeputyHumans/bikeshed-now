@@ -543,6 +543,7 @@ const PAGE_REASONS: Record<PageReason, true> = {
   "invalid-on-github": true,
   "no-access": true,
   "unreadable-on-github": true,
+  "folder-paused": true,
 };
 const isPageReason = (r: unknown): r is PageReason => typeof r === "string" && Object.hasOwn(PAGE_REASONS, r);
 
@@ -586,6 +587,14 @@ export function pageWords(reason: PageReason | undefined, page: { detail?: reado
       return { fact: `The person who connected this folder can't add documents to ${ctx.folder ?? "that folder"}.`, fix: "Give them edit access to it." };
     case "unreadable-on-github":
       return { fact: "GitHub didn't hand it over in time, so it comes in later.", fix: "Choose Sync now to try again." };
+    case "folder-paused":
+      // A file GitHub moved here from a folder of the same owner's that is paused: its document follows it here once that folder syncs.
+      return other !== undefined
+        ? {
+            fact: `It was moved here on GitHub from ${pathWords(other)}, and waits until ${pathWords(other)} on GitHub syncs again, when its document follows it here.`,
+            fix: `Whoever manages ${pathWords(other)} can answer its question or resume it.`,
+          }
+        : { fact: "It was moved here on GitHub from a paused folder, and waits until that folder syncs again, when its document follows it here.", fix: "Whoever manages that folder can answer its question or resume it." };
     default:
       return { fact: "It doesn't come into Bikeshed.", fix: "" };
   }

@@ -197,7 +197,10 @@ export interface PlannedItem {
  * document holds it, so it has no `docId`. Its `path` is the page, or the
  * directory that accounts for everything beneath it; `folder` is the Bikeshed
  * folder at its directory, or the nearest one above, which its rollup counts
- * it under. Only `unreadable-on-github` is `held`: it comes in later.
+ * it under. Only `unreadable-on-github` and `folder-paused` are `held`: the
+ * first comes in later, and the second is a file GitHub moved in from a
+ * mapping of the same owner that takes no changes, which its document
+ * follows once that mapping does (ruling 5a-R15).
  */
 export interface PageEntry {
   root: string;
@@ -217,7 +220,8 @@ export type PageEntryReason =
   | "lfs-on-github"
   | "invalid-on-github"
   | "no-access"
-  | "unreadable-on-github";
+  | "unreadable-on-github"
+  | "folder-paused";
 
 /** One entry of a mapping's attention list: a document that isn't synced, or, with no `docId`, a page that doesn't come in. */
 export interface Attention {

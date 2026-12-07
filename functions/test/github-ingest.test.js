@@ -1399,7 +1399,6 @@ test("after a pass stops between taking a document into another mapping of the s
   assert.deepEqual(filesIn(w, "ben"), notes, "nothing in Notes on GitHub is written or deleted while it is paused");
   assert.deepEqual([w.item("plan")?.root, w.item("plan")?.moved], ["hb", "ben/plan.md"], "its record waits as the pass left it");
   assert.deepEqual([w.doc("plan").folderId, w.doc("plan").currentVersion], ["ben-notes", "v1"], "and so does the document, in Notes");
-  const base = w.mapping("ben-notes").seenSha ?? w.conn().headSha;
   await manageAs(w, "resume", "ben-notes");
   w.clock += MIN;
   await w.pass();
@@ -1408,7 +1407,102 @@ test("after a pass stops between taking a document into another mapping of the s
   assert.deepEqual(stateOf(w, "plan"), ["synced", undefined, "ben/plan.md"]);
   assert.equal(w.files()["ben/plan.md"], "# Plan, moved\n");
   assert.deepEqual(docIds(w), ["note", "other", "plan"]);
-  assert.ok(typeof base === "string");
+});
+
+/** Notes' entries for pages that don't come in, or wait: those with no document. */
+const pagesOf = (w, root) => (w.mapping(root)?.attention ?? []).filter((a) => a.docId === undefined).map((a) => [a.path, a.state, a.reason, a.detail]);
+/** Plan in Handbook, with a comment, Other beside it, and Note in Notes, all sent once. */
+async function threeSent(w) {
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  w.publish("other", "hb", { title: "Other", ...md("# Other\n") });
+  w.publish("note", "ben-notes", { title: "Note", ...md("# Note\n") });
+  w.store.set("docs/plan/versions/v1/annotations/t1", { resolved: false, anchor: { exact: "Plan" }, authorEmail: "ana@example.com" });
+  await w.pass();
+}
+const passes = async (w, n) => {
+  for (let i = 0; i < n; i++) {
+    w.clock += MIN;
+    await w.pass();
+  }
+};
+
+test("GitHub's move out of a paused mapping into another of the same owner never comes in there as a new document: the file waits, claimed, and its document follows once the first is resumed, whatever compare says by then (ruling 5a-R15)", async () => {
+  const w = anasTwo();
+  await threeSent(w);
+  await manageAs(w, "pause", "hb");
+  w.push({ "docs/plan.md": null, "ben/plan.md": "# Plan, moved\n" }, { renames: { "docs/plan.md": "ben/plan.md" } });
+  await passes(w, 2);
+  assert.deepEqual(docIds(w), ["note", "other", "plan"], "nothing new came in for it");
+  assert.deepEqual([w.doc("plan").folderId, w.doc("plan").trashed], ["hb", undefined], "it waits in Handbook");
+  assert.deepEqual(pagesOf(w, "ben-notes"), [["ben/plan.md", "held", "folder-paused", ["docs"]]], "Notes says the file waits for Handbook");
+  assert.deepEqual(Object.keys(w.mapping("ben-notes").parked ?? {}), ["plan"], "Notes remembers it");
+  // Notes reads on, so its own compare no longer names the move: what it remembers still keeps the file out.
+  w.push({ "ben/note.md": "# Note, edited\n" });
+  await passes(w, 2);
+  assert.deepEqual(docIds(w), ["note", "other", "plan"], "still nothing new");
+  noCompares(w);
+  await manageAs(w, "resume", "hb");
+  await passes(w, 2);
+  assert.deepEqual([w.doc("plan").folderId, w.doc("plan").trashed, w.doc("plan").currentVersion], ["ben-notes", undefined, "v2"], "the same document, followed into Notes with GitHub's edit");
+  assert.deepEqual(w.store.get("docs/plan/versions/v1/annotations/t1").anchor, { exact: "Plan" }, "its comments with it");
+  assert.equal(w.item("plan").root, "ben-notes");
+  assert.deepEqual(stateOf(w, "plan"), ["synced", undefined, "ben/plan.md"]);
+  assert.deepEqual(docIds(w), ["note", "other", "plan"], "and nothing came in for its file");
+  assert.equal(w.mapping("ben-notes").parked, undefined, "Notes no longer remembers it");
+  assert.deepEqual(pagesOf(w, "ben-notes"), []);
+});
+
+test("GitHub's move out of a mapping its breaker paused into another of the same owner waits too, and follows once the breaker is answered (ruling 5a-R15)", async () => {
+  const w = anasTwo();
+  w.publish("memo", "hb", { title: "Memo", ...md("# Memo\n") });
+  w.publish("memo2", "hb", { title: "Memo 2", ...md("# Memo 2\n") });
+  await threeSent(w);
+  // Two of four removed: Handbook's breaker trips.
+  w.push({ "docs/memo.md": null, "docs/memo-2.md": null });
+  await passes(w, 1);
+  assert.deepEqual([w.mapping("hb").state, w.mapping("hb").reason], ["paused", "deletes"]);
+  w.push({ "docs/plan.md": null, "ben/plan.md": "# Plan\n" }, { renames: { "docs/plan.md": "ben/plan.md" } });
+  await passes(w, 2);
+  assert.deepEqual(docIds(w), ["memo", "memo2", "note", "other", "plan"], "nothing new came in for it");
+  assert.deepEqual(pagesOf(w, "ben-notes"), [["ben/plan.md", "held", "folder-paused", ["docs"]]]);
+  await manageAs(w, "applyDeletes", "hb");
+  await passes(w, 2);
+  assert.deepEqual([w.doc("plan").folderId, w.doc("plan").trashed, w.item("plan").root], ["ben-notes", undefined, "ben-notes"], "followed into Notes");
+  assert.deepEqual(docIds(w), ["memo", "memo2", "note", "other", "plan"], "and nothing came in for its file");
+});
+
+test("moving every document of one mapping into another of the same owner follows each in the pass that finds the first folder gone: the same documents, with their comments, nothing new (ruling 5a-R15)", async () => {
+  const w = anasTwo();
+  await threeSent(w);
+  w.store.set("docs/other/versions/v1/annotations/t2", { resolved: false, anchor: { exact: "Other" }, authorEmail: "ana@example.com" });
+  // Everything of docs goes to ben: docs is gone from GitHub, which pauses Handbook path-gone before anything of it is planned.
+  w.push({ "docs/plan.md": null, "docs/other.md": null, "ben/plan.md": "# Plan\n", "ben/other.md": "# Other\n" }, { renames: { "docs/plan.md": "ben/plan.md", "docs/other.md": "ben/other.md" } });
+  await passes(w, 1);
+  for (const id of ["plan", "other"]) {
+    assert.deepEqual([w.doc(id).folderId, w.doc(id).trashed, w.item(id)?.root], ["ben-notes", undefined, "ben-notes"], `${id} followed into Notes`);
+  }
+  assert.deepEqual(docIds(w), ["note", "other", "plan"], "nothing new came in");
+  await passes(w, 2);
+  for (const id of ["plan", "other"]) assert.deepEqual(stateOf(w, id), ["synced", undefined, `ben/${id}.md`], id);
+  assert.deepEqual([w.store.get("docs/plan/versions/v1/annotations/t1").anchor, w.store.get("docs/other/versions/v1/annotations/t2").anchor], [{ exact: "Plan" }, { exact: "Other" }], "their comments with them");
+  assert.deepEqual(docIds(w), ["note", "other", "plan"]);
+  assert.equal(w.mapping("hb").state, "connected", "Handbook, its records all gone with them, names nothing gone and resumes");
+});
+
+test("a file waiting in a mapping for its document's paused mapping comes in as new once that mapping is removed (ruling 5a-R15)", async () => {
+  const w = anasTwo();
+  await threeSent(w);
+  await manageAs(w, "pause", "hb");
+  w.push({ "docs/plan.md": null, "ben/plan.md": "# Plan, moved\n" }, { renames: { "docs/plan.md": "ben/plan.md" } });
+  await passes(w, 2);
+  assert.deepEqual(docIds(w), ["note", "other", "plan"]);
+  await manageAs(w, "remove", "hb");
+  await passes(w, 3);
+  assert.equal(w.mapping("hb"), undefined, "Handbook no longer syncs");
+  const fresh = docIds(w).filter((id) => !["note", "other", "plan"].includes(id));
+  assert.deepEqual(fresh.map((id) => [w.doc(id).folderId, w.doc(id).sync?.path]), [["ben-notes", "ben/plan.md"]], "the file came in as a new document");
+  assert.deepEqual([w.doc("plan").folderId, w.doc("plan").trashed], ["hb", undefined], "and the first stays in Handbook");
+  assert.equal(w.mapping("ben-notes").parked, undefined);
 });
 
 /** Ana, in her own browser. */

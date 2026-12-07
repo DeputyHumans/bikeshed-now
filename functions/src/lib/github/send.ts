@@ -320,6 +320,22 @@ export interface Send {
   resting?: [string, DocumentData][];
 }
 
+/**
+ * The connection's mappings a pass doesn't serve, by `served`: its other mappings and those it was given but left out, each once,
+ * with its path and owner. Shared by ingest and the send, so the two never disagree about what rests (rulings 5a-R12, 5a-R13).
+ */
+export function restingOf(s: Pick<Send, "mappings" | "resting">, served: (id: string) => boolean): { folderId: string; path: string; ownerUid: string }[] {
+  const out = new Map<string, { folderId: string; path: string; ownerUid: string }>();
+  for (const [folderId, m] of [...(s.resting ?? []), ...s.mappings]) {
+    if (served(folderId) || out.has(folderId)) continue;
+    out.set(folderId, { folderId, path: typeof m.path === "string" ? m.path : "", ownerUid: String(m.ownerUid ?? "") });
+  }
+  return [...out.values()];
+}
+
+/** Strictly beneath a directory, the repository root `""` included, as the inbound plan reads a place. */
+const beneathDir = (dir: string, p: string) => (dir === "" ? p !== "" : p.startsWith(`${dir}/`));
+
 /** What a loop lists of Bikeshed: each connected tree, and every record of the connection. */
 export interface Listed {
   /** Each connected mapping's path, by its root, but for any paused while it was listed. */
@@ -806,8 +822,8 @@ async function gather(s: Send, reader: Reader, hashes: Hashes): Promise<Gathered
    * `folder-paused` naming its path, its record as it is, and leaves, or completes a move a pass stopped part way, once that mapping
    * is served (ruling 5a-R13).
    */
-  const resting = [...(s.resting ?? []), ...s.mappings].filter(([id]) => !roots.has(id)).map(([, m]) => (typeof m.path === "string" ? m.path : ""));
-  const restingAt = (p: string | undefined) => (p === undefined ? undefined : resting.find((r) => (r === "" ? p !== "" : p.startsWith(`${r}/`))));
+  const resting = restingOf(s, (id) => roots.has(id)).map((r) => r.path);
+  const restingAt = (p: string | undefined) => (p === undefined ? undefined : resting.find((r) => beneathDir(r, p)));
   const leaving = (docId: string, listedRoot: string | undefined, data: DocumentData | undefined): Pick<PlanItem, "leaves" | "movedTo" | "hold"> => {
     const rec = records.get(docId);
     if (!rec || rec.root === listedRoot) return {};

@@ -246,6 +246,7 @@ describe("a page on GitHub that doesn't come in", () => {
     ["link-on-github", [], "It's a link or a submodule, which Bikeshed can't bring in.", "Make it an ordinary file on GitHub."],
     ["invalid-on-github", ["docs/pitch/index.html", "a design system needs a DESIGN.md at its root"], "Bikeshed can't take it as it is: a design system needs a DESIGN.md at its root", "Fix it on GitHub."],
     ["unreadable-on-github", ["docs/slow.md"], "GitHub didn't hand it over in time, so it comes in later.", "Choose Sync now to try again."],
+    ["folder-paused", ["docs"], "It was moved here on GitHub from docs, and waits until docs on GitHub syncs again, when its document follows it here.", "Whoever manages docs can answer its question or resume it."],
   ];
   it.each(cases)("%s says its fact and its fix, word for word", (reason, detail, fact, fix) => {
     expect(pageWords(reason, { detail })).toEqual({ fact, fix });

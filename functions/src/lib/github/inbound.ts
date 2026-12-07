@@ -27,7 +27,13 @@ import { nameKey } from "./names";
  * (ruling 4b-R59). One into a mapping of the same owner that takes no
  * changes this pass (`resting`), whose part of the branch isn't read, waits
  * for it, held `folder-paused`, its record keeping GitHub's place, and
- * follows from there once that mapping takes changes (ruling 5a-R12). No
+ * follows from there once that mapping takes changes (ruling 5a-R12). The
+ * other way round, a record of a resting mapping whose files GitHub moved
+ * into a served one of the same owner is claimed there, never new there, and
+ * that mapping remembers where (`parked`), which the record follows from once
+ * its own mapping is served; a mapping paused `path-gone` this pass (`gone`)
+ * is planned only to follow such a move, every other record of it left as it
+ * is (ruling 5a-R15). No
  * rename lands in another owner's mapping, on a folder's directory, nor at,
  * inside or around a path another record names: such a place is read as no
  * rename at all, so a deletion stays one, behind the breaker, and a file in
@@ -229,7 +235,12 @@ export interface InboundRecord {
 }
 
 export interface InboundInput {
-  mappings: { folderId: string; path: string; ownerUid: string; live: number }[];
+  /**
+   * The mappings this pass plans. `gone`: paused `path-gone` this pass, its folder no longer on the branch; its records are planned
+   * only to follow GitHub's move of them into another mapping of the same owner, which nothing else could ever answer, and are
+   * otherwise left exactly as they are (ruling 5a-R15).
+   */
+  mappings: { folderId: string; path: string; ownerUid: string; live: number; gone?: true }[];
   docs: Record<string, InboundDoc>;
   records: Record<string, InboundRecord>;
   /** The mappings' entries, by repository path, case twins of a mapping's path included: a footprint takes its exact prefix only. */
@@ -246,6 +257,13 @@ export interface InboundInput {
    * of them waits too, so nothing there is written or deleted for it until that mapping takes changes (rulings 5a-R12, 5a-R13).
    */
   resting?: { folderId: string; path: string; ownerUid: string }[];
+  /**
+   * Where a served mapping remembers a record of a resting one's went, by its document: the place in that mapping holding what GitHub
+   * moved there, which no arrival takes, and which the record follows once its own mapping is served (ruling 5a-R15).
+   */
+  parked?: Record<string, { root: string; place: string }>;
+  /** Records of a resting mapping whose documents are deleted for good: none waits anywhere for them (call 8, ruling 5a-R15). */
+  forgotten?: string[];
 }
 
 /**
@@ -304,6 +322,14 @@ export interface InboundPlan {
    * mapping each is now, which this plan decided it as, written before anything else (ruling R85). Absent when there are none.
    */
   rehome?: Record<string, string>;
+  /**
+   * Records of a resting mapping whose files GitHub moved into a served mapping of the same owner, by the compare of the mapping they
+   * went into or what it remembers: where each is there, which that mapping claims and remembers, the file waiting there, and from
+   * which mapping's path. Absent when there are none (ruling 5a-R15).
+   */
+  parked?: Record<string, { root: string; place: string; from: string }>;
+  /** Records of a `gone` mapping this plan follows into another, or holds there: every other record of it stays exactly as it is. */
+  departing?: string[];
   /**
    * Every path a record of this pass accounts for on the branch, in path
    * order: the files of its footprint, and a directory document's directory,
@@ -553,6 +579,10 @@ interface Scope {
   restingAt: (p: string) => Resting | undefined;
   /** The one of those a rename of a record in `root` to `p` waits for: the same owner's (ruling 5a-R12). */
   waitsFor: (root: string, p: string) => Resting | undefined;
+  /** Each mapping's own compare, as given, null when it can't be used. */
+  lists: Map<string, [string, string][] | null>;
+  /** Where a served mapping remembers each record of a resting one's went (ruling 5a-R15). */
+  remembered: Map<string, { root: string; place: string }>;
   currentPath: (doc: InboundDoc) => string | undefined;
   bikeshedChanged: (doc: InboundDoc, rec: InboundRecord) => boolean;
   unsentLarge: (doc: InboundDoc, rec: InboundRecord) => string[];
@@ -583,7 +613,7 @@ function scopeOf(input: InboundInput): Scope {
     if (own === undefined) return undefined;
     if (beneath(own.path, p)) return own;
     if (own.ownerUid === "") return undefined;
-    return input.mappings.find((m) => m.folderId !== root && m.ownerUid === own.ownerUid && beneath(m.path, p));
+    return input.mappings.find((m) => m.folderId !== root && !m.gone && m.ownerUid === own.ownerUid && beneath(m.path, p));
   };
   const insideOwn = (root: string, p: string) => landing(root, p) !== undefined;
   const resting = input.resting ?? [];
@@ -595,9 +625,10 @@ function scopeOf(input: InboundInput): Scope {
   };
 
   // Compare's renames per mapping, from → to: from its own compare, and, for a place in another mapping of the same owner, from that
-  // mapping's compare too, whose base is its own, which names what came into it from outside (ruling R85). A place within its own mapping comes first: a file renamed there is
-  // renamed there, whatever else a compare pairs it with, since a compare spanning Bikeshed's own commit can pair it with an identical
-  // copy that commit sent into another mapping's folder (ruling 4b-R59). Otherwise a file named with two places is no rename at all.
+  // mapping's compare too, whose base is its own, which names what came into it from outside (ruling R85). A place within its own
+  // mapping comes first: a file renamed there is renamed there, whatever else a compare pairs it with, since a compare spanning
+  // Bikeshed's own commit can pair it with an identical copy that commit sent into another mapping's folder (ruling 4b-R59). Otherwise
+  // a file named with two places is no rename at all.
   const lists = new Map(input.mappings.map((m) => [m.folderId, Object.hasOwn(input.renames ?? {}, m.folderId) ? input.renames[m.folderId] : null]));
   const renames = new Map<string, Map<string, string | null> | null>();
   const pair = (map: Map<string, Set<string>>, from: string, to: string) => (map.get(from) ?? map.set(from, new Set()).get(from)!).add(to);
@@ -612,7 +643,7 @@ function scopeOf(input: InboundInput): Scope {
       else if (at !== undefined || waitsFor(m.folderId, to) !== undefined) pair(across, from, to);
     }
     for (const o of input.mappings) {
-      if (o.folderId === m.folderId || m.ownerUid === "" || o.ownerUid !== m.ownerUid) continue;
+      if (o.folderId === m.folderId || o.gone || m.ownerUid === "" || o.ownerUid !== m.ownerUid) continue;
       for (const [from, to] of lists.get(o.folderId) ?? []) if (beneath(o.path, to) && !beneath(o.path, from)) pair(across, from, to);
     }
     if (!list && across.size === 0) {
@@ -721,7 +752,7 @@ function scopeOf(input: InboundInput): Scope {
     return false;
   };
 
-  return { branch, ignored, mappings, docs, records, folders, renames, landing, insideOwn, restingAt, waitsFor, currentPath, bikeshedChanged, unsentLarge, keptCopies, mayFollow, chain, subFolders, subDocs, mappingOfFolder, refusedPlace };
+  return { branch, ignored, mappings, docs, records, folders, renames, landing, insideOwn, restingAt, waitsFor, lists, remembered: new Map(Object.entries(input.parked ?? {})), currentPath, bikeshedChanged, unsentLarge, keptCopies, mayFollow, chain, subFolders, subDocs, mappingOfFolder, refusedPlace };
 }
 
 /**
@@ -881,6 +912,9 @@ function renamedTo(
   if (inFolder !== undefined) places.push(inFolder);
   else {
     if (rec.moved !== undefined) places.push((rn ? renamedFrom(rec.moved, doc, rels, rn) : null) ?? rec.moved);
+    // Where a mapping it was moved into remembers it went while its own mapping took no changes, whatever compare says (ruling 5a-R15).
+    const kept = s.remembered.get(docId)?.place;
+    if (gone && kept !== undefined) places.push(kept);
     if (gone && rn) places.push(renamedFrom(rec.path, doc, rels, rn));
   }
   const self = new Set([docId]);
@@ -1081,18 +1115,96 @@ function claimsOf(s: Scope, decisions: ReadonlyMap<string, Decision>, leftAt: Re
 /** The version a revise goes onto: its record's, or a newer one that differs from it only in files never sent (ruling 4b-R35). */
 const onto = (doc: InboundDoc, recorded: string): string => (doc.unsent !== undefined && doc.currentVersion !== null ? doc.currentVersion : recorded);
 
+/**
+ * A `gone` mapping's records, its folder no longer on the branch: each keeps
+ * only a decision that takes it into another mapping of the same owner,
+ * followed or waiting there, since nothing else could ever answer GitHub's
+ * move of it, and every other is no decision at all, so it stays exactly as
+ * a folder gone from GitHub leaves it (ruling 5a-R15). Answers those kept.
+ */
+function departing(s: Scope, input: InboundInput, decided: Decided[], decisions: Map<string, Decision>): string[] {
+  const { landing, waitsFor } = s;
+  const gone = new Set(input.mappings.filter((m) => m.gone).map((m) => m.folderId));
+  const out: string[] = [];
+  for (const [docId, , rec] of decided) {
+    if (!gone.has(rec.root)) continue;
+    const elsewhere = (p: string | undefined) => {
+      const at = p === undefined ? undefined : (landing(rec.root, p) ?? waitsFor(rec.root, p));
+      return at !== undefined && at.folderId !== rec.root;
+    };
+    const d = decisions.get(docId)!;
+    if ((d.kind === "relocate" && elsewhere(d.target)) || (d.kind === "hold" && elsewhere(d.hold.moved))) out.push(docId);
+    else decisions.set(docId, { kind: "none" });
+  }
+  return out.sort(byString);
+}
+
+/**
+ * Where each record of a mapping taking no changes this pass went, when
+ * GitHub moved it into a served mapping of the same owner: by what that
+ * mapping remembers, kept up with that mapping's own compare, else by the
+ * place its record keeps, else by that mapping's own compare, the files of
+ * one renamed from its place to one place there. Only a place that holds
+ * its files, a rename may land on and .bikeshedignore doesn't leave alone,
+ * and never for a document deleted for good. That mapping claims each, so
+ * no arrival takes it, and remembers it, so the claim outlasts its own
+ * compare moving on, until the record's own mapping is served and follows
+ * it (ruling 5a-R15). Answers them, and the paths they claim.
+ */
+function parkedOf(s: Scope, input: InboundInput): { parked: NonNullable<InboundPlan["parked"]>; claims: string[] } {
+  const { branch, ignored, records, lists, remembered, refusedPlace } = s;
+  const parked: NonNullable<InboundPlan["parked"]> = {};
+  const claims: string[] = [];
+  const forgotten = new Set(input.forgotten ?? []);
+  const served = input.mappings.filter((m) => !m.gone && m.ownerUid !== "").sort((a, b) => byString(a.folderId, b.folderId));
+  // Each served mapping's own compare, the renames into it alone, as `movedOn` reads them.
+  const into = new Map<string, Map<string, string | null>>();
+  for (const m of served) {
+    const map = new Map<string, string | null>();
+    for (const [from, to] of lists.get(m.folderId) ?? []) if (beneath(m.path, to)) map.set(from, map.has(from) && map.get(from) !== to ? null : to);
+    into.set(m.folderId, map);
+  }
+  for (const docId of [...records.keys()].sort(byString)) {
+    const rec = records.get(docId)!;
+    const from = (input.resting ?? []).find((r) => r.folderId === rec.root);
+    if (!from || from.ownerUid === "" || forgotten.has(docId) || Object.keys(rec.paths ?? {}).length === 0) continue;
+    const shaped: Shaped = { shape: shapeOf(rec), page: "", kind: undefined, rels: undefined };
+    const recorded = recordedFiles(shaped, rec, ignored);
+    for (const m of served.filter((x) => x.ownerUid === from.ownerUid)) {
+      const rn = into.get(m.folderId)!;
+      const kept = remembered.get(docId)?.root === m.folderId ? remembered.get(docId)!.place : undefined;
+      const places = [kept !== undefined ? (movedOn(rec, kept, rn) ?? kept) : undefined, rec.moved, movedOn(rec, rec.path, rn)];
+      const place = places.find((p) => {
+        if (p === undefined || p === null || !beneath(m.path, p) || refusedPlace(p, new Set([docId])) || ignored(p, shaped.shape === "directory")) return false;
+        const at = footprintAt(shaped, p, recorded, branch, ignored);
+        return at.files.size > 0 || at.blocked.length > 0;
+      });
+      if (place === undefined || place === null) continue;
+      parked[docId] = { root: m.folderId, place, from: from.path };
+      const at = footprintAt(shaped, place, recorded, branch, ignored);
+      if (shaped.shape === "directory") claims.push(place);
+      claims.push(...[...at.files.values()].map((f) => f.repoPath), ...at.blocked);
+      break;
+    }
+  }
+  return { parked, claims };
+}
+
 export function planInbound(input: InboundInput): InboundPlan {
   const s = scopeOf(input);
   const { chain } = s;
   const { decided, left, alone, waiting, rehome } = partition(s);
   const { movedFolders, folderTarget } = wholeFolderMoves(s, decided, alone);
   const decisions = decisionsOf(s, decided, folderTarget);
-  const leftAt = leftPlaces(s, left);
+  const leaving = departing(s, input, decided, decisions);
+  const gone = new Set(input.mappings.filter((m) => m.gone).map((m) => m.folderId));
+  const leftAt = leftPlaces(s, left.filter(([, rec]) => !gone.has(rec.root)));
   const trashedFolders = wholeFolderTrash(s, decisions);
   const inTrashedFolder = (doc: InboundDoc) => chain(doc.folder).some((a) => trashedFolders.has(a));
+  const { parked, claims: parkedClaims } = parkedOf(s, input);
 
   // ── The plan ───────────────────────────────────────────────────────────
-  const claims = claimsOf(s, decisions, leftAt);
+  const claims = [...new Set([...claimsOf(s, decisions, leftAt), ...parkedClaims])].sort(byString);
   const actions: InboundAction[] = [];
   const holds: Record<string, InboundHoldEntry> = {};
   const followedAt: Record<string, string> = {};
@@ -1142,7 +1254,7 @@ export function planInbound(input: InboundInput): InboundPlan {
   }
   const idOf = (a: InboundAction) => ("docId" in a ? a.docId : a.folderId);
   actions.sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || byString(idOf(a), idOf(b)));
-  // Each waits for the mapping that takes no changes this pass, by its path, as one moved or syncing from a paused one does (ruling R70).
+  // Each waits for the mapping that takes no changes this pass, by its path, as one moving from a paused one does (ruling R70).
   for (const [docId, path] of waiting) holds[docId] = { reason: "folder-paused", detail: [path] };
   return {
     actions,
@@ -1154,6 +1266,8 @@ export function planInbound(input: InboundInput): InboundPlan {
     ...(alone.size > 0 ? { alone: [...alone].sort(byString) } : {}),
     ...(waiting.size > 0 ? { waiting: [...waiting.keys()].sort(byString) } : {}),
     ...(Object.keys(rehome).length > 0 ? { rehome } : {}),
+    ...(Object.keys(parked).length > 0 ? { parked } : {}),
+    ...(leaving.length > 0 ? { departing: leaving } : {}),
     claims,
   };
 }
