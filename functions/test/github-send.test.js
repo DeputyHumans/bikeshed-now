@@ -4747,6 +4747,59 @@ test("a loose page back from the Trash goes back to its old path, its picture wh
   await sendsNothing(w);
 });
 
+/** A loose page in Guides that writes its picture, sent, put in the Trash, sent, restored, then sent back by a pass that dies once the branch has moved to its commit, before its record is written: only the write-ahead record knows what it agreed. */
+async function restoredThenDies() {
+  const w = world();
+  w.push({ "docs/Guides/travel.md": "# Travel\n\n![Map](img/map.png)\n", "docs/Guides/img/map.png": PNG, "docs/Guides/other.md": "# Other\n", "docs/plan.md": "# Plan\n" });
+  await w.pass();
+  assert.deepEqual(w.item("travel")?.shown, { base: "docs/Guides", copies: {} });
+  await w.run(() => require("../lib/lib/trash.js").trashDocument(anaActs(w), "travel"));
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.item("travel"), undefined, "its record went with its page");
+  await w.run(() => require("../lib/lib/trash.js").restoreDocument(anaActs(w), "travel"));
+  let lost = false;
+  w.tap({
+    after: (req) => {
+      if (req.method === "PATCH" && !lost) {
+        lost = true;
+        throw new TypeError("fetch failed", { cause: Object.assign(new Error("other side closed"), { code: "UND_ERR_SOCKET" }) });
+      }
+    },
+  });
+  w.clock += MIN;
+  await assert.rejects(w.pass());
+  setTransport(w.gh.transport);
+  assert.equal(w.files()["docs/Guides/travel.md"], "# Travel\n\n![Map](img/map.png)\n", "its commit landed");
+  assert.equal(w.item("travel"), undefined, "its record wasn't written");
+  assert.deepEqual(w.conn().pending.items.find((i) => i.docId === "travel")?.shown, { base: "docs/Guides", copies: {} }, "the write-ahead record knows it is a loose page");
+  return w;
+}
+
+test("a loose page sent back by a pass that dies after its commit, then put in the Trash, keeps its picture: the next pass deletes nothing it keeps (ruling 4b-R58)", async () => {
+  const w = await restoredThenDies();
+  await w.run(() => require("../lib/lib/trash.js").trashDocument(anaActs(w), "travel"));
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.files()["docs/Guides/travel.md"], undefined, "its page goes from GitHub");
+  assert.deepEqual(onGithub(w, "docs/Guides/img/map.png"), PNG, "and its picture, a file it keeps, stays");
+});
+
+test("a loose page sent back by a pass that dies after its commit follows GitHub's move of its folder as one whose pass never died does: the next pass holds nothing (ruling 4b-R58)", async () => {
+  const w = await restoredThenDies();
+  w.push(
+    { "docs/Guides/travel.md": null, "docs/Guides/img/map.png": null, "docs/Guides/other.md": null, "docs/Manuals/travel.md": "# Travel\n\n![Map](img/map.png)\n", "docs/Manuals/img/map.png": PNG, "docs/Manuals/other.md": "# Other\n" },
+    { renames: { "docs/Guides/travel.md": "docs/Manuals/travel.md", "docs/Guides/img/map.png": "docs/Manuals/img/map.png", "docs/Guides/other.md": "docs/Manuals/other.md" } },
+  );
+  for (let i = 0; i < 2; i++) {
+    w.clock += MIN;
+    await w.pass();
+  }
+  assert.deepEqual(stateOf(w, "travel"), ["synced", undefined, "docs/Manuals/travel.md"], "it went where GitHub moved it, held by nothing");
+  assert.ok(w.item("travel")?.shown, "still a loose page's record, as one whose pass never died is");
+  await sendsNothing(w);
+});
+
 test("a loose page back from the Trash while another page writes its picture holds a copy of it (ruling 4b-R47)", async () => {
   const w = await sharedWorld();
   await w.run(() => require("../lib/lib/trash.js").trashDocument(anaActs(w), "alpha"));

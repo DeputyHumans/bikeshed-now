@@ -2510,7 +2510,8 @@ async function execute(s: Send, g: Gathered, reader: Reader): Promise<SendOutcom
       const next = planned && !keepsRecord(planned) ? nextRecord(docId, plan, g, commit, now) : undefined;
       if (next === null) removed.push(docId);
       // Whether the commit writes its files, so a pass that finds the commit landed names it on the version it carried.
-      else if (next) pendingItems.push({ docId, root: next.root, path: next.path ?? "", paths: next.paths, version: next.version, ...(next.by ? { by: next.by } : {}), ...(carried.has(docId) ? { carried: true } : {}) });
+      // A loose page's `shown` with it, so a record settled from this alone is still a loose page's (ruling 4b-R58).
+      else if (next) pendingItems.push({ docId, root: next.root, path: next.path ?? "", paths: next.paths, version: next.version, ...(next.by ? { by: next.by } : {}), ...(carried.has(docId) ? { carried: true } : {}), ...(next.shown ? { shown: next.shown } : {}) });
     }
     if (!(await writePending(p, { commit, parent: head.sha, items: pendingItems, removed, at: now }))) throw new LeaseLost();
     // The branch's move is a write like the rest: the second after the commit's POST is waited out here, before the last read, so
@@ -2666,7 +2667,7 @@ export async function sendOutbound(s: Send): Promise<SendOutcome> {
 interface Pending {
   commit: string;
   /** Each record the commit agrees, as the pass would have written it, who added a listing's included (ruling R77). */
-  items: { docId: string; root: string; path: string; paths: Record<string, string>; version: string | null; by?: string; carried: boolean }[];
+  items: { docId: string; root: string; path: string; paths: Record<string, string>; version: string | null; by?: string; carried: boolean; shown?: { base: string; copies: Record<string, string> } }[];
   removed: string[];
 }
 
@@ -2675,11 +2676,13 @@ function pendingOf(v: unknown): Pending | null {
   if (!x || typeof x.commit !== "string" || x.commit === "" || !Array.isArray(x.items) || !Array.isArray(x.removed)) return null;
   const items: Pending["items"] = [];
   for (const raw of x.items) {
-    const i = raw as { docId?: unknown; root?: unknown; path?: unknown; paths?: unknown; version?: unknown; by?: unknown; carried?: unknown };
+    const i = raw as { docId?: unknown; root?: unknown; path?: unknown; paths?: unknown; version?: unknown; by?: unknown; carried?: unknown; shown?: unknown };
     if (typeof i?.docId !== "string" || i.docId === "" || i.docId.includes("/") || typeof i.root !== "string" || !i.paths || typeof i.paths !== "object") return null;
     const paths: Record<string, string> = {};
     for (const [k, s] of Object.entries(i.paths as Record<string, unknown>)) if (typeof s === "string") paths[k] = s;
-    items.push({ docId: i.docId, root: i.root, path: typeof i.path === "string" ? i.path : "", paths, version: typeof i.version === "string" ? i.version : null, ...(typeof i.by === "string" && i.by !== "" ? { by: i.by } : {}), carried: i.carried === true });
+    const sh = i.shown as { base?: unknown; copies?: unknown } | null | undefined;
+    const shown = sh && typeof sh.base === "string" && sh.copies !== null && typeof sh.copies === "object" ? { base: sh.base, copies: Object.fromEntries(Object.entries(sh.copies as Record<string, unknown>).filter((e): e is [string, string] => typeof e[1] === "string")) } : undefined;
+    items.push({ docId: i.docId, root: i.root, path: typeof i.path === "string" ? i.path : "", paths, version: typeof i.version === "string" ? i.version : null, ...(typeof i.by === "string" && i.by !== "" ? { by: i.by } : {}), carried: i.carried === true, ...(shown ? { shown } : {}) });
   }
   const removed = x.removed.filter((d): d is string => typeof d === "string" && d !== "" && !d.includes("/"));
   return { commit: x.commit, items, removed };
@@ -2747,9 +2750,10 @@ export async function settlePending(p: SendPass, conn: DocumentData, hooks: Pick
   for (const i of pending.items) {
     if (!mapped.has(i.root)) continue;
     const had = recordOf((await items.doc(i.docId).get()).data());
-    // A loose page keeps its `shown`; one the commit took into another synced folder is one there beside its page, as the pass would
-    // have written it.
-    const shown = had?.shown ? { shown: had.root === i.root ? had.shown : { base: dirOf(i.path), copies: {} } } : {};
+    // A loose page's `shown` as the pass that made the commit agreed it, whatever record is here now: one back from the Trash has
+    // none (ruling 4b-R58). A write-ahead from before it carried one keeps the record's, and one the commit took into another
+    // synced folder is one there beside its page, as the pass would have written it.
+    const shown = i.shown ? { shown: i.shown } : had?.shown ? { shown: had.root === i.root ? had.shown : { base: dirOf(i.path), copies: {} } } : {};
     changes.push([i.docId, { root: i.root, path: i.path, paths: i.paths, version: i.version, commit: pending.commit, at: now, gitOf: had?.gitOf ?? {}, ...(i.by ? { by: i.by } : {}), ...shown }]);
     const ref = firstCarried(p, i.docId, i.carried, had, i.version);
     if (ref) stamps.push(ref);
