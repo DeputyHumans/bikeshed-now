@@ -282,11 +282,16 @@ export type InboundAction =
   | { kind: "unplace"; docId: string }
   | { kind: "trashFolder"; folderId: string };
 
-/** Why a document waits, what that names, and for a rename that waits, GitHub's new main path, which its record keeps as `moved`. */
+/**
+ * Why a document waits, what that names, and for a rename that waits, GitHub's new main path, which its record keeps as `moved`.
+ * `pullable`: changed on both sides, Bikeshed's change against GitHub's addition or rename, which the send's plan may carry in a
+ * pull request instead (lib/github/outbound.ts, call 2).
+ */
 export interface InboundHoldEntry {
   reason: InboundHold;
   detail?: string[];
   moved?: string;
+  pullable?: true;
 }
 
 export interface InboundPlan {
@@ -989,7 +994,7 @@ function decisionsOf(s: Scope, decided: Decided[], folderTarget: ReadonlyMap<str
           const change = diff(here.files, recorded);
           if (change.put.some((f) => !recorded.has(f.rel))) {
             const detail = [...change.put.map((f) => f.repoPath), ...change.remove.map((rel) => recorded.get(rel)!.repoPath)].sort(byString);
-            return { kind: "hold", hold: { reason: "changed-on-github", detail } };
+            return { kind: "hold", hold: { reason: "changed-on-github", detail, pullable: true } };
           }
         }
         return { kind: "none" };
@@ -1014,8 +1019,9 @@ function decisionsOf(s: Scope, decided: Decided[], folderTarget: ReadonlyMap<str
     // would replace Bikeshed's file, so the move waits as a change on both sides.
     const takesLarge = (doc.tooLarge ?? []).some((rel) => there.files.has(rel));
     if (changed || takesLarge || (current !== rec.path && current !== target && !followed)) {
-      // Renamed on GitHub while Bikeshed changed it, or moved it somewhere else: it waits, remembering GitHub's place.
-      return { kind: "hold", hold: { reason: "changed-on-github", detail: [...recorded.values()].map((f) => f.repoPath).sort(byString), moved: target }, ...kept };
+      // Renamed on GitHub while Bikeshed changed it, or moved it somewhere else: it waits, remembering GitHub's place. A change of
+      // Bikeshed's against the rename may go in a pull request instead (call 2); a move against it never does, which the send judges.
+      return { kind: "hold", hold: { reason: "changed-on-github", detail: [...recorded.values()].map((f) => f.repoPath).sort(byString), moved: target, pullable: true }, ...kept };
     }
     // Where its folder went, it went with it; anywhere else, only as far as the mapping's owner may follow.
     if (current !== target && inFolder === undefined && !mayFollow(doc, m.ownerUid, from, target)) return { kind: "hold", hold: { reason: "moved-on-github", detail: [target], moved: target }, ...kept };

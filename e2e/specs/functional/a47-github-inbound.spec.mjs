@@ -31,7 +31,8 @@
  *        new version, never trashed, its comment still open on v1.
  *     5. GitHub edits D, and Bikeshed publishes a new version of it before
  *        any pass reads the push: neither side's change is written over the
- *        other's, and D waits, `changed-on-github`, its card saying so.
+ *        other's, and D is a conflict, `changed-on-github`, Bikeshed's copy
+ *        in a pull request of its own, its card wearing ⑂ and the number.
  *     6. GitHub removes A: A is in the Trash.
  *     7. GitHub removes five more, the second account's among them: the
  *        breaker trips on the owner's four, nothing goes to the Trash, the
@@ -119,7 +120,9 @@ const NUDGE_MINUTE_MS = 60 * SECOND;
 /** app/src/workspace/sync.ts itemWords. */
 const editingFact = (file) => `Someone is editing it in Bikeshed, so GitHub's change to ${file} waits until they've finished.`;
 const EDITING_FIX = "Once the editor is closed and no draft is left, the change comes in the next time the document is opened, or at the next push to GitHub. A draft keeps it waiting, since the document changed here too.";
-const changedFact = (file) => `${file} was changed on GitHub after Bikeshed last sent it. Bikeshed never overwrites a change made there, so this document's newer versions stay here for now.`;
+/** A conflict's fact, its pull request's number known, and the chip's accessible name (app/src/workspace/sync.ts). */
+const conflictFact = (n) => `It changed in Bikeshed and on GitHub. Pull request #${n} on GitHub has Bikeshed's copy.`;
+const conflictName = (n) => `Changed on both sides, in pull request #${n}`;
 const REMOVED_FACT = "It was removed from GitHub, and only its owner can put it in the Trash here.";
 const noAccessFact = (file) => `The person who connected this folder can't edit it, so GitHub's change to ${file} waits.`;
 /** sync.ts pausedWords, and removedLine for the manage view's `deletes` line. */
@@ -473,7 +476,7 @@ scenario("A47.1 GitHub's changes come home through the pages: an edit is a new v
     assert.equal(now.hist.head, cMove.commit, "nothing is written back to GitHub for its own rename");
 
     // --- 5 ---
-    ctx.step("GitHub edits D, and Bikeshed publishes a new version of it before any pass reads the push: neither change is written over the other, and D waits");
+    ctx.step("GitHub edits D, and Bikeshed publishes a new version of it before any pass reads the push: neither change is written over the other, and a pull request carries Bikeshed's");
     const D_PUSHED = md(titles.D, "What changed in the last release, from GitHub.");
     const D_V2 = md(titles.D, "What changed in the last release, from Bikeshed.");
     const dEdit = await onGitHub({ files: { [at.D]: D_PUSHED }, message: "Fix the release notes" }, { deliver: false });
@@ -481,16 +484,20 @@ scenario("A47.1 GitHub's changes come home through the pages: an edit is a new v
     precondition(dV2.json?.versionId === "v2", `D's new version from Bikeshed: ${dV2.status} ${JSON.stringify(dV2.json)}`);
     await eventually(async () => {
       const [d, h] = await Promise.all([readDoc(target, `docs/${docs.D}`), history()]);
-      return d?.sync?.state === "held" || d?.currentVersion !== "v2" || h.head !== dEdit.commit;
+      return (d?.sync?.state === "conflict" && d.sync.pr !== undefined) || d?.sync?.state === "held" || d?.currentVersion !== "v2" || h.head !== dEdit.commit;
     }, { timeout: RECONCILE_MS, interval: 1000, message: "a pass has judged D, changed on both sides" });
     now = await settled(ctx, fake, sid, repo.id, conn, docIds, "D's two changes");
     assert.deepEqual([byKey("D")?.currentVersion, await pageBytes(docs.D, byKey("D")?.currentVersion ?? "v2")], ["v2", D_V2], "Bikeshed's change to D is never written over by GitHub's: its current version is still the one published here");
     assert.deepEqual([now.hist.head, historyFile(now.hist, at.D)], [dEdit.commit, D_PUSHED], "and GitHub's is never written over by Bikeshed's: no commit after it, and its file keeps the pushed bytes");
-    assert.deepEqual(statusOf(byKey("D")), { state: "held", reason: "changed-on-github", path: at.D, detail: [at.D] }, "D waits, changed-on-github");
+    assert.deepEqual(statusOf(byKey("D")), { state: "conflict", reason: "changed-on-github", path: at.D, detail: [at.D] }, "D is a conflict, changed-on-github");
+    const dPr = byKey("D")?.sync?.pr;
+    const open = (await fake.pulls(sid, repo.id)).pulls.filter((p) => p.state === "open");
+    assert.deepEqual(open.map((p) => [p.number, p.base, p.labels]), [[dPr, "main", ["bikeshed"]]], "one pull request, into main, which D's marker names");
+    assert.deepEqual(historyFile(await fake.history(sid, repo.id, { branch: open[0].head }), at.D), D_V2, "its branch holds Bikeshed's version");
     await openFolder(u, F.folderId);
     const dCard = itemOn(u, { docId: docs.D });
-    await dCard.locator('.sync-chip[data-sync="waiting"]').waitFor({ state: "visible", timeout: UI_MS });
-    assert.deepEqual(await chipsOf(dCard), [{ kind: "waiting", label: "Waiting", explanation: changedFact(at.D) }], "D's card: Waiting, with the changed-on-github fact");
+    await dCard.locator('.sync-chip[data-sync="conflict"]').waitFor({ state: "visible", timeout: UI_MS });
+    assert.deepEqual(await chipsOf(dCard), [{ kind: "conflict", label: conflictName(dPr), explanation: conflictFact(dPr) }], "D's card: ⑂ and its pull request's number, with the conflict's fact");
 
     // --- 6 ---
     ctx.step("GitHub removes A: A is in the Trash");

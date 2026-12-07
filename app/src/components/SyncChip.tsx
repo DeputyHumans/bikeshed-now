@@ -18,7 +18,7 @@ export function SyncChip({ words }: { words: ChipWords }) {
       type="button"
       className="chip sync-chip"
       data-sync={words.kind}
-      aria-label={words.label}
+      aria-label={words.name ?? words.label}
       title={words.explanation}
       onClick={() => toast.show(words.explanation)}
     >

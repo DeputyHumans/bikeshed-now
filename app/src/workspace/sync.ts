@@ -280,12 +280,13 @@ export function filingWords(args: {
   return [...lines, audienceSentence(root)];
 }
 
-/** What a chip says: its label, the sentence behind it, and its mark. */
+/** What a chip says: its label, the sentence behind it, and its mark; `name` its accessible name where the label alone doesn't say it. */
 export interface ChipWords {
-  kind: "github" | "syncing" | "waiting" | "refused" | "partial" | "paused" | "connecting" | "disconnecting" | "attention" | "arriving" | "notsent";
+  kind: "github" | "syncing" | "waiting" | "refused" | "partial" | "conflict" | "paused" | "connecting" | "disconnecting" | "attention" | "arriving" | "notsent";
   label: string;
   explanation: string;
   icon: IconName;
+  name?: string;
 }
 
 const NOT_AS_HERE = "It isn't on GitHub as it is here.";
@@ -326,7 +327,7 @@ const REASONS: Record<ItemReason, true> = {
   ignored: true,
   "shared-file": true,
 };
-const STATES: Record<ItemState, true> = { synced: true, held: true, refused: true, partial: true };
+const STATES: Record<ItemState, true> = { synced: true, held: true, refused: true, partial: true, conflict: true };
 const isReason = (r: unknown): r is ItemReason => typeof r === "string" && Object.hasOwn(REASONS, r);
 const isState = (s: unknown): s is ItemState => typeof s === "string" && Object.hasOwn(STATES, s);
 
@@ -346,9 +347,10 @@ export interface ItemContext {
 export function itemWords(
   reason: ItemReason | undefined,
   state: ItemState | undefined,
-  sync: Pick<DocSync, "path" | "detail"> & { via?: string },
+  sync: Pick<DocSync, "path" | "detail" | "pr"> & { via?: string },
   ctx: ItemContext = {},
 ): { fact: string; fix: string } {
+  if (state === "conflict") return conflictWords(reason, sync);
   // A document listed in somebody's folder syncs through that listing: three of its reasons are said for the folder and the person who added it.
   const placed = typeof sync.via === "string" && sync.via !== "";
   const where = ctx.folder ?? "that folder";
@@ -518,6 +520,30 @@ export function itemWords(
   }
 }
 
+/** The button a conflict's banner opens its pull request with. */
+export const pullButton = (n: number) => `Open pull request #${n}`;
+
+/**
+ * A conflict's words (SPEC §27): changed on both sides, Bikeshed's copy carried in a pull request on GitHub, which merging or
+ * closing settles. Before its pull request has a number, only that Bikeshed is opening one. For one never sent, `{other}` is the
+ * file GitHub has at its path: the first entry of `detail`, or its own path.
+ */
+function conflictWords(reason: ItemReason | undefined, sync: Pick<DocSync, "path" | "detail" | "pr">): { fact: string; fix: string } {
+  const n = sync.pr;
+  if (n === undefined) return { fact: "It changed in Bikeshed and on GitHub. Bikeshed is opening a pull request with its copy.", fix: "" };
+  if (reason === "taken-on-github") {
+    const other = (sync.detail ?? []).find((d) => typeof d === "string" && d !== "") ?? sync.path ?? "A file";
+    return {
+      fact: `${other} on GitHub has this name too. Pull request #${n} on GitHub has this document's copy.`,
+      fix: "Merge it to make this document the file there, or close it to make GitHub's file this document's next version.",
+    };
+  }
+  return {
+    fact: `It changed in Bikeshed and on GitHub. Pull request #${n} on GitHub has Bikeshed's copy.`,
+    fix: "Merge it to keep Bikeshed's changes, or close it to keep GitHub's.",
+  };
+}
+
 /**
  * One entry of a mapping's attention list, as the manage view says it: its
  * reason's fact, naming what the entry's `detail` names and never the
@@ -525,9 +551,10 @@ export function itemWords(
  * `detail` was carried names nothing ("A file", "A folder above it"), and a
  * reason or state the app doesn't know is said as any unknown reason is.
  */
-export function attentionFact(a: { state: string; reason: string; detail?: readonly unknown[] }): string {
+export function attentionFact(a: { state: string; reason: string; detail?: readonly unknown[]; pr?: unknown }): string {
   const detail = (a.detail ?? []).filter((d): d is string => typeof d === "string");
-  return itemWords(isReason(a.reason) ? a.reason : undefined, isState(a.state) ? a.state : undefined, { detail }).fact;
+  const pr = typeof a.pr === "number" && Number.isSafeInteger(a.pr) && a.pr > 0 ? { pr: a.pr } : {};
+  return itemWords(isReason(a.reason) ? a.reason : undefined, isState(a.state) ? a.state : undefined, { detail, ...pr }).fact;
 }
 
 /** Every reason a page GitHub has may not come in for, so a list from the server is narrowed rather than cast. */
@@ -620,20 +647,22 @@ export function pageFix(a: { reason: string }): string {
 /**
  * What a banner says, or null: the fact then the fix, only to the people who
  * can act on it (an owner or an editor) and only for a document that is held,
- * refused or partly sent. A reader sees the chip and its fact, never this,
- * and nobody sees it on a document in the Trash, whose row there says what
- * happened. `link` is true where Open on GitHub ↗ belongs: the reason is a
- * change made there, and the repository, branch and path to open are known.
+ * refused, partly sent or in a conflict. A reader sees the chip and its fact,
+ * never this, and nobody sees it on a document in the Trash, whose row there
+ * says what happened. `link` is true where Open on GitHub ↗ belongs: the
+ * reason is a change made there, and the repository, branch and path to open
+ * are known. `pull` is a conflict's pull request, once it has a number, and
+ * the words of the button that opens it.
  */
 export function syncBanner(
   doc: Pick<DocMeta, "sync" | "unpublished" | "trashed"> & Partial<Pick<DocMeta, "placements">>,
   root: FolderMeta | null,
   canFix: boolean,
   names: { folders?: readonly FolderMeta[]; uid?: string; nameOf?: (uid: string) => string | null } = {},
-): { fact: string; fix: string; link: { repo: string; branch: string; path: string } | null } | null {
+): { fact: string; fix: string; link: { repo: string; branch: string; path: string } | null; pull?: { repo: string; number: number; label: string } } | null {
   const sync = doc.sync;
   if (!canFix || !sync || doc.unpublished || isTrashed(doc)) return null;
-  if (sync.state !== "held" && sync.state !== "refused" && sync.state !== "partial") return null;
+  if (sync.state !== "held" && sync.state !== "refused" && sync.state !== "partial" && sync.state !== "conflict") return null;
   const words = itemWords(sync.reason, sync.state, sync, contextOf({ sync, placements: doc.placements }, root, names));
   const marker = rootMarker(root);
   // Every fix that is done on GitHub takes people there, and never to a page GitHub would 404 (ruling R53). A document removed from
@@ -649,7 +678,9 @@ export function syncBanner(
     : sync.reason === "page-gone-on-github" ? parent || marker?.path || ""
     : named ?? marker?.path ?? "";
   const link = there && marker?.repo && marker.branch ? { repo: marker.repo, branch: marker.branch, path: at } : null;
-  return { ...words, link };
+  // A conflict's pull request, once it has a number, is opened by a button of its own.
+  const pull = sync.state === "conflict" && typeof sync.pr === "number" && marker?.repo ? { pull: { repo: marker.repo, number: sync.pr, label: pullButton(sync.pr) } } : {};
+  return { ...words, link, ...pull };
 }
 
 const GITHUB_ON = (repo: string | undefined) => (repo ? `On GitHub in ${repo}.` : "On GitHub.");
@@ -715,7 +746,7 @@ function mappingChip(root: FolderMeta | null): ChipWords | null {
  * copy, or a document in the Trash, put there itself or with its folder,
  * none, since whether its files leave GitHub depends on its mapping, which
  * its row in the Trash says (`trashWords`); the mapping's own state; held,
- * refused or partial; in the viewer, where the root is known, a version that
+ * refused, partial or a conflict; in the viewer, where the root is known, a version that
  * has not reached GitHub reads Syncing, since only a known root can show the
  * mapping is syncing at all; and only then GitHub, which needs the state
  * synced and this very version, so a list never says GitHub for what may not
@@ -734,6 +765,13 @@ export function docChip(
   if (sync.state === "held") return { kind: "waiting", label: "Waiting", explanation: chipFact(sync, ctx), icon: "clock" };
   if (sync.state === "refused") return { kind: "refused", label: "Refused", explanation: chipFact(sync, ctx), icon: "alert" };
   if (sync.state === "partial") return { kind: "partial", label: "Partly sent", explanation: chipFact(sync, ctx), icon: "alert" };
+  // Changed on both sides: ⑂ and its pull request's number, said in full to a screen reader; before it has one, the words alone.
+  if (sync.state === "conflict") {
+    const n = sync.pr;
+    return n === undefined
+      ? { kind: "conflict", label: "Changed on both sides", explanation: chipFact(sync, ctx), icon: "fork" }
+      : { kind: "conflict", label: `#${n}`, name: `Changed on both sides, in pull request #${n}`, explanation: chipFact(sync, ctx), icon: "fork" };
+  }
   const current = sync.state === "synced" && sync.version === doc.currentVersion;
   // A known root here is connected: mappingChip answered every other state above.
   if (opts.viewer && !current && rootMarker(root)) {
@@ -773,7 +811,7 @@ export function trashWords(
   // A document that never reached GitHub has nothing taken off it and nothing to send back, whatever its state: it has no line at all.
   // `sent` is the server's, and survives a status cleared with a trashed folder; an older status still holds the version it sent.
   if ("docId" in item && status?.sent !== true && !status?.version) return null;
-  if (status?.state === "held") return "Bikeshed never overwrites a change made on GitHub, so it stays there for now.";
+  if (status?.state === "held" || status?.state === "conflict") return "Bikeshed never overwrites a change made on GitHub, so it stays there for now.";
   if (status?.state === "refused" && status.reason === "ignored") return IGNORED_FACT;
   const back = status?.state !== "refused";
   const root = rootOf(sync, folders);

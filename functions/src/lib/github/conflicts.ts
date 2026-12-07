@@ -1,0 +1,163 @@
+// SPDX-License-Identifier: Apache-2.0
+// A conflict's pull request: its record, its branch's name, and every word it says on GitHub (SPEC §27).
+
+/**
+ * A document changed on both sides, live and allowed on GitHub, is a
+ * conflict: Bikeshed opens a pull request carrying its copy instead of
+ * waiting (lib/github/pulls.ts). Its item record keeps the pull request as
+ * `pr`, written ahead of each request that makes something on GitHub, so a
+ * pass that dies part way finds its own branch and pull request again.
+ *
+ * The branch is `bikeshed/` and the document's stem made safe for a ref
+ * (`refSafe`), with `-2`, `-3`… up to `-20` while that name is in use. Its
+ * title and body are said here, in GitHub's words, never Bikeshed's
+ * document ids: only the file's name and the connected branch's.
+ */
+
+/** The item record's `pr`: the pull request a conflict is carried in. */
+export interface PullRecord {
+  /** `bikeshed/<stem>[-n]`. */
+  branch: string;
+  /** The commit the branch started from. */
+  base: string;
+  kind: "changed" | "taken";
+  /** Once the pull request exists. */
+  number?: number;
+  /** The last commit Bikeshed put on the branch. */
+  head?: string;
+  /** Each repository path that commit holds for the document, with its git SHA. */
+  paths?: Record<string, string>;
+  /** The working copy it holds: the version, and the draft's storage prefix when a draft was laid over it. */
+  carried?: { version: string; draft?: string };
+  /** Seen closed; ingest settles it. */
+  closed?: { merged: boolean; at: number; bot: boolean };
+  at: unknown;
+}
+
+/** How many pull requests one loop opens or updates; the rest wait for the next. */
+export const PULLS_PER_LOOP = 10;
+/** The label every pull request Bikeshed opens wears. */
+export const PULL_LABEL = "bikeshed";
+/** How long after GitHub refused a document's pull request it isn't asked again (ms). */
+export const PULL_REFUSED_MS = 60 * 60 * 1000;
+/** The connection's `unreadable` key for a document whose pull request GitHub refused. */
+export const pullKey = (docId: string) => `pull:${docId}`;
+/** The most suffixes a branch's name takes before the document waits instead. */
+export const BRANCH_SUFFIXES = 20;
+/** The most bytes of a ref-safe stem. */
+const STEM_BYTES = 100;
+
+const GIT_SHA = /^[0-9a-f]{40}$/;
+const isMap = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object" && !Array.isArray(v);
+
+/** A record's `pr` as stored, or none when it isn't one. */
+export function pullRecordOf(v: unknown): PullRecord | undefined {
+  if (!isMap(v)) return undefined;
+  const { branch, base, kind, number, head, paths, carried, closed, at } = v;
+  if (typeof branch !== "string" || !branch.startsWith("bikeshed/") || typeof base !== "string" || !GIT_SHA.test(base)) return undefined;
+  if (kind !== "changed" && kind !== "taken") return undefined;
+  const out: PullRecord = { branch, base, kind, at: at ?? null };
+  if (typeof number === "number" && Number.isSafeInteger(number) && number > 0) out.number = number;
+  if (typeof head === "string" && GIT_SHA.test(head)) out.head = head;
+  if (isMap(paths)) out.paths = Object.fromEntries(Object.entries(paths).filter((e): e is [string, string] => typeof e[1] === "string" && GIT_SHA.test(e[1])));
+  if (isMap(carried) && typeof carried.version === "string" && carried.version !== "") out.carried = { version: carried.version, ...(typeof carried.draft === "string" && carried.draft !== "" ? { draft: carried.draft } : {}) };
+  if (isMap(closed) && typeof closed.merged === "boolean" && typeof closed.at === "number" && typeof closed.bot === "boolean") out.closed = { merged: closed.merged, at: closed.at, bot: closed.bot };
+  return out;
+}
+
+/** Whether a pull request a record names is still Bikeshed's to carry: not seen closed. */
+export const openPull = (pr: PullRecord | undefined): pr is PullRecord => pr !== undefined && pr.closed === undefined;
+
+/** Whether GitHub refused this document's pull request under an hour before `now`, by the connection's `unreadable`. */
+export function pullRefusedLately(conn: { unreadable?: unknown }, docId: string, now: number): boolean {
+  const at = isMap(conn.unreadable) ? conn.unreadable[pullKey(docId)] : undefined;
+  return typeof at === "number" && now - at < PULL_REFUSED_MS;
+}
+
+/** UTF-8 bytes of `s` cut to at most `max`, never inside a character. */
+function cutBytes(s: string, max: number): string {
+  let out = "";
+  let n = 0;
+  for (const ch of s) {
+    const b = Buffer.byteLength(ch);
+    if (n + b > max) break;
+    out += ch;
+    n += b;
+  }
+  return out;
+}
+
+/** Strips a leading or trailing `-`, `.` or `/`, and a trailing `.lock`, until none is left. */
+function trimmed(s: string): string {
+  for (let was = ""; was !== s; ) {
+    was = s;
+    s = s.replace(/^[-./]+/, "").replace(/[-./]+$/, "");
+    if (s.endsWith(".lock")) s = s.slice(0, -".lock".length);
+  }
+  return s;
+}
+
+/**
+ * A stem as one part of a git ref: NFC; each control character, space,
+ * `~ ^ : ? * [ \` and `]` a hyphen; runs of hyphens one; `..` a single dot;
+ * no leading or trailing `-`, `.` or `/`, nor a trailing `.lock`; at most
+ * 100 bytes, never cut inside a character. Nothing left is `document`.
+ */
+export function refSafe(stem: string): string {
+  let s = String(stem ?? "").normalize("NFC");
+  s = s.replace(/[\p{Cc} ~^:?*[\\\]]/gu, "-");
+  s = s.replace(/-{2,}/g, "-");
+  while (s.includes("..")) s = s.replace(/\.\.+/g, ".");
+  s = trimmed(s);
+  s = trimmed(cutBytes(s, STEM_BYTES));
+  return s === "" ? "document" : s;
+}
+
+/**
+ * The branch a document's pull request is on: `bikeshed/` and its stem made
+ * ref-safe, or with `-2`, `-3`… up to `-20` when the name before is in
+ * `taken`. Null past that: the document waits instead.
+ */
+export function branchName(stem: string, taken: ReadonlySet<string>): string | null {
+  const name = `bikeshed/${refSafe(stem)}`;
+  if (!taken.has(name)) return name;
+  for (let n = 2; n <= BRANCH_SUFFIXES; n++) if (!taken.has(`${name}-${n}`)) return `${name}-${n}`;
+  return null;
+}
+
+/** A pull request's title: Bikeshed's copy of the file, `docs: ` before it where the branch writes conventional subjects. */
+export function pullTitle(fileName: string, conventional: boolean): string {
+  return `${conventional ? "docs: " : ""}Bikeshed's copy of ${fileName}`;
+}
+
+/**
+ * A pull request's body, in Markdown: why it is here, what merging and
+ * closing each do, and, for a document changed on both sides that carries
+ * edits not yet published in Bikeshed (`draft`), that closing drops them.
+ */
+export function pullBody(args: { fileName: string; branch: string; kind: "changed" | "taken"; draft: boolean }): string {
+  const { fileName, branch } = args;
+  if (args.kind === "taken") {
+    return [
+      `${fileName} is new in Bikeshed, and ${branch} has a file of the same name, so Bikeshed put its copy here instead of over it.`,
+      "",
+      "- **Merge** to make Bikeshed's copy the file. What you merge becomes the next version in Bikeshed.",
+      `- **Close** to keep the file on ${branch}. It becomes the document's next version in Bikeshed.`,
+      "",
+      `To keep both, rename the file on ${branch}, then close this.`,
+    ].join("\n");
+  }
+  return [
+    `${fileName} changed in Bikeshed and on ${branch} since the two last agreed, so Bikeshed put its copy here instead of over yours.`,
+    "",
+    "- **Merge** to keep Bikeshed's changes. Resolve any conflicts here first: what you merge becomes the next version in Bikeshed.",
+    `- **Close** to keep the copy on ${branch}. It becomes the next version in Bikeshed${args.draft ? ", and the edits not yet published there that this carries are dropped" : ""}.`,
+    "",
+    "Both copies stay in the history either way. New versions made in Bikeshed while this is open are added here.",
+  ].join("\n");
+}
+
+/** What Bikeshed says on a pull request it closes itself. */
+export function closingComment(fileName: string, why: "trash" | "stopped", branch: string): string {
+  return why === "trash" ? `Bikeshed closed this: ${fileName} is in the Trash in Bikeshed.` : `Bikeshed closed this: ${fileName} no longer syncs with ${branch}.`;
+}

@@ -27,6 +27,13 @@ describe("the sync chip", () => {
     expect(chip.querySelector(".chip-label")?.textContent).toBe("Refused");
   });
 
+  it("a conflict's chip shows ⑂ and its number, and says in full what the number is", () => {
+    renderChip({ kind: "conflict", label: "#7", name: "Changed on both sides, in pull request #7", explanation: "It changed in Bikeshed and on GitHub. Pull request #7 on GitHub has Bikeshed's copy.", icon: "fork" });
+    const chip = screen.getByRole("button", { name: "Changed on both sides, in pull request #7" });
+    expect(chip.querySelector(".chip-label")?.textContent).toBe("#7");
+    expect(chip.getAttribute("data-sync")).toBe("conflict");
+  });
+
   it("toasts its explanation when tapped", () => {
     renderChip();
     fireEvent.click(screen.getByRole("button", { name: "Refused" }));

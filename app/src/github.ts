@@ -51,7 +51,7 @@ export interface MappingLine {
   state: SyncState;
   reason?: string;
   /** For a manager: the documents of this mapping that are not on GitHub as they are here, and the pages there that did not come in (one has no `docId`, and names its Bikeshed `folder`), the first 50, each with what its reason names (SPEC §27). A list written before `detail` was carried has none. */
-  attention?: { docId?: string; state: string; reason: string; path?: string; detail?: string[]; folder?: string }[];
+  attention?: { docId?: string; state: string; reason: string; path?: string; detail?: string[]; folder?: string; pr?: number }[];
   /** Units of new files from GitHub still to come in, in a later pass; absent when none. */
   arriving?: number;
   /** Exact, where `attention` holds at most 50. */

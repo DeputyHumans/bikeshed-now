@@ -53,6 +53,22 @@ import { nameKey } from "./names";
  * changed is held for nothing, since nothing can restore it: its record
  * lets go of every file it names, each kept on GitHub as it is, so GitHub's
  * copy comes in whole as a new document (ruling 5a-R11).
+ *
+ * A **conflict** is a hold a pull request carries instead (call 2): a live
+ * item whose copy may go to the repository, changed on both sides, a new
+ * version or a draft (`draft`) against GitHub's edit, addition or rename
+ * (GitHub's change the plan finds, or ingest's hold it marks `pullable`), or
+ * never sent, with GitHub's file at exactly a path it would take. It stands
+ * `conflict` with the reason it would have waited for, writes nothing to the
+ * branch and keeps its record, and its planned item says what a pull request
+ * carries (`pull`): what it would send, and the recorded paths it gave up. It
+ * stays a hold, words unchanged, in the Trash, with a file over 100 MB, for a
+ * loose page's copy, for a name GitHub has in another letter case or as the
+ * other kind, for a move on both sides, and while GitHub refused its pull
+ * request within the hour (`noPull`). One a pull request of Bikeshed's
+ * carries already (`pr`) stands `conflict` whatever else, never sent to the
+ * branch, until it settles; only a refusal, a withholding or leaving the
+ * tree comes before it.
  * A partial item's left-out file stays as it was while it stays at a recorded
  * path that nothing it now sends needs, neither updated nor deleted; when the
  * item moves, or its new files need that name or place, the old file goes
@@ -93,9 +109,10 @@ export type Withheld = "public-repo";
  * Whether a planned item's record stays as it was: held or refused, so what
  * was agreed is untouched. Not a withheld one, whose files go.
  */
-export const keepsRecord = (it: Pick<PlannedItem, "state" | "reason">): boolean => (it.state === "held" || it.state === "refused") && it.reason !== "public-repo";
+export const keepsRecord = (it: Pick<PlannedItem, "state" | "reason">): boolean => (it.state === "held" || it.state === "refused" || it.state === "conflict") && it.reason !== "public-repo";
 
-export type ItemState = "synced" | "held" | "refused" | "partial";
+/** `conflict`: changed on both sides, its copy carried in a pull request rather than over GitHub's (call 2). */
+export type ItemState = "synced" | "held" | "refused" | "partial" | "conflict";
 
 /** One file Bikeshed would send. `size` and `text` are for sending it, and the plan never reads them. */
 export interface PlanFile {
@@ -127,8 +144,17 @@ export interface PlanItem {
    * page writes, changed in Bikeshed while GitHub still has what was agreed, which are never sent (lib/github/shown.ts).
    */
   partial?: { reason: "too-large" | "name" | "ignored" | "shared-file"; files: string[] };
-  /** Why ingest couldn't bring GitHub's change home, or why it waits for a paused folder: it is held with this reason, writes nothing, and keeps its record. */
-  hold?: { reason: InboundHold | "folder-paused"; detail?: string[] };
+  /**
+   * Why ingest couldn't bring GitHub's change home, or why it waits for a paused folder: it is held with this reason, writes
+   * nothing, and keeps its record. `pullable`: changed on both sides, a change a pull request may carry (call 2).
+   */
+  hold?: { reason: InboundHold | "folder-paused"; detail?: string[]; pullable?: true };
+  /** A saved draft of its current version: Bikeshed's change, which the send never carries, and a pull request does (call 3). */
+  draft?: true;
+  /** A pull request of Bikeshed's, open, carries it, of this kind: it stands `conflict`, never sent to the branch (call 5). */
+  pr?: "changed" | "taken";
+  /** GitHub refused its pull request within the hour: a conflict waits as a hold instead (call 2). */
+  noPull?: true;
   /** It may not be on GitHub: given with `state: "gone"`, it goes as a gone item does, and stands held for this reason. */
   withheld?: { reason: Withheld };
   /** It left the tree its record is in: what it recorded goes whatever GitHub did to it, GitHub's history keeping any edit (ruling R64). */
@@ -190,6 +216,13 @@ export interface PlannedItem {
   path: string;
   paths: Record<string, string>;
   version: string | null;
+  /**
+   * A conflict's: what its pull request carries, `files` each path it would send with its git SHA, and `drop` the recorded paths it
+   * gave up, which the pull request deletes (call 3).
+   */
+  pull?: { kind: "changed" | "taken"; files: Record<string, string>; drop: string[] };
+  /** A conflict's pull request's number, once it has one: the send names it from the record, the pulls step once it opens it. */
+  pr?: number;
 }
 
 /**
@@ -321,7 +354,7 @@ interface Entry {
 }
 
 interface Standing {
-  state: "held" | "refused";
+  state: "held" | "refused" | "conflict";
   reason: Reason;
   detail: string[];
 }
@@ -500,6 +533,8 @@ export function planOutbound(input: PlanInput, options: PlanOptions = {}): Plan 
   const refused = new Map<string, Standing>();
   /** Holds ingest gives, which come after a refusal and before anything the plan finds. */
   const given = new Map<string, Standing>();
+  /** Those of them a pull request may carry: changed on both sides (call 2). */
+  const pullable = new Set<string>();
 
   const entry = (docId: string, item: PlanItem | undefined, wanted: Paths, left: Set<string>): Entry => {
     const recorded = mapOf(records.get(docId)?.paths);
@@ -526,6 +561,7 @@ export function planOutbound(input: PlanInput, options: PlanOptions = {}): Plan 
       refused.set(item.docId, { state: "refused", reason: "name", detail: [...(item.partial?.files ?? [])].sort(byString) });
     }
     if (item.hold && !refused.has(item.docId) && !item.withheld && !item.leaves) given.set(item.docId, { state: "held", reason: item.hold.reason, detail: [...(item.hold.detail ?? [])] });
+    if (item.hold?.pullable) pullable.add(item.docId);
   }
   const orphans = [...records.keys()].filter((docId) => !entries.has(docId)).sort(byString);
   for (const docId of orphans) entries.set(docId, entry(docId, undefined, new Map(), new Set()));
@@ -540,35 +576,36 @@ export function planOutbound(input: PlanInput, options: PlanOptions = {}): Plan 
 
   // Whether an item must wait depends on nothing but its own record, its target and the repository.
   const held = new Map<string, Standing>();
-  for (const docId of order) {
-    const e = get(docId);
-    // One that may not be there at all goes, whatever GitHub did to it.
-    if (!e.item || refused.has(docId) || e.item.withheld) continue;
-    const hold = given.get(docId);
-    if (hold) {
-      held.set(docId, hold);
-      continue;
-    }
+  /** A live item whose copy a pull request may carry: no file over 100 MB, which no branch can hold, and none GitHub refused lately. */
+  const carriable = (e: Entry) => e.item!.state === "live" && !e.item!.leaves && !e.item!.noPull && e.item!.partial?.reason !== "too-large";
+  /** Changed in Bikeshed since its record: a new version, or a draft of the current one. */
+  const ours = (e: Entry) => e.item!.draft === true || (e.item!.version ?? null) !== (records.get(e.docId)?.version ?? null);
+  /** What it would wait for, or, changed on both sides and carriable, a conflict for the same reason (call 2). */
+  const stand = (reason: Reason, detail: string[], conflict: boolean): Standing => ({ state: conflict ? "conflict" : "held", reason, detail });
+  /** How an item stands before any clash is settled: held, a conflict, or free to go. */
+  const standingOf = (e: Entry): Standing | undefined => {
+    const hold = given.get(e.docId);
+    if (hold) return hold.reason === "changed-on-github" && pullable.has(e.docId) && carriable(e) && ours(e) ? { ...hold, state: "conflict" } : hold;
     // What it leaves behind goes as it is now on GitHub, whatever GitHub made of it.
     // A file it keeps but no longer sends is let go of, so GitHub's change to it is nothing to wait for.
-    const changed = e.item.leaves
+    const changed = e.item!.leaves
       ? []
       : [...e.recorded].filter(([p, sha]) => github.get(p) !== sha && github.get(p) !== e.target.get(p) && !(e.keeps.has(p) && !e.target.has(p))).map(([p]) => p);
     // Gone, and not leaving, with files where GitHub moved it: GitHub changed it, as surely as by an edit (ruling R72). Live, with
     // such files outside where it goes now: Bikeshed moved it elsewhere while a pass followed GitHub's move, so it waits as changed
     // on both sides, never sent beside GitHub's copy (ruling R87).
-    const going = e.item.state === "live" ? e.item.path ?? mainPathOf(e.item.layout!.paths.map((f) => f.repoPath)) : undefined;
+    const going = e.item!.state === "live" ? e.item!.path ?? mainPathOf(e.item!.layout!.paths.map((f) => f.repoPath)) : undefined;
     const elsewhere = (p: string) => going === undefined || (p !== going && !p.startsWith(`${going}/`));
-    const movedAway = !e.item.leaves ? (e.item.movedTo ?? []).filter((p) => github.has(p) && elsewhere(p)) : [];
+    const movedAway = !e.item!.leaves ? (e.item!.movedTo ?? []).filter((p) => github.has(p) && elsewhere(p)) : [];
     if (changed.length > 0 || movedAway.length > 0) {
       // Deleted for good, there is nothing to hold: every file its record names stays as GitHub has it, changed or not, since a
       // copy is a whole, and its record lets go of them (ruling 5a-R11).
-      if (e.item.forgotten) {
+      if (e.item!.forgotten) {
         for (const p of e.recorded.keys()) e.keeps.add(p);
-        continue;
+        return undefined;
       }
-      held.set(docId, { state: "held", reason: "changed-on-github", detail: [...changed, ...movedAway].sort(byString) });
-      continue;
+      // A move on both sides is no change a pull request carries: it waits (ruling R87).
+      return stand("changed-on-github", [...changed, ...movedAway].sort(byString), changed.length > 0 && movedAway.length === 0 && carriable(e) && ours(e));
     }
     const taken = new Set<string>();
     for (const [p, sha] of e.wanted) {
@@ -578,7 +615,26 @@ export function planOutbound(input: PlanInput, options: PlanOptions = {}): Plan 
       if (e.recorded.has(p) || (github.get(p) === sha && !owned.has(p))) continue;
       for (const u of unowned.against(keyOf(p))) taken.add(u.path);
     }
-    if (taken.size > 0) held.set(docId, { state: "held", reason: "taken-on-github", detail: [...taken].sort(byString) });
+    if (taken.size === 0) return undefined;
+    // Never sent, with GitHub's file at exactly a path it takes: a conflict. In another letter case, or as the other kind, it waits.
+    // A record naming no file and no version is a pull request's alone: still never sent.
+    const never = e.recorded.size === 0 && (records.get(e.docId)?.version ?? null) === null;
+    const exact = never && [...taken].every((u) => e.wanted.has(u));
+    return stand("taken-on-github", [...taken].sort(byString), exact && carriable(e));
+  };
+  for (const docId of order) {
+    const e = get(docId);
+    // One that may not be there at all goes, whatever GitHub did to it.
+    if (!e.item || refused.has(docId) || e.item.withheld) continue;
+    const stands = standingOf(e);
+    // One a pull request carries already stays in it until it settles, never sent to the branch, whatever else would hold it (call 5).
+    const carried: Standing | undefined =
+      e.item.pr && !e.item.leaves && !e.item.forgotten ? { state: "conflict", reason: e.item.pr === "taken" ? "taken-on-github" : "changed-on-github", detail: stands?.detail ?? [] } : undefined;
+    const standing = carried ?? stands;
+    if (!standing) continue;
+    held.set(docId, standing);
+    // A conflict a pull request carries, or one ingest's hold made, comes first as that hold does, before any clash.
+    if (carried || given.has(docId)) given.set(docId, standing);
   }
 
   const { lost, unsettled } = settle(order, get, refused, held, options.maxRounds ?? 4 * (order.length + 1));
@@ -639,7 +695,12 @@ export function planOutbound(input: PlanInput, options: PlanOptions = {}): Plan 
     } else if (stands) {
       const detail = stands.detail.length > 0 ? { detail: stands.detail } : {};
       const path = recordedPath(e, item.path) ?? going;
-      items[docId] = { root: item.root, ...folderOf(item), path, state: stands.state, reason: stands.reason, ...detail, paths: objectOf(e.recorded), version: records.get(docId)?.version ?? null };
+      // What its pull request carries: where it would go now, and what of its record it gave up, as a write would delete it.
+      const pull =
+        stands.state === "conflict" && item.state === "live"
+          ? { pull: { kind: stands.reason === "taken-on-github" ? ("taken" as const) : ("changed" as const), files: objectOf(e.wanted), drop: [...e.recorded.keys()].filter((p) => !e.target.has(p) && !e.keeps.has(p)).sort(byString) } }
+          : {};
+      items[docId] = { root: item.root, ...folderOf(item), path, state: stands.state, reason: stands.reason, ...detail, paths: objectOf(e.recorded), version: records.get(docId)?.version ?? null, ...pull };
     } else if (item.state === "gone") {
       items[docId] = { root: item.root, path: going, state: "synced", paths: {}, version: null };
     } else if (item.partial) {

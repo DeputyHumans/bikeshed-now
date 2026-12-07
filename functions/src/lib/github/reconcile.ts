@@ -61,7 +61,8 @@ import { pathId } from "./ids";
 import { ingestConnection } from "./ingest";
 import { connectionRef, handOver, LEASE_MS, loopOrRelease, ours, release, takeLease, type LeasePass } from "./lease";
 import { clearTreeMarkers, markerOf, setTreeMarkers, type WalkOptions, type WalkResult } from "./marker";
-import { clearSendPause, forgetItems, GATHER_STOP_MS, HARD_STOP_MS, holdPausedWithheld, SEND_PAUSES, sameJson, sendOutbound, settlePending, type SendBucket, type SendHooks, type Settled } from "./send";
+import { clearSendPause, forgetItems, GATHER_STOP_MS, HARD_STOP_MS, holdPausedWithheld, SEND_PAUSES, sameJson, sendOutbound, settlePending, type Send, type SendBucket, type SendHooks, type Settled } from "./send";
+import { runPulls } from "./pulls";
 import { reportStatus, type Report } from "./status";
 
 export { connectionRef, LEASE_MS, LeaseHeldElsewhere } from "./lease";
@@ -704,7 +705,7 @@ async function cycle(p: Pass): Promise<"done" | "deadline" | "flag-off" | "gone"
   }
   // A mapping ingest paused, for a folder gone from GitHub or a push that would remove many documents, is left alone.
   // The pages GitHub has that don't come in, for each mapping whose new files ingest planned, go to its attention list with the rest.
-  const sent = await sendOutbound({
+  const out: Send = {
     ...send,
     mappings: brought.mappings,
     // What ingest paused or left out this loop rests too.
@@ -713,7 +714,11 @@ async function cycle(p: Pass): Promise<"done" | "deadline" | "flag-off" | "gone"
     ...(brought.listed ? { listed: brought.listed } : {}),
     ...(brought.read ? { read: brought.read } : {}),
     ...(brought.notSynced ? { notSynced: brought.notSynced } : {}),
-  });
+    // Each conflict the send plans goes in a pull request of its own, under the same lease and pacing, once the send's records are
+    // written and before its statuses say how each stands (lib/github/pulls.ts).
+    pulls: runPulls,
+  };
+  const sent = await sendOutbound(out);
   if (sent === "done") p.report = p.settled ? { kind: "sent", settled: p.settled } : read;
   return sent;
 }

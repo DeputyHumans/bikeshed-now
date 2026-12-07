@@ -61,7 +61,7 @@ async function sentPlan() {
 
 // --- What it says -----------------------------------------------------------------------
 
-const tally = (x = {}) => ({ synced: 3, waiting: 0, notSynced: 0, arriving: 0, paused: [], leftBehind: 0, ...x });
+const tally = (x = {}) => ({ synced: 3, waiting: 0, notSynced: 0, pulls: 0, arriving: 0, paused: [], leftBehind: 0, ...x });
 
 test("statusFor: the first row that applies, in its words", () => {
   const { statusFor } = status();
@@ -77,6 +77,23 @@ test("statusFor: the first row that applies, in its words", () => {
   assert.deepEqual(t({ leftBehind: 4 }), { state: "success", description: "Synced with Bikeshed; 4 open comments stay on earlier versions" });
   assert.deepEqual(t({ waiting: 1, leftBehind: 1 }), { state: "pending", description: "Bikeshed: 1 waiting; 1 open comment stays on an earlier version" });
   assert.deepEqual(t({ synced: 0 }), { state: "success", description: "Synced with Bikeshed" }, "nothing at all is nothing wrong");
+});
+
+test("conflicts count as {c} in pull requests in the failure row, never as not synced, the parts that apply joined in order", () => {
+  const { statusFor, countOf } = status();
+  const t = (x) => statusFor(tally(x));
+  assert.deepEqual(t({ pulls: 2 }), { state: "failure", description: "Bikeshed: 2 in pull requests" });
+  assert.deepEqual(t({ pulls: 1, waiting: 3 }), { state: "failure", description: "Bikeshed: 1 in pull requests, 3 waiting" });
+  assert.deepEqual(t({ notSynced: 1, pulls: 2, waiting: 3 }), { state: "failure", description: "Bikeshed: 1 not synced, 2 in pull requests, 3 waiting" });
+  assert.deepEqual(t({ pulls: 2, leftBehind: 1 }), { state: "failure", description: "Bikeshed: 2 in pull requests; 1 open comment stays on an earlier version" });
+  assert.deepEqual(t({ pulls: 2, paused: ["docs"] }), { state: "error", description: "Bikeshed paused docs" }, "a pause comes first");
+  const counted = countOf([
+    { state: "conflict", reason: "changed-on-github" },
+    { state: "conflict", reason: "taken-on-github" },
+    { state: "held", reason: "changed-on-github" },
+    { state: "held", reason: "editing" },
+  ]);
+  assert.deepEqual(counted, { synced: 0, waiting: 1, notSynced: 1, pulls: 2 }, "a conflict is in a pull request; the same reason held is not synced");
 });
 
 test("the description never passes 140 characters: the comments go first, and a path is cut only between its folders", () => {

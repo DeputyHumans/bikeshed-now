@@ -19,15 +19,15 @@
  *      `credential`, from the first pass. The folder is shared with the
  *      reader, and connected to a private repository on the fake.
  *   2. GitHub changes one document's file, then Bikeshed publishes a new
- *      version of it, so it is held, `changed-on-github`. In the folder's
- *      parent, the root's card says GitHub and "2 need attention"; inside
- *      the folder, where everything that is fine is left unmarked, the
- *      synced card and the subfolder wear no chip, the held one "Waiting"
- *      and the refused one "Refused", each with its fact, the credential's
- *      naming no file; in Recent, which never goes quiet, the synced
- *      document says "GitHub".
- *   3. The owner opens the held document: its banner says the fact, then
- *      the fix, and Open on GitHub ↗ goes to the file on the fake. On a
+ *      version of it, so it is a conflict, `changed-on-github`, its copy in
+ *      a pull request. In the folder's parent, the root's card says GitHub
+ *      and "2 need attention"; inside the folder, where everything that is
+ *      fine is left unmarked, the synced card and the subfolder wear no
+ *      chip, the conflict ⑂ and its pull request's number and the refused
+ *      one "Refused", each with its fact, the credential's naming no file;
+ *      in Recent, which never goes quiet, the synced document says "GitHub".
+ *   3. The owner opens the conflict: its banner says the fact, then the
+ *      fix, and Open on GitHub ↗ goes to the file on the fake. On a
  *      phone, 390 wide, the banner's button keeps its words whole, inside
  *      it and the banner, clear of the sentence.
  *   4. The reader opens it: the chip and its fact, and no banner.
@@ -86,8 +86,10 @@ export const E2E_FILE_TIMEOUT_MS = 1500 * SECOND;
 const onGitHubIn = (repo) => `On GitHub in ${repo}.`;
 const needAttention = (n) => (n === 1 ? "1 needs attention" : `${n} need attention`);
 const rollupWhy = (n, name) => (n === 1 ? `1 document in ${name} isn't on GitHub as it is here. Open it to see why.` : `${n} documents in ${name} aren't on GitHub as they are here. Open them to see why.`);
-const changedFact = (file) => `${file} was changed on GitHub after Bikeshed last sent it. Bikeshed never overwrites a change made there, so this document's newer versions stay here for now.`;
-const CHANGED_FIX = "Open it on GitHub to see the change.";
+/** A conflict's fact, its pull request's number known, its fix, and its chip's accessible name (app/src/workspace/sync.ts). */
+const conflictFact = (n) => `It changed in Bikeshed and on GitHub. Pull request #${n} on GitHub has Bikeshed's copy.`;
+const CONFLICT_FIX = "Merge it to keep Bikeshed's changes, or close it to keep GitHub's.";
+const conflictName = (n) => `Changed on both sides, in pull request #${n}`;
 /** A credential's chip names no file: every member sees it, and the file holds a secret. */
 const CREDENTIAL_CHIP = "A file looks like it holds a password or key, so none of this document goes to GitHub.";
 const SYNCING = "This version is on its way to GitHub.";
@@ -264,19 +266,21 @@ scenario("A45.1 a synced folder's state shows wherever it is listed: the root's 
     precondition(now.docs.map((d) => d?.sync?.state ?? null).join() === "synced,synced,refused,synced", `the first pass sent three and refused the credential: ${JSON.stringify(now.docs.map(statusOf))}`);
 
     // --- 2 ---
-    ctx.step("GitHub changes one document's file, then Bikeshed publishes a new version of it: held");
+    ctx.step("GitHub changes one document's file, then Bikeshed publishes a new version of it: a conflict, its copy in a pull request");
     const pushed = await fake.push(sid, repo.id, { files: { [B_PATH]: PUSHED }, message: "Fix a typo in the field guide" });
     const bV2 = await updateUpload(s.http, B.docId, { body: B_MD[1], filename: "notes.md", baseVersion: "v1", expect: 200, timeoutMs: seedMs });
-    precondition(bV2.json?.versionId === "v2", `the held document's new version: ${bV2.status} ${JSON.stringify(bV2.json)}`);
-    await eventually(async () => (await readDoc(target, `docs/${B.docId}`))?.sync?.state === "held", { timeout: RECONCILE_MS, interval: 1000, message: "a pass has held the changed document" });
-    now = await settled(ctx, fake, sid, repo.id, conn, docIds, "the held document's pass");
+    precondition(bV2.json?.versionId === "v2", `the changed document's new version: ${bV2.status} ${JSON.stringify(bV2.json)}`);
+    await eventually(async () => (await readDoc(target, `docs/${B.docId}`))?.sync?.pr !== undefined, { timeout: RECONCILE_MS, interval: 1000, message: "a pass has opened the conflict's pull request" });
+    now = await settled(ctx, fake, sid, repo.id, conn, docIds, "the conflict's pass");
+    const bPr = now.docs[1]?.sync?.pr;
     assert.equal(now.hist.head, pushed.commit, "nothing is written over GitHub's change");
     assert.deepEqual(now.docs.map(statusOf), [
       { state: "synced", reason: null, path: A_PATH, detail: null, version: "v1" },
-      { state: "held", reason: "changed-on-github", path: B_PATH, detail: [B_PATH], version: "v1" },
+      { state: "conflict", reason: "changed-on-github", path: B_PATH, detail: [B_PATH], version: "v1" },
       { state: "refused", reason: "credential", path: C_DIR, detail: [`${C_DIR}/AGENTS.md`], version: null },
       { state: "synced", reason: null, path: D_PATH, detail: null, version: "v1" },
-    ], "the records the screens read: two synced at their current version, one held and one refused, each naming its file");
+    ], "the records the screens read: two synced at their current version, one a conflict and one refused, each naming its file");
+    assert.deepEqual((await fake.pulls(sid, repo.id)).pulls.map((p) => [p.number, p.state, p.base]), [[bPr, "open", "main"]], "the conflict's pull request is open into main");
     const rootSync = (await readDoc(target, `folders/${F.folderId}`))?.sync;
     assert.deepEqual([rootSync?.visibility, rootSync?.attention?.count], ["private", 2], "the root says who reads the repository, and that two of its documents need attention");
 
@@ -289,23 +293,23 @@ scenario("A45.1 a synced folder's state shows wherever it is listed: the root's 
       { kind: "attention", label: needAttention(2), explanation: rollupWhy(2, name) },
     ], "the root's card in its parent: GitHub, then 2 need attention");
 
-    ctx.step("inside the folder, the synced card and the subfolder wear no chip, the held one Waiting and the refused one Refused");
+    ctx.step("inside the folder, the synced card and the subfolder wear no chip, the conflict ⑂ and its number, and the refused one Refused");
     await openFolder(u, F.folderId);
-    await itemOn(u, { docId: B.docId }).locator('.sync-chip[data-sync="waiting"]').waitFor({ state: "visible", timeout: UI_MS });
+    await itemOn(u, { docId: B.docId }).locator('.sync-chip[data-sync="conflict"]').waitFor({ state: "visible", timeout: UI_MS });
     await itemOn(u, { docId: C.docId }).locator('.sync-chip[data-sync="refused"]').waitFor({ state: "visible", timeout: UI_MS });
     // All four come from the one listing the page holds, so with the two chips drawn, the other two are as they will stay.
     const inside = {
       synced: await chipsOf(itemOn(u, { docId: A.docId })),
-      held: await chipsOf(itemOn(u, { docId: B.docId })),
+      conflict: await chipsOf(itemOn(u, { docId: B.docId })),
       refused: await chipsOf(itemOn(u, { docId: C.docId })),
       subfolder: await chipsOf(itemOn(u, { folderId: S.folderId })),
     };
     assert.deepEqual(inside, {
       synced: [],
-      held: [{ kind: "waiting", label: "Waiting", explanation: changedFact(B_PATH) }],
+      conflict: [{ kind: "conflict", label: conflictName(bPr), explanation: conflictFact(bPr) }],
       refused: [{ kind: "refused", label: "Refused", explanation: CREDENTIAL_CHIP }],
       subfolder: [],
-    }, "inside a connected folder only what isn't on GitHub wears a chip: the synced card and the subfolder none, the held one Waiting and the refused one Refused, each with its fact, the credential's naming no file");
+    }, "inside a connected folder only what isn't on GitHub wears a chip: the synced card and the subfolder none, the conflict its pull request's number and the refused one Refused, each with its fact, the credential's naming no file");
 
     ctx.step("in Recent, the synced document says GitHub");
     await u.page.goto("about:blank", { timeout: UI_MS });
@@ -316,14 +320,14 @@ scenario("A45.1 a synced folder's state shows wherever it is listed: the root's 
     assert.deepEqual(await chipsOf(recentRow), [{ kind: "github", label: "GitHub", explanation: onGitHubIn(REPO) }], "Recent never goes quiet: the synced document says GitHub");
 
     // --- 3 ---
-    ctx.step("the owner opens the held document: the banner says the fact, then the fix, and links to the file on the fake GitHub");
+    ctx.step("the owner opens the conflict: the banner says the fact, then the fix, and links to the file on the fake GitHub");
     await openDoc(u, B.docId);
-    assert.deepEqual(await chipsOf(u.page.locator(".viewer-toolbar")), [{ kind: "waiting", label: "Waiting", explanation: changedFact(B_PATH) }], "the owner's chip: Waiting, with its fact");
-    const banner = u.page.locator(".banner").filter({ hasText: changedFact(B_PATH) });
+    assert.deepEqual(await chipsOf(u.page.locator(".viewer-toolbar")), [{ kind: "conflict", label: conflictName(bPr), explanation: conflictFact(bPr) }], "the owner's chip: ⑂ and its number, with its fact");
+    const banner = u.page.locator(".banner").filter({ hasText: conflictFact(bPr) });
     await banner.waitFor({ state: "visible", timeout: UI_MS });
     const link = banner.getByRole("link", { name: OPEN_ON_GITHUB, exact: true });
     await link.waitFor({ state: "visible", timeout: UI_MS });
-    assert.equal(squash(await banner.innerText()), `${changedFact(B_PATH)} ${CHANGED_FIX} ${OPEN_ON_GITHUB}`, "the owner's banner: the fact, then the fix, then the link");
+    assert.equal(squash(await banner.innerText()), `${conflictFact(bPr)} ${CONFLICT_FIX} ${OPEN_ON_GITHUB}`, "the owner's banner: the fact, then the fix, then the link");
     const href = new URL(await link.getAttribute("href"));
     const there = `/${[...REPO.split("/"), "tree", "main", ...B_PATH.split("/")].map(encodeURIComponent).join("/")}`;
     assert.deepEqual([href.origin, href.pathname], [fake.origin, there], "Open on GitHub ↗ goes to the file, on the fake GitHub's address the server gave");
@@ -332,7 +336,7 @@ scenario("A45.1 a synced folder's state shows wherever it is listed: the root's 
     const phone = await ctx.users.user({ name: "superadmin-phone", device: PHONE });
     await phone.signInUi(SA.email, SA.password, { timeout: UI_MS });
     await openDoc(phone, B.docId);
-    const phoneBanner = phone.page.locator(".banner").filter({ hasText: changedFact(B_PATH) });
+    const phoneBanner = phone.page.locator(".banner").filter({ hasText: conflictFact(bPr) });
     await phoneBanner.getByRole("link", { name: OPEN_ON_GITHUB, exact: true }).waitFor({ state: "visible", timeout: UI_MS });
     const fit = await phoneBanner.evaluate(buttonFit);
     assert.deepEqual({ whole: fit.whole, insideBanner: fit.insideBanner, clearOfSentence: fit.clearOfSentence }, { whole: true, insideBanner: true, clearOfSentence: true }, `on a phone the banner's button keeps its words whole, inside it and the banner, clear of the sentence: ${JSON.stringify(fit)}`);
@@ -340,12 +344,12 @@ scenario("A45.1 a synced folder's state shows wherever it is listed: the root's 
     // --- 4 ---
     ctx.step("the reader opens it: the chip and its fact, and no banner");
     const reader = await person(ctx, R, "reader");
-    const banners = await watchBanners(reader.u, [changedFact(B_PATH), CHANGED_FIX]);
+    const banners = await watchBanners(reader.u, [conflictFact(bPr), CONFLICT_FIX]);
     await openDoc(reader.u, B.docId);
     // The chip and the banner are drawn from one record in one render (app/src/viewer/useSyncNotice.ts): once the chip says its fact,
     // a banner the reader was given would have been drawn with it.
-    await reader.u.page.locator(`.viewer-toolbar .sync-chip[data-sync="waiting"][title="${changedFact(B_PATH)}"]`).waitFor({ state: "visible", timeout: UI_MS });
-    assert.deepEqual(await chipsOf(reader.u.page.locator(".viewer-toolbar")), [{ kind: "waiting", label: "Waiting", explanation: changedFact(B_PATH) }], "the reader's chip: Waiting, with its fact");
+    await reader.u.page.locator(`.viewer-toolbar .sync-chip[data-sync="conflict"][title="${conflictFact(bPr)}"]`).waitFor({ state: "visible", timeout: UI_MS });
+    assert.deepEqual(await chipsOf(reader.u.page.locator(".viewer-toolbar")), [{ kind: "conflict", label: conflictName(bPr), explanation: conflictFact(bPr) }], "the reader's chip: ⑂ and its number, with its fact");
     assert.deepEqual((await banners.stop()).map((b) => squash(b.text)), [], "a reader sees the chip and its fact, and no banner: only an owner or an editor is told how to fix it");
 
     // --- 5 ---

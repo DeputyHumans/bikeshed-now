@@ -394,7 +394,7 @@ test("a write-ahead record whose commit never reached the branch is dropped, and
 
 // --- Review Focus 2: GitHub changes during the pass ----------------------------------
 
-test("Review Focus 2: a push during the pass makes the branch update no fast-forward; the cycle starts again from the new head, holds the file GitHub changed, and sends the rest", async () => {
+test("Review Focus 2: a push during the pass makes the branch update no fast-forward; the cycle starts again from the new head, carries the file GitHub changed in a pull request, and sends the rest", async () => {
   const w = world();
   fiveDocs(w);
   await w.pass();
@@ -418,9 +418,10 @@ test("Review Focus 2: a push during the pass makes the branch update no fast-for
   assert.equal(theirs.message, "Edit on GitHub");
   assert.deepEqual(last.parents, [theirs.sha], "on top of the push, a fast-forward");
   assert.equal(last.message, "Update docs/welcome.md\n\n- docs/welcome.md: updated by Ana K");
-  assert.equal(w.asked("PATCH", "/git/refs/").length, 3, "the export, the refused one, and the one after the restart");
-  assert.deepEqual(stateOf(w, "plan"), ["held", "changed-on-github", "docs/plan.md"]);
+  assert.equal(w.asked("PATCH", "/git/refs/heads/main").length, 3, "the export, the refused one, and the one after the restart");
+  assert.deepEqual(stateOf(w, "plan"), ["conflict", "changed-on-github", "docs/plan.md"]);
   assert.equal(w.item("plan").version, "v1", "what was agreed stays");
+  assert.equal(w.item("plan").pr.number, 1, "a pull request carries Bikeshed's copy instead (lib/github/pulls.ts)");
   assert.deepEqual(stateOf(w, "welcome"), ["synced", undefined, "docs/welcome.md"]);
   assert.equal(w.item("welcome").version, "v2");
   assert.equal(w.conn().state, "active", "a moved head is never a pause");
@@ -2178,7 +2179,7 @@ test("the second GitHub asks for is waited out before the repository is read, so
   w.clock += MIN;
   await w.pass({ sleep: async (ms) => { log.push("sleep"); w.slept.push(ms); w.clock += ms; } });
   const commits = log.flatMap((e, i) => (e === "POST commits" ? [i] : []));
-  assert.equal(commits.length, 2, "the first loop and the restart each made a commit");
+  assert.equal(commits.length, 3, "the first loop and the restart each made a commit, and so did the pull request for the plan changed on both sides");
   for (const i of commits) assert.deepEqual(log.slice(i - 2, i + 1), ["sleep", "GET repo", "POST commits"], `the log: ${log.join(", ")}`);
 });
 
@@ -3436,7 +3437,8 @@ test("a filing's dry run says an older listing that gives access stays the sync 
   w.push({ "docs/Guides/travel.md": "# Somebody else's travel\n" });
   await file(w, "travel", { folder: "guides", role: "editor" });
   await w.pass();
-  assert.deepEqual(stateOf(w, "travel").slice(0, 2), ["held", "taken-on-github"]);
+  // Never sent, GitHub's file at exactly its path: a pull request carries it (lib/github/pulls.ts).
+  assert.deepEqual(stateOf(w, "travel").slice(0, 2), ["conflict", "taken-on-github"]);
   // Guides gave Ana editing, so she may give her own folder access too; Guides' listing stays the older (ruling R45).
   const dry = await file(w, "travel", { folder: "hb", role: "viewer", dryRun: true }, "ana");
   assert.deepEqual(dry.github, { through: "guides" }, "the preview's answer: it syncs through Guides, not Handbook");
@@ -3445,7 +3447,7 @@ test("a filing's dry run says an older listing that gives access stays the sync 
   w.clock += MIN;
   await w.pass();
   assert.equal(w.files()["docs/travel.md"], undefined, "nothing went through Handbook's listing");
-  assert.deepEqual(stateOf(w, "travel").slice(0, 2), ["held", "taken-on-github"]);
+  assert.deepEqual(stateOf(w, "travel").slice(0, 2), ["conflict", "taken-on-github"]);
 });
 
 test("a filing's dry run says a home in a synced tree comes first, held or not, and the send then sends nothing through the listing", async () => {
@@ -3456,7 +3458,7 @@ test("a filing's dry run says a home in a synced tree comes first, held or not, 
   w.doc("travel").fileName = "travel.md";
   w.push({ "ben/travel.md": "# Somebody else's travel\n" });
   await w.pass();
-  assert.deepEqual(stateOf(w, "travel").slice(0, 2), ["held", "taken-on-github"]);
+  assert.deepEqual(stateOf(w, "travel").slice(0, 2), ["conflict", "taken-on-github"]);
   const dry = await file(w, "travel", { folder: "guides", role: "editor", dryRun: true });
   assert.deepEqual(dry.github, { through: "ben-notes" }, "the preview's answer: it syncs through its home");
   await file(w, "travel", { folder: "guides", role: "editor" });
@@ -3583,12 +3585,12 @@ test("a document turned private while changed on both sides leaves the public re
   await file(w, "travel", { folder: "guides", role: "editor" });
   await w.pass();
   assert.equal(w.files()["docs/Guides/travel.md"], "# Travel\n");
-  // Both sides change it, so neither is taken: changed-on-github, until somebody decides.
+  // Both sides change it, so neither is taken: a pull request carries Bikeshed's copy, until somebody decides.
   w.push({ "docs/Guides/travel.md": "# Travel, edited on GitHub\n" });
   w.publish("travel", "bens", { by: "ben", ...md("# Travel, second\n") });
   w.clock += MIN;
   await w.pass();
-  assert.deepEqual(stateOf(w, "travel").slice(0, 2), ["held", "changed-on-github"]);
+  assert.deepEqual(stateOf(w, "travel").slice(0, 2), ["conflict", "changed-on-github"]);
   w.doc("travel").visibility = "private";
   w.clock += MIN;
   await w.pass();
@@ -5631,14 +5633,14 @@ test("4b-R35: a file .bikeshedignore leaves out changed in Bikeshed and GitHub's
   await sendsNothing(w);
 });
 
-test("a newer version that changes the page as well as a copy still holds GitHub's page edit changed-on-github", async () => {
+test("a newer version that changes the page as well as a copy still keeps GitHub's page edit out: a conflict, changed-on-github", async () => {
   const w = await sharedWorld();
   w.publish("beta", "hb", loosePage("# Beta, edited in Bikeshed\n\n![Map](img/map.png)\n", { "img/map.png": PNG2 }));
   w.push({ "docs/beta.md": "# Beta\n\nEdited on GitHub.\n\n![Map](img/map.png)\n" });
   w.clock += MIN;
   await w.pass();
   assert.equal(w.doc("beta").currentVersion, "v2", "GitHub's edit doesn't come in");
-  assert.deepEqual(stateOf(w, "beta"), ["held", "changed-on-github", "docs/beta.md"]);
+  assert.deepEqual(stateOf(w, "beta"), ["conflict", "changed-on-github", "docs/beta.md"]);
   assert.equal(w.item("beta").version, "v1");
 });
 
@@ -5734,7 +5736,7 @@ for (const ordering of ["handed over", "paused by the breaker"]) {
   });
 }
 
-test("a newer version that changes a sent file other than the page still holds GitHub's edit to the page and that file, Bikeshed's bytes kept", async () => {
+test("a newer version that changes a sent file other than the page still keeps GitHub's edit to the page and that file out, Bikeshed's bytes kept: a conflict", async () => {
   const w = world();
   const guide = (index, png) => ({ title: "Guide", files: { "index.md": index, "index.html": "<p>Guide</p>", "img/a.png": png }, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
   w.publish("guide", "hb", guide("# Guide\n", "PNG"));
@@ -5747,11 +5749,11 @@ test("a newer version that changes a sent file other than the page still holds G
   await w.pass();
   assert.equal(w.doc("guide").currentVersion, "v2", "GitHub's edit doesn't come in");
   assert.equal(storedAt(w, "guide", "img/a.png").toString("utf8"), "PNG, changed here");
-  assert.deepEqual(stateOf(w, "guide"), ["held", "changed-on-github", "docs/guide"]);
+  assert.deepEqual(stateOf(w, "guide"), ["conflict", "changed-on-github", "docs/guide"]);
   assert.equal(w.files()["docs/guide/img/a.png"], "PNG, changed on GitHub");
 });
 
-test("a newer version that changes a loose page's own page still holds GitHub's edit to it, even where .bikeshedignore matches the name its version keeps the page under", async () => {
+test("a newer version that changes a loose page's own page still keeps GitHub's edit to it out, even where .bikeshedignore matches the name its version keeps the page under: a conflict", async () => {
   const w = await sharedWorld();
   w.push({ ".bikeshedignore": "index.md\n" });
   w.clock += MIN;
@@ -5761,5 +5763,5 @@ test("a newer version that changes a loose page's own page still holds GitHub's 
   w.clock += MIN;
   await w.pass();
   assert.equal(w.doc("beta").currentVersion, "v2", "GitHub's edit doesn't come in over Bikeshed's page");
-  assert.deepEqual(stateOf(w, "beta"), ["held", "changed-on-github", "docs/beta.md"]);
+  assert.deepEqual(stateOf(w, "beta"), ["conflict", "changed-on-github", "docs/beta.md"]);
 });

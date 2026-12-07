@@ -661,17 +661,32 @@ test("a loose README.md in a Templates mapping is not synced not-a-template, in 
 
 // --- Names ---------------------------------------------------------------------------------
 
-test("a new file whose name a Bikeshed document holds waits on both sides, and renaming the Bikeshed document lets both through", async () => {
+test("a new file at exactly the path of a document never sent joins it: no page entry, and a pull request carries Bikeshed's copy, neither overwriting the other", async () => {
   const w = world();
   // Someone names a document plan.md in Bikeshed while someone else pushes plan.md to GitHub.
   w.publish("plan", "hb", { title: "Plan", ...md("# Plan, in Bikeshed\n") });
   w.doc("plan").fileName = "plan.md";
   w.push({ "docs/plan.md": "# Plan, on GitHub\n" });
+  const head = w.head().sha;
   await w.pass();
   assert.deepEqual(docIds(w), ["plan"], "nothing came in over it");
-  assert.deepEqual(pages(w), [{ state: "refused", reason: "taken-in-bikeshed", path: "docs/plan.md", detail: ["plan.md"], folder: "hb" }]);
-  assert.deepEqual(stateOf(w, "plan"), ["held", "taken-on-github", "docs/plan.md"], "and Bikeshed's waits too");
+  assert.deepEqual(pages(w), [], "GitHub's file is the document's, no page of its own");
+  assert.deepEqual(stateOf(w, "plan"), ["conflict", "taken-on-github", "docs/plan.md"], "Bikeshed's copy goes in a pull request (lib/github/pulls.ts)");
   assert.equal(w.files()["docs/plan.md"], "# Plan, on GitHub\n", "neither overwrites the other");
+  assert.equal(w.head().sha, head, "nothing is written to the branch");
+  assert.deepEqual(w.gh.state.pulls[101].map((p) => [p.number, p.head]), [[1, "bikeshed/plan"]]);
+});
+
+test("a new file whose name a Bikeshed document holds in another case waits on both sides, and renaming the Bikeshed document lets both through", async () => {
+  const w = world();
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan, in Bikeshed\n") });
+  w.doc("plan").fileName = "plan.md";
+  w.push({ "docs/Plan.md": "# Plan, on GitHub\n" });
+  await w.pass();
+  assert.deepEqual(docIds(w), ["plan"], "nothing came in over it");
+  assert.deepEqual(pages(w), [{ state: "refused", reason: "taken-in-bikeshed", path: "docs/Plan.md", detail: ["plan.md"], folder: "hb" }]);
+  assert.deepEqual(stateOf(w, "plan"), ["held", "taken-on-github", "docs/plan.md"], "and Bikeshed's waits too");
+  assert.equal(w.files()["docs/Plan.md"], "# Plan, on GitHub\n", "neither overwrites the other");
   assert.deepEqual(gitWrites(w), []);
   // Renamed in Bikeshed: both go through.
   w.doc("plan").fileName = "plan-b.md";
@@ -679,9 +694,9 @@ test("a new file whose name a Bikeshed document holds waits on both sides, and r
   await w.pass();
   const made = madeSince(w, ["plan"]);
   assert.equal(made.length, 1);
-  assert.deepEqual([w.doc(made[0]).fileName, stateOf(w, made[0])], ["plan.md", ["synced", undefined, "docs/plan.md"]]);
+  assert.deepEqual([w.doc(made[0]).fileName, stateOf(w, made[0])], ["Plan.md", ["synced", undefined, "docs/Plan.md"]]);
   assert.deepEqual(stateOf(w, "plan"), ["synced", undefined, "docs/plan-b.md"]);
-  assert.equal(w.files()["docs/plan.md"], "# Plan, on GitHub\n");
+  assert.equal(w.files()["docs/Plan.md"], "# Plan, on GitHub\n");
   assert.equal(w.files()["docs/plan-b.md"], "# Plan, in Bikeshed\n");
   assert.deepEqual(pages(w), []);
 });

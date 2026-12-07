@@ -194,8 +194,11 @@ export interface SyncMarker {
   arriving?: number;
 }
 
-/** Where one document stands with GitHub, server-written beside its marker (SPEC §27). */
-export type ItemState = "synced" | "held" | "refused" | "partial";
+/**
+ * Where one document stands with GitHub, server-written beside its marker (SPEC §27). `conflict`: changed on both sides, Bikeshed's
+ * copy carried in a pull request of its own, its reason `changed-on-github` or `taken-on-github`.
+ */
+export type ItemState = "synced" | "held" | "refused" | "partial" | "conflict";
 
 /** Why a document is held, refused or sent in part: what Bikeshed won't send, or what GitHub brought that waits (SPEC §27). */
 export type ItemReason =
@@ -260,6 +263,8 @@ export interface DocSync {
   at?: Timestamp;
   /** True once the document first had a record on GitHub, and kept while its marker is: the Trash says GitHub of what reached it only. */
   sent?: boolean;
+  /** A conflict's pull request on GitHub, by its number, once it has one. */
+  pr?: number;
 }
 
 /**

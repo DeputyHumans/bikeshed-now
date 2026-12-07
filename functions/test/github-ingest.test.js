@@ -26,6 +26,12 @@ const textOf = (w, id, v, rel) => {
 };
 /** Every write the pass asked GitHub for. */
 const gitWrites = (w) => w.gh.requests.filter((r) => r.method !== "GET" && r.path.includes("/git/")).map((r) => `${r.method} ${r.path}`);
+/** A draft of the current version as the editor saves one, its page and rendering stored under its own prefix. */
+const draftOf = (w, id, prefix, markdown) => {
+  w.bucket.objects.set(`${prefix}/index.md`, Buffer.from(markdown));
+  w.bucket.objects.set(`${prefix}/index.html`, Buffer.from(`<p>${markdown}</p>`));
+  return { baseVersion: w.doc(id).currentVersion, entry: "index.html", sourceEntry: "index.md", storagePrefix: prefix };
+};
 const eventsOf = (w, id) => [...w.store.entries()].filter(([k]) => k.startsWith(`docs/${id}/events/`)).map(([, v]) => v);
 /** Everything Bikeshed holds but the kicks and the connection, which a pass's lease moves. */
 const snapshot = (w) => JSON.stringify([...w.store.entries()].filter(([p]) => !p.startsWith("githubKicks/") && p !== CONN).sort());
@@ -270,18 +276,20 @@ for (const decided of ["rejected", "withdrawn"]) {
   });
 }
 
-test("a suggestion accepted saves a draft, so GitHub's waiting change stays out, held as a change on both sides", async () => {
+test("a suggestion accepted saves a draft, so GitHub's waiting change stays out, a change on both sides that a pull request carries", async () => {
   const { w, s1 } = await heldForSuggestion();
   Object.assign(s1, { resolved: true, suggestion: { state: "accepted" } });
-  w.store.get("docs/plan").draft = { baseVersion: "v1", entry: "index.html", storagePrefix: "docs/plan/drafts/one" };
+  w.store.get("docs/plan").draft = draftOf(w, "plan", "docs/plan/drafts/one", "# Plan, as suggested\n");
+  const head = w.head().sha;
   await w.pass();
   assert.equal(w.doc("plan").currentVersion, "v1", "nothing over the draft");
-  assert.deepEqual(stateOf(w, "plan").slice(0, 2), ["held", "changed-on-github"]);
+  assert.deepEqual(stateOf(w, "plan").slice(0, 2), ["conflict", "changed-on-github"]);
   assert.equal(w.files()["docs/plan.md"], "# Plan, edited on GitHub\n", "and GitHub's change stays on GitHub");
-  assert.deepEqual(gitWrites(w), []);
+  assert.equal(w.head().sha, head, "nothing written to the branch");
+  assert.equal(w.item("plan").pr.number, 1, "the draft goes in a pull request (lib/github/pulls.ts)");
 });
 
-test("accepted suggestions' draft published is a newer version here, so GitHub's waiting change stays out, held as a change on both sides", async () => {
+test("accepted suggestions' draft published is a newer version here, so GitHub's waiting change stays out, a change on both sides in a pull request", async () => {
   const w = await sentPlan();
   w.push({ "docs/plan.md": "# Plan, edited on GitHub\n" });
   const sha = gitSha("# Plan, edited on GitHub\n");
@@ -302,24 +310,25 @@ test("accepted suggestions' draft published is a newer version here, so GitHub's
   await w.pass();
   assert.equal(w.doc("plan").currentVersion, "v2");
   assert.equal(textOf(w, "plan", "v2", "index.md"), "# Plan, as accepted\n", "Bikeshed's version, not GitHub's");
-  assert.deepEqual(stateOf(w, "plan").slice(0, 2), ["held", "changed-on-github"]);
+  assert.deepEqual(stateOf(w, "plan").slice(0, 2), ["conflict", "changed-on-github"]);
   assert.equal(w.files()["docs/plan.md"], "# Plan, edited on GitHub\n");
 });
 
-test("an editor closed with a draft left keeps GitHub's waiting change out, held as a change on both sides", async () => {
+test("an editor closed with a draft left keeps GitHub's waiting change out, a change on both sides that a pull request carries", async () => {
   const w = await sentPlan();
   w.rtdb = { status: { plan: { peers: { s1: { uid: "u-ana", email: "ana@example.com", mode: "edit" } } } }, editAccess: { plan: { "ana@example,com": true } } };
   w.push({ "docs/plan.md": "# Plan, edited on GitHub\n" });
   await w.pass();
   assert.deepEqual(stateOf(w, "plan"), ["held", "editing", "docs/plan.md"]);
   w.rtdb = { status: {}, editAccess: {} };
-  w.store.get("docs/plan").draft = { baseVersion: "v1", entry: "index.html", storagePrefix: "docs/plan/drafts/one" };
+  w.store.get("docs/plan").draft = draftOf(w, "plan", "docs/plan/drafts/one", "# Plan, edited here\n");
+  const head = w.head().sha;
   w.clock += MIN;
   await w.pass();
   assert.equal(w.doc("plan").currentVersion, "v1");
-  assert.deepEqual(stateOf(w, "plan").slice(0, 2), ["held", "changed-on-github"]);
+  assert.deepEqual(stateOf(w, "plan").slice(0, 2), ["conflict", "changed-on-github"]);
   assert.equal(w.files()["docs/plan.md"], "# Plan, edited on GitHub\n");
-  assert.deepEqual(gitWrites(w), []);
+  assert.equal(w.head().sha, head, "nothing written to the branch");
 });
 
 test("an expired document holds expired", async () => {
@@ -2620,12 +2629,13 @@ test("a folder GitHub moves carries only what is still in it: a document that le
   w.publish("plan", "guides", { title: "Plan", ...md("# Plan\n") });
   w.publish("other", "hb", { title: "Other", ...md("# Other\n") });
   await w.pass();
-  // A draft here, and a rename on GitHub: changed on both sides, so the rename waits with GitHub's place kept.
-  w.doc("plan").draft = { baseVersion: "v1", entry: "index.html", storagePrefix: "docs/plan/drafts/d1" };
+  // A draft here, holding just what was agreed, and a rename on GitHub: the rename waits for the draft, GitHub's place kept, and
+  // there is nothing of Bikeshed's for a pull request to carry (lib/github/pulls.ts).
+  w.doc("plan").draft = draftOf(w, "plan", "docs/plan/drafts/d1", "# Plan\n");
   w.push({ "docs/Guides/plan.md": null, "docs/Guides/roadmap.md": "# Plan\n" }, { renames: { "docs/Guides/plan.md": "docs/Guides/roadmap.md" } });
   w.clock += MIN;
   await w.pass();
-  assert.deepEqual(stateOf(w, "plan").slice(0, 2), ["held", "changed-on-github"]);
+  assert.deepEqual(stateOf(w, "plan").slice(0, 2), ["held", "editing"]);
   assert.equal(w.item("plan").moved, "docs/Guides/roadmap.md");
   // Ana moves it out of every tree, and GitHub renames the folder it was in.
   await w.run(() => require("../lib/lib/management.js").moveDocument({ db: w.db, caller: { uid: "u-ana", emailLower: "ana@example.com", channel: "web" }, actor: { uid: "u-ana", email: "ana@example.com", channel: "web" } }, "plan", "plain"));
@@ -3061,7 +3071,7 @@ test("a draft saved while GitHub's file is read is never replaced by the import,
   const w = await sentPlan();
   w.push({ "docs/plan.md": "# Plan, edited on GitHub\n" });
   const sha = gitSha("# Plan, edited on GitHub\n");
-  const draft = { baseVersion: "v1", entry: "index.html", storagePrefix: "docs/plan/drafts/one" };
+  const draft = draftOf(w, "plan", "docs/plan/drafts/one", "# Plan, a draft\n");
   // Saved in the editor, now closed, after the pass listed the folder.
   w.tap({ before: (req, path) => { if (path.endsWith(`/git/blobs/${sha}`) && !w.store.get("docs/plan").draft) w.store.get("docs/plan").draft = { ...draft }; } });
   await w.pass();
@@ -3071,7 +3081,8 @@ test("a draft saved while GitHub's file is read is never replaced by the import,
   assert.deepEqual(stateOf(w, "plan").slice(0, 2), ["held", "changed-on-github"], "changed on both sides");
   w.clock += MIN;
   await w.pass();
-  assert.deepEqual([w.doc("plan").currentVersion, stateOf(w, "plan")[1]], ["v1", "changed-on-github"]);
+  // Now the send sees the draft too: a change on both sides, which a pull request carries.
+  assert.deepEqual([w.doc("plan").currentVersion, ...stateOf(w, "plan").slice(0, 2)], ["v1", "conflict", "changed-on-github"]);
   assert.deepEqual(w.doc("plan").draft, draft);
 });
 
@@ -3093,7 +3104,7 @@ test("a document Bikeshed published again while the pass read GitHub's files is 
   assert.equal(w.doc("plan").trashed, undefined, "Bikeshed's newer version stays");
   assert.equal(w.doc("plan").currentVersion, "v2");
   assert.equal(w.item("plan").version, "v1", "its record stays, so its change is not lost");
-  assert.deepEqual(stateOf(w, "plan").slice(0, 2), ["held", "changed-on-github"], "changed on both sides");
+  assert.deepEqual(stateOf(w, "plan").slice(0, 2), ["conflict", "changed-on-github"], "changed on both sides");
   w.clock += MIN;
   await w.pass();
   assert.equal(w.doc("plan").trashed, undefined);
@@ -3124,12 +3135,12 @@ test("a folder GitHub removed stays, with everything in it, while Bikeshed publi
   assert.equal(w.doc("setup").trashed ?? null, null, "and nothing else in it went");
   assert.equal(w.doc("deploy").currentVersion, "v2");
   assert.deepEqual([w.item("deploy").version, w.item("setup").version], ["v1", "v1"], "their records stay");
-  assert.deepEqual(stateOf(w, "deploy").slice(0, 2), ["held", "changed-on-github"], "changed on both sides");
+  assert.deepEqual(stateOf(w, "deploy").slice(0, 2), ["conflict", "changed-on-github"], "changed on both sides");
   // The next pass decides each on its own: GitHub's deletion takes the one Bikeshed left alone, and the other waits.
   w.clock += MIN;
   await w.pass();
   assert.equal(w.doc("deploy").trashed ?? null, null);
-  assert.deepEqual(stateOf(w, "deploy").slice(0, 2), ["held", "changed-on-github"]);
+  assert.deepEqual(stateOf(w, "deploy").slice(0, 2), ["conflict", "changed-on-github"]);
   assert.equal(w.doc("setup").trashed?.by, "u-ana");
   assert.equal(w.store.get("folders/guides").trashed ?? null, null);
 });
@@ -3156,7 +3167,7 @@ test("a folder GitHub removed comes back whole when Bikeshed publishes a documen
   assert.equal(w.doc("setup").trashed ?? null, null, "and what had already gone came back");
   assert.equal(w.doc("deploy").currentVersion, "v2");
   assert.deepEqual([w.item("setup").version, w.item("deploy").version], ["v1", "v1"], "their records stay");
-  assert.deepEqual(stateOf(w, "deploy").slice(0, 2), ["held", "changed-on-github"]);
+  assert.deepEqual(stateOf(w, "deploy").slice(0, 2), ["conflict", "changed-on-github"]);
 });
 
 /** Ten documents and Guides holding `setup` and `deploy`, sent, with `also` run before; then GitHub removes Guides. */

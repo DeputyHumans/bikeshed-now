@@ -1,9 +1,9 @@
 --- a/app/src/workspace/sync.ts
 +++ b/app/src/workspace/sync.ts
-@@ -576,7 +576,7 @@ export function docChip(
-   if (sync.state === "held") return { kind: "waiting", label: "Waiting", explanation: chipFact(sync, ctx), icon: "clock" };
-   if (sync.state === "refused") return { kind: "refused", label: "Refused", explanation: chipFact(sync, ctx), icon: "alert" };
-   if (sync.state === "partial") return { kind: "partial", label: "Partly sent", explanation: chipFact(sync, ctx), icon: "alert" };
+@@ -772,7 +772,7 @@
+       ? { kind: "conflict", label: "Changed on both sides", explanation: chipFact(sync, ctx), icon: "fork" }
+       : { kind: "conflict", label: `#${n}`, name: `Changed on both sides, in pull request #${n}`, explanation: chipFact(sync, ctx), icon: "fork" };
+   }
 -  const current = sync.state === "synced" && sync.version === doc.currentVersion;
 +  const current = sync.state === "synced";
    // A known root here is connected: mappingChip answered every other state above.

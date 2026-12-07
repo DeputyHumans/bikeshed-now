@@ -9,7 +9,9 @@
  * **What it says** (`statusFor`), the first row that applies: a mapping
  * paused is `error`, "Bikeshed paused docs" or "Bikeshed paused 3 folders";
  * anything refused, sent in part, not synced, changed on GitHub or taken
- * there is `failure`, "Bikeshed: 2 not synced, 1 waiting"; anything that
+ * there, or carried in a pull request, is `failure`, "Bikeshed: 2 not
+ * synced, 1 in pull requests, 1 waiting", a conflict counted in pull
+ * requests and never as not synced (call 12); anything that
  * waits for something to pass on its own, or pages still coming in, is
  * `pending`, "Bikeshed: 1 waiting" or "Bikeshed is bringing in 40 more";
  * otherwise `success`, "Synced with Bikeshed". When imports from that head
@@ -66,6 +68,8 @@ export interface Tally {
   synced: number;
   waiting: number;
   notSynced: number;
+  /** Changed on both sides, carried in a pull request (call 12). */
+  pulls: number;
   arriving: number;
   paused: string[];
   leftBehind: number;
@@ -95,9 +99,10 @@ const WAITS: ReadonlySet<string> = new Set([
   "unreadable-on-github",
 ]);
 
-/** How an item or a page counts: synced, waiting, not synced, or, kept off GitHub on purpose, not at all. */
-export function countAs(it: { state: string; reason?: string }): "synced" | "waiting" | "notSynced" | null {
+/** How an item or a page counts: synced, waiting, not synced, in a pull request, or, kept off GitHub on purpose, not at all. */
+export function countAs(it: { state: string; reason?: string }): "synced" | "waiting" | "notSynced" | "pulls" | null {
   if (it.state === "synced") return "synced";
+  if (it.state === "conflict") return "pulls";
   if (it.reason === "public-repo" || it.reason === "ignored") return null;
   if (it.state === "partial" && it.reason === "shared-file") return null;
   // A page that doesn't come in is refused, but for one GitHub didn't hand over in time, held: it comes in later.
@@ -106,8 +111,8 @@ export function countAs(it: { state: string; reason?: string }): "synced" | "wai
 }
 
 /** The items and pages a loop settled, counted. */
-export function countOf(items: Iterable<{ state: string; reason?: string }>, pages: Iterable<{ state: string; reason?: string }> = []): Pick<Tally, "synced" | "waiting" | "notSynced"> {
-  const out = { synced: 0, waiting: 0, notSynced: 0 };
+export function countOf(items: Iterable<{ state: string; reason?: string }>, pages: Iterable<{ state: string; reason?: string }> = []): Pick<Tally, "synced" | "waiting" | "notSynced" | "pulls"> {
+  const out = { synced: 0, waiting: 0, notSynced: 0, pulls: 0 };
   for (const it of [...items, ...pages]) {
     const as = countAs(it);
     if (as) out[as] += 1;
@@ -148,10 +153,11 @@ export function statusFor(t: Tally): CommitStatus {
     const what = t.paused.length === 1 ? (t.paused[0] === "" ? "/" : t.paused[0]) : `${t.paused.length} folders`;
     return { state: "error", description: fit(`Bikeshed paused ${what}`, ...left) };
   }
-  if (t.notSynced > 0) {
-    const waiting = t.waiting > 0 ? [`, ${t.waiting} waiting`] : [];
-    // The comments are dropped before the waiting count: the clauses go from the last.
-    return { state: "failure", description: fit(`Bikeshed: ${t.notSynced} not synced`, ...waiting, ...left) };
+  if (t.notSynced > 0 || t.pulls > 0) {
+    // The parts that apply, in order, the first the head and the rest clauses: the comments are dropped first, then the waiting
+    // count, then the pull requests, as the clauses go from the last.
+    const parts = [...(t.notSynced > 0 ? [`${t.notSynced} not synced`] : []), ...(t.pulls > 0 ? [`${t.pulls} in pull requests`] : []), ...(t.waiting > 0 ? [`${t.waiting} waiting`] : [])];
+    return { state: "failure", description: fit(`Bikeshed: ${parts[0]}`, ...parts.slice(1).map((x) => `, ${x}`), ...left) };
   }
   if (t.arriving > 0) return { state: "pending", description: fit(`Bikeshed is bringing in ${t.arriving} more`, ...left) };
   if (t.waiting > 0) return { state: "pending", description: fit(`Bikeshed: ${t.waiting} waiting`, ...left) };

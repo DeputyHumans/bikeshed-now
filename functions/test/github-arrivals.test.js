@@ -210,6 +210,26 @@ function prng(seed) {
   let s = seed >>> 0;
   return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32);
 }
+test("a page at exactly a never-sent document's path joins it and is no page entry, unless something else is in its way", () => {
+  // plan.md was never sent: GitHub's plan.md is that document's, which the send carries in a pull request (call 11).
+  const plan = arrive(["docs/plan.md", "docs/guide.md", "docs/policies/leave.md"], {
+    folders: { P: folder("R", "policies", "docs/policies") },
+    names: { R: { documents: ["plan.md", "guide.md"], folders: ["policies"], unsent: ["plan.md"] }, P: { documents: ["leave.md"], folders: [], unsent: ["leave.md"] } },
+  });
+  // guide.md was sent, its record elsewhere since Bikeshed moved it: GitHub's guide.md is in its way as any name is.
+  assert.deepEqual(short(plan), ["taken-in-bikeshed docs/guide.md (guide.md) in R"]);
+  // A bundle or a folder of the name is no page at its path: in its way, as before.
+  const dir = arrive(["docs/plan/index.md", "docs/plan/a.png"], { names: { R: { documents: ["plan.md"], folders: [], unsent: ["plan.md"] } } });
+  assert.deepEqual(short(dir), ["taken-in-bikeshed docs/plan (plan.md) in R"]);
+});
+
+test("one differing only in letter case stays taken-in-bikeshed, as does one meeting another name too", () => {
+  const plan = arrive(["docs/Plan.md", "docs/notes.md"], {
+    names: { R: { documents: ["plan.md", "notes.md", "notes.html"], folders: [], unsent: ["plan.md", "notes.md"] } },
+  });
+  assert.deepEqual(short(plan), ["taken-in-bikeshed docs/Plan.md (plan.md) in R", "taken-in-bikeshed docs/notes.md (notes.html) in R"]);
+});
+
 function shuffled(list, seed) {
   const out = [...list];
   const rnd = prng(seed);
@@ -232,7 +252,7 @@ test("the plan is the same however its input is ordered", () => {
         mapping: input.mapping,
         classified: { units: shuffled(c.units, s), folders: shuffled(c.folders, s + 1), notSynced: shuffled(c.notSynced, s + 2), leftAlone: shuffled(c.leftAlone, s + 3) },
         folders: reorder(input.folders, s + 4),
-        names: Object.fromEntries(shuffled(Object.entries(input.names), s + 5).map(([id, h]) => [id, { documents: shuffled(h.documents, s + 6), folders: shuffled(h.folders, s + 7) }])),
+        names: Object.fromEntries(shuffled(Object.entries(input.names), s + 5).map(([id, h]) => [id, { documents: shuffled(h.documents, s + 6), folders: shuffled(h.folders, s + 7), ...(h.unsent ? { unsent: shuffled(h.unsent, s + 10) } : {}) }])),
         reservations: reorder(input.reservations, s + 8),
         ...(input.claimed ? { claimed: shuffled(input.claimed, s + 9) } : {}),
       };

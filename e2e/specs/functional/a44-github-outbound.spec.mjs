@@ -30,8 +30,9 @@
  *   4. A new version of it: one commit, that file only, the new bytes.
  *   5. Moved into the subfolder: one commit, the file moved.
  *   6. GitHub changes the page, then Bikeshed publishes a new version of
- *      it: the document is held, `changed-on-github`, no commit is made,
- *      and GitHub's file keeps the pushed bytes.
+ *      it: the document is a conflict, `changed-on-github`, no commit is
+ *      made on main, and GitHub's file keeps the pushed bytes; a pull
+ *      request from a branch of Bikeshed's carries its new version.
  *   7. The branch refuses updates, and a new version goes up: the
  *      connection pauses `protected`, the head stays, and the folder's
  *      GitHub… dialog says so. The branch takes updates again, Sync now:
@@ -281,20 +282,26 @@ scenario("A44.1 a connected folder goes to GitHub as one commit with no author, 
     assert.deepEqual(statusOf(now.docs[0]), { state: "synced", reason: null, path: MOVED_PATH });
 
     // --- 6 ---
-    ctx.step("GitHub changes the page, then Bikeshed publishes a new version of it: held, changed-on-github, and GitHub's file keeps the pushed bytes");
+    ctx.step("GitHub changes the page, then Bikeshed publishes a new version of it: a conflict, changed-on-github, GitHub's file keeps the pushed bytes, and a pull request carries Bikeshed's copy");
     const pushed = await fake.push(sid, repo.id, { files: { [`${GUIDE}/index.html`]: PUSHED }, message: "Fix a typo in the field guide" });
     const v2html = await updateUpload(s.http, html.docId, { body: HTML[1], filename: "index.html", baseVersion: "v1", expect: 200, timeoutMs: 150 * SECOND });
     precondition(v2html.json?.versionId === "v2", `the page's new version: ${v2html.status} ${JSON.stringify(v2html.json)}`);
     await eventually(async () => {
       const [d, h] = await Promise.all([readDoc(target, `docs/${html.docId}`), history()]);
-      return d?.sync?.state === "held" || h.head !== pushed.commit;
+      return (d?.sync?.state === "conflict" && d.sync.pr !== undefined) || d?.sync?.state === "held" || h.head !== pushed.commit;
     }, { timeout: RECONCILE_MS, interval: 1000, message: "a pass has judged the page's new version" });
-    now = await settled(ctx, fake, sid, repo.id, conn, docIds, "the held page's pass");
+    now = await settled(ctx, fake, sid, repo.id, conn, docIds, "the conflict's pass");
     hist = now.hist;
     assert.deepEqual(historyFile(hist, `${GUIDE}/index.html`), PUSHED, "GitHub's change to the page is never overwritten: its file keeps the pushed bytes");
     assert.equal(hist.head, pushed.commit, `no commit after GitHub's change: ${JSON.stringify(commitsSince(hist, pushed.commit).map((c) => c.message))}`);
-    assert.deepEqual(statusOf(now.docs[1]), { state: "held", reason: "changed-on-github", path: GUIDE }, "the page is held, changed-on-github");
-    assert.deepEqual(historyFile(hist, `${GUIDE}/img/logo.png`), LOGO, "nothing of a held document is written, its other files included");
+    assert.deepEqual(statusOf(now.docs[1]), { state: "conflict", reason: "changed-on-github", path: GUIDE }, "the page is a conflict, changed-on-github");
+    assert.deepEqual(historyFile(hist, `${GUIDE}/img/logo.png`), LOGO, "nothing of it is written to main, its other files included");
+    // Bikeshed's copy goes in a pull request of its own instead, from a branch of Bikeshed's into main (lib/github/pulls.ts).
+    const opened = (await fake.pulls(sid, repo.id)).pulls;
+    const branch = `bikeshed/${GUIDE.slice(GUIDE.lastIndexOf("/") + 1)}`;
+    assert.deepEqual(opened.map((p) => [p.state, p.head, p.base, p.labels]), [["open", branch, "main", ["bikeshed"]]], "one pull request, from Bikeshed's branch into main, labelled bikeshed");
+    assert.equal(now.docs[1].sync.pr, opened[0].number, "its marker names the pull request");
+    assert.deepEqual(historyFile(await fake.history(sid, repo.id, { branch }), `${GUIDE}/index.html`), HTML[1], "and its branch holds Bikeshed's new version of the page");
 
     // --- 7 ---
     ctx.step("main refuses updates, and a new version goes up: the connection pauses, protected, and the head stays");
@@ -334,8 +341,8 @@ scenario("A44.1 a connected folder goes to GitHub as one commit with no author, 
     assert.deepEqual(mapping?.attention, [
       { docId: agents.docId, state: "refused", reason: "credential", path: AGENTS, detail: [AGENTS] },
       { docId: keys.docId, state: "refused", reason: "credential", path: KEYS, detail: [`${KEYS}/AGENTS.md`] },
-      { docId: html.docId, state: "held", reason: "changed-on-github", path: GUIDE, detail: [`${GUIDE}/index.html`] },
-    ], "the folder's attention list names, in path order, the three documents that aren't synced, each with the file its reason names");
+      { docId: html.docId, state: "conflict", reason: "changed-on-github", path: GUIDE, detail: [`${GUIDE}/index.html`], pr: now.docs[1].sync.pr },
+    ], "the folder's attention list names, in path order, the three documents that aren't synced, each with the file its reason names, and the conflict its pull request");
 
     ctx.step("nothing tried to reach the real GitHub, and every request the functions made says User-Agent: bikeshed");
     const stats = await fake.stats(sid);

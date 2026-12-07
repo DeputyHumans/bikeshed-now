@@ -172,7 +172,7 @@ import { directoryOf } from "./layout";
 import { assignWriters, eligibility, placedAt, rootOf, scanShown, shownAgain, shownDirectories, textKindOf, versionRoom, writesOf } from "./shown";
 import { connectionRef, ours, stillOurs } from "./lease";
 import { isOtherRoot } from "./marker";
-import { HASH_MEMORY_MS, LeaseLost, listMapped, mainPath, MAX_FILE_BYTES, readBranch, recordShape, restingOf, writeTimeoutMs, type BranchRead, type ItemRecord, type Listed, type SendBucket, type SendHooks, type SendPass } from "./send";
+import { HASH_MEMORY_MS, LeaseLost, listMapped, mainPath, MAX_FILE_BYTES, readBranch, recordShape, restingOf, seedListed, writeTimeoutMs, type BranchRead, type ItemRecord, type Listed, type SendBucket, type SendHooks, type SendPass } from "./send";
 
 /** The most documents, a folder counting as one, a loop of ingest takes; the rest wait for the next loop. */
 export const INGEST_DOCUMENTS = 100;
@@ -271,10 +271,11 @@ const dirOf = (p: string) => p.slice(0, Math.max(p.lastIndexOf("/"), 0));
 const imported = (e: TreeEntry | undefined): e is TreeEntry => !!e && e.type === "blob" && IMPORTED_MODES.includes(e.mode);
 const cut = (detail: string[]) => detail.slice(0, DETAIL_ENTRIES).map((d) => [...d].slice(0, DETAIL_LENGTH).join(""));
 
-/** Why a document waits, and what that names, as the send is told it. */
+/** Why a document waits, and what that names, as the send is told it; `pullable` when a pull request may carry it instead (call 2). */
 export interface Hold {
   reason: InboundHold;
   detail?: string[];
+  pullable?: true;
 }
 
 /** What a unit of work came to earlier in this pass, kept so a later loop goes on to the rest rather than trying it again. */
@@ -460,6 +461,9 @@ async function ingest(s: IngestPass): Promise<Ingested> {
   }
   const kept = (root: string) => roots.has(root) || departed.some((d) => d.root === root);
   for (const [docId, r] of mine) if (!kept(r.root) || (Object.keys(r.paths).length === 0 && r.moved === undefined)) mine.delete(docId);
+  // Every document here has its file name before what comes in is planned, so a page at exactly a document's path is that
+  // document's, never its twin (call 11). Named in the listing too, which the send then lays out from.
+  await seedListed(s.p.db, listed);
   const run = new Run(s, api, listed, mine, read, departed);
   return { ...(await run.go()), mappings: serving() };
 }
@@ -815,7 +819,7 @@ class Run {
     if (waits) await this.markDirty();
     leaveOut(this.listed, this.tripped);
     const holds: Record<string, Hold> = {};
-    for (const [docId, h] of [...this.holds].sort(([a], [b]) => byString(a, b))) holds[docId] = { reason: h.reason, ...(h.detail && h.detail.length > 0 ? { detail: cut(h.detail) } : {}) };
+    for (const [docId, h] of [...this.holds].sort(([a], [b]) => byString(a, b))) holds[docId] = { reason: h.reason, ...(h.detail && h.detail.length > 0 ? { detail: cut(h.detail) } : {}), ...(h.pullable ? { pullable: true as const } : {}) };
     return { holds, outcome: "done", ...(waits ? { waits: true as const } : {}), ...(this.wrote ? {} : { listed: this.listed }), read: this.read, notSynced: arrived.notSynced };
   }
 
@@ -894,16 +898,22 @@ class Run {
     const path = this.listed.roots.get(root) ?? "";
     const space = kindOf({ kind: this.mappingData.get(root)?.space });
     const folders: Record<string, { parentId: string | null; name: string; dir: string }> = {};
-    const names: Record<string, { documents: string[]; folders: string[] }> = {};
-    const namesIn = (id: string) => (names[id] ??= { documents: [], folders: [] });
+    const names: Record<string, { documents: string[]; folders: string[]; unsent: string[] }> = {};
+    const namesIn = (id: string) => (names[id] ??= { documents: [], folders: [], unsent: [] });
     for (const [id, f] of this.folders) {
       if (f.root !== root) continue;
       folders[id] = { parentId: f.parentId, name: f.name, dir: f.dir };
       if (f.parentId !== null) namesIn(f.parentId).folders.push(f.name);
     }
-    for (const d of this.docs.values()) {
+    for (const [docId, d] of this.docs) {
       if (d.root !== root || isTrashed(d.data) || isPurged(d.data) || isUnpublished(d.data)) continue;
-      if (typeof d.data.fileName === "string" && d.data.fileName !== "") namesIn(d.folderId).documents.push(d.data.fileName);
+      if (typeof d.data.fileName === "string" && d.data.fileName !== "") {
+        namesIn(d.folderId).documents.push(d.data.fileName);
+        // Never sent: no record, or a pull request's alone, naming no file and no version, so a page GitHub has at exactly its path
+        // is its own (call 11).
+        const rec = this.listed.records.get(docId);
+        if (!rec || (Object.keys(rec.paths).length === 0 && rec.version === null)) namesIn(d.folderId).unsent.push(d.data.fileName);
+      }
     }
     for (const m of made) namesIn(m.folderId).documents.push(m.fileName);
     const reservations: Record<string, { path: string }> = {};
@@ -1124,7 +1134,7 @@ class Run {
 
   /** A document held, with GitHub's place when its rename waits. */
   private hold(docId: string, hold: InboundHoldEntry): void {
-    this.holds.set(docId, { reason: hold.reason, ...(hold.detail ? { detail: hold.detail } : {}), ...(hold.moved !== undefined ? { moved: hold.moved } : {}) });
+    this.holds.set(docId, { reason: hold.reason, ...(hold.detail ? { detail: hold.detail } : {}), ...(hold.moved !== undefined ? { moved: hold.moved } : {}), ...(hold.pullable ? { pullable: true as const } : {}) });
     if (hold.moved !== undefined) this.movedWant.set(docId, hold.moved);
   }
 
@@ -2173,6 +2183,8 @@ class Run {
       ...(by !== undefined ? { by } : {}),
       // A page that came loose stays one file at its path (ruling 4b-R19), its version's root where it was laid out from.
       ...(rec.shown ? { shown: { base: rec.shown.base, copies: Object.fromEntries(Object.entries(copies).sort(([x], [y]) => byString(x, y))) } } : {}),
+      // Its pull request, which only settling lets go of (lib/github/conflicts.ts).
+      ...(rec.pr ? { pr: rec.pr } : {}),
     };
   }
 

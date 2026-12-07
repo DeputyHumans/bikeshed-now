@@ -99,6 +99,46 @@ describe("the chip table", () => {
   });
 });
 
+describe("a conflict: changed on both sides, Bikeshed's copy in a pull request", () => {
+  const conflict = (extra: Partial<DocSync> = {}) => item({ state: "conflict", reason: "changed-on-github", path: "docs/plan.md", detail: ["docs/plan.md"], version: "v1", ...extra });
+  it("says its words for both reasons, with a number and before one", () => {
+    expect(itemWords("changed-on-github", "conflict", conflict({ pr: 7 }))).toEqual({
+      fact: "It changed in Bikeshed and on GitHub. Pull request #7 on GitHub has Bikeshed's copy.",
+      fix: "Merge it to keep Bikeshed's changes, or close it to keep GitHub's.",
+    });
+    expect(itemWords("taken-on-github", "conflict", conflict({ reason: "taken-on-github", pr: 7 }))).toEqual({
+      fact: "docs/plan.md on GitHub has this name too. Pull request #7 on GitHub has this document's copy.",
+      fix: "Merge it to make this document the file there, or close it to make GitHub's file this document's next version.",
+    });
+    const before = { fact: "It changed in Bikeshed and on GitHub. Bikeshed is opening a pull request with its copy.", fix: "" };
+    expect(itemWords("changed-on-github", "conflict", conflict())).toEqual(before);
+    expect(itemWords("taken-on-github", "conflict", conflict({ reason: "taken-on-github" }))).toEqual(before);
+    // The same reason held says what it always said.
+    expect(itemWords("changed-on-github", "held", conflict({ state: "held", pr: 7 })).fact).toMatch(/^docs\/plan\.md was changed on GitHub after Bikeshed last sent it\./);
+  });
+  it("wears ⑂ and its number, named in full, and before the number the words alone", () => {
+    const n = docChip(doc(conflict({ pr: 7 })), root(), loud);
+    expect(n).toEqual({ kind: "conflict", label: "#7", name: "Changed on both sides, in pull request #7", icon: "fork", explanation: "It changed in Bikeshed and on GitHub. Pull request #7 on GitHub has Bikeshed's copy." });
+    const none = docChip(doc(conflict()), root(), loud);
+    expect(none).toEqual({ kind: "conflict", label: "Changed on both sides", icon: "fork", explanation: "It changed in Bikeshed and on GitHub. Bikeshed is opening a pull request with its copy." });
+    expect(docChip(doc(conflict({ pr: 7 })), root(), { quiet: true, viewer: true })?.kind, "quiet or not, in the viewer or not").toBe("conflict");
+    expect(docChip(doc(conflict({ pr: 7 })), root({ state: "paused", reason: "archived" }), loud)?.kind, "the mapping's state first").toBe("paused");
+  });
+  it("its banner opens the pull request by its number, for the people who can act on it", () => {
+    const b = syncBanner(doc(conflict({ pr: 7 })), root(), true);
+    expect(b?.pull).toEqual({ repo: "acme/handbook", number: 7, label: "Open pull request #7" });
+    expect(b?.fact).toBe("It changed in Bikeshed and on GitHub. Pull request #7 on GitHub has Bikeshed's copy.");
+    expect(syncBanner(doc(conflict()), root(), true)?.pull, "none before it has a number").toBeUndefined();
+    expect(syncBanner(doc(conflict({ pr: 7 })), root(), false), "a reader sees the chip alone").toBeNull();
+    expect(syncBanner(doc(item({ state: "held", reason: "changed-on-github", pr: 7 })), root(), true)?.pull, "only a conflict's").toBeUndefined();
+  });
+  it("its attention entry names its number, and the Trash keeps it on GitHub", () => {
+    expect(attentionFact({ state: "conflict", reason: "taken-on-github", detail: ["docs/plan.md"], pr: 3 })).toBe("docs/plan.md on GitHub has this name too. Pull request #3 on GitHub has this document's copy.");
+    expect(attentionFact({ state: "conflict", reason: "changed-on-github", detail: ["docs/plan.md"] })).toBe("It changed in Bikeshed and on GitHub. Bikeshed is opening a pull request with its copy.");
+    expect(trashWords({ docId: "d", sync: conflict({ pr: 3, sent: true }) } as never, [root()])).toBe("Bikeshed never overwrites a change made on GitHub, so it stays there for now.");
+  });
+});
+
 describe("every reason", () => {
   const cases: [ItemReason, DocSync, string, string][] = [
     ["changed-on-github", item({ state: "held", detail: ["notes/a.md"] }), "notes/a.md was changed on GitHub after Bikeshed last sent it. Bikeshed never overwrites a change made there, so this document's newer versions stay here for now.", "Open it on GitHub to see the change."],

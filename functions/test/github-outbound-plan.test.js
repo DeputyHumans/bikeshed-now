@@ -77,20 +77,22 @@ const rules = [
     items: { d1: { state: "synced", paths: { "docs/plan.md": A } } },
   },
   {
-    name: "GitHub changed the file, so it is held and nothing is written",
+    name: "GitHub changed the file and Bikeshed has a new version: a conflict, nothing written, and its pull request carries the new version",
     input: { items: [live("d1", "docs/plan.md", { "docs/plan.md": B })], records: { d1: rec({ "docs/plan.md": A }) }, github: { "docs/plan.md": C } },
     writes: [],
-    items: { d1: { state: "held", reason: "changed-on-github", detail: ["docs/plan.md"], paths: { "docs/plan.md": A }, version: "v1" } },
+    items: {
+      d1: { state: "conflict", reason: "changed-on-github", detail: ["docs/plan.md"], paths: { "docs/plan.md": A }, version: "v1", pull: { kind: "changed", files: { "docs/plan.md": B }, drop: [] } },
+    },
   },
   {
     name: "GitHub changed the file and Bikeshed did not, so it is held for importing",
-    input: { items: [live("d1", "docs/plan.md", { "docs/plan.md": A })], records: { d1: rec({ "docs/plan.md": A }) }, github: { "docs/plan.md": C } },
+    input: { items: [live("d1", "docs/plan.md", { "docs/plan.md": A }, { version: "v1" })], records: { d1: rec({ "docs/plan.md": A }) }, github: { "docs/plan.md": C } },
     writes: [],
     items: { d1: { state: "held", reason: "changed-on-github", paths: { "docs/plan.md": A } } },
   },
   {
-    name: "GitHub deleted a recorded file, so it is held and not put back",
-    input: { items: [live("d1", "docs/plan.md", { "docs/plan.md": A })], records: { d1: rec({ "docs/plan.md": A }) }, github: {} },
+    name: "GitHub deleted a recorded file Bikeshed did not change, so it is held and not put back",
+    input: { items: [live("d1", "docs/plan.md", { "docs/plan.md": A }, { version: "v1" })], records: { d1: rec({ "docs/plan.md": A }) }, github: {} },
     writes: [],
     items: { d1: { state: "held", reason: "changed-on-github", detail: ["docs/plan.md"] } },
   },
@@ -101,14 +103,22 @@ const rules = [
     items: { d1: { state: "synced", paths: { "docs/plan.md": B }, version: "v2" } },
   },
   {
-    name: "a directory document is held whole when GitHub changed one of its files",
+    name: "a directory document is a conflict whole when GitHub changed one of its files, its pull request carrying all of it",
     input: {
       items: [live("d1", "docs/plan", { "docs/plan/index.md": D, "docs/plan/a.png": B })],
       records: { d1: rec({ "docs/plan/index.md": A, "docs/plan/a.png": B }) },
       github: { "docs/plan/index.md": A, "docs/plan/a.png": C },
     },
     writes: [],
-    items: { d1: { state: "held", reason: "changed-on-github", detail: ["docs/plan/a.png"], paths: { "docs/plan/index.md": A, "docs/plan/a.png": B } } },
+    items: {
+      d1: {
+        state: "conflict",
+        reason: "changed-on-github",
+        detail: ["docs/plan/a.png"],
+        paths: { "docs/plan/index.md": A, "docs/plan/a.png": B },
+        pull: { kind: "changed", files: { "docs/plan/a.png": B, "docs/plan/index.md": D }, drop: [] },
+      },
+    },
   },
   {
     name: "a file taken out of a directory document is deleted",
@@ -164,10 +174,10 @@ const rules = [
     items: { d1: { state: "synced", path: "docs/plan.md", paths: {}, version: null } },
   },
   {
-    name: "a file Bikeshed doesn't own with other content: held taken-on-github",
+    name: "a file Bikeshed doesn't own with other content at exactly the path of a document never sent: a conflict, taken-on-github",
     input: { items: [live("d1", "docs/plan.md", { "docs/plan.md": A })], records: {}, github: { "docs/plan.md": C } },
     writes: [],
-    items: { d1: { state: "held", reason: "taken-on-github", detail: ["docs/plan.md"], paths: {}, version: null } },
+    items: { d1: { state: "conflict", reason: "taken-on-github", detail: ["docs/plan.md"], paths: {}, version: null, pull: { kind: "taken", files: { "docs/plan.md": A }, drop: [] } } },
   },
   {
     name: "a file Bikeshed doesn't own with the same content is adopted",
@@ -216,14 +226,14 @@ const rules = [
     items: { d1: { state: "synced", paths: { "docs/plan/index.md": C, "docs/plan/a.png": D } } },
   },
   {
-    name: "a held item's detail names only the files GitHub holds otherwise than Bikeshed",
+    name: "a conflict's detail names only the files GitHub holds otherwise than Bikeshed",
     input: {
       items: [live("d1", "docs/plan", { "docs/plan/index.md": C, "docs/plan/a.png": D })],
       records: { d1: rec({ "docs/plan/index.md": A, "docs/plan/a.png": B }) },
       github: { "docs/plan/index.md": C, "docs/plan/a.png": X },
     },
     writes: [],
-    items: { d1: { state: "held", reason: "changed-on-github", detail: ["docs/plan/a.png"] } },
+    items: { d1: { state: "conflict", reason: "changed-on-github", detail: ["docs/plan/a.png"] } },
   },
   {
     name: "gone from Bikeshed, and GitHub already deleted part of it: the rest is deleted",
@@ -232,14 +242,16 @@ const rules = [
     items: { d1: { state: "synced", paths: {}, version: null } },
   },
   {
-    name: "a held directory item that moved reports where its record is, not where it would go",
+    name: "a conflict whose directory moved reports where its record is, not where it would go, and its pull request deletes what it left",
     input: {
       items: [live("d1", "docs/b/deck", { "docs/b/deck/index.html": B })],
       records: { d1: rec({ "docs/a/deck/index.html": A }) },
       github: { "docs/a/deck/index.html": C },
     },
     writes: [],
-    items: { d1: { state: "held", reason: "changed-on-github", path: "docs/a/deck", paths: { "docs/a/deck/index.html": A } } },
+    items: {
+      d1: { state: "conflict", reason: "changed-on-github", path: "docs/a/deck", paths: { "docs/a/deck/index.html": A }, pull: { kind: "changed", files: { "docs/b/deck/index.html": B }, drop: ["docs/a/deck/index.html"] } },
+    },
   },
   {
     name: "a path handed over beside a file Bikeshed doesn't own in another case holds the taker, as it will once the giver has gone",
@@ -475,10 +487,10 @@ const reasons = [
     items: { d1: { state: "refused", reason: "name-clash", detail: ["d2"] }, d2: { state: "synced" } },
   },
   {
-    name: "a winner held taken-on-github keeps its claim, so the newcomer it beat stays refused (O3)",
+    name: "a winner in a conflict, taken-on-github, keeps its claim as a held one does, so the newcomer it beat stays refused (O3)",
     input: { items: [live("d1", "docs", { "docs/p.md": A, "docs/q.md": A }), live("d2", "docs/P.md", { "docs/P.md": B })], records: {}, github: { "docs/q.md": C } },
     writes: [],
-    items: { d1: { state: "held", reason: "taken-on-github", detail: ["docs/q.md"] }, d2: { state: "refused", reason: "name-clash", detail: ["d1"] } },
+    items: { d1: { state: "conflict", reason: "taken-on-github", detail: ["docs/q.md"] }, d2: { state: "refused", reason: "name-clash", detail: ["d1"] } },
   },
   {
     name: "a newcomer that wants the place a document is leaving, and beats it to where it goes, is the one refused",
@@ -545,7 +557,7 @@ const reasons = [
   {
     name: "respelling one's own file where a held record needs a directory is refused, so the tree never holds both",
     input: {
-      items: [live("d2", "docs/a", { "docs/a/x.md": A }), live("d3", "docs/a", { "docs/a": B })],
+      items: [live("d2", "docs/a", { "docs/a/x.md": A }, { version: "v1" }), live("d3", "docs/a", { "docs/a": B })],
       records: { d2: rec({ "docs/a/x.md": A }), d3: rec({ "docs/A": B }) },
       github: { "docs/a/x.md": C, "docs/A": B },
     },
@@ -745,7 +757,7 @@ const moves = [
 
 const passes = [
   {
-    name: "Review Focus 2: a file changed on GitHub during the pass is held, never overwritten, and the others still go",
+    name: "Review Focus 2: a file changed on GitHub during the pass is a conflict, never overwritten, and the others still go",
     input: {
       items: [
         live("d1", "docs/plan.md", { "docs/plan.md": B }),
@@ -757,7 +769,7 @@ const passes = [
     },
     writes: [add("docs/new.md", X, undefined, ["d3"]), add("docs/notes.md", D, undefined, ["d2"])],
     items: {
-      d1: { state: "held", reason: "changed-on-github", paths: { "docs/plan.md": A } },
+      d1: { state: "conflict", reason: "changed-on-github", paths: { "docs/plan.md": A } },
       d2: { state: "synced", paths: { "docs/notes.md": D } },
       d3: { state: "synced" },
     },
@@ -826,7 +838,7 @@ test("attention lists only items that aren't synced, at most 50 per mapping, in 
   assert.equal(ATTENTION_CAP, 50);
   const one = plan.attention.filter((a) => a.root === "R1");
   assert.equal(one.length, 50);
-  assert.deepEqual(one[0], { root: "R1", docId: "h0", state: "held", reason: "changed-on-github", path: "docs/p00.md" });
+  assert.deepEqual(one[0], { root: "R1", docId: "h0", state: "conflict", reason: "changed-on-github", path: "docs/p00.md" });
   assert.equal(one[49].path, "docs/p49.md");
   assert.deepEqual(
     plan.attention.filter((a) => a.root === "R2"),
@@ -835,7 +847,7 @@ test("attention lists only items that aren't synced, at most 50 per mapping, in 
       { root: "R2", docId: "r1", state: "refused", reason: "credential", path: "two/x.md" },
     ],
   );
-  assert.equal(plan.items.h59.state, "held", "an item past the cap still has its state");
+  assert.equal(plan.items.h59.state, "conflict", "an item past the cap still has its state");
 });
 
 // ── A hold ingest gives ─────────────────────────────────────────────────
@@ -870,6 +882,96 @@ test("outbound keeps a hold it is given", () => {
     },
     writes: [],
     items: { d1: { state: "synced" }, d2: { state: "held", reason: "page-gone-on-github", detail: ["docs/old/index.md"], paths: {}, version: null } },
+  });
+});
+
+// ── Conflicts: which holds a pull request carries instead (call 2) ────────
+
+test("changed on both sides, live and allowed, plans conflict, not held: nothing written, its record kept, and what its pull request carries", () => {
+  const plan = check({
+    input: { items: [live("d1", "docs/plan.md", { "docs/plan.md": B })], records: { d1: rec({ "docs/plan.md": A }) }, github: { "docs/plan.md": C } },
+    writes: [],
+    items: { d1: { state: "conflict", reason: "changed-on-github", detail: ["docs/plan.md"], path: "docs/plan.md", paths: { "docs/plan.md": A }, version: "v1", pull: { kind: "changed", files: { "docs/plan.md": B }, drop: [] } } },
+  });
+  assert.deepEqual(plan.attention, [{ root: "R", docId: "d1", state: "conflict", reason: "changed-on-github", path: "docs/plan.md" }], "it needs attention as a hold does");
+  // Bikeshed's new version is a change against GitHub's addition or rename too, when ingest says so (`pullable`).
+  check({
+    input: { items: [live("d1", "docs/plan.md", { "docs/plan.md": B }, { hold: { reason: "changed-on-github", detail: ["docs/x.md"], pullable: true } })], records: { d1: rec({ "docs/plan.md": A }) }, github: { "docs/plan.md": A } },
+    writes: [],
+    items: { d1: { state: "conflict", reason: "changed-on-github", detail: ["docs/x.md"] } },
+  });
+});
+
+test("a draft against GitHub's edit plans conflict, and so does one against GitHub's addition that ingest marks pullable", () => {
+  check({
+    input: { items: [live("d1", "docs/plan.md", { "docs/plan.md": A }, { version: "v1", draft: true })], records: { d1: rec({ "docs/plan.md": A }) }, github: { "docs/plan.md": C } },
+    writes: [],
+    items: { d1: { state: "conflict", reason: "changed-on-github", detail: ["docs/plan.md"], pull: { kind: "changed", files: { "docs/plan.md": A }, drop: [] } } },
+  });
+  check({
+    input: {
+      items: [live("d1", "docs/plan", { "docs/plan/index.md": A }, { version: "v1", draft: true, hold: { reason: "changed-on-github", detail: ["docs/plan/new.md"], pullable: true } })],
+      records: { d1: rec({ "docs/plan/index.md": A }) },
+      github: { "docs/plan/index.md": A, "docs/plan/new.md": C },
+    },
+    writes: [],
+    items: { d1: { state: "conflict", reason: "changed-on-github", detail: ["docs/plan/new.md"] } },
+  });
+});
+
+test("GitHub's file at exactly the path a never-sent document takes plans conflict taken, its pull request at that path", () => {
+  check({
+    input: { items: [live("d1", "docs/plan.md", { "docs/plan.md": A })], records: {}, github: { "docs/plan.md": C } },
+    writes: [],
+    items: { d1: { state: "conflict", reason: "taken-on-github", detail: ["docs/plan.md"], paths: {}, version: null, pull: { kind: "taken", files: { "docs/plan.md": A }, drop: [] } } },
+  });
+  // A directory document never sent, GitHub holding one of exactly its files: the same.
+  check({
+    input: { items: [live("d1", "docs/plan", { "docs/plan/index.md": A, "docs/plan/a.png": B })], records: {}, github: { "docs/plan/index.md": C } },
+    writes: [],
+    items: { d1: { state: "conflict", reason: "taken-on-github", detail: ["docs/plan/index.md"] } },
+  });
+});
+
+test("in the Trash, over 100 MB, a shared copy, a letter-case clash, a move on both sides, or a remembered refusal stays held changed-on-github or taken-on-github", () => {
+  const changed = { records: { d1: rec({ "docs/plan.md": A }) }, github: { "docs/plan.md": C } };
+  const held = (item, input = changed, reason = "changed-on-github") =>
+    check({ input: { items: [item], ...input }, writes: [], items: { d1: { state: "held", reason } } });
+  held(gone("d1"));
+  held(live("d1", "docs/plan", { "docs/plan/index.md": B }, { partial: { reason: "too-large", files: ["docs/plan/film.mp4"] } }), {
+    records: { d1: rec({ "docs/plan/index.md": A }) },
+    github: { "docs/plan/index.md": C },
+  });
+  // A loose page's copy GitHub changed holds it without `pullable`: one writer, the page that writes it (4b call 7).
+  held(live("d1", "docs/plan.md", { "docs/plan.md": B }, { hold: { reason: "changed-on-github", detail: ["docs/img/map.png"] } }), { records: { d1: rec({ "docs/plan.md": A }) }, github: { "docs/plan.md": A } });
+  held(live("d1", "docs/plan.md", { "docs/plan.md": A }), { records: {}, github: { "docs/Plan.md": C } }, "taken-on-github");
+  held(live("d1", "docs/plan.md", { "docs/plan.md": A }), { records: {}, github: { "docs/plan.md/x.png": C } }, "taken-on-github");
+  held(live("d1", "docs/plan.md", { "docs/plan.md": A }, { noPull: true }), { records: {}, github: { "docs/plan.md": C } }, "taken-on-github");
+  held(live("d1", "docs/plan.md", { "docs/plan.md": B }, { noPull: true }));
+  // Moved on both sides: Bikeshed's place against GitHub's (ruling R87).
+  held(live("d1", "docs/b/plan.md", { "docs/b/plan.md": B }, { movedTo: ["docs/c/plan.md"] }), { records: { d1: rec({ "docs/a/plan.md": A }) }, github: { "docs/c/plan.md": A } });
+  // Sent before, now taking a path GitHub filled: held, as only a document never sent opens one.
+  held(live("d1", "docs/b/plan.md", { "docs/b/plan.md": A }), { records: { d1: rec({ "docs/a/plan.md": A }) }, github: { "docs/a/plan.md": A, "docs/b/plan.md": C } }, "taken-on-github");
+  // Ingest's own hold that a pull request may carry, for a document Bikeshed hasn't changed, waits.
+  held(live("d1", "docs/plan.md", { "docs/plan.md": A }, { version: "v1", hold: { reason: "changed-on-github", pullable: true } }), changed);
+});
+
+test("one a pull request carries already stands conflict whatever else, never sent, until a refusal, a withholding or leaving comes first", () => {
+  // GitHub agrees with its record, and Bikeshed's version would go: it stays in its pull request.
+  check({
+    input: { items: [live("d1", "docs/plan.md", { "docs/plan.md": B }, { pr: "changed" })], records: { d1: rec({ "docs/plan.md": A }) }, github: { "docs/plan.md": A } },
+    writes: [],
+    items: { d1: { state: "conflict", reason: "changed-on-github", paths: { "docs/plan.md": A } } },
+  });
+  check({
+    input: { items: [live("d1", "docs/plan.md", { "docs/plan.md": B }, { pr: "taken", hold: { reason: "editing" } })], records: { d1: rec({}) }, github: { "docs/plan.md": C } },
+    writes: [],
+    items: { d1: { state: "conflict", reason: "taken-on-github" } },
+  });
+  check({
+    input: { items: [live("d1", "docs/plan.md", { "docs/plan.md": B }, { pr: "changed", refuse: { reason: "credential", detail: "docs/plan.md" } })], records: { d1: rec({ "docs/plan.md": A }) }, github: { "docs/plan.md": A } },
+    writes: [],
+    items: { d1: { state: "refused", reason: "credential" } },
   });
 });
 
@@ -1080,7 +1182,8 @@ function checkNamed(input, plan) {
     const winner = it.detail[0];
     const final = plan.items[winner];
     const holding = final ? Object.keys(final.paths) : Object.keys(input.records[winner].paths);
-    if (final?.state === "held") holding.push(...targetOf(input, winner));
+    // A held item, or one in a conflict, keeps its claim on where it goes as well as its record.
+    if (final?.state === "held" || final?.state === "conflict") holding.push(...targetOf(input, winner));
     const found = targetOf(input, docId).some((t) => holding.some((h) => clash(t, h) && !(t !== h && holds(docId, t) && holds(winner, h))));
     assert.ok(found, `${docId} names ${winner}, which holds nothing it clashes with`);
   }
@@ -1365,7 +1468,7 @@ test("a file a loose page keeps and still sends is written and recorded as any o
       github: { "docs/a.md": A, "docs/img/map.png": X },
     },
     writes: [],
-    items: { d1: { state: "held", reason: "changed-on-github", detail: ["docs/img/map.png"] } },
+    items: { d1: { state: "conflict", reason: "changed-on-github", detail: ["docs/img/map.png"] } },
   });
 });
 

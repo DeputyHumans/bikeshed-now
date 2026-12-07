@@ -30,6 +30,13 @@ import { fileKeys, nameKey } from "./names";
  * the rename it waits on would read as a removal; so it waits as a name in
  * Bikeshed's way does.
  *
+ * A page GitHub has at exactly the path of a document never sent, a file of
+ * exactly its file name in exactly its folder, is that document's, not a
+ * twin of it (call 11): it doesn't come in, and it is no page entry either,
+ * since the send meets GitHub's file there and carries the document's copy
+ * in a pull request instead (lib/github/outbound.ts). One differing from it
+ * in letter case or form, or a directory, is in its way as any name is.
+ *
  * A unit in the way doesn't come in: it is not synced `taken-in-bikeshed`,
  * naming the first name in its way. A directory in the way is one entry, and
  * accounts for everything beneath it, as a directory the classifier reports
@@ -57,8 +64,11 @@ export interface ArrivalInput {
   classified: Classified;
   /** Every live folder in the mapping's tree, its root included, with its directory on the branch. */
   folders: Record<string, { parentId: string | null; name: string; dir: string }>;
-  /** Per folder id, the names it holds: its live documents' file names, and its live subfolders' names. */
-  names: Record<string, { documents: string[]; folders: string[] }>;
+  /**
+   * Per folder id, the names it holds: its live documents' file names, and its live subfolders' names. `unsent` are those of its
+   * documents never sent, no record naming a file of theirs: a page at exactly one's path is that document's.
+   */
+  names: Record<string, { documents: string[]; folders: string[]; unsent?: string[] }>;
   /** Each reserved id, with the page path it was reserved for. */
   reservations: Record<string, { path: string }>;
   /**
@@ -94,7 +104,7 @@ export function planArrivals(input: ArrivalInput): ArrivalPlan {
   const atDir = new Map<string, string>();
   for (const id of Object.keys(input.folders).sort(byString)) if (!atDir.has(input.folders[id].dir)) atDir.set(input.folders[id].dir, id);
   atDir.set(mapping.path, mapping.folderId);
-  const namesOf = (folderId: string) => (Object.hasOwn(input.names, folderId) ? input.names[folderId] : { documents: [], folders: [] });
+  const namesOf = (folderId: string): ArrivalInput["names"][string] => (Object.hasOwn(input.names, folderId) ? input.names[folderId] : { documents: [], folders: [] });
 
   /** The Bikeshed folder at `dir`, or the nearest one above it. */
   const nearest = (dir: string): string => {
@@ -116,18 +126,21 @@ export function planArrivals(input: ArrivalInput): ArrivalPlan {
    * The first name, in code-unit order, in the way of `keys` at `dir`: each document's file name and its directory form, and each
    * folder's name alone, that the folder there holds (none, `null`, for one still to be made), and each name a record holds there.
    */
-  const inTheWay = (folderId: string | null, dir: string, keys: ReadonlySet<string>): string | undefined => {
+  const inTheWay = (folderId: string | null, dir: string, keys: ReadonlySet<string>, joins?: string): string | undefined => {
     const held = folderId === null ? { documents: [], folders: [] } : namesOf(folderId);
     const met = [
-      ...held.documents.filter((n) => meets(fileKeys(n), keys)),
+      ...held.documents.filter((n) => n !== joins && meets(fileKeys(n), keys)),
       ...held.folders.filter((n) => keys.has(nameKey(n))),
       ...(claimedIn.get(dir) ?? []).filter((n) => meets(fileKeys(n), keys)),
     ];
     return met.sort(byString)[0];
   };
 
-  /** Where a unit stands: it comes in, or the directory or unit in the way, the name in its way, and the folder it would be in. */
-  const weigh = (unit: Unit): { path: string; name: string; folder: string } | null => {
+  /**
+   * Where a unit stands: it comes in, it is the never-sent document's whose exact path it is (`joins`), or the directory or unit in
+   * the way, the name in its way, and the folder it would be in.
+   */
+  const weigh = (unit: Unit): { path: string; name: string; folder: string } | "joins" | null => {
     let at = mapping.folderId;
     let dir = mapping.path;
     /** Past the first folder to be made: the folders beneath it are new, and hold nothing in Bikeshed yet. */
@@ -145,8 +158,11 @@ export function planArrivals(input: ArrivalInput): ArrivalPlan {
       if (name !== undefined) return { path: dir, name, folder: at };
       making = true;
     }
-    const name = inTheWay(making ? null : at, unit.dir, fileKeys(fileNameOf(unit)));
-    return name === undefined ? null : { path: unit.path, name, folder: at };
+    // A page of exactly a never-sent document's name, beside it: that document's, unless something else is in its way too.
+    const exact = !making && (unit.kind === "markdown" || unit.kind === "html") && (namesOf(at).unsent ?? []).includes(unit.name) ? unit.name : undefined;
+    const name = inTheWay(making ? null : at, unit.dir, fileKeys(fileNameOf(unit)), exact);
+    if (name === undefined) return exact !== undefined ? "joins" : null;
+    return { path: unit.path, name, folder: at };
   };
 
   const notSynced = new Map<string, ArrivalPlan["notSynced"][number]>();
@@ -155,6 +171,7 @@ export function planArrivals(input: ArrivalInput): ArrivalPlan {
   for (const unit of [...input.classified.units].sort((a, b) => byString(a.path, b.path))) {
     const taken = weigh(unit);
     if (taken === null) coming.push(unit);
+    else if (taken === "joins") continue;
     else notSynced.set(taken.path, { path: taken.path, reason: "taken-in-bikeshed", detail: [taken.name], folder: taken.folder });
   }
 

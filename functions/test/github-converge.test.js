@@ -1653,7 +1653,8 @@ function holdStands(w, M, L, id, reason) {
   const someoneElses = d.ownerUid !== mappingOwner;
   switch (reason) {
     case "editing":
-      return M.open.has(id) ? null : "nobody is in the editor";
+      // Someone in the editor, or a draft of the version: one holding nothing a pull request could carry waits for it (call 3).
+      return M.open.has(id) || d.draft?.baseVersion === d.currentVersion ? null : "nobody is in the editor, and it has no draft";
     case "folder-paused":
       // It waits for the paused folder its record is in, syncing from another now (rulings R65, R70).
       if (!rec || rec.root === place.root) return "its record is in the folder it syncs from";
@@ -1911,6 +1912,9 @@ function checkStep(w, M, s, before, after) {
   const claims = new Map();
   const has = (p) => !ignoredBy(M.ignore, p) && (after.shas[p] !== undefined || after.paths.some((q) => q.startsWith(`${p}/`)));
   for (const [id, rec] of after.records) {
+    // A record a pull request has alone, of a document never sent, agrees nothing on the branch: its copy is on a branch of its own
+    // (lib/github/pulls.ts).
+    if (rec.pr !== undefined && Object.keys(rec.paths ?? {}).length === 0 && (rec.version ?? null) === null) continue;
     for (const p of new Set([rec.path, ...Object.keys(rec.paths ?? {})].filter((x) => typeof x === "string" && x !== "" && has(x)))) {
       for (const [q, other] of claims) {
         if (other === id) continue;
@@ -2002,6 +2006,14 @@ function checkEnd(w, M) {
     } else if (state === "held") {
       const why = holdStands(w, M, L, id, doc.sync.reason);
       if (why) out.push(`${id} is held ${doc.sync.reason}, but ${why}`);
+    } else if (state === "conflict") {
+      // Changed on both sides, Bikeshed's copy carried in a pull request of its own (call 2). Nothing here merges or closes one yet,
+      // so a conflict ends as it is, as long as its record names its pull request, open on GitHub from the branch its record names,
+      // and its marker says that number: its branch is never the connected one, which the steps' checks hold to nothing overwritten.
+      const pr = rec?.pr;
+      const open = pr?.number !== undefined && (w.gh.state.pulls[101] ?? []).some((x) => x.number === pr.number && x.state === "open" && x.head === pr.branch && x.base === "main");
+      if (!open) out.push(`${id} is in a conflict, ${doc.sync.reason}, but no open pull request its record names carries it`);
+      else if (doc.sync.pr !== pr.number) out.push(`${id}'s marker names pull request ${doc.sync.pr}, but its record ${pr.number}`);
     } else if (state === "refused" && doc.sync.reason === "name-clash") {
       // Two live documents of one folder whose names meet in any case, one restored from the Trash beside a page that came in
       // meanwhile, say; or another held at the place this one goes, its record keeping it: the send refuses one until somebody
