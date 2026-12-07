@@ -499,6 +499,12 @@ class Run {
   private readonly unfinished = new Set<string>();
   /** Documents whose `moved` this loop leaves as it found it. */
   private readonly untouched = new Set<string>();
+  /**
+   * A listing this loop took out, or put in the Trash with its folder: the document may sync through another listing now, in a folder
+   * its name holds in that the loop's listing doesn't know, so arrivals weigh names in a loop of their own (ruling 4b-R57). A listing
+   * moved is moved in the loop's listing too, so its name already holds where it went.
+   */
+  private homesMoved = false;
   /** Mappings the breaker paused this loop: the send leaves them alone. */
   private readonly tripped = new Set<string>();
   private wrote = false;
@@ -739,7 +745,10 @@ class Run {
    * when GitHub has any asks for a loop of its own, in which its folders and
    * names are read fresh: once a pass at a head, so an action that never
    * goes, a Trash refused say, never keeps the pass looping, and the next
-   * pass asks again. Answers, for each mapping that brought them in, its
+   * pass asks again. So does every mapping in a loop that took a listing out
+   * or put one in the Trash with its folder: the document's sync home, and the
+   * folder its name holds in, may have changed beneath what the loop listed
+   * (ruling 4b-R57). Answers, for each mapping that brought them in, its
    * pages that don't come in.
    */
   private async arrivals(
@@ -759,7 +768,7 @@ class Run {
     for (const root of [...this.listed.roots.keys()].sort(byString)) {
       if (this.mappingData.get(root)?.state !== "connected" || this.tripped.has(root)) continue;
       const planned = this.arrivalPlan(root, claimed);
-      if (busy.has(root) || this.unfinished.has(root)) {
+      if (busy.has(root) || this.unfinished.has(root) || this.homesMoved) {
         if (planned.actions.some((a) => a.kind === "create") && !ingested.askedForNewFiles) {
           ingested.askedForNewFiles = true;
           waits = true;
@@ -2032,6 +2041,7 @@ class Run {
       if (!d.placed) throw new ManagementError(409, "it is no longer listed here as this pass read it");
       await this.file(this.ctxOf(rec.root), a.docId, { removeFrom: d.folderId });
       this.wrote = this.p.worked = true;
+      this.homesMoved = true;
     } catch (error) {
       if (!(error instanceof ManagementError)) throw error;
       console.warn(`[github] ingest refused: ${this.p.connId} ${a.docId} ${error.status}`);
@@ -2106,6 +2116,9 @@ class Run {
     try {
       await trashFolder(this.ctxOf(f.root), a.folderId, { unless: changed, unlessFolder: moved, leave: ({ data }) => isOtherRoot(f.root, data) });
       this.wrote = this.p.worked = true;
+      // A listing in it goes to the Trash with it, so the document it lists may sync through another now (ruling 4b-R57).
+      const beneath = (dir: string) => dir === f.dir || dir.startsWith(`${f.dir}/`);
+      if ([...this.docs.values()].some((d) => d.placed && beneath(this.folders.get(d.folderId)?.dir ?? ""))) this.homesMoved = true;
     } catch (error) {
       if (!(error instanceof ManagementError)) throw error;
       console.warn(`[github] ingest refused: ${this.p.connId} folder ${error.status}`);

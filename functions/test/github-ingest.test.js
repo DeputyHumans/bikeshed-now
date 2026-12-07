@@ -943,8 +943,43 @@ for (const editor of [true, false]) {
   });
 }
 
+for (const alone of [false, true]) {
+  test(`a listing ${alone ? "put in the Trash with its folder" : "taken out"} by GitHub's move across mappings lets the document sync through its other listing there, never beside a new one of its name (ruling 4b-R57)`, async () => {
+    // Sam's S1 is listed by Ana in Guides and, later, by Ben in his own synced folder: it syncs through Ana's listing, the older.
+    const w = world({ maps: ["hb", "ben"] });
+    w.users["u-sam"] = account("sam");
+    w.store.set("folders/sams", folder("sams", "Sam's", null, [], "sam"));
+    w.publish("s1", "sams", { title: "S1", by: "sam", ...md("# S1\n") });
+    Object.assign(w.doc("s1"), { editors: ["ana@example.com", "ben@example.com"] });
+    await w.run(() => persistDocMembership(w.db, w.db.collection("docs").doc("s1")));
+    await fileAs(w, "s1", { folder: "guides", role: "editor" }, "ana");
+    await fileAs(w, "s1", { folder: "ben-notes", role: "editor" }, "ben");
+    await aged(w, "s1", ["guides", "ben-notes"]);
+    w.publish("other", "hb", { title: "Other", ...md("# Other\n") });
+    // With another document in Guides, GitHub's removal takes Ana's listing out; alone there, Guides goes to the Trash with it.
+    if (!alone) w.publish("keep", "guides", { title: "Keep", ...md("# Keep\n") });
+    w.publish("bn", "ben-notes", { title: "bn", by: "ben", ...md("# Ben\n") });
+    await w.pass();
+    assert.deepEqual([w.doc("s1").sync?.via, w.doc("s1").sync?.path], ["guides", "docs/Guides/s1.md"]);
+    // GitHub moves its copy into Ben's folder: a removal from Handbook, and a file new in Ben's (ruling R85).
+    const bytes = w.files()["docs/Guides/s1.md"];
+    w.push({ "docs/Guides/s1.md": null, "ben/s1.md": bytes }, { renames: { "docs/Guides/s1.md": "ben/s1.md" } });
+    for (let i = 0; i < 3; i++) {
+      w.clock += MIN;
+      await w.pass();
+    }
+    // Ben's listing is where it syncs from now, and lays it out at exactly that path: the identical file there is its own, adopted.
+    assert.deepEqual(docIds(w), alone ? ["bn", "other", "s1"] : ["bn", "keep", "other", "s1"], "no second document of its name came in");
+    if (alone) assert.ok(w.store.get("folders/guides").trashed, "Guides went to the Trash, its listing with it");
+    else assert.deepEqual(w.doc("s1").placements.map((p) => p.folderId), ["ben-notes"], "Ana's listing went with GitHub's removal");
+    assert.deepEqual(stateOf(w, "s1"), ["synced", undefined, "ben/s1.md"]);
+    assert.equal(w.files()["ben/s1.md"], bytes, "nothing on GitHub is overwritten");
+    assert.deepEqual((w.mapping("ben-notes").attention ?? []).filter((a) => a.docId === undefined), [], "and nothing waits for a name");
+  });
+}
+
 /** Ana, in her own browser. */
-const anasCtx = (w) => ({ db: w.db, caller: { uid: "u-ana", emailLower: "ana@example.com", email: "ana@example.com", channel: "web" }, actor: { uid: "u-ana", email: "ana@example.com", channel: "web" } });
+const anasCtx = (w) =>({ db: w.db, caller: { uid: "u-ana", emailLower: "ana@example.com", email: "ana@example.com", channel: "web" }, actor: { uid: "u-ana", email: "ana@example.com", channel: "web" } });
 /** Run `act` once, as GitHub's compare is first asked for: while the pass is under way, after it listed what it moves. */
 function duringThePass(w, act) {
   let done = false;
