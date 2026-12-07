@@ -148,6 +148,12 @@ export interface ArriveContext {
   spent: { bytes: number; tried: number; units: number };
   /** What each unit tried in this pass came to, at this head: a later loop says it again rather than trying it again. */
   memory: Map<string, PageEntry>;
+  /**
+   * What a unit refused for its bytes alone came to, as the connection remembers it across passes (`refusedUnits`, ruling 4b-R53):
+   * `blobs` names its kind and every file's path and git SHA, so a head that changes any of them weighs it again, and so does the
+   * hour passing, or Sync now.
+   */
+  lasting: { get(key: string, blobs: string): PageEntry | undefined; set(key: string, blobs: string, entry: PageEntry): void };
   /** The mapping's arrivals planned again, with the documents just made in it, each named in its folder and its paths claimed. */
   replan(made: Made[]): ArrivalPlan;
   /** Whether a loose page may show a file (lib/github/shown.ts `eligibility`). */
@@ -224,6 +230,14 @@ export async function bringIn(
         refused.push(known);
         continue;
       }
+      // Refused for what its files are, at these very blobs, by a pass before: said again, none of it read.
+      const blobs = [unit.kind, ...unit.files.map((path) => `${path} ${run.read.github.get(path)?.sha ?? ""}`)].join("\n");
+      const kept = run.lasting.get(key, blobs);
+      if (kept) {
+        refused.push(kept);
+        run.memory.set(key, kept);
+        continue;
+      }
       if (full || taken >= budget.documents) {
         waiting += 1;
         continue;
@@ -269,8 +283,10 @@ export async function bringIn(
         waiting += 1;
         continue;
       }
-      if ("entry" in got) refuse(got.entry);
-      else {
+      if ("entry" in got) {
+        refuse(got.entry);
+        if (got.lasting) run.lasting.set(key, blobs, got.entry);
+      } else {
         run.spent.tried += 1;
         if ("waits" in got) waiting += 1;
         else made.push(got.made);
@@ -283,7 +299,8 @@ export async function bringIn(
   }
 }
 
-type One = { made: Made } | { entry: PageEntry } | { waits: true } | { late: true } | { full: true };
+/** `lasting`: refused for what its files are, which the same blobs always come to again; anything Bikeshed decides is not. */
+type One = { made: Made } | { entry: PageEntry; lasting?: true } | { waits: true } | { late: true } | { full: true };
 
 /** A page entry for a unit that doesn't come in, in the folder at its directory or the nearest above. */
 const entryOf = (run: ArriveContext, unit: Unit, reason: PageEntry["reason"], detail?: string[], state: PageEntry["state"] = "refused"): PageEntry => ({
@@ -311,8 +328,12 @@ async function bringOne(run: ArriveContext, unit: Unit, reserved: string | undef
   const loose = unit.path === unit.page;
   const kind = unit.kind === "template" ? "template" : unit.kind === "design" ? "design" : "document";
   const said = (reason: PageEntry["reason"], detail?: string[], state?: PageEntry["state"]): One => ({ entry: entryOf(run, unit, reason, detail, state) });
+  /** Refused for what its files are: the same blobs come to it again. */
+  const lasting = (one: One): One => ({ ...one, lasting: true }) as One;
   const invalid = (message: string) => said("invalid-on-github", [unit.page, message]);
-  const heldFor = (hold: { reason: PageEntry["reason"]; detail: string[] }) => said(hold.reason, hold.detail, hold.reason === "unreadable-on-github" ? "held" : "refused");
+  // A file GitHub didn't give is remembered by its blob already (`unreadable`); a credential, LFS or a size is the bytes' own.
+  const heldFor = (hold: { reason: PageEntry["reason"]; detail: string[] }) =>
+    hold.reason === "unreadable-on-github" ? said(hold.reason, hold.detail, "held") : lasting(said(hold.reason, hold.detail, "refused"));
 
   // 1. Read, the page first, every file before anything is written, and judged as a revise's are; a loose page's, then what it shows.
   let read: Exclude<Loose, { late: true } | { hold: unknown } | { full: true }>;
@@ -341,10 +362,10 @@ async function bringOne(run: ArriveContext, unit: Unit, reserved: string | undef
     fallback,
     { entry: pageRel, ...(kind === "design" ? { asDesign: true } : {}) },
   );
-  if ("error" in compiled) return invalid(compiled.error);
+  if ("error" in compiled) return lasting(invalid(compiled.error));
   if (kind === "template") {
     const loads = templateRefusal(compiled.files, externalFetches);
-    if (loads) return invalid(loads);
+    if (loads) return lasting(invalid(loads));
   }
 
   // It must come back to GitHub exactly as GitHub has it, or the next pass would change one side of it. A copy is never sent.
@@ -361,13 +382,13 @@ async function bringOne(run: ArriveContext, unit: Unit, reserved: string | undef
     sourceEntry: compiled.sourceEntry ?? null,
     ...(loose ? { loose: { base, copies: read.copies.map((p) => relIn(base, p)), at: {} } } : { shape: "directory" as const }),
   });
-  if (recordPath !== unit.path) return invalid(`Bikeshed would keep it at ${recordPath}`);
-  for (const f of read.files) if (!inHandAt.has(f.rel)) return invalid(`Bikeshed would leave ${f.repoPath} out`);
+  if (recordPath !== unit.path) return lasting(invalid(`Bikeshed would keep it at ${recordPath}`));
+  for (const f of read.files) if (!inHandAt.has(f.rel)) return lasting(invalid(`Bikeshed would leave ${f.repoPath} out`));
   const gitOf: Record<string, { gitSha: string; text: boolean }> = {};
   for (const { repoPath, rel } of layout.paths) {
     const data = inHandAt.get(rel);
     const e = run.read.github.get(repoPath);
-    if (!data || !imported(e) || gitBlobSha(data) !== e!.sha) return invalid(`Bikeshed would send ${repoPath} back to GitHub changed`);
+    if (!data || !imported(e) || gitBlobSha(data) !== e!.sha) return lasting(invalid(`Bikeshed would send ${repoPath} back to GitHub changed`));
     gitOf[createHash("sha256").update(data).digest("hex")] = { gitSha: e!.sha, text: isUtf8Text(data) };
   }
   // A copy's bytes are known as the send keys them too, so it reads none of them back to compare.
@@ -481,9 +502,9 @@ async function bringOne(run: ArriveContext, unit: Unit, reserved: string | undef
       await undo();
       if (error.code === "too-large") {
         const largest = [...unit.files].sort((x, y) => (run.read.github.get(y)?.size ?? 0) - (run.read.github.get(x)?.size ?? 0) || byString(x, y))[0];
-        return said("too-large-on-github", [largest]);
+        return lasting(said("too-large-on-github", [largest]));
       }
-      if (error.code === "credential") return said("credential-on-github", [unit.files.find((p) => isAgentInstructions(p)) ?? unit.page]);
+      if (error.code === "credential") return lasting(said("credential-on-github", [unit.files.find((p) => isAgentInstructions(p)) ?? unit.page]));
       return invalid(error.message);
     }
     run.wrote();

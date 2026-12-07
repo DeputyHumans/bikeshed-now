@@ -531,6 +531,95 @@ test("a page in a folder the owner can't add to is not synced no-access, and not
   ]);
 });
 
+// --- A unit refused for its bytes is not read again at the same blobs (ruling 4b-R53) --------------------------------------
+
+/** How many blobs GitHub was asked for since the last clear. */
+const blobsAsked = (w) => w.asked("GET", "/git/blobs/").length;
+/** A pass for each way a pass starts at the same head: a document opened, a version, and GitHub's own delivery. */
+const KICKS = [["open", "plain", "open"], ["doc", "plain", "version.published"], ["webhook", "101", "push"]];
+
+test("a unit refused for a credential is said again by every pass at the same blobs, none of it read, and is remembered on the connection", async () => {
+  const w = world();
+  w.push({ "docs/CLAUDE.md": `# Claude\n\nDeploy with ${token()}\n`, "docs/plain.md": "# Plain\n" });
+  await w.pass();
+  const said = pages(w);
+  assert.deepEqual(said.map((a) => [a.path, a.reason]), [["docs/CLAUDE.md", "credential-on-github"]]);
+  assert.equal(Object.keys(w.conn().refusedUnits ?? {}).length, 1, "remembered on the connection");
+  for (const kick of KICKS) {
+    w.gh.requests.length = 0;
+    w.clock += MIN;
+    await w.kick(...kick);
+    assert.equal(blobsAsked(w), 0, `${kick[0]}: nothing of it read`);
+    assert.deepEqual(pages(w), said, `${kick[0]}: said again as it was`);
+  }
+});
+
+test("a template refused for an external load is not read again at the same blobs either", async () => {
+  const w = world();
+  space(w, "template");
+  w.push({ "docs/pitch/index.html": '<!doctype html><html><head><link rel="stylesheet" href="https://fonts.example.com/a.css"></head><body>[Title]</body></html>\n' });
+  await w.pass();
+  assert.deepEqual(pages(w).map((a) => [a.path, a.reason]), [["docs/pitch", "invalid-on-github"]]);
+  w.gh.requests.length = 0;
+  w.clock += MIN;
+  await w.kick("webhook", "101", "push");
+  assert.equal(blobsAsked(w), 0, "nothing of it read");
+  assert.deepEqual(pages(w).map((a) => [a.path, a.reason]), [["docs/pitch", "invalid-on-github"]]);
+});
+
+test("a refused unit one of whose files GitHub changes is weighed again, and comes in", async () => {
+  const w = world();
+  w.push({ "docs/CLAUDE.md": `# Claude\n\nDeploy with ${token()}\n`, "docs/plain.md": "# Plain\n" });
+  await w.pass();
+  w.push({ "docs/CLAUDE.md": "# Claude\n\nNo secrets here.\n" });
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(pages(w), []);
+  assert.ok(items(w).length === 2, "it came in");
+});
+
+test("a refused unit is read again once the hour is over, and at once after Sync now, which forgets every refusal", async () => {
+  const w = world();
+  w.push({ "docs/CLAUDE.md": `# Claude\n\nDeploy with ${token()}\n`, "docs/plain.md": "# Plain\n" });
+  await w.pass();
+  const refusedAt = w.clock;
+  w.gh.requests.length = 0;
+  w.clock = refusedAt + UNREADABLE_SKIP_MS - 1;
+  await w.kick("open", "plain", "open");
+  assert.equal(blobsAsked(w), 0, "not within the hour");
+  w.clock = refusedAt + UNREADABLE_SKIP_MS;
+  await w.kick("open", "plain", "open");
+  assert.ok(blobsAsked(w) > 0, "read again once the hour is over");
+  assert.deepEqual(pages(w).map((a) => a.reason), ["credential-on-github"]);
+  w.gh.requests.length = 0;
+  w.clock += MIN;
+  await w.kick("open", "plain", "open");
+  assert.equal(blobsAsked(w), 0, "and remembered again");
+  assert.equal((await w.op({ op: "syncNow", folderId: "hb" })).status, 200);
+  assert.equal(w.conn().refusedUnits, undefined, "Sync now forgets it");
+  w.clock += MIN;
+  await w.drain();
+  assert.ok(blobsAsked(w) > 0, "read again after Sync now");
+  assert.deepEqual(pages(w).map((a) => a.reason), ["credential-on-github"]);
+});
+
+test("a unit refused no-access, which Bikeshed decides, is read again by the next pass, and comes in once access is given", async () => {
+  const w = world();
+  w.store.set("folders/bens", folder("bens", "Bens", "hb", ["hb"], "ben", { sync: IN("hb"), viewers: ["ana@example.com"], members: ["ana@example.com", "ben@example.com"] }));
+  w.push({ "docs/Bens/top.md": "# Top\n" });
+  await w.pass();
+  assert.deepEqual(pages(w).map((a) => [a.path, a.reason]), [["docs/Bens/top.md", "no-access"]]);
+  assert.equal(w.conn().refusedUnits, undefined, "nothing of GitHub's bytes decided it, so nothing is remembered");
+  // Ben gives Ana editing: the same head, and the next pass reads it again.
+  Object.assign(w.store.get("folders/bens"), { viewers: [], editors: ["ana@example.com"], suggesterMembers: ["ana@example.com", "ben@example.com"], editorMembers: ["ana@example.com", "ben@example.com"] });
+  w.gh.requests.length = 0;
+  w.clock += MIN;
+  await w.kick("open", "top", "open");
+  assert.ok(blobsAsked(w) > 0, "read again");
+  assert.deepEqual(pages(w), []);
+  assert.ok(docIds(w).length === 1, "it came in");
+});
+
 test("a DESIGN.md without tokens is not synced invalid-on-github", async () => {
   const w = world();
   space(w, "design");

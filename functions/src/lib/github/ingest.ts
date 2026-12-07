@@ -192,6 +192,36 @@ export const UNREADABLE_SKIP_MS = 3_600_000;
 /** How many of those the connection remembers at most, the newest. */
 export const UNREADABLE_KEPT = 200;
 
+/** A new unit refused for its bytes alone, as the connection remembers it: when, its blobs' digest, and what it came to. */
+export interface RefusedUnit {
+  at: number;
+  blobs: string;
+  entry: PageEntry;
+}
+
+/** The connection's key for a unit, and the digest of its blobs: short, and safe as a map key. */
+const digestOf = (text: string) => createHash("sha1").update(text).digest("hex");
+
+/**
+ * Remember on the connection, under the lease, what each unit refused for its bytes alone came to, keeping the newest
+ * `UNREADABLE_KEPT`, so no pass at the same blobs reads it again within the hour (`ArriveContext.lasting`, ruling 4b-R53).
+ */
+export async function rememberRefused(p: SendPass, units: ReadonlyMap<string, RefusedUnit>): Promise<void> {
+  if (units.size === 0) return;
+  const ref = connectionRef(p.db, p.connId);
+  const kept = await p.db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists || !ours(p, snap.data()?.lease)) return false;
+    const had = snap.data()?.refusedUnits;
+    const all = new Map(Object.entries(had !== null && typeof had === "object" ? (had as Record<string, RefusedUnit>) : {}).filter(([, r]) => typeof r?.at === "number"));
+    for (const [key, r] of units) all.set(key, r);
+    const newest = [...all].sort(([ka, a], [kb, b]) => b.at - a.at || byString(ka, kb)).slice(0, UNREADABLE_KEPT);
+    tx.update(ref, { refusedUnits: Object.fromEntries(newest) });
+    return true;
+  });
+  if (!kept) throw new LeaseLost();
+}
+
 /**
  * Whether `key`, `blob:<git SHA>` or `compare:<base>...<head>`, failed less
  * than an hour before `now`, so it is not asked for again yet.
@@ -476,6 +506,9 @@ class Run {
   private overtaken = false;
   /** What GitHub couldn't give and when, as the connection remembers it and as this loop added to it. */
   private readonly unreadable: Record<string, number>;
+  /** New units refused for their bytes alone, as the connection remembers them, and those this loop refused (ruling 4b-R53). */
+  private readonly refusedUnits: Record<string, RefusedUnit>;
+  private readonly refusedNow = new Map<string, RefusedUnit>();
   /** Whether a record named a file in a connected tree when the loop began. */
   private readonly hadRecords: boolean;
   /** What a loose page of each mapping may show, worked out once a loop (`shownScope`). */
@@ -511,6 +544,8 @@ class Run {
     this.via = githubVia(push?.after === this.head.sha && typeof push.login === "string" && push.login !== "" ? push.login : null, this.head.sha);
     const remembered = s.conn.unreadable as Record<string, number> | undefined;
     this.unreadable = { ...(remembered !== null && typeof remembered === "object" ? remembered : {}) };
+    const refused = s.conn.refusedUnits as Record<string, RefusedUnit> | undefined;
+    this.refusedUnits = { ...(refused !== null && typeof refused === "object" ? refused : {}) };
   }
 
   /** Whether GitHub couldn't give `key` under an hour ago: it isn't asked for again yet. */
@@ -733,12 +768,19 @@ class Run {
       }
       const budget = { documents: Math.max(INGEST_DOCUMENTS - taken - used.units, 0), bytes: Math.max(INGEST_BYTES - used.bytes, 0) };
       const got = await bringIn(this.arriveContext(root, used, memory, claimed), planned, budget);
+      if (got.outcome !== "lost") await this.rememberRefused();
       if (got.outcome !== "done") return { outcome: got.outcome, waits, notSynced };
       notSynced[root] = got.notSynced;
       await this.writeArriving(root, got.waiting);
       if (got.waiting > 0) waits = true;
     }
     return { outcome: "done", waits, notSynced };
+  }
+
+  /** What this loop's arrivals refused for their bytes alone, remembered on the connection once a mapping is done. */
+  private async rememberRefused(): Promise<void> {
+    await rememberRefused(this.p, this.refusedNow);
+    this.refusedNow.clear();
   }
 
   /** The mapping an action of the inbound plan is in. */
@@ -810,6 +852,17 @@ class Run {
       },
       spent,
       memory,
+      lasting: {
+        get: (key, blobs) => {
+          const r = this.refusedUnits[digestOf(key)];
+          return r && r.blobs === digestOf(blobs) && this.p.now() - r.at < UNREADABLE_SKIP_MS ? r.entry : undefined;
+        },
+        set: (key, blobs, entry) => {
+          const r = { at: this.p.now(), blobs: digestOf(blobs), entry };
+          this.refusedUnits[digestOf(key)] = r;
+          this.refusedNow.set(digestOf(key), r);
+        },
+      },
       replan: (made) => this.arrivalPlan(root, claimed, made),
       eligible: this.shownScope(root, claimed),
       fileCap,

@@ -154,8 +154,9 @@ function decideFor(op: ManageOp, name: string) {
 /**
  * Kick the reconciler for an op. Sync now is the person asking it to try
  * again, so in the same write it clears what GitHub couldn't give
- * (`unreadable`, lib/github/ingest.ts), and the pass it starts asks GitHub
- * for every such file and compare again.
+ * (`unreadable`, lib/github/ingest.ts) and the new units refused for their
+ * bytes (`refusedUnits`, ruling 4b-R53), and the pass it starts asks GitHub
+ * for every such file and compare again, and weighs each such unit again.
  */
 async function kickFor(ctx: ManagementContext, connId: string, conn: DocumentData, type: string): Promise<void> {
   const eventId = `op:${randomBytes(16).toString("hex")}`;
@@ -166,7 +167,7 @@ async function kickFor(ctx: ManagementContext, connId: string, conn: DocumentDat
   await ctx.db.runTransaction(async (tx) => {
     const c = await tx.get(connRef);
     tx.create(ref, data);
-    if (c.exists && c.data()?.unreadable !== undefined) tx.update(connRef, { unreadable: DELETE });
+    if (c.exists && (c.data()?.unreadable !== undefined || c.data()?.refusedUnits !== undefined)) tx.update(connRef, { unreadable: DELETE, refusedUnits: DELETE });
   });
 }
 
@@ -178,7 +179,8 @@ async function kickFor(ctx: ManagementContext, connId: string, conn: DocumentDat
  * `removing`; the reconciler then clears every marker and deletes the
  * mapping. Sync now asks for one more walk of a connected tree, and for a
  * paused one, a pass that checks its cause again, and clears the
- * connection's memory of what GitHub couldn't give. The breaker's answers end a
+ * connection's memory of what GitHub couldn't give and of the new units it
+ * refused for their bytes. The breaker's answers end a
  * `deletes` pause, and nothing else does: Pause leaves it as it is, and
  * Resume refuses it. Put them in the Trash (`applyDeletes`) leaves
  * `allowDeletes`, and Put them back on GitHub (`putBack`) leaves `putBack`,
