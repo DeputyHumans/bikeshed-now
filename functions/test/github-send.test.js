@@ -3142,6 +3142,74 @@ test("a document at home past its date still goes to a public repository, as the
   assert.equal(w.files()["docs/Guides/plan.md"], "# Plan, second\n");
 });
 
+// --- The folders are the last thing read before a public commit (ruling 4b-R51) -----------------------------------------
+
+test("a mapping's folder made private while the documents a commit carries are read again gets no commit in a public repository", async () => {
+  const w = world();
+  openRepo(w, "public");
+  w.publish("plan", "guides", { title: "Plan", ...md("# Plan\n") });
+  await timedPass(w);
+  assert.equal(w.files()["docs/Guides/plan.md"], "# Plan\n", "public, it went");
+  w.publish("plan", "guides", md("# Plan, second\n"));
+  // Handbook made private as the documents are read again, once the tree is written: the reads after it must still see it.
+  const getAll = w.db.getAll.bind(w.db);
+  let made = false;
+  w.db.getAll = async (...refs) => {
+    if (!made && w.asked("POST", "/git/trees").length > 0 && refs.some((r) => r.path === "docs/plan")) {
+      made = true;
+      Object.assign(w.store.get("folders/hb"), { visibility: "private", reach: [] });
+    }
+    return getAll(...refs);
+  };
+  w.clock += MIN;
+  await timedPass(w);
+  assert.equal(made, true);
+  // No commit is made at all, so every commit GitHub holds is judged: GitHub serves one by its SHA even when no branch names it.
+  for (const c of allCommits(w)) assert.ok(!carries(w, c, "docs/Guides/plan.md", "# Plan, second\n"), `${c.sha}: no commit carries its new version`);
+  assert.deepEqual([w.mapping("hb").state, w.mapping("hb").reason], ["paused", "visibility"]);
+});
+
+test("before a public commit, every folder that decides is read in one read after the documents, and nothing is read after it", async () => {
+  const w = world();
+  openRepo(w, "public");
+  w.publish("plan", "guides", { title: "Plan", ...md("# Plan\n") });
+  w.publish("welcome", "hb", { title: "Welcome", ...md("# Welcome\n") });
+  // Private itself, Plan is public by its home folder's reach, so its home folder decides.
+  w.doc("plan").visibility = "private";
+  await timedPass(w);
+  w.publish("plan", "guides", md("# Plan, second\n"));
+  w.publish("welcome", "hb", md("# Welcome, second\n"));
+  // Every read of a document or folder, and the commit's POST, in the order they happen.
+  const log = [];
+  const getAll = w.db.getAll.bind(w.db);
+  w.db.getAll = async (...refs) => {
+    log.push(["getAll", refs.map((r) => r.path)]);
+    return getAll(...refs);
+  };
+  const collection = w.db.collection.bind(w.db);
+  w.db.collection = (name) => {
+    const c = collection(name);
+    if (name !== "folders") return c;
+    return {
+      ...c,
+      doc: (id) => {
+        const r = c.doc(id);
+        const get = r.get.bind(r);
+        return Object.assign(r, { get: async (...a) => (log.push(["get", [r.path]]), get(...a)) });
+      },
+    };
+  };
+  w.tap({ before: (req, path) => { if (req.method === "POST" && path.endsWith("/git/commits")) log.push(["commit", []]); } });
+  w.clock += MIN;
+  await timedPass(w);
+  assert.equal(w.files()["docs/Guides/plan.md"], "# Plan, second\n", "it went");
+  const commit = log.findIndex(([k]) => k === "commit");
+  assert.ok(commit > 0, "a commit was made");
+  const docsRead = log.findLastIndex(([k, paths], i) => i < commit && k === "getAll" && paths.includes("docs/plan"));
+  assert.ok(docsRead >= 0, "the documents were read again before it");
+  assert.deepEqual(log.slice(docsRead + 1, commit), [["getAll", ["folders/guides", "folders/hb"]]], "one read of the roots with the home folders that decide, and nothing after it");
+});
+
 /**
  * The filing preview's answer, held against what the send then does with the same world: Dana's dry run of filing Ben's
  * document in Guides says `github.withheld`, and the filing made and a pass run hold it `public-repo` exactly when it said so.
