@@ -844,6 +844,92 @@ test("a copy over 100 MB is never downloaded to be hashed, however many passes w
   assert.equal(w.bucket.downloads.filter((k) => k === key).length, before, "never downloaded");
 });
 
+/**
+ * A guide sent without a film, then given one over 100 MB that never goes, so its record never names the film's path: one a
+ * directory from the start, and one the film makes a directory, whose record names its page alone.
+ */
+const UNSENT_FILM = [
+  ["a directory from the start", { "notes.txt": "Notes\n" }],
+  ["a directory once the film is in", {}],
+];
+async function unsentFilm(others, folderId = "hb", dir = "docs/guide") {
+  const w = world();
+  const guide = (files) => ({ title: "Guide", files: { "index.md": "# Guide\n", "index.html": "<p>Guide</p>", ...others, ...files }, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
+  w.publish("guide", folderId, guide({}));
+  await w.pass();
+  w.publish("guide", folderId, { ...guide({ "film.mp4": "FILM, Bikeshed's" }), sizes: { "film.mp4": BIG } });
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(stateOf(w, "guide"), ["partial", "too-large", dir], "sent in part, the film never");
+  assert.equal(Object.hasOwn(w.item("guide").paths, `${dir}/film.mp4`), false, "its record never names the film");
+  assert.equal(w.item("guide").version, w.doc("guide").currentVersion, "and agrees the version that holds it");
+  return w;
+}
+const fromGithub = (w, id) => [...w.store.entries()].filter(([k, v]) => k.startsWith(`docs/${id}/versions/`) && v.publishedBy?.channel === "github").map(([k]) => k);
+
+for (const [label, others] of UNSENT_FILM) {
+  test(`a film Bikeshed added over 100 MB and never sent waits as changed on both sides when GitHub adds a file at its path, Bikeshed's film kept: ${label}`, async () => {
+    const w = await unsentFilm(others);
+    const v = w.doc("guide").currentVersion;
+    w.push({ "docs/guide/film.mp4": "FILM, GitHub's" });
+    for (let i = 0; i < 3; i++) {
+      w.clock += MIN;
+      await w.pass();
+    }
+    assert.equal(textOf(w, "guide", w.doc("guide").currentVersion, "film.mp4"), "FILM, Bikeshed's", "Bikeshed's film is its current version's");
+    assert.equal(w.doc("guide").currentVersion, v);
+    assert.deepEqual(stateOf(w, "guide").slice(0, 2), ["held", "changed-on-github"]);
+    assert.ok(w.doc("guide").sync.detail.includes("docs/guide/film.mp4"), `the film's path is named: ${w.doc("guide").sync.detail}`);
+    assert.deepEqual(fromGithub(w, "guide"), [], "no version came from GitHub");
+    const ver = versionOf(w, "guide", v);
+    const film = `docs/guide/blobs/${ver.hashes[ver.files.indexOf("film.mp4")]}`;
+    assert.deepEqual(w.bucket.downloads.filter((k) => k === film), [], "the film is weighed by its size, never downloaded");
+  });
+
+  test(`GitHub's edit to index.md in the same document still comes in beside the unsent film: ${label}`, async () => {
+    const w = await unsentFilm(others);
+    w.push({ "docs/guide/index.md": "# Guide, edited on GitHub\n" });
+    for (let i = 0; i < 3; i++) {
+      w.clock += MIN;
+      await w.pass();
+    }
+    const v = w.doc("guide").currentVersion;
+    assert.equal(textOf(w, "guide", v, "index.md"), "# Guide, edited on GitHub\n", "GitHub's edit came in");
+    assert.equal(textOf(w, "guide", v, "film.mp4"), "FILM, Bikeshed's", "beside Bikeshed's film");
+    assert.deepEqual(stateOf(w, "guide"), ["partial", "too-large", "docs/guide"]);
+  });
+}
+
+test("GitHub's move of a document holding an unsent film, or of its folder, waits where GitHub has a file at the film's place, and is followed where it hasn't, Bikeshed's film kept", async () => {
+  const rows = [
+    ["renamed", "hb", "docs/guide", "docs/manual", (w, film) => assert.equal(w.doc("guide").fileName, film ? "guide.md" : "manual.md")],
+    ["its folder moved", "guides", "docs/Guides/guide", "docs/Manuals/guide", (w) => assert.equal(w.store.get("folders/guides").name, "Manuals", "the folder follows GitHub either way")],
+  ];
+  for (const [label, folderId, from, to, placed] of rows) {
+    for (const film of [true, false]) {
+      const what = `${label}, ${film ? "with" : "without"} GitHub's film there`;
+      const w = await unsentFilm({ "notes.txt": "Notes\n" }, folderId, from);
+      const v = w.doc("guide").currentVersion;
+      const moved = { [`${to}/index.md`]: "# Guide\n", [`${to}/notes.txt`]: "Notes\n", ...(film ? { [`${to}/film.mp4`]: "FILM, GitHub's" } : {}) };
+      w.push({ [`${from}/index.md`]: null, [`${from}/notes.txt`]: null, ...moved }, { renames: { [`${from}/index.md`]: `${to}/index.md`, [`${from}/notes.txt`]: `${to}/notes.txt` } });
+      for (let i = 0; i < 3; i++) {
+        w.clock += MIN;
+        await w.pass();
+      }
+      assert.equal(textOf(w, "guide", w.doc("guide").currentVersion, "film.mp4"), "FILM, Bikeshed's", `${what}: Bikeshed's film is its current version's`);
+      assert.deepEqual(fromGithub(w, "guide"), [], `${what}: no version came from GitHub`);
+      placed(w, film);
+      if (film) {
+        assert.deepEqual(stateOf(w, "guide").slice(0, 2), ["held", "changed-on-github"], `${what}: it waits`);
+        assert.equal(w.item("guide").moved, to, `${what}: GitHub's place kept for when it no longer does`);
+        assert.equal(w.doc("guide").currentVersion, v, what);
+      } else {
+        assert.deepEqual(stateOf(w, "guide"), ["partial", "too-large", to], `${what}: followed, the film still never sent`);
+      }
+    }
+  }
+});
+
 // --- Renames, moves and deletions ------------------------------------------------------
 
 test("a rename renames the file name, logs file.renamed and mints no version", async () => {

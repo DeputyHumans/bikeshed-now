@@ -168,9 +168,15 @@ export interface InboundDoc {
   /**
    * Files its record agrees, by repository path, whose bytes in its current version are something else: one .bikeshedignore left
    * out of what was sent while the version moved on, or a loose page's copy Bikeshed changed. Each counts as changed in Bikeshed
-   * once the line no longer matches it.
+   * once the line no longer matches it. A directory's file over GitHub's 100 MB limit that its record never named is among them
+   * once GitHub has a file at its place, which is never what Bikeshed holds there (`tooLarge`).
    */
   differs?: string[];
+  /**
+   * A directory's files over GitHub's 100 MB limit that its record never names, by their path in its current version: none of them
+   * ever went, so GitHub's file at one, wherever GitHub has the document, is Bikeshed's file replaced, never GitHub's edit to it.
+   */
+  tooLarge?: string[];
   /**
    * A loose page's (its record's `shown`): the path in its current version of each other file its record writes and each copy it
    * holds, by repository path, for those its version holds (lib/github/shown.ts `placedAt`). Absent while its version isn't read,
@@ -500,6 +506,7 @@ interface Scope {
   insideOwn: (root: string, p: string) => boolean;
   currentPath: (doc: InboundDoc) => string | undefined;
   bikeshedChanged: (doc: InboundDoc, rec: InboundRecord) => boolean;
+  unsentLarge: (doc: InboundDoc, rec: InboundRecord) => string[];
   keptCopies: (doc: InboundDoc, rec: InboundRecord) => string[];
   mayFollow: (doc: InboundDoc, ownerUid: string, from: string, to: string) => boolean;
   chain: (id: string) => string[];
@@ -544,11 +551,22 @@ function scopeOf(input: InboundInput): Scope {
     return doc.shape === "file" ? join(f.dir, doc.fileName) : join(f.dir, directoryOf(doc.kind, doc.fileName));
   };
   /**
+   * A directory's files over GitHub's 100 MB limit that its record never named, since none of them ever went, where GitHub now has a
+   * file (`differs`): Bikeshed's own, which GitHub's file there would replace.
+   */
+  const unsentLarge = (doc: InboundDoc, rec: InboundRecord): string[] =>
+    (doc.differs ?? []).filter((p) => !Object.hasOwn(rec.paths, p) && !Object.hasOwn(rec.shown?.copies ?? {}, p) && !ignored(p, false));
+  /**
    * Changed in Bikeshed since its record: a newer version, a draft, the Trash, or, in the version the record names, a file the record
-   * agrees that holds something else there now and that the line no longer leaves alone, as a file sent while it was would be.
+   * agrees that holds something else there now and that the line no longer leaves alone, as a file sent while it was would be, or
+   * one over GitHub's limit it never named where GitHub has a file (`unsentLarge`).
    */
   const bikeshedChanged = (doc: InboundDoc, rec: InboundRecord) =>
-    doc.currentVersion !== rec.version || doc.draft || !doc.live || (doc.differs ?? []).some((p) => Object.hasOwn(rec.paths, p) && !ignored(p, false));
+    doc.currentVersion !== rec.version ||
+    doc.draft ||
+    !doc.live ||
+    (doc.differs ?? []).some((p) => Object.hasOwn(rec.paths, p) && !ignored(p, false)) ||
+    unsentLarge(doc, rec).length > 0;
   /**
    * A loose page's copies Bikeshed changed (`differs`), which hold back GitHub's change to those files alone (ruling 4b-R33): the
    * rest of GitHub's change comes in beside them, and one to such a copy too is a change on both sides, which waits whole.
@@ -618,7 +636,7 @@ function scopeOf(input: InboundInput): Scope {
     return false;
   };
 
-  return { branch, ignored, mappings, docs, records, folders, renames, insideOwn, currentPath, bikeshedChanged, keptCopies, mayFollow, chain, subFolders, subDocs, mappingOfFolder, refusedPlace };
+  return { branch, ignored, mappings, docs, records, folders, renames, insideOwn, currentPath, bikeshedChanged, unsentLarge, keptCopies, mayFollow, chain, subFolders, subDocs, mappingOfFolder, refusedPlace };
 }
 
 /**
@@ -773,7 +791,7 @@ function renamedTo(
 
 /** Each decided document's decision, one in a folder GitHub moved whole going where the folder went (`folderTarget`). */
 function decisionsOf(s: Scope, decided: Decided[], folderTarget: ReadonlyMap<string, string>): Map<string, Decision> {
-  const { mappings, branch, ignored, currentPath, bikeshedChanged, keptCopies, mayFollow } = s;
+  const { mappings, branch, ignored, currentPath, bikeshedChanged, unsentLarge, keptCopies, mayFollow } = s;
   const decide = (docId: string, doc: InboundDoc, rec: InboundRecord): Decision => {
     const m = mappings.get(rec.root)!;
     // A copy Bikeshed changed is no file of this change: what GitHub did to the rest comes in beside Bikeshed's bytes for it, and
@@ -798,9 +816,10 @@ function decisionsOf(s: Scope, decided: Decided[], folderTarget: ReadonlyMap<str
       // its removal: the Trash's own transaction counts any newer version as Bikeshed's change, so gone, it is left to the send.
       if (changed || (gone && bikeshedChanged(doc, rec))) {
         // A draft is a change of Bikeshed's that the send never carries, and the send weighs only the files a record names: a file
-        // GitHub added beside them would read as nothing for as long as the draft stands. So it waits here, naming every file GitHub
+        // GitHub added beside them would read as nothing for as long as the draft stands. So would GitHub's file where Bikeshed holds
+        // one over GitHub's limit that never went, for as long as Bikeshed holds it. So it waits here, naming every file GitHub
         // changed, as an edit there waits in the send.
-        if (doc.live && doc.draft && !gone) {
+        if (doc.live && (doc.draft || unsentLarge(doc, rec).length > 0) && !gone) {
           const change = diff(here.files, recorded);
           if (change.put.some((f) => !recorded.has(f.rel))) {
             const detail = [...change.put.map((f) => f.repoPath), ...change.remove.map((rel) => recorded.get(rel)!.repoPath)].sort(byString);
@@ -825,7 +844,10 @@ function decisionsOf(s: Scope, decided: Decided[], folderTarget: ReadonlyMap<str
     const followed = rec.moved !== undefined && current !== undefined && (current === rec.moved || current === rec.followed);
     const from = followed ? current : rec.path;
     const kept = followed && current !== target ? { followed: current } : {};
-    if (changed || (current !== rec.path && current !== target && !followed)) {
+    // GitHub's file where Bikeshed holds one over GitHub's limit that never went, at the place GitHub moved it to: following GitHub
+    // would replace Bikeshed's file, so the move waits as a change on both sides.
+    const takesLarge = (doc.tooLarge ?? []).some((rel) => there.files.has(rel));
+    if (changed || takesLarge || (current !== rec.path && current !== target && !followed)) {
       // Renamed on GitHub while Bikeshed changed it, or moved it somewhere else: it waits, remembering GitHub's place.
       return { kind: "hold", hold: { reason: "changed-on-github", detail: [...recorded.values()].map((f) => f.repoPath).sort(byString), moved: target }, ...kept };
     }

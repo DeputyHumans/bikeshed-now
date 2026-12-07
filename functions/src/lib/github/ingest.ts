@@ -1176,7 +1176,9 @@ class Run {
    * file sent while the line stood can't be one. A file `gitOf` names nothing for is taken as it was agreed, but one over what
    * GitHub holds, which the send never keys: that is never what was agreed, so it differs wherever GitHub no longer has the agreed
    * bytes, and GitHub's change to it waits as a change on both sides, while GitHub's change elsewhere still comes in beside it
-   * (ruling 4b-R52).
+   * (ruling 4b-R52). So does one in a directory that the record never named, since it was over that limit when the send first met
+   * it: GitHub's file at its place is never what Bikeshed holds there, so it differs once GitHub has a file there, known by its size
+   * alone and never downloaded.
    */
   private differs(docId: string, rec: ItemRecord, v: DocumentData, versionId: unknown): string[] {
     if (typeof versionId !== "string" || !safeSegment(versionId)) return [];
@@ -1194,7 +1196,24 @@ class Run {
       const now = key !== undefined && Object.hasOwn(gitOf, key) ? gitOf[key].gitSha : undefined;
       if (now !== undefined ? now !== sha : rel !== undefined && tooLarge.has(rel) && this.read.github.get(p)?.sha !== sha) out.push(p);
     }
+    // One the record never named, where the send lays it out in the directory: GitHub's file there is one the revise would take,
+    // so it differs. A link there is never taken.
+    for (const rel of this.unnamedLarge(docId, rec, v)) if (imported(this.read.github.get(join(path, rel)))) out.push(join(path, rel));
     return out.sort(byString);
+  }
+
+  /**
+   * A directory's files over what GitHub holds that its record never names, by their path in the version: none of them ever went,
+   * so GitHub's file at one, wherever GitHub has the document, is never what Bikeshed holds there. What every folder leaves out, a
+   * build writes, or a Markdown page's rendering is never taken from GitHub, and a one-file document's footprint holds only the
+   * files its record names, so none of those is one; nor is any of a record naming no file yet, which the plan reads as one file.
+   * Known by the sizes the version lists, never downloaded.
+   */
+  private unnamedLarge(docId: string, rec: ItemRecord, v: DocumentData): string[] {
+    if (recordShape(rec) !== "directory") return [];
+    const path = pathOf(rec);
+    const kind = kindOf(this.docs.get(docId)?.data ?? {});
+    return [...tooLargeIn(docId, v)].filter((rel) => !Object.hasOwn(rec.paths, join(path, rel)) && !leftOut(rel, kind) && !isRendering(rel, v)).sort(byString);
   }
 
   /** The plan's input: every listed document and folder, every record, and GitHub's side with compare's renames. */
@@ -1220,6 +1239,8 @@ class Run {
       const known = rec?.shown && v ? { ...rec, gitOf: await this.knownBytes(docId, rec, v, d.data.currentVersion) } : rec;
       const differs = known && v ? this.differs(docId, known, v, d.data.currentVersion) : [];
       if (differs.length > 0) docs[docId].differs = differs;
+      const large = rec && v ? this.unnamedLarge(docId, rec, v) : [];
+      if (large.length > 0) docs[docId].tooLarge = large;
       // A newer version that differs from its record only in files never sent: GitHub's change to the rest is revised onto it
       // (ruling 4b-R35).
       const then = this.agreedVersions.get(docId);
