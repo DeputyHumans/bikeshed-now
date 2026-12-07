@@ -18,11 +18,16 @@ import { nameKey } from "./names";
  * that place holds its files, whatever compare says now. Once its files have
  * left that place for its recorded one, the recorded place is where it is,
  * and the rename is over. A directory document is renamed only when its page
- * is among its renamed files, all of them to one new directory. No rename
- * lands outside the mapping its record is in, another mapping's folder
- * included, on a folder's directory, nor at, inside or around a path another
- * record names: such a place is read as no rename at all, so a deletion stays
- * one, behind the breaker, and a file in another mapping is new there.
+ * is among its renamed files, all of them to one new directory. A rename
+ * lands within the mapping its record is in, or in another mapping of this
+ * pass that the same person owns, who could make that move by hand: there it
+ * is followed as within one, and its record becomes that mapping's (ruling
+ * R85). One that mapping's compare names is a rename too, since each mapping
+ * compares from its own base, but a place within its own mapping comes first
+ * (ruling 4b-R59). No rename lands in another owner's mapping, on a folder's
+ * directory, nor at, inside or around a path another record names: such a
+ * place is read as no rename at all, so a deletion stays one, behind the
+ * breaker, and a file in another owner's mapping is new there.
  *
  * - **At its place, in place**: when Bikeshed has changed it too (a newer
  *   version, a saved draft, or the Trash), it is left to the send, which
@@ -63,7 +68,11 @@ import { nameKey } from "./names";
  * found, by the place its record keeps or a rename compare names once nothing
  * is left at its own place, all its renamed files to one place, which its
  * record then keeps as `moved` (`leftAt`), so the send removes its files
- * there too (ruling R64).
+ * there too (ruling R64). But one a pass took into another mapping of the
+ * same owner, following GitHub, that stopped before its record became that
+ * mapping's, is where GitHub had it, at the place its record keeps: it is
+ * decided as its record's still, so GitHub's edit that came with the move
+ * comes in, and the send then makes its record that mapping's (ruling R85).
  *
  * A document somebody other than its owner listed in a folder here, its home
  * elsewhere (`placedBy`, ADR 0055), is only ever that listing to this plan:
@@ -76,12 +85,13 @@ import { nameKey } from "./names";
  *
  * A folder moves as one when nothing of it is left on GitHub, every file of
  * it compare names renamed went to one new directory keeping its place
- * inside, that directory is a place a rename may land on (no other folder's,
- * nothing another record names), the folder and all it holds are the mapping
- * owner's, and each of its documents is unchanged in Bikeshed, where its
- * record says, with no rename waiting, one in the Trash included, and one
- * listed in it whose record still names where the folder was before counting
- * among them (rulings 4b-R55, 4b-R56); its documents then move with it, and
+ * inside, that directory is a place a rename may land on (in its own mapping
+ * or another of the same owner's, no other folder's, nothing another record
+ * names), the folder and all it holds are the mapping owner's, and each of
+ * its documents is unchanged in Bikeshed, where its record says, with no
+ * rename waiting, one in the Trash included, and one listed in it whose
+ * record still names where the folder was before counting among them
+ * (rulings 4b-R55, 4b-R56); its documents then move with it, and
  * are revised or put in the Trash by what they hold there. A folder goes to
  * the Trash as one when nothing of it is left on GitHub and every live
  * document in it is the owner's and gone. A document listed in it by somebody
@@ -222,13 +232,17 @@ export interface InboundInput {
   ignored?: (path: string, dir: boolean) => boolean;
 }
 
+/**
+ * `into`, on a move: the mapping it lands in, when GitHub moved it into another mapping of the same owner, whose record it then is
+ * (ruling R85). Absent within its own.
+ */
 export type InboundAction =
   | { kind: "revise"; docId: string; put: { repoPath: string; rel: string; sha: string }[]; remove: string[]; baseVersion: string }
   | { kind: "rename"; docId: string; fileName: string }
-  | { kind: "move"; docId: string; toDir: string; fileName: string }
+  | { kind: "move"; docId: string; toDir: string; fileName: string; into?: string }
   /** A listing the mapping's owner made, moved to another folder: the listing moves, its home stays. */
-  | { kind: "place"; docId: string; toDir: string; fileName: string }
-  | { kind: "moveFolder"; folderId: string; toDir: string; name: string }
+  | { kind: "place"; docId: string; toDir: string; fileName: string; into?: string }
+  | { kind: "moveFolder"; folderId: string; toDir: string; name: string; into?: string }
   | { kind: "trash"; docId: string }
   /** A listing gone from GitHub: taken out of its folder, never put in the Trash. */
   | { kind: "unplace"; docId: string }
@@ -503,6 +517,9 @@ interface Scope {
   folders: Map<string, InboundInput["folders"][string]>;
   /** Compare's renames per mapping, from → to; null when compare can't be used. */
   renames: Map<string, Map<string, string | null> | null>;
+  /** The mapping a rename of a record in `root` may land in at `p`: its own, or another of the same owner's (ruling R85). */
+  landing: (root: string, p: string) => Mapping | undefined;
+  /** Whether a rename of a record in `root` may land at `p` at all: beneath its own mapping or another of the same owner's. */
   insideOwn: (root: string, p: string) => boolean;
   currentPath: (doc: InboundDoc) => string | undefined;
   bikeshedChanged: (doc: InboundDoc, rec: InboundRecord) => boolean;
@@ -523,24 +540,49 @@ function scopeOf(input: InboundInput): Scope {
   const docs = new Map(Object.entries(input.docs ?? {}));
   const records = new Map(Object.entries(input.records ?? {}));
   const folders = new Map(Object.entries(input.folders ?? {}));
-  /** Beneath the mapping a record is in: a rename never takes a document into another mapping, even of the same owner (ruling R85). */
-  const insideOwn = (root: string, p: string) => {
-    const m = mappings.get(root);
-    return m !== undefined && beneath(m.path, p);
+  /**
+   * The mapping a rename of a record in `root` may land in at `p`: its own, when `p` lies beneath its path, or another of this pass's
+   * mappings whose path `p` lies beneath, when one person owns both, who could make that move by hand (ruling R85, as stage 5 fixed
+   * it). Undefined anywhere else, another owner's mapping included: such a place is read as no rename at all. Paths of one connection
+   * never nest, so at most one mapping holds a place.
+   */
+  const landing = (root: string, p: string): Mapping | undefined => {
+    const own = mappings.get(root);
+    if (own === undefined) return undefined;
+    if (beneath(own.path, p)) return own;
+    if (own.ownerUid === "") return undefined;
+    return input.mappings.find((m) => m.folderId !== root && m.ownerUid === own.ownerUid && beneath(m.path, p));
   };
+  const insideOwn = (root: string, p: string) => landing(root, p) !== undefined;
 
-  // Compare's renames per mapping, from → to; a file named twice with two places is no rename at all. A place in another mapping is
-  // never a rename of this one's (ruling R85), so it makes no second place: a compare spanning Bikeshed's own commit can pair a file
-  // with an identical copy that commit sent there (ruling 4b-R59).
+  // Compare's renames per mapping, from → to: from its own compare, and, for a place in another mapping of the same owner, from that
+  // mapping's compare too, whose base is its own, which names what came into it from outside (ruling R85). A place within its own mapping comes first: a file renamed there is
+  // renamed there, whatever else a compare pairs it with, since a compare spanning Bikeshed's own commit can pair it with an identical
+  // copy that commit sent into another mapping's folder (ruling 4b-R59). Otherwise a file named with two places is no rename at all.
+  const lists = new Map(input.mappings.map((m) => [m.folderId, Object.hasOwn(input.renames ?? {}, m.folderId) ? input.renames[m.folderId] : null]));
   const renames = new Map<string, Map<string, string | null> | null>();
+  const pair = (map: Map<string, Set<string>>, from: string, to: string) => (map.get(from) ?? map.set(from, new Set()).get(from)!).add(to);
   for (const m of input.mappings) {
-    const list = Object.hasOwn(input.renames ?? {}, m.folderId) ? input.renames[m.folderId] : null;
-    if (!list) {
+    const own = new Map<string, Set<string>>();
+    const across = new Map<string, Set<string>>();
+    const list = lists.get(m.folderId);
+    for (const [from, to] of list ?? []) {
+      const at = landing(m.folderId, to);
+      if (at === m) pair(own, from, to);
+      else if (at !== undefined) pair(across, from, to);
+    }
+    for (const o of input.mappings) {
+      if (o.folderId === m.folderId || m.ownerUid === "" || o.ownerUid !== m.ownerUid) continue;
+      for (const [from, to] of lists.get(o.folderId) ?? []) if (beneath(o.path, to) && !beneath(o.path, from)) pair(across, from, to);
+    }
+    if (!list && across.size === 0) {
       renames.set(m.folderId, null);
       continue;
     }
+    const one = (to: Set<string>) => (to.size === 1 ? [...to][0] : null);
     const map = new Map<string, string | null>();
-    for (const [from, to] of list) if (beneath(m.path, to)) map.set(from, map.has(from) && map.get(from) !== to ? null : to);
+    for (const [from, to] of own) map.set(from, one(to));
+    for (const [from, to] of across) if (!own.has(from)) map.set(from, one(to));
     renames.set(m.folderId, map);
   }
 
@@ -639,7 +681,7 @@ function scopeOf(input: InboundInput): Scope {
     return false;
   };
 
-  return { branch, ignored, mappings, docs, records, folders, renames, insideOwn, currentPath, bikeshedChanged, unsentLarge, keptCopies, mayFollow, chain, subFolders, subDocs, mappingOfFolder, refusedPlace };
+  return { branch, ignored, mappings, docs, records, folders, renames, landing, insideOwn, currentPath, bikeshedChanged, unsentLarge, keptCopies, mayFollow, chain, subFolders, subDocs, mappingOfFolder, refusedPlace };
 }
 
 /**
@@ -648,7 +690,7 @@ function scopeOf(input: InboundInput): Scope {
  * any more has left it.
  */
 function partition(s: Scope): { decided: Decided[]; left: [string, InboundRecord][]; alone: Set<string> } {
-  const { mappings, docs, records, ignored, currentPath } = s;
+  const { mappings, docs, records, ignored, currentPath, landing } = s;
   const decided: Decided[] = [];
   const left: [string, InboundRecord][] = [];
   /** Records .bikeshedignore leaves alone: planned nothing, and kept as they are. */
@@ -668,8 +710,12 @@ function partition(s: Scope): { decided: Decided[]; left: [string, InboundRecord
       alone.add(docId);
       continue;
     }
+    // One a pass took into another mapping of the same owner, following GitHub, that stopped before its record became that mapping's:
+    // where GitHub had it, never a move of Bikeshed's out of the tree, so it is decided as its record's still, and GitHub's edit that
+    // came with the move comes in (ruling R85). The send then makes its record that mapping's, as for any document syncing there now.
+    const carried = !!doc?.live && now !== undefined && (now === rec.moved || now === rec.followed) && landing(rec.root, now)?.folderId === doc.root;
     // One in the Trash, wherever it is listed, has not left: GitHub's change to it is a conflict, decided as ever (ruling R69).
-    if (doc && (doc.root === rec.root || !doc.live)) decided.push([docId, doc, rec]);
+    if (doc && (doc.root === rec.root || !doc.live || carried)) decided.push([docId, doc, rec]);
     else left.push([docId, rec]);
   }
   decided.sort(([a], [b]) => byString(a, b));
@@ -980,7 +1026,12 @@ export function planInbound(input: InboundInput): InboundPlan {
   for (const m of input.mappings) deletes[m.folderId] = { count: 0, items: [] };
   const deleting = (docId: string, rec: InboundRecord) => deletes[rec.root].items.push({ docId, path: rec.path });
 
-  for (const [id, next] of movedFolders) actions.push({ kind: "moveFolder", folderId: id, toDir: dirOf(next), name: baseOf(next) });
+  for (const [id, next] of movedFolders) {
+    // Into another mapping of the same owner, it is that mapping's from then on, and so is everything it holds (ruling R85).
+    const from = s.mappingOfFolder(id)!.folderId;
+    const into = s.landing(from, next)!.folderId;
+    actions.push({ kind: "moveFolder", folderId: id, toDir: dirOf(next), name: baseOf(next), ...(into !== from ? { into } : {}) });
+  }
   for (const id of trashedFolders) actions.push({ kind: "trashFolder", folderId: id });
   for (const [docId, doc, rec] of decided) {
     const d = decisions.get(docId)!;
@@ -1001,8 +1052,10 @@ export function planInbound(input: InboundInput): InboundPlan {
         const stem = directoryOf(doc.kind, doc.fileName);
         const extension = doc.shape === "directory" && doc.fileName.startsWith(stem) ? doc.fileName.slice(stem.length) : "";
         const fileName = baseOf(d.target) + extension;
+        // Into another mapping of the same owner, it is that mapping's from then on (ruling R85).
+        const into = s.landing(rec.root, d.target)!.folderId;
         if (dirOf(d.target) === dirOf(d.from)) actions.push({ kind: "rename", docId, fileName });
-        else actions.push({ kind: doc.placedBy !== undefined ? "place" : "move", docId, toDir: dirOf(d.target), fileName });
+        else actions.push({ kind: doc.placedBy !== undefined ? "place" : "move", docId, toDir: dirOf(d.target), fileName, ...(into !== rec.root ? { into } : {}) });
       }
       if (d.revise) actions.push({ kind: "revise", docId, ...d.revise, baseVersion: onto(doc, baseVersion) });
     }

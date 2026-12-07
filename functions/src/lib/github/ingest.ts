@@ -88,7 +88,10 @@
  *    item itself `no-access`, and for anything else, a name taken there or a
  *    folder the owner can't put it in, `move-refused-on-github`, naming
  *    GitHub's place, logged. A move that comes with a new name, a document's, a
- *    listing's or a folder's, is one write (ruling R88). A folder GitHub
+ *    listing's or a folder's, is one write (ruling R88). A move into another
+ *    mapping of the same owner goes into that mapping's folder there, and once
+ *    it is made its record, and every record a folder moved so holds, is that
+ *    mapping's (ruling R85). A folder GitHub
  *    names that Bikeshed lacks is made with GitHub's name, but only once
  *    everything that would refuse the move wherever it went has been asked,
  *    so a move refused for the document itself makes none, however often it
@@ -1646,7 +1649,9 @@ class Run {
         // Whatever refuses it wherever it goes is asked before any folder is made for it, so a move that keeps being refused makes no
         // folder at all, rather than one made and deleted again every pass, each write kicking the connection (ruling 4b-R7).
         await this.movable(a, d, ctx, rename, unless);
-        const folderId = await this.destination(a.toDir, ctx, rec.root, d.folderId, made);
+        // Into another mapping of the same owner, its folder there is found or made as that mapping's (ruling R85).
+        const into = a.into ?? rec.root;
+        const folderId = await this.destination(a.toDir, ctx, into, d.folderId, made);
         if (folderId !== d.folderId) {
           await guard(this.p);
           // A document at home moves its home; one listed here by somebody else, only the listing, its owner's own.
@@ -1655,6 +1660,7 @@ class Run {
           this.wrote = this.p.worked = true;
           d.folderId = folderId;
           rename = undefined;
+          if (into !== rec.root) await this.rehome([a.docId], into);
         }
       }
       if (rename !== undefined) {
@@ -1744,8 +1750,11 @@ class Run {
     const unless = (cur: DocumentData) => ((cur.parentId ?? null) !== listed.parentId || cur.name !== listed.name ? "it moved or was renamed in Bikeshed since this pass read it" : null);
     /** The folders made on the way to GitHub's place for it. */
     const made: string[] = [];
+    /** The mapping it lands in: its own, or another of the same owner's, whose folder it then is with all it holds (ruling R85). */
+    const from = f.root;
+    const into = a.into ?? from;
     try {
-      const parent = await this.destination(a.toDir, ctx, f.root, f.parentId, made);
+      const parent = await this.destination(a.toDir, ctx, into, f.parentId, made);
       // Its new parent and GitHub's name for it are one write, so no moment lies between the two (ruling R88).
       const rename = a.name !== f.name ? a.name : undefined;
       if (parent !== f.parentId) {
@@ -1759,12 +1768,19 @@ class Run {
         this.wrote = this.p.worked = true;
       }
       if (rename !== undefined) f.name = rename;
-      // Where it and everything in it are now, for a folder a later move names.
+      // Where it and everything in it are now, for a folder a later move names, and in which mapping.
+      const inside = new Set<string>();
       for (const [id, g] of this.folders) {
         if (g.dir !== f.dir && !g.dir.startsWith(`${f.dir}/`)) continue;
         this.atDir.delete(g.dir);
         g.dir = to + g.dir.slice(f.dir.length);
+        g.root = into;
         this.atDir.set(g.dir, id);
+        inside.add(id);
+      }
+      if (into !== from) {
+        for (const d of this.docs.values()) if (inside.has(d.folderId)) d.root = into;
+        await this.rehome(members.map(([docId]) => docId), into);
       }
     } catch (error) {
       if (!(error instanceof ManagementError)) throw error;
@@ -1783,9 +1799,10 @@ class Run {
    * The folder at a directory of mapping `rootId`, as Bikeshed has it now,
    * made with GitHub's name, under the lease, wherever one is missing on the
    * way down from the deepest folder there is. A name Bikeshed refuses there
-   * throws, and so does a directory outside that mapping: nothing moves into
-   * another mapping's folder (ruling R85). Each folder made is added to `made`,
-   * in the order made, so the deepest is last.
+   * throws, and so does a directory outside that mapping: a move into another
+   * mapping of the same owner names that mapping (ruling R85), and nothing
+   * lands in a folder of a mapping it doesn't name. Each folder made is added
+   * to `made`, in the order made, so the deepest is last.
    */
   private async folderAt(dir: string, ctx: ManagementContext, rootId: string, made: string[]): Promise<string> {
     const path = this.listed.roots.get(rootId);
@@ -2171,6 +2188,45 @@ class Run {
       if (want !== now || followed !== this.followedOf(docId)) changes.push([docId, want, followed]);
     }
     await this.writeMoved(changes);
+  }
+
+  /**
+   * Records whose documents this loop moved into another mapping of the same
+   * owner, following GitHub, its folder's included: each is that mapping's
+   * from then on, written under the lease once the move is made, so a move
+   * refused leaves it where it was (ruling R85). Its place there is the one
+   * written ahead as `moved`, which the send agrees. It keeps the head it was
+   * agreed at, and `over` becomes the head that mapping compares from, so
+   * while that mapping still compares from there, it is compared from its own
+   * head too, as a record agreed after its mapping's base is (ruling 5a-R10):
+   * GitHub's next rename of it is followed even when that base is older than
+   * the commit it was agreed at. A mapping with no base yet keeps none.
+   */
+  private async rehome(docIds: string[], root: string): Promise<void> {
+    const over = this.baseOf(root);
+    const items = connectionRef(this.db, this.p.connId).collection("items");
+    for (let i = 0; i < docIds.length; i += CHUNK) {
+      const chunk = docIds.slice(i, i + CHUNK);
+      const kept = await this.db.runTransaction(async (tx) => {
+        const c = await tx.get(connectionRef(this.db, this.p.connId));
+        if (!c.exists || !ours(this.p, c.data()?.lease)) return false;
+        const snaps: DocumentSnapshot[] = [];
+        for (const docId of chunk) snaps.push(await tx.get(items.doc(docId)));
+        for (const snap of snaps) if (snap.exists) tx.update(snap.ref, { root, over: over ?? DELETE });
+        return true;
+      });
+      if (!kept) throw new LeaseLost();
+      for (const docId of chunk) {
+        for (const rec of new Set([this.mine.get(docId), this.listed.records.get(docId)])) {
+          if (!rec) continue;
+          rec.root = root;
+          if (over !== null) rec.over = over;
+          else delete rec.over;
+        }
+        const d = this.docs.get(docId);
+        if (d) d.root = root;
+      }
+    }
   }
 
   /** A record's `followed` as it now stands, where this loop wrote it. */

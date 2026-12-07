@@ -258,10 +258,15 @@ test("a rename out of every synced folder is a deletion", () => {
 /** Dana's second mapping on the same branch: `ben` to her folder S. */
 const OTHER = { folderId: "S", path: "ben", ownerUid: DANA, live: 10 };
 const OTHER_ROOT = { S: { parentId: null, name: "ben", dir: "ben", ownerUid: DANA } };
+/** The same path mapped by Ben, to his folder S: another owner's mapping. */
+const BENS = { ...OTHER, ownerUid: "ben" };
+const BENS_ROOT = { S: { ...OTHER_ROOT.S, ownerUid: "ben" } };
+const NONE_DELETED = { R: { count: 0, items: [] }, S: { count: 0, items: [] } };
 
-test("a file a compare names renamed both into another mapping and within its own is renamed within its own: the place across is never one of its (ruling 4b-R59)", () => {
+test("a file a compare names renamed both into another mapping and within its own is renamed within its own: the place within comes first (ruling 4b-R59)", () => {
   // A compare from an older base spans Bikeshed's own commit, which sent an identical copy into ben's folder, and GitHub's rename of
-  // Guides: git pairs the file with both. The place in ben's is no rename of this mapping's (ruling R85), so it is no second place.
+  // Guides: git pairs the file with both. Ben's is Dana's too, so the place there is one a rename may land on (ruling R85), but the
+  // place within its own mapping comes first, so it is no second place.
   check(
     "docs/Guides/a.md to ben/a.md and to docs/Manuals/a.md",
     input({
@@ -272,11 +277,74 @@ test("a file a compare names renamed both into another mapping and within its ow
       renames: { R: [["docs/Guides/a.md", "ben/a.md"], ["docs/Guides/a.md", "docs/Manuals/a.md"], ["docs/Guides/b.md", "docs/Manuals/b.md"]], S: [] },
       folders: { ...OTHER_ROOT, F: folder("R", "Guides", "docs/Guides") },
     }),
-    plan({ actions: [{ kind: "moveFolder", folderId: "F", toDir: "docs", name: "Manuals" }], deletes: { R: { count: 0, items: [] }, S: { count: 0, items: [] } } }),
+    plan({ actions: [{ kind: "moveFolder", folderId: "F", toDir: "docs", name: "Manuals" }], deletes: NONE_DELETED }),
   );
 });
 
-test("a rename into another mapping's folder is a deletion in its own, behind the breaker, and the file there is new to that mapping (ruling R85)", () => {
+test("between two owners, a rename into the other's mapping is a deletion in its own, behind the breaker, and the file there is new to that mapping (ruling R85)", () => {
+  check(
+    "docs/plan.md to ben/plan.md, ben's mapped by Ben",
+    input({
+      mappings: [mapping(), BENS],
+      docs: { d1: doc() },
+      records: { d1: rec("docs/plan.md", { "docs/plan.md": A }) },
+      github: { "ben/plan.md": A },
+      renames: { R: [["docs/plan.md", "ben/plan.md"]], S: [] },
+      folders: BENS_ROOT,
+    }),
+    plan({ actions: [{ kind: "trash", docId: "d1" }], deletes: { R: { count: 1, items: [{ docId: "d1", path: "docs/plan.md" }] }, S: { count: 0, items: [] } } }),
+  );
+  check(
+    "the same, named only by Ben's compare",
+    input({
+      mappings: [mapping(), BENS],
+      docs: { d1: doc() },
+      records: { d1: rec("docs/plan.md", { "docs/plan.md": A }) },
+      github: { "ben/plan.md": A },
+      renames: { R: [], S: [["docs/plan.md", "ben/plan.md"]] },
+      folders: BENS_ROOT,
+    }),
+    plan({ actions: [{ kind: "trash", docId: "d1" }], deletes: { R: { count: 1, items: [{ docId: "d1", path: "docs/plan.md" }] }, S: { count: 0, items: [] } } }),
+  );
+  check(
+    "a folder of docs moved whole into Ben's: each document gone from its own mapping, never a folder moved across",
+    input({
+      mappings: [mapping(), BENS],
+      docs: { d1: doc({ folder: "F", fileName: "a.md" }), d2: doc({ folder: "F", fileName: "b.md" }) },
+      records: { d1: rec("docs/notes/a.md", { "docs/notes/a.md": A }), d2: rec("docs/notes/b.md", { "docs/notes/b.md": B }) },
+      github: { "ben/notes/a.md": A, "ben/notes/b.md": B },
+      renames: { R: [["docs/notes/a.md", "ben/notes/a.md"], ["docs/notes/b.md", "ben/notes/b.md"]], S: [] },
+      folders: { ...BENS_ROOT, F: folder("R", "notes", "docs/notes") },
+    }),
+    plan({ actions: [{ kind: "trashFolder", folderId: "F" }], deletes: { R: { count: 2, items: [{ docId: "d1", path: "docs/notes/a.md" }, { docId: "d2", path: "docs/notes/b.md" }] }, S: { count: 0, items: [] } } }),
+  );
+  check(
+    "someone else's document renamed into Ben's waits removed-on-github, which no move of its owner's can answer there",
+    input({
+      mappings: [mapping(), BENS],
+      docs: { d1: doc({ ownerUid: LEE }) },
+      records: { d1: rec("docs/plan.md", { "docs/plan.md": A }) },
+      github: { "ben/plan.md": A },
+      renames: { R: [["docs/plan.md", "ben/plan.md"]], S: [] },
+      folders: BENS_ROOT,
+    }),
+    plan({ holds: { d1: { reason: "removed-on-github" } }, deletes: NONE_DELETED }),
+  );
+  check(
+    "a document that left Dana's tree, renamed on GitHub into Ben's: its record keeps no place in Ben's to remove",
+    input({
+      mappings: [mapping(), BENS],
+      docs: { d1: doc({ root: "X", folder: "X" }) },
+      records: { d1: rec("docs/plan.md", { "docs/plan.md": A }) },
+      github: { "ben/plan.md": A },
+      renames: { R: [["docs/plan.md", "ben/plan.md"]], S: [] },
+      folders: BENS_ROOT,
+    }),
+    plan({ deletes: NONE_DELETED }),
+  );
+});
+
+test("GitHub's move of a document into another mapping of the same owner moves it there, into that mapping, as any move within one is followed (ruling R85)", () => {
   check(
     "docs/plan.md to ben/plan.md, both mappings Dana's",
     input({
@@ -287,10 +355,22 @@ test("a rename into another mapping's folder is a deletion in its own, behind th
       renames: { R: [["docs/plan.md", "ben/plan.md"]], S: [] },
       folders: OTHER_ROOT,
     }),
-    plan({ actions: [{ kind: "trash", docId: "d1" }], deletes: { R: { count: 1, items: [{ docId: "d1", path: "docs/plan.md" }] }, S: { count: 0, items: [] } } }),
+    plan({ actions: [{ kind: "move", docId: "d1", toDir: "ben", fileName: "plan.md", into: "S" }], deletes: NONE_DELETED }),
   );
   check(
-    "a folder of docs moved whole into ben's: each document gone from its own mapping, never a folder moved across",
+    "into a directory of ben's Bikeshed has no folder for, renamed and edited on the way",
+    input({
+      mappings: [mapping(), OTHER],
+      docs: { d1: doc() },
+      records: { d1: rec("docs/plan.md", { "docs/plan.md": A }) },
+      github: { "ben/archive/roadmap.md": B },
+      renames: { R: [["docs/plan.md", "ben/archive/roadmap.md"]], S: [] },
+      folders: OTHER_ROOT,
+    }),
+    plan({ actions: [{ kind: "move", docId: "d1", toDir: "ben/archive", fileName: "roadmap.md", into: "S" }, revise("d1", [["ben/archive/roadmap.md", "index.md", B]])], deletes: NONE_DELETED }),
+  );
+  check(
+    "a folder of docs moved whole into ben's moves as one, into ben's",
     input({
       mappings: [mapping(), OTHER],
       docs: { d1: doc({ folder: "F", fileName: "a.md" }), d2: doc({ folder: "F", fileName: "b.md" }) },
@@ -299,10 +379,10 @@ test("a rename into another mapping's folder is a deletion in its own, behind th
       renames: { R: [["docs/notes/a.md", "ben/notes/a.md"], ["docs/notes/b.md", "ben/notes/b.md"]], S: [] },
       folders: { ...OTHER_ROOT, F: folder("R", "notes", "docs/notes") },
     }),
-    plan({ actions: [{ kind: "trashFolder", folderId: "F" }], deletes: { R: { count: 2, items: [{ docId: "d1", path: "docs/notes/a.md" }, { docId: "d2", path: "docs/notes/b.md" }] }, S: { count: 0, items: [] } } }),
+    plan({ actions: [{ kind: "moveFolder", folderId: "F", toDir: "ben", name: "notes", into: "S" }], deletes: NONE_DELETED }),
   );
   check(
-    "someone else's document renamed into ben's waits removed-on-github, which no move of its owner's can answer there",
+    "someone else's document at home in Dana's folder waits moved-on-github, naming GitHub's place, as a move within her mapping waits for its owner",
     input({
       mappings: [mapping(), OTHER],
       docs: { d1: doc({ ownerUid: LEE }) },
@@ -311,10 +391,10 @@ test("a rename into another mapping's folder is a deletion in its own, behind th
       renames: { R: [["docs/plan.md", "ben/plan.md"]], S: [] },
       folders: OTHER_ROOT,
     }),
-    plan({ holds: { d1: { reason: "removed-on-github" } }, deletes: { R: { count: 0, items: [] }, S: { count: 0, items: [] } } }),
+    plan({ holds: { d1: { reason: "moved-on-github", detail: ["ben/plan.md"], moved: "ben/plan.md" } }, deletes: NONE_DELETED }),
   );
   check(
-    "a document that left Dana's tree, renamed on GitHub into ben's: its record keeps no place in ben's to remove",
+    "a document that left Dana's tree, renamed on GitHub into ben's: its record keeps that place, so the send removes it there (ruling R64)",
     input({
       mappings: [mapping(), OTHER],
       docs: { d1: doc({ root: "X", folder: "X" }) },
@@ -323,7 +403,111 @@ test("a rename into another mapping's folder is a deletion in its own, behind th
       renames: { R: [["docs/plan.md", "ben/plan.md"]], S: [] },
       folders: OTHER_ROOT,
     }),
-    plan({ deletes: { R: { count: 0, items: [] }, S: { count: 0, items: [] } } }),
+    plan({ leftAt: { d1: "ben/plan.md" }, deletes: NONE_DELETED }),
+  );
+});
+
+test("a listing moved into another mapping of the same owner moves the owner's own placement into that mapping's folder, and one somebody else made waits for them (ruling R85)", () => {
+  check(
+    "Lee's documents listed in Dana's root, by Dana and by Sam, both moved into ben's",
+    input({
+      mappings: [mapping(), OTHER],
+      docs: { d1: doc({ ownerUid: LEE, placedBy: DANA }), d2: doc({ ownerUid: LEE, placedBy: "sam", fileName: "b.md" }) },
+      records: { d1: rec("docs/plan.md", { "docs/plan.md": A }), d2: rec("docs/b.md", { "docs/b.md": B }) },
+      github: { "ben/plan.md": A, "ben/b.md": B },
+      renames: { R: [["docs/plan.md", "ben/plan.md"], ["docs/b.md", "ben/b.md"]], S: [] },
+      folders: OTHER_ROOT,
+    }),
+    plan({
+      actions: [{ kind: "place", docId: "d1", toDir: "ben", fileName: "plan.md", into: "S" }],
+      holds: { d2: { reason: "moved-on-github", detail: ["ben/b.md"], moved: "ben/b.md" } },
+      deletes: NONE_DELETED,
+    }),
+  );
+});
+
+test("a move into another mapping of the same owner counts as neither a removal from its own, for the breaker, nor a file new in the other, for arrivals (ruling R85)", () => {
+  // Both of Dana's documents in docs move into ben's: as removals, two of two would trip the breaker.
+  const row = input({
+    mappings: [mapping({ live: 2 }), OTHER],
+    docs: { d1: doc(), d2: doc({ fileName: "b.md" }) },
+    records: { d1: rec("docs/plan.md", { "docs/plan.md": A }), d2: rec("docs/b.md", { "docs/b.md": B }) },
+    github: { "ben/plan.md": A, "ben/b.md": B },
+    renames: { R: [["docs/plan.md", "ben/plan.md"], ["docs/b.md", "ben/b.md"]], S: [] },
+    folders: OTHER_ROOT,
+  });
+  check(
+    "both moved, none deleted",
+    row,
+    plan({
+      actions: [
+        { kind: "move", docId: "d1", toDir: "ben", fileName: "plan.md", into: "S" },
+        { kind: "move", docId: "d2", toDir: "ben", fileName: "b.md", into: "S" },
+      ],
+      deletes: NONE_DELETED,
+    }),
+  );
+  const { claims } = planInbound(row);
+  assert.deepEqual(claims, ["ben/b.md", "ben/plan.md"], "where GitHub moved them is their records'");
+  const known = { folders: new Set(["ben"]), claimed: new Set(claims) };
+  assert.deepEqual(classify({ root: "ben", space: "document", entries: row.github, ignored: () => false, known }), { units: [], folders: [], notSynced: [], leftAlone: [] }, "so nothing in ben's is new");
+});
+
+test("a rename into another mapping of the same owner that only that mapping's compare names is followed: each compares from its own base (ruling R85)", () => {
+  // Docs read the head after the move already, so its compare from there names nothing; ben's compares from an older head.
+  for (const [name, R] of [["docs' compare names nothing", []], ["docs' compare can't be had", null]]) {
+    check(
+      name,
+      input({
+        mappings: [mapping(), OTHER],
+        docs: { d1: doc() },
+        records: { d1: rec("docs/plan.md", { "docs/plan.md": A }) },
+        github: { "ben/plan.md": A },
+        renames: { R, S: [["docs/plan.md", "ben/plan.md"]] },
+        folders: OTHER_ROOT,
+      }),
+      plan({ actions: [{ kind: "move", docId: "d1", toDir: "ben", fileName: "plan.md", into: "S" }], deletes: NONE_DELETED }),
+    );
+  }
+  check(
+    "a rename within ben's, from where a record of docs' last agreed its document, is no rename of that record's: ben's compare gives only what came into ben's from outside",
+    input({
+      mappings: [mapping(), OTHER],
+      // Taken from ben's into docs' by a pass, its record docs' since, at the place GitHub put it, which GitHub has since deleted.
+      docs: { d1: doc() },
+      records: { d1: rec("ben/plan.md", { "ben/plan.md": A }, { moved: "docs/plan.md" }) },
+      github: { "ben/other.md": A },
+      renames: { R: [], S: [["ben/plan.md", "ben/other.md"]] },
+      folders: OTHER_ROOT,
+    }),
+    plan({ actions: [{ kind: "trash", docId: "d1" }], deletes: { R: { count: 1, items: [{ docId: "d1", path: "ben/plan.md" }] }, S: { count: 0, items: [] } } }),
+  );
+  check(
+    "a rename within docs that only ben's compare names is no rename of docs': ben's compare names only what lands in ben's",
+    input({
+      mappings: [mapping(), OTHER],
+      docs: { d1: doc() },
+      records: { d1: rec("docs/plan.md", { "docs/plan.md": A }) },
+      github: { "docs/roadmap.md": A },
+      renames: { R: [], S: [["docs/plan.md", "docs/roadmap.md"]] },
+      folders: OTHER_ROOT,
+    }),
+    plan({ actions: [{ kind: "trash", docId: "d1" }], deletes: { R: { count: 1, items: [{ docId: "d1", path: "docs/plan.md" }] }, S: { count: 0, items: [] } } }),
+  );
+});
+
+test("a document a pass took into another mapping of the same owner, which stopped before its record became that mapping's, is decided as its record's: GitHub's edit that came with the move comes in (ruling R85)", () => {
+  check(
+    "its record still docs', keeping GitHub's place in ben's, where Bikeshed has it now",
+    input({
+      mappings: [mapping(), OTHER],
+      docs: { d1: doc({ root: "S", folder: "S" }) },
+      records: { d1: rec("docs/plan.md", { "docs/plan.md": A }, { moved: "ben/plan.md" }) },
+      github: { "ben/plan.md": B },
+      renames: { R: [], S: [] },
+      folders: OTHER_ROOT,
+    }),
+    plan({ actions: [revise("d1", [["ben/plan.md", "index.md", B]])], deletes: NONE_DELETED }),
   );
 });
 

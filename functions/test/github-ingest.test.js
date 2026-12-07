@@ -1075,7 +1075,7 @@ test("a rename Bikeshed refuses waits as move-refused-on-github, naming GitHub's
 });
 
 for (const editor of [true, false]) {
-  test(`a rename into another mapping's folder is a removal from its own, never a move across, whether or not its owner can edit that folder (${editor ? "she can" : "she can't read it"}; ruling R85)`, async () => {
+  test(`a rename into another owner's mapping is a removal from its own, never a move across, whether or not its owner can edit that folder (${editor ? "she can" : "she can't read it"}; ruling R85)`, async () => {
     const w = world({ maps: ["hb", "ben"] });
     if (editor) {
       const f = w.store.get("folders/ben-notes");
@@ -1134,6 +1134,192 @@ for (const alone of [false, true]) {
     assert.deepEqual((w.mapping("ben-notes").attention ?? []).filter((a) => a.docId === undefined), [], "and nothing waits for a name");
   });
 }
+
+/** Ana's two synced folders on one branch: Handbook on docs, and Notes on ben, the folder Ben's world gives Ben, hers here. */
+function anasTwo() {
+  const w = world({ maps: ["hb", "ben"] });
+  Object.assign(w.store.get("folders/ben-notes"), owned("ana"), { name: "Notes" });
+  Object.assign(w.mapping("ben-notes"), { ownerUid: "u-ana", ownerEmail: "ana@example.com", githubLogin: "ana-gh" });
+  return w;
+}
+
+test("GitHub's move of a document into another mapping of the same owner moves it there: same id, comments and address, its record now that mapping's (ruling R85)", async () => {
+  const w = anasTwo();
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  w.publish("other", "hb", { title: "Other", ...md("# Other\n") });
+  w.publish("note", "ben-notes", { title: "Note", ...md("# Note\n") });
+  w.doc("plan").address = "the-plan";
+  w.store.set("addresses/the-plan", { docId: "plan" });
+  w.store.set("docs/plan/versions/v1/annotations/t1", { resolved: false, anchor: { exact: "Plan" }, authorEmail: "ana@example.com" });
+  await w.pass();
+  assert.deepEqual(stateOf(w, "plan"), ["synced", undefined, "docs/plan.md"]);
+  // GitHub moves it into her other folder, editing it on the way.
+  w.push({ "docs/plan.md": null, "ben/plan.md": "# Plan, moved\n" }, { renames: { "docs/plan.md": "ben/plan.md" } });
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.doc("plan").folderId, "ben-notes", "the same document, moved into Notes");
+  assert.equal(w.doc("plan").trashed, undefined, "never put in the Trash");
+  assert.equal(w.doc("plan").currentVersion, "v2", "GitHub's edit on the way came in");
+  assert.equal(textOf(w, "plan", "v2", "index.md"), "# Plan, moved\n");
+  assert.deepEqual(w.store.get("docs/plan/versions/v1/annotations/t1").anchor, { exact: "Plan" }, "its comments stay with it");
+  assert.deepEqual([w.doc("plan").address, w.store.get("addresses/the-plan").docId], ["the-plan", "plan"], "and its address");
+  assert.deepEqual(docIds(w), ["note", "other", "plan"], "nothing new came in for GitHub's copy");
+  assert.equal(w.item("plan").root, "ben-notes", "its record is Notes' now");
+  assert.deepEqual(stateOf(w, "plan"), ["synced", undefined, "ben/plan.md"]);
+  assert.equal(w.files()["ben/plan.md"], "# Plan, moved\n", "nothing on GitHub is overwritten");
+  assert.equal(w.files()["docs/plan.md"], undefined);
+  const head = w.head().sha;
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.head().sha, head, "and the next pass writes nothing");
+  assert.equal(w.doc("plan").currentVersion, "v2");
+});
+
+test("a listing GitHub moved into another mapping of the same owner moves her own placement into that mapping's folder, its home where it is (ruling R85)", async () => {
+  const w = anasTwo();
+  w.users["u-sam"] = account("sam");
+  w.store.set("folders/sams", folder("sams", "Sam's", null, [], "sam"));
+  w.publish("s1", "sams", { title: "S1", by: "sam", ...md("# S1\n") });
+  Object.assign(w.doc("s1"), { editors: ["ana@example.com"] });
+  await w.run(() => persistDocMembership(w.db, w.db.collection("docs").doc("s1")));
+  await fileAs(w, "s1", { folder: "guides", role: "editor" }, "ana");
+  w.publish("other", "hb", { title: "Other", ...md("# Other\n") });
+  w.publish("note", "ben-notes", { title: "Note", ...md("# Note\n") });
+  await w.pass();
+  assert.deepEqual([w.doc("s1").sync?.via, w.doc("s1").sync?.path], ["guides", "docs/Guides/s1.md"]);
+  const bytes = w.files()["docs/Guides/s1.md"];
+  w.push({ "docs/Guides/s1.md": null, "ben/s1.md": bytes }, { renames: { "docs/Guides/s1.md": "ben/s1.md" } });
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.doc("s1").folderId, "sams", "its home stays");
+  assert.deepEqual(w.doc("s1").placements.map((p) => p.folderId), ["ben-notes"], "Ana's listing moved into Notes");
+  assert.equal(roleThere(w.doc("s1"), "ben-notes"), "editor", "keeping its role");
+  assert.equal(w.item("s1").root, "ben-notes", "its record is Notes' now");
+  assert.deepEqual(stateOf(w, "s1"), ["synced", undefined, "ben/s1.md"]);
+  assert.deepEqual(docIds(w), ["note", "other", "s1"], "nothing new came in for GitHub's copy");
+  assert.equal(w.files()["ben/s1.md"], bytes);
+});
+
+for (const who of ["ana", "ben"]) {
+  test(`a move into another mapping counts as ${who === "ana" ? "neither a removal from the first, for the breaker, nor a file new in the second, when one person owns both" : "a removal behind the breaker, plus new documents in the second, between two owners"} (ruling R85)`, async () => {
+    const w = who === "ana" ? anasTwo() : world({ maps: ["hb", "ben"] });
+    // Handbook holds three, two of which GitHub moves: as removals, two of three trip its breaker. The third keeps docs a folder on
+    // GitHub, which would otherwise read as gone before anything is planned.
+    w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+    w.publish("memo", "hb", { title: "Memo", ...md("# Memo\n") });
+    w.publish("other", "hb", { title: "Other", ...md("# Other\n") });
+    w.publish("note", "ben-notes", { title: "Note", by: who, ...md("# Note\n") });
+    await w.pass();
+    w.push({ "docs/plan.md": null, "docs/memo.md": null, "ben/plan.md": "# Plan\n", "ben/memo.md": "# Memo\n" }, { renames: { "docs/plan.md": "ben/plan.md", "docs/memo.md": "ben/memo.md" } });
+    for (let i = 0; i < 2; i++) {
+      w.clock += MIN;
+      await w.pass();
+    }
+    const fresh = docIds(w).filter((id) => !["memo", "note", "other", "plan"].includes(id));
+    if (who === "ana") {
+      assert.equal(w.mapping("hb").state, "connected", "the breaker never tripped");
+      for (const id of ["plan", "memo"]) {
+        assert.deepEqual([w.doc(id).folderId, w.doc(id).trashed, w.item(id).root], ["ben-notes", undefined, "ben-notes"], id);
+        assert.deepEqual(stateOf(w, id), ["synced", undefined, `ben/${id}.md`], id);
+      }
+      assert.deepEqual(fresh, [], "nothing new came in");
+      assert.equal(w.mapping("ben-notes").arriving, undefined, "and nothing waits to");
+      assert.deepEqual((w.mapping("ben-notes").attention ?? []).filter((a) => a.docId === undefined), [], "nor is listed as not coming in");
+    } else {
+      assert.deepEqual([w.mapping("hb").state, w.mapping("hb").reason, w.mapping("hb").deletes?.count], ["paused", "deletes", 2], "two of three removals trip it");
+      for (const id of ["plan", "memo"]) assert.deepEqual([w.doc(id).folderId, w.doc(id).trashed], ["hb", undefined], id);
+      assert.deepEqual(fresh.map((id) => [w.doc(id).folderId, w.doc(id).ownerUid]), [["ben-notes", "u-ben"], ["ben-notes", "u-ben"]], "each file is new in Ben's folder, and his");
+    }
+  });
+}
+
+test("a document moved into another mapping of the same owner is that mapping's once the move is made, even while its edit waits, compared from that mapping's base (rulings R85, 5a-R10)", async () => {
+  const w = anasTwo();
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  w.publish("other", "hb", { title: "Other", ...md("# Other\n") });
+  w.publish("note", "ben-notes", { title: "Note", ...md("# Note\n") });
+  await w.pass();
+  // A pending suggestion refuses GitHub's edit, never its move, which is no edit: the record that waits is the one the move left.
+  w.store.set("docs/plan/versions/v1/annotations/s1", { resolved: false, suggestion: { state: "pending" }, anchor: { exact: "Plan" } });
+  w.push({ "docs/plan.md": null, "ben/plan.md": "# Plan, moved\n" }, { renames: { "docs/plan.md": "ben/plan.md" } });
+  // Notes still compares from the branch's first head, as one with something left would; Handbook from the connection's.
+  const base = w.commits().at(-1).sha;
+  w.mapping("ben-notes").seenSha = base;
+  assert.notEqual(base, w.mapping("hb").seenSha ?? w.conn().headSha, "the two compare from heads of their own");
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual([w.doc("plan").folderId, w.doc("plan").currentVersion], ["ben-notes", "v1"], "moved, its edit waiting");
+  assert.deepEqual(stateOf(w, "plan"), ["held", "suggestion", "docs/plan.md"]);
+  assert.deepEqual([w.item("plan").root, w.item("plan").moved, w.item("plan").over], ["ben-notes", "ben/plan.md", base], "its record Notes', keeping GitHub's place, compared from Notes' base");
+  // The suggestion settled, the next pass takes the edit there, as Notes'.
+  w.store.get("docs/plan/versions/v1/annotations/s1").resolved = true;
+  w.store.get("docs/plan/versions/v1/annotations/s1").suggestion.state = "rejected";
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.doc("plan").currentVersion, "v2");
+  assert.deepEqual(stateOf(w, "plan"), ["synced", undefined, "ben/plan.md"]);
+  assert.equal(w.item("plan").root, "ben-notes");
+  assert.equal(w.files()["ben/plan.md"], "# Plan, moved\n");
+});
+
+test("a rename into another mapping of the same owner that only that mapping's compare names is followed: each keeps its own base (ruling R85)", async () => {
+  const w = anasTwo();
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  w.publish("other", "hb", { title: "Other", ...md("# Other\n") });
+  w.publish("note", "ben-notes", { title: "Note", ...md("# Note\n") });
+  await w.pass();
+  const before = w.head().sha;
+  w.push({ "docs/plan.md": null, "ben/plan.md": "# Plan\n" }, { renames: { "docs/plan.md": "ben/plan.md" } });
+  // Handbook compares from the head the move made, so its compare names nothing; Notes still compares from the head before it.
+  w.mapping("hb").seenSha = w.head().sha;
+  w.conn().headSha = w.head().sha;
+  w.mapping("ben-notes").seenSha = before;
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual([w.doc("plan").folderId, w.doc("plan").trashed, w.item("plan")?.root], ["ben-notes", undefined, "ben-notes"], "followed into Notes, never put in the Trash");
+  assert.deepEqual(stateOf(w, "plan"), ["synced", undefined, "ben/plan.md"]);
+  assert.deepEqual(docIds(w), ["note", "other", "plan"], "nothing new came in");
+});
+
+test("a folder GitHub moved whole into another mapping of the same owner moves there with what it holds, each record that mapping's (ruling R85)", async () => {
+  const w = anasTwo();
+  w.publish("a", "guides", { title: "A", ...md("# A\n") });
+  w.publish("b", "guides", { title: "B", ...md("# B\n") });
+  w.publish("other", "hb", { title: "Other", ...md("# Other\n") });
+  w.publish("note", "ben-notes", { title: "Note", ...md("# Note\n") });
+  await w.pass();
+  // B is edited on the way, which a pending suggestion holds: its record is the one the folder's move left, Notes'.
+  w.store.set("docs/b/versions/v1/annotations/s1", { resolved: false, suggestion: { state: "pending" }, anchor: { exact: "B" } });
+  w.push({ "docs/Guides/a.md": null, "docs/Guides/b.md": null, "ben/Guides/a.md": "# A\n", "ben/Guides/b.md": "# B, edited\n" }, { renames: { "docs/Guides/a.md": "ben/Guides/a.md", "docs/Guides/b.md": "ben/Guides/b.md" } });
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual([w.store.get("folders/guides").parentId, w.store.get("folders/guides").trashed], ["ben-notes", undefined], "Guides moved into Notes, whole");
+  assert.equal(w.store.get("folders/guides").sync?.root, "ben-notes", "and syncs through Notes");
+  for (const id of ["a", "b"]) assert.deepEqual([w.doc(id).folderId, w.doc(id).trashed, w.item(id).root], ["guides", undefined, "ben-notes"], id);
+  assert.deepEqual(stateOf(w, "a"), ["synced", undefined, "ben/Guides/a.md"]);
+  assert.deepEqual([stateOf(w, "b")[0], stateOf(w, "b")[1], w.item("b").moved], ["held", "suggestion", "ben/Guides/b.md"], "B waits for its suggestion, its record Notes' already");
+  assert.deepEqual(docIds(w), ["a", "b", "note", "other"], "nothing new came in");
+});
+
+test("a pass that stops after taking a document into another mapping of the same owner, before its record became that mapping's, loses nothing of GitHub's: the next takes GitHub's edit (ruling R85)", async () => {
+  const w = anasTwo();
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  w.publish("other", "hb", { title: "Other", ...md("# Other\n") });
+  w.publish("note", "ben-notes", { title: "Note", ...md("# Note\n") });
+  await w.pass();
+  w.push({ "docs/plan.md": null, "ben/plan.md": "# Plan, moved\n" }, { renames: { "docs/plan.md": "ben/plan.md" } });
+  // As a pass leaves it that stops right after the move: GitHub's place written ahead, the document moved, its record still Handbook's.
+  w.item("plan").moved = "ben/plan.md";
+  await w.run(() => require("../lib/lib/management.js").moveDocument(anasCtx(w), "plan", "ben-notes"));
+  assert.equal(w.item("plan").root, "hb");
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.doc("plan").currentVersion, "v2", "GitHub's edit came in");
+  assert.equal(w.files()["ben/plan.md"], "# Plan, moved\n", "and was never sent over");
+  assert.deepEqual(stateOf(w, "plan"), ["synced", undefined, "ben/plan.md"]);
+  assert.equal(w.item("plan").root, "ben-notes", "its record is Notes' once the send agrees it");
+  assert.deepEqual(docIds(w), ["note", "other", "plan"]);
+});
 
 /** Ana, in her own browser. */
 const anasCtx = (w) => ({ db: w.db, caller: { uid: "u-ana", emailLower: "ana@example.com", email: "ana@example.com", channel: "web" }, actor: { uid: "u-ana", email: "ana@example.com", channel: "web" } });
