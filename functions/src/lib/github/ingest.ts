@@ -301,6 +301,11 @@ function keysOf(docId: string, versionId: string, v: DocumentData): (rel: string
   };
 }
 
+/** The files of a version too large for GitHub to hold, by their path in it, from the sizes its record lists. */
+function tooLargeIn(docId: string, v: DocumentData): Set<string> {
+  return new Set(isStoredLayout(v) ? storedFiles(asDocId(docId), v).filter((f) => (f.size ?? 0) > MAX_FILE_BYTES).map((f) => f.rel) : []);
+}
+
 /** A record's main path: its own, or for one written before it was kept, what its files say. */
 const pathOf = (rec: ItemRecord) => rec.path ?? mainPath(Object.keys(rec.paths));
 /** A record's shape, from where the send's layout takes it (`recordShape`); one naming no file yet reads as a directory, as `shapeOf` reads it. */
@@ -1071,7 +1076,8 @@ class Run {
     const out: Record<string, { gitSha: string; text: boolean }> = {};
     for (const rel of rels) {
       const f = files.get(rel);
-      if (!f?.sha256) continue;
+      // One over what GitHub holds is never agreed, which `differs` knows by its size: never downloaded to be hashed (ruling 4b-R52).
+      if (!f?.sha256 || (f.size ?? 0) > MAX_FILE_BYTES) continue;
       try {
         const [data] = await bucket.file(f.key).download();
         out[f.sha256] = { gitSha: gitBlobSha(data), text: isUtf8Text(data) };
@@ -1105,21 +1111,26 @@ class Run {
   /**
    * The files a record agrees whose bytes in the current version are something else, by the git SHA its `gitOf` keeps for the
    * version's file there: the send writes `gitOf` for every file of the version, a file .bikeshedignore left out included, so a
-   * file sent while the line stood can't be one. A file `gitOf` names nothing for is taken as it was agreed.
+   * file sent while the line stood can't be one. A file `gitOf` names nothing for is taken as it was agreed, but one over what
+   * GitHub holds, which the send never keys: that is never what was agreed, so it differs wherever GitHub no longer has the agreed
+   * bytes, and GitHub's change to it waits as a change on both sides, while GitHub's change elsewhere still comes in beside it
+   * (ruling 4b-R52).
    */
   private differs(docId: string, rec: ItemRecord, v: DocumentData, versionId: unknown): string[] {
-    if (typeof versionId !== "string" || !safeSegment(versionId) || !rec.gitOf) return [];
+    if (typeof versionId !== "string" || !safeSegment(versionId)) return [];
+    const gitOf = rec.gitOf ?? {};
     const path = pathOf(rec);
     const file = shapeOfRecord(rec) === "file";
     const keyOf = keysOf(docId, versionId, v);
+    const tooLarge = tooLargeIn(docId, v);
     // A loose page's other files and copies too: a copy Bikeshed changed is Bikeshed's change, whose GitHub side then waits.
     const loose = rec.shown ? looseRels(rec, v) : null;
     const out: string[] = [];
     for (const [p, sha] of [...Object.entries(rec.paths), ...Object.entries(rec.shown?.copies ?? {})]) {
       const rel = file ? (p === path ? pageOf(v) : loose?.get(p)) : p.startsWith(`${path}/`) ? p.slice(path.length + 1) : undefined;
       const key = rel === undefined ? undefined : keyOf(rel);
-      const now = key !== undefined && Object.hasOwn(rec.gitOf, key) ? rec.gitOf[key].gitSha : undefined;
-      if (now !== undefined && now !== sha) out.push(p);
+      const now = key !== undefined && Object.hasOwn(gitOf, key) ? gitOf[key].gitSha : undefined;
+      if (now !== undefined ? now !== sha : rel !== undefined && tooLarge.has(rel) && this.read.github.get(p)?.sha !== sha) out.push(p);
     }
     return out.sort(byString);
   }

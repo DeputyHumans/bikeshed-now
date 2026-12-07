@@ -774,6 +774,76 @@ test("a Markdown document's rendering found on GitHub is never taken into its ve
   assert.deepEqual(stateOf(w, "guide"), ["synced", undefined, "docs/guide"]);
 });
 
+// --- A file over 100 MB that Bikeshed holds and never sends (ruling 4b-R52) ------------
+
+const BIG = 150 * 1024 * 1024;
+/** A guide whose film Bikeshed holds: `film` its bytes, the film over what GitHub takes when `big`. */
+const filmGuide = (film, page = "# Guide\n") => ({ title: "Guide", files: { "index.md": page, "index.html": "<p>Guide</p>", "film.mp4": film }, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
+
+test("a film Bikeshed made over 100 MB, which GitHub can't hold, waits as changed on both sides when GitHub changes it, never replaced", async () => {
+  const w = world();
+  w.publish("guide", "hb", filmGuide("FILM"));
+  await w.pass();
+  w.publish("guide", "hb", { ...filmGuide("FILM, longer here"), sizes: { "film.mp4": BIG } });
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(stateOf(w, "guide"), ["partial", "too-large", "docs/guide"], "sent in part, the film never");
+  w.push({ "docs/guide/film.mp4": "FILM, cut on GitHub" });
+  for (let i = 0; i < 2; i++) {
+    w.clock += MIN;
+    await w.pass();
+  }
+  assert.equal(textOf(w, "guide", w.doc("guide").currentVersion, "film.mp4"), "FILM, longer here", "Bikeshed's film is its current version's");
+  assert.deepEqual(stateOf(w, "guide").slice(0, 2), ["held", "changed-on-github"]);
+});
+
+test("GitHub's edit elsewhere in a document whose film Bikeshed holds over 100 MB still comes in, beside Bikeshed's film", async () => {
+  const w = world();
+  w.publish("guide", "hb", filmGuide("FILM"));
+  await w.pass();
+  w.publish("guide", "hb", { ...filmGuide("FILM, longer here"), sizes: { "film.mp4": BIG } });
+  w.clock += MIN;
+  await w.pass();
+  // GitHub still has the film as both sides last agreed it: only its page changed, which is no change of the film.
+  w.push({ "docs/guide/index.md": "# Guide, edited on GitHub\n" });
+  for (let i = 0; i < 2; i++) {
+    w.clock += MIN;
+    await w.pass();
+  }
+  const v = w.doc("guide").currentVersion;
+  assert.equal(textOf(w, "guide", v, "index.md"), "# Guide, edited on GitHub\n", "GitHub's edit came in");
+  assert.equal(textOf(w, "guide", v, "film.mp4"), "FILM, longer here", "beside Bikeshed's film");
+  assert.deepEqual(stateOf(w, "guide"), ["partial", "too-large", "docs/guide"]);
+});
+
+test("a copy over 100 MB is never downloaded to be hashed, however many passes weigh it: what it comes to is known from its size", async () => {
+  const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]);
+  const w = world();
+  w.push({ "docs/alpha.md": "# Alpha\n\n![Map](img/map.png)\n", "docs/beta.md": "# Beta\n\n![Map](img/map.png)\n", "docs/img/map.png": PNG });
+  await w.pass();
+  const ver = versionOf(w, "beta", w.doc("beta").currentVersion);
+  const files = Object.fromEntries(ver.files.map((rel, i) => [rel, w.bucket.objects.get(`docs/beta/blobs/${ver.hashes[i]}`)]));
+  files["img/map.png"] = Buffer.concat([PNG, Buffer.from("huge here")]);
+  w.publish("beta", "hb", { files, format: ver.format, entry: ver.entry, sourceEntry: ver.sourceEntry, sizes: { "img/map.png": BIG } });
+  w.clock += MIN;
+  await w.pass();
+  const now = versionOf(w, "beta", w.doc("beta").currentVersion);
+  const key = `docs/beta/blobs/${now.hashes[now.files.indexOf("img/map.png")]}`;
+  const before = w.bucket.downloads.filter((k) => k === key).length;
+  // GitHub changes beta's page, then the picture: each pass weighs beta's copy again.
+  w.push({ "docs/beta.md": "# Beta, edited on GitHub\n\n![Map](img/map.png)\n" });
+  for (let i = 0; i < 2; i++) {
+    w.clock += MIN;
+    await w.pass();
+  }
+  w.push({ "docs/img/map.png": Buffer.concat([PNG, Buffer.from("two")]) });
+  for (let i = 0; i < 3; i++) {
+    w.clock += MIN;
+    await w.pass();
+  }
+  assert.equal(w.bucket.downloads.filter((k) => k === key).length, before, "never downloaded");
+});
+
 // --- Renames, moves and deletions ------------------------------------------------------
 
 test("a rename renames the file name, logs file.renamed and mints no version", async () => {

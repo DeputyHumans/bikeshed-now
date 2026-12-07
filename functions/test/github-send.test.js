@@ -4394,6 +4394,31 @@ test("a document sent in part for a file too large names only that file, and a f
   assert.deepEqual(w.mapping("hb").attention[0].detail, ["docs/film/video.mp4"]);
 });
 
+test("a film .bikeshedignore leaves out that Bikeshed makes over 100 MB keeps its agreed record, so GitHub's change to it waits once the line goes (ruling 4b-R52)", async () => {
+  const film = (bytes) => ({ title: "Film", files: { "index.md": "# Film\n", "index.html": "<p>Film</p>", "video.mp4": bytes }, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
+  const w = world();
+  w.publish("film", "hb", film("FILM"));
+  await w.pass();
+  const agreed = w.item("film").paths["docs/film/video.mp4"];
+  assert.equal(agreed, gitSha("FILM"));
+  w.push({ ".bikeshedignore": "*.mp4\n" });
+  w.publish("film", "hb", { ...film("FILM, longer here"), sizes: { "video.mp4": 150 * 1024 * 1024 } });
+  w.clock += MIN;
+  await w.pass();
+  // Held in the version but sent by nobody, it is still what both sides last agreed there.
+  assert.equal(w.item("film").paths["docs/film/video.mp4"], agreed, "its record keeps the film's agreed hash");
+  w.push({ "docs/film/video.mp4": "FILM, cut on GitHub" });
+  w.clock += MIN;
+  await w.pass();
+  w.push({ ".bikeshedignore": null });
+  for (let i = 0; i < 2; i++) {
+    w.clock += MIN;
+    await w.pass();
+  }
+  assert.equal(storedAt(w, "film", "video.mp4")?.toString("utf8"), "FILM, longer here", "Bikeshed's film is never replaced");
+  assert.deepEqual(stateOf(w, "film").slice(0, 2), ["held", "changed-on-github"]);
+});
+
 // --- A loose page's shown files, both ways (lib/github/shown.ts) ------------------------------------
 
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0xff, 0xfe]);
@@ -4477,6 +4502,25 @@ test("Review Focus 3: a copy changed in Bikeshed is not committed: its page read
   assert.deepEqual(storedAt(w, "beta", "img/map.png"), PNG2, "Bikeshed's change to the copy stays");
   assert.deepEqual(stateOf(w, "beta"), ["held", "changed-on-github", "docs/beta.md"]);
   assert.deepEqual(w.doc("beta").sync.detail, ["docs/img/map.png"]);
+  assert.deepEqual(onGithub(w, "docs/img/map.png"), PNG3, "nothing on GitHub is overwritten");
+});
+
+test("a copy Bikeshed made over 100 MB, which no hash can compare, reads partial shared-file, and waits as changed on both sides once GitHub changes it (ruling 4b-R52)", async () => {
+  const w = await sharedWorld();
+  const huge = Buffer.concat([PNG, Buffer.from("huge here")]);
+  w.publish("beta", "hb", { ...loosePage(SHARED["docs/beta.md"], { "img/map.png": huge }), sizes: { "img/map.png": 150 * 1024 * 1024 } });
+  w.clock += MIN;
+  await w.pass();
+  // GitHub still has the agreed bytes, and Bikeshed holds something GitHub can't: its change stays in Bikeshed, and says so.
+  assert.deepEqual(stateOf(w, "beta"), ["partial", "shared-file", "docs/beta.md"]);
+  assert.deepEqual(w.doc("beta").sync.detail, ["docs/img/map.png"]);
+  w.push({ "docs/img/map.png": PNG3 });
+  for (let i = 0; i < 2; i++) {
+    w.clock += MIN;
+    await w.pass();
+  }
+  assert.deepEqual(storedAt(w, "beta", "img/map.png"), huge, "Bikeshed's change to the copy stays");
+  assert.deepEqual(stateOf(w, "beta"), ["held", "changed-on-github", "docs/beta.md"]);
   assert.deepEqual(onGithub(w, "docs/img/map.png"), PNG3, "nothing on GitHub is overwritten");
 });
 

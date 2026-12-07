@@ -172,15 +172,17 @@ test("copyStates: a copy changed only in Bikeshed is shared-file, one GitHub cha
   const A = "a".repeat(40);
   const B = "b".repeat(40);
   const G = "c".repeat(40);
-  const copies = { "docs/one.png": A, "docs/two.png": A, "docs/three.png": A, "docs/four.png": A, "docs/five.png": A, "docs/six.png": A, "docs/seven.png": A };
-  const bikeshed = new Map([["docs/one.png", B], ["docs/two.png", B], ["docs/three.png", A], ["docs/four.png", G], ["docs/six.png", B], ["docs/seven.png", null]]);
-  const github = new Map([["docs/one.png", A], ["docs/two.png", G], ["docs/three.png", G], ["docs/four.png", G], ["docs/five.png", G], ["docs/six.png", A], ["docs/seven.png", G]]);
+  const copies = { "docs/one.png": A, "docs/two.png": A, "docs/three.png": A, "docs/four.png": A, "docs/five.png": A, "docs/six.png": A, "docs/seven.png": A, "docs/eight.png": A };
+  const bikeshed = new Map([["docs/one.png", B], ["docs/two.png", B], ["docs/three.png", A], ["docs/four.png", G], ["docs/six.png", B], ["docs/seven.png", null], ["docs/eight.png", null]]);
+  const github = new Map([["docs/one.png", A], ["docs/two.png", G], ["docs/three.png", G], ["docs/four.png", G], ["docs/five.png", G], ["docs/six.png", A], ["docs/seven.png", G], ["docs/eight.png", A]]);
   assert.deepEqual(copyStates(copies, bikeshed, github, (p) => p === "docs/six.png"), {
-    shared: ["docs/one.png"],
-    changed: ["docs/three.png", "docs/two.png"],
+    // One too large to compare (null) is too large for GitHub to hold, so never the bytes agreed: Bikeshed's change while GitHub has
+    // what was agreed, and a change on both sides once GitHub has something else too (ruling 4b-R52).
+    shared: ["docs/eight.png", "docs/one.png"],
+    changed: ["docs/seven.png", "docs/three.png", "docs/two.png"],
     // What its record keeps once the pass agrees them: both sides holding the same new bytes agree them, a copy its version no longer
     // holds is no copy of it any more, and one left alone, or too large to compare, stays as it was.
-    copies: { "docs/four.png": G, "docs/one.png": A, "docs/seven.png": A, "docs/six.png": A, "docs/three.png": A, "docs/two.png": A },
+    copies: { "docs/eight.png": A, "docs/four.png": G, "docs/one.png": A, "docs/seven.png": A, "docs/six.png": A, "docs/three.png": A, "docs/two.png": A },
   });
 });
 

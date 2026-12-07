@@ -389,11 +389,12 @@ export function handOver(
 
 /**
  * How a loose page's copies stand, by the git SHAs of its version's files
- * (`bikeshed`, null for one too large to compare) and the branch's
- * (`github`): `shared`, the copies Bikeshed changed while GitHub still has
- * the agreed bytes, which stay in Bikeshed; `changed`, those GitHub changed
- * to something Bikeshed doesn't hold, which wait as 4a's both-changed rule
- * says. A copy its version no longer holds, or that .bikeshedignore leaves
+ * (`bikeshed`, null for one too large to compare, and so for GitHub to hold)
+ * and the branch's (`github`): `shared`, the copies Bikeshed changed while
+ * GitHub still has the agreed bytes, which stay in Bikeshed; `changed`, those
+ * GitHub changed to something Bikeshed doesn't hold, which wait as 4a's
+ * both-changed rule says. A copy too large to compare is always Bikeshed's
+ * change (ruling 4b-R52). A copy its version no longer holds, or that .bikeshedignore leaves
  * alone, is neither. `copies` is what its record keeps once the pass agrees
  * them: a copy both sides hold the same new bytes of at those bytes, none
  * its version no longer holds, and the rest as they were.
@@ -416,7 +417,7 @@ export function copyStates(
     const mine = bikeshed.get(p)!;
     const theirs = github.get(p);
     kept.push([p, mine !== null && theirs !== undefined && mine === theirs ? theirs : agreed]);
-    if (mine === null) continue;
+    // One too large to compare is too large for GitHub to hold, so never the bytes agreed, nor GitHub's (ruling 4b-R52).
     if (theirs === agreed) {
       if (mine !== agreed) shared.push(p);
     } else if (mine !== theirs) changed.push(p);

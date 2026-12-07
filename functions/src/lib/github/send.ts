@@ -1054,8 +1054,9 @@ function movedFiles(record: ItemRecord | undefined): string[] {
  *   to that matches, is let go of in the plan: never deleted, and owned by
  *   nobody, so a document moved out of an ignored place goes to its new one
  *   (ruling 4b-R14). A matched file it still holds at the very path its record
- *   agreed is `carried`: its record keeps what both sides last agreed there,
- *   so the line's removal resumes it from that record.
+ *   agreed, one it sends or one too large or misnamed to send, is `carried`:
+ *   its record keeps what both sides last agreed there, so the line's removal
+ *   resumes it from that record (ruling 4b-R52).
  *
  * Not one that may not be on GitHub at all, whose files go whatever else
  * would keep them (ruling R56), nor one waiting for a paused folder, which
@@ -1097,7 +1098,10 @@ export function leftAlone(
     let next: PlanItem = it;
     if (rec && Object.keys(rec.paths).some((p) => ignored(p, false))) {
       weighed[it.docId] = { paths: Object.fromEntries(Object.entries(rec.paths).filter(([p]) => !ignored(p, false))), version: rec.version, ...pageOf(rec) };
-      const kept = Object.entries(rec.paths).filter(([p]) => matched.has(p));
+      // One it holds there but can't send, too large or by its name, is held all the same: its record keeps what was agreed of it
+      // too, so the line's removal resumes it from there (ruling 4b-R52).
+      const unsendable = new Set(it.state === "live" ? it.partial?.files ?? [] : []);
+      const kept = Object.entries(rec.paths).filter(([p]) => matched.has(p) || (unsendable.has(p) && ignored(p, false)));
       if (kept.length > 0) carried.set(it.docId, Object.fromEntries(kept));
     }
     if (matched.size > 0) {
