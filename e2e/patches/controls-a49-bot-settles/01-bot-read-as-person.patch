@@ -1,0 +1,11 @@
+--- a/functions/src/lib/github/conflicts.ts
++++ b/functions/src/lib/github/conflicts.ts
+@@ -152,7 +152,7 @@
+   const kept = isMap(closers) ? closers[String(pull.number)] : undefined;
+   // One kept from an earlier close says nothing of who closed it now.
+   const forThis = isMap(kept) && (pull.closedAt === null || (typeof kept.at === "number" && kept.at >= pull.closedAt));
+-  if (forThis) return kept.bot === true ? "bot" : "person";
++  if (forThis) return "person";
+   return pull.closedAt !== null && now - pull.closedAt < CLOSE_GRACE_MS ? "unknown" : "person";
+ }
+ 

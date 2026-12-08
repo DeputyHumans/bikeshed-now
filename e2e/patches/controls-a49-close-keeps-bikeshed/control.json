@@ -1,0 +1,14 @@
+{
+  "oracle": "A49.2 a person's close of a pull request of Bikeshed's makes GitHub's copy the document's next version",
+  "what": "the pulls step lets go of every pull request closed unmerged, as it lets go of a bot's (functions/src/lib/github/closes.ts seeClosed), so a person's close keeps Bikeshed's copy and the document gets another pull request",
+  "target": {
+    "spec": "e2e/specs/functional/a49-github-conflicts.spec.mjs",
+    "case": "A49.2 a saved draft and GitHub's edit open a pull request carrying the draft; a bot's close changes nothing and the document gets a new one, and a person's close makes GitHub's copy the next version and drops the draft"
+  },
+  "stack": [
+    "--github-fake"
+  ],
+  "expect": {
+    "message": "a person's close makes GitHub's copy the latest version"
+  }
+}

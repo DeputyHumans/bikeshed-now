@@ -2,7 +2,7 @@
 // What the GitHub specs do as a person and wait for: a person signed in, a folder's page and its menus, connecting through the dialog and the fake's round trip, a push delivered as GitHub signs one, a credential planted beside a version, and a connection held still (SPEC §27).
 
 /**
- * Shared by specs/functional/a43–a45 and a47, which drive the stack's fake GitHub
+ * Shared by specs/functional/a43–a45 and a47–a49, which drive the stack's fake GitHub
  * (lib/github-fake.mjs) through the real pages. Kept apart from the fake
  * itself, which the aux process loads and which must never pull in a
  * browser or the Admin SDK.

@@ -1,0 +1,11 @@
+--- a/functions/src/lib/github/closes.ts
++++ b/functions/src/lib/github/closes.ts
+@@ -293,7 +293,7 @@
+       return { seen, ...stopped(error) };
+     }
+     if (pull?.state !== "closed") continue;
+-    if (!pull.merged && closerOf(conn.closers, pull, p.now()) === "bot") {
++    if (!pull.merged && closerOf(conn.closers, pull, p.now()) !== "unknown") {
+       // A bot's close changes nothing in Bikeshed: the document, still changed on both sides, gets a new pull request.
+       try {
+         await finishSettled(gh, docId, at, pr);

@@ -1,0 +1,14 @@
+{
+  "oracle": "A49.2 a bot's close of a pull request of Bikeshed's changes nothing in Bikeshed, and the document gets a new pull request",
+  "what": "who closed a pull request is read as a person whatever the webhook kept (functions/src/lib/github/conflicts.ts closerOf), so a bot's close settles like a person's: GitHub's copy becomes the next version and the draft goes",
+  "target": {
+    "spec": "e2e/specs/functional/a49-github-conflicts.spec.mjs",
+    "case": "A49.2 a saved draft and GitHub's edit open a pull request carrying the draft; a bot's close changes nothing and the document gets a new one, and a person's close makes GitHub's copy the next version and drops the draft"
+  },
+  "stack": [
+    "--github-fake"
+  ],
+  "expect": {
+    "message": "a bot's close changes nothing in Bikeshed"
+  }
+}

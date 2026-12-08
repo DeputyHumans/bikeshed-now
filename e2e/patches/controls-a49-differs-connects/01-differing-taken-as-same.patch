@@ -1,0 +1,11 @@
+--- a/functions/src/lib/github/compare.ts
++++ b/functions/src/lib/github/compare.ts
+@@ -499,7 +499,7 @@
+   );
+   // Sizes the version didn't say: what was read is what counts.
+   if (budget.read > CONNECT_COMPARE_BYTES) return tooMany;
+-  const differing = both.filter((c) => c.differs).map((c) => c.doc.path).sort(byString);
++  const differing: string[] = [];
+   if (differing.length === 1) return `${differing[0]} is in ${name} and on ${branch}, and they differ. Make them the same, rename one, or connect an empty folder.`;
+   if (differing.length > 1) return `${differing[0]} and ${differing.length - 1} more are in ${name} and on ${branch}, and they differ. Make them the same, rename them, or connect an empty folder.`;
+ 

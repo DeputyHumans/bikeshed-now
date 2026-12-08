@@ -1,0 +1,14 @@
+{
+  "oracle": "A49.1 a document changed on both sides goes in a pull request of Bikeshed's, and GitHub's change is never overwritten",
+  "what": "the plan sends a change on both sides that a pull request would carry over GitHub's copy instead (functions/src/lib/github/outbound.ts standingOf), so Bikeshed's new version is written over GitHub's edit on main",
+  "target": {
+    "spec": "e2e/specs/functional/a49-github-conflicts.spec.mjs",
+    "case": "A49.1 a document changed on both sides goes in a pull request of Bikeshed's, labelled and asking the connector's review, which the viewer, the manage view and the commit status name; a new version is one more commit on it, and once it is merged the merged file is Bikeshed's next version, its branch is deleted, the status turns success and the chip goes quiet"
+  },
+  "stack": [
+    "--github-fake"
+  ],
+  "expect": {
+    "message": "GitHub's change is never overwritten"
+  }
+}
