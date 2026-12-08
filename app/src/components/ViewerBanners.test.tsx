@@ -163,6 +163,23 @@ describe("the sync banner", () => {
     expect(link.getAttribute("href")).toBe(SYNC.link);
   });
 
+  test("opens a conflict's pull request in a new tab, by its number, and nothing else", () => {
+    const pull = { url: "https://ghe.example.com/acme/handbook/pull/12", label: "Open pull request #12" };
+    render(<ViewerBanners sync={{ fact: "It changed in Bikeshed and on GitHub. Pull request #12 on GitHub has Bikeshed's copy.", fix: "Merge it to keep Bikeshed's changes, or close it to keep GitHub's.", link: null, pull }} />);
+    const banner = screen.getByRole("status");
+    expect(banner.className).toContain("banner-warn");
+    expect(banner.textContent).toContain("It changed in Bikeshed and on GitHub. Pull request #12 on GitHub has Bikeshed's copy. Merge it to keep Bikeshed's changes, or close it to keep GitHub's.");
+    const links = screen.getAllByRole("link");
+    expect(links).toHaveLength(1);
+    expect(links[0].textContent).toBe("Open pull request #12");
+    expect(links[0].getAttribute("href")).toBe(pull.url);
+    expect(links[0].getAttribute("target")).toBe("_blank");
+    expect(links[0].getAttribute("rel")).toBe("noreferrer");
+    // A button of the banner's own, so it keeps its words and goes beneath the sentence on a phone as the others do (primitives.css).
+    expect(links[0].className).toBe("btn btn-sm");
+    expect(links[0].parentElement).toBe(banner);
+  });
+
   test("draws no link where it has none, and nothing without a sync prop", () => {
     const { container, rerender } = render(<ViewerBanners sync={{ ...SYNC, link: null }} />);
     expect(screen.queryByRole("link")).toBeNull();

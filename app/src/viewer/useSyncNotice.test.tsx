@@ -63,6 +63,36 @@ describe("a held document on the viewer", () => {
   });
 });
 
+describe("a document changed on both sides on the viewer", () => {
+  const conflict = { ...held, sync: { ...held.sync, state: "conflict", reason: "changed-on-github", pr: 12 } } as unknown as DocMeta;
+  const run = (email: string) => renderHook(() => useSyncNotice(conflict, [ROOT], email));
+
+  it("owners and editors get the banner with Open pull request #12, readers only the chip", async () => {
+    for (const email of ["ana@example.com", "eli@example.com"]) {
+      const { result } = run(email);
+      expect(result.current.chip?.name).toBe("Changed on both sides, in pull request #12");
+      expect(result.current.banner?.fact).toBe("It changed in Bikeshed and on GitHub. Pull request #12 on GitHub has Bikeshed's copy.");
+      expect(result.current.banner?.fix).toBe("Merge it to keep Bikeshed's changes, or close it to keep GitHub's.");
+      // The pull request's address is the deployment's GitHub website's, known once GET /github has answered.
+      await waitFor(() => expect(result.current.banner?.pull).toEqual({ url: "https://git.test/acme/handbook/pull/12", label: "Open pull request #12" }));
+      expect(result.current.banner?.link, "its place on GitHub is the pull request").toBeNull();
+    }
+    github.available.mockClear();
+    const { result } = run("rae@example.com");
+    expect(result.current.chip?.label).toBe("#12");
+    expect(result.current.banner).toBeNull();
+    expect(github.available, "a reader's chip asks nothing").not.toHaveBeenCalled();
+  });
+
+  it("before the pull request has a number, says it is opening one and offers no button", () => {
+    const opening = { ...conflict, sync: { ...conflict.sync, pr: undefined } } as unknown as DocMeta;
+    const { result } = renderHook(() => useSyncNotice(opening, [ROOT], "ana@example.com"));
+    expect(result.current.chip?.label).toBe("Changed on both sides");
+    expect(result.current.banner).toEqual({ fact: "It changed in Bikeshed and on GitHub. Bikeshed is opening a pull request with its copy.", fix: "", link: null, pull: null });
+    expect(github.available).not.toHaveBeenCalled();
+  });
+});
+
 describe("a document in the Trash on the viewer", () => {
   const behind = { ...held, sync: { root: "hb", conn: "c1", state: "synced", path: "docs/plan.md", version: "v1" } } as unknown as DocMeta;
 

@@ -231,6 +231,7 @@ button.expiry-chip { cursor: pointer; }
 button.sync-chip { cursor: pointer; }
 .sync-chip[data-sync="refused"],
 .sync-chip[data-sync="partial"],
+.sync-chip[data-sync="conflict"],
 .sync-chip[data-sync="attention"] { color: var(--color-warn); }
 button.version-chip { cursor: pointer; }
 button.version-chip:hover { color: var(--color-ink); border-color: var(--color-ink-muted); }

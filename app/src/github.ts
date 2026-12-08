@@ -249,10 +249,17 @@ export function onGitHubUrl(web: string, repoFullName: string, branch: string, p
   return `${webOf(web)}/${parts(repoFullName)}/tree/${parts(branch)}${path.replace(/^\/+|\/+$/g, "") === "" ? "" : `/${parts(path)}`}`;
 }
 
+/** A repository's `owner/name` as a path on GitHub's website, each part encoded. */
+const repoPath = (repoFullName: string) => repoFullName.split("/").filter((p) => p !== "").map(encodeURIComponent).join("/");
+
 /** Where a commit is on GitHub's website, `{web}/{repo}/commit/{sha}`, each part of the repository encoded. */
 export function commitUrl(web: string, repoFullName: string, sha: string): string {
-  const repo = repoFullName.split("/").filter((p) => p !== "").map(encodeURIComponent).join("/");
-  return `${webOf(web)}/${repo}/commit/${encodeURIComponent(sha)}`;
+  return `${webOf(web)}/${repoPath(repoFullName)}/commit/${encodeURIComponent(sha)}`;
+}
+
+/** Where a conflict's pull request is on GitHub's website, `{web}/{repo}/pull/{n}`: `web` is the server's, as for every link to GitHub. */
+export function pullUrl(web: string, repoFullName: string, n: number): string {
+  return `${webOf(web)}/${repoPath(repoFullName)}/pull/${encodeURIComponent(String(n))}`;
 }
 
 /**

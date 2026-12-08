@@ -2004,6 +2004,27 @@ describe("where each item stands with GitHub", () => {
     expect(within(screen.getByRole("link", { name: /Policies/ }).closest(".doc-card") as HTMLElement).getByRole("button", { name: "2 need attention" })).toBeTruthy();
   });
 
+  it("shows a conflict inside a connected folder as ⑂ and its number, said in full, and the folder's rollup counts it", () => {
+    const conflict = docMeta({
+      docId: "d-pr",
+      title: "Both sides",
+      folderId: "sub",
+      sync: { root: "hb", conn: "c1", state: "conflict", reason: "changed-on-github", path: "policies/both.md", detail: ["policies/both.md"], version: "v1", pr: 12 },
+    } as Partial<DocMeta>);
+    // The server counts it in the rollup it mirrors on the root (functions/test/github-pulls.test.js): one here, in Policies.
+    const counted = folderMeta({ folderId: "hb", name: "Handbook", sync: { ...ROOT_MARK, attention: { count: 1, folders: { sub: 1 } } } } as Partial<FolderMeta>);
+    mountAt("/folder/sub");
+    act(() => listeners.docs?.([conflict, { ...synced(), folderId: "sub" }] as DocMeta[]));
+    act(() => listeners.folders?.([counted, sub()]));
+    const card = (title: string) => screen.getByRole("link", { name: title }).closest(".doc-card") as HTMLElement;
+    const chip = within(card("Both sides")).getByRole("button", { name: "Changed on both sides, in pull request #12" });
+    expect(chip.querySelector(".chip-label")?.textContent).toBe("#12");
+    expect(chip.getAttribute("data-sync")).toBe("conflict");
+    // The control: inside the same connected folder, what is fine stays quiet.
+    expect(card("Synced one").querySelector(".sync-chip")).toBeNull();
+    expect(within(document.querySelector(".workspace-head") as HTMLElement).getByRole("button", { name: "1 needs attention" })).toBeTruthy();
+  });
+
   it("names the open folder in its header, with what needs attention beneath it", () => {
     mountAt("/folder/hb");
     act(() => listeners.docs?.([]));

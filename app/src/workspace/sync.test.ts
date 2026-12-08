@@ -132,6 +132,48 @@ describe("a conflict: changed on both sides, Bikeshed's copy in a pull request",
     expect(syncBanner(doc(conflict({ pr: 7 })), root(), false), "a reader sees the chip alone").toBeNull();
     expect(syncBanner(doc(item({ state: "held", reason: "changed-on-github", pr: 7 })), root(), true)?.pull, "only a conflict's").toBeUndefined();
   });
+  it("a conflict's chip shows ⑂ #12, says its state in words to a screen reader, and shows inside a connected folder", () => {
+    const quiet = { quiet: true, viewer: false };
+    expect(docChip(doc(conflict({ pr: 12 })), root(), quiet)).toEqual({
+      kind: "conflict",
+      label: "#12",
+      name: "Changed on both sides, in pull request #12",
+      icon: "fork",
+      explanation: "It changed in Bikeshed and on GitHub. Pull request #12 on GitHub has Bikeshed's copy.",
+    });
+    // The control: a synced sibling in the same folder says nothing.
+    expect(docChip(doc(item()), root(), quiet)).toBeNull();
+  });
+  it("its banner offers the pull request alone: its place on GitHub is the pull request, and before it has a number there is nowhere to go", () => {
+    const b = syncBanner(doc(conflict({ pr: 12 })), root(), true);
+    expect(b).toEqual({
+      fact: "It changed in Bikeshed and on GitHub. Pull request #12 on GitHub has Bikeshed's copy.",
+      fix: "Merge it to keep Bikeshed's changes, or close it to keep GitHub's.",
+      link: null,
+      pull: { repo: "acme/handbook", number: 12, label: "Open pull request #12" },
+    });
+    expect(syncBanner(doc(conflict({ reason: "taken-on-github", pr: 12 })), root(), true)?.link).toBeNull();
+    expect(syncBanner(doc(conflict()), root(), true)).toEqual({ fact: "It changed in Bikeshed and on GitHub. Bikeshed is opening a pull request with its copy.", fix: "", link: null });
+    // The same reason held still links to the file on GitHub.
+    expect(syncBanner(doc(item({ state: "held", reason: "changed-on-github", detail: ["docs/plan.md"] })), root(), true)?.link).toEqual({ repo: "acme/handbook", branch: "main", path: "docs/plan.md" });
+  });
+  it("a never-sent directory GitHub holds other files in names its folder, not a file that has this name (ruling 5a-R33)", () => {
+    const dir = conflict({ reason: "taken-on-github", path: "docs/guide", detail: ["docs/guide/notes.md"], pr: 4 });
+    const words = {
+      fact: "docs/guide on GitHub has this name too, and what's in it differs from this document. Pull request #4 on GitHub has this document's copy.",
+      fix: "Merge it to make this document the folder there, or close it to make GitHub's folder this document's next version.",
+    };
+    expect(itemWords("taken-on-github", "conflict", dir)).toEqual(words);
+    // A file of its own GitHub has other bytes for is the same: its folder there differs.
+    expect(itemWords("taken-on-github", "conflict", conflict({ reason: "taken-on-github", path: "docs/guide", detail: ["docs/guide/index.md", "docs/guide/notes.md"], pr: 4 }))).toEqual(words);
+    // The manage view's entry carries the document's path, and says the same.
+    expect(attentionFact({ state: "conflict", reason: "taken-on-github", path: "docs/guide", detail: ["docs/guide/notes.md"], pr: 4 })).toBe(words.fact);
+    // A file at exactly its name keeps the name's words, and so does a folder that names nothing more.
+    expect(itemWords("taken-on-github", "conflict", conflict({ reason: "taken-on-github", path: "docs/plan.md", detail: ["docs/plan.md"], pr: 4 })).fact).toBe("docs/plan.md on GitHub has this name too. Pull request #4 on GitHub has this document's copy.");
+    expect(itemWords("taken-on-github", "conflict", conflict({ reason: "taken-on-github", path: "docs/guide", detail: undefined, pr: 4 })).fact).toBe("docs/guide on GitHub has this name too. Pull request #4 on GitHub has this document's copy.");
+    // A path that merely starts the same is no folder of its own: docs/guide-old is not inside docs/guide.
+    expect(itemWords("taken-on-github", "conflict", conflict({ reason: "taken-on-github", path: "docs/guide", detail: ["docs/guide-old/a.md"], pr: 4 })).fact).toBe("docs/guide-old/a.md on GitHub has this name too. Pull request #4 on GitHub has this document's copy.");
+  });
   it("its attention entry names its number, and the Trash keeps it on GitHub", () => {
     expect(attentionFact({ state: "conflict", reason: "taken-on-github", detail: ["docs/plan.md"], pr: 3 })).toBe("docs/plan.md on GitHub has this name too. Pull request #3 on GitHub has this document's copy.");
     expect(attentionFact({ state: "conflict", reason: "changed-on-github", detail: ["docs/plan.md"] })).toBe("It changed in Bikeshed and on GitHub. Bikeshed is opening a pull request with its copy.");

@@ -25,6 +25,7 @@ import {
   onGitHubUrl,
   pauseMapping,
   preview,
+  pullUrl,
   removeMapping,
   resumeMapping,
   startConnect,
@@ -304,6 +305,15 @@ describe("a commit's address", () => {
     expect(commitUrl("https://git.test/", "acme/handbook", sha)).toBe(`https://git.test/acme/handbook/commit/${sha}`);
     expect(commitUrl("javascript:alert(1)", "acme/handbook", sha)).toBe(`https://github.com/acme/handbook/commit/${sha}`);
     expect(commitUrl("https://git.test", "acme/hand book", sha)).toBe(`https://git.test/acme/hand%20book/commit/${sha}`);
+  });
+});
+
+describe("a pull request's address", () => {
+  it("the pull request link uses the deployment's GitHub web base, and falls back to GitHub's own for an address that isn't a web one", () => {
+    expect(pullUrl("https://ghe.example.com/", "acme/handbook", 12)).toBe("https://ghe.example.com/acme/handbook/pull/12");
+    expect(pullUrl("http://127.0.0.1:9999", "acme/handbook", 12)).toBe("http://127.0.0.1:9999/acme/handbook/pull/12");
+    expect(pullUrl("javascript:alert(1)", "acme/handbook", 12)).toBe("https://github.com/acme/handbook/pull/12");
+    expect(pullUrl("https://git.test", "acme/hand book", 3)).toBe("https://git.test/acme/hand%20book/pull/3");
   });
 });
 

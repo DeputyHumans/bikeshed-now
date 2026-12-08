@@ -27,9 +27,9 @@
  *      one "Refused", each with its fact, the credential's naming no file;
  *      in Recent, which never goes quiet, the synced document says "GitHub".
  *   3. The owner opens the conflict: its banner says the fact, then the
- *      fix, and Open on GitHub ↗ goes to the file on the fake. On a
- *      phone, 390 wide, the banner's button keeps its words whole, inside
- *      it and the banner, clear of the sentence.
+ *      fix, and Open pull request #n, its one button, goes to the pull
+ *      request on the fake. On a phone, 390 wide, the banner's button keeps
+ *      its words whole, inside it and the banner, clear of the sentence.
  *   4. The reader opens it: the chip and its fact, and no banner.
  *   5. A new version of the synced document, with the reader on it: the
  *      chip reads "Syncing", then "GitHub" again, drawn only after the
@@ -96,8 +96,8 @@ const SYNCING = "This version is on its way to GitHub.";
 const PRIVATE = "Private: only the people with access to it on GitHub can read it.";
 const outOf = (name, repo) => `Moving it out of ${name} removes it from ${repo} on GitHub. Its history there stays.`;
 const TRASH_LINE = "Removed from GitHub with it. Restore sends it back.";
-/** app/src/components/ViewerBanners.tsx. */
-const OPEN_ON_GITHUB = "Open on GitHub ↗";
+/** A conflict's button, in place of Open on GitHub ↗ (app/src/workspace/sync.ts pullButton). */
+const openPull = (n) => `Open pull request #${n}`;
 /** A phone: on a touch screen base.css gives every target a 44 px floor, which is what squeezed a banner's button. */
 const PHONE = { width: 390, height: 844, touch: true };
 
@@ -320,24 +320,24 @@ scenario("A45.1 a synced folder's state shows wherever it is listed: the root's 
     assert.deepEqual(await chipsOf(recentRow), [{ kind: "github", label: "GitHub", explanation: onGitHubIn(REPO) }], "Recent never goes quiet: the synced document says GitHub");
 
     // --- 3 ---
-    ctx.step("the owner opens the conflict: the banner says the fact, then the fix, and links to the file on the fake GitHub");
+    ctx.step("the owner opens the conflict: the banner says the fact, then the fix, and opens its pull request on the fake GitHub");
     await openDoc(u, B.docId);
     assert.deepEqual(await chipsOf(u.page.locator(".viewer-toolbar")), [{ kind: "conflict", label: conflictName(bPr), explanation: conflictFact(bPr) }], "the owner's chip: ⑂ and its number, with its fact");
     const banner = u.page.locator(".banner").filter({ hasText: conflictFact(bPr) });
     await banner.waitFor({ state: "visible", timeout: UI_MS });
-    const link = banner.getByRole("link", { name: OPEN_ON_GITHUB, exact: true });
+    const link = banner.getByRole("link", { name: openPull(bPr), exact: true });
     await link.waitFor({ state: "visible", timeout: UI_MS });
-    assert.equal(squash(await banner.innerText()), `${conflictFact(bPr)} ${CONFLICT_FIX} ${OPEN_ON_GITHUB}`, "the owner's banner: the fact, then the fix, then the link");
+    assert.equal(squash(await banner.innerText()), `${conflictFact(bPr)} ${CONFLICT_FIX} ${openPull(bPr)}`, "the owner's banner: the fact, then the fix, then its pull request, and no Open on GitHub ↗");
     const href = new URL(await link.getAttribute("href"));
-    const there = `/${[...REPO.split("/"), "tree", "main", ...B_PATH.split("/")].map(encodeURIComponent).join("/")}`;
-    assert.deepEqual([href.origin, href.pathname], [fake.origin, there], "Open on GitHub ↗ goes to the file, on the fake GitHub's address the server gave");
+    const there = `/${[...REPO.split("/"), "pull", String(bPr)].map(encodeURIComponent).join("/")}`;
+    assert.deepEqual([href.origin, href.pathname], [fake.origin, there], "Open pull request goes to the pull request, on the fake GitHub's address the server gave");
 
     ctx.step("the owner opens it on a phone, 390 wide, where the touch floor applies: the banner's button and its label");
     const phone = await ctx.users.user({ name: "superadmin-phone", device: PHONE });
     await phone.signInUi(SA.email, SA.password, { timeout: UI_MS });
     await openDoc(phone, B.docId);
     const phoneBanner = phone.page.locator(".banner").filter({ hasText: conflictFact(bPr) });
-    await phoneBanner.getByRole("link", { name: OPEN_ON_GITHUB, exact: true }).waitFor({ state: "visible", timeout: UI_MS });
+    await phoneBanner.getByRole("link", { name: openPull(bPr), exact: true }).waitFor({ state: "visible", timeout: UI_MS });
     const fit = await phoneBanner.evaluate(buttonFit);
     assert.deepEqual({ whole: fit.whole, insideBanner: fit.insideBanner, clearOfSentence: fit.clearOfSentence }, { whole: true, insideBanner: true, clearOfSentence: true }, `on a phone the banner's button keeps its words whole, inside it and the banner, clear of the sentence: ${JSON.stringify(fit)}`);
 

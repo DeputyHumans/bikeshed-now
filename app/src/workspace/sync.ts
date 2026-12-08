@@ -526,13 +526,21 @@ export const pullButton = (n: number) => `Open pull request #${n}`;
 /**
  * A conflict's words (SPEC §27): changed on both sides, Bikeshed's copy carried in a pull request on GitHub, which merging or
  * closing settles. Before its pull request has a number, only that Bikeshed is opening one. For one never sent, `{other}` is the
- * file GitHub has at its path: the first entry of `detail`, or its own path.
+ * file GitHub has at its path: the first entry of `detail`, or its own path. A directory document never sent whose folder on
+ * GitHub holds a file more, or other bytes for one of its own (ruling 5a-R33), names a file inside its own path, which is no file
+ * of the same name: its words name the folder there instead, and what merging and closing do to it.
  */
 function conflictWords(reason: ItemReason | undefined, sync: Pick<DocSync, "path" | "detail" | "pr">): { fact: string; fix: string } {
   const n = sync.pr;
   if (n === undefined) return { fact: "It changed in Bikeshed and on GitHub. Bikeshed is opening a pull request with its copy.", fix: "" };
   if (reason === "taken-on-github") {
     const other = (sync.detail ?? []).find((d) => typeof d === "string" && d !== "") ?? sync.path ?? "A file";
+    if (sync.path && other.startsWith(`${sync.path}/`)) {
+      return {
+        fact: `${sync.path} on GitHub has this name too, and what's in it differs from this document. Pull request #${n} on GitHub has this document's copy.`,
+        fix: "Merge it to make this document the folder there, or close it to make GitHub's folder this document's next version.",
+      };
+    }
     return {
       fact: `${other} on GitHub has this name too. Pull request #${n} on GitHub has this document's copy.`,
       fix: "Merge it to make this document the file there, or close it to make GitHub's file this document's next version.",
@@ -544,17 +552,25 @@ function conflictWords(reason: ItemReason | undefined, sync: Pick<DocSync, "path
   };
 }
 
+/** The pull request a mapping's attention entry names: a conflict's number, a whole number above nought, or none. */
+export function attentionPull(a: { state: string; pr?: unknown }): number | null {
+  return a.state === "conflict" && typeof a.pr === "number" && Number.isSafeInteger(a.pr) && a.pr > 0 ? a.pr : null;
+}
+
 /**
  * One entry of a mapping's attention list, as the manage view says it: its
  * reason's fact, naming what the entry's `detail` names and never the
  * document's path, which the view prints before it. An entry written before
  * `detail` was carried names nothing ("A file", "A folder above it"), and a
- * reason or state the app doesn't know is said as any unknown reason is.
+ * reason or state the app doesn't know is said as any unknown reason is. A
+ * conflict's words are told its path, which is how they tell a folder from a
+ * file (`conflictWords`).
  */
-export function attentionFact(a: { state: string; reason: string; detail?: readonly unknown[]; pr?: unknown }): string {
+export function attentionFact(a: { state: string; reason: string; path?: unknown; detail?: readonly unknown[]; pr?: unknown }): string {
   const detail = (a.detail ?? []).filter((d): d is string => typeof d === "string");
-  const pr = typeof a.pr === "number" && Number.isSafeInteger(a.pr) && a.pr > 0 ? { pr: a.pr } : {};
-  return itemWords(isReason(a.reason) ? a.reason : undefined, isState(a.state) ? a.state : undefined, { detail, ...pr }).fact;
+  const pr = attentionPull(a);
+  const path = a.state === "conflict" && typeof a.path === "string" && a.path !== "" ? { path: a.path } : {};
+  return itemWords(isReason(a.reason) ? a.reason : undefined, isState(a.state) ? a.state : undefined, { detail, ...path, ...(pr !== null ? { pr } : {}) }).fact;
 }
 
 /** Every reason a page GitHub has may not come in for, so a list from the server is narrowed rather than cast. */
@@ -652,7 +668,8 @@ export function pageFix(a: { reason: string }): string {
  * says what happened. `link` is true where Open on GitHub ↗ belongs: the
  * reason is a change made there, and the repository, branch and path to open
  * are known. `pull` is a conflict's pull request, once it has a number, and
- * the words of the button that opens it.
+ * the words of the button that opens it, which a conflict has in place of
+ * Open on GitHub ↗.
  */
 export function syncBanner(
   doc: Pick<DocMeta, "sync" | "unpublished" | "trashed"> & Partial<Pick<DocMeta, "placements">>,
@@ -670,7 +687,8 @@ export function syncBanner(
   // page gone while its document's other files stay links to the folder holding that document's directory, which they keep there,
   // else the mapping's folder. Any other links to the file its hold names, else the mapping's folder. A hold Bikeshed keeps for
   // itself (someone editing, a suggestion, an expiry, no access) has nothing to do there.
-  const there = typeof sync.reason === "string" && sync.reason.endsWith("-on-github");
+  // A conflict's place on GitHub is its pull request, which a button of its own opens: before it has a number, there is nothing to do there yet.
+  const there = sync.state !== "conflict" && typeof sync.reason === "string" && sync.reason.endsWith("-on-github");
   const named = (sync.detail ?? []).find((d) => typeof d === "string" && d !== "");
   const parent = typeof sync.path === "string" && sync.path.includes("/") ? sync.path.slice(0, sync.path.lastIndexOf("/")) : "";
   const at =

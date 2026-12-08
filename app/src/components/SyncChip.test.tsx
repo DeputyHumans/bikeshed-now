@@ -4,6 +4,8 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
+import { Icon } from "./Icon";
 import { SyncChip } from "./SyncChip";
 import { ToastProvider } from "./Toast";
 import type { ChipWords } from "../workspace/sync";
@@ -32,6 +34,15 @@ describe("the sync chip", () => {
     const chip = screen.getByRole("button", { name: "Changed on both sides, in pull request #7" });
     expect(chip.querySelector(".chip-label")?.textContent).toBe("#7");
     expect(chip.getAttribute("data-sync")).toBe("conflict");
+  });
+
+  it("a conflict's chip wears ⑂ in the warning colour, as what needs a person does", () => {
+    renderChip({ kind: "conflict", label: "#12", name: "Changed on both sides, in pull request #12", explanation: "It changed in Bikeshed and on GitHub. Pull request #12 on GitHub has Bikeshed's copy.", icon: "fork" });
+    const chip = screen.getByRole("button", { name: "Changed on both sides, in pull request #12" });
+    expect(chip.querySelector("svg")?.outerHTML).toBe(renderToStaticMarkup(<Icon name="fork" size={12} />));
+    const css = readFileSync("src/styles/primitives.css", "utf8");
+    const warn = (css.match(/[^{}]*\{[^}]*color: var\(--color-warn\);[^}]*\}/g) ?? []).filter((rule) => rule.includes(".sync-chip"));
+    expect(warn.some((rule) => rule.includes('.sync-chip[data-sync="conflict"]'))).toBe(true);
   });
 
   it("toasts its explanation when tapped", () => {

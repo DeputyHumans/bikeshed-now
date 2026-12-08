@@ -128,6 +128,21 @@ test("a conflict opens one pull request from the record's commit, on bikeshed/<s
   assert.deepEqual(said(w, "deck"), { state: "conflict", reason: "changed-on-github", path: "docs/deck", detail: ["docs/deck/index.md"], pr: 1 });
 });
 
+test("a conflict counts in its folder's rollup, which the root's marker carries to the screens", async () => {
+  const w = world();
+  w.publish("plan", "guides", { title: "Plan", ...md("# Plan\n") });
+  await w.pass();
+  const { path } = w.doc("plan").sync;
+  w.push({ [path]: "# Plan, edited on GitHub\n" });
+  w.publish("plan", "guides", md("# Plan, second\n"));
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual([said(w, "plan").state, said(w, "plan").pr], ["conflict", 1]);
+  assert.deepEqual(w.mapping("hb").rollup, { count: 1, folders: { guides: 1 } });
+  // What the folder's chip and its header read (app/src/workspace/sync.ts folderChips).
+  assert.deepEqual(w.store.get("folders/hb").sync.attention, { count: 1, folders: { guides: 1 } });
+});
+
 test("a draft against GitHub's edit goes in a pull request: the draft laid over the version, which its body says closing drops", async () => {
   const w = world();
   w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });

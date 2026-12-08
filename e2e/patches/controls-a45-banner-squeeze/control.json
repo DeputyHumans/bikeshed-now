@@ -1,6 +1,6 @@
 {
   "oracle": "A45.1 on a phone the owner's banner keeps its button's words whole, inside the button and the banner, clear of the sentence",
-  "what": "a banner's button shrinks with its sentence again (app/src/styles/primitives.css .banner > .btn and the phone wrap reverted), so on a touch screen the 44 px floor squeezes Open on GitHub ↗ and its label spills out of the button over the sentence",
+  "what": "a banner's button shrinks with its sentence again (app/src/styles/primitives.css .banner > .btn and the phone wrap reverted), so on a touch screen the 44 px floor squeezes a conflict's Open pull request #n and its label spills out of the button over the sentence",
   "target": {
     "spec": "e2e/specs/functional/a45-github-surfaces.spec.mjs",
     "case": "A45.1 a synced folder's state shows wherever it is listed: the root's card counts what needs attention, inside it only what isn't on GitHub wears a chip, Recent says GitHub, the owner is told the fact then the fix and a reader the fact alone, a new version reads Syncing until GitHub has it, Share and Move say what GitHub means, and a document trashed with its subfolder keeps no status"

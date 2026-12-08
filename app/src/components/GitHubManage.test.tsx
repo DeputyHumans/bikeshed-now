@@ -398,6 +398,33 @@ describe("managing a connection", () => {
     expect(links.map(([t]) => t)).not.toContain("docs/handbook/a.md");
   });
 
+  it("the manage view lists it with its pull request's link, by the server's address for GitHub", async () => {
+    const attention = [
+      { docId: "d1", state: "conflict", reason: "changed-on-github", path: "docs/handbook/plan.md", detail: ["docs/handbook/plan.md"], pr: 12 },
+      { docId: "d2", state: "conflict", reason: "taken-on-github", path: "docs/handbook/leave.md", detail: ["docs/handbook/leave.md"], pr: 13 },
+      // Before it has a number, there is no pull request to open yet.
+      { docId: "d3", state: "conflict", reason: "changed-on-github", path: "docs/handbook/new.md", detail: ["docs/handbook/new.md"] },
+      // A number on anything but a conflict is no pull request of its.
+      { docId: "d4", state: "held", reason: "changed-on-github", path: "docs/handbook/a.md", detail: ["docs/handbook/a.md"], pr: 14 },
+    ];
+    await manage({ ...STATUS, mappings: [{ ...STATUS.mappings[0], attention, attentionCount: attention.length }, STATUS.mappings[1]] }, ORIGIN, "https://ghe.example.com");
+    expect(listed()).toEqual([
+      "docs/handbook/plan.md: It changed in Bikeshed and on GitHub. Pull request #12 on GitHub has Bikeshed's copy.Open pull request #12",
+      "docs/handbook/leave.md: docs/handbook/leave.md on GitHub has this name too. Pull request #13 on GitHub has this document's copy.Open pull request #13",
+      "docs/handbook/new.md: It changed in Bikeshed and on GitHub. Bikeshed is opening a pull request with its copy.",
+      "docs/handbook/a.md: docs/handbook/a.md was changed on GitHub after Bikeshed last sent it. Bikeshed never overwrites a change made there, so this document's newer versions stay here for now.",
+    ]);
+    const row = screen.getByText("acme/handbook · main · docs/handbook ⇄ Handbook").closest("li") as HTMLElement;
+    const pulls = within(row).getAllByRole("link", { name: /^Open pull request/ }) as HTMLAnchorElement[];
+    expect(pulls.map((a) => a.getAttribute("href"))).toEqual(["https://ghe.example.com/acme/handbook/pull/12", "https://ghe.example.com/acme/handbook/pull/13"]);
+    for (const a of pulls) {
+      expect(a.getAttribute("target")).toBe("_blank");
+      expect(a.getAttribute("rel")).toBe("noopener noreferrer");
+      // On a line of its own beneath the fact, as a page's fix is.
+      expect(a.parentElement?.className).toBe("sync-attention-fix");
+    }
+  });
+
   it("says how many more are coming from GitHub on the row, only while the mapping is syncing", async () => {
     const LINE = "Bringing in 3 more from GitHub.";
     const lines = (over: object, shown = STATUS.mappings[1]) => ({ ...STATUS, mappings: [{ ...STATUS.mappings[0], arriving: 3, ...over }, shown] });

@@ -11,6 +11,7 @@ import {
   goToGitHub,
   onGitHubUrl,
   pauseMapping,
+  pullUrl,
   putBack,
   removeMapping,
   resumeMapping,
@@ -22,7 +23,7 @@ import {
 } from "../github";
 import { ApiError } from "../api";
 import type { FolderMeta } from "../types";
-import { arrivingWords, attentionFact, isArriving, mappingLine, pageFact, pageFix, pathWords, pausedWords, pauseWhy, removedLine, stateWords, type Shown } from "../workspace/sync";
+import { arrivingWords, attentionFact, attentionPull, isArriving, mappingLine, pageFact, pageFix, pathWords, pausedWords, pauseWhy, pullButton, removedLine, stateWords, type Shown } from "../workspace/sync";
 import { Icon } from "./Icon";
 import { Modal } from "./Modal";
 import { ErrorBanner, liveState, messageOf } from "./GitHubParts";
@@ -68,9 +69,10 @@ function Ask({ title, children, yes, busy, onYes, onNo }: { title: string; child
  * its entry names (`attentionFact`), then how many more there are than the
  * list holds. The count is the mapping's own, exact; the list is its first
  * few (SPEC §27). The colon after the path is text, so a screen reader hears
- * the two apart.
+ * the two apart. A conflict whose pull request has a number links to it
+ * beneath its fact, as the banner does, by `pull`.
  */
-function Attention({ line, folders, link }: { line: MappingLine; folders: readonly FolderMeta[]; link: (path: string) => string }) {
+function Attention({ line, folders, link, pull }: { line: MappingLine; folders: readonly FolderMeta[]; link: (path: string) => string; pull: (n: number) => string }) {
   const items = line.attention ?? [];
   if (items.length === 0) return null;
   const more = (line.attentionCount ?? items.length) - items.length;
@@ -95,11 +97,24 @@ function Attention({ line, folders, link }: { line: MappingLine; folders: readon
           <li key={a.docId}>
             {a.path ? <span className="sync-attention-path">{`${a.path}: `}</span> : null}
             {attentionFact(a)}
+            <PullLink n={attentionPull(a)} href={pull} />
           </li>
         ),
       )}
       {more > 0 ? <li>{`and ${more} more`}</li> : null}
     </ul>
+  );
+}
+
+/** A conflict's pull request, on a line of its own beneath the fact; nothing before it has a number. */
+function PullLink({ n, href }: { n: number | null; href: (n: number) => string }) {
+  if (n === null) return null;
+  return (
+    <span className="sync-attention-fix">
+      <a href={href(n)} target="_blank" rel="noopener noreferrer">
+        {pullButton(n)}
+      </a>
+    </span>
   );
 }
 
@@ -237,7 +252,7 @@ export function ManageConnection({ folder, folders, web = GITHUB_WEB, onClose }:
                     </a>
                   </span>
                   {/* Once it no longer syncs, what it listed is no longer so; while it is being disconnected, it still is. */}
-                  {state !== "disconnected" ? <Attention line={line} folders={folders} link={(path) => onGitHubUrl(web, repo, status.branch, path)} /> : null}
+                  {state !== "disconnected" ? <Attention line={line} folders={folders} link={(path) => onGitHubUrl(web, repo, status.branch, path)} pull={(n) => pullUrl(web, repo, n)} /> : null}
                 </span>
                 {/* Two answers and Remove… are wider than a phone: they wrap (dialogs.css). */}
                 <span className="member-actions member-actions-wrap">
