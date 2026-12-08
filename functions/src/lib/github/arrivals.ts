@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Which units new on GitHub come into Bikeshed, and where, and which wait and why, weighed against the names Bikeshed holds (SPEC §27).
 
-import { fileNameOf, sameUnit, type Classified, type PageReason, type Space, type Unit, type UnitKind } from "./classify";
+import { fileNameOf, type Classified, type PageReason, type Space, type Unit } from "./classify";
 import { fileKeys, nameKey } from "./names";
 
 /**
@@ -35,13 +35,17 @@ import { fileKeys, nameKey } from "./names";
  * twin of it (call 11): it doesn't come in, and it is no page entry either,
  * since the send meets GitHub's file there and adopts it when it is the
  * same, or carries the document's copy in a pull request instead
- * (lib/github/outbound.ts). So is a unit that is a directory, a bundle, a
- * template or a design, at exactly the directory a document never sent is
- * laid out at (`unsentDirs`, ruling 5a-R31), when it is the unit that
- * document would come back as, of its kind and with its page (`sameUnit`,
- * ruling 5a-R36). One differing from it in letter case or form, or of
- * another kind, an HTML bundle against a Markdown one say, is in its way as
- * any name is.
+ * (lib/github/outbound.ts). So is every unit, and every page that won't
+ * sync, at or beneath the directory a document never sent is laid out at,
+ * when every page GitHub has there is one that document writes
+ * (`unsentDirs`, lib/github/classify.ts `directoryReading`, rulings 5a-R31,
+ * 5a-R37): GitHub's directory is that document's own shape, however the
+ * classifier reads it, a bundle, a folder of pages, or a page whose name
+ * isn't `index`, and the send adopts it or carries the document's copy in a
+ * pull request. Unless something else is in its way too: the document's
+ * directory then waits as a directory in the way does. A directory holding
+ * a page that document doesn't write is the other kind (ruling 5a-R36), and
+ * what is there is in its way as any name is.
  *
  * A unit in the way doesn't come in: it is not synced `taken-in-bikeshed`,
  * naming the first name in its way. A directory in the way is one entry, and
@@ -73,10 +77,10 @@ export interface ArrivalInput {
   /**
    * Per folder id, the names it holds: its live documents' file names, and its live subfolders' names. `unsent` are those of its
    * documents never sent, no record naming a file of theirs: a page at exactly one's path is that document's. `unsentDirs` are those
-   * of them laid out as a directory, by that directory's name, each with its file name and the unit it would come back as: that unit
-   * there is that document's (rulings 5a-R31, 5a-R36).
+   * of them laid out as a directory whose every page on GitHub is one it writes (`directoryReading` reads it `own`), each by that
+   * directory's name, with its file name: all there is that document's (rulings 5a-R31, 5a-R37).
    */
-  names: Record<string, { documents: string[]; folders: string[]; unsent?: string[]; unsentDirs?: Record<string, { fileName: string; kind: UnitKind; page: string }> }>;
+  names: Record<string, { documents: string[]; folders: string[]; unsent?: string[]; unsentDirs?: Record<string, string> }>;
   /** Each reserved id, with the page path it was reserved for. */
   reservations: Record<string, { path: string }>;
   /**
@@ -145,10 +149,36 @@ export function planArrivals(input: ArrivalInput): ArrivalPlan {
   };
 
   /**
+   * Each directory GitHub holds as a never-sent document's own shape (`unsentDirs`): the folder that document is in, its file name,
+   * and the first name in its way there but its own, if any.
+   */
+  const own = new Map<string, { folder: string; fileName: string; inWay?: string }>();
+  for (const id of Object.keys(input.names).sort(byString)) {
+    const dirs = input.names[id].unsentDirs ?? {};
+    const at = id === mapping.folderId ? mapping.path : Object.hasOwn(input.folders, id) ? input.folders[id].dir : undefined;
+    if (at === undefined) continue;
+    for (const name of Object.keys(dirs).sort(byString)) {
+      const inWay = inTheWay(id, at, fileKeys(dirs[name]), dirs[name]);
+      own.set(join(at, name), { folder: id, fileName: dirs[name], ...(inWay !== undefined ? { inWay } : {}) });
+    }
+  }
+  /** The never-sent document's own directory a path lies at or beneath, if any. */
+  const ownAt = (path: string): { dir: string; folder: string; inWay?: string } | undefined => {
+    for (let d = path; d.length > mapping.path.length && d.startsWith(prefix); d = dirOf(d)) {
+      const o = own.get(d);
+      if (o) return { dir: d, ...o };
+    }
+    return undefined;
+  };
+
+  /**
    * Where a unit stands: it comes in, it is the never-sent document's whose exact path it is (`joins`), or the directory or unit in
    * the way, the name in its way, and the folder it would be in.
    */
   const weigh = (unit: Unit): { path: string; name: string; folder: string } | "joins" | null => {
+    // At or beneath a never-sent document's own directory: that document's, unless something else is in its way (ruling 5a-R37).
+    const mine = ownAt(unit.path);
+    if (mine) return mine.inWay === undefined ? "joins" : { path: mine.dir, name: mine.inWay, folder: mine.folder };
     let at = mapping.folderId;
     let dir = mapping.path;
     /** Past the first folder to be made: the folders beneath it are new, and hold nothing in Bikeshed yet. */
@@ -166,21 +196,21 @@ export function planArrivals(input: ArrivalInput): ArrivalPlan {
       if (name !== undefined) return { path: dir, name, folder: at };
       making = true;
     }
-    // A page of exactly a never-sent document's name, or a directory of exactly the directory one is laid out at, beside it: that
-    // document's, unless something else is in its way too (ruling 5a-R31).
-    const dirs = namesOf(at).unsentDirs ?? {};
-    const exact = making
-      ? undefined
-      : unit.path !== unit.page
-        ? Object.hasOwn(dirs, unit.name) && sameUnit(unit, dirs[unit.name]) ? dirs[unit.name].fileName : undefined
-        : (unit.kind === "markdown" || unit.kind === "html") && (namesOf(at).unsent ?? []).includes(unit.name) ? unit.name : undefined;
+    // A page of exactly a never-sent document's name beside it: that document's, unless something else is in its way too (call 11).
+    const exact = !making && unit.path === unit.page && (unit.kind === "markdown" || unit.kind === "html") && (namesOf(at).unsent ?? []).includes(unit.name) ? unit.name : undefined;
     const name = inTheWay(making ? null : at, unit.dir, fileKeys(fileNameOf(unit)), exact);
     if (name === undefined) return exact !== undefined ? "joins" : null;
     return { path: unit.path, name, folder: at };
   };
 
   const notSynced = new Map<string, ArrivalPlan["notSynced"][number]>();
-  for (const n of input.classified.notSynced) notSynced.set(n.path, { path: n.path, reason: n.reason, ...(n.detail ? { detail: [...n.detail] } : {}), folder: nearest(dirOf(n.path)) });
+  for (const n of input.classified.notSynced) {
+    // In a never-sent document's own directory, a twin of another of its pages say: that document's, never an entry of its own. One
+    // in its way waits as the directory, which accounts for everything beneath it.
+    const mine = ownAt(n.path);
+    if (mine && mine.inWay === undefined) continue;
+    notSynced.set(n.path, { path: n.path, reason: n.reason, ...(n.detail ? { detail: [...n.detail] } : {}), folder: nearest(dirOf(n.path)) });
+  }
   const coming: Unit[] = [];
   for (const unit of [...input.classified.units].sort((a, b) => byString(a.path, b.path))) {
     const taken = weigh(unit);

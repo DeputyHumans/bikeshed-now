@@ -766,7 +766,8 @@ test("a never-sent directory document whose directory GitHub holds only a pictur
 
 for (const [label, files, there] of [
   ["a folder of pages", { "docs/guide/notes.md": "# Notes\n" }, ["docs/guide/notes.md"]],
-  ["its own page beside another, a folder as MkDocs lays one out", { "docs/guide/index.md": "# Guide\n", "docs/guide/shot.png": PNG, "docs/guide/notes.md": "# Notes\n" }, ["docs/guide/index.md", "docs/guide/notes.md"]],
+  // Its own page there is no clash: only the page it doesn't write is named (ruling 5a-R37).
+  ["its own page beside another, a folder as MkDocs lays one out", { "docs/guide/index.md": "# Guide\n", "docs/guide/shot.png": PNG, "docs/guide/notes.md": "# Notes\n" }, ["docs/guide/notes.md"]],
   ["an HTML bundle, where it is a Markdown one", { "docs/guide/index.html": "<p>Guide</p>\n", "docs/guide/more.png": PNG }, ["docs/guide/index.html"]],
 ]) {
   test(`a never-sent bundle meeting ${label} at its directory is the other kind: held taken-on-github, nothing written there, and GitHub's pages never taken into it (ruling 5a-R36)`, async () => {
@@ -783,12 +784,72 @@ for (const [label, files, there] of [
       await w.kick();
     }
     assert.deepEqual(stateOf(w, "guide"), ["held", "taken-on-github", "docs/guide"]);
-    assert.deepEqual(w.doc("guide").sync.detail, there, "naming GitHub's pages there");
+    assert.deepEqual(w.doc("guide").sync.detail, there, "naming GitHub's pages there that it doesn't write");
     assert.deepEqual([w.doc("guide").currentVersion, w.head().sha, w.files()], ["v1", head, github], "nothing written on either side, pass after pass");
     assert.deepEqual([docIds(w), (w.gh.state.pulls[101] ?? []).length], [["guide"], 0], "no pull request, and nothing came in over it");
     assert.deepEqual(pages(w), waits, "GitHub's pages wait as arrivals weigh them");
   });
 }
+
+for (const [label, kind, doc, files] of [
+  ["an HTML bundle whose page is slides.html", "document", { title: "Deck", files: { "slides.html": "<!doctype html><title>Deck</title><p>Deck</p>\n", "style.css": "p {}\n" }, format: "html", entry: "slides.html" }, { "docs/deck/slides.html": "<!doctype html><title>Deck</title><p>Deck</p>\n", "docs/deck/style.css": "p {}\n" }],
+  ["a Markdown bundle holding another Markdown file", "document", { title: "Deck", ...bundle("# Guide\n", PNG, { "chapter.md": "# Chapter\n", "CLAUDE.md": "Keep it short.\n" }) }, { "docs/deck/index.md": "# Guide\n", "docs/deck/chapter.md": "# Chapter\n", "docs/deck/CLAUDE.md": "Keep it short.\n", "docs/deck/shot.png": PNG }],
+  ["a Markdown bundle whose page is README.md", "document", { title: "Deck", files: { "README.md": "# Guide\n", "README.html": "<p>Guide</p>", "shot.png": PNG }, format: "markdown", entry: "README.html", sourceEntry: "README.md" }, { "docs/deck/README.md": "# Guide\n", "docs/deck/shot.png": PNG }],
+  ["a template whose page is main.html, a README beside it", "template", { title: "Deck", kind: "template", files: { "main.html": "<!doctype html><title>[Title]</title><p>[Body]</p>\n", "README.md": "# How to fill it in\n" }, format: "html", entry: "main.html" }, { "docs/deck/main.html": "<!doctype html><title>[Title]</title><p>[Body]</p>\n", "docs/deck/README.md": "# How to fill it in\n" }],
+]) {
+  test(`a document made after connecting meets exactly its own copy, ${label}, which the classifier reads as no unit of its: adopted, never held, no page entry, and the pass after writes nothing (ruling 5a-R37)`, async () => {
+    const w = world();
+    if (kind === "template") space(w, "template");
+    w.publish("deck", "hb", doc);
+    w.push(files);
+    const head = w.head().sha;
+    await w.pass();
+    assert.deepEqual([docIds(w), pages(w)], [["deck"], []], "nothing came in beside it, and no page entry, from the first pass");
+    assert.deepEqual(stateOf(w, "deck"), ["synced", undefined, "docs/deck"]);
+    assert.deepEqual([w.doc("deck").currentVersion, w.item("deck").version, w.item("deck").pr], ["v1", "v1", undefined]);
+    assert.deepEqual(Object.keys(w.item("deck").paths).sort(), Object.keys(files).sort(), "adopted where GitHub has it");
+    assert.deepEqual([w.head().sha, (w.gh.state.pulls[101] ?? []).length], [head, 0], "no commit and no pull request");
+    const asked = w.gh.requests.length;
+    const before = snapshot(w);
+    w.clock += MIN;
+    await w.kick();
+    assert.deepEqual(w.gh.requests.slice(asked).filter((r) => r.method !== "GET").map((r) => `${r.method} ${r.path}`), [], "the pass after writes nothing to GitHub");
+    assert.equal(snapshot(w), before, "nor to Bikeshed");
+    assert.deepEqual(pages(w), []);
+  });
+}
+
+test("a document made after connecting meets its own shape with a file of its differing, which the classifier reads as a folder of pages: a taken pull request, no twin, no page entry (ruling 5a-R37)", async () => {
+  // Every page GitHub has there is one the deck writes, so GitHub's directory is the deck's: the stylesheet differs, and a pull request
+  // carries Bikeshed's copy, as for a bundle (ruling 5a-R33).
+  const w = world();
+  w.publish("deck", "hb", { title: "Deck", files: { "slides.html": "<!doctype html><title>Deck</title><p>Deck</p>\n", "style.css": "p {}\n" }, format: "html", entry: "slides.html" });
+  w.push({ "docs/deck/slides.html": "<!doctype html><title>Deck</title><p>Deck</p>\n", "docs/deck/style.css": "p { color: red }\n" });
+  const head = w.head().sha;
+  await w.pass();
+  assert.deepEqual([docIds(w), pages(w)], [["deck"], []], "no twin, no page entry");
+  assert.deepEqual(stateOf(w, "deck"), ["conflict", "taken-on-github", "docs/deck"]);
+  assert.deepEqual(w.doc("deck").sync.detail, ["docs/deck/style.css"]);
+  assert.deepEqual([w.item("deck").pr.kind, w.item("deck").pr.number, w.item("deck").version], ["taken", 1, null]);
+  assert.equal(w.head().sha, head, "nothing is written to the branch");
+});
+
+test("a bundle renamed in Bikeshed, and a new one given its old name in the same pass: the new one goes where the old one was, whose pages are its record's, never in the new one's way (ruling 5a-R37)", async () => {
+  const w = world();
+  w.publish("old", "hb", { title: "Guide", ...bundle("# Old guide\n", PNG, { "notes.md": "# Notes\n" }) });
+  await w.pass();
+  assert.deepEqual(stateOf(w, "old"), ["synced", undefined, "docs/guide"]);
+  w.doc("old").fileName = "manual.md";
+  w.publish("new", "hb", { title: "Guide", ...bundle("# New guide\n") });
+  w.doc("new").fileName = "guide.md";
+  w.clock += MIN;
+  await w.kick();
+  // The old notes.md is no page of GitHub's in the new one's directory: the old record's, which moves it.
+  assert.deepEqual([stateOf(w, "old"), stateOf(w, "new")], [["synced", undefined, "docs/manual"], ["synced", undefined, "docs/guide"]]);
+  assert.deepEqual(Object.keys(w.files()).filter((p) => p.startsWith("docs/")).sort(), ["docs/guide/index.md", "docs/guide/shot.png", "docs/manual/index.md", "docs/manual/notes.md", "docs/manual/shot.png"]);
+  assert.equal(w.files()["docs/guide/index.md"], "# New guide\n");
+  assert.deepEqual([pages(w), (w.gh.state.pulls[101] ?? []).length], [[], 0]);
+});
 
 test("a bundle at the directory a never-sent single-page document would take only as a directory is in its way, never its (ruling 5a-R31)", async () => {
   // Plan is one file, plan.md: GitHub's plan/ is not where it goes, so it is no part of it, and waits as any name in its way does.

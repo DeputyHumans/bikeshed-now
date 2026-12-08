@@ -106,10 +106,10 @@ import { openPull as pullIsOpen, pullRecordOf, pullRefusedLately, type PullRecor
 import { publicByHome, publicNow, repoMayHold, visibilityOf } from "./connect";
 import { gitBlobSha, isUtf8Text } from "./gitsha";
 import { IGNORE_FILE, IGNORE_MAX_BYTES, ignoring, parseIgnore, type IgnoreRules } from "./ignore";
-import { classify, sameUnit, type Unit } from "./classify";
-import { IMPORTED_MODES, leftOut, pageOfRecord, shapeOf, type InboundHold } from "./inbound";
+import { directoryReading } from "./classify";
+import { IMPORTED_MODES, pageOfRecord, shapeOf, type InboundHold } from "./inbound";
 import { directoryOf, type LayoutOutput } from "./layout";
-import { asUnit, chunkNames, fileNameIn, formatOf, layoutOfVersion, MAX_FILE_BYTES, pageOfVersion, SEED_CHUNK } from "./laidout";
+import { chunkNames, fileNameIn, formatOf, layoutOfVersion, MAX_FILE_BYTES, pageOfVersion, SEED_CHUNK } from "./laidout";
 import { buildTree, checkedCommit, checkedMove, forgetBlobs, HandOver, INLINE_FILE_BYTES, LeaseLost, MAX_INLINE_BYTES, TreeFault, type TreeWrite } from "./commit";
 // What a pass writes to GitHub with, and the limits it keeps, as every reader of the send has always found them here.
 export { BLOB_MEMORY_MS, FORGET_AGAIN_MS, forgetBlobs, forgetsRemembered, INLINE_FILE_BYTES, LeaseLost, MAX_INLINE_BYTES, POST_SPACING_MS, writeTimeoutMs } from "./commit";
@@ -1266,34 +1266,27 @@ function withCopies(items: PlanItem[], g: Gathered, github: ReadonlyMap<string, 
 }
 
 /**
- * Each live directory item never sent, weighed against what GitHub holds at
- * and beneath its directory, as the classifier reads it there
- * (lib/github/classify.ts), only for an item GitHub has anything beneath:
+ * Each live directory item never sent, weighed against what GitHub holds
+ * beneath its directory by path, against the paths it writes there
+ * (lib/github/classify.ts `directoryReading`, ruling 5a-R37), beside what the
+ * records account for, only for an item GitHub has anything beneath:
  *
- * - the unit it would come back as, of its kind and with its page
- *   (`sameUnit`), which joins it (ruling 5a-R31): each file that unit holds
- *   that the item doesn't write, a file of mode 100644 or 100755 neither left
- *   out (lib/github/inbound.ts `leftOut`) nor matched by .bikeshedignore, is
- *   `beneath` it, which the plan weighs as a difference, a pull request's to
- *   carry (ruling 5a-R33);
- * - pages there that are no such unit, one of another kind or format, a
- *   folder of pages, or pages that won't sync: the other kind (ruling
- *   5a-R36). The item is held `taken-on-github`, naming them, and nothing of
- *   it is written there, so GitHub's pages stay theirs, waiting as arrivals
- *   weigh them, never taken into the document;
- * - no page at or beneath it, pictures alone say: no difference, and the item
- *   goes beside what GitHub holds (ruling 5a-R35).
+ * - every page there one it writes, GitHub's directory its own shape: each
+ *   file there it doesn't write, one a unit there would hold, is `beneath`
+ *   it, which the plan weighs as a difference, a pull request's to carry
+ *   (ruling 5a-R33), as it weighs a file it writes that GitHub has with other
+ *   bytes; what is the same is adopted;
+ * - a page there it doesn't write: the other kind, a folder of pages or a
+ *   unit of another kind (ruling 5a-R36). The item is held `taken-on-github`,
+ *   naming those pages, and nothing of it is written there, so GitHub's pages
+ *   stay theirs, waiting as arrivals weigh them, never taken into the
+ *   document;
+ * - no page there, pictures alone say: no difference, and the item goes
+ *   beside what GitHub holds (ruling 5a-R35).
  *
- * The branch is walked once for all of them, and a mapping is classified only
- * when one of its items has something beneath.
+ * The branch is walked once for all of them.
  */
-function withBeneath(
-  items: PlanItem[],
-  g: Gathered,
-  github: ReadonlyMap<string, TreeEntry>,
-  ignored: (path: string, dir: boolean) => boolean,
-  spaceOf: (root: string) => Kind,
-): PlanItem[] {
+function withBeneath(items: PlanItem[], g: Gathered, github: ReadonlyMap<string, TreeEntry>, ignored: (path: string, dir: boolean) => boolean): PlanItem[] {
   const dirs = new Map<string, PlanItem>();
   for (const it of items) {
     const rec = g.records.get(it.docId);
@@ -1302,42 +1295,29 @@ function withBeneath(
     dirs.set(it.path, it);
   }
   if (dirs.size === 0) return items;
-  const found = new Map<string, string[]>();
-  const anything = new Set<string>();
+  const found = new Map<string, [string, TreeEntry][]>();
   for (const [path, e] of github) {
     for (let at = path.lastIndexOf("/"); at > 0; at = path.lastIndexOf("/", at - 1)) {
       const it = dirs.get(path.slice(0, at));
       if (!it) continue;
-      anything.add(it.docId);
-      const writes = it.layout!.paths.some((f) => f.repoPath === path);
-      const kind = g.live.get(it.docId)?.kind ?? "document";
-      const holds = e.type === "blob" && IMPORTED_MODES.includes(e.mode) && !leftOut(path.slice(at + 1), kind) && !ignored(path, false);
-      if (!writes && holds) found.set(it.docId, [...(found.get(it.docId) ?? []), path]);
+      (found.get(it.docId) ?? found.set(it.docId, []).get(it.docId)!).push([path, e]);
       break;
     }
   }
-  if (anything.size === 0) return items;
-  // Read as arrivals read it: beside what the records account for, and Bikeshed's own folders.
-  const units = new Map<string, Unit>();
-  const pages: string[] = [];
-  const entries = github as Map<string, TreeEntry>;
+  if (found.size === 0) return items;
+  // What a record accounts for is its, never GitHub's in the way: each file it names, and all beneath a directory-shaped one's path.
   const claimed = new Set([...g.records.values()].flatMap((r) => [...Object.keys(r.paths), ...(recordShape(r) === "directory" && r.path ? [r.path] : [])]));
-  for (const root of new Set([...dirs.values()].filter((it) => anything.has(it.docId)).map((it) => it.root))) {
-    const classified = classify({ root: g.roots.get(root) ?? "", space: spaceOf(root), entries, ignored, known: { folders: new Set(g.dirNames.keys()), claimed } });
-    for (const u of classified.units) {
-      units.set(u.path, u);
-      pages.push(u.page);
-    }
-    for (const n of classified.notSynced) pages.push(n.path);
-  }
-  const atOrBeneath = (dir: string, p: string) => p === dir || p.startsWith(`${dir}/`);
+  const owned = (path: string) => {
+    for (let at = path.length; at > 0; at = path.lastIndexOf("/", at - 1)) if (claimed.has(path.slice(0, at))) return true;
+    return false;
+  };
   return items.map((it) => {
-    if (!anything.has(it.docId)) return it;
-    const live = g.live.get(it.docId);
-    const unit = units.get(it.path!);
-    if (unit && live && sameUnit(unit, asUnit(live.kind, live.version))) return found.has(it.docId) ? { ...it, beneath: found.get(it.docId)!.sort(byString) } : it;
-    const there = pages.filter((p) => atOrBeneath(it.path!, p)).sort(byString);
-    return there.length > 0 ? { ...it, hold: { reason: "taken-on-github", detail: there } } : it;
+    const there = found.get(it.docId);
+    if (!there) return it;
+    const kind = g.live.get(it.docId)?.kind ?? "document";
+    const reading = directoryReading({ dir: it.path!, kind, writes: it.layout!.paths.map((f) => f.repoPath), github: there, ignored, owned });
+    if (reading.as === "clash") return { ...it, hold: { reason: "taken-on-github", detail: reading.pages } };
+    return reading.as === "own" && reading.more.length > 0 ? { ...it, beneath: reading.more } : it;
   });
 }
 
@@ -2496,8 +2476,7 @@ async function execute(s: Send, g: Gathered, reader: Reader): Promise<SendOutcom
     await pagesOfGone(p, g, g.items, ignored, gonePages);
     const left = leftAlone(g.items, g.records, ignored, g.live, gonePages);
     // A loose page's copies are weighed against what was agreed of each, never sent (lib/github/shown.ts).
-    const spaceOf = (root: string) => kindOf({ kind: s.mappings.find(([id]) => id === root)?.[1].space });
-    const items = withBeneath(withCopies(left.items, g, github, ignored), g, github, ignored, spaceOf);
+    const items = withBeneath(withCopies(left.items, g, github, ignored), g, github, ignored);
     const plan = planOutbound({ items, records: left.records, github: Object.fromEntries([...github].map(([path, e]) => [path, e.sha])) });
     carry(plan, left.carried);
     // A conflict whose pull request has its number says it (call 5).

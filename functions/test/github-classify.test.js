@@ -530,3 +530,74 @@ test("what layoutOf sends classifies back as the same unit, with the same fileNa
   assert.deepEqual([...kinds].sort(), ["design", "html", "html-bundle", "markdown", "markdown-bundle", "template"]);
   assert.ok(units > CASES * 2, `${units} units`);
 });
+
+test("a directory is read against the paths a never-sent document writes there, never by what the classifier makes of it (ruling 5a-R37)", () => {
+  const { directoryReading } = lib();
+  const at = (p) => (typeof p === "string" ? `docs/d/${p}` : [`docs/d/${p[0]}`, p[1]]);
+  const read = (writes, paths, { kind = "document", ignored = () => false, owned } = {}) =>
+    directoryReading({ dir: "docs/d", kind, writes: writes.map(at), github: branch([...paths.map(at), "docs/d.md", "docs/dd/x.md"]), ignored, ...(owned ? { owned } : {}) });
+  const own = { as: "own", more: [] };
+  // Its own copy, however the classifier reads it: an HTML bundle whose page is slides.html, a Markdown bundle holding chapter.md
+  // or CLAUDE.md, one whose page is README.md or index.markdown, a template whose page is main.html, and the usual bundle.
+  for (const files of [["slides.html", "style.css"], ["index.md", "chapter.md", "CLAUDE.md", "shot.png"], ["README.md", "shot.png"], ["index.markdown"], ["index.md", "shot.png"]]) {
+    assert.deepEqual(read(files, files), own, files.join(", "));
+  }
+  assert.deepEqual(read(["main.html", "README.md"], ["main.html", "README.md"], { kind: "template" }), own);
+  // Only some of its paths there, every page there its own: its own still, the rest sent.
+  assert.deepEqual(read(["index.md", "shot.png"], ["index.md"]), own);
+  // A file more beside its own pages: its own, the file more named, a pull request's to carry (ruling 5a-R33).
+  assert.deepEqual(read(["index.md", "shot.png"], ["index.md", "shot.png", "more.png", "img/more.svg"]), { as: "own", more: ["docs/d/img/more.svg", "docs/d/more.png"] });
+  // One of its paths in another letter case is its path, which the compare and the send each hold as a letter case.
+  assert.deepEqual(read(["index.md", "shot.png"], ["Index.md", "SHOT.png"]), own);
+  // A page it doesn't write is the other kind, a folder of pages or another unit, each such page named and only those (ruling 5a-R36).
+  assert.deepEqual(read(["index.md", "shot.png"], ["index.md", "shot.png", "notes.md", "sub/setup.md"]), { as: "clash", pages: ["docs/d/notes.md", "docs/d/sub/setup.md"] });
+  // A Markdown document never writes its rendering, so GitHub's index.html is an HTML bundle's page.
+  assert.deepEqual(read(["index.md", "shot.png"], ["index.html", "more.png"]), { as: "clash", pages: ["docs/d/index.html"] });
+  assert.deepEqual(read(["index.html"], ["index.md"], { kind: "template" }), { as: "clash", pages: ["docs/d/index.md"] });
+  // No page there: no difference, and it goes beside (ruling 5a-R35).
+  assert.deepEqual(read(["index.md", "shot.png"], ["logo.png", "shot.png"]), { as: "beside" });
+  assert.deepEqual(read(["index.md"], []), { as: "beside" });
+  // Only what a unit could hold counts: a link, a dot-path, node_modules, what .bikeshedignore matches, what a record accounts for,
+  // and what a design's build writes, are no page and no file more.
+  const extras = [["notes.md", link()], ".notes/a.md", "node_modules/a/README.md", "drafts/x.md", "old.md"];
+  assert.deepEqual(read(["index.md"], ["index.md", ...extras], { ignored: (p) => p.startsWith("docs/d/drafts/"), owned: (p) => p === "docs/d/old.md" }), own);
+  assert.deepEqual(read(["DESIGN.md"], ["design.md", "index.html", "exports/tokens.html", "_design/x.md"], { kind: "design" }), own);
+  // Without those rules each is a page: the same files, none of them left out, are the other kind.
+  assert.deepEqual(read(["index.md"], ["index.md", "drafts/x.md", "old.md"]), { as: "clash", pages: ["docs/d/drafts/x.md", "docs/d/old.md"] });
+  assert.deepEqual(read(["DESIGN.md"], ["DESIGN.md", "index.html"]), { as: "clash", pages: ["docs/d/index.html"] });
+});
+
+test("whatever a directory document's layout sends reads back as its own, however the classifier reads it, an entry not named index or a Markdown page beside its page; a file more is named, and a page more is the other kind (ruling 5a-R37)", () => {
+  const { directoryReading } = lib();
+  let read = 0;
+  const pages = new Set();
+  for (let seed = FIRST_SEED; seed < FIRST_SEED + CASES; seed++) {
+    const r = prng(seed);
+    const pick = (xs) => xs[Math.floor(r() * xs.length)];
+    const some = (xs, n) => xs.filter(() => r() < n);
+    const kind = pick(["document", "template", "design"]);
+    const markdown = kind !== "design" && r() < 0.5;
+    // The pages the classifier can't read back as the unit, beside those it can.
+    const page = kind === "design" ? "DESIGN.md" : markdown ? pick(["index.md", "README.md", "index.markdown", "guide.md"]) : pick(["index.html", "index.htm", "slides.html", "deck/start.html"]);
+    const rendered = markdown ? page.replace(/\.(md|markdown)$/, ".html") : null;
+    const files = [...new Set([page, ...(rendered ? [rendered] : []), ...some(OTHER_PAGES, 0.3), ...some(["AGENTS.md", "VOICE.md", "CLAUDE.md", "chapter.md"], 0.2), ...some(ASSETS, 0.3), ...(kind === "design" ? ["index.html", "_design/tokens.css", "exports/tailwind.css"] : [])])];
+    const item = {
+      kind, format: markdown ? "markdown" : "html", dir: pick(["", "docs"]), fileName: pick(STEMS) + (kind === "document" ? (markdown ? ".md" : ".html") : ""), shape: "directory",
+      files: files.map((rel) => ({ rel, size: 1 })), entry: kind === "design" ? "index.html" : markdown ? rendered : page, sourceEntry: kind === "design" ? "DESIGN.md" : markdown ? page : null,
+    };
+    const out = layoutOf(item);
+    if (!out.directory || out.paths.length === 0) continue;
+    const dir = out.paths[0].repoPath.slice(0, out.paths[0].repoPath.length - out.paths[0].rel.length - 1);
+    const writes = out.paths.map((p) => p.repoPath);
+    // GitHub holds exactly what it sends, and, outside its directory, a LICENSE and a page of its name.
+    const github = (more) => [...writes.map((p) => [p, blob()]), [join(item.dir, "LICENSE"), blob()], [`${dir}.md`, blob()], ...more.map((p) => [`${dir}/${p}`, blob()])];
+    const label = `seed ${seed}: ${JSON.stringify(item)}`;
+    assert.deepEqual(directoryReading({ dir, kind, writes, github: github([]), ignored: () => false }), { as: "own", more: [] }, label);
+    assert.deepEqual(directoryReading({ dir, kind, writes, github: github(["zz/more.png"]), ignored: () => false }), { as: "own", more: [`${dir}/zz/more.png`] }, label);
+    assert.deepEqual(directoryReading({ dir, kind, writes, github: github(["zz/more.png", "zz/more.md"]), ignored: () => false }), { as: "clash", pages: [`${dir}/zz/more.md`] }, label);
+    read += 1;
+    pages.add(page);
+  }
+  assert.ok(read > CASES * 0.9, `${read} layouts read`);
+  assert.equal(pages.size, 9, "every page the generator names, the classifier's misreadings among them");
+});

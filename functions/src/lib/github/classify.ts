@@ -2,7 +2,7 @@
 // What a mapping's files on GitHub are to Bikeshed, by the layout table: units, folders, pages that don't sync and why, and files left alone (SPEC §27).
 
 import { isLeftOut, safeBundleRelPath } from "../bundle";
-import { IMPORTED_MODES, type InboundEntry } from "./inbound";
+import { IMPORTED_MODES, leftOut, type InboundEntry } from "./inbound";
 import { DESIGN_WRITTEN } from "./layout";
 import { fileKeys, nameKey } from "./names";
 
@@ -305,17 +305,57 @@ export function classify(input: ClassifyInput): Classified {
   };
 }
 
+/** How what GitHub holds beneath a never-sent document's directory stands to it (`directoryReading`, ruling 5a-R37). */
+export type DirectoryReading = { as: "clash"; pages: string[] } | { as: "own"; more: string[] } | { as: "beside" };
+
 /**
- * Whether a unit GitHub has at a directory is the one a document laid out
- * there would come back as (`want`, lib/github/laidout.ts `asUnit`): of its
- * kind, and, but for a design, whose source is DESIGN.md however GitHub
- * spells it, with its page at the same name. Only such a unit joins a
- * document never sent; any other there, an HTML bundle against a Markdown
- * one or a template against a document, is the other kind (ruling 5a-R36).
+ * What GitHub holds beneath the directory a document never sent is laid out
+ * at, read against that document by path, never by what the classifier
+ * makes of the directory, since the send writes each file at its version's
+ * path and some layouts read back as a folder of pages or a loose page
+ * (ruling 5a-R37). `writes` are the paths its layout writes there
+ * (lib/github/laidout.ts `layoutOfVersion`, as the send lays it out); of
+ * GitHub's files there, only what a unit could hold counts: a file of mode
+ * 100644 or 100755, not left out (lib/github/inbound.ts `leftOut`), not
+ * matched by .bikeshedignore, and not a record's (`owned`). A path it writes
+ * is met in any letter case or Unicode form, as a clone meets it.
+ *
+ * - `clash`: a page there it doesn't write: GitHub's directory is the other
+ *   kind, a folder of pages or a unit of another kind (ruling 5a-R36). Its
+ *   `pages` are those pages.
+ * - `own`: every page there is one it writes: GitHub's directory is the
+ *   document's own shape. What is the same at its paths is adopted, and a
+ *   difference at one, or `more`, a file there it doesn't write, is a pull
+ *   request's to carry (ruling 5a-R33).
+ * - `beside`: no page there: no difference, and the document goes beside
+ *   what GitHub holds (ruling 5a-R35).
+ *
+ * The arrivals plan (through lib/github/ingest.ts), the send and connecting's
+ * compare all read a directory by this one test, so they never disagree.
+ * Pure.
  */
-export function sameUnit(unit: Pick<Unit, "kind" | "path" | "page">, want: { kind: UnitKind; page: string }): boolean {
-  if (unit.kind !== want.kind) return false;
-  return unit.kind === "design" || unit.page.slice(unit.path.length + 1) === want.page;
+export function directoryReading(input: {
+  dir: string;
+  kind: "document" | "template" | "design";
+  writes: Iterable<string>;
+  /** GitHub's entries beneath `dir`, by repository path; any elsewhere is no part of it. */
+  github: Iterable<readonly [string, InboundEntry | undefined]>;
+  ignored: (path: string, dir: boolean) => boolean;
+  owned?: (path: string) => boolean;
+}): DirectoryReading {
+  const prefix = `${input.dir}/`;
+  const mine = new Set([...input.writes].map(nameKey));
+  const pages: string[] = [];
+  const more: string[] = [];
+  let paged = false;
+  for (const [path, e] of input.github) {
+    if (!path.startsWith(prefix) || e === undefined || !imported(e) || leftOut(path.slice(prefix.length), input.kind) || input.ignored(path, false) || input.owned?.(path)) continue;
+    const page = PAGE.test(path);
+    paged ||= page;
+    if (!mine.has(nameKey(path))) (page ? pages : more).push(path);
+  }
+  if (pages.length > 0) return { as: "clash", pages: pages.sort(byString) };
+  return paged ? { as: "own", more: more.sort(byString) } : { as: "beside" };
 }
 
 /**

@@ -1379,8 +1379,33 @@ for (const [label, kind, setUp] of [
     w.push({ "brand/acme/DESIGN.md": ACME });
     return { folderId: "brand", path: "brand", at: "brand/acme", files: ["brand/acme/DESIGN.md"] };
   }],
+  // Laid out as the send lays each out, at its version's own paths, which the classifier reads as no unit of its own: a folder of
+  // pages, or a loose page in a folder (ruling 5a-R37).
+  ["an HTML bundle whose page is slides.html", "document", (w) => {
+    const page = "<!doctype html><title>Deck</title><p>Deck</p>\n";
+    w.publish("one", "plain", { title: "Deck", files: { "slides.html": page, "style.css": "p {}\n" }, format: "html", entry: "slides.html" });
+    w.push({ "notes/deck/slides.html": page, "notes/deck/style.css": "p {}\n" });
+    return { folderId: "plain", path: "notes", at: "notes/deck", files: ["notes/deck/slides.html", "notes/deck/style.css"] };
+  }],
+  ["a Markdown bundle holding another Markdown file", "document", (w) => {
+    w.publish("one", "plain", { title: "Guide", files: { "index.md": "# Guide\n", "index.html": "<p>Guide</p>", "chapter.md": "# Chapter\n", "shot.png": PNG }, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
+    w.push({ "notes/guide/index.md": "# Guide\n", "notes/guide/chapter.md": "# Chapter\n", "notes/guide/shot.png": PNG });
+    return { folderId: "plain", path: "notes", at: "notes/guide", files: ["notes/guide/chapter.md", "notes/guide/index.md", "notes/guide/shot.png"] };
+  }],
+  ["a Markdown bundle whose page is README.md", "document", (w) => {
+    w.publish("one", "plain", { title: "Guide", files: { "README.md": "# Guide\n", "README.html": "<p>Guide</p>", "shot.png": PNG }, format: "markdown", entry: "README.html", sourceEntry: "README.md" });
+    w.push({ "notes/guide/README.md": "# Guide\n", "notes/guide/shot.png": PNG });
+    return { folderId: "plain", path: "notes", at: "notes/guide", files: ["notes/guide/README.md", "notes/guide/shot.png"] };
+  }],
+  ["a template whose page is main.html", "template", (w) => {
+    spaceFolder(w, "forms", "Forms", "template");
+    const page = "<!doctype html><html><head><title>Invoice</title></head><body><p>[Client]</p></body></html>\n";
+    w.publish("one", "forms", { title: "Invoice", kind: "template", files: { "main.html": page, "README.md": "# How to fill it in\n" }, format: "html", entry: "main.html" });
+    w.push({ "forms/invoice/main.html": page, "forms/invoice/README.md": "# How to fill it in\n" });
+    return { folderId: "forms", path: "forms", at: "forms/invoice", files: ["forms/invoice/README.md", "forms/invoice/main.html"] };
+  }],
 ]) {
-  test(`${label} the same on both sides at connect joins its document: no page entry after the first pass, adopted with no commit, and the pass after writes nothing (ruling 5a-R31)`, async () => {
+  test(`${label} the same on both sides at connect joins its document: no page entry after the first pass, adopted with no commit, and the pass after writes nothing (rulings 5a-R31, 5a-R37)`, async () => {
     const { w, body } = bothSides();
     const { folderId, path, at: where, files } = setUp(w);
     const mapped = { ...body, mappings: [{ folderId, path }] };

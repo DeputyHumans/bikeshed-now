@@ -174,12 +174,12 @@ import { closedPull, closerOf, currentDraftOf, openPull as pullIsOpen, pullRefus
 import { getPull } from "./pullio";
 import { compareCommits, descendsFrom, Paused, type TreeEntry } from "./branch";
 import { answers, leaveOut, letGo, letGoListed, putBackEvery, settleGone, spend, tripBreaker, verdict, type Verdict } from "./breaker";
-import { classify, type UnitKind } from "./classify";
+import { classify, directoryReading } from "./classify";
 import { GithubError, installationApi, type GithubApi } from "./client";
 import { gitBlobSha, isUtf8Text } from "./gitsha";
 import { IMPORTED_MODES, leftOut, planInbound, type InboundAction, type InboundDoc, type InboundHold, type InboundHoldEntry, type InboundInput, type InboundPlan } from "./inbound";
 import { directoryOf } from "./layout";
-import { asUnit, layoutOfVersion } from "./laidout";
+import { layoutOfVersion } from "./laidout";
 import { assignWriters, eligibility, placedAt, rootOf, scanShown, shownAgain, shownDirectories, textKindOf, versionRoom, writesOf } from "./shown";
 import { connectionRef, ours, stillOurs } from "./lease";
 import { isOtherRoot } from "./marker";
@@ -553,10 +553,10 @@ class Run {
   /** For each newer version that differs from its record only in files never sent, those with a place on GitHub, by version path. */
   private readonly unsentMarked = new Map<string, string[]>();
   /**
-   * Each document never sent that the send would carry, laid out as a directory GitHub has something in: that directory's name, so a
-   * unit GitHub has there is that document's (ruling 5a-R31). Read once a loop, before what comes in is planned.
+   * Each document never sent that the send would carry, laid out as a directory GitHub holds as its own shape: that directory's name,
+   * so what GitHub has there is that document's (rulings 5a-R31, 5a-R37). Read once a loop, before what comes in is planned.
    */
-  private readonly unsentDirs = new Map<string, { name: string; kind: UnitKind; page: string }>();
+  private readonly unsentDirs = new Map<string, string>();
   private readonly via: string;
   /** What this loop holds, by document. */
   private readonly holds = new Map<string, InboundHoldEntry>();
@@ -971,7 +971,7 @@ class Run {
     const claimed = new Set(plan.claims);
     const memory = (ingested.arrived ??= new Map());
     const used = { ...spent, units: 0 };
-    await this.readUnsentDirs();
+    await this.readUnsentDirs(claimed);
     for (const root of [...this.listed.roots.keys()].sort(byString)) {
       if (this.mappingData.get(root)?.state !== "connected" || this.tripped.has(root)) continue;
       const planned = this.arrivalPlan(root, claimed);
@@ -1020,11 +1020,12 @@ class Run {
   /**
    * Each live document never sent that the send would carry (`unsentCarried`), whose directory GitHub has something in, and that the
    * send lays out as a directory there (lib/github/layout.ts): a template or a design always, a document by its current version's
-   * files, read only for such a one, as the send reads them (`versionFiles`). Its directory's name, kept for this loop's arrivals,
-   * so a bundle, a template or a design GitHub has at exactly that directory joins it as a page at a never-sent document's path does
-   * (ruling 5a-R31).
+   * files, read only for such a one, as the send reads them (`versionFiles`). When every page GitHub has there, beside what the
+   * records account for (`claimed`), is one its layout writes (lib/github/classify.ts `directoryReading`, the send's own test), its
+   * directory's name is kept for this loop's arrivals, so what GitHub has there joins it as a page at a never-sent document's path
+   * does, however the classifier reads it (rulings 5a-R31, 5a-R37).
    */
-  private async readUnsentDirs(): Promise<void> {
+  private async readUnsentDirs(claimed: ReadonlySet<string>): Promise<void> {
     this.unsentDirs.clear();
     const reads: { docId: string; data: DocumentData; dir: string; name: string; fileName: string; kind: Kind }[] = [];
     for (const [docId, d] of [...this.docs].sort(([a], [b]) => byString(a, b))) {
@@ -1036,11 +1037,14 @@ class Run {
       const kind = kindOf(d.data);
       const name = directoryOf(kind, fileName);
       if (this.entries.beneath(join(dir, name)).length === 0) continue;
-      // A design is always a directory, and is weighed by its kind alone; anything else by its version, which says its format and page.
-      if (kind === "design") this.unsentDirs.set(docId, { name, kind, page: "DESIGN.md" });
-      else if (typeof d.data.currentVersion === "string" && safeSegment(d.data.currentVersion)) reads.push({ docId, data: d.data, dir, name, fileName, kind });
+      if (typeof d.data.currentVersion === "string" && safeSegment(d.data.currentVersion)) reads.push({ docId, data: d.data, dir, name, fileName, kind });
     }
     const bucket = this.s.bucket ?? (() => admin.storage().bucket(bucketName()) as unknown as SendBucket);
+    // What a record accounts for is its, never GitHub's in the way: each path it claims, and all beneath a claimed directory.
+    const owned = (path: string) => {
+      for (let at = path.length; at > 0; at = path.lastIndexOf("/", at - 1)) if (claimed.has(path.slice(0, at))) return true;
+      return false;
+    };
     for (let i = 0; i < reads.length; i += CHUNK) {
       const chunk = reads.slice(i, i + CHUNK);
       const snaps = await this.db.getAll(...chunk.map((r) => docRef(this.db, asDocId(r.docId)).collection("versions").doc(String(r.data.currentVersion))));
@@ -1055,8 +1059,13 @@ class Run {
           if (error instanceof Error && error.message.startsWith("invalid")) continue;
           throw error;
         }
-        // The one reading of a version the send and connecting share (lib/github/laidout.ts), and the unit it comes back as.
-        if (layoutOfVersion({ kind: r.kind, version: v, fileName: r.fileName, dir: r.dir, files })?.layout.directory) this.unsentDirs.set(r.docId, { name: r.name, ...asUnit(r.kind, v) });
+        // The one reading of a version the send and connecting share (lib/github/laidout.ts), and of a directory against it.
+        const laid = layoutOfVersion({ kind: r.kind, version: v, fileName: r.fileName, dir: r.dir, files });
+        if (!laid?.layout.directory) continue;
+        const at = join(r.dir, r.name);
+        const github = this.entries.beneath(at).map((p) => [p, this.read.github.get(p)] as const);
+        const reading = directoryReading({ dir: at, kind: r.kind, writes: laid.layout.paths.map((x) => x.repoPath), github, ignored: this.read.ignored, owned });
+        if (reading.as === "own") this.unsentDirs.set(r.docId, r.name);
       }
     }
   }
@@ -1076,7 +1085,7 @@ class Run {
     const path = this.listed.roots.get(root) ?? "";
     const space = kindOf({ kind: this.mappingData.get(root)?.space });
     const folders: Record<string, { parentId: string | null; name: string; dir: string }> = {};
-    const names: Record<string, { documents: string[]; folders: string[]; unsent: string[]; unsentDirs: Record<string, { fileName: string; kind: UnitKind; page: string }> }> = {};
+    const names: Record<string, { documents: string[]; folders: string[]; unsent: string[]; unsentDirs: Record<string, string> }> = {};
     const namesIn = (id: string) => (names[id] ??= { documents: [], folders: [], unsent: [], unsentDirs: {} });
     for (const [id, f] of this.folders) {
       if (f.root !== root) continue;
@@ -1089,7 +1098,7 @@ class Run {
         namesIn(d.folderId).documents.push(d.data.fileName);
         if (this.unsentCarried(docId, d.data)) namesIn(d.folderId).unsent.push(d.data.fileName);
         const dir = this.unsentDirs.get(docId);
-        if (dir !== undefined) namesIn(d.folderId).unsentDirs[dir.name] = { fileName: d.data.fileName, kind: dir.kind, page: dir.page };
+        if (dir !== undefined) namesIn(d.folderId).unsentDirs[dir] = d.data.fileName;
       }
     }
     for (const m of made) namesIn(m.folderId).documents.push(m.fileName);

@@ -14,7 +14,6 @@ import type { DocumentData } from "firebase-admin/firestore";
 import { isPurged, isTrashed } from "../acl";
 import { kindOf, type Kind } from "../folders";
 import type { VersionFile } from "../storage";
-import type { UnitKind } from "./classify";
 import { layoutOf, type LayoutInput, type LayoutOutput } from "./layout";
 import { nameKey, seedFileName, type SeedFormat } from "./names";
 
@@ -34,19 +33,6 @@ export const formatOf = (v: DocumentData): SeedFormat => (v.format === "markdown
 /** A version's page, as the layout names it: the Markdown source if there is one, else the entry. */
 export const pageOfVersion = (version: DocumentData) =>
   typeof version.sourceEntry === "string" ? version.sourceEntry : version.format === "markdown" ? "index.md" : typeof version.entry === "string" ? version.entry : "index.html";
-
-/**
- * The unit a document laid out as a directory comes back from GitHub as
- * (lib/github/classify.ts), and its page there: a Markdown or an HTML
- * bundle for a document by its format, a template, or a design. A unit
- * GitHub has at its directory joins it only when it is this one
- * (`sameUnit`, ruling 5a-R36).
- */
-export function asUnit(kind: Kind, version: DocumentData): { kind: UnitKind; page: string } {
-  const page = pageOfVersion(version);
-  if (kind === "template" || kind === "design") return { kind, page };
-  return { kind: formatOf(version) === "markdown" ? "markdown-bundle" : "html-bundle", page };
-}
 
 /** What a folder holds that its documents' names are weighed against, as seeding reads it: its subfolders, and the documents at home or listed in it. */
 export interface NamingFolder {
