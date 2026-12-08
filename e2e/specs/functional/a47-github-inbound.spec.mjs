@@ -41,7 +41,10 @@
  *        a phone 390 wide lie wholly on the screen beside Remove…, the sheet
  *        never scrolling sideways. Put them back on GitHub returns the four
  *        on the fake and clears the pause;
- *        the second account's waits, `removed-on-github`, for its owner.
+ *        the second account's waits, `removed-on-github`, for its owner,
+ *        and the superadmin, who edits it through the folder, is told why
+ *        in its banner, whose Open on GitHub ↗ goes to the folder on the
+ *        fake GitHub that it left.
  *     8. The branch is deleted: the folder is paused, `branch-gone`, in the
  *        words of its card and its manage view, and nothing is removed.
  *   A47.2  The second account's document, at home in a folder of its own
@@ -73,7 +76,9 @@
  * breaker, so step 7 trashes the four and fails on "the breaker trips: the
  * mapping pauses"; `breaker-phone` puts back the manage view's row of
  * answers that never wraps, so on the phone Remove… runs off the sheet and
- * step 7 fails on "lie wholly on the screen";
+ * step 7 fails on "lie wholly on the screen"; `held-link` gives a held
+ * document's banner no link, so step 7 fails on "Open on GitHub ↗ goes to
+ * the folder it left";
  * `recent-own` has Recent count a version GitHub brought in as the owner's
  * own, so step 2 fails on "is nobody's own in the browser". And for A47.2:
  * `placed-author` has a commit name whoever published a filed document's
@@ -81,7 +86,7 @@
  * as the person who added it"; `placed-unlisted` never reads
  * GitHub's deletion of a filed document as a listing to take out, so it
  * waits for its owner and fails on "GitHub's deletion takes it out of the
- * folder, and never puts it in the Trash". Eight in all.
+ * folder, and never puts it in the Trash". Nine in all.
  *
  * When the stack does not answer: each case declares inconclusiveOnCaseTimeout
  * and inconclusiveOnRequestStall, so Hosting's cut-off ends it INCONCLUSIVE.
@@ -124,6 +129,9 @@ const EDITING_FIX = "Once the editor is closed and no draft is left, the change 
 const conflictFact = (n) => `It changed in Bikeshed and on GitHub. Pull request #${n} on GitHub has Bikeshed's copy.`;
 const conflictName = (n) => `Changed on both sides, in pull request #${n}`;
 const REMOVED_FACT = "It was removed from GitHub, and only its owner can put it in the Trash here.";
+const REMOVED_FIX = "Its owner can put it in the Trash, or move it out of this synced folder to keep it.";
+/** app/src/components/ViewerBanners.tsx: a held document's way to GitHub, where its hold names a change made there. */
+const OPEN_ON_GITHUB = "Open on GitHub ↗";
 const noAccessFact = (file) => `The person who connected this folder can't edit it, so GitHub's change to ${file} waits.`;
 /** sync.ts pausedWords, and removedLine for the manage view's `deletes` line. */
 const DELETES_WORDS = "Paused. GitHub removed many of its documents at once, so nothing was removed here yet. Choose Put them in the Trash to remove them here too, or Put them back on GitHub.";
@@ -561,6 +569,18 @@ scenario("A47.1 GitHub's changes come home through the pages: an edit is a new v
     const zCard = itemOn(u, { docId: docs.Z });
     await zCard.locator('.sync-chip[data-sync="waiting"]').waitFor({ state: "visible", timeout: UI_MS });
     assert.deepEqual(await chipsOf(zCard), [{ kind: "waiting", label: "Waiting", explanation: REMOVED_FACT }], "its card: Waiting, with the removed-on-github fact");
+
+    ctx.step("the superadmin, who edits the second account's document through the folder, opens it: its banner says why it waits, and Open on GitHub ↗ goes to the folder it left");
+    await openDoc(u, docs.Z);
+    const zBanner = u.page.locator(".banner").filter({ hasText: REMOVED_FACT });
+    await zBanner.waitFor({ state: "visible", timeout: UI_MS });
+    // The banner and its link are drawn from the record and GitHub's web address, which the page asks for once the banner wants a link.
+    const zLinks = await eventually(async () => {
+      const links = await zBanner.getByRole("link").evaluateAll((as) => as.map((a) => ({ name: a.textContent.trim(), href: a.getAttribute("href") })));
+      return links.length > 0 ? links : false;
+    }, { timeout: 15 * SECOND, interval: 250, message: "the banner's link to GitHub" }).catch(() => []);
+    const wikiOnGitHub = `${fake.origin}/${REPO}/tree/main/wiki`;
+    assert.deepEqual({ words: squash(await zBanner.innerText()), links: zLinks }, { words: `${REMOVED_FACT} ${REMOVED_FIX} ${OPEN_ON_GITHUB}`, links: [{ name: OPEN_ON_GITHUB, href: wikiOnGitHub }] }, "its banner: the fact, the fix, and Open on GitHub ↗ goes to the folder it left, on the fake GitHub's address the server gave, since the file is gone there");
 
     // --- 8 ---
     ctx.step("the branch is deleted: the folder is paused, branch-gone, and nothing is removed");

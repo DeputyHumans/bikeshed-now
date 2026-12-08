@@ -124,7 +124,7 @@ const changesOf = (commits) => commits.map((c) => c.changed);
 
 // --- A44.1 ----------------------------------------------------------------------
 
-scenario("A44.1 a connected folder goes to GitHub as one commit with no author, under names a title or an address never moves; a version and a move are one commit each, a file GitHub changed is held and never overwritten, and a refused push pauses the connection until Sync now", { tiers: ["local"], needs: ["github-fake"], timeoutMs: CASE_MS, inconclusiveOnCaseTimeout: true, inconclusiveOnRequestStall: true }, async (ctx) => {
+scenario("A44.1 a connected folder goes to GitHub as one commit with no author, under names a title or an address never moves; a version and a move are one commit each, a file GitHub changed is never overwritten and Bikeshed's copy goes in a pull request instead, and a refused push pauses the connection until Sync now", { tiers: ["local"], needs: ["github-fake"], timeoutMs: CASE_MS, inconclusiveOnCaseTimeout: true, inconclusiveOnRequestStall: true }, async (ctx) => {
   const fake = githubFake(target);
   const tag = caseTag();
   const name = `Manual ${tag}`;
@@ -334,7 +334,7 @@ scenario("A44.1 a connected folder goes to GitHub as one commit with no author, 
     hist = now.hist;
     const landed = commitsSince(hist, pushed.commit);
     assert.equal(landed.length, 1, `one commit once main takes updates: ${JSON.stringify(landed.map((c) => c.message))}`);
-    assert.deepEqual([landed[0].changed, historyFile(hist, MOVED_PATH)], [{ [MOVED_PATH]: gitBlobSha(MD[2]) }, MD[2]], "the third version's file, and nothing of the held page");
+    assert.deepEqual([landed[0].changed, historyFile(hist, MOVED_PATH)], [{ [MOVED_PATH]: gitBlobSha(MD[2]) }, MD[2]], "the third version's file, and nothing of the page its pull request carries");
     assert.deepEqual([now.conn?.state, now.conn?.reason ?? null], ["active", null], "the pause is gone");
     await manage.getByText("Connected", { exact: true }).waitFor({ timeout: UI_MS });
     const mapping = await readDoc(target, `githubConnections/${conn}/mappings/${F.folderId}`);

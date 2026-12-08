@@ -1,0 +1,11 @@
+--- a/app/src/workspace/sync.ts
++++ b/app/src/workspace/sync.ts
+@@ -695,7 +695,7 @@
+     sync.reason === "removed-on-github" ? marker?.path ?? ""
+     : sync.reason === "page-gone-on-github" ? parent || marker?.path || ""
+     : named ?? marker?.path ?? "";
+-  const link = there && marker?.repo && marker.branch ? { repo: marker.repo, branch: marker.branch, path: at } : null;
++  const link = there && marker?.repo && marker.branch && sync.state === "conflict" ? { repo: marker.repo, branch: marker.branch, path: at } : null;
+   // A conflict's pull request, once it has a number, is opened by a button of its own.
+   const pull = sync.state === "conflict" && typeof sync.pr === "number" && marker?.repo ? { pull: { repo: marker.repo, number: sync.pr, label: pullButton(sync.pr) } } : {};
+   return { ...words, link, ...pull };
