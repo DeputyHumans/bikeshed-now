@@ -368,7 +368,7 @@ describe("connecting", () => {
     await heading("Connected");
   });
 
-  const NONE = { markdown: 0, markdownBundles: 0, html: 0, htmlBundles: 0, folders: 0, templates: 0, designs: 0, notSynced: 0, ifShown: 0, leftAlone: 0 };
+  const NONE = { markdown: 0, markdownBundles: 0, html: 0, htmlBundles: 0, folders: 0, templates: 0, designs: 0, notSynced: 0, ifShown: 0, leftAlone: 0, matched: 0, sent: 0 };
 
   it("the dialog shows each row's counts before Connect", async () => {
     replies.preview = () =>
@@ -377,7 +377,7 @@ describe("connecting", () => {
           {
             folderId: "handbook",
             path: "docs/handbook",
-            counts: { ...NONE, markdown: 12, htmlBundles: 2, folders: 3, notSynced: 7, ifShown: 2, leftAlone: 3 },
+            counts: { ...NONE, markdown: 12, htmlBundles: 2, folders: 3, notSynced: 7, ifShown: 2, leftAlone: 3, matched: 4, sent: 5 },
             notSynced: [
               { path: "docs/handbook/link.md", reason: "link-on-github" },
               { path: "docs/handbook/t1.md", reason: "name-clash-on-github" },
@@ -405,6 +405,8 @@ describe("connecting", () => {
     expect(within(handbook).getByText("acme/handbook · main · docs/handbook ⇄ Handbook")).toBeTruthy();
     expect([...handbook.querySelectorAll(".share-sub")].map((e) => e.textContent)).toEqual([
       "Brings in 12 Markdown documents, 2 HTML bundles and 3 folders from docs/handbook.",
+      "4 documents are the same on both sides.",
+      "Sends 5 documents to docs/handbook.",
       "7 pages won't sync.",
       "2 other files come in only with a page that shows them.",
       "3 other files are left alone.",
@@ -419,11 +421,11 @@ describe("connecting", () => {
   });
 
   it("a row connecting would refuse says so in connect's words, and Connect waits until it changes", async () => {
-    const words = "docs/handbook on main already has pages, and Handbook isn't empty. To bring them in, connect an empty folder.";
+    const words = "docs/handbook/README.md is in Handbook and on main, and they differ. Make them the same, rename one, or connect an empty folder.";
     replies.preview = () =>
       json({
         rows: [
-          { folderId: "handbook", path: "docs/handbook", counts: { ...NONE, markdown: 2 }, notSynced: [], refusal: words },
+          { folderId: "handbook", path: "docs/handbook", counts: { ...NONE, markdown: 2, matched: 1, sent: 3 }, notSynced: [], refusal: words },
           { folderId: "policies", path: "docs/policies", counts: NONE, notSynced: [] },
         ],
       });
@@ -481,7 +483,7 @@ describe("connecting", () => {
     expect(screen.queryByText("Checking what each folder brings in…")).toBeNull();
     expect(posted.filter((p) => p.op === "preview")).toHaveLength(1);
     // Opening Confirm again asks again, once.
-    replies.preview = () => json({ rows: [{ folderId: "handbook", path: "handbook", counts: { markdown: 0, markdownBundles: 0, html: 0, htmlBundles: 0, folders: 0, templates: 0, designs: 0, notSynced: 0, ifShown: 0, leftAlone: 0 }, notSynced: [] }] });
+    replies.preview = () => json({ rows: [{ folderId: "handbook", path: "handbook", counts: { markdown: 0, markdownBundles: 0, html: 0, htmlBundles: 0, folders: 0, templates: 0, designs: 0, notSynced: 0, ifShown: 0, leftAlone: 0, matched: 0, sent: 0 }, notSynced: [] }] });
     fireEvent.click(button("Back"));
     await heading("Who can read it");
     fireEvent.click(button("Next"));

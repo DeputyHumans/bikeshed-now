@@ -867,7 +867,23 @@ describe("the words said where they show, kept here with the rest (SPEC §27)", 
 });
 
 describe("what connecting a path brings in, as the last step before Connect says it (SPEC §27)", () => {
-  const NONE = { markdown: 0, markdownBundles: 0, html: 0, htmlBundles: 0, folders: 0, templates: 0, designs: 0, notSynced: 0, ifShown: 0, leftAlone: 0 };
+  const NONE = { markdown: 0, markdownBundles: 0, html: 0, htmlBundles: 0, folders: 0, templates: 0, designs: 0, notSynced: 0, ifShown: 0, leftAlone: 0, matched: 0, sent: 0 };
+
+  it("says what is the same on both sides and what goes, after what comes in, each only when there is any", () => {
+    expect(previewLines({ path: "docs", counts: { ...NONE, markdown: 2, matched: 3, sent: 4, notSynced: 1 } })).toEqual([
+      "Brings in 2 Markdown documents from docs.",
+      "3 documents are the same on both sides.",
+      "Sends 4 documents to docs.",
+      "1 page won't sync.",
+    ]);
+    expect(previewLines({ path: "", counts: { ...NONE, matched: 1, sent: 1 } })).toEqual([
+      "Brings in nothing from the whole repository.",
+      "1 document is the same on both sides.",
+      "Sends 1 document to the whole repository.",
+    ]);
+    expect(previewLines({ path: "docs", counts: { ...NONE, sent: 2 } })).toEqual(["Brings in nothing from docs.", "Sends 2 documents to docs."]);
+    expect(previewLines({ path: "docs", counts: { ...NONE, matched: 2 } })).toEqual(["Brings in nothing from docs.", "2 documents are the same on both sides."]);
+  });
 
   it("names each kind that comes in, joined, then from where, and what won't sync or is left alone only when there is any", () => {
     expect(previewLines({ path: "docs/handbook", counts: { ...NONE, markdown: 12, htmlBundles: 2, folders: 3 } })).toEqual([
@@ -886,7 +902,7 @@ describe("what connecting a path brings in, as the last step before Connect says
   });
 
   it("says one as one, the whole repository by name, and nothing as nothing", () => {
-    expect(previewLines({ path: "", counts: { markdown: 1, markdownBundles: 1, html: 1, htmlBundles: 1, templates: 1, designs: 1, folders: 1, notSynced: 1, ifShown: 1, leftAlone: 1 } })).toEqual([
+    expect(previewLines({ path: "", counts: { markdown: 1, markdownBundles: 1, html: 1, htmlBundles: 1, templates: 1, designs: 1, folders: 1, notSynced: 1, ifShown: 1, leftAlone: 1, matched: 0, sent: 0 } })).toEqual([
       "Brings in 1 Markdown document, 1 Markdown bundle, 1 HTML document, 1 HTML bundle, 1 template, 1 design system and 1 folder from the whole repository.",
       "1 page won't sync.",
       "1 other file comes in only with a page that shows it.",

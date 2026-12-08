@@ -24,22 +24,30 @@
  */
 
 import { randomBytes } from "node:crypto";
+import * as admin from "firebase-admin";
 import type { DocumentData, DocumentSnapshot, Firestore, Query } from "firebase-admin/firestore";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
-import { githubAppSlug, githubClientId } from "../../config";
-import { canManageFolder, canReadFolder, isExpired, isPurged, isTrashed, openedReach, visibilityOf as docVisibility, type DocAclData, type FolderAclData } from "../acl";
+import { bucketName, githubAppSlug, githubClientId } from "../../config";
+import { canManageFolder, canReadFolder, isExpired, isPurged, isTrashed, isUnpublished, openedReach, visibilityOf as docVisibility, type DocAclData, type FolderAclData } from "../acl";
+import { asDocId, docRef } from "../address";
+import { isLeftOut } from "../bundle";
 import { kindOf, type Kind } from "../folders";
 import { safeSegment } from "../http";
 import { folderName, foldersBeneath, load, ManagementError, mappingRootBeneath, refuseNameProblems, refuseTrashed, type ManagementContext } from "../management";
 import { platformRootAmong, platformRootOf, spaceRootId } from "../platform";
-import { classify, type Classified, type UnitKind } from "./classify";
+import { versionFiles, type ListingBucket, type VersionFile } from "../storage";
+import { planArrivals, type ArrivalInput } from "./arrivals";
+import { classify, type Classified, type Unit, type UnitKind } from "./classify";
 import { exchangeCode, GithubError, installationApi, installationToken, userApi, webBase } from "./client";
+import { gitBlobSha } from "./gitsha";
 import { connectionId, pathId } from "./ids";
 import { IGNORE_FILE, IGNORE_MAX_BYTES, ignoring, parseIgnore } from "./ignore";
 import { IMPORTED_MODES, type InboundEntry } from "./inbound";
 import { kick } from "./kicks";
-import { isMappingRoot, markerOf } from "./marker";
+import { directoryOf, layoutOf } from "./layout";
+import { isMappingRoot, isOtherRoot, markerOf } from "./marker";
 import { folderNameProblems, nameKey, type NameProblem } from "./names";
+import { formatOf, MAX_FILE_BYTES, seededNames } from "./send";
 import { eligibility, shownDirectories } from "./shown";
 
 /** How long a flow has, from start to connect. */
@@ -485,10 +493,11 @@ function viewOf(tree: WholeTree, ignored: BranchView["ignored"]): BranchView {
   return { tree, files, directories, spellings, ignored };
 }
 
-/** What connecting a folder to a path would do: what the first pass would make of the path, counted, and connect's refusal in its words, or null. */
+/** What connecting a folder to a path would do: what comes in, matches and goes, counted, the pages that won't sync, and connect's refusal in its words, or null. */
 interface Judged {
-  classified: Classified;
   counts: PreviewCounts;
+  /** In path order. */
+  notSynced: { path: string; reason: string }[];
   refusal: string | null;
 }
 
@@ -500,12 +509,11 @@ const firstPass = (view: BranchView, root: string, space: Kind) =>
   classify({ root, space, entries: view.tree, ignored: view.ignored, known: { folders: new Set(), claimed: new Set() } });
 
 /**
- * Connecting in this stage needs each path to be a folder, or nothing yet: a
- * file or a submodule at the path, or at a folder above it, is no folder.
- * What the path holds is what the first pass after connecting would make of
- * it: the classification a pass makes of an empty folder, which knows no
- * folder or record yet (lib/github/classify.ts), with the ignore file applied
- * as a pass applies it, and of the other files, those a loose page there may
+ * Each path must be a folder, or nothing yet: a file or a submodule at the
+ * path, or at a folder above it, is no folder. What the path holds is what
+ * the first pass after connecting would make of it: the classification a
+ * pass makes of it (lib/github/classify.ts), with the ignore file applied as
+ * a pass applies it, and of the other files, those a loose page there may
  * show, by the rule a pass keeps (lib/github/shown.ts `eligibility`). What is
  * left alone, ignored or beneath a dot-folder or `node_modules/`, holds no
  * page.
@@ -514,39 +522,45 @@ const firstPass = (view: BranchView, root: string, space: Kind) =>
  * GitHub that a clone on macOS or Windows takes for this one, and a pass
  * reads only this spelling, so its pages would never come in yet share the
  * folder in a clone: one that holds pages refuses connecting for any folder,
- * naming the spelling GitHub has. A path that holds pages itself
- * (`holdsPages`) connects only to an empty folder (`folderIsEmpty`), whose
- * first pass then brings them in (lib/github/arrive.ts); connecting when both
- * sides hold pages comes with conflicts.
+ * naming the spelling GitHub has.
+ *
+ * An empty folder (`folderIsEmpty`) takes what the path holds as it is, the
+ * classification of an empty folder, which knows no folder or record yet.
+ * Any other is compared with it first (`compared`, call 10): what is the
+ * same on both sides is adopted, each side's other items go to the other,
+ * and a path that differs refuses, so connecting never starts with a
+ * conflict.
  *
  * Connect and the preview both judge a path here, so the preview's counts and
  * connect's refusal never disagree, and the dialog shows a refused row's
- * refusal alone. Emptiness is asked only of a path that holds pages, outside
- * the transaction: something put in the folder after it is asked is what
- * anything put there a moment after connecting is, which sync takes as it
- * takes any change.
+ * refusal alone. Everything here is read outside the transaction: something
+ * put in the folder or on the branch after it is read is what anything put
+ * there a moment after connecting is, which sync takes as it takes any
+ * change, a conflict included.
  */
 async function judge(db: Firestore, repo: VerifiedRepo, branch: string, view: BranchView, f: { id: string; data: DocumentData; path: string }): Promise<Judged> {
   const space = kindOf(f.data);
   const classified = firstPass(view, f.path, space);
   const directories = shownDirectories(classified, [], (d) => view.directories.has(d));
-  const counts = countsOf(classified, eligibility({ root: f.path, entries: view.tree, ignored: view.ignored, directories }));
+  const empty: Judged = {
+    counts: countsOf(classified, eligibility({ root: f.path, entries: view.tree, ignored: view.ignored, directories })),
+    notSynced: classified.notSynced.map((n) => ({ path: n.path, reason: n.reason })),
+    refusal: null,
+  };
+  const refused = (refusal: string): Judged => ({ ...empty, refusal });
   const key = pathKey(f.path);
   const parts = key === "" ? [] : key.split("/");
   for (let i = 1; i <= parts.length; i++) {
     const file = view.files.get(parts.slice(0, i).join("/"));
-    if (file !== undefined) return { classified, counts, refusal: `${file} on ${branch} is a file, not a folder.` };
+    if (file !== undefined) return refused(`${file} on ${branch} is a file, not a folder.`);
   }
   const other = (view.spellings.get(key) ?? []).find((s) => s !== f.path && holdsPages(countsOf(firstPass(view, s, space), () => false)));
   if (other !== undefined) {
-    const refusal = `${named(other, repo.fullName, true)} on ${branch} has pages too, and a Mac or Windows clone sees it as the same folder as ${named(f.path, repo.fullName)}. Rename one of them on GitHub, or connect ${named(other, repo.fullName)} instead.`;
-    return { classified, counts, refusal };
+    return refused(`${named(other, repo.fullName, true)} on ${branch} has pages too, and a Mac or Windows clone sees it as the same folder as ${named(f.path, repo.fullName)}. Rename one of them on GitHub, or connect ${named(other, repo.fullName)} instead.`);
   }
-  if (holdsPages(counts) && !(await folderIsEmpty(db, f.id))) {
-    const refusal = `${named(f.path, repo.fullName, true)} on ${branch} already has pages, and ${folderName(f.data)} isn't empty. To bring them in, connect an empty folder.`;
-    return { classified, counts, refusal };
-  }
-  return { classified, counts, refusal: null };
+  if (await folderIsEmpty(db, f.id)) return empty;
+  const both = await compared(db, repo, branch, view, { ...f, space });
+  return typeof both === "string" ? refused(both) : both;
 }
 
 /** How many of a query's records are read before all of them are: a folder holding anything that counts usually shows it at once. */
@@ -563,13 +577,344 @@ async function holdsLive(query: Query, live: (data: DocumentData) => boolean): P
 /**
  * A folder with no live subfolder, no live document at home in it, and no
  * live listing in it (a placement, lib/placements.ts): what is in the Trash,
- * or deleted forever, doesn't count. The connect a path with pages needs.
+ * or deleted forever, doesn't count. Such a folder has nothing to compare
+ * with what a path holds, so `judge` takes the path as it is.
  */
 export async function folderIsEmpty(db: Firestore, folderId: string): Promise<boolean> {
   const liveDoc = (d: DocumentData) => !isTrashed(d) && !isPurged(d);
   if (await holdsLive(db.collection("folders").where("parentId", "==", folderId), (d) => !isTrashed(d))) return false;
   if (await holdsLive(db.collection("docs").where("folderId", "==", folderId), liveDoc)) return false;
   return !(await holdsLive(db.collection("docs").where("placedIn", "array-contains", folderId), liveDoc));
+}
+
+// --- Connecting when both sides hold pages -----------------------------------------------------------------------------------------
+
+/** The most documents connecting compares with what GitHub has at their paths, and the most of their bytes it reads (call 10). */
+export const CONNECT_COMPARE_DOCS = 100;
+export const CONNECT_COMPARE_BYTES = 50 * 1024 * 1024;
+/** How many files connecting reads from Storage at once, to compare them. */
+const READS_AT_ONCE = 8;
+
+const byString = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+const byId = (a: { id: string }, b: { id: string }) => byString(a.id, b.id);
+/** Repository path parts joined with single slashes, as the layout joins them. */
+const joinRepo = (...parts: string[]) => parts.flatMap((p) => p.split("/")).filter((p) => p !== "").join("/");
+const dirOf = (p: string) => p.slice(0, Math.max(p.lastIndexOf("/"), 0));
+const fileNameIn = (data: DocumentData): string | null => (typeof data.fileName === "string" && data.fileName !== "" ? data.fileName : null);
+const isLive = (data: DocumentData) => !isTrashed(data) && !isPurged(data) && !isUnpublished(data);
+
+/** A live folder of the tree being connected, with its directory on the branch, its root's the mapping's path. */
+interface TreeFolder {
+  id: string;
+  parentId: string | null;
+  name: string;
+  dir: string;
+}
+
+/** A document laid out as the send lays it out (lib/github/send.ts `layoutFor`), under the name its first pass gives it. */
+interface LaidDoc {
+  id: string;
+  /** Its main path: its file, or its directory. */
+  path: string;
+  directory: boolean;
+  /** Each file it would send, by repository path, where its bytes are and how many there are. */
+  files: Map<string, VersionFile>;
+}
+
+/**
+ * The tree being connected, read as a pass will list it once it is marked
+ * (lib/github/tree.ts): every live folder beneath the root, stopping at
+ * another mapping's root, each at its directory; and every document listed
+ * in one, at home there or filed there by somebody (ADR 0055), whatever
+ * state it is in, a document filed in more than one listed in the first.
+ * Then each live document's current version, its name as seeding will give
+ * it in its folder (lib/github/send.ts `seededNames`), and where its files
+ * go (`layoutOf`). Every document in the tree counts, filed ones included,
+ * so a refusal errs towards refusing (call 10).
+ */
+async function treeOf(db: Firestore, root: { id: string; data: DocumentData; path: string }, ignored: BranchView["ignored"]) {
+  const children = new Map<string, { id: string; data: DocumentData }[]>();
+  for (const d of (await db.collection("folders").where("ancestors", "array-contains", root.id).get()).docs) {
+    const parent = d.data().parentId;
+    if (typeof parent === "string") (children.get(parent) ?? children.set(parent, []).get(parent)!).push({ id: d.id, data: d.data() });
+  }
+  const folders: TreeFolder[] = [{ id: root.id, parentId: null, name: String(root.data.name ?? ""), dir: root.path }];
+  const seen = new Set([root.id]);
+  for (let i = 0; i < folders.length; i++) {
+    const at = folders[i];
+    for (const c of [...(children.get(at.id) ?? [])].sort(byId)) {
+      if (seen.has(c.id) || isTrashed(c.data) || isPurged(c.data) || isOtherRoot(root.id, c.data)) continue;
+      seen.add(c.id);
+      const name = String(c.data.name ?? "");
+      folders.push({ id: c.id, parentId: at.id, name, dir: joinRepo(at.dir, name) });
+    }
+  }
+  const listed = new Map<string, { id: string; data: DocumentData }[]>();
+  const ids = folders.map((x) => x.id);
+  for (let i = 0; i < ids.length; i += 30) {
+    for (const d of (await db.collection("docs").where("folderId", "in", ids.slice(i, i + 30)).get()).docs) {
+      const at = String(d.data().folderId);
+      (listed.get(at) ?? listed.set(at, []).get(at)!).push({ id: d.id, data: d.data() });
+    }
+  }
+  for (const list of listed.values()) list.sort(byId);
+  const atHome = new Set([...listed.values()].flat().map((d) => d.id));
+  const filed = new Set<string>();
+  for (let i = 0; i < folders.length; i += 10) {
+    const chunk = folders.slice(i, i + 10);
+    const got = await Promise.all(chunk.map((x) => db.collection("docs").where("placedIn", "array-contains", x.id).get()));
+    chunk.forEach((x, j) => {
+      const here = got[j].docs.map((d) => ({ id: d.id, data: d.data() })).filter((d) => !atHome.has(d.id) && !filed.has(d.id)).sort(byId);
+      for (const d of here) filed.add(d.id);
+      if (here.length > 0) (listed.get(x.id) ?? listed.set(x.id, []).get(x.id)!).push(...here);
+    });
+  }
+
+  const live = [...listed.values()].flat().filter((d) => isLive(d.data) && typeof d.data.currentVersion === "string" && safeSegment(d.data.currentVersion));
+  const versions = new Map<string, DocumentData>();
+  for (let i = 0; i < live.length; i += 100) {
+    const chunk = live.slice(i, i + 100);
+    const snaps = await db.getAll(...chunk.map((d) => docRef(db, asDocId(d.id)).collection("versions").doc(String(d.data.currentVersion))));
+    snaps.forEach((snap, j) => {
+      const v = snap.data();
+      if (snap.exists && v && typeof v.entry === "string") versions.set(chunk[j].id, v);
+    });
+  }
+
+  /** Each folder's live documents' names, and its live subfolders': what a unit coming in beside them meets. */
+  const names: ArrivalInput["names"] = {};
+  const namesIn = (id: string) => (names[id] ??= { documents: [], folders: [], unsent: [] });
+  for (const x of folders) if (x.parentId !== null) namesIn(x.parentId).folders.push(x.name);
+  const bucket = (): ListingBucket & { file(key: string): { download(): Promise<[Buffer]> } } =>
+    admin.storage().bucket(bucketName()) as unknown as ListingBucket & { file(key: string): { download(): Promise<[Buffer]> } };
+  const laid: LaidDoc[] = [];
+  for (const x of folders) {
+    const here = listed.get(x.id) ?? [];
+    const wanted = here.filter((d) => isLive(d.data) && versions.has(d.id) && fileNameIn(d.data) === null).map((d) => ({ id: d.id, format: formatOf(versions.get(d.id)!) }));
+    const given = wanted.length > 0 ? seededNames({ folders: (children.get(x.id) ?? []).map((c) => c.data), docs: here }, wanted) : new Map<string, string>();
+    for (const d of here) {
+      if (!isLive(d.data)) continue;
+      const fileName = fileNameIn(d.data) ?? given.get(d.id);
+      if (fileName === undefined) continue;
+      namesIn(x.id).documents.push(fileName);
+      const version = versions.get(d.id);
+      if (!version) continue;
+      let files: VersionFile[];
+      try {
+        files = await versionFiles(asDocId(d.id), String(d.data.currentVersion), version, { getFiles: (q) => bucket().getFiles(q) });
+      } catch (error) {
+        // One whose version names no file it could hold sends nothing, as the send finds it.
+        if (error instanceof Error && error.message.startsWith("invalid")) continue;
+        throw error;
+      }
+      const kind = kindOf(d.data);
+      const format = formatOf(version);
+      const entry = typeof version.entry === "string" ? version.entry : null;
+      const sourceEntry = typeof version.sourceEntry === "string" ? version.sourceEntry : null;
+      const layout = layoutOf({ kind, format, fileName, dir: x.dir, files: files.map((v) => ({ rel: v.rel, size: v.size ?? 0, ...(v.sha256 ? { sha256: v.sha256 } : {}) })), entry, sourceEntry });
+      const path = layout.directory ? joinRepo(x.dir, directoryOf(kind, fileName)) : joinRepo(x.dir, fileName);
+      const page = sourceEntry ?? (format === "markdown" ? "index.md" : entry ?? "index.html");
+      const pageAt = layout.paths.find((l) => l.rel === page)?.repoPath;
+      // Refused `ignored` where it goes, or by its page: nothing of it goes (lib/github/send.ts `leftAlone`).
+      if (ignored(path, layout.directory) || (pageAt !== undefined && ignored(pageAt, false))) continue;
+      const byRel = new Map(files.map((v) => [v.rel, v]));
+      const sends = new Map<string, VersionFile>();
+      for (const l of layout.paths) {
+        const v = byRel.get(l.rel)!;
+        // GitHub can't hold one over 100 MB, so it never goes; nor does one .bikeshedignore matches.
+        if ((v.size === undefined || v.size <= MAX_FILE_BYTES) && !ignored(l.repoPath, false)) sends.set(l.repoPath, v);
+      }
+      if (sends.size > 0) laid.push({ id: d.id, path, directory: layout.directory, files: sends });
+    }
+  }
+  return { folders, names, laid, bucket };
+}
+
+/**
+ * The branch beneath a mapping's path as connecting compares it, by key, so
+ * a spelling only letter case or Unicode form tells apart meets its other:
+ * each file, each directory with every spelling the branch has of it, and
+ * every file beneath each directory. What every folder leaves out and what
+ * .bikeshedignore matches are no part of it, since nothing is sent there or
+ * taken from there.
+ */
+function branchBeneath(view: BranchView, root: string) {
+  const files = new Map<string, string[]>();
+  const dirs = new Map<string, string[]>();
+  const under = new Map<string, string[]>();
+  const add = (m: Map<string, string[]>, k: string, p: string) => {
+    const list = m.get(k);
+    if (!list) m.set(k, [p]);
+    else if (!list.includes(p)) list.push(p);
+  };
+  const rootKey = pathKey(root);
+  const depth = root === "" ? 0 : root.split("/").length;
+  for (const p of view.tree.keys()) {
+    const k = pathKey(p);
+    if (k === rootKey || !within(k, rootKey)) continue;
+    const parts = p.split("/");
+    if (isLeftOut(parts.slice(depth).join("/")) || view.ignored(p, false)) continue;
+    add(files, k, p);
+    for (let i = depth + 1; i < parts.length; i++) {
+      const d = parts.slice(0, i).join("/");
+      add(dirs, pathKey(d), d);
+      add(under, d, p);
+    }
+  }
+  for (const list of [...files.values(), ...dirs.values()]) list.sort(byString);
+  return { files, dirs, under };
+}
+
+/**
+ * A folder that isn't empty compared with what its path holds (call 10), by
+ * exact path and git SHA, each document laid out as the send lays it out
+ * under the name its first pass gives it (`treeOf`):
+ *
+ * - a document, or a folder, GitHub has only in another letter case or
+ *   Unicode form, or has as a file where Bikeshed has a folder or the other
+ *   way round, refuses, naming the first by Bikeshed's path;
+ * - a document none of whose paths GitHub has is sent;
+ * - one GitHub has is compared, its bytes read for each file both sides have
+ *   at one path; more than `CONNECT_COMPARE_DOCS` such documents, or more
+ *   than `CONNECT_COMPARE_BYTES` of their bytes, refuse before any is read;
+ * - one whose file GitHub has with other bytes, or as a link or a submodule,
+ *   or whose directory GitHub has a file more in, differs, and refuses,
+ *   naming the first by path and counting the rest; every other is the same
+ *   on both sides, or the same but for files GitHub lacks, which it sends.
+ *
+ * What is the same is adopted by the send with no commit and no version
+ * (lib/github/outbound.ts), and what GitHub has at no document's path comes
+ * in; the counts are what that leaves: the classification of the path once
+ * every document here has a record, weighed against the names this folder
+ * holds as the arrivals plan weighs it (lib/github/arrivals.ts).
+ */
+async function compared(
+  db: Firestore,
+  repo: VerifiedRepo,
+  branch: string,
+  view: BranchView,
+  f: { id: string; data: DocumentData; path: string; space: Kind },
+): Promise<Judged | string> {
+  const name = folderName(f.data);
+  const { folders, names, laid, bucket } = await treeOf(db, f, view.ignored);
+  const gh = branchBeneath(view, f.path);
+
+  /** What refuses by name, by Bikeshed's path: the first in path order is said. */
+  const byName: { at: string; words: string }[] = [];
+  const letterCase = (mine: string, theirs: string) => byName.push({ at: mine, words: `${mine} in ${name} and ${theirs} on ${branch} differ only in letter case. Rename one of them.` });
+  const kindAt = (path: string) => byName.push({ at: path, words: `${path} is a folder on one side and a document on the other. Rename one of them.` });
+  // The mapping's own path is judged above.
+  for (const x of folders.slice(1)) {
+    const k = pathKey(x.dir);
+    const spelt = gh.dirs.get(k);
+    if (gh.files.has(k)) kindAt(x.dir);
+    else if (spelt && !spelt.includes(x.dir)) letterCase(x.dir, spelt[0]);
+  }
+  type Pair = { path: string; entry: InboundEntry & { size?: number } };
+  const both: { doc: LaidDoc; pairs: Pair[]; differs: boolean; partial: boolean }[] = [];
+  const sent: LaidDoc[] = [];
+  for (const d of laid) {
+    const k = pathKey(d.path);
+    if (d.directory ? gh.files.has(k) : gh.dirs.has(k)) {
+      kindAt(d.path);
+      continue;
+    }
+    const spelt = (d.directory ? gh.dirs : gh.files).get(k);
+    if (!spelt) {
+      sent.push(d);
+      continue;
+    }
+    if (!spelt.includes(d.path)) {
+      letterCase(d.path, spelt[0]);
+      continue;
+    }
+    if (!d.directory) {
+      both.push({ doc: d, pairs: [{ path: d.path, entry: view.tree.get(d.path)! }], differs: false, partial: false });
+      continue;
+    }
+    const mine = new Map([...d.files.keys()].map((p) => [pathKey(p), p]));
+    const met = new Set<string>();
+    const pairs: Pair[] = [];
+    let differs = false;
+    for (const q of gh.under.get(d.path) ?? []) {
+      const p = mine.get(pathKey(q));
+      // A file more in its directory on GitHub: what the directory holds differs.
+      if (p === undefined) differs = true;
+      else if (p !== q) letterCase(p, q);
+      else {
+        met.add(p);
+        pairs.push({ path: p, entry: view.tree.get(q)! });
+      }
+    }
+    both.push({ doc: d, pairs, differs, partial: [...d.files.keys()].some((p) => !met.has(p)) });
+  }
+  if (byName.length > 0) return byName.sort((a, b) => byString(a.at, b.at))[0].words;
+
+  const tooMany = `${name} and ${named(f.path, repo.fullName)} on ${branch} share too many pages to compare while connecting. Connect an empty folder, or move some documents out first.`;
+  const weight = both.reduce((n, c) => n + c.pairs.reduce((m, x) => m + (c.doc.files.get(x.path)!.size ?? 0), 0), 0);
+  if (both.length > CONNECT_COMPARE_DOCS || weight > CONNECT_COMPARE_BYTES) return tooMany;
+  for (const c of both) {
+    for (const { path, entry } of c.pairs) {
+      const size = c.doc.files.get(path)!.size;
+      // A link, a submodule, or another size: not the same file, whatever its bytes.
+      if (entry.type !== "blob" || !IMPORTED_MODES.includes(entry.mode) || (entry.size !== undefined && size !== undefined && entry.size !== size)) c.differs = true;
+    }
+  }
+  const reads = both.filter((c) => !c.differs).flatMap((c) => c.pairs.map((x) => ({ c, ...x })));
+  let next = 0;
+  let read = 0;
+  const reader = async (): Promise<void> => {
+    while (next < reads.length && read <= CONNECT_COMPARE_BYTES) {
+      const r = reads[next++];
+      if (r.c.differs) continue;
+      let bytes: Buffer;
+      try {
+        [bytes] = await bucket().file(r.c.doc.files.get(r.path)!.key).download();
+      } catch (error) {
+        // Missing from Storage: the send carries nothing of it, so it is not the same as GitHub's.
+        if ((error as { code?: unknown } | null)?.code !== 404) throw error;
+        r.c.differs = true;
+        continue;
+      }
+      read += bytes.length;
+      if (gitBlobSha(bytes) !== r.entry.sha) r.c.differs = true;
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(READS_AT_ONCE, reads.length) }, reader));
+  // Sizes the version didn't say: what was read is what counts.
+  if (read > CONNECT_COMPARE_BYTES) return tooMany;
+  const differing = both.filter((c) => c.differs).map((c) => c.doc.path).sort(byString);
+  if (differing.length === 1) return `${differing[0]} is in ${name} and on ${branch}, and they differ. Make them the same, rename one, or connect an empty folder.`;
+  if (differing.length > 1) return `${differing[0]} and ${differing.length - 1} more are in ${name} and on ${branch}, and they differ. Make them the same, rename them, or connect an empty folder.`;
+
+  // Once the first passes are done, every document here laid out has a record: what each holds on the branch is its, and what is
+  // left is what comes in, or doesn't, beside the names this folder holds.
+  const claimed = new Set(laid.flatMap((d) => [...d.files.keys(), ...(d.directory ? [d.path] : [])]));
+  const known = new Set(folders.map((x) => x.dir));
+  const after = classify({ root: f.path, space: f.space, entries: view.tree, ignored: view.ignored, known: { folders: known, claimed } });
+  const plan = planArrivals({
+    mapping: { folderId: f.id, path: f.path, space: f.space },
+    classified: after,
+    folders: Object.fromEntries(folders.map((x) => [x.id, { parentId: x.parentId, name: x.name, dir: x.dir }])),
+    names,
+    reservations: {},
+    claimed: [...claimed].filter((p) => !view.ignored(p, view.directories.has(p))).sort(byString),
+  });
+  const coming = plan.actions.flatMap((a) => (a.kind === "create" ? [a.unit] : []));
+  const directories = shownDirectories(after, claimed, (d) => view.directories.has(d));
+  const counts = countsOf({ ...after, units: coming, folders: madeFor(coming, f.path, known), notSynced: plan.notSynced }, eligibility({ root: f.path, entries: view.tree, ignored: view.ignored, directories }), {
+    matched: both.filter((c) => !c.partial).length,
+    sent: sent.length + both.filter((c) => c.partial).length,
+  });
+  return { counts, notSynced: plan.notSynced.map((n) => ({ path: n.path, reason: n.reason })), refusal: null };
+}
+
+/** The folders bringing `units` in makes: every directory on the way to one, beneath the mapping's path, that no folder here is at. */
+function madeFor(units: Unit[], root: string, known: ReadonlySet<string>): string[] {
+  const prefix = root === "" ? "" : `${root}/`;
+  const made = new Set<string>();
+  for (const u of units) for (let d = u.dir; d.length > root.length && d.startsWith(prefix); d = dirOf(d)) if (!known.has(d)) made.add(d);
+  return [...made].sort(byString);
 }
 
 /** A public or internal repository refusing a folder that isn't public now: connect's words, and the preview's. */
@@ -865,6 +1210,10 @@ export interface PreviewCounts {
   ifShown: number;
   /** Other files no page may show: left alone. */
   leftAlone: number;
+  /** Documents here the path holds exactly as they are, which the first pass adopts with no commit and no version. */
+  matched: number;
+  /** Documents here the path holds nothing of, or not all of, which the first pass sends. */
+  sent: number;
 }
 
 export interface PreviewRow {
@@ -888,12 +1237,19 @@ const COUNTED: Record<UnitKind, keyof PreviewCounts> = {
   design: "designs",
 };
 
-/** A classification counted: each unit by its kind, and each file no unit holds as coming in only if shown, by `eligible`, or left alone. */
-function countsOf(c: Classified, eligible: (path: string) => boolean): PreviewCounts {
+/**
+ * A classification counted: each unit by its kind, and each file no unit holds as coming in only if shown, by `eligible`, or left
+ * alone; and the documents here that are the same on both sides, and that go (`both`), none for an empty folder.
+ */
+function countsOf(
+  c: Pick<Classified, "units" | "folders" | "leftAlone"> & { notSynced: unknown[] },
+  eligible: (path: string) => boolean,
+  both: Pick<PreviewCounts, "matched" | "sent"> = { matched: 0, sent: 0 },
+): PreviewCounts {
   const ifShown = c.leftAlone.filter(eligible).length;
   const counts: PreviewCounts = {
     markdown: 0, markdownBundles: 0, html: 0, htmlBundles: 0, folders: c.folders.length, templates: 0, designs: 0,
-    notSynced: c.notSynced.length, ifShown, leftAlone: c.leftAlone.length - ifShown,
+    notSynced: c.notSynced.length, ifShown, leftAlone: c.leftAlone.length - ifShown, ...both,
   };
   for (const u of c.units) counts[COUNTED[u.kind]] += 1;
   return counts;
@@ -941,7 +1297,7 @@ export async function previewMappings(ctx: ManagementContext, body: Record<strin
     const path = paths[i];
     const judged = await judge(ctx.db, repo, want.branch, view, { id: f.id, data: f.data, path });
     const refusal = judged.refusal ?? (repo.visibility !== "private" && !publicNow(f.data, nowMs) ? notPublic(repo, folderName(f.data)) : null);
-    const notSynced = judged.classified.notSynced.slice(0, PREVIEW_NAMED).map((n) => ({ path: n.path, reason: n.reason }));
+    const notSynced = judged.notSynced.slice(0, PREVIEW_NAMED);
     rows.push({ folderId: f.id, path, counts: judged.counts, notSynced, ...(refusal !== null ? { refusal } : {}) });
   }
   return { rows };

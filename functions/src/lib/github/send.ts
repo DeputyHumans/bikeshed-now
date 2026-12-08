@@ -642,52 +642,87 @@ class Hashes {
 
 // --- Gathering ------------------------------------------------------------------------
 
+/** What a folder holds that its documents' names are weighed against, as seeding reads it: its subfolders, and the documents at home or listed in it. */
+export interface NamingFolder {
+  folders: DocumentData[];
+  docs: { id: string; data: DocumentData }[];
+}
+
+/** A document's file name, when it has one. */
+const fileNameIn = (data: DocumentData): string | null => (typeof data.fileName === "string" && data.fileName !== "" ? data.fileName : null);
+
+/**
+ * The names one transaction of seeding gives `chunk` in a folder holding
+ * `holds`, in id order: one already named keeps its name, and each other
+ * is named from its title against every name the folder holds and those
+ * given before it (lib/github/names.ts), a document yielding to a
+ * subfolder. One in the Trash that reached GitHub keeps its name taken,
+ * since its record may stay there (ruling 4b-R54). Pure.
+ */
+function chunkNames(holds: NamingFolder, chunk: { id: string; format: SeedFormat }[]): Map<string, string> {
+  const taken = new Set<string>();
+  for (const d of holds.folders) if (!isTrashed(d) && !isPurged(d) && typeof d.name === "string") taken.add(nameKey(d.name));
+  const byId = new Map(holds.docs.map((d) => [d.id, d.data]));
+  for (const { data: x } of holds.docs) {
+    // One in the Trash that reached GitHub may keep its record at its name, a change of GitHub's to it waiting (rulings R69,
+    // R72): a document named there would wait on a name nobody chose, so its name stays taken (ruling 4b-R54).
+    const kept = isTrashed(x) && x.sync?.sent === true;
+    const name = fileNameIn(x);
+    if ((!isTrashed(x) || kept) && !isPurged(x) && name !== null) taken.add(nameKey(name));
+  }
+  const made = new Map<string, string>();
+  for (const w of [...chunk].sort((a, b) => byString(a.id, b.id))) {
+    const x = byId.get(w.id);
+    if (!x || isTrashed(x) || isPurged(x)) continue;
+    const had = fileNameIn(x);
+    const name = had ?? seedFileName(String(x.title ?? ""), kindOf(x), w.format, taken);
+    if (had === null) taken.add(nameKey(name));
+    made.set(w.id, name);
+  }
+  return made;
+}
+
+/**
+ * The names seeding gives `wanted` in a folder holding `holds`, a
+ * transaction's worth at a time, in the order given, as `seedFolder` gives
+ * them, each transaction seeing the names the ones before it gave. Pure, so
+ * connecting lays a document out under exactly the name its first pass then
+ * gives it (lib/github/connect.ts `judge`).
+ */
+export function seededNames(holds: NamingFolder, wanted: { id: string; format: SeedFormat }[]): Map<string, string> {
+  const out = new Map<string, string>();
+  let docs = holds.docs;
+  for (let i = 0; i < wanted.length; i += RECORD_CHUNK) {
+    const named = chunkNames({ folders: holds.folders, docs }, wanted.slice(i, i + RECORD_CHUNK));
+    for (const [k, v] of named) out.set(k, v);
+    docs = docs.map((d) => (named.has(d.id) && fileNameIn(d.data) === null ? { id: d.id, data: { ...d.data, fileName: named.get(d.id) } } : d));
+  }
+  return out;
+}
+
 /**
  * Give each document here that has no file name its name, once, in its
- * folder's transaction: what its folder's other documents and subfolders are
- * called is read with it, so two seeded at once never collide, and a
- * document yields to a folder (lib/github/names.ts). One in the Trash that
- * reached GitHub keeps its name taken, since its record may stay there
- * (ruling 4b-R54). A document listed here
- * by somebody else, whose sync home this folder is, is named and counted
- * here as one at home is (ruling R46). A name already there is kept. Never
- * moves `updatedAt`: a name is not an edit.
+ * folder's transaction (`chunkNames`): what its folder's other documents and
+ * subfolders are called is read with it, so two seeded at once never
+ * collide. A document listed here by somebody else, whose sync home this
+ * folder is, is named and counted here as one at home is (ruling R46). A
+ * name already there is kept. Never moves `updatedAt`: a name is not an
+ * edit.
  */
 async function seedFolder(db: Firestore, folderId: string, wanted: { id: string; format: SeedFormat }[]): Promise<Map<string, string>> {
   const out = new Map<string, string>();
   for (let i = 0; i < wanted.length; i += RECORD_CHUNK) {
-    const chunk = wanted.slice(i, i + RECORD_CHUNK).sort((a, b) => byString(a.id, b.id));
+    const chunk = wanted.slice(i, i + RECORD_CHUNK);
     const named = await db.runTransaction(async (tx) => {
       const folders = await tx.get(db.collection("folders").where("parentId", "==", folderId));
       const home = await tx.get(db.collection("docs").where("folderId", "==", folderId));
       const listed = await tx.get(db.collection("docs").where("sync.via", "==", folderId));
-      const taken = new Set<string>();
-      for (const f of folders.docs) {
-        const d = f.data();
-        if (!isTrashed(d) && !isPurged(d) && typeof d.name === "string") taken.add(nameKey(d.name));
-      }
       const docs = [...home.docs, ...listed.docs.filter((d) => d.data().folderId !== folderId)];
+      const made = chunkNames({ folders: folders.docs.map((f) => f.data()), docs: docs.map((d) => ({ id: d.id, data: d.data() })) }, chunk);
       const byId = new Map(docs.map((d) => [d.id, d]));
-      for (const d of docs) {
-        const x = d.data();
-        // One in the Trash that reached GitHub may keep its record at its name, a change of GitHub's to it waiting (rulings R69,
-        // R72): a document named there would wait on a name nobody chose, so its name stays taken (ruling 4b-R54).
-        const kept = isTrashed(x) && x.sync?.sent === true;
-        if ((!isTrashed(x) || kept) && !isPurged(x) && typeof x.fileName === "string" && x.fileName !== "") taken.add(nameKey(x.fileName));
-      }
-      const made = new Map<string, string>();
-      for (const w of chunk) {
-        const snap = byId.get(w.id);
-        const x = snap?.data();
-        if (!snap || !x || isTrashed(x) || isPurged(x)) continue;
-        if (typeof x.fileName === "string" && x.fileName !== "") {
-          made.set(w.id, x.fileName);
-          continue;
-        }
-        const name = seedFileName(String(x.title ?? ""), kindOf(x), w.format, taken);
-        taken.add(nameKey(name));
-        tx.update(snap.ref, { fileName: name });
-        made.set(w.id, name);
+      for (const [id, name] of made) {
+        const snap = byId.get(id)!;
+        if (fileNameIn(snap.data()) === null) tx.update(snap.ref, { fileName: name });
       }
       return made;
     });
@@ -696,7 +731,8 @@ async function seedFolder(db: Firestore, folderId: string, wanted: { id: string;
   return out;
 }
 
-const formatOf = (v: DocumentData): SeedFormat => (v.format === "markdown" ? "markdown" : "html");
+/** A version's format as a seeded name's extension follows it. */
+export const formatOf = (v: DocumentData): SeedFormat => (v.format === "markdown" ? "markdown" : "html");
 
 /**
  * Give each of `docs` that has no file name its name, folder by folder (`seedFolder`), the name landing on the listed document too,

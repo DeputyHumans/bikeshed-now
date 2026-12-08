@@ -200,7 +200,7 @@ export function connect(choice: { state: string; repoId: number; branch: string;
   return op({ op: "connect", state: choice.state, repoId: choice.repoId, branch: choice.branch, mappings: choice.mappings }, FLOW);
 }
 
-/** What a path holds, by what each comes into Bikeshed as, counted as the first pass after connecting would make it. */
+/** What a path holds, by what each comes into Bikeshed as, and what of the folder is the same there or goes, counted as the first passes after connecting would leave it. */
 export interface PreviewCounts {
   markdown: number;
   markdownBundles: number;
@@ -214,6 +214,10 @@ export interface PreviewCounts {
   ifShown: number;
   /** Other files no page may show. */
   leftAlone: number;
+  /** Documents in the folder the path holds exactly as they are, which connecting adopts with no commit and no version. */
+  matched: number;
+  /** Documents in the folder the path holds nothing of, or not all of, which connecting sends. */
+  sent: number;
 }
 
 /** One mapping as connecting would take it: what it brings in, the first five pages that won't sync, and connect's refusal of it, if any. */

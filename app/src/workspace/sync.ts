@@ -893,13 +893,16 @@ const BROUGHT: [keyof PreviewCounts, string, string][] = [
 /**
  * What connecting a path brings in, as the last step before Connect says it
  * under the mapping's line: each kind there is any of, then, when there are
- * any, the pages that won't sync, the other files a loose page may bring in
- * by showing them, and the other files left alone.
+ * any, the folder's documents that are the same on both sides and those it
+ * sends, the pages that won't sync, the other files a loose page may bring
+ * in by showing them, and the other files left alone.
  */
 export function previewLines(row: Pick<PreviewRow, "path" | "counts">): string[] {
   const n = (k: keyof PreviewCounts) => (Number.isSafeInteger(row.counts?.[k]) ? row.counts[k] : 0);
   const kinds = BROUGHT.filter(([k]) => n(k) > 0).map(([k, one, many]) => `${n(k)} ${n(k) === 1 ? one : many}`);
   const lines = [`Brings in ${kinds.length > 0 ? listed(kinds) : "nothing"} from ${pathWords(row.path)}.`];
+  if (n("matched") > 0) lines.push(n("matched") === 1 ? "1 document is the same on both sides." : `${n("matched")} documents are the same on both sides.`);
+  if (n("sent") > 0) lines.push(`Sends ${n("sent")} ${n("sent") === 1 ? "document" : "documents"} to ${pathWords(row.path)}.`);
   if (n("notSynced") > 0) lines.push(n("notSynced") === 1 ? "1 page won't sync." : `${n("notSynced")} pages won't sync.`);
   if (n("ifShown") > 0) lines.push(n("ifShown") === 1 ? "1 other file comes in only with a page that shows it." : `${n("ifShown")} other files come in only with a page that shows them.`);
   if (n("leftAlone") > 0) lines.push(n("leftAlone") === 1 ? "1 other file is left alone." : `${n("leftAlone")} other files are left alone.`);

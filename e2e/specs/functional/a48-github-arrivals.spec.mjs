@@ -360,10 +360,10 @@ scenario("A48.1 a repository's new files come home through the pages: a new fold
       {
         mapping: `${REPO} · main · docs ⇄ docs`,
         lines: PREVIEW_LINES,
-        counts: { markdown: 5, markdownBundles: 1, html: 0, htmlBundles: 1, folders: 2, templates: 0, designs: 0, notSynced: 1, ifShown: 2, leftAlone: 1 },
+        counts: { markdown: 5, markdownBundles: 1, html: 0, htmlBundles: 1, folders: 2, templates: 0, designs: 0, notSynced: 1, ifShown: 2, leftAlone: 1, matched: 0, sent: 0 },
         notSynced: [{ path: "docs/plan.md", reason: "name-clash-on-github" }],
       },
-      "the preview counts what the folder brings in, before Connect: five Markdown documents, a Markdown and an HTML bundle, two folders, a twin that won't sync, two files only a page can bring, and one left alone",
+      "the preview counts what the folder brings in, before Connect: five Markdown documents, a Markdown and an HTML bundle, two folders, a twin that won't sync, two files only a page can bring, and one left alone; a new folder has nothing to match or send",
     );
 
     // --- 2 ---
