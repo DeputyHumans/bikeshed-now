@@ -153,11 +153,19 @@ export const CLOSE_GRACE_MS = 2 * 60 * 1000;
  * `unknown` while one may still be on its way.
  */
 export function closerOf(closers: unknown, pull: { number: number; closedAt: number | null }, now: number): "bot" | "person" | "unknown" {
-  const kept = isMap(closers) ? closers[String(pull.number)] : undefined;
-  // One kept from an earlier close says nothing of who closed it now.
-  const forThis = isMap(kept) && (pull.closedAt === null || (typeof kept.at === "number" && kept.at >= pull.closedAt));
-  if (forThis) return kept.bot === true ? "bot" : "person";
+  const kept = keptCloser(closers, pull);
+  if (kept) return kept.bot ? "bot" : "person";
   return pull.closedAt !== null && now - pull.closedAt < CLOSE_GRACE_MS ? "unknown" : "person";
+}
+
+/**
+ * The closer the `pull_request` webhook kept for this close of a pull request (`closers`), by the delivery's authenticated sender:
+ * none when none is kept, or the one kept is from an earlier close, which says nothing of who closed it now.
+ */
+export function keptCloser(closers: unknown, pull: { number: number; closedAt: number | null }): { login: string; bot: boolean } | null {
+  const kept = isMap(closers) ? closers[String(pull.number)] : undefined;
+  if (!isMap(kept) || !(pull.closedAt === null || (typeof kept.at === "number" && kept.at >= pull.closedAt))) return null;
+  return { login: typeof kept.login === "string" ? kept.login : "", bot: kept.bot === true };
 }
 
 /** Whether GitHub refused this document's pull request under an hour before `now`, by the connection's `unreadable`. */

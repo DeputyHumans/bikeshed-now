@@ -1093,7 +1093,7 @@ test("a merged taken pull request whose files GitHub won't list can't say which 
   assert.deepEqual([versions(w, "guide"), said(w, "guide").state, pulls(w).map((p) => [p.number, p.state])], [["v1"], "conflict", [[1, "closed"], [2, "open"]]], "let go of, and the difference in a pull request of its own");
 });
 
-// --- A pull request retargeted, a merged one's branch, and who a settle names (ruling 5a-R56) ------------------------------
+// --- A pull request retargeted, a merged one's branch, and who a settle names (ruling 5a-R56, 5a-R60) ------------------
 
 /** A person retargets pull request `n` to `base` on GitHub, as Edit does beside its title. */
 const retarget = (n, base) => installationApi(7, 101).patch(`/repositories/101/pulls/${n}`, { base });
@@ -1185,4 +1185,42 @@ test("a person's close of a pull request whose head is their commit leaves the b
   await w.kick();
   assert.deepEqual([versions(w, "plan"), textOf(w, "plan", "v3")], [["v1", "v2", "v3"], GITHUB]);
   assert.deepEqual(ours(w), ["bikeshed/plan"], "a closed pull request's branch with a person's commit on top stays");
+});
+
+test("the version a settle makes names who merged or closed the pull request, by the webhook's sender, and only GitHub when no delivery named one (ruling 5a-R60)", async () => {
+  const short = (w) => w.head().sha.slice(0, 7);
+  // Merged: the merger, never the push the merge made.
+  const m = world();
+  await opened(m);
+  m.mergePull(1, { files: { "docs/plan.md": "# Plan, resolved\n" }, login: "dana-k" });
+  await m.kick();
+  assert.equal(m.store.get("docs/plan/versions/v3").publishedBy.via, `GitHub, merged by @dana-k (${short(m)})`);
+  assert.deepEqual([m.store.get("docs/plan/versions/v3").publishedBy.channel, m.store.get("docs/plan/versions/v3").publishedBy.uid], ["github", "u-ana"], "still the folder's owner, on GitHub's channel");
+  // Closed by a person.
+  const c = world();
+  await opened(c);
+  c.closePull(1, { login: "erin-k" });
+  await c.kick();
+  assert.equal(textOf(c, "plan", "v3"), GITHUB);
+  assert.equal(c.store.get("docs/plan/versions/v3").publishedBy.via, `GitHub, closed by @erin-k (${short(c)})`);
+  // No delivery: a close past its grace, and a merge, each say GitHub and the head alone.
+  const n = world();
+  await opened(n);
+  n.closePull(1, { delivered: false });
+  n.clock += 3 * MIN;
+  await n.kick();
+  assert.equal(n.store.get("docs/plan/versions/v3").publishedBy.via, `GitHub (${short(n)})`);
+  const g = world();
+  await opened(g);
+  g.mergePull(1, { files: { "docs/plan.md": "# Plan, resolved\n" }, delivered: false });
+  await g.kick();
+  assert.equal(g.store.get("docs/plan/versions/v3").publishedBy.via, `GitHub (${short(g)})`);
+  // A closer kept for an earlier close of the same number names nobody now.
+  const e = world();
+  await opened(e);
+  e.closePull(1, { delivered: false });
+  e.conn().closers = { 1: { login: "old-k", bot: false, at: Date.parse(pulls(e)[0].closedAt) - 60_000 } };
+  e.clock += 3 * MIN;
+  await e.kick();
+  assert.equal(e.store.get("docs/plan/versions/v3").publishedBy.via, `GitHub (${short(e)})`);
 });

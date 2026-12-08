@@ -92,11 +92,13 @@ export function viaLabel(channel: Actor["channel"], name?: string): string | und
  * The words on what a pass brings in from GitHub (SPEC §27): who pushed the
  * head it read, by the login of the webhook's authenticated `sender` and
  * never a commit's email, when the connection's last push is that head, and
- * the head alone when it is not.
+ * the head alone when it is not. Settling a pull request, who merged or
+ * closed it (`act`), by the sender the `pull_request` webhook kept for that
+ * close, and the head alone when none was (ruling 5a-R60).
  */
-export function githubVia(login: string | null, sha: string): string {
+export function githubVia(login: string | null, sha: string, act: "pushed" | "merged" | "closed" = "pushed"): string {
   const short = sha.slice(0, 7);
-  return login ? `GitHub, pushed by @${login} (${short})` : `GitHub (${short})`;
+  return login ? `GitHub, ${act} by @${login} (${short})` : `GitHub (${short})`;
 }
 
 /**

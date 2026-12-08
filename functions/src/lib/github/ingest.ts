@@ -170,7 +170,7 @@ import { isStoredLayout, storedFiles, versionFiles, versionObjectKey, type Versi
 import { trashDocument, trashFolder } from "../trash";
 import { bringIn, type ArriveContext, type Made, type PageEntry, type ReadFile, type WholeRead } from "./arrive";
 import { planArrivals, type ArrivalPlan } from "./arrivals";
-import { closedPull, closerOf, currentDraftOf, openPull as pullIsOpen, pullRefusedLately, samePull, type PullRecord } from "./conflicts";
+import { closedPull, closerOf, currentDraftOf, keptCloser, openPull as pullIsOpen, pullRefusedLately, samePull, type PullRecord } from "./conflicts";
 import { getPull, pullFiles, readCommit } from "./pullio";
 import { compareCommits, descent, Paused, readMappingTrees, type TreeEntry } from "./branch";
 import { answers, leaveOut, letGo, letGoListed, putBackEvery, settleGone, spend, tripBreaker, verdict, type Verdict } from "./breaker";
@@ -616,6 +616,8 @@ class Run {
   private readonly keptCopies = new Map<string, Set<string>>();
   /** Each record whose pull request GitHub merged or a person closed, still closed now, which this loop settles (call 6). */
   private readonly settling = new Map<string, PullRecord>();
+  /** Who merged or closed each pull request this loop settles, as the `pull_request` webhook kept them for that close (ruling 5a-R60). */
+  private readonly settledBy = new Map<string, { act: "merged" | "closed"; login: string | null }>();
   /** Each one GitHub couldn't say of for now: it waits, its pull request read as open, GitHub's change to it not taken. */
   private readonly unsure = new Set<string>();
   /** What the records claim as a settle reads them (`claimsAtSettle`), once a loop. */
@@ -670,7 +672,8 @@ class Run {
    * - carried further after GitHub closed it, Bikeshed's commit on its branch past the head GitHub closed it at, what the record says it
    *   carried was never in what was merged or closed: let go of, as stale; and so is one GitHub's compare can't place for good, whose
    *   carry may have been (`descent`), so nothing is dropped on a guess;
-   * - otherwise still closed, this loop settles it.
+   * - otherwise still closed, this loop settles it, and the version it makes names who merged or closed it, as the webhook kept them
+   *   for that close (ruling 5a-R60).
    * GitHub failing to say for now, it waits, read as open. One whose document left the trees this pass reads, that carried nothing, or
    * whose document a public or internal repository may no longer hold, withheld, is let go of: a document no longer syncing has no
    * copy on GitHub to become, and its copy there goes as any withheld document's does, which settling would read as GitHub's removal
@@ -710,12 +713,12 @@ class Run {
         await this.letGo(docId);
         continue;
       }
+      // Who closed it, as the webhook keeps it now: a delivery that came after the pulls step looked counts.
+      if (seen && !fresh) {
+        closers = (await connectionRef(this.db, this.p.connId).get()).data()?.closers;
+        fresh = true;
+      }
       if (seen && !seen.merged) {
-        // Who closed it, as the webhook keeps it now: a delivery that came after the pulls step looked counts.
-        if (!fresh) {
-          closers = (await connectionRef(this.db, this.p.connId).get()).data()?.closers;
-          fresh = true;
-        }
         const by = closerOf(closers, seen, this.p.now());
         if (by === "bot") {
           await this.letGo(docId);
@@ -745,6 +748,7 @@ class Run {
         continue;
       }
       this.settling.set(docId, pr);
+      this.settledBy.set(docId, { act: seen?.merged ? "merged" : "closed", login: (seen ? keptCloser(closers, seen)?.login : undefined) || null });
     }
   }
 
@@ -869,6 +873,15 @@ class Run {
   private mapping(root: string) {
     const m = this.mappingData.get(root) ?? {};
     return { ownerUid: String(m.ownerUid ?? ""), ownerEmail: String(m.ownerEmail ?? "").toLowerCase() };
+  }
+
+  /**
+   * The mapping's owner, acting through GitHub, settling a pull request: its version names who merged or closed it, by the webhook's
+   * sender for that close, never by the push its merge made, and GitHub alone when no delivery named one (ruling 5a-R60).
+   */
+  private settleActor(root: string, docId: string): ManagementContext["actor"] {
+    const by = this.settledBy.get(docId);
+    return githubActor(this.mapping(root), root, githubVia(by?.login ?? null, this.head.sha, by?.act ?? "pushed"));
   }
 
   /** The mapping's owner, acting through GitHub. */
@@ -2382,7 +2395,7 @@ class Run {
       title: String(d.data.title ?? a.docId),
       overlay: { files: ready.overlay },
       ...(ready.remove.length > 0 ? { remove: ready.remove } : {}),
-      actor: this.ctxOf(rec.root).actor,
+      actor: a.settle ? this.settleActor(rec.root, a.docId) : this.ctxOf(rec.root).actor,
       authorEmail: m.ownerEmail,
       editorsOnly: true,
       versionFields: { github: { commit: this.head.sha, conn: this.p.connId }, threadsLeftBehind: threads },
