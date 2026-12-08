@@ -91,8 +91,8 @@ const rules = [
     items: { d1: { state: "held", reason: "changed-on-github", paths: { "docs/plan.md": A } } },
   },
   {
-    name: "GitHub deleted a recorded file Bikeshed did not change, so it is held and not put back",
-    input: { items: [live("d1", "docs/plan.md", { "docs/plan.md": A }, { version: "v1" })], records: { d1: rec({ "docs/plan.md": A }) }, github: {} },
+    name: "GitHub deleted a recorded file, so it is held and not put back",
+    input: { items: [live("d1", "docs/plan.md", { "docs/plan.md": A })], records: { d1: rec({ "docs/plan.md": A }) }, github: {} },
     writes: [],
     items: { d1: { state: "held", reason: "changed-on-github", detail: ["docs/plan.md"] } },
   },
@@ -916,6 +916,37 @@ test("a draft against GitHub's edit plans conflict, and so does one against GitH
     },
     writes: [],
     items: { d1: { state: "conflict", reason: "changed-on-github", detail: ["docs/plan/new.md"] } },
+  });
+});
+
+test("a document GitHub removed whole, none of its files or its page left there, stays held changed-on-github whatever Bikeshed changed (ruling 5a-R19)", () => {
+  const held = (input) => check({ input, writes: [], items: { d1: { state: "held", reason: "changed-on-github" } } });
+  // A new version, and a draft, against GitHub removing a one-file document.
+  held({ items: [live("d1", "docs/plan.md", { "docs/plan.md": B })], records: { d1: rec({ "docs/plan.md": A }) }, github: {} });
+  held({ items: [live("d1", "docs/plan.md", { "docs/plan.md": A }, { version: "v1", draft: true })], records: { d1: rec({ "docs/plan.md": A }) }, github: {} });
+  // A directory none of whose files are left, whatever else GitHub put in its place.
+  held({
+    items: [live("d1", "docs/plan", { "docs/plan/index.md": B, "docs/plan/a.png": C })],
+    records: { d1: rec({ "docs/plan/index.md": A, "docs/plan/a.png": C }) },
+    github: { "docs/plan/notes.txt": X },
+  });
+  // A loose page whose page is gone, though a file it writes is still there.
+  held({
+    items: [live("d1", "docs/beta.md", { "docs/beta.md": B, "docs/img/map.png": C }, { keeps: ["docs/img/map.png"] })],
+    records: { d1: { paths: { "docs/beta.md": A, "docs/img/map.png": C }, version: "v1", page: "docs/beta.md" } },
+    github: { "docs/img/map.png": C },
+  });
+});
+
+test("a directory document that lost some of its files but keeps its place is a conflict, its pull request putting them back (ruling 5a-R19)", () => {
+  check({
+    input: {
+      items: [live("d1", "docs/plan", { "docs/plan/index.md": B, "docs/plan/a.png": C })],
+      records: { d1: rec({ "docs/plan/index.md": A, "docs/plan/a.png": C }) },
+      github: { "docs/plan/index.md": A },
+    },
+    writes: [],
+    items: { d1: { state: "conflict", reason: "changed-on-github", detail: ["docs/plan/a.png"], pull: { kind: "changed", files: { "docs/plan/a.png": C, "docs/plan/index.md": B }, drop: [] } } },
   });
 });
 

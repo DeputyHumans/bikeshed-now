@@ -58,7 +58,9 @@ import { nameKey } from "./names";
  * item whose copy may go to the repository, changed on both sides, a new
  * version or a draft (`draft`) against GitHub's edit, addition or rename
  * (GitHub's change the plan finds, or ingest's hold it marks `pullable`), or
- * never sent, with GitHub's file at exactly a path it would take. It stands
+ * never sent, with GitHub's file at exactly a path it would take. One GitHub
+ * removed whole, none of its files or its page left there, still waits
+ * `changed-on-github` (ruling 5a-R19). It stands
  * `conflict` with the reason it would have waited for, writes nothing to the
  * branch and keeps its record, and its planned item says what a pull request
  * carries (`pull`): what it would send, and the recorded paths it gave up. It
@@ -604,8 +606,12 @@ export function planOutbound(input: PlanInput, options: PlanOptions = {}): Plan 
         for (const p of e.recorded.keys()) e.keeps.add(p);
         return undefined;
       }
+      // Removed from GitHub whole, none of its files left there or its page gone, it waits as in 4a: a pull request would put back
+      // what GitHub removed, and closing it couldn't keep a copy that isn't there (ruling 5a-R19). A directory that lost some of its
+      // files but keeps its place is a conflict.
+      const removed = [...e.recorded.keys()].every((p) => !github.has(p)) || (e.page !== undefined && e.recorded.has(e.page) && !github.has(e.page));
       // A move on both sides is no change a pull request carries: it waits (ruling R87).
-      return stand("changed-on-github", [...changed, ...movedAway].sort(byString), changed.length > 0 && movedAway.length === 0 && carriable(e) && ours(e));
+      return stand("changed-on-github", [...changed, ...movedAway].sort(byString), changed.length > 0 && movedAway.length === 0 && !removed && carriable(e) && ours(e));
     }
     const taken = new Set<string>();
     for (const [p, sha] of e.wanted) {

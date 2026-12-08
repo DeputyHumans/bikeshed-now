@@ -3104,7 +3104,7 @@ test("a document Bikeshed published again while the pass read GitHub's files is 
   assert.equal(w.doc("plan").trashed, undefined, "Bikeshed's newer version stays");
   assert.equal(w.doc("plan").currentVersion, "v2");
   assert.equal(w.item("plan").version, "v1", "its record stays, so its change is not lost");
-  assert.deepEqual(stateOf(w, "plan").slice(0, 2), ["conflict", "changed-on-github"], "changed on both sides");
+  assert.deepEqual(stateOf(w, "plan").slice(0, 2), ["held", "changed-on-github"], "changed on both sides");
   w.clock += MIN;
   await w.pass();
   assert.equal(w.doc("plan").trashed, undefined);
@@ -3135,12 +3135,12 @@ test("a folder GitHub removed stays, with everything in it, while Bikeshed publi
   assert.equal(w.doc("setup").trashed ?? null, null, "and nothing else in it went");
   assert.equal(w.doc("deploy").currentVersion, "v2");
   assert.deepEqual([w.item("deploy").version, w.item("setup").version], ["v1", "v1"], "their records stay");
-  assert.deepEqual(stateOf(w, "deploy").slice(0, 2), ["conflict", "changed-on-github"], "changed on both sides");
+  assert.deepEqual(stateOf(w, "deploy").slice(0, 2), ["held", "changed-on-github"], "changed on both sides");
   // The next pass decides each on its own: GitHub's deletion takes the one Bikeshed left alone, and the other waits.
   w.clock += MIN;
   await w.pass();
   assert.equal(w.doc("deploy").trashed ?? null, null);
-  assert.deepEqual(stateOf(w, "deploy").slice(0, 2), ["conflict", "changed-on-github"]);
+  assert.deepEqual(stateOf(w, "deploy").slice(0, 2), ["held", "changed-on-github"]);
   assert.equal(w.doc("setup").trashed?.by, "u-ana");
   assert.equal(w.store.get("folders/guides").trashed ?? null, null);
 });
@@ -3167,7 +3167,7 @@ test("a folder GitHub removed comes back whole when Bikeshed publishes a documen
   assert.equal(w.doc("setup").trashed ?? null, null, "and what had already gone came back");
   assert.equal(w.doc("deploy").currentVersion, "v2");
   assert.deepEqual([w.item("setup").version, w.item("deploy").version], ["v1", "v1"], "their records stay");
-  assert.deepEqual(stateOf(w, "deploy").slice(0, 2), ["conflict", "changed-on-github"]);
+  assert.deepEqual(stateOf(w, "deploy").slice(0, 2), ["held", "changed-on-github"]);
 });
 
 /** Ten documents and Guides holding `setup` and `deploy`, sent, with `also` run before; then GitHub removes Guides. */
