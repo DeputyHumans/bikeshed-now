@@ -1755,6 +1755,31 @@ test("a document a pass took with its folder where GitHub moved it, before its r
   assert.deepEqual(stateOf(w, "a").slice(0, 2), ["held", "changed-on-github"], "and so it stays");
 });
 
+test("a move Bikeshed made and hasn't sent survives a pass that also sees GitHub move the file: into a folder GitHub moved it into too and then renamed, it is agreed there, and stays in that folder when GitHub moves the folder again (ruling R87)", async () => {
+  // Seed 93000138 of the fuzz, made small: the pass weighed where Bikeshed had it before its folder followed GitHub, held it, and
+  // the next pass read its place as one a pass had followed GitHub to, so GitHub's next move took it out of the folder Ana chose.
+  const w = world();
+  w.publish("a", "hb", { title: "A", ...md("# A\n") });
+  w.publish("b", "guides", { title: "B", ...md("# B\n") });
+  w.publish("other", "hb", { title: "Other", ...md("# Other\n") });
+  await w.pass();
+  w.clock += MIN;
+  await require("../lib/lib/management.js").moveDocument(anasCtx(w), "a", "guides");
+  w.push({ "docs/a.md": null, "docs/Guides/b.md": null, "docs/Manuals/a.md": "# A\n", "docs/Manuals/b.md": "# B\n" }, { renames: { "docs/a.md": "docs/Manuals/a.md", "docs/Guides/b.md": "docs/Manuals/b.md" } });
+  await w.pass();
+  assert.equal(w.store.get("folders/guides").name, "Manuals", "the folder followed GitHub");
+  assert.equal(w.doc("a").folderId, "guides");
+  assert.deepEqual(stateOf(w, "a"), ["synced", undefined, "docs/Manuals/a.md"], "both sides have it in that folder: agreed, nothing waits");
+  w.clock += MIN;
+  w.push({ "docs/Manuals/a.md": null, "docs/Manuals/b.md": null, "docs/Handbooks/a.md": "# A\n", "docs/Handbooks/b.md": "# B\n" }, { renames: { "docs/Manuals/a.md": "docs/Handbooks/a.md", "docs/Manuals/b.md": "docs/Handbooks/b.md" } });
+  await w.pass();
+  assert.equal(w.store.get("folders/guides").name, "Handbooks", "the folder followed GitHub again");
+  assert.equal(w.doc("a").folderId, "guides", "her move stands: it is in the folder she put it in");
+  assert.deepEqual(folders(w, "Handbooks").map((f) => f.id), ["guides"], "no second folder");
+  assert.deepEqual(stateOf(w, "a"), ["synced", undefined, "docs/Handbooks/a.md"]);
+  assert.deepEqual(Object.keys(w.files()).sort(), ["README.md", "docs/Handbooks/a.md", "docs/Handbooks/b.md", "docs/other.md"]);
+});
+
 for (const [label, ana] of [["can't read", null], ["can only read", "viewer"]]) {
   test(`a move into a folder its owner ${label} waits as move-refused-on-github, never as an edit right on the document she has`, async () => {
     const w = await sentPlan();
@@ -2372,6 +2397,38 @@ test("Put them back on GitHub for a gone folder that is back on GitHub before th
   assert.deepEqual([stateOf(w, "plan"), stateOf(w, "other")], [["synced", undefined, "docs/plan.md"], ["synced", undefined, "docs/other.md"]], "nothing is held taken-on-github");
   assert.deepEqual([Object.keys(w.item("plan").paths), Object.keys(w.item("other").paths)], [["docs/plan.md"], ["docs/other.md"]], "no record let go of its files");
   assert.deepEqual([w.mapping("hb").state, w.mapping("hb").reason, w.mapping("hb").putBack], ["connected", undefined, undefined], "the answer is spent");
+});
+
+test("Put them back on GitHub for a gone folder leaves alone a document GitHub moved into another folder of the same owner: a person's close of its pull request then keeps GitHub's copy there, never the Trash (rulings R85, 5a-R15)", async () => {
+  // Seed 93001369 of the fuzz, made small: Put back let the moved document's record go of GitHub's place with its files, so the
+  // close read GitHub's copy as removed and put the document in the Trash while GitHub had it.
+  const w = anasTwo();
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  w.publish("note", "ben-notes", { title: "Note", ...md("# Note\n") });
+  w.publish("keep", "ben-notes", { title: "Keep", ...md("# Keep\n") });
+  await w.pass();
+  // GitHub moves Note into Handbook and renames it while Bikeshed changes it: a pull request carries Bikeshed's copy.
+  w.push({ "ben/note.md": null, "docs/note-r.md": "# Note\n" }, { renames: { "ben/note.md": "docs/note-r.md" } });
+  w.publish("note", "ben-notes", md("# Note, in Bikeshed\n"));
+  await passes(w, 1);
+  assert.deepEqual([w.doc("note").sync.state, w.doc("note").sync.pr, w.item("note").moved], ["conflict", 1, "docs/note-r.md"]);
+  // Then GitHub removes what is left of Notes, and Ana answers Put them back on GitHub.
+  w.push({ "ben/keep.md": null });
+  await passes(w, 1);
+  assert.deepEqual([w.mapping("ben-notes").state, w.mapping("ben-notes").reason], ["paused", "path-gone"]);
+  await w.op({ op: "putBack", folderId: "ben-notes" });
+  await w.drain();
+  assert.equal(w.item("note").moved, "docs/note-r.md", "GitHub's place stays known");
+  assert.deepEqual([w.mapping("ben-notes").state, w.mapping("ben-notes").reason], ["connected", undefined], "and the answer stands: Notes isn't asked again");
+  assert.equal(w.files()["ben/keep.md"], "# Keep\n", "what GitHub removed is put back");
+  // A person closes the pull request: GitHub's copy is the document's.
+  w.closePull(1);
+  await w.drain();
+  await passes(w, 1);
+  assert.equal(w.doc("note").trashed, undefined, "never the Trash while GitHub has it");
+  assert.deepEqual([w.doc("note").folderId, w.item("note").root, w.item("note").path], ["hb", "hb", "docs/note-r.md"], "followed into Handbook, where GitHub put it");
+  assert.equal(textOf(w, "note", w.doc("note").currentVersion, "index.md"), "# Note\n", "GitHub's copy is its next version");
+  assert.deepEqual(Object.keys(w.files()).sort(), ["README.md", "ben/keep.md", "docs/note-r.md", "docs/plan.md"]);
 });
 
 test("a mapping's folder put back on GitHub clears path-gone, and nothing was removed here", async () => {

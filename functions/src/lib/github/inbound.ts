@@ -834,10 +834,13 @@ function partition(s: Scope): { decided: Decided[]; left: [string, InboundRecord
     // So is one whose page is, at either place, since without its page a directory reads as no document at all (ruling 4b-R16).
     // One in the Trash goes nowhere until it is restored, so only its record's place counts, as the send weighs it there: its
     // folder at a place the line leaves alone never hides GitHub's move of it, a conflict that keeps its record (ruling R72).
-    const directory = shapeOf(rec) === "directory";
+    // A pull request's record alone, for a document never sent, names no file: its `path` is only where the pull request opened, no
+    // place of the document's that the line could leave alone, and its shape is the document's (ruling 5a-R42).
+    const named = Object.keys(rec.paths ?? {}).length > 0 || rec.version !== null;
+    const directory = named ? shapeOf(rec) === "directory" : doc?.shape === "directory";
     const now = doc?.live ? currentPath(doc) : undefined;
-    const pages = [pageOfRecord(rec, doc?.page || undefined), directory && now !== undefined && doc?.page ? join(now, doc.page) : undefined];
-    if ([rec.path, now].some((p) => p !== undefined && p !== "" && ignored(p, directory)) || pages.some((p) => p !== undefined && ignored(p, false))) {
+    const pages = [named ? pageOfRecord(rec, doc?.page || undefined) : undefined, directory && now !== undefined && doc?.page ? join(now, doc.page) : undefined];
+    if ([named ? rec.path : undefined, now].some((p) => p !== undefined && p !== "" && ignored(p, directory)) || pages.some((p) => p !== undefined && ignored(p, false))) {
       alone.add(docId);
       continue;
     }
@@ -1031,10 +1034,10 @@ function settling(s: Scope, doc: InboundDoc, rec: InboundRecord, st: NonNullable
 /**
  * Each decided document's decision, one in a folder GitHub moved whole going where the folder went (`folderTarget`). A record whose
  * pull request is let go of instead of settled goes in `letGo`, and is decided as any other record is, its document changed in
- * Bikeshed since.
+ * Bikeshed since. `movedFolders` are the folders this plan moves whole, by id, to their new directory.
  */
-function decisionsOf(s: Scope, decided: Decided[], folderTarget: ReadonlyMap<string, string>, letGo: Set<string>): Map<string, Decision> {
-  const { mappings, branch, ignored, currentPath, bikeshedChanged, unsentLarge, keptCopies, mayFollow } = s;
+function decisionsOf(s: Scope, decided: Decided[], folderTarget: ReadonlyMap<string, string>, letGo: Set<string>, movedFolders: ReadonlyMap<string, string>): Map<string, Decision> {
+  const { mappings, branch, ignored, currentPath, bikeshedChanged, unsentLarge, keptCopies, mayFollow, chain, folders } = s;
   const decide = (docId: string, doc: InboundDoc, rec: InboundRecord): Decision => {
     const m = mappings.get(rec.root)!;
     // Settling a pull request (call 6): at the place it carried the document, or let go of; otherwise decided as below, at the place
@@ -1108,6 +1111,11 @@ function decisionsOf(s: Scope, decided: Decided[], folderTarget: ReadonlyMap<str
       return doc.ownerUid === m.ownerUid ? { kind: "trash" } : { kind: "hold", hold: { reason: "removed-on-github" } };
     }
     const current = currentPath(doc);
+    // Where Bikeshed has it once this plan moves its folder whole, as GitHub moved that folder: a move of Bikeshed's into the folder,
+    // which GitHub made too, meets GitHub's place there, agreed, never a move on both sides (ruling R87). One that goes with the
+    // folder from its record's place (`inFolder`) is where it was.
+    const movedIn = current === undefined || inFolder !== undefined ? undefined : chain(doc.folder).find((a) => movedFolders.has(a));
+    const landed = movedIn === undefined ? current : movedFolders.get(movedIn)! + current!.slice(folders.get(movedIn)!.dir.length);
     // Where GitHub had it when a pass followed it there, before its record caught up: GitHub's move, never Bikeshed's, so GitHub's
     // next one is followed from there. The record keeps that place as `moved` until GitHub has it somewhere else again, and then as
     // `followed`, beside GitHub's new place, for as long as it waits (ruling R93).
@@ -1117,20 +1125,20 @@ function decisionsOf(s: Scope, decided: Decided[], folderTarget: ReadonlyMap<str
     // GitHub's file where Bikeshed holds one over GitHub's limit that never went, at the place GitHub moved it to: following GitHub
     // would replace Bikeshed's file, so the move waits as a change on both sides.
     const takesLarge = (doc.tooLarge ?? []).some((rel) => there.files.has(rel));
-    if (changed || takesLarge || (current !== rec.path && current !== target && !followed)) {
+    if (changed || takesLarge || (current !== rec.path && landed !== target && !followed)) {
       // Renamed on GitHub while Bikeshed changed it, or moved it somewhere else: it waits, remembering GitHub's place. A change of
       // Bikeshed's against the rename may go in a pull request instead (call 2); a move against it never does, which the send judges.
       return { kind: "hold", hold: { reason: "changed-on-github", detail: [...recorded.values()].map((f) => f.repoPath).sort(byString), moved: target, ...(st ? {} : { pullable: true as const }) }, ...kept };
     }
     // Where its folder went, it went with it; anywhere else, only as far as the mapping's owner may follow.
-    if (current !== target && inFolder === undefined && !mayFollow(doc, m.ownerUid, from, target)) return { kind: "hold", hold: { reason: "moved-on-github", detail: [target], moved: target }, ...kept };
+    if (landed !== target && inFolder === undefined && !mayFollow(doc, m.ownerUid, from, target)) return { kind: "hold", hold: { reason: "moved-on-github", detail: [target], moved: target }, ...kept };
     if (there.blocked.length > 0) return { kind: "hold", hold: { reason: "link-on-github", detail: there.blocked, moved: target }, ...kept };
     if (doc.shape === "directory" && !there.files.has(doc.page)) return { kind: "hold", hold: { reason: "page-gone-on-github", detail: [join(target, doc.page)], moved: target }, ...kept };
     const change = diff(there.files, recorded);
     // Settling, the record agrees GitHub's copy there even when Bikeshed holds it already.
     const revise = same(change) && !st ? null : change;
     // Where Bikeshed has it: GitHub's edit comes in, if any, and its record keeps GitHub's place until the send agrees it there.
-    if (current === target) {
+    if (landed === target) {
       const met = rec.moved !== target ? { met: target } : {};
       return revise ? { kind: "revise", revise, ...met, ...(st ? { settle: { place: target } } : {}) } : { kind: "none", ...met };
     }
@@ -1325,7 +1333,7 @@ export function planInbound(input: InboundInput): InboundPlan {
   const { decided, left, alone, waiting, rehome } = partition(s);
   const { movedFolders, folderTarget } = wholeFolderMoves(s, decided, alone);
   const letGoSet = new Set<string>();
-  const decisions = decisionsOf(s, decided, folderTarget, letGoSet);
+  const decisions = decisionsOf(s, decided, folderTarget, letGoSet, movedFolders);
   const leaving = departing(s, input, decided, decisions);
   const gone = new Set(input.mappings.filter((m) => m.gone).map((m) => m.folderId));
   const leftAt = leftPlaces(s, left.filter(([, rec]) => !gone.has(rec.root)));

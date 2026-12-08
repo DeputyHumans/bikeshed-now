@@ -146,7 +146,10 @@ const FIRST_SEED = 20261204;
  * and stage 5a's: a document in the Trash whose folder .bikeshedignore leaves alone keeps its conflict with GitHub's move, a
  * folder no pass read follows GitHub's rename of what Bikeshed last sent it (ruling 5a-R10), a listing that moves no document's
  * place, and pull requests answered at the end; and the 93000000 search's, each class it found fixed in the product or in these
- * checks' precision (Task 11's report, which ledgers the classes still open with their seeds).
+ * checks' precision (Task 11's report, which ledgers the classes still open with their seeds); and five of those classes, fixed in
+ * the product or in these checks' precision, and the 94000000 search's move raced by a pass that sent it (Task 11b's report). Four
+ * of the five were found on an earlier generator, so their seed now draws another list: the unit tests named for each class hold
+ * its cause.
  */
 const FOUND_SEEDS = [
   40000034, 40002244, 40000062, 40000865, 40001439, 40001872, 40004071, 40000583, 40002037, 40003649, 40002490, 50002015,
@@ -154,7 +157,7 @@ const FOUND_SEEDS = [
   91000561, 91000945, 93000058, 93000066, 93000082, 93000284, 93000495, 93000559, 93000563, 93000656, 93000838, 93000842,
   93000929, 93000938, 93001249, 93001344, 93001345, 93001364, 93001410, 93001475, 93001479, 93001535, 93001744, 93001794,
   93001862, 93001900, 93001901, 93001943, 93002014, 93002071, 93002227, 93002260, 93002383, 93002566, 93002598, 93002651,
-  93002943, 93000980,
+  93002943, 93000980, 93000138, 93001369, 93000592, 93001495, 93001502, 94000721,
 ];
 /** `ONE_SEED=<seed>` runs that seed alone, to trace one failure; the coverage tests below are skipped then, since one seed meets few steps. */
 const ONE_SEED = process.env.ONE_SEED ? Number(process.env.ONE_SEED) : undefined;
@@ -825,15 +828,24 @@ function remember(w, M, s, before) {
   if (s && (s.k === "bs-move" || listing || s.k === "race-move" || s.k === "bs-rename") && (s.outcome === "done" || s.outcome === "raced") && placeMoved) M.movedAt.set(s.id, M.step);
   for (const id of M.ids) {
     // Where its record places it: a record written again in place, a status's time or a SHA it learned, places it nowhere new; nor,
-    // for a loose page, placed by its page alone, does a file handed over to it (ruling 4b-R49).
+    // for a loose page, placed by its page alone, does a file handed over to it (ruling 4b-R49); nor, for a record placed by its path,
+    // does GitHub's edit adding or removing a file beneath it, which leaves a move of Bikeshed's since unsent. A record that comes to
+    // name files, or to name none, does.
     const r = w.item(id);
-    const rec = JSON.stringify(r ? (r.shown ? [r.root, r.path ?? null] : [r.root, r.path ?? null, Object.keys(r.paths ?? {}).sort()]) : null);
+    const files = Object.keys(r?.paths ?? {}).sort();
+    const rec = JSON.stringify(r ? (r.shown ? [r.root, r.path ?? null] : typeof r.path === "string" && r.path !== "" ? [r.root, r.path, files.length > 0] : [r.root, null, files]) : null);
     if (M.recSeen.get(id) !== rec) {
       M.recSeen.set(id, rec);
       // A record a pass settled from the write-ahead an earlier one left agrees that pass's commit, and dates from the step it landed
       // (ruling 4b-R49).
       M.recAt.set(id, Math.min(M.step, (r && M.landedAt.get(r.commit)) ?? M.step));
     }
+  }
+  // A move its owner made while the step's pass ran, which that pass sent, its record now placing it where Bikeshed has it: the record
+  // dates from after the move, so a place a later pass reaches following GitHub is GitHub's (ruling R93).
+  if (s?.k === "race-move" && s.outcome === "raced" && M.movedAt.get(s.id) === M.step && M.recAt.get(s.id) === M.step) {
+    const r = w.item(s.id);
+    if (r && typeof r.path === "string" && r.path === placeOf(w, M, s.id)?.layout) M.movedAt.delete(s.id);
   }
   const seenNow = scanGithub(w, M);
   for (const e of seenNow.values()) (M.hist.get(e.id) ?? M.hist.set(e.id, new Set()).get(e.id)).add(e.loc);
@@ -2245,12 +2257,14 @@ function checkStep(w, M, s, before, after) {
     for (const o of meetsIn(id, d.fileName)) out.push(`${id} came into ${folderOf(d)} as ${d.fileName}, beside ${o}`);
   }
   // One writer per file several pages show: a loose page's version holds a file another record writes only as a copy its own record
-  // keeps (lib/github/shown.ts).
-  for (const [id, rec] of after.records) {
+  // keeps (lib/github/shown.ts). A record a dead pass's write-ahead stands for, its commit on the branch, is read as the next pass
+  // settles it, its place and files the write-ahead's (ruling 4b-R49).
+  for (const [id, kept] of after.records) {
     const d = w.doc(id);
+    const rec = after.pending.get(id) ?? kept;
     if (!rec?.shown || rec.paths === undefined || !d || d.trashed) continue;
     const v = w.store.get(`docs/${id}/versions/${d.currentVersion}`);
-    const sides = sidesOf(w, after, id, v, rec.path);
+    const sides = sidesOf(w, { ...after, records: new Map([...after.records, [id, rec]]) }, id, v, rec.path);
     for (const [rel, q] of sides.at) {
       if (rel === sides.page || Object.hasOwn(rec.shown.copies, q) || Object.hasOwn(rec.paths, q)) continue;
       const others = (after.held.writers.get(q) ?? []).filter((x) => x !== id);

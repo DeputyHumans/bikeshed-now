@@ -31,8 +31,12 @@
  * gone there, lets every record of it go of its files before it decides
  * anything, so the send adds them all again. A folder back on GitHub by then
  * lets nothing go, and comes home as it is now. A path no record names files
- * beneath, a fresh mapping's, is neither. Records are only ever written under
- * the lease, so no op races a pass's own writes to them.
+ * beneath, a fresh mapping's, is neither. A record whose document GitHub
+ * moved out of the folder, into another mapping of the same owner, keeps its
+ * place there (`moved`): it was moved, never removed, so it names nothing of
+ * the folder, and Put back leaves it as it is for the plan to follow (rulings
+ * R85, 5a-R15). Records are only ever written under the lease, so no op races
+ * a pass's own writes to them.
  */
 
 import type { DocumentData, Firestore } from "firebase-admin/firestore";
@@ -166,7 +170,7 @@ export async function putBackEvery(
     const names = namesFiles(root, path, listed.records);
     if (names && folders === null) continue;
     if (names && !folders!.has(path)) {
-      const docIds = [...listed.records].filter(([, rec]) => rec.root === root).map(([docId]) => docId);
+      const docIds = [...listed.records].filter(([, rec]) => rec.root === root && !movedOut(rec, path)).map(([docId]) => docId);
       await letGo(p.db, p.connId, docIds, p);
       letGoListed(listed.records, docIds);
     }
@@ -174,10 +178,13 @@ export async function putBackEvery(
   }
 }
 
-/** Whether a mapping's records name files beneath its path: only then is a path that isn't a folder gone. */
+/** Whether GitHub moved a record's document out of its mapping's folder at `path`: its `moved` is somewhere else (ruling R85). */
+const movedOut = (rec: ItemRecord, path: string) => rec.moved !== undefined && path !== "" && rec.moved !== path && !rec.moved.startsWith(`${path}/`);
+
+/** Whether a mapping's records name files beneath its path: only then is a path that isn't a folder gone. One GitHub moved out names none. */
 function namesFiles(root: string, path: string, records: Map<string, ItemRecord>): boolean {
   for (const rec of records.values()) {
-    if (rec.root !== root) continue;
+    if (rec.root !== root || movedOut(rec, path)) continue;
     if (Object.keys(rec.paths).some((p) => path === "" || p.startsWith(`${path}/`))) return true;
   }
   return false;

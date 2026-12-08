@@ -670,6 +670,32 @@ for (const withDraft of [false, true]) {
   });
 }
 
+test("a taken pull request whose document was renamed in Bikeshed while it was open settles when merged, though .bikeshedignore now leaves the name it opened at alone: never a conflict with no pull request open (ruling 5a-R42)", async () => {
+  // Seed 93001495 of the fuzz, made small: the record of the pull request's alone keeps the path it opened at, which names no file
+  // of the document; read as where the line leaves it alone, the record was planned nothing, so the merge was never settled. The
+  // draft it carries makes the merged copy differ from the version, so nothing else agrees it either.
+  const w = world();
+  w.push({ "docs/plan.md": GITHUB });
+  w.publish("plan", "hb", { title: "Plan", ...md(BIKESHED) });
+  await w.pass();
+  assert.equal(w.item("plan").pr.kind, "taken");
+  w.clock += MIN;
+  w.doc("plan").fileName = "roadmap.md";
+  const prefix = draft(w, "plan", "# Plan, a draft\n");
+  await w.kick();
+  assert.deepEqual([Object.keys(w.item("plan").pr.paths), w.item("plan").path], [["docs/roadmap.md"], "docs/plan.md"], "carried at its new name, the record where it opened");
+  w.clock += MIN;
+  w.push({ ".bikeshedignore": "/docs/plan.md\n" });
+  w.gh.mergePull(101, 1, { method: "squash" });
+  await w.kick();
+  w.clock += MIN;
+  await w.kick();
+  const rec = w.item("plan");
+  assert.deepEqual([w.doc("plan").sync.state, w.doc("plan").sync.pr, rec.path, Object.keys(rec.paths), rec.version, rec.pr], ["synced", undefined, "docs/roadmap.md", ["docs/roadmap.md"], "v2", undefined]);
+  assert.deepEqual([textOf(w, "plan", "v2"), w.doc("plan").draft, drafted(w, prefix)], ["# Plan, a draft\n", undefined, false], "the merged copy is the next version, the draft it carried dropped");
+  assert.deepEqual(ours(w), [], "its branch deleted");
+});
+
 test("a taken pull request for a directory whose document became one file while it was open, a draft carried, settles when merged: the draft's copy the next version, the draft dropped", async () => {
   // The shape a pull request's record is settled by is where its document is now, read from what it carried: a page by then.
   const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0xff, 0xfe]);
