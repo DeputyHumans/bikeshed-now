@@ -96,7 +96,7 @@ import { isPurged, isTrashed, isUnpublished } from "../acl";
 import { storedPlacements } from "../audience";
 import { asDocId, docRef } from "../address";
 import { credentialIn, isAgentInstructions } from "../credentials";
-import { kindOf } from "../folders";
+import { kindOf, type Kind } from "../folders";
 import { safeSegment } from "../http";
 import { versionFiles, type ListingBucket, type VersionFile } from "../storage";
 import { versionCommit } from "../versions";
@@ -106,23 +106,24 @@ import { openPull as pullIsOpen, pullRecordOf, pullRefusedLately, type PullRecor
 import { publicByHome, publicNow, repoMayHold, visibilityOf } from "./connect";
 import { gitBlobSha, isUtf8Text } from "./gitsha";
 import { IGNORE_FILE, IGNORE_MAX_BYTES, ignoring, parseIgnore, type IgnoreRules } from "./ignore";
-import { IMPORTED_MODES, pageOfRecord, shapeOf, type InboundHold } from "./inbound";
-import { directoryOf, layoutOf, type LayoutOutput } from "./layout";
+import { IMPORTED_MODES, leftOut, pageOfRecord, shapeOf, type InboundHold } from "./inbound";
+import { directoryOf, type LayoutOutput } from "./layout";
+import { chunkNames, fileNameIn, formatOf, layoutOfVersion, MAX_FILE_BYTES, pageOfVersion, SEED_CHUNK } from "./laidout";
 import { buildTree, checkedCommit, checkedMove, forgetBlobs, HandOver, INLINE_FILE_BYTES, LeaseLost, MAX_INLINE_BYTES, TreeFault, type TreeWrite } from "./commit";
 // What a pass writes to GitHub with, and the limits it keeps, as every reader of the send has always found them here.
 export { BLOB_MEMORY_MS, FORGET_AGAIN_MS, forgetBlobs, forgetsRemembered, INLINE_FILE_BYTES, LeaseLost, MAX_INLINE_BYTES, POST_SPACING_MS, writeTimeoutMs } from "./commit";
 import { connectionRef, leaseOf, ours, type LeaseRun } from "./lease";
 import { markerOf } from "./marker";
 import { changesOf, commitMessage, displayName, SOMEONE, usesConventional, type DocLine } from "./message";
-import { nameKey, seedFileName, type SeedFormat } from "./names";
+import type { SeedFormat } from "./names";
 import { attentionOf, commitGroups, keepsRecord, planOutbound, rollupOf, ROLLUP_FOLDERS_CAP, type Attention, type PageEntry, type Rollup, type Plan, type PlanFile, type PlanItem, type PlanRecord, type PlanWrite, type PlannedItem } from "./outbound";
 import { copyStates, handOver, placedAt, rootOf, writesOf } from "./shown";
 import { folderNameRefusals, listTree, type ListedDoc, type TreeListing } from "./tree";
 
 /** The most paths one commit changes. */
 export const MAX_PATHS = 300;
-/** GitHub refuses a file over this, so it is never sent. */
-export const MAX_FILE_BYTES = 100 * 1024 * 1024;
+// What the send and connecting share of a document before it goes (lib/github/laidout.ts), as the send's readers have found it here.
+export { MAX_FILE_BYTES, pageOfVersion };
 /** How long a `protected` pause waits before any kick tries again; Sync now tries at once. */
 export const PROTECTED_RETRY_MS = 10 * 60 * 1000;
 /** How often a pass may start again from a head that moved, in one pass. */
@@ -433,6 +434,8 @@ interface Source {
 interface Live {
   docId: string;
   root: string;
+  /** Document, template or design, which decides what a design's build writes and is never its (lib/github/inbound.ts `leftOut`). */
+  kind: Kind;
   version: DocumentData;
   sources: Map<string, Source>;
   /** The cache its record gets: its current version's files only, so it never grows past them. */
@@ -642,64 +645,6 @@ class Hashes {
 
 // --- Gathering ------------------------------------------------------------------------
 
-/** What a folder holds that its documents' names are weighed against, as seeding reads it: its subfolders, and the documents at home or listed in it. */
-export interface NamingFolder {
-  folders: DocumentData[];
-  docs: { id: string; data: DocumentData }[];
-}
-
-/** A document's file name, when it has one. */
-const fileNameIn = (data: DocumentData): string | null => (typeof data.fileName === "string" && data.fileName !== "" ? data.fileName : null);
-
-/**
- * The names one transaction of seeding gives `chunk` in a folder holding
- * `holds`, in id order: one already named keeps its name, and each other
- * is named from its title against every name the folder holds and those
- * given before it (lib/github/names.ts), a document yielding to a
- * subfolder. One in the Trash that reached GitHub keeps its name taken,
- * since its record may stay there (ruling 4b-R54). Pure.
- */
-function chunkNames(holds: NamingFolder, chunk: { id: string; format: SeedFormat }[]): Map<string, string> {
-  const taken = new Set<string>();
-  for (const d of holds.folders) if (!isTrashed(d) && !isPurged(d) && typeof d.name === "string") taken.add(nameKey(d.name));
-  const byId = new Map(holds.docs.map((d) => [d.id, d.data]));
-  for (const { data: x } of holds.docs) {
-    // One in the Trash that reached GitHub may keep its record at its name, a change of GitHub's to it waiting (rulings R69,
-    // R72): a document named there would wait on a name nobody chose, so its name stays taken (ruling 4b-R54).
-    const kept = isTrashed(x) && x.sync?.sent === true;
-    const name = fileNameIn(x);
-    if ((!isTrashed(x) || kept) && !isPurged(x) && name !== null) taken.add(nameKey(name));
-  }
-  const made = new Map<string, string>();
-  for (const w of [...chunk].sort((a, b) => byString(a.id, b.id))) {
-    const x = byId.get(w.id);
-    if (!x || isTrashed(x) || isPurged(x)) continue;
-    const had = fileNameIn(x);
-    const name = had ?? seedFileName(String(x.title ?? ""), kindOf(x), w.format, taken);
-    if (had === null) taken.add(nameKey(name));
-    made.set(w.id, name);
-  }
-  return made;
-}
-
-/**
- * The names seeding gives `wanted` in a folder holding `holds`, a
- * transaction's worth at a time, in the order given, as `seedFolder` gives
- * them, each transaction seeing the names the ones before it gave. Pure, so
- * connecting lays a document out under exactly the name its first pass then
- * gives it (lib/github/connect.ts `judge`).
- */
-export function seededNames(holds: NamingFolder, wanted: { id: string; format: SeedFormat }[]): Map<string, string> {
-  const out = new Map<string, string>();
-  let docs = holds.docs;
-  for (let i = 0; i < wanted.length; i += RECORD_CHUNK) {
-    const named = chunkNames({ folders: holds.folders, docs }, wanted.slice(i, i + RECORD_CHUNK));
-    for (const [k, v] of named) out.set(k, v);
-    docs = docs.map((d) => (named.has(d.id) && fileNameIn(d.data) === null ? { id: d.id, data: { ...d.data, fileName: named.get(d.id) } } : d));
-  }
-  return out;
-}
-
 /**
  * Give each document here that has no file name its name, once, in its
  * folder's transaction (`chunkNames`): what its folder's other documents and
@@ -711,8 +656,8 @@ export function seededNames(holds: NamingFolder, wanted: { id: string; format: S
  */
 async function seedFolder(db: Firestore, folderId: string, wanted: { id: string; format: SeedFormat }[]): Promise<Map<string, string>> {
   const out = new Map<string, string>();
-  for (let i = 0; i < wanted.length; i += RECORD_CHUNK) {
-    const chunk = wanted.slice(i, i + RECORD_CHUNK);
+  for (let i = 0; i < wanted.length; i += SEED_CHUNK) {
+    const chunk = wanted.slice(i, i + SEED_CHUNK);
     const named = await db.runTransaction(async (tx) => {
       const folders = await tx.get(db.collection("folders").where("parentId", "==", folderId));
       const home = await tx.get(db.collection("docs").where("folderId", "==", folderId));
@@ -730,9 +675,6 @@ async function seedFolder(db: Firestore, folderId: string, wanted: { id: string;
   }
   return out;
 }
-
-/** A version's format as a seeded name's extension follows it. */
-export const formatOf = (v: DocumentData): SeedFormat => (v.format === "markdown" ? "markdown" : "html");
 
 /**
  * Give each of `docs` that has no file name its name, folder by folder (`seedFolder`), the name landing on the listed document too,
@@ -1322,6 +1264,39 @@ function withCopies(items: PlanItem[], g: Gathered, github: ReadonlyMap<string, 
   });
 }
 
+/**
+ * Each live directory item never sent, its files beneath its directory on
+ * GitHub that it doesn't write: one a unit there would hold, a file of mode
+ * 100644 or 100755 that is not left out (lib/github/inbound.ts `leftOut`),
+ * nor matched by .bikeshedignore. The plan weighs them as a difference,
+ * holding the item `taken-on-github` for a pull request, so a joined
+ * directory is never agreed as the document's while GitHub holds more in it
+ * (ruling 5a-R33). The branch is walked once, for all of them.
+ */
+function withBeneath(items: PlanItem[], g: Gathered, github: ReadonlyMap<string, TreeEntry>, ignored: (path: string, dir: boolean) => boolean): PlanItem[] {
+  const dirs = new Map<string, PlanItem>();
+  for (const it of items) {
+    const rec = g.records.get(it.docId);
+    if (it.state !== "live" || it.path === undefined || (rec && (Object.keys(rec.paths).length > 0 || rec.version !== null))) continue;
+    if (!it.layout || it.layout.paths.length === 0 || it.layout.paths.some((f) => f.repoPath === it.path)) continue;
+    dirs.set(it.path, it);
+  }
+  if (dirs.size === 0) return items;
+  const found = new Map<string, string[]>();
+  for (const [path, e] of github) {
+    for (let at = path.lastIndexOf("/"); at > 0; at = path.lastIndexOf("/", at - 1)) {
+      const it = dirs.get(path.slice(0, at));
+      if (!it) continue;
+      const writes = it.layout!.paths.some((f) => f.repoPath === path);
+      const kind = g.live.get(it.docId)?.kind ?? "document";
+      const holds = e.type === "blob" && IMPORTED_MODES.includes(e.mode) && !leftOut(path.slice(at + 1), kind) && !ignored(path, false);
+      if (!writes && holds) found.set(it.docId, [...(found.get(it.docId) ?? []), path]);
+      break;
+    }
+  }
+  return items.map((it) => (found.has(it.docId) ? { ...it, beneath: found.get(it.docId)!.sort(byString) } : it));
+}
+
 /** An item ingest couldn't bring home is held for it, or, `pullable`, may go in a pull request instead (lib/github/ingest.ts). */
 function withHold(item: PlanItem, holds: Send["holds"]): PlanItem {
   const hold = holds && Object.hasOwn(holds, item.docId) ? holds[item.docId] : undefined;
@@ -1334,10 +1309,6 @@ type Laid = LayoutOutput & { root?: string; copyAt: Map<string, string>; restore
 /** Whether a version's file is the rendering of its Markdown page, which the layout never sends. */
 const renderedIn = (version: DocumentData, rel: string) =>
   rel === version.entry && rel !== pageOfVersion(version) && (typeof version.sourceEntry === "string" || version.format === "markdown");
-
-/** A version's page, as the layout names it: the Markdown source if there is one, else the entry. */
-export const pageOfVersion = (version: DocumentData) =>
-  typeof version.sourceEntry === "string" ? version.sourceEntry : version.format === "markdown" ? "index.md" : typeof version.entry === "string" ? version.entry : "index.html";
 
 /**
  * Where a live document's current version's files go (lib/github/layout.ts):
@@ -1403,17 +1374,8 @@ function layoutFor(
     const at = Object.fromEntries(writes.flatMap((p) => (placed.has(p) ? [[placed.get(p)!, p]] : [])));
     loose = { base: root, copies: [...copyAt.keys()], at };
   }
-  const layout = layoutOf({
-    ...(shape ? { shape } : {}),
-    ...(loose ? { loose } : {}),
-    kind: kindOf(c.doc.data),
-    format: version.format === "markdown" ? "markdown" : "html",
-    fileName,
-    dir: c.doc.dir,
-    files: files.map((f) => ({ rel: f.rel, size: f.size ?? 0, ...(f.sha256 ? { sha256: f.sha256 } : {}) })),
-    entry: typeof version.entry === "string" ? version.entry : null,
-    sourceEntry: typeof version.sourceEntry === "string" ? version.sourceEntry : null,
-  });
+  // The one reading of a version connecting and ingest share (lib/github/laidout.ts); a gathered version always names its entry.
+  const { layout } = layoutOfVersion({ kind: kindOf(c.doc.data), version, fileName, dir: c.doc.dir, files, ...(shape ? { shape } : {}), ...(loose ? { loose } : {}) })!;
   return { ...layout, ...(loose ? { root: loose.base } : {}), copyAt, ...(restored ? { restored } : {}), ...(adopted ? { adopted } : {}) };
 }
 
@@ -1547,7 +1509,7 @@ async function laidOut(
       : record?.shown && record.root !== c.root && layout.root !== undefined
         ? { shown: { base: layout.root, copies: {} } }
         : {};
-  return { item, live: { docId: c.doc.id, root: c.root, version, sources, gitOf, page: placeOf(page), credentials, copies, ...shown } };
+  return { item, live: { docId: c.doc.id, root: c.root, kind: kindOf(c.doc.data), version, sources, gitOf, page: placeOf(page), credentials, copies, ...shown } };
 }
 
 // --- GitHub's side ------------------------------------------------------------------------
@@ -2490,7 +2452,7 @@ async function execute(s: Send, g: Gathered, reader: Reader): Promise<SendOutcom
     await pagesOfGone(p, g, g.items, ignored, gonePages);
     const left = leftAlone(g.items, g.records, ignored, g.live, gonePages);
     // A loose page's copies are weighed against what was agreed of each, never sent (lib/github/shown.ts).
-    const items = withCopies(left.items, g, github, ignored);
+    const items = withBeneath(withCopies(left.items, g, github, ignored), g, github, ignored);
     const plan = planOutbound({ items, records: left.records, github: Object.fromEntries([...github].map(([path, e]) => [path, e.sha])) });
     carry(plan, left.carried);
     // A conflict whose pull request has its number says it (call 5).

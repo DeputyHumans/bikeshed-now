@@ -137,6 +137,11 @@ export interface PlanItem {
   layout?: { paths: PlanFile[] };
   /** Its main repository path: the page's file, or the directory of a directory item. Worked out from its files when absent. */
   path?: string;
+  /**
+   * A live directory item's: each file GitHub has beneath its directory that it doesn't write, one a unit there would hold, neither
+   * left out nor matched by .bikeshedignore (lib/github/send.ts `withBeneath`). Never sent, it is a difference (ruling 5a-R33).
+   */
+  beneath?: string[];
   version?: string | null;
   /** Nothing of it goes, and what it sent before stays on GitHub untouched. A gone item refused `ignored` deletes nothing either. */
   refuse?: { reason: "credential" | "folder-name" | "paths-too-long" | "ignored"; detail?: string };
@@ -354,6 +359,8 @@ interface Entry {
   target: Paths;
   /** Recorded paths it never deletes (`PlanItem.keeps`). */
   keeps: Set<string>;
+  /** Never sent, what GitHub has beneath its directory that it doesn't write (`PlanItem.beneath`): its pull request deletes them (ruling 5a-R33). */
+  more?: string[];
 }
 
 interface Standing {
@@ -622,11 +629,18 @@ export function planOutbound(input: PlanInput, options: PlanOptions = {}): Plan 
       if (e.recorded.has(p) || (github.get(p) === sha && !owned.has(p))) continue;
       for (const u of unowned.against(keyOf(p))) taken.add(u.path);
     }
-    if (taken.size === 0) return undefined;
-    // Never sent, with GitHub's file at exactly a path it takes: a conflict. In another letter case, or as the other kind, it waits.
     // A record naming no file and no version is a pull request's alone: still never sent.
     const never = e.recorded.size === 0 && (records.get(e.docId)?.version ?? null) === null;
-    const exact = never && [...taken].every((u) => e.wanted.has(u));
+    // Never sent, a directory GitHub has a file more in, which nobody owns: the directory differs, and adopting the rest would agree a
+    // copy that lacks it (ruling 5a-R33).
+    const more = never ? (e.item!.beneath ?? []).filter((u) => github.has(u) && !e.wanted.has(u) && !owned.has(u)) : [];
+    for (const u of more) taken.add(u);
+    e.more = more.length > 0 ? more : undefined;
+    if (taken.size === 0) return undefined;
+    // Never sent, with GitHub's file at exactly a path it takes, or a file more in its directory: a conflict, carried in a pull request
+    // from the head, whose settling makes the document GitHub's copy, that file included. In another letter case, or as the other
+    // kind, it waits.
+    const exact = never && [...taken].every((u) => e.wanted.has(u) || more.includes(u));
     return stand("taken-on-github", [...taken].sort(byString), exact && carriable(e));
   };
   for (const docId of order) {
@@ -706,7 +720,14 @@ export function planOutbound(input: PlanInput, options: PlanOptions = {}): Plan 
       // What its pull request carries: where it would go now, and what of its record it gave up, as a write would delete it.
       const pull =
         stands.state === "conflict" && item.state === "live"
-          ? { pull: { kind: stands.reason === "taken-on-github" ? ("taken" as const) : ("changed" as const), files: objectOf(e.wanted), drop: [...e.recorded.keys()].filter((p) => !e.target.has(p) && !e.keeps.has(p)).sort(byString) } }
+          ? {
+              pull: {
+                kind: stands.reason === "taken-on-github" ? ("taken" as const) : ("changed" as const),
+                files: objectOf(e.wanted),
+                // Bikeshed's copy of a directory GitHub has a file more in lacks that file: its pull request deletes it (ruling 5a-R33).
+                drop: [...[...e.recorded.keys()].filter((p) => !e.target.has(p) && !e.keeps.has(p)), ...(e.more ?? [])].sort(byString),
+              },
+            }
           : {};
       items[docId] = { root: item.root, ...folderOf(item), path, state: stands.state, reason: stands.reason, ...detail, paths: objectOf(e.recorded), version: records.get(docId)?.version ?? null, ...pull };
     } else if (item.state === "gone") {

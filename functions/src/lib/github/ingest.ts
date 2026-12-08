@@ -178,7 +178,8 @@ import { classify } from "./classify";
 import { GithubError, installationApi, type GithubApi } from "./client";
 import { gitBlobSha, isUtf8Text } from "./gitsha";
 import { IMPORTED_MODES, leftOut, planInbound, type InboundAction, type InboundDoc, type InboundHold, type InboundHoldEntry, type InboundInput, type InboundPlan } from "./inbound";
-import { directoryOf, layoutOf } from "./layout";
+import { directoryOf } from "./layout";
+import { layoutOfVersion } from "./laidout";
 import { assignWriters, eligibility, placedAt, rootOf, scanShown, shownAgain, shownDirectories, textKindOf, versionRoom, writesOf } from "./shown";
 import { connectionRef, ours, stillOurs } from "./lease";
 import { isOtherRoot } from "./marker";
@@ -1053,16 +1054,8 @@ class Run {
           if (error instanceof Error && error.message.startsWith("invalid")) continue;
           throw error;
         }
-        const layout = layoutOf({
-          kind: "document",
-          format: v.format === "markdown" ? "markdown" : "html",
-          fileName: r.fileName,
-          dir: r.dir,
-          files: files.map((f) => ({ rel: f.rel, size: f.size ?? 0, ...(f.sha256 ? { sha256: f.sha256 } : {}) })),
-          entry: v.entry,
-          sourceEntry: typeof v.sourceEntry === "string" ? v.sourceEntry : null,
-        });
-        if (layout.directory) this.unsentDirs.set(r.docId, r.name);
+        // The one reading of a version the send and connecting share (lib/github/laidout.ts).
+        if (layoutOfVersion({ kind: "document", version: v, fileName: r.fileName, dir: r.dir, files })?.layout.directory) this.unsentDirs.set(r.docId, r.name);
       }
     }
   }
@@ -1560,7 +1553,9 @@ class Run {
         currentVersion: typeof d.data.currentVersion === "string" ? d.data.currentVersion : null,
         draft: d.data.draft !== undefined && d.data.draft !== null,
         page: v ? pageOf(v) : "",
-        shape: recordShape(rec) ?? "file",
+        // A record of a pull request's alone names no file: settling it, the paths its pull request carried say the shape, so a
+        // directory never sent settles as one (ruling 5a-R33).
+        shape: recordShape(rec) ?? (rec && this.settling.has(docId) && rec.pr?.paths ? recordShape({ path: rec.path, paths: rec.pr.paths }) : undefined) ?? "file",
         fileName: typeof d.data.fileName === "string" ? d.data.fileName : "",
         kind: kindOf(d.data),
         ...(d.placed ? { placedBy: storedPlacements(d.data).find((p) => p.folderId === d.folderId)?.byUid ?? "" } : {}),

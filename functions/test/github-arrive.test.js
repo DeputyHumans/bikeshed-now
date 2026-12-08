@@ -719,6 +719,36 @@ test("a bundle GitHub has at exactly a never-sent document's directory, one file
   assert.deepEqual([w.item("guide").pr.kind, w.item("guide").pr.number, w.item("guide").version], ["taken", 1, null]);
   assert.equal(w.head().sha, head, "nothing is written to the branch");
   assert.deepEqual(w.gh.state.pulls[101].map((p) => [p.number, p.head]), [[1, "bikeshed/guide"]]);
+  // Closed by a person: GitHub's picture is the next version, and no other pull request opens.
+  w.clock += MIN;
+  w.closePull(1);
+  await w.kick();
+  assert.equal(w.doc("guide").currentVersion, "v2");
+  assert.deepEqual(bytesOf(w, "guide", "v2", "shot.png"), Buffer.concat([PNG, Buffer.from([1])]));
+  assert.deepEqual([stateOf(w, "guide")[0], w.gh.state.pulls[101].length], ["synced", 1]);
+});
+
+test("a document made after connecting meets a bundle with one file more: a taken pull request, never a silent synced, whose close makes it GitHub's copy, that file included (ruling 5a-R33)", async () => {
+  const w = world();
+  w.publish("guide", "hb", { title: "Guide", ...bundle("# Guide\n") });
+  // The same page and picture, and one more, on GitHub.
+  w.push({ "docs/guide/index.md": "# Guide\n", "docs/guide/shot.png": PNG, "docs/guide/more.png": Buffer.concat([PNG, Buffer.from([2])]) });
+  const head = w.head().sha;
+  await w.pass();
+  assert.deepEqual([docIds(w), pages(w)], [["guide"], []], "no twin, no page entry");
+  assert.deepEqual(stateOf(w, "guide"), ["conflict", "taken-on-github", "docs/guide"], "never synced while GitHub's directory holds more");
+  assert.deepEqual(w.doc("guide").sync.detail, ["docs/guide/more.png"]);
+  assert.deepEqual([w.item("guide").pr.kind, w.item("guide").pr.number, w.item("guide").version], ["taken", 1, null]);
+  assert.equal(w.head().sha, head, "nothing is written to the branch");
+  // Closed by a person: GitHub's copy, the picture more included, is the document's next version.
+  w.clock += MIN;
+  w.closePull(1);
+  await w.kick("pull", "1", "pull_request.closed");
+  w.clock += MIN;
+  await w.kick();
+  assert.equal(w.doc("guide").currentVersion, "v2");
+  assert.deepEqual(versionOf(w, "guide", "v2").files.filter((f) => f !== "index.html").sort(), ["index.md", "more.png", "shot.png"]);
+  assert.deepEqual([stateOf(w, "guide")[0], w.item("guide").pr], ["synced", undefined]);
 });
 
 test("a bundle at the directory a never-sent single-page document would take only as a directory is in its way, never its (ruling 5a-R31)", async () => {

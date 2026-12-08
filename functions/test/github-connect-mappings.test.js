@@ -1407,6 +1407,97 @@ for (const [label, kind, setUp] of [
   });
 }
 
+test("a document filed in the folder names the folder's documents only where it would sync from there, as seeding names them", async () => {
+  // Filed in Plain from an unsynced folder, already named plan.html. With no grant its listing is no sync home (lib/github/marker.ts
+  // `syncHome`), so seeding never weighs its name: Plan is plan.md, which GitHub has with other bytes.
+  const filed = (grant) => {
+    const { w, body } = bothSides();
+    w.store.set("folders/elsewhere", sync.folder("elsewhere", "Elsewhere", null, []));
+    w.publish("f", "elsewhere", { title: "Plan page", files: { "index.html": "<!doctype html><title>P</title><p>P</p>\n" }, format: "html", entry: "index.html" });
+    Object.assign(w.doc("f"), { fileName: "plan.html", placedIn: ["plain"], placements: [{ folderId: "plain", byUid: "u-ana", at: sync.at }], ...(grant ? { viewers: ["folder:plain"] } : {}) });
+    w.publish("p", "plain", { title: "Plan", ...sync.md("# Plan in Bikeshed\n") });
+    w.push({ "notes/plan.md": "# Plan on GitHub\n" });
+    return { w, body };
+  };
+  const ungranted = filed(false);
+  const words = differs("notes/plan.md", "Plain");
+  assert.equal((await ungranted.w.op({ op: "preview", ...ungranted.body })).body.rows[0].refusal, words);
+  assert.deepEqual(answer(await ungranted.w.op({ op: "connect", ...ungranted.body })), { status: 409, body: { error: words } });
+  // Granting, its listing is its sync home: its name is Plain's, so Plan is plan-2.md, as seeding then gives it, and GitHub's plan.md
+  // waits for plan.html's name.
+  const granted = filed(true);
+  const row = (await granted.w.op({ op: "preview", ...granted.body })).body.rows[0];
+  assert.deepEqual([row.refusal, row.counts.sent, row.notSynced], [undefined, 2, [{ path: "notes/plan.md", reason: "taken-in-bikeshed" }]]);
+  assert.equal((await granted.w.op({ op: "connect", ...granted.body })).status, 200);
+  await granted.w.drain();
+  assert.deepEqual([granted.w.doc("p").fileName, granted.w.doc("f").sync?.via, granted.w.doc("p").sync.state], ["plan-2.md", "plain", "synced"]);
+  assert.equal((granted.w.gh.state.pulls[101] ?? []).length, 0, "and no pull request");
+});
+
+test("the caps are one connect's, across every mapping it holds, and the too-many words name the root by its repository", async () => {
+  const { w, body } = bothSides();
+  w.store.set("folders/second", sync.folder("second", "Second", null, []));
+  const files = {};
+  for (let i = 0; i < 60; i++) {
+    w.publish(`a${String(i).padStart(2, "0")}`, "plain", { title: `A${i}`, ...sync.md(`# A${i}\n`) });
+    files[`notes/a${i}.md`] = `# A${i}\n`;
+  }
+  for (let i = 0; i < 41; i++) {
+    w.publish(`b${String(i).padStart(2, "0")}`, "second", { title: `B${i}`, ...sync.md(`# B${i}\n`) });
+    files[`more/b${i}.md`] = `# B${i}\n`;
+  }
+  w.push(files);
+  const two = { ...body, mappings: [{ folderId: "plain", path: "notes" }, { folderId: "second", path: "more" }] };
+  const words = "Second and more on main share too many pages to compare while connecting. Connect an empty folder, or move some documents out first.";
+  const rows = (await w.op({ op: "preview", ...two })).body.rows;
+  assert.deepEqual(rows.map((r) => [r.refusal, r.counts.matched]), [[undefined, 60], [words, 0]], "60 and 41 are each within it, together past it");
+  assert.deepEqual(answer(await w.op({ op: "connect", ...two })), { status: 409, body: { error: words } });
+  assert.equal((await w.op({ op: "preview", ...body, mappings: [{ folderId: "second", path: "more" }] })).body.rows[0].refusal, undefined, "Second alone is within it");
+
+  // At the repository's root, by its name.
+  const root = bothSides();
+  const atRoot = {};
+  for (let i = 0; i < 101; i++) {
+    root.w.publish(`r${String(i).padStart(3, "0")}`, "plain", { title: `R${i}`, ...sync.md(`# R${i}\n`) });
+    atRoot[`r${i}.md`] = `# R${i}\n`;
+  }
+  root.w.push(atRoot);
+  const rootWords = "Plain and the root of ana-gh/notes on main share too many pages to compare while connecting. Connect an empty folder, or move some documents out first.";
+  const whole = { ...root.body, mappings: [{ folderId: "plain", path: "" }] };
+  assert.equal((await root.w.op({ op: "preview", ...whole })).body.rows[0].refusal, rootWords);
+  assert.deepEqual(answer(await root.w.op({ op: "connect", ...whole })), { status: 409, body: { error: rootWords } });
+});
+
+test("a document GitHub has nothing at costs no listing of its version's files: only one GitHub has something of its name is laid out", async () => {
+  const { w, body } = bothSides();
+  // Versions stored under a prefix of their own, as before ADR 0036: listing one is a Storage call.
+  for (let i = 0; i < 5; i++) w.publish(`n${i}`, "plain", { title: `New ${i}`, ...sync.md(`# New ${i}\n`), legacy: true });
+  w.publish("same", "plain", { title: "Same", ...sync.md("# Same\n"), legacy: true });
+  w.push({ "notes/same.md": "# Same\n" });
+  const listed = [];
+  const getFiles = w.bucket.getFiles;
+  w.bucket.getFiles = (q) => (listed.push(q.prefix), getFiles(q));
+  const row = (await w.op({ op: "preview", ...body })).body.rows[0];
+  assert.deepEqual([row.refusal, row.counts.matched, row.counts.sent], [undefined, 1, 5]);
+  assert.deepEqual(listed, ["docs/same/v1/"], "one listing, of the document GitHub has a page of its name");
+  assert.deepEqual(w.bucket.downloads, ["docs/same/v1/index.md"], "and one read, of its page");
+});
+
+test("a design whose built files GitHub holds beside it, index.html, exports/ and _design/, is the same on both sides: never a file more", async () => {
+  const { w, body } = bothSides();
+  spaceFolder(w, "brand", "Brand", "design");
+  w.publish("acme", "brand", { title: "Acme", kind: "design", files: { "DESIGN.md": ACME, "index.html": "<!doctype html><p>Acme</p>\n" }, format: "html", entry: "index.html", sourceEntry: "DESIGN.md" });
+  // What its build wrote, committed on GitHub with other bytes: no unit there holds it (lib/github/inbound.ts `leftOut`).
+  w.push({ "brand/acme/DESIGN.md": ACME, "brand/acme/index.html": "<!doctype html><p>Built elsewhere</p>\n", "brand/acme/exports/tokens.json": "{}\n", "brand/acme/_design/x.css": "a{}\n" });
+  const mapped = { ...body, mappings: [{ folderId: "brand", path: "brand" }] };
+  const head = w.head().sha;
+  const row = (await w.op({ op: "preview", ...mapped })).body.rows[0];
+  assert.deepEqual([row.refusal, row.counts.matched], [undefined, 1]);
+  assert.equal((await w.op({ op: "connect", ...mapped })).status, 200);
+  await w.drain();
+  assert.deepEqual([w.doc("acme").sync.state, w.item("acme").pr, w.head().sha], ["synced", undefined, head], "adopted, no pull request, no commit");
+});
+
 test("a README that differs on the two sides is refused, by name, in the preview and at connect", async () => {
   const { w, body } = bothSides();
   w.publish("readme", "plain", { title: "README", ...sync.md("# Notes\n") });
