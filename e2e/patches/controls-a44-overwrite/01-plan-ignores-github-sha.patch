@@ -1,13 +1,13 @@
 --- a/functions/src/lib/github/outbound.ts
 +++ b/functions/src/lib/github/outbound.ts
-@@ -588,9 +588,7 @@
-     if (hold) return hold.reason === "changed-on-github" && pullable.has(e.docId) && carriable(e) && ours(e) ? { ...hold, state: "conflict" } : hold;
+@@ -609,9 +609,7 @@
+     if (hold) return hold.reason === "changed-on-github" && pullable.has(e.docId) && carriable(e) && ours(e) && !movedBoth ? { ...hold, state: "conflict" } : hold;
      // What it leaves behind goes as it is now on GitHub, whatever GitHub made of it.
      // A file it keeps but no longer sends is let go of, so GitHub's change to it is nothing to wait for.
 -    const changed = e.item!.leaves
 -      ? []
 -      : [...e.recorded].filter(([p, sha]) => github.get(p) !== sha && github.get(p) !== e.target.get(p) && !(e.keeps.has(p) && !e.target.has(p))).map(([p]) => p);
 +    const changed = e.item!.leaves ? [] : [...e.recorded].filter(([p]) => !github.has(p) && e.target.has(p)).map(([p]) => p);
-     // Gone, and not leaving, with files where GitHub moved it: GitHub changed it, as surely as by an edit (ruling R72). Live, with
-     // such files outside where it goes now: Bikeshed moved it elsewhere while a pass followed GitHub's move, so it waits as changed
-     // on both sides, never sent beside GitHub's copy (ruling R87).
+     if (changed.length > 0 || movedAway.length > 0) {
+       // Deleted for good, there is nothing to hold: every file its record names stays as GitHub has it, changed or not, since a
+       // copy is a whole, and its record lets go of them (ruling 5a-R11).
