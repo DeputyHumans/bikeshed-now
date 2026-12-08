@@ -153,10 +153,11 @@ export interface PlanItem {
    */
   partial?: { reason: "too-large" | "name" | "ignored" | "shared-file"; files: string[] };
   /**
-   * Why ingest couldn't bring GitHub's change home, or why it waits for a paused folder: it is held with this reason, writes
-   * nothing, and keeps its record. `pullable`: changed on both sides, a change a pull request may carry (call 2).
+   * Why ingest couldn't bring GitHub's change home, why it waits for a paused folder, or, never sent, why GitHub's pages at its
+   * directory are the other kind (`taken-on-github`, ruling 5a-R36): it is held with this reason, writes nothing, and keeps its record.
+   * `pullable`: changed on both sides, a change a pull request may carry (call 2).
    */
-  hold?: { reason: InboundHold | "folder-paused"; detail?: string[]; pullable?: true };
+  hold?: { reason: InboundHold | "folder-paused" | "taken-on-github"; detail?: string[]; pullable?: true };
   /** A saved draft of its current version: Bikeshed's change, which the send never carries, and a pull request does (call 3). */
   draft?: true;
   /** A pull request of Bikeshed's, open, carries it, of this kind: live, it stands `conflict`, never sent to the branch (call 5). */

@@ -106,10 +106,10 @@ import { openPull as pullIsOpen, pullRecordOf, pullRefusedLately, type PullRecor
 import { publicByHome, publicNow, repoMayHold, visibilityOf } from "./connect";
 import { gitBlobSha, isUtf8Text } from "./gitsha";
 import { IGNORE_FILE, IGNORE_MAX_BYTES, ignoring, parseIgnore, type IgnoreRules } from "./ignore";
-import { classify } from "./classify";
+import { classify, sameUnit, type Unit } from "./classify";
 import { IMPORTED_MODES, leftOut, pageOfRecord, shapeOf, type InboundHold } from "./inbound";
 import { directoryOf, type LayoutOutput } from "./layout";
-import { chunkNames, fileNameIn, formatOf, layoutOfVersion, MAX_FILE_BYTES, pageOfVersion, SEED_CHUNK } from "./laidout";
+import { asUnit, chunkNames, fileNameIn, formatOf, layoutOfVersion, MAX_FILE_BYTES, pageOfVersion, SEED_CHUNK } from "./laidout";
 import { buildTree, checkedCommit, checkedMove, forgetBlobs, HandOver, INLINE_FILE_BYTES, LeaseLost, MAX_INLINE_BYTES, TreeFault, type TreeWrite } from "./commit";
 // What a pass writes to GitHub with, and the limits it keeps, as every reader of the send has always found them here.
 export { BLOB_MEMORY_MS, FORGET_AGAIN_MS, forgetBlobs, forgetsRemembered, INLINE_FILE_BYTES, LeaseLost, MAX_INLINE_BYTES, POST_SPACING_MS, writeTimeoutMs } from "./commit";
@@ -1266,18 +1266,26 @@ function withCopies(items: PlanItem[], g: Gathered, github: ReadonlyMap<string, 
 }
 
 /**
- * Each live directory item never sent whose directory GitHub holds a unit
- * at, a bundle, a template or a design, which joins it (rulings 5a-R31,
- * 5a-R35): its files beneath that directory on GitHub that it doesn't
- * write, each one a unit there would hold, a file of mode 100644 or 100755
- * that is not left out (lib/github/inbound.ts `leftOut`), nor matched by
- * .bikeshedignore. The plan weighs them as a difference, holding the item
- * `taken-on-github` for a pull request, so a joined directory is never
- * agreed as the document's while GitHub holds more in it (ruling 5a-R33). A
- * directory with no unit there, pictures alone say, is no difference: the
- * item goes beside what it holds. The branch is walked once for all of
- * them, and a mapping is classified (lib/github/classify.ts) only when one
- * of its items has such a file.
+ * Each live directory item never sent, weighed against what GitHub holds at
+ * and beneath its directory, as the classifier reads it there
+ * (lib/github/classify.ts), only for an item GitHub has anything beneath:
+ *
+ * - the unit it would come back as, of its kind and with its page
+ *   (`sameUnit`), which joins it (ruling 5a-R31): each file that unit holds
+ *   that the item doesn't write, a file of mode 100644 or 100755 neither left
+ *   out (lib/github/inbound.ts `leftOut`) nor matched by .bikeshedignore, is
+ *   `beneath` it, which the plan weighs as a difference, a pull request's to
+ *   carry (ruling 5a-R33);
+ * - pages there that are no such unit, one of another kind or format, a
+ *   folder of pages, or pages that won't sync: the other kind (ruling
+ *   5a-R36). The item is held `taken-on-github`, naming them, and nothing of
+ *   it is written there, so GitHub's pages stay theirs, waiting as arrivals
+ *   weigh them, never taken into the document;
+ * - no page at or beneath it, pictures alone say: no difference, and the item
+ *   goes beside what GitHub holds (ruling 5a-R35).
+ *
+ * The branch is walked once for all of them, and a mapping is classified only
+ * when one of its items has something beneath.
  */
 function withBeneath(
   items: PlanItem[],
@@ -1289,16 +1297,18 @@ function withBeneath(
   const dirs = new Map<string, PlanItem>();
   for (const it of items) {
     const rec = g.records.get(it.docId);
-    if (it.state !== "live" || it.path === undefined || (rec && (Object.keys(rec.paths).length > 0 || rec.version !== null))) continue;
+    if (it.state !== "live" || it.path === undefined || it.hold || it.refuse || it.withheld || (rec && (Object.keys(rec.paths).length > 0 || rec.version !== null))) continue;
     if (!it.layout || it.layout.paths.length === 0 || it.layout.paths.some((f) => f.repoPath === it.path)) continue;
     dirs.set(it.path, it);
   }
   if (dirs.size === 0) return items;
   const found = new Map<string, string[]>();
+  const anything = new Set<string>();
   for (const [path, e] of github) {
     for (let at = path.lastIndexOf("/"); at > 0; at = path.lastIndexOf("/", at - 1)) {
       const it = dirs.get(path.slice(0, at));
       if (!it) continue;
+      anything.add(it.docId);
       const writes = it.layout!.paths.some((f) => f.repoPath === path);
       const kind = g.live.get(it.docId)?.kind ?? "document";
       const holds = e.type === "blob" && IMPORTED_MODES.includes(e.mode) && !leftOut(path.slice(at + 1), kind) && !ignored(path, false);
@@ -1306,16 +1316,29 @@ function withBeneath(
       break;
     }
   }
-  if (found.size === 0) return items;
-  // Only a directory the classifier reads as a unit, weighed as arrivals weigh it, beside what the records account for.
-  const units = new Set<string>();
+  if (anything.size === 0) return items;
+  // Read as arrivals read it: beside what the records account for, and Bikeshed's own folders.
+  const units = new Map<string, Unit>();
+  const pages: string[] = [];
   const entries = github as Map<string, TreeEntry>;
   const claimed = new Set([...g.records.values()].flatMap((r) => [...Object.keys(r.paths), ...(recordShape(r) === "directory" && r.path ? [r.path] : [])]));
-  for (const root of new Set([...dirs.values()].filter((it) => found.has(it.docId)).map((it) => it.root))) {
+  for (const root of new Set([...dirs.values()].filter((it) => anything.has(it.docId)).map((it) => it.root))) {
     const classified = classify({ root: g.roots.get(root) ?? "", space: spaceOf(root), entries, ignored, known: { folders: new Set(g.dirNames.keys()), claimed } });
-    for (const u of classified.units) if (u.path !== u.page) units.add(u.path);
+    for (const u of classified.units) {
+      units.set(u.path, u);
+      pages.push(u.page);
+    }
+    for (const n of classified.notSynced) pages.push(n.path);
   }
-  return items.map((it) => (found.has(it.docId) && units.has(it.path!) ? { ...it, beneath: found.get(it.docId)!.sort(byString) } : it));
+  const atOrBeneath = (dir: string, p: string) => p === dir || p.startsWith(`${dir}/`);
+  return items.map((it) => {
+    if (!anything.has(it.docId)) return it;
+    const live = g.live.get(it.docId);
+    const unit = units.get(it.path!);
+    if (unit && live && sameUnit(unit, asUnit(live.kind, live.version))) return found.has(it.docId) ? { ...it, beneath: found.get(it.docId)!.sort(byString) } : it;
+    const there = pages.filter((p) => atOrBeneath(it.path!, p)).sort(byString);
+    return there.length > 0 ? { ...it, hold: { reason: "taken-on-github", detail: there } } : it;
+  });
 }
 
 /** An item ingest couldn't bring home is held for it, or, `pullable`, may go in a pull request instead (lib/github/ingest.ts). */

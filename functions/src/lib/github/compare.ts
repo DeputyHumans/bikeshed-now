@@ -29,11 +29,11 @@ import { kindOf, type Kind } from "../folders";
 import { safeSegment } from "../http";
 import { versionFiles, type ListingBucket, type VersionFile } from "../storage";
 import { planArrivals, type ArrivalInput } from "./arrivals";
-import { classify, type Classified, type Unit, type UnitKind } from "./classify";
+import { classify, sameUnit, type Classified, type Unit, type UnitKind } from "./classify";
 import type { BranchView, VerifiedRepo } from "./connect";
 import { gitBlobSha } from "./gitsha";
 import { IMPORTED_MODES, leftOut, type InboundEntry } from "./inbound";
-import { fileNameIn, formatOf, layoutOfVersion, MAX_FILE_BYTES, pageOfVersion, seededNames } from "./laidout";
+import { asUnit, fileNameIn, formatOf, layoutOfVersion, MAX_FILE_BYTES, pageOfVersion, seededNames } from "./laidout";
 import { directoryOf } from "./layout";
 import { grantingListings, isOtherRoot, markerOf } from "./marker";
 import { nameKey } from "./names";
@@ -178,6 +178,8 @@ interface TreeFolder {
 interface LaidDoc {
   id: string;
   kind: Kind;
+  /** The unit it comes back from GitHub as when it is a directory (lib/github/laidout.ts `asUnit`). */
+  unit: { kind: UnitKind; page: string };
   /** Its main path: its file, or its directory. */
   path: string;
   directory: boolean;
@@ -347,7 +349,7 @@ async function treeOf(db: Firestore, root: { id: string; data: DocumentData; pat
     const sends = new Map<string, VersionFile>();
     // GitHub can't hold one over 100 MB, so it never goes; nor does one .bikeshedignore matches.
     for (const [repoPath, v] of out.files) if ((v.size === undefined || v.size <= MAX_FILE_BYTES) && !ignored(repoPath, false)) sends.set(repoPath, v);
-    if (sends.size > 0) laid.push({ id: d.id, kind, path, directory: layout.directory, files: sends });
+    if (sends.size > 0) laid.push({ id: d.id, kind, unit: asUnit(kind, version), path, directory: layout.directory, files: sends });
   });
   laid.sort(byId);
   return { folders, names, laid, unlisted };
@@ -405,14 +407,14 @@ export async function compared(
     if (gh.files.has(k)) kindAt(x.dir);
     else if (spelt && !spelt.includes(x.dir)) letterCase(x.dir, spelt[0]);
   }
-  // The directories GitHub holds a unit at, a bundle, a template or a design: only such a one can hold a file more than a document laid
-  // out there; one with no unit, pictures alone say, is no difference, and the document goes beside them (rulings 5a-R33, 5a-R35).
+  // What GitHub holds at and beneath each directory, as the classifier reads the path: the unit a directory document would come back as
+  // joins it, and may hold a file more (ruling 5a-R33); pages that are no such unit, another kind or a folder of pages, are the other
+  // kind (ruling 5a-R36); no page at all, pictures alone say, is no difference, and the document goes beside them (ruling 5a-R35).
   const known = new Set(folders.map((x) => x.dir));
-  const unitDirs = new Set(
-    classify({ root: f.path, space: f.space, entries: view.tree, ignored: view.ignored, known: { folders: known, claimed: new Set() } })
-      .units.filter((u) => u.path !== u.page)
-      .map((u) => u.path),
-  );
+  const read = classify({ root: f.path, space: f.space, entries: view.tree, ignored: view.ignored, known: { folders: known, claimed: new Set() } });
+  const unitAt = new Map(read.units.map((u) => [u.path, u]));
+  const pages = [...read.units.map((u) => u.page), ...read.notSynced.map((n) => n.path)];
+  const pagesAt = (dir: string) => pages.some((p) => p === dir || p.startsWith(`${dir}/`));
   type Pair = { path: string; entry: InboundEntry & { size?: number } };
   const both: { doc: LaidDoc; pairs: Pair[]; differs: boolean; partial: boolean }[] = [];
   const sent: LaidDoc[] = [];
@@ -435,6 +437,12 @@ export async function compared(
       both.push({ doc: d, pairs: [{ path: d.path, entry: view.tree.get(d.path)! }], differs: false, partial: false });
       continue;
     }
+    const unit = unitAt.get(d.path);
+    const same = unit !== undefined && sameUnit(unit, d.unit);
+    if (!same && pagesAt(d.path)) {
+      kindAt(d.path);
+      continue;
+    }
     const mine = new Map([...d.files.keys()].map((p) => [pathKey(p), p]));
     const met = new Set<string>();
     const pairs: Pair[] = [];
@@ -443,7 +451,7 @@ export async function compared(
       const p = mine.get(pathKey(q));
       // A file more in its directory on GitHub, one a unit there would hold, never a link, a submodule, `_design/` or what a design's
       // build writes (lib/github/inbound.ts `leftOut`): what the directory holds differs.
-      if (p === undefined) differs ||= unitDirs.has(d.path) && imported(view.tree.get(q)!) && !leftOut(q.slice(d.path.length + 1), d.kind);
+      if (p === undefined) differs ||= same && imported(view.tree.get(q)!) && !leftOut(q.slice(d.path.length + 1), d.kind);
       else if (p !== q) letterCase(p, q);
       else {
         met.add(p);

@@ -223,20 +223,38 @@ test("a page at exactly a never-sent document's path joins it and is no page ent
   assert.deepEqual(short(dir), ["taken-in-bikeshed docs/plan (plan.md) in R"]);
 });
 
+/** A never-sent document laid out as a directory, by the unit it would come back as (lib/github/laidout.ts `asUnit`). */
+const dirOfUnsent = (fileName, kind, page) => ({ fileName, kind, page });
+
 test("a unit whose directory is exactly a never-sent document's directory joins it, whatever its kind; a name in its way still holds it (ruling 5a-R31)", () => {
   // guide.md, site.html, invoice and acme were never sent, each laid out as a directory: what GitHub has there is that document's.
   const bundles = arrive(["docs/guide/index.md", "docs/guide/img/map.png", "docs/site/index.html", "docs/site/style.css", "docs/notes.md"], {
-    names: { R: { documents: ["guide.md", "site.html", "notes.md"], folders: [], unsent: ["guide.md", "site.html"], unsentDirs: { guide: "guide.md", site: "site.html" } } },
+    names: {
+      R: {
+        documents: ["guide.md", "site.html", "notes.md"], folders: [], unsent: ["guide.md", "site.html"],
+        unsentDirs: { guide: dirOfUnsent("guide.md", "markdown-bundle", "index.md"), site: dirOfUnsent("site.html", "html-bundle", "index.html") },
+      },
+    },
   });
   // notes.md was sent: in its way as any name is.
   assert.deepEqual(short(bundles), ["taken-in-bikeshed docs/notes.md (notes.md) in R"]);
-  assert.deepEqual(short(arrive(["docs/invoice/index.html"], { space: "template", names: { R: { documents: ["invoice"], folders: [], unsent: ["invoice"], unsentDirs: { invoice: "invoice" } } } })), []);
-  assert.deepEqual(short(arrive(["docs/acme/DESIGN.md"], { space: "design", names: { R: { documents: ["acme"], folders: [], unsent: ["acme"], unsentDirs: { acme: "acme" } } } })), []);
-  // Another document's name in its way, a record's beside it, or a folder still to be made on the way: no join.
+  assert.deepEqual(short(arrive(["docs/invoice/index.html"], { space: "template", names: { R: { documents: ["invoice"], folders: [], unsent: ["invoice"], unsentDirs: { invoice: dirOfUnsent("invoice", "template", "index.html") } } } })), []);
+  // A design's source is DESIGN.md however GitHub spells it.
+  assert.deepEqual(short(arrive(["docs/acme/design.md"], { space: "design", names: { R: { documents: ["acme"], folders: [], unsent: ["acme"], unsentDirs: { acme: dirOfUnsent("acme", "design", "DESIGN.md") } } } })), []);
+  // Another document's name in its way, or a folder still to be made on the way: no join.
   const blocked = arrive(["docs/guide/index.md", "docs/team/site/index.html"], {
-    names: { R: { documents: ["guide.md", "guide.html"], folders: [], unsent: ["guide.md"], unsentDirs: { guide: "guide.md", site: "site.html" } } },
+    names: { R: { documents: ["guide.md", "guide.html"], folders: [], unsent: ["guide.md"], unsentDirs: { guide: dirOfUnsent("guide.md", "markdown-bundle", "index.md"), site: dirOfUnsent("site.html", "html-bundle", "index.html") } } },
   });
   assert.deepEqual(short(blocked), ["create docs/team/site", "taken-in-bikeshed docs/guide (guide.html) in R"]);
+});
+
+test("a unit of another kind or page at a never-sent document's directory is no part of it: an HTML bundle against a Markdown one, a template's page against another (ruling 5a-R36)", () => {
+  const names = (want) => ({ R: { documents: ["guide.md"], folders: [], unsent: ["guide.md"], unsentDirs: { guide: want } } });
+  // GitHub's HTML bundle where a Markdown bundle never sent goes: in its way, not joined.
+  assert.deepEqual(short(arrive(["docs/guide/index.html", "docs/guide/more.png"], { names: names(dirOfUnsent("guide.md", "markdown-bundle", "index.md")) })), ["taken-in-bikeshed docs/guide (guide.md) in R"]);
+  // A template whose page is index.md where the template never sent has index.html.
+  const tpl = arrive(["docs/guide/index.md"], { space: "template", names: { R: { documents: ["guide"], folders: [], unsent: ["guide"], unsentDirs: { guide: dirOfUnsent("guide", "template", "index.html") } } } });
+  assert.deepEqual(short(tpl), ["taken-in-bikeshed docs/guide (guide) in R"]);
 });
 
 test("one differing only in letter case stays taken-in-bikeshed, as does one meeting another name too", () => {

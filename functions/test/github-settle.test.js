@@ -612,3 +612,27 @@ for (const withDraft of [false, true]) {
     assert.deepEqual([w.doc("plan").sync.state, rec.path, Object.keys(rec.paths), rec.version, rec.pr], ["synced", "docs/roadmap.md", ["docs/roadmap.md"], withDraft ? "v2" : "v1", undefined]);
   });
 }
+
+test("a taken pull request for a directory whose document became one file while it was open, a draft carried, settles when merged: the draft's copy the next version, the draft dropped", async () => {
+  // The shape a pull request's record is settled by is where its document is now, read from what it carried: a page by then.
+  const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0xff, 0xfe]);
+  const w = world();
+  w.publish("guide", "hb", { title: "Guide", files: { "index.md": "# Guide\n", "index.html": "<p>Guide</p>", "shot.png": PNG }, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
+  w.push({ "docs/guide/index.md": "# Guide\n", "docs/guide/shot.png": PNG, "docs/guide/more.png": Buffer.concat([PNG, Buffer.from([2])]) });
+  await w.pass();
+  assert.equal(w.item("guide").pr.kind, "taken");
+  w.clock += MIN;
+  w.publish("guide", "hb", md("# Guide, one file\n"));
+  const prefix = draft(w, "guide", "# Guide, a draft\n");
+  await w.kick();
+  assert.deepEqual(Object.keys(w.item("guide").pr.paths), ["docs/guide.md"], "carried as one file now");
+  w.clock += MIN;
+  w.gh.mergePull(101, 1, { method: "squash" });
+  await w.kick();
+  w.clock += MIN;
+  await w.kick();
+  assert.deepEqual(versions(w, "guide"), ["v1", "v2", "v3"]);
+  assert.deepEqual([textOf(w, "guide", "v3"), w.doc("guide").draft, drafted(w, prefix)], ["# Guide, a draft\n", undefined, false]);
+  const rec = w.item("guide");
+  assert.deepEqual([w.doc("guide").sync.state, rec.path, Object.keys(rec.paths), rec.version, rec.pr], ["synced", "docs/guide.md", ["docs/guide.md"], "v3", undefined]);
+});

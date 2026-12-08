@@ -306,6 +306,19 @@ export function classify(input: ClassifyInput): Classified {
 }
 
 /**
+ * Whether a unit GitHub has at a directory is the one a document laid out
+ * there would come back as (`want`, lib/github/laidout.ts `asUnit`): of its
+ * kind, and, but for a design, whose source is DESIGN.md however GitHub
+ * spells it, with its page at the same name. Only such a unit joins a
+ * document never sent; any other there, an HTML bundle against a Markdown
+ * one or a template against a document, is the other kind (ruling 5a-R36).
+ */
+export function sameUnit(unit: Pick<Unit, "kind" | "path" | "page">, want: { kind: UnitKind; page: string }): boolean {
+  if (unit.kind !== want.kind) return false;
+  return unit.kind === "design" || unit.page.slice(unit.path.length + 1) === want.page;
+}
+
+/**
  * The file name a unit comes into Bikeshed with: a page's own name; a
  * bundle's directory with the extension its format gives (`<dir>.md`,
  * `<dir>.html`), which its directory form drops again on the way out; a

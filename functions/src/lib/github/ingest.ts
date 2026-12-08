@@ -160,7 +160,7 @@ import { githubActor, githubVia } from "../actor";
 import { asDocId, docRef } from "../address";
 import { storedPlacements } from "../audience";
 import { credentialIn, isAgentInstructions } from "../credentials";
-import { createFolderRecord, kindOf, resolveFolderTarget } from "../folders";
+import { createFolderRecord, kindOf, resolveFolderTarget, type Kind } from "../folders";
 import { safeSegment } from "../http";
 import { load, ManagementError, moveDocument, ONLY_OWNER_MOVES, organizeFolder, refuseDocumentNamesake, refuseSyncedName, renameFile, untypedName, type ManagementContext } from "../management";
 import { fileDocument, type FileRequest, type Following } from "../placements";
@@ -174,12 +174,12 @@ import { closedPull, closerOf, currentDraftOf, openPull as pullIsOpen, pullRefus
 import { getPull } from "./pullio";
 import { compareCommits, descendsFrom, Paused, type TreeEntry } from "./branch";
 import { answers, leaveOut, letGo, letGoListed, putBackEvery, settleGone, spend, tripBreaker, verdict, type Verdict } from "./breaker";
-import { classify } from "./classify";
+import { classify, type UnitKind } from "./classify";
 import { GithubError, installationApi, type GithubApi } from "./client";
 import { gitBlobSha, isUtf8Text } from "./gitsha";
 import { IMPORTED_MODES, leftOut, planInbound, type InboundAction, type InboundDoc, type InboundHold, type InboundHoldEntry, type InboundInput, type InboundPlan } from "./inbound";
 import { directoryOf } from "./layout";
-import { layoutOfVersion } from "./laidout";
+import { asUnit, layoutOfVersion } from "./laidout";
 import { assignWriters, eligibility, placedAt, rootOf, scanShown, shownAgain, shownDirectories, textKindOf, versionRoom, writesOf } from "./shown";
 import { connectionRef, ours, stillOurs } from "./lease";
 import { isOtherRoot } from "./marker";
@@ -556,7 +556,7 @@ class Run {
    * Each document never sent that the send would carry, laid out as a directory GitHub has something in: that directory's name, so a
    * unit GitHub has there is that document's (ruling 5a-R31). Read once a loop, before what comes in is planned.
    */
-  private readonly unsentDirs = new Map<string, string>();
+  private readonly unsentDirs = new Map<string, { name: string; kind: UnitKind; page: string }>();
   private readonly via: string;
   /** What this loop holds, by document. */
   private readonly holds = new Map<string, InboundHoldEntry>();
@@ -1026,7 +1026,7 @@ class Run {
    */
   private async readUnsentDirs(): Promise<void> {
     this.unsentDirs.clear();
-    const reads: { docId: string; data: DocumentData; dir: string; name: string; fileName: string }[] = [];
+    const reads: { docId: string; data: DocumentData; dir: string; name: string; fileName: string; kind: Kind }[] = [];
     for (const [docId, d] of [...this.docs].sort(([a], [b]) => byString(a, b))) {
       const fileName = d.data.fileName;
       if (typeof fileName !== "string" || fileName === "" || isTrashed(d.data) || isPurged(d.data) || isUnpublished(d.data)) continue;
@@ -1036,8 +1036,9 @@ class Run {
       const kind = kindOf(d.data);
       const name = directoryOf(kind, fileName);
       if (this.entries.beneath(join(dir, name)).length === 0) continue;
-      if (kind !== "document") this.unsentDirs.set(docId, name);
-      else if (typeof d.data.currentVersion === "string" && safeSegment(d.data.currentVersion)) reads.push({ docId, data: d.data, dir, name, fileName });
+      // A design is always a directory, and is weighed by its kind alone; anything else by its version, which says its format and page.
+      if (kind === "design") this.unsentDirs.set(docId, { name, kind, page: "DESIGN.md" });
+      else if (typeof d.data.currentVersion === "string" && safeSegment(d.data.currentVersion)) reads.push({ docId, data: d.data, dir, name, fileName, kind });
     }
     const bucket = this.s.bucket ?? (() => admin.storage().bucket(bucketName()) as unknown as SendBucket);
     for (let i = 0; i < reads.length; i += CHUNK) {
@@ -1054,8 +1055,8 @@ class Run {
           if (error instanceof Error && error.message.startsWith("invalid")) continue;
           throw error;
         }
-        // The one reading of a version the send and connecting share (lib/github/laidout.ts).
-        if (layoutOfVersion({ kind: "document", version: v, fileName: r.fileName, dir: r.dir, files })?.layout.directory) this.unsentDirs.set(r.docId, r.name);
+        // The one reading of a version the send and connecting share (lib/github/laidout.ts), and the unit it comes back as.
+        if (layoutOfVersion({ kind: r.kind, version: v, fileName: r.fileName, dir: r.dir, files })?.layout.directory) this.unsentDirs.set(r.docId, { name: r.name, ...asUnit(r.kind, v) });
       }
     }
   }
@@ -1075,7 +1076,7 @@ class Run {
     const path = this.listed.roots.get(root) ?? "";
     const space = kindOf({ kind: this.mappingData.get(root)?.space });
     const folders: Record<string, { parentId: string | null; name: string; dir: string }> = {};
-    const names: Record<string, { documents: string[]; folders: string[]; unsent: string[]; unsentDirs: Record<string, string> }> = {};
+    const names: Record<string, { documents: string[]; folders: string[]; unsent: string[]; unsentDirs: Record<string, { fileName: string; kind: UnitKind; page: string }> }> = {};
     const namesIn = (id: string) => (names[id] ??= { documents: [], folders: [], unsent: [], unsentDirs: {} });
     for (const [id, f] of this.folders) {
       if (f.root !== root) continue;
@@ -1088,7 +1089,7 @@ class Run {
         namesIn(d.folderId).documents.push(d.data.fileName);
         if (this.unsentCarried(docId, d.data)) namesIn(d.folderId).unsent.push(d.data.fileName);
         const dir = this.unsentDirs.get(docId);
-        if (dir !== undefined) namesIn(d.folderId).unsentDirs[dir] = d.data.fileName;
+        if (dir !== undefined) namesIn(d.folderId).unsentDirs[dir.name] = { fileName: d.data.fileName, kind: dir.kind, page: dir.page };
       }
     }
     for (const m of made) namesIn(m.folderId).documents.push(m.fileName);

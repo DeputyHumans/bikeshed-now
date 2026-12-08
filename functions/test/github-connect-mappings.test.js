@@ -1509,6 +1509,23 @@ test("a directory GitHub holds with no unit, pictures alone, is no file more: th
   assert.deepEqual([w.doc("images").sync.state, Object.hasOwn(w.files(), "notes/images/logo.png"), (w.gh.state.pulls[101] ?? []).length], ["synced", true, 0]);
 });
 
+test("a bundle whose directory GitHub holds as a folder of pages, or as a unit of another kind, is refused by kind (ruling 5a-R36)", async () => {
+  const words = "notes/guide is a folder on one side and a document on the other. Rename one of them.";
+  for (const [label, files] of [
+    ["a folder of pages", { "notes/guide/notes.md": "# Notes\n", "notes/guide/setup.md": "# Setup\n" }],
+    ["its own page and picture beside another page, a folder as MkDocs lays one out", { "notes/guide/index.md": "# Guide\n", "notes/guide/shot.png": PNG, "notes/guide/notes.md": "# Notes\n" }],
+    ["an HTML bundle", { "notes/guide/index.html": "<!doctype html><title>Guide</title><p>Guide</p>\n" }],
+  ]) {
+    const { w, body } = bothSides();
+    w.publish("guide", "plain", { title: "Guide", ...bundle("# Guide\n") });
+    w.push(files);
+    const before = JSON.stringify([...w.store.entries()].sort());
+    assert.equal((await w.op({ op: "preview", ...body })).body.rows[0].refusal, words, label);
+    assert.deepEqual(answer(await w.op({ op: "connect", ...body })), { status: 409, body: { error: words } }, label);
+    assert.equal(JSON.stringify([...w.store.entries()].sort()), before, `${label}: nothing written`);
+  }
+});
+
 test("a README that differs on the two sides is refused, by name, in the preview and at connect", async () => {
   const { w, body } = bothSides();
   w.publish("readme", "plain", { title: "README", ...sync.md("# Notes\n") });

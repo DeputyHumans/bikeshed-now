@@ -760,10 +760,35 @@ test("a never-sent directory document whose directory GitHub holds only a pictur
   assert.deepEqual([docIds(w), pages(w)], [["images"], []]);
   assert.deepEqual(stateOf(w, "images"), ["synced", undefined, "docs/images"]);
   assert.deepEqual(Object.keys(w.item("images").paths).sort(), ["docs/images/index.md", "docs/images/shot.png"]);
-  assert.deepEqual(Buffer.from(w.gh.state.blobs[`101:${gitSha(logo)}`], "base64"), logo);
   assert.ok(Object.hasOwn(w.files(), "docs/images/logo.png"), "the picture stays on GitHub");
   assert.equal((w.gh.state.pulls[101] ?? []).length, 0, "and no pull request");
 });
+
+for (const [label, files, there] of [
+  ["a folder of pages", { "docs/guide/notes.md": "# Notes\n" }, ["docs/guide/notes.md"]],
+  ["its own page beside another, a folder as MkDocs lays one out", { "docs/guide/index.md": "# Guide\n", "docs/guide/shot.png": PNG, "docs/guide/notes.md": "# Notes\n" }, ["docs/guide/index.md", "docs/guide/notes.md"]],
+  ["an HTML bundle, where it is a Markdown one", { "docs/guide/index.html": "<p>Guide</p>\n", "docs/guide/more.png": PNG }, ["docs/guide/index.html"]],
+]) {
+  test(`a never-sent bundle meeting ${label} at its directory is the other kind: held taken-on-github, nothing written there, and GitHub's pages never taken into it (ruling 5a-R36)`, async () => {
+    const w = world();
+    w.publish("guide", "hb", { title: "Guide", ...bundle("# Guide\n") });
+    w.push(files);
+    const head = w.head().sha;
+    const github = w.files();
+    const waits = [{ state: "refused", reason: "taken-in-bikeshed", path: "docs/guide", detail: ["guide.md"], folder: "hb" }];
+    await w.pass();
+    assert.deepEqual(pages(w), waits, "never joined to it, from the first pass");
+    for (let i = 0; i < 3; i++) {
+      w.clock += MIN;
+      await w.kick();
+    }
+    assert.deepEqual(stateOf(w, "guide"), ["held", "taken-on-github", "docs/guide"]);
+    assert.deepEqual(w.doc("guide").sync.detail, there, "naming GitHub's pages there");
+    assert.deepEqual([w.doc("guide").currentVersion, w.head().sha, w.files()], ["v1", head, github], "nothing written on either side, pass after pass");
+    assert.deepEqual([docIds(w), (w.gh.state.pulls[101] ?? []).length], [["guide"], 0], "no pull request, and nothing came in over it");
+    assert.deepEqual(pages(w), waits, "GitHub's pages wait as arrivals weigh them");
+  });
+}
 
 test("a bundle at the directory a never-sent single-page document would take only as a directory is in its way, never its (ruling 5a-R31)", async () => {
   // Plan is one file, plan.md: GitHub's plan/ is not where it goes, so it is no part of it, and waits as any name in its way does.
