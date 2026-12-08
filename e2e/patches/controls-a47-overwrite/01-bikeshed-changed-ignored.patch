@@ -1,7 +1,7 @@
 --- a/functions/src/lib/github/inbound.ts
 +++ b/functions/src/lib/github/inbound.ts
-@@ -562,7 +562,7 @@
-    * one over GitHub's limit it never named where GitHub has a file (`unsentLarge`).
+@@ -693,7 +693,7 @@
+    * as long as it is open, whatever Bikeshed holds now: GitHub's changes to it are left to that pull request's merge (call 5).
     */
    const bikeshedChanged = (doc: InboundDoc, rec: InboundRecord) =>
 -    doc.currentVersion !== rec.version ||
@@ -9,7 +9,7 @@
      doc.draft ||
      !doc.live ||
      (doc.differs ?? []).some((p) => Object.hasOwn(rec.paths, p) && !ignored(p, false)) ||
-@@ -979,7 +979,7 @@
+@@ -1239,7 +1239,7 @@
    for (const id of trashedFolders) actions.push({ kind: "trashFolder", folderId: id });
    for (const [docId, doc, rec] of decided) {
      const d = decisions.get(docId)!;
