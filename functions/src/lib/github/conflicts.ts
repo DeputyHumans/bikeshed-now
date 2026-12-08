@@ -190,19 +190,20 @@ function trimmed(s: string): string {
 }
 
 /**
- * A stem as one part of a git ref: NFC; each control character, space,
- * `~ ^ : ? * [ \` and `]` a hyphen; runs of hyphens one; `..` a single dot;
- * no leading or trailing `-`, `.` or `/`, nor a trailing `.lock`; at most
- * 100 bytes, never cut inside a character. Nothing left is `document`.
+ * A stem as one part of a git ref, every rule git's `check-ref-format` has
+ * for one met: NFC; each control character, space, `/`, `~ ^ : ? * [ \`,
+ * `]` and `@{` a hyphen; runs of hyphens one; `..` a single dot; no leading
+ * or trailing `-` or `.`, nor a trailing `.lock`; at most 100 bytes, never
+ * cut inside a character. Nothing left, or `@` alone, is `document`.
  */
 export function refSafe(stem: string): string {
   let s = String(stem ?? "").normalize("NFC");
-  s = s.replace(/[\p{Cc} ~^:?*[\\\]]/gu, "-");
+  s = s.replace(/[\p{Cc} /~^:?*[\\\]]/gu, "-").replace(/@\{/g, "-");
   s = s.replace(/-{2,}/g, "-");
   while (s.includes("..")) s = s.replace(/\.\.+/g, ".");
   s = trimmed(s);
   s = trimmed(cutBytes(s, STEM_BYTES));
-  return s === "" ? "document" : s;
+  return s === "" || s === "@" ? "document" : s;
 }
 
 /**
@@ -217,18 +218,46 @@ export function branchName(stem: string, taken: ReadonlySet<string>): string | n
   return null;
 }
 
-/** A pull request's title: Bikeshed's copy of the file, `docs: ` before it where the branch writes conventional subjects. */
+/** A pull request's title: Bikeshed's copy of the file, `docs: ` before it where the branch writes conventional subjects. Plain text on GitHub. */
 export function pullTitle(fileName: string, conventional: boolean): string {
   return `${conventional ? "docs: " : ""}Bikeshed's copy of ${fileName}`;
+}
+
+/**
+ * A name as a Markdown code span, so GitHub reads it as itself: never a mention (`@octocat-notes.md`), a link (`[x](y).md`) or
+ * anything else, whatever a file or a branch is called. The fence is a run of backticks longer than any in the name, and a name that
+ * starts or ends with a backtick, or starts and ends with a space, gets a space inside the fence at each end, which a reader drops
+ * (CommonMark 6.1).
+ */
+export function codeSpan(name: string): string {
+  const longest = Math.max(0, ...(name.match(/`+/g) ?? []).map((run) => run.length));
+  const fence = "`".repeat(longest + 1);
+  const pad = name.startsWith("`") || name.endsWith("`") || (name.startsWith(" ") && name.endsWith(" ") && name.trim() !== "") ? " " : "";
+  return `${fence}${pad}${name}${pad}${fence}`;
 }
 
 /**
  * A pull request's body, in Markdown: why it is here, what merging and
  * closing each do, and, for a document changed on both sides that carries
  * edits not yet published in Bikeshed (`draft`), that closing drops them.
+ * A `taken` one of a directory document, `folder` its directory, says the
+ * folder there differs: merging makes Bikeshed's copy that folder, deleting
+ * what the pull request deletes there, and closing keeps GitHub's (ruling
+ * 5a-R33). Each name is a code span (`codeSpan`).
  */
-export function pullBody(args: { fileName: string; branch: string; kind: "changed" | "taken"; draft: boolean }): string {
-  const { fileName, branch } = args;
+export function pullBody(args: { fileName: string; branch: string; kind: "changed" | "taken"; draft: boolean; folder?: string }): string {
+  const fileName = codeSpan(args.fileName);
+  const branch = codeSpan(args.branch);
+  if (args.kind === "taken" && args.folder !== undefined) {
+    return [
+      `${fileName} is new in Bikeshed, and ${branch} has a folder of the same name, ${codeSpan(args.folder)}, whose files differ from it, so Bikeshed put its copy here instead of over it.`,
+      "",
+      "- **Merge** to make Bikeshed's copy the folder there, deleting the files this pull request deletes from it. What you merge becomes the next version in Bikeshed.",
+      `- **Close** to keep the folder on ${branch} as it is. It becomes the document's next version in Bikeshed.`,
+      "",
+      `To keep both, rename the folder on ${branch}, then close this.`,
+    ].join("\n");
+  }
   if (args.kind === "taken") {
     return [
       `${fileName} is new in Bikeshed, and ${branch} has a file of the same name, so Bikeshed put its copy here instead of over it.`,
@@ -249,7 +278,9 @@ export function pullBody(args: { fileName: string; branch: string; kind: "change
   ].join("\n");
 }
 
-/** What Bikeshed says on a pull request it closes itself. */
+/** What Bikeshed says on a pull request it closes itself, each name a code span. */
 export function closingComment(fileName: string, why: "trash" | "stopped", branch: string): string {
-  return why === "trash" ? `Bikeshed closed this: ${fileName} is in the Trash in Bikeshed.` : `Bikeshed closed this: ${fileName} no longer syncs with ${branch}.`;
+  return why === "trash"
+    ? `Bikeshed closed this: ${codeSpan(fileName)} is in the Trash in Bikeshed.`
+    : `Bikeshed closed this: ${codeSpan(fileName)} no longer syncs with ${codeSpan(branch)}.`;
 }

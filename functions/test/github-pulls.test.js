@@ -82,10 +82,10 @@ test("a conflict opens one pull request from the record's commit, on bikeshed/<s
   assert.equal(
     pr.body,
     [
-      "deck.md changed in Bikeshed and on main since the two last agreed, so Bikeshed put its copy here instead of over yours.",
+      "`deck.md` changed in Bikeshed and on `main` since the two last agreed, so Bikeshed put its copy here instead of over yours.",
       "",
       "- **Merge** to keep Bikeshed's changes. Resolve any conflicts here first: what you merge becomes the next version in Bikeshed.",
-      "- **Close** to keep the copy on main. It becomes the next version in Bikeshed.",
+      "- **Close** to keep the copy on `main`. It becomes the next version in Bikeshed.",
       "",
       "Both copies stay in the history either way. New versions made in Bikeshed while this is open are added here.",
     ].join("\n"),
@@ -195,6 +195,36 @@ test("the branch starts at the head when GitHub's head no longer descends from t
   assert.equal(pulls(w).length, 1);
 });
 
+test("a directory document never sent whose folder GitHub holds a file more in: its pull request says merging makes Bikeshed's copy the folder there, deleting what it deletes, and so does the body asked again (ruling 5a-R33)", async () => {
+  const w = world();
+  const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0xff, 0xfe]);
+  w.publish("guide", "hb", { title: "Guide", ...deck("# Guide\n", { "shot.png": PNG }) });
+  w.push({ "docs/guide/index.md": "# Guide\n", "docs/guide/shot.png": PNG, "docs/guide/more.png": Buffer.concat([PNG, Buffer.from([2])]) });
+  await w.pass();
+  assert.deepEqual([w.item("guide").pr.kind, said(w, "guide").reason, said(w, "guide").pr], ["taken", "taken-on-github", 1]);
+  const folderBody = () =>
+    [
+      "`guide.md` is new in Bikeshed, and `main` has a folder of the same name, `docs/guide`, whose files differ from it, so Bikeshed put its copy here instead of over it.",
+      "",
+      "- **Merge** to make Bikeshed's copy the folder there, deleting the files this pull request deletes from it. What you merge becomes the next version in Bikeshed.",
+      "- **Close** to keep the folder on `main` as it is. It becomes the document's next version in Bikeshed.",
+      "",
+      "To keep both, rename the folder on `main`, then close this.",
+    ].join("\n");
+  assert.equal(pulls(w)[0].body, folderBody());
+  // What it deletes there is GitHub's file more, which merging takes out of the folder.
+  assert.equal(filesOf(w, w.gh.state.branches[101]["bikeshed/guide"].sha)["docs/guide/more.png"], undefined);
+  // A draft comes: the body is said again, still of the folder.
+  const prefix = `docs/guide/drafts/${randomBytes(8).toString("hex")}`;
+  w.bucket.objects.set(`${prefix}/index.md`, Buffer.from("# Guide, a draft\n"));
+  w.bucket.objects.set(`${prefix}/index.html`, Buffer.from("<p>Guide, a draft</p>"));
+  w.doc("guide").draft = { baseVersion: w.doc("guide").currentVersion, storagePrefix: prefix, entry: "index.html", sourceEntry: "index.md", bytes: 17, updatedByEmail: "ana@example.com" };
+  w.clock += MIN;
+  await w.kick();
+  assert.equal(w.item("guide").pr.carried.draft, prefix);
+  assert.ok(w.asked("PATCH", "/pulls/1").some((r) => r.json.body === folderBody()), "said again, of the folder");
+});
+
 test("a document never sent, its file name given before arrivals are planned, meets GitHub's page at its exact path: a pull request from the head, never a twin", async () => {
   const w = world();
   w.push({ "docs/plan.md": "# Plan, on GitHub\n" });
@@ -215,12 +245,12 @@ test("a document never sent, its file name given before arrivals are planned, me
   assert.equal(
     pulls(w)[0].body,
     [
-      "plan.md is new in Bikeshed, and main has a file of the same name, so Bikeshed put its copy here instead of over it.",
+      "`plan.md` is new in Bikeshed, and `main` has a file of the same name, so Bikeshed put its copy here instead of over it.",
       "",
       "- **Merge** to make Bikeshed's copy the file. What you merge becomes the next version in Bikeshed.",
-      "- **Close** to keep the file on main. It becomes the document's next version in Bikeshed.",
+      "- **Close** to keep the file on `main`. It becomes the document's next version in Bikeshed.",
       "",
-      "To keep both, rename the file on main, then close this.",
+      "To keep both, rename the file on `main`, then close this.",
     ].join("\n"),
   );
   // A record for the pull request alone, naming no file of the branch's.
@@ -563,7 +593,7 @@ test("the document goes to the Trash: Bikeshed comments, closes it, deletes its 
   w.gh.requests.length = 0;
   await w.kick();
   const [pr] = pulls(w);
-  assert.deepEqual([pr.state, pr.merged, pr.comments], ["closed", false, ["Bikeshed closed this: deck.md is in the Trash in Bikeshed."]]);
+  assert.deepEqual([pr.state, pr.merged, pr.comments], ["closed", false, ["Bikeshed closed this: `deck.md` is in the Trash in Bikeshed."]]);
   assert.deepEqual(closing(w), ["POST /issues/1/comments", "PATCH /pulls/1", "DELETE /git/refs/heads/bikeshed/deck"], "a comment first, then the close, then the branch");
   assert.deepEqual(ours(w), []);
   // As 4a holds one in the Trash that GitHub changed: its record as agreed, GitHub's copy as it is, until Restore settles it.
@@ -589,7 +619,7 @@ for (const [why, stop] of [
     w.gh.requests.length = 0;
     await w.kick();
     const [pr] = pulls(w);
-    assert.deepEqual([pr.state, pr.merged, pr.comments], ["closed", false, ["Bikeshed closed this: deck.md no longer syncs with main."]]);
+    assert.deepEqual([pr.state, pr.merged, pr.comments], ["closed", false, ["Bikeshed closed this: `deck.md` no longer syncs with `main`."]]);
     assert.deepEqual(closing(w), ["POST /issues/1/comments", "PATCH /pulls/1", "DELETE /git/refs/heads/bikeshed/deck"]);
     assert.deepEqual([ours(w), w.item("deck")?.pr, said(w, "deck").pr], [[], undefined, undefined]);
     assert.notEqual(said(w, "deck").state, "conflict");
@@ -667,7 +697,7 @@ test("a filed document made private while its pull request is open in a public r
   w.clock += MIN;
   await w.kick();
   const [pr] = pulls(w);
-  assert.deepEqual([pr.state, pr.merged, pr.comments], ["closed", false, ["Bikeshed closed this: travel.md no longer syncs with main."]]);
+  assert.deepEqual([pr.state, pr.merged, pr.comments], ["closed", false, ["Bikeshed closed this: `travel.md` no longer syncs with `main`."]]);
   assert.deepEqual(ours(w), [], "its branch deleted");
   assert.equal(inAnyCommit(w, "# Travel, private now\n"), false, "the private version is in no commit, on any branch");
   assert.equal(w.files()["docs/Guides/travel.md"], undefined, "and what it had on the branch goes, as a withheld document's does");
@@ -730,7 +760,7 @@ for (const [how, remove] of [
     }
     assert.equal(w.mapping("hb"), undefined, "removed");
     const [pr] = pulls(w);
-    assert.deepEqual([pr.state, pr.merged, pr.comments], ["closed", false, ["Bikeshed closed this: deck.md no longer syncs with main."]]);
+    assert.deepEqual([pr.state, pr.merged, pr.comments], ["closed", false, ["Bikeshed closed this: `deck.md` no longer syncs with `main`."]]);
     assert.deepEqual(ours(w), []);
     // Nothing in Bikeshed: every version, the draft and its bytes stay, and nothing is in the Trash.
     assert.deepEqual([...w.store.keys()].filter((k) => k.startsWith("docs/deck")).sort(), before);
@@ -922,7 +952,7 @@ test("a write-ahead the pass left keeps a pull request: settled, the record stil
   w.clock += MIN;
   await w.kick();
   assert.equal(w.conn().pending, undefined);
-  assert.deepEqual([pulls(w)[0].state, pulls(w)[0].comments], ["closed", ["Bikeshed closed this: deck.md no longer syncs with main."]]);
+  assert.deepEqual([pulls(w)[0].state, pulls(w)[0].comments], ["closed", ["Bikeshed closed this: `deck.md` no longer syncs with `main`."]]);
   assert.equal(w.item("deck"), undefined);
 });
 
@@ -997,7 +1027,7 @@ test("a removal waits out GitHub's wait, and a close GitHub fails for now, and c
   assert.deepEqual(w.gh.requests.filter((r) => r.method !== "GET" && !r.path.includes("/access_tokens")).length, 0, "nothing asked of GitHub meanwhile");
   w.clock += 31 * MIN;
   await w.kick("op", "101", "remove");
-  assert.deepEqual([w.mapping("hb"), pulls(w)[0].state, pulls(w)[0].comments], [undefined, "closed", ["Bikeshed closed this: deck.md no longer syncs with main."]]);
+  assert.deepEqual([w.mapping("hb"), pulls(w)[0].state, pulls(w)[0].comments], [undefined, "closed", ["Bikeshed closed this: `deck.md` no longer syncs with `main`."]]);
 
   // GitHub failing the comment for now: the removal is tried again, and goes once its pull request is closed.
   const v = world();

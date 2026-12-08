@@ -102,15 +102,15 @@ const CONFLICT_FIX = "Merge it to keep Bikeshed's changes, or close it to keep G
 const conflictName = (n) => `Changed on both sides, in pull request #${n}`;
 const openPull = (n) => `Open pull request #${n}`;
 const onGitHubIn = (repo) => `On GitHub in ${repo}.`;
-/** functions/src/lib/github/conflicts.ts: the label, the title and the body of a `changed` pull request. */
+/** functions/src/lib/github/conflicts.ts: the label, the title and the body of a `changed` pull request, each name in the body a code span. */
 const PULL_LABEL = "bikeshed";
 const pullTitle = (fileName) => `Bikeshed's copy of ${fileName}`;
 const changedBody = (fileName, branch, draft) =>
   [
-    `${fileName} changed in Bikeshed and on ${branch} since the two last agreed, so Bikeshed put its copy here instead of over yours.`,
+    `\`${fileName}\` changed in Bikeshed and on \`${branch}\` since the two last agreed, so Bikeshed put its copy here instead of over yours.`,
     "",
     "- **Merge** to keep Bikeshed's changes. Resolve any conflicts here first: what you merge becomes the next version in Bikeshed.",
-    `- **Close** to keep the copy on ${branch}. It becomes the next version in Bikeshed${draft ? ", and the edits not yet published there that this carries are dropped" : ""}.`,
+    `- **Close** to keep the copy on \`${branch}\`. It becomes the next version in Bikeshed${draft ? ", and the edits not yet published there that this carries are dropped" : ""}.`,
     "",
     "Both copies stay in the history either way. New versions made in Bikeshed while this is open are added here.",
   ].join("\n");

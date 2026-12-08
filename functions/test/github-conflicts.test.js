@@ -29,6 +29,32 @@ test("refSafe: .. is one dot, and no leading or trailing -, . or /, nor a traili
   assert.equal(refSafe("a.lockb"), "a.lockb", "only a trailing .lock");
 });
 
+test("refSafe: every rule git's check-ref-format has for one part of a ref, each met", () => {
+  const { refSafe } = lib();
+  // `@{` never, and `@` alone is no name.
+  assert.equal(refSafe("notes@{draft}"), "notes-draft}");
+  assert.equal(refSafe("a@{1}@{2}"), "a-1}-2}");
+  assert.equal(refSafe("mail@example"), "mail@example", "an @ with no { after it is kept");
+  assert.equal(refSafe("@"), "document");
+  assert.equal(refSafe(" @ "), "document");
+  assert.equal(refSafe("@{"), "document");
+  // No slash: the stem is one part, so no //, and no part that starts with a dot or ends with .lock.
+  assert.equal(refSafe("a//b"), "a-b");
+  assert.equal(refSafe("a/.b"), "a-.b");
+  assert.equal(refSafe("a.lock/b"), "a.lock-b");
+  // No .., no control character, no space, none of ~ ^ : ? * [ \\, no leading or trailing / or ., no trailing .lock.
+  assert.equal(refSafe("a..b"), "a.b");
+  assert.equal(refSafe("a\u0000b\u001fc\u007fd"), "a-b-c-d");
+  assert.equal(refSafe("a b"), "a-b");
+  for (const c of ["~", "^", ":", "?", "*", "[", "\\"]) assert.equal(refSafe(`a${c}b`), "a-b", `${c} is no part of a ref`);
+  assert.equal(refSafe("/a/"), "a");
+  assert.equal(refSafe(".a."), "a");
+  assert.equal(refSafe("a.lock"), "a");
+  // What each gives is a part git takes, every rule at once.
+  const ok = (s) => !/\.\.|@\{|\/|[\x00-\x20\x7f~^:?*[\\]/.test(s) && !/^[.-]|[.-]$/.test(s) && !s.endsWith(".lock") && s !== "@" && s !== "";
+  for (const name of ["notes@{draft}", "@", "a//b", "a/.b", ".x.lock", "-@{-", "x@{.lock", "@{@{", "a/@{/b"]) assert.ok(ok(refSafe(name)), `${name} → ${refSafe(name)}`);
+});
+
 test("refSafe: non-Latin letters are kept, as NFC; 100 bytes at most, never cut inside a character; nothing left is document", () => {
   const { refSafe } = lib();
   assert.equal(refSafe("Отчёт за год"), "Отчёт-за-год");
@@ -66,31 +92,72 @@ test("the pull request's words: its title, prefixed where the branch writes conv
   assert.equal(
     pullBody({ fileName: "plan.md", branch: "main", kind: "changed", draft: false }),
     [
-      "plan.md changed in Bikeshed and on main since the two last agreed, so Bikeshed put its copy here instead of over yours.",
+      "`plan.md` changed in Bikeshed and on `main` since the two last agreed, so Bikeshed put its copy here instead of over yours.",
       "",
       "- **Merge** to keep Bikeshed's changes. Resolve any conflicts here first: what you merge becomes the next version in Bikeshed.",
-      "- **Close** to keep the copy on main. It becomes the next version in Bikeshed.",
+      "- **Close** to keep the copy on `main`. It becomes the next version in Bikeshed.",
       "",
       "Both copies stay in the history either way. New versions made in Bikeshed while this is open are added here.",
     ].join("\n"),
   );
   assert.match(
     pullBody({ fileName: "plan.md", branch: "main", kind: "changed", draft: true }),
-    /- \*\*Close\*\* to keep the copy on main\. It becomes the next version in Bikeshed, and the edits not yet published there that this carries are dropped\.\n/,
+    /- \*\*Close\*\* to keep the copy on `main`\. It becomes the next version in Bikeshed, and the edits not yet published there that this carries are dropped\.\n/,
   );
   assert.equal(
     pullBody({ fileName: "plan.md", branch: "main", kind: "taken", draft: true }),
     [
-      "plan.md is new in Bikeshed, and main has a file of the same name, so Bikeshed put its copy here instead of over it.",
+      "`plan.md` is new in Bikeshed, and `main` has a file of the same name, so Bikeshed put its copy here instead of over it.",
       "",
       "- **Merge** to make Bikeshed's copy the file. What you merge becomes the next version in Bikeshed.",
-      "- **Close** to keep the file on main. It becomes the document's next version in Bikeshed.",
+      "- **Close** to keep the file on `main`. It becomes the document's next version in Bikeshed.",
       "",
-      "To keep both, rename the file on main, then close this.",
+      "To keep both, rename the file on `main`, then close this.",
     ].join("\n"),
   );
-  assert.equal(closingComment("plan.md", "trash", "main"), "Bikeshed closed this: plan.md is in the Trash in Bikeshed.");
-  assert.equal(closingComment("plan.md", "stopped", "main"), "Bikeshed closed this: plan.md no longer syncs with main.");
+  assert.equal(closingComment("plan.md", "trash", "main"), "Bikeshed closed this: `plan.md` is in the Trash in Bikeshed.");
+  assert.equal(closingComment("plan.md", "stopped", "main"), "Bikeshed closed this: `plan.md` no longer syncs with `main`.");
+});
+
+test("a taken pull request of a directory says the folder there differs: merging makes Bikeshed's copy the folder, deleting what this deletes, and closing keeps GitHub's (ruling 5a-R33)", () => {
+  const { pullBody } = lib();
+  assert.equal(
+    pullBody({ fileName: "guide.md", branch: "main", kind: "taken", draft: false, folder: "docs/guide" }),
+    [
+      "`guide.md` is new in Bikeshed, and `main` has a folder of the same name, `docs/guide`, whose files differ from it, so Bikeshed put its copy here instead of over it.",
+      "",
+      "- **Merge** to make Bikeshed's copy the folder there, deleting the files this pull request deletes from it. What you merge becomes the next version in Bikeshed.",
+      "- **Close** to keep the folder on `main` as it is. It becomes the document's next version in Bikeshed.",
+      "",
+      "To keep both, rename the folder on `main`, then close this.",
+    ].join("\n"),
+  );
+  assert.doesNotMatch(pullBody({ fileName: "guide.md", branch: "main", kind: "taken", draft: false, folder: "docs/guide" }), /a file of the same name/);
+  // A `changed` one says nothing of a file or a folder there, so it reads the same for a directory.
+  assert.equal(
+    pullBody({ fileName: "guide.md", branch: "main", kind: "changed", draft: false, folder: "docs/guide" }),
+    pullBody({ fileName: "guide.md", branch: "main", kind: "changed", draft: false }),
+  );
+});
+
+test("a file or a branch named in the pull request's Markdown is a code span: no mention, no link, and a backtick in it never ends the span (CommonMark 6.1)", () => {
+  const { pullBody, closingComment, codeSpan } = lib();
+  // A name GitHub would read as a mention, or as a link, says only itself.
+  assert.match(pullBody({ fileName: "@octocat-notes.md", branch: "main", kind: "changed", draft: false }), /^`@octocat-notes\.md` changed in Bikeshed/);
+  assert.equal(closingComment("@octocat-notes.md", "trash", "main"), "Bikeshed closed this: `@octocat-notes.md` is in the Trash in Bikeshed.");
+  assert.match(pullBody({ fileName: "[x](y).md", branch: "main", kind: "taken", draft: false }), /^`\[x\]\(y\)\.md` is new in Bikeshed/);
+  assert.equal(closingComment("[x](y).md", "stopped", "release/@team"), "Bikeshed closed this: `[x](y).md` no longer syncs with `release/@team`.");
+  // A backtick inside: a longer fence than any run in the name; at either end, a space inside the fence too, which a reader drops.
+  assert.equal(codeSpan("a`b.md"), "``a`b.md``");
+  assert.equal(codeSpan("a``b.md"), "```a``b.md```");
+  assert.equal(codeSpan("`a.md"), "`` `a.md ``");
+  assert.equal(codeSpan("a.md`"), "`` a.md` ``");
+  assert.equal(codeSpan("plain.md"), "`plain.md`");
+  // A name that starts and ends with a space keeps both: a reader drops one of each, so one more goes on.
+  assert.equal(codeSpan(" a.md "), "`  a.md  `");
+  assert.equal(closingComment("a`b.md", "stopped", "main"), "Bikeshed closed this: ``a`b.md`` no longer syncs with `main`.");
+  // Titles are plain text on GitHub, and stay as they were.
+  assert.equal(lib().pullTitle("@octocat-notes.md", false), "Bikeshed's copy of @octocat-notes.md");
 });
 
 test("a record's pr is read as written, anything else dropped; one seen closed is no longer carried", () => {

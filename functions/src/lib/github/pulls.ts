@@ -359,6 +359,15 @@ async function entriesAt(run: Run, tree: string, mappingPath: string): Promise<R
   return new Map([...(await readMappingTrees(run.api, run.s.conn.repoId, tree, [mappingPath])).values()].flatMap((v) => [...v.entries]));
 }
 
+/**
+ * The directory a document is carried as, when it is a directory document: its main path, which its files lie beneath. What a `taken`
+ * pull request's body names as the folder there that differs (ruling 5a-R33).
+ */
+function carriedFolder(planned: PlannedItem): string | undefined {
+  const beneath = `${planned.path}/`;
+  return Object.keys(planned.pull?.files ?? planned.paths).some((p) => p.startsWith(beneath)) ? planned.path : undefined;
+}
+
 /** Carry one conflict in a pull request, or say why it waits (see the top of this file). */
 async function carry(run: Run, docId: string, planned: PlannedItem): Promise<Carried> {
   const { s, g, api } = run;
@@ -470,7 +479,7 @@ async function carry(run: Run, docId: string, planned: PlannedItem): Promise<Car
   else {
     run.prefix ??= await conventional(s, api, run.repo, base_);
     const title = pullTitle(fileName, run.prefix);
-    const body = pullBody({ fileName, branch: base_, kind: pr.kind, draft: pr.carried?.draft !== undefined });
+    const body = pullBody({ fileName, branch: base_, kind: pr.kind, draft: pr.carried?.draft !== undefined, folder: carriedFolder(planned) });
     try {
       number = (await paced(p, Buffer.byteLength(title) + Buffer.byteLength(body) + 256, () => openPull(api, repoId, { title, head: pr.branch, base: base_, body }))).number;
     } catch (error) {
@@ -826,7 +835,7 @@ async function close(run: Run, docId: string, planned: PlannedItem, pr: PullReco
  * Ask what an open pull request still owes (`owed`), each best effort: its label, the review of its mapping's owner, and its body said
  * again. GitHub answering either way settles one; failing for now, it stays owed, for a later pass, and never stops the step.
  */
-async function payOwed(run: Run, docId: string, at: Place, pr: PullRecord, fileName: string): Promise<void> {
+async function payOwed(run: Run, docId: string, at: PlannedItem, pr: PullRecord, fileName: string): Promise<void> {
   const { s, gh } = run;
   const n = pr.number;
   if (n === undefined || !pr.owed || pr.owed.length === 0) return;
@@ -836,7 +845,7 @@ async function payOwed(run: Run, docId: string, at: Place, pr: PullRecord, fileN
     let ask: (() => Promise<boolean>) | null;
     if (owed === "label") ask = () => addLabel(gh.api, gh.repoId, n, PULL_LABEL);
     else if (owed === "review") ask = typeof login === "string" && login !== "" ? () => requestReview(gh.api, gh.repoId, n, login) : null;
-    else ask = () => setPullBody(gh.api, gh.repoId, n, pullBody({ fileName, branch: gh.branch, kind: pr.kind, draft: pr.carried?.draft !== undefined }));
+    else ask = () => setPullBody(gh.api, gh.repoId, n, pullBody({ fileName, branch: gh.branch, kind: pr.kind, draft: pr.carried?.draft !== undefined, folder: carriedFolder(at) }));
     if (ask === null) continue;
     try {
       await paced(s.p, 1024, ask);
