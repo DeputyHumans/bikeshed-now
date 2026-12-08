@@ -4,8 +4,8 @@
 import { GithubError, type GithubApi } from "./client";
 import { branchPath } from "./connect";
 
-/** A pull request as the sync reads one: only what it decides on. */
-export type Pull = { number: number; state: "open" | "closed"; merged: boolean; headRef: string; headSha: string; baseRef: string; url: string };
+/** A pull request as the sync reads one: only what it decides on. `closedAt`: when GitHub closed it, in ms, or null while open or unsaid. */
+export type Pull = { number: number; state: "open" | "closed"; merged: boolean; headRef: string; headSha: string; baseRef: string; url: string; closedAt: number | null };
 
 const route = (repoId: number | string) => `/repositories/${repoId}`;
 
@@ -22,7 +22,14 @@ export function toPull(raw: any): Pull {
     headSha: String(raw?.head?.sha ?? ""),
     baseRef: String(raw?.base?.ref ?? ""),
     url: String(raw?.html_url ?? ""),
+    closedAt: whenOf(raw?.closed_at),
   };
+}
+
+/** A time GitHub gives as ISO 8601, in ms; null for anything else. */
+export function whenOf(v: unknown): number | null {
+  const ms = typeof v === "string" ? Date.parse(v) : NaN;
+  return Number.isFinite(ms) ? ms : null;
 }
 
 const refused = (e: unknown, ...statuses: number[]): boolean => e instanceof GithubError && statuses.includes(e.status);

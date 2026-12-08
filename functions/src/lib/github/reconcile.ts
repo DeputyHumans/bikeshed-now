@@ -64,7 +64,8 @@ import { ingestConnection } from "./ingest";
 import { connectionRef, handOver, LEASE_MS, loopOrRelease, ours, release, takeLease, type LeasePass } from "./lease";
 import { clearTreeMarkers, markerOf, setTreeMarkers, type WalkOptions, type WalkResult } from "./marker";
 import { clearSendPause, forgetItems, GATHER_STOP_MS, HARD_STOP_MS, holdPausedWithheld, SEND_PAUSES, sameJson, sendOutbound, settlePending, type Send, type SendBucket, type SendHooks, type Settled } from "./send";
-import { closeRemoved, runPulls } from "./pulls";
+import { closeRemoved } from "./closes";
+import { runPulls } from "./pulls";
 import { reportStatus, type Report } from "./status";
 
 export { connectionRef, LEASE_MS, LeaseHeldElsewhere } from "./lease";

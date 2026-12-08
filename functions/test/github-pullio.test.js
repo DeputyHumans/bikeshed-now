@@ -54,7 +54,7 @@ test("openPull, findOpenPull, listOpenPulls and getPull read a pull request as t
   const w = newWorld();
   await branched(w);
   const made = await io.openPull(api(), 101, { title: "Bikeshed's copy of a.md", head: "bikeshed/handbook", base: "main", body: "body" });
-  assert.deepEqual(made, { number: 1, state: "open", merged: false, headRef: "bikeshed/handbook", headSha: w.gh.state.branches[101]["bikeshed/handbook"].sha, baseRef: "main", url: "https://github.example/ana-gh/notes/pull/1" });
+  assert.deepEqual(made, { number: 1, state: "open", merged: false, headRef: "bikeshed/handbook", headSha: w.gh.state.branches[101]["bikeshed/handbook"].sha, baseRef: "main", url: "https://github.example/ana-gh/notes/pull/1", closedAt: null });
   assert.deepEqual(w.asked("POST", "/pulls")[0].json, { title: "Bikeshed's copy of a.md", head: "bikeshed/handbook", base: "main", body: "body" });
   assert.deepEqual(await io.findOpenPull(api(), 101, "ana-gh", "bikeshed/handbook"), made);
   assert.equal(await io.findOpenPull(api(), 101, "ana-gh", "bikeshed/other"), null);
@@ -74,7 +74,10 @@ test("openPull, findOpenPull, listOpenPulls and getPull read a pull request as t
 
 test("a pull request GitHub answers with no number to act on, or a state it never gives, is an answer to retry, never acted on", async () => {
   const good = { number: 4, state: "open", merged: false, head: { ref: "bikeshed/a", sha: "a".repeat(40) }, base: { ref: "main" }, html_url: "u" };
-  assert.deepEqual(io.toPull(good), { number: 4, state: "open", merged: false, headRef: "bikeshed/a", headSha: "a".repeat(40), baseRef: "main", url: "u" });
+  assert.deepEqual(io.toPull(good), { number: 4, state: "open", merged: false, headRef: "bikeshed/a", headSha: "a".repeat(40), baseRef: "main", url: "u", closedAt: null });
+  // When GitHub closed it, as it says it, and nothing for a time that isn't one.
+  assert.equal(io.toPull({ ...good, state: "closed", closed_at: "2026-12-07T10:00:00Z" }).closedAt, Date.parse("2026-12-07T10:00:00Z"));
+  assert.equal(io.toPull({ ...good, state: "closed", closed_at: "yesterday" }).closedAt, null);
   const transient = (e) => e instanceof GithubError && !e.permanent;
   for (const number of [undefined, 0, -1, 1.5, "4", Number.MAX_SAFE_INTEGER + 2]) assert.throws(() => io.toPull({ ...good, number }), transient, `number ${String(number)}`);
   for (const state of [undefined, "merged", "OPEN", ""]) assert.throws(() => io.toPull({ ...good, state }), transient, `state ${String(state)}`);
@@ -131,7 +134,7 @@ test("closePull closes it unmerged, and closing what is gone or closed is nothin
   await branched(w);
   await io.openPull(api(), 101, { title: "t", head: "bikeshed/handbook", base: "main", body: "" });
   await io.closePull(api(), 101, 1);
-  assert.deepEqual(await io.getPull(api(), 101, 1), { number: 1, state: "closed", merged: false, headRef: "bikeshed/handbook", headSha: w.gh.state.branches[101]["bikeshed/handbook"].sha, baseRef: "main", url: "https://github.example/ana-gh/notes/pull/1" });
+  assert.deepEqual(await io.getPull(api(), 101, 1), { number: 1, state: "closed", merged: false, headRef: "bikeshed/handbook", headSha: w.gh.state.branches[101]["bikeshed/handbook"].sha, baseRef: "main", url: "https://github.example/ana-gh/notes/pull/1", closedAt: Date.parse(w.gh.state.pulls[101][0].closedAt) });
   assert.deepEqual(w.asked("PATCH", "/pulls/1")[0].json, { state: "closed" });
   assert.deepEqual(await io.listOpenPulls(api(), 101, "main"), []);
   await io.closePull(api(), 101, 1);

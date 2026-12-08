@@ -375,6 +375,11 @@ export async function reviseDocument(args: {
   versionFields?: VersionFields;
   /** Refused as stale when the document holds a draft as the version is minted, so it never replaces one (SPEC §27). */
   noDraft?: boolean;
+  /**
+   * A draft's storage prefix this revise lets go of (SPEC §27): that draft goes with the mint, accepted suggestions and all, and with a
+   * deduplicated revise too; any other draft refuses as `noDraft` does. Only settling a pull request asks it (lib/github/ingest.ts).
+   */
+  dropDraft?: string;
   /** Read and written in the transaction that makes the version current (SPEC §27); see `commitNewVersion`. */
   alongside?: Alongside;
 }): Promise<UpdateResult | PendingRefusal | AcceptedRefusal | StaleRefusal | EditingRefusal | AuthorityRefusal | SharedNameRefusal | Refused> {
@@ -459,9 +464,15 @@ export async function reviseDocument(args: {
     ...(args.note ? { note: args.note } : {}),
     ...(args.versionFields ? { versionFields: args.versionFields } : {}),
     ...(args.noDraft ? { noDraft: true } : {}),
+    ...(args.dropDraft !== undefined ? { dropDraft: args.dropDraft } : {}),
     ...(args.alongside ? { alongside: args.alongside } : {}),
   });
   if (!("versionId" in committed)) return committed;
+  // Nothing to mint: the draft it was told to let go of goes all the same, as it would have with the version.
+  if (committed.deduped && args.dropDraft !== undefined) {
+    const kept = await dropDraftAlone(args.db, docRef, baseVersion, args.dropDraft);
+    if (kept) return kept;
+  }
   const warnings = await agentsWarnings(docRef, compiled.files);
   return { ...committed, ...(placed ? { placed } : {}), ...designResult(compiled), ...(warnings.length ? { warnings } : {}) };
 }
@@ -842,6 +853,48 @@ export interface UpdateResult {
   instructions?: { path: string; version: string };
 }
 
+/** Whether the document's draft is the one a revise was told to let go of (`dropDraft`, SPEC §27). */
+function dropsDraft(prefix: string | undefined, doc: admin.firestore.DocumentData | undefined): boolean {
+  const draft = doc?.draft as { storagePrefix?: unknown } | null | undefined;
+  return prefix !== undefined && draft != null && draft.storagePrefix === prefix;
+}
+
+/**
+ * A deduplicated revise told to let go of a draft (SPEC §27): that draft goes, as a commit of a draft identical to the head lets its
+ * own go, the live session retired with it, while the document is still at `base` and nobody is in the editor. Any other draft
+ * refuses as `noDraft` does, and a newer version as stale. Nothing when there is no draft.
+ */
+async function dropDraftAlone(db: Db, docRef: admin.firestore.DocumentReference, base: string, prefix: string): Promise<StaleRefusal | EditingRefusal | null> {
+  const docId = asDocId(docRef.id);
+  if ((await docRef.get()).data()?.draft == null) return null;
+  const editing = await editorsRefusal(docId, "published");
+  if ("refusal" in editing) return editing.refusal;
+  let dropped: unknown;
+  let retiredEpoch = "initial";
+  const outcome = await db.runTransaction(async (tx) => {
+    dropped = undefined;
+    const cur = (await tx.get(docRef)).data();
+    if (cur?.currentVersion !== base) return "stale" as const;
+    if (cur?.draft == null) return "none" as const;
+    if (!dropsDraft(prefix, cur)) return "drafted" as const;
+    dropped = cur.draft;
+    retiredEpoch = String(cur.liveEpoch ?? "initial");
+    tx.update(docRef, { draft: FieldValue.delete(), liveEpoch: randomUUID(), updatedAt: now() });
+    return "dropped" as const;
+  });
+  if (outcome === "stale" || outcome === "drafted") {
+    const currentVersion = String((await docRef.get()).data()?.currentVersion ?? "");
+    return outcome === "stale"
+      ? { error: "Somebody published a newer version while this one was uploading. Read it, then update it again.", status: 409, currentVersion }
+      : { error: "Somebody saved a draft of this document while this one was uploading. Read it, then update it again.", status: 409, currentVersion };
+  }
+  if (outcome === "dropped") {
+    await removeDraftSnapshot(docId, dropped);
+    await retireLiveSession(db, docId, retiredEpoch);
+  }
+  return null;
+}
+
 /**
  * Mint a new version of an existing document from supplied content.
  *
@@ -880,6 +933,11 @@ export async function commitNewVersion(args: {
    * asks it, so every other update replaces a draft as it always has.
    */
   noDraft?: boolean;
+  /**
+   * The storage prefix of the one draft this may replace, accepted suggestions and all: any other refuses as `noDraft` does. Settling a
+   * pull request asks it, for the draft the pull request carried (SPEC §27).
+   */
+  dropDraft?: string;
   /**
    * Read in the transaction that makes the version current, after its own
    * checks, and what it answers written there with the version: what GitHub
@@ -923,7 +981,7 @@ export async function commitNewVersion(args: {
   if (refused) return refused;
   // This path deletes the draft; changes accepted into it would go with it.
   const held = await refuseIfAcceptedInDraft(docRef, args.baseVersion ?? "");
-  if (held) return held;
+  if (held && (args.dropDraft === undefined || !dropsDraft(args.dropDraft, (await docRef.get()).data()))) return held;
 
   const allVersions = await versionsRef.get();
   let maxN = 0;
@@ -952,8 +1010,8 @@ export async function commitNewVersion(args: {
       assertNotWithdrawing(cur.data(), listing);
       await assertWriteAuthority(tx, docRef, cur.data() ?? {}, { uid: args.actor.uid ?? "", emailLower: args.authorEmail }, { k: args.k, editorsOnly: args.editorsOnly });
       if (await anyOpenThread(tx, docRef, base, "suggestions")) throw new Error("PENDING");
-      if (await anyAcceptedInDraft(tx, docRef, base, cur.data())) throw new Error("ACCEPTED");
-      if (args.noDraft && cur.data()?.draft != null) throw new Error("DRAFTED");
+      if (!dropsDraft(args.dropDraft, cur.data()) && (await anyAcceptedInDraft(tx, docRef, base, cur.data()))) throw new Error("ACCEPTED");
+      if ((args.noDraft || args.dropDraft !== undefined) && cur.data()?.draft != null && !dropsDraft(args.dropDraft, cur.data())) throw new Error("DRAFTED");
       replacedDraft = cur.data()?.draft;
       retiredEpoch = String(cur.data()?.liveEpoch ?? "initial");
       // Its reads come before any write, as a transaction's must.

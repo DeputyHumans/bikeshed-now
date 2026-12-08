@@ -80,8 +80,10 @@ const header = (req: Request, name: string): string | undefined => {
  * repository it brings: installing the App again makes a new installation
  * that no connection knows yet, and its event is what starts the pass that
  * finds it (lib/github/reconcile.ts). A `pull_request` closed or reopened from
- * a `bikeshed/` branch into a connected branch kicks that connection, and a
- * close also keeps who closed it, by the pull request's number (`closers`). A push to a connected branch also
+ * a `bikeshed/` branch of the repository itself, never a fork's, into a
+ * connected branch kicks that connection, and a close also keeps who closed
+ * it and when GitHub says it did, by the pull request's number (`closers`),
+ * an earlier close never replacing a later one. A push to a connected branch also
  * keeps, as its connection's `lastPush`, who pushed and the head they pushed,
  * so what a pass brings in from that head can say who pushed it (SPEC §27).
  * Nothing else of the payload is stored, and nothing of it is logged.
@@ -111,7 +113,7 @@ async function webhook(req: Request, res: Response): Promise<void> {
     res.status(202).end();
     return;
   }
-  let payload: { pull_request?: { number?: unknown; head?: { ref?: unknown }; base?: { ref?: unknown } }; ref?: unknown; after?: unknown; sender?: { login?: unknown }; action?: unknown; repository?: { id?: unknown }; installation?: { id?: unknown }; repositories?: unknown; repositories_added?: unknown };
+  let payload: { pull_request?: { number?: unknown; closed_at?: unknown; head?: { ref?: unknown; repo?: { id?: unknown } | null }; base?: { ref?: unknown } }; ref?: unknown; after?: unknown; sender?: { login?: unknown }; action?: unknown; repository?: { id?: unknown }; installation?: { id?: unknown }; repositories?: unknown; repositories_added?: unknown };
   try {
     payload = JSON.parse(raw.toString("utf8"));
   } catch {
@@ -135,24 +137,39 @@ async function webhook(req: Request, res: Response): Promise<void> {
     }
   } else if (event === "pull_request") {
     // Only a pull request Bikeshed opened, into a branch it syncs, being closed or reopened: the pass settles what GitHub then holds.
+    // Bikeshed's branches are the repository's own, so one from a fork, whatever its name, is somebody else's.
     const pr = payload.pull_request;
     const head = typeof pr?.head?.ref === "string" ? pr.head.ref : "";
     const base = typeof pr?.base?.ref === "string" ? pr.base.ref : "";
     const number = pr?.number;
-    if ((payload.action === "closed" || payload.action === "reopened") && head.startsWith(PULL_BRANCH_PREFIX) && base !== "" && (typeof repoId === "number" || typeof repoId === "string")) {
-      const id = connectionId(repoId, base);
+    const ownBranch = (typeof repoId === "number" || typeof repoId === "string") && pr?.head?.repo?.id === repoId;
+    if ((payload.action === "closed" || payload.action === "reopened") && head.startsWith(PULL_BRANCH_PREFIX) && base !== "" && ownBranch) {
+      const id = connectionId(repoId as number | string, base);
       const one = await db().collection("githubConnections").doc(id).get();
       if (one.exists) {
         conns.push({ id, repoId: one.data()?.repoId ?? repoId });
         if (payload.action === "closed" && typeof number === "number" && Number.isSafeInteger(number) && number > 0) {
           const sender = payload.sender as { login?: unknown; type?: unknown } | undefined;
-          const closer = { login: typeof sender?.login === "string" && LOGIN.test(sender.login) ? sender.login : "", bot: sender?.type === "Bot", at: Date.now() };
-          await db().runTransaction(async (tx) => {
-            const fresh = await tx.get(one.ref);
-            const kept = { ...((fresh.data()?.closers as Record<string, { at?: number }> | undefined) ?? {}), [String(number)]: closer };
-            const newest = Object.entries(kept).sort((a, b) => (b[1].at ?? 0) - (a[1].at ?? 0)).slice(0, CLOSERS_KEPT);
-            tx.update(one.ref, { closers: Object.fromEntries(newest) });
-          });
+          // When GitHub closed it, as the signed body says, so a redelivery or a late delivery of an earlier close never replaces a
+          // later closer; the time it arrived only when the body names none.
+          const closedAt = typeof pr?.closed_at === "string" ? Date.parse(pr.closed_at) : NaN;
+          const closer = { login: typeof sender?.login === "string" && LOGIN.test(sender.login) ? sender.login : "", bot: sender?.type === "Bot", at: Number.isFinite(closedAt) ? closedAt : Date.now() };
+          // Who closed it is kept before the kick, so the pass it starts reads it; a write that fails is logged, and the kick still
+          // goes, the close then reading as a person's.
+          try {
+            await db().runTransaction(async (tx) => {
+              const fresh = await tx.get(one.ref);
+              if (!fresh.exists) return;
+              const had = (fresh.data()?.closers as Record<string, { at?: number }> | undefined) ?? {};
+              const was = had[String(number)];
+              if (typeof was?.at === "number" && was.at > closer.at) return;
+              const kept = { ...had, [String(number)]: closer };
+              const newest = Object.entries(kept).sort((a, b) => (b[1].at ?? 0) - (a[1].at ?? 0)).slice(0, CLOSERS_KEPT);
+              tx.update(one.ref, { closers: Object.fromEntries(newest) });
+            });
+          } catch (error) {
+            console.warn(`[github] a pull request's closer wasn't kept: ${(error as Error)?.name ?? "error"}`);
+          }
         }
       }
     }

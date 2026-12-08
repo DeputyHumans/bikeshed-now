@@ -44,7 +44,7 @@
 //   GET   commits?sha=&per_page=                                               -> [{sha, commit: {message}}], newest first
 //   POST  git/refs {ref: refs/heads/<b>, sha}   -> 201; 422 "Reference already exists", or for a sha that is no commit
 //   DELETE git/refs/heads/{b}                    -> 204; 422 when the branch is gone. An open pull request whose head it was is closed, unmerged
-//   GET   pulls?state=&base=&head=owner:branch   -> open (the default), closed or all, paged; each {number, state, merged_at, head: {ref, sha}, base: {ref}, html_url, title, body}
+//   GET   pulls?state=&base=&head=owner:branch   -> open (the default), closed or all, paged; each {number, state, merged_at, closed_at, head: {ref, sha}, base: {ref}, html_url, title, body}
 //   GET   pulls/{n}                              -> the same, with `merged`; 404 for none
 //   POST  pulls {title, head, base, body}        -> 201; 422 for a branch it does not know, when a pull request is open for that head, or
 //                                                    "No commits between" when the head holds no commit the base doesn't
@@ -52,8 +52,8 @@
 //   PATCH pulls/{n} {state: closed|open}         -> 200; a merged one stays closed
 //   POST  issues/{n}/labels {labels}             -> 200 the labels; POST issues/{n}/comments {body} -> 201
 //   POST  pulls/{n}/requested_reviewers {reviewers} -> 201; 422 for a login `collaborators` ({ [repoId]: [login] }, when set) does not list
-// `pulls` is { [repoId]: [pull] } with a `number` counter per repository; `gh.mergePull(repoId, n, {method, files?})` and `gh.closePull(repoId, n)` act as the
-// person on GitHub who merges or closes one: a merge makes the base branch's new head, and `files` ({ path: text|null }) stands for what a resolution put
+// `pulls` is { [repoId]: [pull] } with a `number` counter per repository; `gh.mergePull(repoId, n, {method, files?})`, `gh.closePull(repoId, n)` and
+// `gh.reopenPull(repoId, n)` act as the person on GitHub who merges, closes or reopens one: a merge makes the base branch's new head, and `files` ({ path: text|null }) stands for what a resolution put
 // where both sides changed a path, which is otherwise refused.
 // A branch moves to the commit and its tree, so `branches/{b}` and `git/trees/{sha}?recursive=1` show the result. A tree is stored as flat blob paths, and listed as GitHub lists one: a `type: "tree"` entry (mode 040000) for every directory, so a directory is gone when its last file is.
 // Tree and commit shas are not real git hashes; only `blobSha` is.
@@ -355,7 +355,7 @@ function fakeGithub(options = {}) {
   function pullView(repoId, p, detail) {
     const sha = p.state === "open" ? headOf(repoId, p.head)?.sha ?? p.sha : p.sha;
     return {
-      number: p.number, state: p.state, title: p.title, body: p.body, merged_at: p.merged ? p.mergedAt : null, ...(detail ? { merged: p.merged } : {}),
+      number: p.number, state: p.state, title: p.title, body: p.body, merged_at: p.merged ? p.mergedAt : null, closed_at: p.state === "closed" ? p.closedAt ?? null : null, ...(detail ? { merged: p.merged } : {}),
       head: { ref: p.head, sha }, base: { ref: p.base }, html_url: `https://github.example/${repoName(repoId)}/pull/${p.number}`,
       labels: p.labels.map((name) => ({ name })),
     };
@@ -374,7 +374,8 @@ function fakeGithub(options = {}) {
     p.sha = headOf(repoId, p.head)?.sha ?? p.sha;
     p.state = "closed";
     p.merged = merged;
-    if (merged) p.mergedAt = new Date().toISOString();
+    p.closedAt = new Date().toISOString();
+    if (merged) p.mergedAt = p.closedAt;
   }
   const treeSha = (tree) => crypto.createHash("sha1").update(`tree\n${tree.map((e) => `${e.mode} ${e.path} ${e.sha}`).join("\n")}`).digest("hex");
   /** Someone merges the pull request on GitHub: the base branch's new head, which a test reads as the result. */
@@ -448,6 +449,14 @@ function fakeGithub(options = {}) {
     // GitHub cannot un-merge a pull request, so closing a closed one changes nothing.
     if (p.state === "open") closeIt(String(repoId), p, false);
   }
+  /** Someone reopens a pull request closed unmerged, as GitHub allows while its head branch is there. */
+  function reopenPull(repoId, n) {
+    const p = pullOf(String(repoId), n);
+    if (!p || p.state !== "closed" || p.merged) throw new Error(`pull request ${n} can't be reopened`);
+    if (!headOf(String(repoId), p.head)) throw new Error(`pull request ${n}'s branch is gone`);
+    p.state = "open";
+    delete p.closedAt;
+  }
 
   function pullWrite(method, repoId, rest, b) {
     let m;
@@ -492,6 +501,7 @@ function fakeGithub(options = {}) {
         if (p.merged) return invalid("Cannot reopen a merged pull request");
         if (!headOf(repoId, p.head)) return invalid("The head branch is gone");
         p.state = "open";
+        delete p.closedAt;
       }
       return json(200, pullView(repoId, p, true));
     }
@@ -604,7 +614,7 @@ function fakeGithub(options = {}) {
     delete state.branches[repoId]?.[branch];
   }
 
-  return { transport, requests, state, deleteBranch, mergePull, closePull };
+  return { transport, requests, state, deleteBranch, mergePull, closePull, reopenPull };
 }
 
 module.exports = { fakeGithub };

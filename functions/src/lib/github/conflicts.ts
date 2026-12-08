@@ -34,7 +34,11 @@ export interface PullRecord {
   paths?: Record<string, string>;
   /** The working copy it holds: the version, and the draft's storage prefix when a draft was laid over it. */
   carried?: { version: string; draft?: string };
-  /** Seen closed; ingest settles it. */
+  /**
+   * Seen closed on GitHub, merged or by a person, and not by Bikeshed (lib/github/closes.ts): ingest settles it (call 6). `at` is when
+   * GitHub closed it, and `bot` whether a bot closed it, by the `pull_request` webhook's sender (`closers`); a close whose webhook was
+   * missed is a person's. Settled, or let go of, `closing` joins it, and the pulls step deletes the branch and lets `pr` go.
+   */
   closed?: { merged: boolean; at: number; bot: boolean };
   /**
    * What it still owes the pull request, each best effort: its label, the mapping owner's review asked for, and its body said again
@@ -44,7 +48,8 @@ export interface PullRecord {
   owed?: Owed[];
   /**
    * Bikeshed is closing it (call 7): written once its comment is made, so a pass that stops part way finishes the close without
-   * saying it again, and settling never takes Bikeshed's own close for a person's or a bot's.
+   * saying it again, and settling never takes Bikeshed's own close for a person's or a bot's. Beside `closed`: settled, or let go of,
+   * in Bikeshed, its branch still to delete (`settledPull`).
    */
   closing?: true;
   at: unknown;
@@ -96,6 +101,15 @@ export const openPull = (pr: PullRecord | undefined): pr is PullRecord => pr !==
 
 /** Whether Bikeshed began closing a pull request a record names and hasn't finished: a later pass finishes it. */
 export const closingPull = (pr: PullRecord | undefined): pr is PullRecord => pr !== undefined && pr.closed === undefined && pr.closing === true;
+
+/** Whether a pull request a record names was seen merged or closed by a person, and waits for ingest to settle it (call 6). */
+export const closedPull = (pr: PullRecord | undefined): pr is PullRecord => pr !== undefined && pr.closed !== undefined && pr.closing === undefined;
+
+/**
+ * Whether a pull request a record names was seen closed and is done with in Bikeshed, settled or let go of: the pulls step deletes its
+ * branch while that is still Bikeshed's own and lets `pr` go (lib/github/closes.ts).
+ */
+export const settledPull = (pr: PullRecord | undefined): pr is PullRecord => pr !== undefined && pr.closed !== undefined && pr.closing === true;
 
 /** Whether GitHub refused this document's pull request under an hour before `now`, by the connection's `unreadable`. */
 export function pullRefusedLately(conn: { unreadable?: unknown }, docId: string, now: number): boolean {

@@ -232,9 +232,10 @@ test("verifySignature compares in constant time, over bytes", () => {
 });
 
 // A pull request Bikeshed opened, closed or reopened on GitHub (SPEC §27 "The webhook").
+const OWN = { id: 101 };
 const pull = (action, over = {}) => ({
   action, number: 7,
-  pull_request: { number: 7, merged: false, head: { ref: "bikeshed/handbook", sha: "a".repeat(40) }, base: { ref: "main" } },
+  pull_request: { number: 7, merged: false, head: { ref: "bikeshed/handbook", sha: "a".repeat(40), repo: OWN }, base: { ref: "main" } },
   repository: { id: 101, full_name: "acme/notes" }, installation: { id: 7 }, sender: { login: "dana-k", type: "User" },
   ...over,
 });
@@ -269,8 +270,8 @@ test("a bot's close is recorded as a bot's", async () => {
 
 test("a pull request on another branch, or not Bikeshed's, makes no kick", async () => {
   const w = world();
-  const into = (base) => pull("closed", { pull_request: { number: 7, merged: false, head: { ref: "bikeshed/handbook", sha: "a".repeat(40) }, base: { ref: base } } });
-  const from = (head) => pull("closed", { pull_request: { number: 7, merged: false, head: { ref: head }, base: { ref: "main" } } });
+  const into = (base) => pull("closed", { pull_request: { number: 7, merged: false, head: { ref: "bikeshed/handbook", sha: "a".repeat(40), repo: OWN }, base: { ref: base } } });
+  const from = (head) => pull("closed", { pull_request: { number: 7, merged: false, head: { ref: head, repo: OWN }, base: { ref: "main" } } });
   for (const [event, p] of [
     ["pull_request", pull("opened")], ["pull_request", pull("edited")], ["pull_request", pull("synchronize")], ["pull_request", pull("labeled")],
     ["pull_request", from("feature/x")], ["pull_request", from("not-bikeshed/x")], ["pull_request", from("Bikeshed/x")],
@@ -290,7 +291,7 @@ test("closers keeps the newest 200", async () => {
   const w = world();
   const old = Object.fromEntries(Array.from({ length: 200 }, (_, i) => [String(1000 + i), { login: "x", bot: false, at: 1000 + i }]));
   w.store.set(`githubConnections/${CONN}`, { ...conn(w), closers: old });
-  await w.send("pull_request", pull("closed", { number: 5, pull_request: { number: 5, head: { ref: "bikeshed/a" }, base: { ref: "main" } } }));
+  await w.send("pull_request", pull("closed", { number: 5, pull_request: { number: 5, head: { ref: "bikeshed/a", repo: OWN }, base: { ref: "main" } } }));
   const kept = Object.keys(conn(w).closers);
   assert.equal(kept.length, 200);
   assert.ok(kept.includes("5") && !kept.includes("1000"), "the oldest goes, the new one stays");
@@ -300,4 +301,53 @@ test("closers keeps the newest 200", async () => {
   await w.send("pull_request", pull("closed", { sender: { login: "ana-k", type: "User" } }), { delivery: "d-3" });
   assert.equal(conn(w).closers["7"].login, "ana-k");
   assert.equal(Object.keys(conn(w).closers).length, 200);
+});
+
+test("a pull request from a fork's branch is never Bikeshed's, whatever its branch is called", async () => {
+  // A fork's head is in another repository: closing it must neither kick nor take a place among the closers.
+  const w = world();
+  const fork = (repo) => pull("closed", { pull_request: { number: 9, merged: false, head: { ref: "bikeshed/handbook", sha: "a".repeat(40), repo }, base: { ref: "main" } } });
+  for (const [i, repo] of [{ id: 999 }, null, undefined, { id: "101" }].entries()) assert.equal((await w.send("pull_request", fork(repo), { delivery: `f-${i}` })).status, 202);
+  assert.equal(w.kicks().length, 0);
+  assert.equal(conn(w).closers, undefined);
+  await w.send("pull_request", fork(OWN), { delivery: "f-own" });
+  assert.equal(w.kicks().length, 1);
+  assert.deepEqual(Object.keys(conn(w).closers), ["9"]);
+});
+
+test("a closer is kept by when GitHub says the pull request closed, so an earlier close delivered late never replaces a later one", async () => {
+  const w = world();
+  const closed = (at, login, type = "User") => pull("closed", { pull_request: { number: 7, merged: false, closed_at: at, head: { ref: "bikeshed/handbook", sha: "a".repeat(40), repo: OWN }, base: { ref: "main" } }, sender: { login, type } });
+  await w.send("pull_request", closed("2026-12-07T10:05:00Z", "dana-k"), { delivery: "c-2" });
+  assert.deepEqual(conn(w).closers["7"], { login: "dana-k", bot: false, at: Date.parse("2026-12-07T10:05:00Z") });
+  // The bot's close came first, and its delivery arrives after the person's: the person's stays.
+  await w.send("pull_request", closed("2026-12-07T10:00:00Z", "stale[bot]", "Bot"), { delivery: "c-1" });
+  assert.deepEqual(conn(w).closers["7"], { login: "dana-k", bot: false, at: Date.parse("2026-12-07T10:05:00Z") });
+  // Reopened and closed again later: the later close replaces it.
+  await w.send("pull_request", closed("2026-12-07T11:00:00Z", "stale[bot]", "Bot"), { delivery: "c-3" });
+  assert.deepEqual(conn(w).closers["7"], { login: "stale[bot]", bot: true, at: Date.parse("2026-12-07T11:00:00Z") });
+  assert.equal(w.kicks().length, 3, "each delivery kicks");
+});
+
+test("keeping the closer failing still kicks the connection", async () => {
+  // The kick is what starts the pass that settles the pull request: losing it to a failed write would leave the close unseen.
+  const { db, store } = fakeFirestore(seed());
+  const failing = Object.create(db);
+  failing.runTransaction = async () => { throw new Error("aborted"); };
+  const raw = Buffer.from(JSON.stringify(pull("closed")));
+  const warned = [];
+  const was = console.warn;
+  console.warn = (...a) => void warned.push(a.join(" "));
+  try {
+    const r = await withFakeAdmin({ db: failing }, () => invoke(http.github, {
+      method: "POST", path: "/github/webhook", body: pull("closed"), rawBody: raw,
+      headers: { "x-hub-signature-256": sign(raw), "x-github-event": "pull_request", "x-github-delivery": "d-x" },
+    }));
+    assert.equal(r.status, 202);
+  } finally {
+    console.warn = was;
+  }
+  assert.equal([...store.keys()].filter((p) => p.startsWith("githubKicks/")).length, 1);
+  assert.equal(store.get(`githubConnections/${CONN}`).closers, undefined);
+  assert.ok(warned.some((l) => l.includes("closer wasn't kept")));
 });

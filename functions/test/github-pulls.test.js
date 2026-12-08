@@ -401,6 +401,7 @@ test("ten pull requests a loop, the rest the next", async () => {
 
 const { Timestamp } = require("firebase-admin/firestore");
 const { trashDocument, restoreDocument } = require("../lib/lib/trash.js");
+const { isTrashed } = require("../lib/lib/acl.js");
 const { manageMapping } = require("../lib/lib/github/mappings.js");
 
 /** What a person's request carries, in Bikeshed's own browser. */
@@ -806,16 +807,19 @@ test("a write-ahead the pass left keeps a pull request: settled, the record stil
   assert.equal(w.item("deck"), undefined);
 });
 
-test("ingest's agreement keeps a record's pull request: one seen closed stays for settling to read", async () => {
+test("ingest's agreement keeps a record's pull request: one settled stays for the pulls step to let go of", async () => {
   const w = world();
   w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
   await w.pass();
   const agreed = w.item("plan").commit;
-  const pr = { branch: "bikeshed/plan", base: agreed, kind: "changed", number: 7, head: agreed, closed: { merged: false, at: 1, bot: false }, at: Timestamp.fromMillis(1) };
+  const pr = { branch: "bikeshed/plan", base: agreed, kind: "changed", number: 7, head: agreed, closed: { merged: false, at: 1, bot: false }, closing: true, at: Timestamp.fromMillis(1) };
   w.item("plan").pr = pr;
   w.push({ "docs/plan.md": "# Plan, edited on GitHub\n" });
   w.clock += MIN;
-  await w.pass();
+  // GitHub asks for a wait as the pulls step reads the branch: the record is as ingest's agreement left it.
+  const wait = { status: 429, headers: { "content-type": "application/json", "retry-after": "60" }, body: JSON.stringify({ message: "slow down" }) };
+  w.tap({ before: (req, path) => (req.method === "GET" && path.endsWith("/branches/bikeshed/plan") ? wait : undefined) });
+  await assert.rejects(w.pass(), (e) => e?.status === 429);
   assert.equal(w.doc("plan").currentVersion, "v2", "GitHub's edit came in");
   assert.deepEqual(w.item("plan").pr, pr);
 });
@@ -1066,7 +1070,7 @@ test("a close GitHub fails part way is finished by a later pass, saying it once,
   assert.deepEqual([pulls(v)[0].state, pulls(v)[0].comments.length, ours(v), v.item("deck").pr], ["closed", 1, ["bikeshed/deck"], undefined]);
 });
 
-test("a pull request a person merged or closed before Bikeshed could gets no comment and no close, and its pr stays for settling", async () => {
+test("a pull request a person merged or closed before Bikeshed could gets no comment and no close, and is let go of, its document left in the Trash", async () => {
   const w = world();
   await opened(w);
   // Closed on GitHub, unseen by Bikeshed: no delivery yet.
@@ -1074,9 +1078,11 @@ test("a pull request a person merged or closed before Bikeshed could gets no com
   await w.run(() => trashDocument(ctxOf(w), "deck"));
   w.gh.requests.length = 0;
   await w.kick();
-  assert.deepEqual([pulls(w)[0].comments, w.asked("PATCH", "/pulls/1").length, w.asked("DELETE", "/git/refs/").length], [[], 0, 0]);
-  assert.equal(w.item("deck").pr.number, 1, "left for settling to read");
-  assert.equal(w.item("deck").pr.closing, undefined);
+  assert.deepEqual([pulls(w)[0].comments, w.asked("PATCH", "/pulls/1").length], [[], 0], "never said or closed again");
+  // Seen closed, it settles, but the document is in the Trash, changed in Bikeshed since it was carried: let go of, its branch deleted.
+  assert.equal(w.item("deck").pr, undefined);
+  assert.deepEqual(ours(w), []);
+  assert.deepEqual([isTrashed(w.doc("deck")), w.doc("deck").currentVersion], [true, "v2"]);
 });
 
 test("a document restored while its close is under way is never said to be in that pull request again, and gets a new one", async () => {
@@ -1205,4 +1211,80 @@ test("a removal whose close GitHub refuses for good goes ahead, and says which p
   w.tap({});
   assert.deepEqual([w.mapping("hb"), pulls(w)[0].state], [undefined, "open"]);
   assert.ok(said.some((l) => /left 1 pull request open/.test(l) && l.includes("#1")), `it says which: ${JSON.stringify(said)}`);
+});
+
+// --- Seeing what GitHub made of a pull request (call 6) --------------------------------------
+
+test("while a pull request is open, each loop lists those open once, and reads alone only one the list leaves out; with none open, none is asked", async () => {
+  const w = world();
+  w.publish("notes", "hb", { title: "Notes", ...md("# Notes\n") });
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  await w.pass();
+  const listed = () => w.gh.requests.filter((r) => r.method === "GET" && r.path.startsWith("/repositories/101/pulls?"));
+  const alone = (n) => w.gh.requests.filter((r) => r.method === "GET" && r.path === `/repositories/101/pulls/${n}`);
+  assert.equal(listed().length + alone(1).length, 0, "no pull request, so none is asked for");
+  w.push({ "docs/plan.md": "# Plan, on GitHub\n", "docs/notes.md": "# Notes, on GitHub\n" });
+  w.publish("plan", "hb", md("# Plan, in Bikeshed\n"));
+  w.publish("notes", "hb", md("# Notes, in Bikeshed\n"));
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(pulls(w).map((p) => [p.number, p.head]), [[1, "bikeshed/notes"], [2, "bikeshed/plan"]]);
+  // Both open: one list a loop, and neither read alone.
+  w.gh.requests.length = 0;
+  w.clock += MIN;
+  await w.kick();
+  assert.deepEqual(listed().map((r) => new URL(r.url).search), ["?state=open&base=main&per_page=100"]);
+  assert.deepEqual([alone(1).length, alone(2).length], [0, 0]);
+  // One closed: the list leaves it out, so it alone is read, marked, and settled by the next loop, which reads it once more.
+  w.gh.closePull(101, 1);
+  w.gh.requests.length = 0;
+  w.clock += MIN;
+  await w.kick();
+  assert.deepEqual([alone(1).length, alone(2).length], [2, 0], "read by the pulls step, then by ingest before it settles");
+  assert.equal(w.doc("notes").currentVersion, "v3", "settled");
+  assert.equal(w.item("notes").pr, undefined);
+  assert.equal(w.item("plan").pr.number, 2);
+});
+
+test("a close Bikeshed began is its own when GitHub has it closed: never settled as a person's or a bot's, the closer kept for it ignored", async () => {
+  const w = world();
+  await opened(w);
+  await w.run(() => trashDocument(ctxOf(w), "deck"));
+  // GitHub closes it, then fails the answer: the close stays begun, `closing` kept, and the webhook keeps the App as its closer.
+  let failing = true;
+  const bad = { status: 502, headers: { "content-type": "application/json" }, body: JSON.stringify({ message: "bad gateway" }) };
+  w.tap({ after: (req, path) => (failing && req.method === "PATCH" && path.endsWith("/pulls/1") ? bad : undefined) });
+  await w.kick();
+  failing = false;
+  w.tap({});
+  assert.deepEqual([pulls(w)[0].state, w.item("deck").pr.closing], ["closed", true]);
+  w.conn().closers = { 1: { login: "bikeshed-app[bot]", bot: true, at: Date.parse(pulls(w)[0].closedAt) } };
+  await w.run(() => restoreDocument(ctxOf(w), "deck"));
+  w.clock += MIN;
+  await w.kick();
+  assert.equal(w.doc("deck").currentVersion, "v2", "GitHub's copy never came in");
+  assert.deepEqual([pulls(w)[0].comments.length, ours(w)], [1, []], "the close finished, said once");
+  w.clock += MIN;
+  await w.kick();
+  assert.deepEqual(pulls(w).map((p) => [p.number, p.state]), [[1, "closed"], [2, "open"]]);
+  assert.equal(w.doc("deck").currentVersion, "v2");
+});
+
+test("a mapping removed while a pull request waits to settle deletes its branch, settles nothing and says nothing", async () => {
+  // Held for a pending suggestion, the pull request a person closed waits to settle when the folder's connection is removed.
+  const w = world();
+  await opened(w);
+  w.store.set("docs/deck/versions/v2/annotations/s1", { resolved: false, suggestion: { state: "pending" }, anchor: { exact: "Deck" } });
+  w.gh.closePull(101, 1);
+  await w.kick();
+  assert.deepEqual([said(w, "deck").reason, w.item("deck").pr.closed.merged, ours(w)], ["suggestion", false, ["bikeshed/deck"]]);
+  w.gh.requests.length = 0;
+  await w.run(() => manageMapping(ctxOf(w), "remove", "hb"));
+  for (let i = 0; i < 3 && w.mapping("hb"); i++) {
+    w.clock += MIN;
+    await w.kick("op", "101", "remove");
+  }
+  assert.equal(w.mapping("hb"), undefined, "removed");
+  assert.deepEqual([ours(w), pulls(w)[0].comments, w.asked("PATCH", "/pulls/1").length], [[], [], 0], "its branch deleted, never commented on or closed again");
+  assert.equal(w.doc("deck").currentVersion, "v2", "nothing settled");
 });

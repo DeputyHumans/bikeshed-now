@@ -6,7 +6,8 @@ const assert = require("node:assert/strict");
 const admin = require("firebase-admin");
 const { createHash, randomBytes } = require("node:crypto");
 const { fakeFirestore, withFakeAdmin } = require("./fakes.js");
-const { publishNewDocument, NameTaken, PublishRefusal } = require("../lib/lib/publish.js");
+const { publishNewDocument, reviseDocument, NameTaken, PublishRefusal } = require("../lib/lib/publish.js");
+const { listedHash } = require("./stored.js");
 
 const owner = { uid: "u-owner", email: "owner@example.com" };
 const actor = { uid: owner.uid, email: owner.email, channel: "github", tokenId: "github:hb", via: "GitHub" };
@@ -208,4 +209,169 @@ test("each refusal says its code", async () => {
     assert.deepEqual(docsIn(store), [], `${label}: nothing made`);
   }
   assert.equal(new PublishRefusal("refused").code, "other", "a refusal that names no code is other");
+});
+
+// --- A draft a revise lets go of (SPEC §27) ----------------------------------
+
+const PAGE = "<p>Plan</p>";
+const DRAFT = "docs/plan/drafts/carried";
+/** A stored version of these files, as the server writes one. */
+function stored(files) {
+  const listing = files.map(([rel, data]) => ({ rel, size: Buffer.byteLength(data), sha256: sha256(Buffer.from(data)) })).sort((a, b) => (a.rel < b.rel ? -1 : 1));
+  return {
+    entry: "index.html", format: "html", layout: "blobs",
+    files: listing.map((f) => f.rel), hashes: listing.map((f) => f.sha256), sizes: listing.map((f) => f.size),
+    fileCount: listing.length, bytes: listing.reduce((n, f) => n + f.size, 0),
+    contentHash: listedHash(files.map(([rel, data]) => ({ rel, data: Buffer.from(data) }))), hashVersion: 2,
+  };
+}
+
+/**
+ * A document at v1 holding PAGE, with `draft` (a storage prefix, its page saved under it) of v1 when given and `accepted`
+ * suggestions accepted into it, over a bucket that keeps what is saved and lets a prefix be deleted.
+ */
+async function revising({ draft, accepted = 0, current = "v1" } = {}, body) {
+  const seed = {
+    "docs/plan": { docId: "plan", ownerUid: owner.uid, ownerEmail: owner.email, currentVersion: current, liveEpoch: "e0", ...(draft ? { draft: { baseVersion: "v1", storagePrefix: draft, entry: "index.html", bytes: 9 } } : {}) },
+    "docs/plan/versions/v1": stored([["index.html", PAGE]]),
+  };
+  for (let i = 0; i < accepted; i++) seed[`docs/plan/versions/v1/annotations/s${i}`] = { resolved: false, suggestion: { state: "accepted" } };
+  const { db, store } = fakeFirestore(seed);
+  const objects = new Map([[`docs/plan/blobs/${sha256(Buffer.from(PAGE))}`, Buffer.from(PAGE)]]);
+  if (draft) objects.set(`${draft}/index.html`, Buffer.from("<p>Plan, a draft</p>"));
+  const file = (name) => ({
+    name,
+    save: async (bytes) => void objects.set(name, Buffer.from(bytes)),
+    download: async () => {
+      if (!objects.has(name)) throw Object.assign(new Error("not found"), { code: 404 });
+      return [objects.get(name)];
+    },
+  });
+  const saved = ["storage", "database"].map((key) => [key, Object.getOwnPropertyDescriptor(admin, key)]);
+  const before = process.env.BIKESHED_BUCKET;
+  process.env.BIKESHED_BUCKET = "test-bucket";
+  Object.defineProperty(admin, "storage", { configurable: true, value: () => ({ bucket: () => ({
+    file,
+    getFiles: async ({ prefix }) => [[...objects.keys()].filter((k) => k.startsWith(prefix)).map(file)],
+    deleteFiles: async ({ prefix }) => { for (const k of [...objects.keys()]) if (k.startsWith(prefix)) objects.delete(k); },
+  }) }) });
+  Object.defineProperty(admin, "database", { configurable: true, value: () => { throw new Error("not configured"); } });
+  try {
+    await withFakeAdmin({ db }, () => body({ db, store, docRef: db.doc("docs/plan"), objects }));
+  } finally {
+    for (const [key, descriptor] of saved) { if (descriptor) Object.defineProperty(admin, key, descriptor); else delete admin[key]; }
+    if (before === undefined) delete process.env.BIKESHED_BUCKET;
+    else process.env.BIKESHED_BUCKET = before;
+  }
+}
+const revise = (db, docRef, page, extra = {}) =>
+  reviseDocument({ db, docRef, baseVersion: "v1", title: "Plan", overlay: { files: [{ rel: "index.html", data: Buffer.from(page) }] }, actor, authorEmail: owner.email, editorsOnly: true, ...extra });
+const draftedIn = (objects, prefix) => [...objects.keys()].some((k) => k.startsWith(`${prefix}/`));
+
+test("dropDraft lets that draft go with the mint, accepted suggestions and all, and leaves the threads where they are", async () => {
+  await revising({ draft: DRAFT, accepted: 2 }, async ({ db, store, docRef, objects }) => {
+    const result = await revise(db, docRef, "<p>Plan, from GitHub</p>", { dropDraft: DRAFT });
+    assert.equal(result.versionId, "v2", JSON.stringify(result));
+    assert.equal(store.get("docs/plan").currentVersion, "v2");
+    assert.equal(store.get("docs/plan").draft, undefined, "the draft went with the mint");
+    assert.equal(draftedIn(objects, DRAFT), false, "and its snapshot with it");
+    assert.deepEqual([0, 1].map((i) => store.get(`docs/plan/versions/v1/annotations/s${i}`)?.suggestion.state), ["accepted", "accepted"], "the accepted suggestions stay on the version they were made on");
+  });
+});
+
+test("dropDraft with any other draft refuses as noDraft does, and mints nothing", async () => {
+  await revising({ draft: "docs/plan/drafts/newer", accepted: 0 }, async ({ db, store, docRef, objects }) => {
+    const result = await revise(db, docRef, "<p>Plan, from GitHub</p>", { dropDraft: DRAFT });
+    assert.equal(result.status, 409);
+    assert.equal(result.currentVersion, "v1");
+    assert.match(result.error, /saved a draft/);
+    assert.equal(store.has("docs/plan/versions/v2"), false);
+    assert.equal(store.get("docs/plan").draft.storagePrefix, "docs/plan/drafts/newer", "the other draft stays");
+    assert.equal(draftedIn(objects, "docs/plan/drafts/newer"), true);
+  });
+});
+
+test("a deduplicated revise lets the draft it names go too, its live session retired; another draft or a newer version refuses", async () => {
+  await revising({ draft: DRAFT, accepted: 1 }, async ({ db, store, docRef, objects }) => {
+    const result = await revise(db, docRef, PAGE, { dropDraft: DRAFT });
+    assert.deepEqual([result.versionId, result.deduped], ["v1", true], JSON.stringify(result));
+    assert.equal(store.has("docs/plan/versions/v2"), false, "nothing minted");
+    assert.equal(store.get("docs/plan").draft, undefined, "the draft went all the same");
+    assert.notEqual(store.get("docs/plan").liveEpoch, "e0", "its live session is retired");
+    assert.equal(draftedIn(objects, DRAFT), false);
+    assert.equal(store.get("docs/plan/versions/v1/annotations/s0").suggestion.state, "accepted");
+  });
+  await revising({ draft: "docs/plan/drafts/newer" }, async ({ db, store, docRef }) => {
+    const result = await revise(db, docRef, PAGE, { dropDraft: DRAFT });
+    assert.equal(result.status, 409);
+    assert.match(result.error, /saved a draft/);
+    assert.equal(store.get("docs/plan").draft.storagePrefix, "docs/plan/drafts/newer");
+  });
+  // Moved on since its base: the dedup is against the base, and the draft of the version now current is never let go of here.
+  await revising({ draft: DRAFT, current: "v2" }, async ({ db, store, docRef }) => {
+    store.set("docs/plan/versions/v2", stored([["index.html", "<p>Plan, v2</p>"]]));
+    const result = await revise(db, docRef, PAGE, { dropDraft: DRAFT });
+    assert.equal(result.status, 409);
+    assert.match(result.error, /newer version/);
+    assert.equal(store.get("docs/plan").draft.storagePrefix, DRAFT);
+  });
+  // With no draft at all, it is just the dedup.
+  await revising({}, async ({ db, store, docRef }) => {
+    const result = await revise(db, docRef, PAGE, { dropDraft: DRAFT });
+    assert.deepEqual([result.versionId, result.deduped], ["v1", true]);
+    assert.equal(store.get("docs/plan").liveEpoch, "e0", "nothing retired");
+  });
+});
+
+test("a revise without dropDraft treats a draft exactly as before (ruling 5a-R1)", async () => {
+  // noDraft: any draft refuses, and a dedup leaves it alone.
+  await revising({ draft: DRAFT }, async ({ db, store, docRef, objects }) => {
+    const refused = await revise(db, docRef, "<p>Plan, from GitHub</p>", { noDraft: true });
+    assert.equal(refused.status, 409);
+    assert.match(refused.error, /saved a draft/);
+    assert.equal(store.get("docs/plan").draft.storagePrefix, DRAFT);
+    const same = await revise(db, docRef, PAGE, { noDraft: true });
+    assert.deepEqual([same.versionId, same.deduped], ["v1", true]);
+    assert.equal(store.get("docs/plan").draft.storagePrefix, DRAFT, "a dedup lets no draft go");
+    assert.equal(store.get("docs/plan").liveEpoch, "e0");
+    assert.equal(draftedIn(objects, DRAFT), true);
+  });
+  // Neither: accepted suggestions in the draft refuse, and otherwise the mint replaces the draft, as every update does.
+  await revising({ draft: DRAFT, accepted: 1 }, async ({ db, store, docRef }) => {
+    const held = await revise(db, docRef, "<p>Plan, from GitHub</p>");
+    assert.equal(held.acceptedInDraft, 1, JSON.stringify(held));
+    assert.equal(store.has("docs/plan/versions/v2"), false);
+  });
+  await revising({ draft: DRAFT }, async ({ db, store, docRef, objects }) => {
+    const result = await revise(db, docRef, "<p>Plan, from GitHub</p>");
+    assert.equal(result.versionId, "v2");
+    assert.equal(store.get("docs/plan").draft, undefined);
+    assert.equal(draftedIn(objects, DRAFT), false);
+  });
+});
+
+/** What a revise without dropDraft made of Firestore before dropDraft existed, counted on that source. */
+const BEFORE = {
+  accepted: { reads: 5, writes: 0, transactions: 0, batches: 0 },
+  drafted: { reads: 11, writes: 0, transactions: 1, batches: 0 },
+  deduped: { reads: 2, writes: 0, transactions: 0, batches: 0 },
+  minted: { reads: 11, writes: 4, transactions: 2, batches: 0 },
+};
+
+test("without dropDraft, a revise makes the Firestore operations it made before (ruling 5a-R1)", async () => {
+  const { countOps } = require("./opcount.js");
+  const counted = async (state, extra, page) => {
+    let got;
+    await revising(state, async ({ db, docRef }) => {
+      const ops = countOps(db);
+      await withFakeAdmin({ db: ops.db }, () => revise(ops.db, ops.db.doc(docRef.path), page, extra));
+      got = ops.counts();
+    });
+    return got;
+  };
+  // Counted on the source before dropDraft: refused for accepted suggestions, refused for a draft, deduplicated over one, and minted.
+  assert.deepEqual(await counted({ draft: DRAFT, accepted: 1 }, {}, "<p>Plan, from GitHub</p>"), BEFORE.accepted);
+  assert.deepEqual(await counted({ draft: DRAFT }, { noDraft: true }, "<p>Plan, from GitHub</p>"), BEFORE.drafted);
+  assert.deepEqual(await counted({ draft: DRAFT }, { noDraft: true }, PAGE), BEFORE.deduped);
+  assert.deepEqual(await counted({}, { noDraft: true }, "<p>Plan, from GitHub</p>"), BEFORE.minted);
 });
