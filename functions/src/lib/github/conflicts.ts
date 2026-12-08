@@ -31,8 +31,18 @@ export interface PullRecord {
   carried?: { version: string; draft?: string };
   /** Seen closed; ingest settles it. */
   closed?: { merged: boolean; at: number; bot: boolean };
+  /**
+   * What it still owes the pull request, each best effort: its label, the mapping owner's review asked for, and its body said again
+   * for the draft it now carries or no longer does. GitHub failing one for now leaves it here, asked again on a later pass while
+   * the pull request is open; one refused for good is never asked again.
+   */
+  owed?: Owed[];
   at: unknown;
 }
+
+/** A best-effort request a pull request is still owed (`PullRecord.owed`). */
+export type Owed = "label" | "review" | "body";
+const OWED: readonly Owed[] = ["label", "review", "body"];
 
 /** How many pull requests one loop opens or updates; the rest wait for the next. */
 export const PULLS_PER_LOOP = 10;
@@ -53,7 +63,7 @@ const isMap = (v: unknown): v is Record<string, unknown> => v !== null && typeof
 /** A record's `pr` as stored, or none when it isn't one. */
 export function pullRecordOf(v: unknown): PullRecord | undefined {
   if (!isMap(v)) return undefined;
-  const { branch, base, kind, number, head, paths, carried, closed, at } = v;
+  const { branch, base, kind, number, head, paths, carried, closed, owed, at } = v;
   if (typeof branch !== "string" || !branch.startsWith("bikeshed/") || typeof base !== "string" || !GIT_SHA.test(base)) return undefined;
   if (kind !== "changed" && kind !== "taken") return undefined;
   const out: PullRecord = { branch, base, kind, at: at ?? null };
@@ -62,6 +72,10 @@ export function pullRecordOf(v: unknown): PullRecord | undefined {
   if (isMap(paths)) out.paths = Object.fromEntries(Object.entries(paths).filter((e): e is [string, string] => typeof e[1] === "string" && GIT_SHA.test(e[1])));
   if (isMap(carried) && typeof carried.version === "string" && carried.version !== "") out.carried = { version: carried.version, ...(typeof carried.draft === "string" && carried.draft !== "" ? { draft: carried.draft } : {}) };
   if (isMap(closed) && typeof closed.merged === "boolean" && typeof closed.at === "number" && typeof closed.bot === "boolean") out.closed = { merged: closed.merged, at: closed.at, bot: closed.bot };
+  if (Array.isArray(owed)) {
+    const left = OWED.filter((o) => owed.includes(o));
+    if (left.length > 0) out.owed = left;
+  }
   return out;
 }
 

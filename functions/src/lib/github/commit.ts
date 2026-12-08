@@ -111,7 +111,9 @@ export async function pace(p: SendPass, bytes: number): Promise<void> {
  * A write to GitHub with the time its body needs, started only when that
  * much is left before the hard stop, and at least a second after this pass's
  * last one ended: GitHub asks that requests making content be spaced so.
- * One GitHub refuses for good, by its status alone, pauses the connection.
+ * One GitHub refuses for good, judged by its status alone, is thrown as
+ * `Paused("write-refused")`, for each caller to say what it comes to: the
+ * send pauses the connection, and a pull request holds its document alone.
  */
 export async function write(p: SendPass, api: GithubApi, path: string, body: unknown, bytes: number): Promise<any> {
   await pace(p, bytes);
@@ -263,6 +265,8 @@ export async function buildTree(
     const made = await write(p, api, `${repo}/git/blobs`, { content, encoding: "base64" }, content.length + 64);
     if (made?.sha !== w.gitSha) throw new TreeFault("blob-sha");
     await rememberBlob(p, w.gitSha);
+    // The caller's set, which may be the whole loop's: a later commit in it, another conflict's pull request say, names this blob by
+    // its SHA rather than sending it again, and counts it for nothing against its budgets, as GitHub has it now.
     onGithub.add(w.gitSha);
     uploaded.add(w.gitSha);
     entries.push({ ...at, sha: w.gitSha });

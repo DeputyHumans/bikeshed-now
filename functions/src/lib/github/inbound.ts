@@ -40,7 +40,8 @@ import { nameKey } from "./names";
  * another owner's mapping is new there.
  *
  * - **At its place, in place**: when Bikeshed has changed it too (a newer
- *   version, a saved draft, or the Trash), it is left to the send, which
+ *   version, a saved draft, the Trash, or a pull request of Bikeshed's open
+ *   for it, whose merge GitHub's change is left to), it is left to the send, which
  *   holds it `changed-on-github` or finds the two already agree; but a file
  *   GitHub added to a directory document that has a draft, which the send,
  *   weighing only what a record names, would never see, holds it
@@ -232,6 +233,8 @@ export interface InboundRecord {
    * its agreed git SHA. They and the files its record writes are in its footprint wherever they are, whatever its page's place.
    */
   shown?: { base: string; copies: Record<string, string> };
+  /** A pull request of Bikeshed's, open, carries it: Bikeshed's change stands until it settles, so GitHub's is never taken (call 5). */
+  pr?: true;
 }
 
 export interface InboundInput {
@@ -686,14 +689,16 @@ function scopeOf(input: InboundInput): Scope {
   /**
    * Changed in Bikeshed since its record: a newer version, a draft, the Trash, or, in the version the record names, a file the record
    * agrees that holds something else there now and that the line no longer leaves alone, as a file sent while it was would be, or
-   * one over GitHub's limit it never named where GitHub has a file (`unsentLarge`).
+   * one over GitHub's limit it never named where GitHub has a file (`unsentLarge`). One a pull request of Bikeshed's carries is, for
+   * as long as it is open, whatever Bikeshed holds now: GitHub's changes to it are left to that pull request's merge (call 5).
    */
   const bikeshedChanged = (doc: InboundDoc, rec: InboundRecord) =>
     doc.currentVersion !== rec.version ||
     doc.draft ||
     !doc.live ||
     (doc.differs ?? []).some((p) => Object.hasOwn(rec.paths, p) && !ignored(p, false)) ||
-    unsentLarge(doc, rec).length > 0;
+    unsentLarge(doc, rec).length > 0 ||
+    rec.pr === true;
   /**
    * A loose page's copies Bikeshed changed (`differs`), which hold back GitHub's change to those files alone (ruling 4b-R33): the
    * rest of GitHub's change comes in beside them, and one to such a copy too is a change on both sides, which waits whole.

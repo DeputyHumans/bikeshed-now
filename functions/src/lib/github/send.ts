@@ -41,8 +41,10 @@
  *    commit carried for the first time named by it, with the connection's
  *    id (`github`), and the item records written, the last write letting the
  *    write-ahead record go; then each conflict the plan found carried in a
- *    pull request of its own (lib/github/pulls.ts); then each document's
- *    status and each mapping's attention list, saying what came of it.
+ *    pull request of its own, one open carried further, and one whose
+ *    document no longer needs it closed (lib/github/pulls.ts); then each
+ *    document's status and each mapping's attention list, saying what came
+ *    of it.
  *
  * The lease is checked before every write to GitHub, and a pass that lost it
  * stops. A branch update GitHub refuses is judged by the head, never by its
@@ -307,7 +309,8 @@ export interface Send {
   planned?: { g: Gathered; plan: Plan; head: string; tree: string; commit?: string; github: ReadonlyMap<string, TreeEntry> };
   /**
    * The pulls step (lib/github/pulls.ts), run once a loop's records are written and before its statuses are, so each document's
-   * status and each mapping's attention list say what came of its conflict, written once a loop. The reconciler gives it.
+   * status and each mapping's attention list say what came of its conflict, written once a loop: each pull request opened, carried
+   * further or closed. The reconciler gives it.
    */
   pulls?: (s: Send, g: Gathered, plan: Plan) => Promise<void>;
 }

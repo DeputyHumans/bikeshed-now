@@ -67,10 +67,11 @@ import { nameKey } from "./names";
  * stays a hold, words unchanged, in the Trash, with a file over 100 MB, for a
  * loose page's copy, for a name GitHub has in another letter case or as the
  * other kind, for a move on both sides, and while GitHub refused its pull
- * request within the hour (`noPull`). One a pull request of Bikeshed's
- * carries already (`pr`) stands `conflict` whatever else, never sent to the
- * branch, until it settles; only a refusal, a withholding or leaving the
- * tree comes before it.
+ * request within the hour (`noPull`). A live one a pull request of
+ * Bikeshed's carries already (`pr`) stands `conflict` whatever else, never
+ * sent to the branch, until it settles; only a refusal, a withholding or
+ * leaving the tree comes before it. One in the Trash, or deleted for good,
+ * stands as it would with none, and its pull request is closed (call 7).
  * A partial item's left-out file stays as it was while it stays at a recorded
  * path that nothing it now sends needs, neither updated nor deleted; when the
  * item moves, or its new files need that name or place, the old file goes
@@ -153,7 +154,7 @@ export interface PlanItem {
   hold?: { reason: InboundHold | "folder-paused"; detail?: string[]; pullable?: true };
   /** A saved draft of its current version: Bikeshed's change, which the send never carries, and a pull request does (call 3). */
   draft?: true;
-  /** A pull request of Bikeshed's, open, carries it, of this kind: it stands `conflict`, never sent to the branch (call 5). */
+  /** A pull request of Bikeshed's, open, carries it, of this kind: live, it stands `conflict`, never sent to the branch (call 5). */
   pr?: "changed" | "taken";
   /** GitHub refused its pull request within the hour: a conflict waits as a hold instead (call 2). */
   noPull?: true;
@@ -633,9 +634,10 @@ export function planOutbound(input: PlanInput, options: PlanOptions = {}): Plan 
     // One that may not be there at all goes, whatever GitHub did to it.
     if (!e.item || refused.has(docId) || e.item.withheld) continue;
     const stands = standingOf(e);
-    // One a pull request carries already stays in it until it settles, never sent to the branch, whatever else would hold it (call 5).
+    // A live one a pull request carries already stays in it until it settles, never sent to the branch, whatever else would hold it
+    // (call 5). One in the Trash or deleted for good stands as it would with none, and the pulls step closes its pull request (call 7).
     const carried: Standing | undefined =
-      e.item.pr && !e.item.leaves && !e.item.forgotten ? { state: "conflict", reason: e.item.pr === "taken" ? "taken-on-github" : "changed-on-github", detail: stands?.detail ?? [] } : undefined;
+      e.item.pr && e.item.state === "live" && !e.item.leaves ? { state: "conflict", reason: e.item.pr === "taken" ? "taken-on-github" : "changed-on-github", detail: stands?.detail ?? [] } : undefined;
     const standing = carried ?? stands;
     if (!standing) continue;
     held.set(docId, standing);

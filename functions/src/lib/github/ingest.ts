@@ -162,7 +162,7 @@ import { isStoredLayout, storedFiles, versionObjectKey } from "../storage";
 import { trashDocument, trashFolder } from "../trash";
 import { bringIn, type ArriveContext, type Made, type PageEntry, type ReadFile, type WholeRead } from "./arrive";
 import { planArrivals, type ArrivalPlan } from "./arrivals";
-import { pullRefusedLately } from "./conflicts";
+import { openPull as pullIsOpen, pullRefusedLately } from "./conflicts";
 import { compareCommits, Paused, type TreeEntry } from "./branch";
 import { answers, leaveOut, letGo, letGoListed, putBackEvery, settleGone, spend, tripBreaker, verdict, type Verdict } from "./breaker";
 import { classify } from "./classify";
@@ -1415,6 +1415,7 @@ class Run {
         ...(rec.moved !== undefined ? { moved: rec.moved } : {}),
         ...(rec.followed !== undefined ? { followed: rec.followed } : {}),
         ...(rec.shown ? { shown: rec.shown } : {}),
+        ...(pullIsOpen(rec.pr) ? { pr: true as const } : {}),
       };
     }
     const folders: InboundInput["folders"] = {};

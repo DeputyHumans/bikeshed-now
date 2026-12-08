@@ -347,14 +347,14 @@ test("a public repository: a document made private before the commit is never ca
   await w.pass();
   assert.ok(moved);
   assert.equal(w.asked("POST", "/pulls").length, 0);
-  assert.equal(w.gh.state.branches[101]["bikeshed/deck"].sha, agreed, "nothing on its branch");
   // Every commit GitHub holds, one no branch names included: GitHub serves any of them by its SHA, and none carries Bikeshed's copy.
   const commits = Object.entries(w.gh.state.commits).filter(([k]) => k.startsWith("101:"));
   assert.ok(commits.every(([, c]) => w.files(c.tree)["docs/deck/index.md"] !== "# Deck, second\n"), "the copy is never carried");
-  // Out of the tree now, its files leave the branch; its record keeps the pull request alone, naming no file, for whatever closes it.
+  // Out of the tree now, its files leave the branch, and what it had written ahead for a pull request is let go of: its branch,
+  // still Bikeshed's own at its start, is deleted, and its record goes (call 7).
   assert.equal(w.files()["docs/deck/index.md"], undefined);
-  const rec = w.item("deck");
-  assert.deepEqual([rec.paths, rec.version, rec.pr.branch, rec.pr.head], [{}, null, "bikeshed/deck", undefined]);
+  assert.deepEqual([ours(w), w.asked("DELETE", "/git/refs/heads/bikeshed/deck").length, w.item("deck")], [[], 1, undefined]);
+  assert.ok(agreed);
 });
 
 test("an AGENTS.md holding a credential is never carried: a draft that lands as agents.md is refused credential", async () => {
@@ -395,4 +395,475 @@ test("ten pull requests a loop, the rest the next", async () => {
   assert.deepEqual(loops[1].said, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, null, null], "the first loop said each number it had");
   assert.equal(pulls(w).length, 12);
   assert.deepEqual(ids.map((id) => said(w, id).pr), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+});
+
+// --- While a pull request is open (call 5) ---------------------------------------------------
+
+const { Timestamp } = require("firebase-admin/firestore");
+const { trashDocument } = require("../lib/lib/trash.js");
+const { manageMapping } = require("../lib/lib/github/mappings.js");
+
+/** What a person's request carries, in Bikeshed's own browser. */
+const ctxOf = (w, who = "ana") => ({ db: w.db, caller: { uid: `u-${who}`, emailLower: `${who}@example.com`, email: `${who}@example.com`, channel: "web" }, actor: { uid: `u-${who}`, email: `${who}@example.com`, channel: "web" } });
+/** Deck's pull request opened from bothSides: the commit both sides agreed, and the first commit on its branch. */
+async function opened(w) {
+  const agreed = await bothSides(w);
+  await w.pass();
+  const [first] = above(w, "bikeshed/deck", agreed);
+  assert.deepEqual([pulls(w).length, w.item("deck").pr.number, w.item("deck").pr.head], [1, 1, first.sha]);
+  w.clock += MIN;
+  return { agreed, first: first.sha };
+}
+/** Every move of a branch of Bikeshed's, as GitHub was asked for it. */
+const moves = (w) => w.gh.requests.filter((r) => r.method === "PATCH" && r.path.includes("/git/refs/heads/bikeshed/")).map((r) => r.json);
+
+test("a new version while it is open is one commit on the branch's head, never forced, and the record carries it", async () => {
+  const w = world();
+  const { agreed, first } = await opened(w);
+  const githubHead = w.head().sha;
+  w.publish("deck", "hb", deck("# Deck, third\n", { "b.txt": "B\n" }));
+  await w.kick();
+  const [second, ...rest] = above(w, "bikeshed/deck", agreed);
+  assert.deepEqual([rest.map((c) => c.sha), second.parents], [[first], [first]], "one commit, on the branch's head");
+  assert.equal(second.message, "Bikeshed's copy of deck.md");
+  assert.deepEqual(filesOf(w, second.sha), { "README.md": README, "docs/deck/index.md": "# Deck, third\n", "docs/deck/b.txt": "B\n" });
+  assert.ok(moves(w).every((m) => m.force === false), "never forced");
+  assert.equal(w.head().sha, githubHead, "nothing on the connected branch");
+  assert.equal(pulls(w).length, 1, "the same pull request");
+  const pr = w.item("deck").pr;
+  assert.deepEqual([pr.number, pr.head, pr.carried, pr.paths, pr.owed], [1, second.sha, { version: "v3" }, { "docs/deck/b.txt": gitSha("B\n"), "docs/deck/index.md": gitSha("# Deck, third\n") }, undefined]);
+  assert.deepEqual(said(w, "deck"), { state: "conflict", reason: "changed-on-github", path: "docs/deck", detail: ["docs/deck/index.md"], pr: 1 });
+  // Carried, the next pass writes nothing more.
+  w.gh.requests.length = 0;
+  w.clock += MIN;
+  await w.kick();
+  assert.deepEqual([above(w, "bikeshed/deck", agreed).length, w.gh.requests.filter((r) => CONTENT.test(`${r.method} `) && !r.path.includes("/statuses/") && !r.path.includes("/access_tokens")).length], [2, 0]);
+});
+
+test("a person's commit on the branch is kept: Bikeshed's next commit builds on it", async () => {
+  const w = world();
+  const { agreed, first } = await opened(w);
+  // Someone resolves the page on the branch, and adds a note beside it.
+  w.push({ "docs/deck/index.md": "# Deck, resolved\n", "docs/deck/notes.txt": "N\n" }, { branch: "bikeshed/deck" });
+  const theirs = w.gh.state.branches[101]["bikeshed/deck"].sha;
+  // Bikeshed's next version changes only b.txt.
+  w.publish("deck", "hb", deck("# Deck, second\n", { "b.txt": "B, third\n" }));
+  await w.kick();
+  const [mine, person, ...rest] = above(w, "bikeshed/deck", agreed);
+  assert.deepEqual([person.sha, rest.map((c) => c.sha), mine.parents], [theirs, [first], [theirs]], "on top of the person's commit");
+  assert.deepEqual(filesOf(w, mine.sha), { "README.md": README, "docs/deck/index.md": "# Deck, resolved\n", "docs/deck/notes.txt": "N\n", "docs/deck/b.txt": "B, third\n" }, "their page and note kept, Bikeshed's change on top");
+  assert.ok(moves(w).every((m) => m.force === false));
+  assert.equal(w.item("deck").pr.head, mine.sha);
+  assert.deepEqual(w.item("deck").pr.carried, { version: "v3" });
+});
+
+test("a draft saved while it is open is carried when the next pass runs, and the body then says closing drops it", async () => {
+  const w = world();
+  const { agreed, first } = await opened(w);
+  assert.doesNotMatch(pulls(w)[0].body, /dropped/);
+  // Saving a draft starts no pass: the next one that runs, for any reason, carries it.
+  const prefix = draft(w, "deck", "# Deck, a draft\n");
+  await w.kick("open", "deck", "open");
+  const [second] = above(w, "bikeshed/deck", agreed);
+  assert.deepEqual(second.parents, [first]);
+  assert.equal(filesOf(w, second.sha)["docs/deck/index.md"], "# Deck, a draft\n");
+  assert.deepEqual(w.item("deck").pr.carried, { version: "v2", draft: prefix });
+  assert.match(pulls(w)[0].body, /It becomes the next version in Bikeshed, and the edits not yet published there that this carries are dropped\./);
+  assert.equal(w.item("deck").pr.owed, undefined, "the body said, nothing owed");
+  // The draft discarded: the version is carried again, and the body no longer says it drops anything.
+  delete w.doc("deck").draft;
+  w.clock += MIN;
+  await w.kick();
+  const [third] = above(w, "bikeshed/deck", agreed);
+  assert.deepEqual([third.parents, filesOf(w, third.sha)["docs/deck/index.md"], w.item("deck").pr.carried], [[second.sha], "# Deck, second\n", { version: "v2" }]);
+  assert.doesNotMatch(pulls(w)[0].body, /dropped/);
+});
+
+test("GitHub's edit to the connected branch while it is open is not taken, and the document stays conflict", async () => {
+  const w = world();
+  const { agreed } = await opened(w);
+  w.push({ "docs/deck/index.md": "# Deck, edited again on GitHub\n" });
+  await w.kick();
+  assert.equal(w.doc("deck").currentVersion, "v2", "no version from GitHub");
+  assert.equal(above(w, "bikeshed/deck", agreed).length, 1, "nothing more on the branch");
+  assert.deepEqual(said(w, "deck"), { state: "conflict", reason: "changed-on-github", path: "docs/deck", detail: ["docs/deck/index.md"], pr: 1 });
+
+  // A draft carried, then discarded: Bikeshed holds just what was agreed, and GitHub's next edit is still left to the pull request.
+  const v = world();
+  v.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  await v.pass();
+  v.push({ "docs/plan.md": "# Plan, edited on GitHub\n" });
+  draft(v, "plan", "# Plan, a draft\n");
+  v.clock += MIN;
+  await v.pass();
+  assert.equal(v.item("plan").pr.number, 1);
+  delete v.doc("plan").draft;
+  v.push({ "docs/plan.md": "# Plan, edited again on GitHub\n" });
+  v.clock += MIN;
+  await v.kick();
+  assert.equal(v.doc("plan").currentVersion, "v1", "GitHub's edit is not taken");
+  assert.equal(v.store.get("docs/plan/versions/v2"), undefined);
+  assert.deepEqual(said(v, "plan"), { state: "conflict", reason: "changed-on-github", path: "docs/plan.md", detail: ["docs/plan.md"], pr: 1 });
+  assert.equal(v.files()["docs/plan.md"], "# Plan, edited again on GitHub\n");
+});
+
+test("a crash between an open pull request's commit and its branch's move resumes without a second commit", async () => {
+  const w = world();
+  const { agreed, first } = await opened(w);
+  w.publish("deck", "hb", deck("# Deck, third\n", { "b.txt": "B\n" }));
+  let died = false;
+  w.tap({
+    before: (req, path) => {
+      if (!died && req.method === "PATCH" && path.includes("/git/refs/heads/bikeshed/")) {
+        died = true;
+        throw new Error("the pass died");
+      }
+    },
+  });
+  await assert.rejects(w.kick());
+  w.tap({});
+  const ahead = w.item("deck").pr;
+  assert.equal(w.gh.state.branches[101]["bikeshed/deck"].sha, first, "the branch didn't move");
+  assert.notEqual(ahead.head, first, "its commit written ahead");
+  assert.deepEqual(ahead.carried, { version: "v2" }, "and what it carries only once the branch has moved");
+  w.clock += MIN;
+  w.gh.requests.length = 0;
+  await w.kick();
+  const [second, ...rest] = above(w, "bikeshed/deck", agreed);
+  assert.deepEqual([second.sha, rest.map((c) => c.sha), w.asked("POST", "/git/commits").length], [ahead.head, [first], 0], "moved to the commit made, no second one");
+  assert.deepEqual([w.item("deck").pr.head, w.item("deck").pr.carried], [ahead.head, { version: "v3" }]);
+});
+
+// --- Closing the ones Bikeshed no longer needs (call 7) ----------------------------------------
+
+/** The requests a close made, in order. */
+const closing = (w) => w.gh.requests.filter((r) => /\/issues\/\d+\/comments$|\/pulls\/\d+$|\/git\/refs\/heads\/bikeshed\//.test(r.path) && r.method !== "GET").map((r) => `${r.method} ${r.path.replace("/repositories/101", "")}`);
+
+test("the document goes to the Trash: Bikeshed comments, closes it, deletes its branch, drops pr, and the document holds as 4a holds a trashed one", async () => {
+  const w = world();
+  await opened(w);
+  const githubHead = w.head().sha;
+  await w.run(() => trashDocument(ctxOf(w), "deck"));
+  w.gh.requests.length = 0;
+  await w.kick();
+  const [pr] = pulls(w);
+  assert.deepEqual([pr.state, pr.merged, pr.comments], ["closed", false, ["Bikeshed closed this: deck.md is in the Trash in Bikeshed."]]);
+  assert.deepEqual(closing(w), ["POST /issues/1/comments", "PATCH /pulls/1", "DELETE /git/refs/heads/bikeshed/deck"], "a comment first, then the close, then the branch");
+  assert.deepEqual(ours(w), []);
+  // As 4a holds one in the Trash that GitHub changed: its record as agreed, GitHub's copy as it is, until Restore settles it.
+  const rec = w.item("deck");
+  assert.deepEqual([rec.pr, rec.version, Object.keys(rec.paths).sort()], [undefined, "v1", ["docs/deck/a.txt", "docs/deck/index.md"]]);
+  assert.equal(w.head().sha, githubHead, "nothing on the connected branch");
+  assert.deepEqual(said(w, "deck"), { state: "held", reason: "changed-on-github", path: "docs/deck", detail: ["docs/deck/index.md"] });
+  // Closed once.
+  w.clock += MIN;
+  await w.kick();
+  assert.deepEqual([pulls(w).length, pulls(w)[0].comments.length], [1, 1]);
+});
+
+for (const [why, stop] of [
+  ["refused, its version holding a credential in AGENTS.md", (w) => w.publish("deck", "hb", deck("# Deck, second\n", { "b.txt": "B\n", "AGENTS.md": `Deploy with ${["gh", "p_", randomBytes(18).toString("hex")].join("")}\n` }))],
+  ["left alone by .bikeshedignore", (w) => w.push({ ".bikeshedignore": "deck/\n" })],
+  ["moved out of the tree", (w) => void (w.doc("deck").folderId = "plain")],
+]) {
+  test(`the document stops syncing, ${why}: the same close, with the stopped comment`, async () => {
+    const w = world();
+    await opened(w);
+    stop(w);
+    w.gh.requests.length = 0;
+    await w.kick();
+    const [pr] = pulls(w);
+    assert.deepEqual([pr.state, pr.merged, pr.comments], ["closed", false, ["Bikeshed closed this: deck.md no longer syncs with main."]]);
+    assert.deepEqual(closing(w), ["POST /issues/1/comments", "PATCH /pulls/1", "DELETE /git/refs/heads/bikeshed/deck"]);
+    assert.deepEqual([ours(w), w.item("deck")?.pr, said(w, "deck").pr], [[], undefined, undefined]);
+    assert.notEqual(said(w, "deck").state, "conflict");
+  });
+}
+
+test("a branch a person pushed to is not deleted", async () => {
+  const w = world();
+  await opened(w);
+  w.push({ "docs/deck/notes.txt": "N\n" }, { branch: "bikeshed/deck" });
+  const theirs = w.gh.state.branches[101]["bikeshed/deck"].sha;
+  await w.run(() => trashDocument(ctxOf(w), "deck"));
+  w.gh.requests.length = 0;
+  await w.kick();
+  assert.deepEqual([pulls(w)[0].state, pulls(w)[0].comments.length], ["closed", 1]);
+  assert.deepEqual(closing(w), ["POST /issues/1/comments", "PATCH /pulls/1"], "no deletion");
+  assert.equal(w.gh.state.branches[101]["bikeshed/deck"].sha, theirs, "their branch stays");
+  assert.equal(w.item("deck").pr, undefined);
+});
+
+for (const [how, remove] of [
+  ["removing the mapping", (w) => w.run(() => manageMapping(ctxOf(w), "remove", "hb"))],
+  ["disconnecting", async (w) => assert.equal((await w.op({ op: "disconnect", folderId: "hb" })).status, 200)],
+]) {
+  test(`${how} closes its pull requests and deletes nothing in Bikeshed`, async () => {
+    const w = world();
+    await opened(w);
+    const prefix = draft(w, "deck", "# Deck, a draft\n");
+    const before = [...w.store.keys()].filter((k) => k.startsWith("docs/deck")).sort();
+    await remove(w);
+    for (let i = 0; i < 3 && w.mapping("hb"); i++) {
+      w.clock += MIN;
+      await w.kick("op", "101", "remove");
+    }
+    assert.equal(w.mapping("hb"), undefined, "removed");
+    const [pr] = pulls(w);
+    assert.deepEqual([pr.state, pr.merged, pr.comments], ["closed", false, ["Bikeshed closed this: deck.md no longer syncs with main."]]);
+    assert.deepEqual(ours(w), []);
+    // Nothing in Bikeshed: every version, the draft and its bytes stay, and nothing is in the Trash.
+    assert.deepEqual([...w.store.keys()].filter((k) => k.startsWith("docs/deck")).sort(), before);
+    assert.deepEqual([w.doc("deck").currentVersion, w.doc("deck").draft?.storagePrefix, w.doc("deck").trashed], ["v2", prefix, undefined]);
+    assert.ok(w.bucket.objects.has(`${prefix}/index.md`));
+  });
+}
+
+test("a paused mapping's pull requests are left alone", async () => {
+  // Another mapping still sends, so each pass runs the pulls step.
+  const w = world({ maps: ["hb", "ben"] });
+  w.publish("ideas", "ben-notes", { title: "Ideas", by: "ben", ...md("# Ideas\n") });
+  const { agreed, first } = await opened(w);
+  assert.equal(w.files()["ben/ideas.md"], "# Ideas\n");
+  await w.run(() => manageMapping(ctxOf(w), "pause", "hb"));
+  w.publish("deck", "hb", deck("# Deck, third\n", { "b.txt": "B\n" }));
+  w.gh.requests.length = 0;
+  await w.kick();
+  await w.run(() => trashDocument(ctxOf(w), "deck"));
+  w.publish("ideas", "ben-notes", { by: "ben", ...md("# Ideas, second\n") });
+  w.clock += MIN;
+  await w.kick();
+  assert.equal(w.files()["ben/ideas.md"], "# Ideas, second\n", "the other mapping sent");
+  assert.deepEqual(w.gh.requests.filter((r) => /\/pulls|\/issues\/|\/git\/refs\/heads\/bikeshed/.test(r.path) && r.method !== "GET").map((r) => r.path), [], "nothing asked of its pull request");
+  assert.deepEqual([pulls(w)[0].state, pulls(w)[0].comments, above(w, "bikeshed/deck", agreed).map((c) => c.sha)], ["open", [], [first]]);
+  assert.equal(w.item("deck").pr.number, 1);
+
+  // Moved into another synced folder while the one its record is in is paused: it waits for that folder, its pull request with it.
+  const v = world({ maps: ["hb", "ben"] });
+  await opened(v);
+  await v.run(() => manageMapping(ctxOf(v), "pause", "hb"));
+  v.doc("deck").folderId = "ben-notes";
+  v.gh.requests.length = 0;
+  await v.kick();
+  assert.deepEqual(said(v, "deck").reason, "folder-paused");
+  assert.deepEqual(v.gh.requests.filter((r) => /\/pulls|\/issues\/|\/git\//.test(r.path) && r.method !== "GET").map((r) => r.path), []);
+  assert.deepEqual([pulls(v)[0].state, ours(v), v.item("deck").pr.number], ["open", ["bikeshed/deck"], 1]);
+});
+
+// --- What a pull request needs, refused or failing ------------------------------------------------
+
+test("GitHub refusing for good to read the tree a pull request starts from is that document's refusal, never the connection's pause", async () => {
+  const w = world();
+  const agreed = await bothSides(w);
+  const start = w.gh.state.commits[`101:${agreed}`].tree;
+  w.gh.state.fail[`/repositories/101/git/trees/${start}`] = 403;
+  await w.pass();
+  assert.deepEqual([w.conn().state, typeof w.conn().unreadable?.["pull:deck"], w.item("deck").pr, ours(w), pulls(w).length], ["active", "number", undefined, [], 0]);
+  assert.deepEqual(said(w, "deck"), { state: "held", reason: "changed-on-github", path: "docs/deck", detail: ["docs/deck/index.md"] });
+});
+
+test("GitHub refusing for good to show a resumed pull request's branch is that document's refusal, never the connection's pause", async () => {
+  const w = world();
+  await bothSides(w);
+  let died = false;
+  w.tap({
+    after: (req, path) => {
+      if (!died && req.method === "PATCH" && path.includes("/git/refs/heads/bikeshed/")) {
+        died = true;
+        throw new Error("the pass died");
+      }
+    },
+  });
+  await assert.rejects(w.pass());
+  w.tap({});
+  w.gh.state.fail["/repositories/101/branches/bikeshed/"] = 403;
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual([w.conn().state, typeof w.conn().unreadable?.["pull:deck"], w.item("deck").pr, pulls(w).length], ["active", "number", undefined, 0]);
+  assert.deepEqual(said(w, "deck").state, "held");
+});
+
+test("a credential found on a resume lets go of the branch it made, still at its start", async () => {
+  const w = world();
+  w.publish("agents", "hb", { title: "Agents", ...md("# Agents\n") });
+  await w.pass();
+  w.push({ "docs/agents.md": "# Agents, edited on GitHub\n" });
+  w.publish("agents", "hb", md("# Agents, second\n"));
+  w.clock += MIN;
+  let died = false;
+  w.tap({
+    after: (req, path, res) => {
+      if (!died && req.method === "POST" && path.endsWith("/git/refs") && res.status === 201) {
+        died = true;
+        throw new Error("the pass died");
+      }
+    },
+  });
+  await assert.rejects(w.pass());
+  w.tap({});
+  assert.deepEqual(ours(w), ["bikeshed/agents"]);
+  const token = ["gh", "p_", randomBytes(18).toString("hex")].join("");
+  draft(w, "agents", `# Agents\n\nDeploy with ${token}\n`);
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(said(w, "agents"), { state: "refused", reason: "credential", path: "docs/agents.md", detail: ["docs/agents.md"] });
+  assert.deepEqual([ours(w), w.item("agents").pr], [[], undefined], "its own branch deleted, its pr let go of");
+});
+
+test("a draft whose page Storage doesn't have is carried by nothing: the record and the body say no draft", async () => {
+  const w = world();
+  await bothSides(w);
+  const prefix = draft(w, "deck", "# Deck, a draft\n");
+  w.bucket.objects.delete(`${prefix}/index.md`);
+  await w.pass();
+  assert.equal(pulls(w).length, 1);
+  assert.deepEqual(w.item("deck").pr.carried, { version: "v2" });
+  assert.doesNotMatch(pulls(w)[0].body, /dropped/);
+  assert.equal(filesOf(w, w.item("deck").pr.head)["docs/deck/index.md"], "# Deck, second\n");
+});
+
+test("a label or review request GitHub fails for now leaves the settle whole, and is asked again on a later pass while it is open", async () => {
+  const w = world();
+  await bothSides(w);
+  w.gh.state.fail["/repositories/101/issues/1/labels"] = 502;
+  w.gh.state.fail["/repositories/101/pulls/1/requested_reviewers"] = 502;
+  const githubHead = w.head().sha;
+  await w.pass();
+  assert.deepEqual(pulls(w).map((p) => [p.number, p.labels, p.reviewers]), [[1, [], []]]);
+  assert.deepEqual(w.item("deck").pr.owed, ["label", "review"]);
+  // The statuses, the attention list and the commit status were all written.
+  assert.deepEqual(said(w, "deck"), { state: "conflict", reason: "changed-on-github", path: "docs/deck", detail: ["docs/deck/index.md"], pr: 1 });
+  assert.deepEqual(w.mapping("hb").attention.map((a) => [a.docId, a.pr]), [["deck", 1]]);
+  assert.deepEqual(w.gh.state.statuses[101][githubHead].map((x) => x.description), ["Bikeshed: 1 in pull requests"]);
+  delete w.gh.state.fail["/repositories/101/issues/1/labels"];
+  delete w.gh.state.fail["/repositories/101/pulls/1/requested_reviewers"];
+  w.clock += MIN;
+  await w.kick();
+  assert.deepEqual(pulls(w).map((p) => [p.labels, p.reviewers]), [[["bikeshed"], ["ana-gh"]]]);
+  assert.equal(w.item("deck").pr.owed, undefined);
+  w.gh.requests.length = 0;
+  w.clock += MIN;
+  await w.kick();
+  assert.deepEqual([w.asked("POST", "/labels").length, w.asked("POST", "/requested_reviewers").length], [0, 0], "not asked again once done");
+});
+
+test("a public repository: a document made private after its commit is never moved onto its branch, read live again before the move", async () => {
+  const w = world();
+  const open = [{ folderId: "hb", visibility: "public", expiresAt: null }];
+  Object.assign(w.gh.state.repos[7][0], { visibility: "public", private: false });
+  Object.assign(w.store.get(CONN), { visibility: "public", private: false });
+  Object.assign(w.store.get("folders/hb"), { visibility: "public", reach: open });
+  await bothSides(w);
+  let moved = false;
+  w.tap({
+    after: (req, path) => {
+      if (!moved && req.method === "POST" && path.endsWith("/git/commits")) {
+        moved = true;
+        // Into a private folder once the commit is made, before the branch moves to it.
+        w.doc("deck").folderId = "plain";
+      }
+    },
+  });
+  await w.pass();
+  assert.ok(moved);
+  assert.deepEqual([moves(w), w.asked("POST", "/pulls").length], [[], 0], "the branch never moved to it");
+});
+
+test("a lease lost mid-way stops the next write: no pull request is opened", async () => {
+  const w = world();
+  await bothSides(w);
+  w.tap({
+    after: (req, path) => {
+      if (req.method === "PATCH" && path.includes("/git/refs/heads/bikeshed/")) w.conn().lease = { holder: "elsewhere", run: "elsewhere", until: Timestamp.fromMillis(w.clock + 10 * MIN) };
+    },
+  });
+  const ran = await w.pass();
+  assert.equal(ran.outcome, "lost");
+  assert.equal(w.asked("POST", "/pulls").length, 0);
+});
+
+test("a write-ahead the pass left keeps a pull request: settled, the record still names it, and so it is closed", async () => {
+  const w = world();
+  await opened(w);
+  // Moved out of the tree: the send removes its files, and the pass dies once the connected branch has moved.
+  w.doc("deck").folderId = "plain";
+  let died = false;
+  w.tap({
+    after: (req, path) => {
+      if (!died && req.method === "PATCH" && path.endsWith("/git/refs/heads/main")) {
+        died = true;
+        throw new Error("the pass died");
+      }
+    },
+  });
+  await assert.rejects(w.kick());
+  w.tap({});
+  assert.ok(w.conn().pending, "a write-ahead record left");
+  w.clock += MIN;
+  await w.kick();
+  assert.equal(w.conn().pending, undefined);
+  assert.deepEqual([pulls(w)[0].state, pulls(w)[0].comments], ["closed", ["Bikeshed closed this: deck.md no longer syncs with main."]]);
+  assert.equal(w.item("deck"), undefined);
+});
+
+test("ingest's agreement keeps a record's pull request: one seen closed stays for settling to read", async () => {
+  const w = world();
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  await w.pass();
+  const agreed = w.item("plan").commit;
+  const pr = { branch: "bikeshed/plan", base: agreed, kind: "changed", number: 7, head: agreed, closed: { merged: false, at: 1, bot: false }, at: Timestamp.fromMillis(1) };
+  w.item("plan").pr = pr;
+  w.push({ "docs/plan.md": "# Plan, edited on GitHub\n" });
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.doc("plan").currentVersion, "v2", "GitHub's edit came in");
+  assert.deepEqual(w.item("plan").pr, pr);
+});
+
+test("GitHub refusing for good to carry an open pull request further leaves it open as it is, carried no further within the hour", async () => {
+  const w = world();
+  const { agreed, first } = await opened(w);
+  w.publish("deck", "hb", deck("# Deck, third\n", { "b.txt": "B\n" }));
+  let refusing = true;
+  w.tap({ before: (req, path) => (refusing && req.method === "POST" && path.endsWith("/git/trees") ? { status: 422, headers: { "content-type": "application/json" }, body: JSON.stringify({ message: "refused" }) } : undefined) });
+  await w.kick();
+  assert.deepEqual([pulls(w)[0].state, above(w, "bikeshed/deck", agreed).map((c) => c.sha), w.item("deck").pr.head, w.item("deck").pr.carried], ["open", [first], first, { version: "v2" }]);
+  assert.deepEqual([w.conn().state, typeof w.conn().unreadable?.["pull:deck"]], ["active", "number"]);
+  assert.deepEqual(said(w, "deck"), { state: "conflict", reason: "changed-on-github", path: "docs/deck", detail: ["docs/deck/index.md"], pr: 1 });
+  refusing = false;
+  w.gh.requests.length = 0;
+  w.clock += 30 * MIN;
+  await w.kick();
+  assert.equal(w.asked("POST", "/git/trees").length, 0, "not within the hour");
+  w.clock += 31 * MIN;
+  await w.kick();
+  assert.deepEqual([above(w, "bikeshed/deck", agreed).length, w.item("deck").pr.carried], [2, { version: "v3" }], "an hour on, carried");
+});
+
+test("a new version past one commit's budgets leaves the open pull request as it is, and holds changed-on-github", async () => {
+  const w = world();
+  const { agreed, first } = await opened(w);
+  const many = Object.fromEntries(Array.from({ length: 301 }, (_, i) => [`p${String(i).padStart(3, "0")}.txt`, `${i}\n`]));
+  w.publish("deck", "hb", deck("# Deck, third\n", many));
+  await w.kick();
+  assert.deepEqual([pulls(w)[0].state, above(w, "bikeshed/deck", agreed).map((c) => c.sha), w.item("deck").pr.number], ["open", [first], 1]);
+  assert.deepEqual([said(w, "deck").state, said(w, "deck").reason], ["held", "changed-on-github"]);
+});
+
+test("a removal never waits for GitHub: asked for a wait, or failing to close, the mapping goes and the pull request stays open", async () => {
+  const w = world();
+  await opened(w);
+  w.conn().retryAt = Timestamp.fromMillis(w.clock + 30 * MIN);
+  await w.run(() => manageMapping(ctxOf(w), "remove", "hb"));
+  w.gh.requests.length = 0;
+  await w.kick("op", "101", "remove");
+  assert.deepEqual([w.mapping("hb"), w.conn(), w.gh.requests.length], [undefined, undefined, 0], "removed with its connection, nothing asked of GitHub");
+  assert.equal(pulls(w)[0].state, "open");
+
+  const v = world();
+  await opened(v);
+  v.gh.state.fail["/repositories/101/issues/1/comments"] = 502;
+  await v.run(() => manageMapping(ctxOf(v), "remove", "hb"));
+  await v.kick("op", "101", "remove");
+  assert.deepEqual([v.mapping("hb"), pulls(v)[0].state], [undefined, "open"], "removed, the pull request left for a person");
 });

@@ -27,9 +27,9 @@ export function toPull(raw: any): Pull {
 
 const refused = (e: unknown, ...statuses: number[]): boolean => e instanceof GithubError && statuses.includes(e.status);
 
-/** A commit and its tree, or none when GitHub has no such commit. */
-export async function readCommit(api: GithubApi, repoId: number | string, sha: string): Promise<{ sha: string; tree: string } | null> {
-  let raw: { sha?: unknown; tree?: { sha?: unknown } } | null;
+/** A commit, its tree and its parents, or none when GitHub has no such commit. */
+export async function readCommit(api: GithubApi, repoId: number | string, sha: string): Promise<{ sha: string; tree: string; parents: string[] } | null> {
+  let raw: { sha?: unknown; tree?: { sha?: unknown }; parents?: unknown } | null;
   try {
     raw = await api.get(`${route(repoId)}/git/commits/${encodeURIComponent(sha)}`);
   } catch (e) {
@@ -38,7 +38,8 @@ export async function readCommit(api: GithubApi, repoId: number | string, sha: s
   }
   const tree = raw?.tree?.sha;
   if (typeof tree !== "string" || tree === "") throw new GithubError("GitHub named no tree for the commit", 0, false);
-  return { sha, tree };
+  const parents = (Array.isArray(raw?.parents) ? raw.parents : []).map((x: { sha?: unknown } | null) => x?.sha).filter((x): x is string => typeof x === "string" && x !== "");
+  return { sha, tree, parents };
 }
 
 /** Make the branch at a commit. A name already taken is `exists`; GitHub's other refusals, a commit it does not hold among them, are the caller's. */
@@ -119,3 +120,7 @@ export const requestReview = (api: GithubApi, repoId: number | string, n: number
 
 export const commentOn = (api: GithubApi, repoId: number | string, n: number, body: string): Promise<boolean> =>
   attempt(() => api.post(`${route(repoId)}/issues/${n}/comments`, { body }));
+
+/** Say a pull request's body again. */
+export const setPullBody = (api: GithubApi, repoId: number | string, n: number, body: string): Promise<boolean> =>
+  attempt(() => api.patch(`${route(repoId)}/pulls/${n}`, { body }));

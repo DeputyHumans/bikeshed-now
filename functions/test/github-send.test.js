@@ -3596,6 +3596,11 @@ test("a document turned private while changed on both sides leaves the public re
   await w.pass();
   assert.equal(w.files()["docs/Guides/travel.md"], undefined);
   assert.deepEqual(stateOf(w, "travel").slice(0, 2), ["held", "public-repo"]);
+  // It no longer syncs: its pull request is closed, saying so, and its branch, still Bikeshed's own, deleted (call 7).
+  const [pr, ...more] = w.gh.state.pulls[101];
+  assert.deepEqual([more.length, pr.state, pr.merged, pr.comments], [0, "closed", false, ["Bikeshed closed this: travel.md no longer syncs with main."]]);
+  assert.equal(w.gh.state.branches[101]["bikeshed/travel"], undefined);
+  assert.equal(w.item("travel"), undefined);
 });
 
 test("a repository turned public between gathering and the commit sends no private listed document: the loop starts again on what GitHub says", async () => {

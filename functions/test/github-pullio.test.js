@@ -85,12 +85,27 @@ test("a pull request GitHub answers with no number to act on, or a state it neve
   await assert.rejects(io.getPull(api(), 101, 9), transient);
 });
 
-test("readCommit names a commit's tree, and none for a sha that is no commit", async () => {
+test("readCommit names a commit's tree and its parents, and none for a sha that is no commit", async () => {
   const w = newWorld();
   await branched(w);
   const head = w.gh.state.branches[101]["bikeshed/handbook"];
-  assert.deepEqual(await io.readCommit(api(), 101, head.sha), { sha: head.sha, tree: head.tree });
+  const parents = w.gh.state.commits[`101:${head.sha}`].parents;
+  assert.equal(parents.length, 1);
+  assert.deepEqual(await io.readCommit(api(), 101, head.sha), { sha: head.sha, tree: head.tree, parents });
   assert.equal(await io.readCommit(api(), 101, "9".repeat(40)), null);
+});
+
+test("setPullBody says a pull request's body again; a refusal for good is false, and a failure for now is thrown", async () => {
+  const w = newWorld();
+  await branched(w);
+  const { number } = await io.openPull(api(), 101, { title: "t", head: "bikeshed/handbook", base: "main", body: "first" });
+  assert.equal(await io.setPullBody(api(), 101, number, "second"), true);
+  assert.equal(w.gh.state.pulls[101][0].body, "second");
+  w.gh.state.fail[`/repositories/101/pulls/${number}`] = 403;
+  assert.equal(await io.setPullBody(api(), 101, number, "third"), false);
+  w.gh.state.fail[`/repositories/101/pulls/${number}`] = 502;
+  await assert.rejects(io.setPullBody(api(), 101, number, "third"), (e) => e instanceof GithubError && !e.permanent);
+  assert.equal(w.gh.state.pulls[101][0].body, "second");
 });
 
 test("a pull request GitHub refuses for a head the base already holds: No commits between", async () => {

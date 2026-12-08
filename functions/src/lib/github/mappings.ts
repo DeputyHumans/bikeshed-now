@@ -176,8 +176,9 @@ async function kickFor(ctx: ManagementContext, connId: string, conn: DocumentDat
  * whoever manages the mapping. Pause makes it `paused` with `by-owner`, which
  * no pass clears. Resume clears that, back to `connected` once marked or else
  * `marking`, and refuses a pause the system made, saying why. Remove makes it
- * `removing`; the reconciler then clears every marker and deletes the
- * mapping. Sync now asks for one more walk of a connected tree, and for a
+ * `removing`; the reconciler then clears every marker, closes each pull
+ * request of Bikeshed's its documents had open, and deletes the mapping,
+ * changing nothing else in Bikeshed. Sync now asks for one more walk of a connected tree, and for a
  * paused one, a pass that checks its cause again, and clears the
  * connection's memory of what GitHub couldn't give and of the new units it
  * refused for their bytes. The breaker's answers end a
@@ -229,7 +230,10 @@ export async function nudge(ctx: ManagementContext, docId: unknown): Promise<boo
   return true;
 }
 
-/** `disconnect`: remove every mapping of this connection that the caller manages, and nobody else's. */
+/**
+ * `disconnect`: remove every mapping of this connection that the caller manages, and nobody else's, each as Remove does: its pull
+ * requests closed, and nothing else in Bikeshed changed.
+ */
 export async function disconnect(ctx: ManagementContext, folderId: unknown): Promise<{ mappings: { folderId: string; state: string }[] }> {
   const f = await ownMapping(ctx, folderId);
   const mappings = [];
