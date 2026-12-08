@@ -2401,8 +2401,11 @@ function checkStep(w, M, s, before, after) {
           // One its owner moved out in the step is Bikeshed's move, never a deletion the breaker weighs.
           // Between two mappings of one owner, one GitHub moved into the other is followed there, never a deletion (ruling R85).
           const across = M.cfg.sameOwner && !a.trashed && a.place?.root !== undefined && a.place.root !== r;
-          // Nor is one whose pull request a person closed, or merged, onto GitHub's removal: that is their answer, settled (call 6).
-          return b && !b.trashed && b.place?.root === r && (a.trashed || a.place?.root !== r) && !across && !carriedAndClosed(M, id) && !(s.k === "race-move" && s.id === id && !a.trashed);
+          // Nor is one this pass settles onto GitHub's removal: its record named a pull request already merged or closed by a person
+          // when the step began, their answer (call 6).
+          const n = before.records.get(id)?.pr?.number;
+          const settles = n !== undefined && before.pulls.get(n)?.state === "closed" && DROPS.has(M.prEnd.get(n));
+          return b && !b.trashed && b.place?.root === r && (a.trashed || a.place?.root !== r) && !across && !settles && !(s.k === "race-move" && s.id === id && !a.trashed);
         })
         .map(([id]) => id);
       const live = Math.max(liveWithRecord(before, r), liveWithRecord(after, r) + gone.length);
@@ -2539,11 +2542,8 @@ function checkEnd(w, M) {
     if (!/^docs\/[^/]+$/.test(k) || d.trashed || typeof d.sync?.base !== "string" || d.sync.state === "refused") continue;
     const id = k.slice("docs/".length);
     const rec = L.records.get(id);
-    // A record naming no file, a reservation or one Put back let go of that waits, says nothing of its shape. Nor does one GitHub moved
-    // into another mapping of the same owner, whose base stays in the first: that page comes back from the Trash as a directory (the
-    // limit Task 11's report ledgers).
+    // A record naming no file, a reservation or one Put back let go of that waits, says nothing of its shape.
     if (!rec || rec.paths === undefined || Object.keys(rec.paths).length === 0) continue;
-    if (rootOfPath(d.sync.base) !== rec.root) continue;
     if (!rec.shown || rec.shown.base !== d.sync.base || !Object.hasOwn(rec.paths, rec.path)) out.push(`${id}'s marker keeps base ${d.sync.base}, but its record ${rec.shown ? `keeps ${rec.shown.base}` : "is no loose page's"}${Object.hasOwn(rec.paths, rec.path) ? "" : ", a directory's"}`);
   }
   return out;
