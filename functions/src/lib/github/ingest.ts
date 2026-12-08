@@ -170,9 +170,9 @@ import { isStoredLayout, storedFiles, versionObjectKey } from "../storage";
 import { trashDocument, trashFolder } from "../trash";
 import { bringIn, type ArriveContext, type Made, type PageEntry, type ReadFile, type WholeRead } from "./arrive";
 import { planArrivals, type ArrivalPlan } from "./arrivals";
-import { closedPull, openPull as pullIsOpen, pullRefusedLately, type PullRecord } from "./conflicts";
+import { closedPull, closerOf, currentDraftOf, openPull as pullIsOpen, pullRefusedLately, samePull, type PullRecord } from "./conflicts";
 import { getPull } from "./pullio";
-import { compareCommits, Paused, type TreeEntry } from "./branch";
+import { compareCommits, descendsFrom, Paused, type TreeEntry } from "./branch";
 import { answers, leaveOut, letGo, letGoListed, putBackEvery, settleGone, spend, tripBreaker, verdict, type Verdict } from "./breaker";
 import { classify } from "./classify";
 import { GithubError, installationApi, type GithubApi } from "./client";
@@ -525,20 +525,10 @@ interface Departed {
   listing: Listed["listings"][number]["listing"];
 }
 
-/** A saved draft of a document's current version, by its storage prefix, as a pull request carries one (lib/github/pulls.ts). */
-function currentDraftOf(data: DocumentData): { currentDraft?: string } {
-  const d = data.draft as { baseVersion?: unknown; storagePrefix?: unknown } | null | undefined;
-  return d && typeof d.storagePrefix === "string" && d.storagePrefix !== "" && d.baseVersion === data.currentVersion ? { currentDraft: d.storagePrefix } : {};
-}
-
 /** What settling a pull request weighs (call 6): the working copy it last carried, and its kind. */
 function settlingOf(pr: PullRecord): NonNullable<InboundInput["records"][string]["settling"]> {
   return { version: pr.carried!.version, paths: pr.paths ?? {}, kind: pr.kind, ...(pr.carried!.draft !== undefined ? { draft: pr.carried!.draft } : {}) };
 }
-
-/** Whether two records name the same pull request, as far as it has gone: what a write of its `pr` checks it still holds. */
-const samePull = (a: PullRecord | undefined, b: PullRecord | undefined) =>
-  a?.branch === b?.branch && a?.number === b?.number && a?.head === b?.head && a?.closed?.at === b?.closed?.at && a?.closing === b?.closing;
 
 /** One loop's ingest, from what was listed and read. */
 class Run {
@@ -651,11 +641,19 @@ class Run {
 
   /**
    * Each record whose pull request the pulls step saw merged or closed by a person (lib/github/closes.ts), asked about again before it
-   * is settled (call 6): reopened since, it is open again and nothing settles; still closed, this loop settles it; GitHub failing to say
-   * for now, it waits, read as open. One whose document left the trees this pass reads, or that carried nothing, is let go of. A wait
-   * GitHub asks for is thrown, for the pass to keep.
+   * is settled (call 6):
+   * - reopened since, it is open again and nothing settles;
+   * - closed by a bot, by who the webhook keeps closed it now (`closerOf`, read afresh), it is let go of, nothing changed in Bikeshed;
+   *   closed with no closer kept for it yet, its webhook possibly on its way, it waits;
+   * - carried further after GitHub closed it, Bikeshed's commit on its branch past the head GitHub closed it at, what the record says it
+   *   carried was never in what was merged or closed: let go of, as stale;
+   * - otherwise still closed, this loop settles it.
+   * GitHub failing to say for now, it waits, read as open. One whose document left the trees this pass reads, or that carried nothing,
+   * is let go of. A wait GitHub asks for is thrown, for the pass to keep.
    */
   private async seeSettling(): Promise<void> {
+    let closers: unknown;
+    let fresh = false;
     for (const [docId, rec] of [...this.mine].sort(([a], [b]) => byString(a, b))) {
       const pr = rec.pr;
       if (!closedPull(pr)) continue;
@@ -664,8 +662,12 @@ class Run {
         continue;
       }
       let seen: Awaited<ReturnType<typeof getPull>>;
+      let past = false;
       try {
         seen = await getPull(this.api, this.s.conn.repoId, pr.number);
+        if (seen?.state === "closed" && seen.headSha !== "" && pr.head !== undefined && seen.headSha !== pr.head) {
+          past = await descendsFrom(this.api, this.s.conn.repoId, seen.headSha, pr.head);
+        }
       } catch (error) {
         if (!(error instanceof GithubError) || asksToWait(error)) throw error;
         console.warn(`[github] a closed pull request waits: ${this.p.connId} ${error.status}`);
@@ -675,6 +677,26 @@ class Run {
       if (seen?.state === "open") {
         const { closed: _closed, ...open } = pr;
         await this.writePr(docId, pr, open);
+        continue;
+      }
+      if (seen && !seen.merged) {
+        // Who closed it, as the webhook keeps it now: a delivery that came after the pulls step looked counts.
+        if (!fresh) {
+          closers = (await connectionRef(this.db, this.p.connId).get()).data()?.closers;
+          fresh = true;
+        }
+        const by = closerOf(closers, seen, this.p.now());
+        if (by === "bot") {
+          await this.letGo(docId);
+          continue;
+        }
+        if (by === "unknown") {
+          this.unsure.add(docId);
+          continue;
+        }
+      }
+      if (past) {
+        await this.letGo(docId);
         continue;
       }
       this.settling.set(docId, pr);
@@ -1478,7 +1500,7 @@ class Run {
         kind: kindOf(d.data),
         ...(d.placed ? { placedBy: storedPlacements(d.data).find((p) => p.folderId === d.folderId)?.byUid ?? "" } : {}),
         ...(rec?.shown && v ? { rels: Object.fromEntries(looseRels(rec, v)) } : {}),
-        ...(this.settling.has(docId) ? currentDraftOf(d.data) : {}),
+        ...(this.settling.has(docId) && currentDraftOf(d.data) !== undefined ? { currentDraft: currentDraftOf(d.data) } : {}),
       };
       // Its files over GitHub's limit that its record never names, once, for `differs` and the plan alike, so the two never disagree.
       const large = rec && v ? this.unnamedLarge(docId, rec, v) : [];
@@ -2412,7 +2434,8 @@ class Run {
   private async trash(a: Extract<InboundAction, { kind: "trash" }>): Promise<void> {
     const rec = this.mine.get(a.docId)!;
     const listed = this.docs.get(a.docId);
-    // Settling a pull request, Bikeshed's side is weighed against what it carried, its draft included (call 6).
+    // Settling a pull request, Bikeshed's side is weighed against what it carried, its draft included (call 6). That draft stays with the
+    // document in the Trash, never dropped, for Restore to give back (ruling 5a-R28).
     const version = a.as?.version ?? rec.version;
     const drafted = (cur: DocumentData) => cur.draft !== undefined && cur.draft !== null && !(a.as?.draft !== undefined && (cur.draft as { storagePrefix?: unknown }).storagePrefix === a.as.draft);
     const changed = (cur: DocumentData) =>

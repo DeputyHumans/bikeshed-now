@@ -123,7 +123,7 @@ test("closed when GitHub's copy is what both sides last agreed: it still becomes
   const w = world();
   await opened(w);
   w.push({ "docs/plan.md": PLAN });
-  w.gh.closePull(101, 1);
+  w.closePull(1);
   await w.kick();
   assert.deepEqual([versions(w, "plan"), textOf(w, "plan", "v3"), w.store.get("docs/plan/versions/v3").parentVersion], [["v1", "v2", "v3"], PLAN, "v2"]);
   agrees(w, PLAN, "v3");
@@ -179,7 +179,7 @@ test("closed after Bikeshed renamed it, GitHub back at what both last agreed: th
   const w = world();
   await renamedInBikeshed(w);
   w.push({ "docs/plan.md": PLAN });
-  w.gh.closePull(101, 1);
+  w.closePull(1);
   await w.kick();
   assert.deepEqual([versions(w, "plan"), textOf(w, "plan", "v3"), w.store.get("docs/plan/versions/v3").parentVersion], [["v1", "v2", "v3"], PLAN, "v2"]);
   assert.equal(w.doc("plan").fileName, "roadmap.md", "Bikeshed's rename stands");
@@ -192,7 +192,7 @@ test("closed after Bikeshed renamed it, GitHub back at what both last agreed: th
 test("closed by a person: the next version is exactly GitHub's copy, and the carried draft is gone", async () => {
   const w = world();
   const { prefix } = await opened(w, { drafted: "# Plan, a draft\n" });
-  w.gh.closePull(101, 1);
+  w.closePull(1);
   await w.kick();
   assert.deepEqual(versions(w, "plan"), ["v1", "v2", "v3"]);
   assert.equal(textOf(w, "plan", "v3"), GITHUB);
@@ -220,7 +220,7 @@ test("closed with a carried draft when GitHub's copy equals the published versio
   assert.deepEqual(w.item("plan").pr.carried, { version: "v2", draft: prefix });
   // GitHub comes round to Bikeshed's published copy, which the open pull request leaves to its merge; then the person closes it.
   w.push({ "docs/plan.html": "<p>Plan, in Bikeshed</p>" });
-  w.gh.closePull(101, 1);
+  w.closePull(1);
   w.clock += MIN;
   await w.kick();
   assert.deepEqual(versions(w, "plan"), ["v1", "v2"], "no version");
@@ -235,7 +235,7 @@ test("a carried draft holding accepted suggestions is dropped by a close; the th
   await opened(w, { drafted: "# Plan, a draft with a suggestion\n" });
   w.store.set("docs/plan/versions/v2/annotations/s1", { resolved: true, suggestion: { state: "accepted" }, anchor: { exact: "Plan" } });
   w.store.set("docs/plan/versions/v2/annotations/t1", { resolved: false, anchor: { exact: "Plan" }, authorEmail: "ana@example.com" });
-  w.gh.closePull(101, 1);
+  w.closePull(1);
   await w.kick();
   assert.equal(textOf(w, "plan", "v3"), GITHUB);
   assert.equal(w.doc("plan").draft, undefined);
@@ -251,7 +251,7 @@ test("closed when GitHub removed the file: the document goes to the Trash behind
     w.publish("keep", "hb", { title: "Keep", ...md("# Keep\n") });
     await opened(w);
     w.push({ "docs/plan.md": null });
-    w.gh.closePull(101, 1);
+    w.closePull(1);
     await w.kick();
     assert.equal(isTrashed(w.doc("plan")), true, "GitHub's removal applies");
     // In the Trash, with nothing on GitHub, nothing is left to agree: its record goes, its pull request let go of and its branch deleted.
@@ -268,8 +268,8 @@ test("closed when GitHub removed the file: the document goes to the Trash behind
   await w.kick();
   assert.deepEqual(pulls(w).map((p) => p.head), ["bikeshed/plan", "bikeshed/notes"]);
   w.push({ "docs/plan.md": null, "docs/notes.md": null });
-  w.gh.closePull(101, 1);
-  w.gh.closePull(101, 2);
+  w.closePull(1);
+  w.closePull(2);
   w.clock += MIN;
   await w.kick();
   assert.deepEqual([w.mapping("hb").state, w.mapping("hb").reason], ["paused", "deletes"]);
@@ -277,11 +277,23 @@ test("closed when GitHub removed the file: the document goes to the Trash behind
   assert.deepEqual([w.doc("plan").currentVersion, w.doc("notes").currentVersion], ["v2", "v2"]);
 });
 
+test("a carried draft survives a removal-settle into the Trash, for Restore to give back (ruling 5a-R28)", async () => {
+  const w = world();
+  w.publish("keep", "hb", { title: "Keep", ...md("# Keep\n") });
+  const { prefix } = await opened(w, { drafted: "# Plan, a draft\n" });
+  w.push({ "docs/plan.md": null });
+  w.closePull(1);
+  await w.kick();
+  assert.equal(isTrashed(w.doc("plan")), true, "GitHub's removal applies");
+  assert.deepEqual([w.doc("plan").draft?.storagePrefix, drafted(w, prefix), versions(w, "plan")], [prefix, true, ["v1", "v2"]], "the draft stays with it");
+  assert.deepEqual(ours(w), []);
+});
+
 test("when GitHub renamed and edited it: the rename is followed and the content is GitHub's", async () => {
   const w = world();
   await opened(w);
   w.push({ "docs/plan.md": null, "docs/roadmap.md": "# Roadmap\n" }, { renames: { "docs/plan.md": "docs/roadmap.md" } });
-  w.gh.closePull(101, 1);
+  w.closePull(1);
   await w.kick();
   assert.equal(w.doc("plan").fileName, "roadmap.md", "the rename is followed");
   assert.deepEqual([versions(w, "plan"), textOf(w, "plan", "v3"), w.store.get("docs/plan/versions/v3").parentVersion], [["v1", "v2", "v3"], "# Roadmap\n", "v2"]);
@@ -294,7 +306,7 @@ test("stale: a version or draft made after it was last carried is never dropped;
   {
     const w = world();
     await opened(w);
-    w.gh.closePull(101, 1);
+    w.closePull(1);
     w.publish("plan", "hb", md("# Plan, third\n"));
     await w.kick();
     assert.deepEqual([w.doc("plan").currentVersion, versions(w, "plan")], ["v3", ["v1", "v2", "v3"]], "nothing of GitHub's came in over it");
@@ -306,7 +318,7 @@ test("stale: a version or draft made after it was last carried is never dropped;
   {
     const w = world();
     await opened(w);
-    w.gh.closePull(101, 1);
+    w.closePull(1);
     const prefix = draft(w, "plan", "# Plan, a later draft\n");
     await w.kick();
     assert.deepEqual([versions(w, "plan"), w.doc("plan").draft?.storagePrefix, drafted(w, prefix)], [["v1", "v2"], prefix, true], "the draft is never dropped");
@@ -342,7 +354,7 @@ test("stale: a version or draft made after it was last carried is never dropped;
     await w.kick();
     assert.deepEqual(w.item("plan").pr.carried, { version: "v2" }, "carried no further for the hour");
     refusing = false;
-    w.gh.closePull(101, 1);
+    w.closePull(1);
     w.clock += MIN;
     await w.kick();
     assert.deepEqual([w.doc("plan").currentVersion, versions(w, "plan")], ["v3", ["v1", "v2", "v3"]], "v3 stays, nothing dropped");
@@ -351,12 +363,84 @@ test("stale: a version or draft made after it was last carried is never dropped;
   }
 });
 
+test("a draft carried after the person closed it is never dropped: the pull request is let go of, and a new one carries it", async () => {
+  // The pulls step lists the pull request open; the person closes it before Bikeshed carries a draft saved since onto its branch.
+  const w = world();
+  await opened(w, { drafted: "# Plan, draft one\n" });
+  const later = draft(w, "plan", "# Plan, draft two\n");
+  let listed = false;
+  w.tap({
+    after: (req, path) => {
+      if (!listed && req.method === "GET" && path === "/repositories/101/pulls") {
+        listed = true;
+        queueMicrotask(() => w.closePull(1));
+      }
+    },
+  });
+  await w.kick();
+  w.tap({});
+  assert.deepEqual([pulls(w)[0].state, w.item("plan").pr.carried.draft], ["closed", later], "carried onto a pull request already closed");
+  w.clock += MIN;
+  await w.kick();
+  assert.deepEqual([versions(w, "plan"), w.doc("plan").draft?.storagePrefix, drafted(w, later)], [["v1", "v2"], later, true], "nothing dropped, nothing of GitHub's taken");
+  assert.deepEqual(pulls(w).map((p) => [p.number, p.state]), [[1, "closed"], [2, "open"]]);
+  assert.deepEqual(w.item("plan").pr.carried, { version: "v2", draft: later });
+});
+
+test("a person's commit on the branch after Bikeshed's last, then a close, still settles", async () => {
+  // The other way round: the head GitHub closed it at descends from Bikeshed's commit, so what Bikeshed carried was in it.
+  const w = world();
+  await opened(w);
+  w.push({ "docs/plan.md": "# Plan, resolved\n" }, { branch: "bikeshed/plan" });
+  w.closePull(1);
+  await w.kick();
+  assert.deepEqual([versions(w, "plan"), textOf(w, "plan", "v3")], [["v1", "v2", "v3"], GITHUB]);
+  agrees(w, GITHUB, "v3");
+});
+
+test("the carried draft discarded, then the pull request merged: nothing of it is taken, and a new pull request opens", async () => {
+  const w = world();
+  await opened(w, { drafted: "# Plan, a discarded draft\n" });
+  delete w.doc("plan").draft;
+  w.gh.mergePull(101, 1, { method: "merge", files: { "docs/plan.md": "# Plan, a discarded draft\n" } });
+  await w.kick();
+  assert.deepEqual([versions(w, "plan"), w.doc("plan").currentVersion], [["v1", "v2"], "v2"], "the discarded draft never comes back as a version");
+  assert.deepEqual(pulls(w).map((p) => [p.number, p.state]), [[1, "closed"], [2, "open"]]);
+  assert.deepEqual(w.item("plan").pr.carried, { version: "v2" });
+});
+
+test("a deduplicated settle that let go of its draft and stopped before its record agreed still comes to agree", async () => {
+  // As a pass that died between the revise and the record leaves it: the pull request seen closed, its draft gone, GitHub's copy the
+  // version it carried.
+  const w = world();
+  w.publish("plan", "hb", { title: "Plan", ...html("<p>Plan</p>") });
+  await w.pass();
+  w.push({ "docs/plan.html": "<p>Plan, on GitHub</p>" });
+  const page = Buffer.from("<p>Plan, in Bikeshed</p>");
+  w.publish("plan", "hb", { ...html(page.toString()), extra: { contentHash: listedHash([{ rel: "index.html", data: page }]), hashVersion: 2 } });
+  const prefix = `docs/plan/drafts/${randomBytes(8).toString("hex")}`;
+  w.bucket.objects.set(`${prefix}/index.html`, Buffer.from("<p>Plan, a draft</p>"));
+  w.doc("plan").draft = { baseVersion: "v2", storagePrefix: prefix, entry: "index.html", bytes: 20, updatedByEmail: "ana@example.com" };
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(w.item("plan").pr.carried, { version: "v2", draft: prefix });
+  w.push({ "docs/plan.html": "<p>Plan, in Bikeshed</p>" });
+  w.closePull(1);
+  const pr = w.item("plan").pr;
+  w.item("plan").pr = { ...pr, closed: { merged: false, at: Date.parse(pulls(w)[0].closedAt), bot: false } };
+  delete w.doc("plan").draft;
+  w.clock += MIN;
+  await w.kick();
+  assert.deepEqual([versions(w, "plan"), w.doc("plan").draft], [["v1", "v2"], undefined]);
+  agrees(w, "<p>Plan, in Bikeshed</p>", "v2", "docs/plan.html");
+  assert.deepEqual([ours(w), pulls(w).length, said(w, "plan").state], [[], 1, "synced"], "let go of, and no new pull request: both sides agree");
+});
+
 test("a bot's close opens a new pull request and changes nothing in Bikeshed", async () => {
   const w = world();
   const { prefix } = await opened(w, { drafted: "# Plan, a draft\n" });
-  w.gh.closePull(101, 1);
-  // The webhook kept who closed it, at the time GitHub says it closed.
-  w.conn().closers = { 1: { login: "stale[bot]", bot: true, at: Date.parse(pulls(w)[0].closedAt) } };
+  // The webhook keeps who closed it, at the time GitHub says it closed.
+  w.closePull(1, { login: "stale[bot]", bot: true });
   await w.kick();
   assert.deepEqual([versions(w, "plan"), w.doc("plan").draft?.storagePrefix, drafted(w, prefix)], [["v1", "v2"], prefix, true], "nothing changed in Bikeshed");
   assert.deepEqual(pulls(w).map((p) => [p.number, p.state]), [[1, "closed"], [2, "open"]]);
@@ -364,13 +448,42 @@ test("a bot's close opens a new pull request and changes nothing in Bikeshed", a
   assert.deepEqual(said(w, "plan"), { state: "conflict", reason: "changed-on-github", path: "docs/plan.md", pr: 2 });
 });
 
+test("a bot's close whose webhook comes after the pulls step saw it changes nothing in Bikeshed", async () => {
+  // The pulls step reads it closed before the delivery: no closer yet, so it marks it. The webhook then keeps the bot as its closer
+  // while the next loop has begun, after that loop read the connection: ingest, asking afresh, lets it go instead of settling.
+  const w = world();
+  const { prefix } = await opened(w, { drafted: "# Plan, a draft\n" });
+  w.closePull(1, { delivered: false });
+  let marked = false;
+  let delivered = false;
+  w.tap({
+    after: (req, path) => {
+      if (req.method !== "GET") return;
+      if (path === "/repositories/101/pulls/1") marked = true;
+      else if (marked && !delivered && path === "/repositories/101/branches/main") {
+        delivered = true;
+        w.conn().closers = { 1: { login: "stale[bot]", bot: true, at: Date.parse(pulls(w)[0].closedAt) } };
+      }
+    },
+  });
+  await w.kick();
+  w.tap({});
+  assert.equal(delivered, true);
+  assert.deepEqual([versions(w, "plan"), w.doc("plan").draft?.storagePrefix, drafted(w, prefix)], [["v1", "v2"], prefix, true], "nothing changed in Bikeshed");
+  assert.deepEqual(pulls(w).map((p) => [p.number, p.state]), [[1, "closed"], [2, "open"]]);
+});
+
 test("a missed webhook reads the close as a person's", async () => {
   // No closer kept at all, and one kept for an earlier close of the same pull request, a bot's: each is a person's close now.
   for (const kept of [undefined, (closedAt) => ({ 1: { login: "stale[bot]", bot: true, at: closedAt - 60_000 } })]) {
     const w = world();
     await opened(w);
-    w.gh.closePull(101, 1);
+    w.closePull(1, { delivered: false });
     if (kept) w.conn().closers = kept(Date.parse(pulls(w)[0].closedAt));
+    // While its webhook may still be on its way, nothing settles: a bot may have closed it.
+    await w.kick();
+    assert.deepEqual([versions(w, "plan"), w.item("plan").pr.closed?.merged, ours(w)], [["v1", "v2"], false, ["bikeshed/plan"]]);
+    w.clock += 3 * MIN;
     await w.kick();
     assert.deepEqual([versions(w, "plan"), textOf(w, "plan", "v3")], [["v1", "v2", "v3"], GITHUB]);
     agrees(w, GITHUB, "v3");
@@ -381,9 +494,10 @@ test("a missed webhook reads the close as a person's", async () => {
 test("the branch deleted with the pull request open reads as a person's close", async () => {
   const w = world();
   await opened(w);
-  // GitHub closes a pull request whose head branch goes.
+  // GitHub closes a pull request whose head branch goes; with no closer kept for it once its webhook could have come, a person's.
   w.gh.deleteBranch(101, "bikeshed/plan");
   assert.equal(pulls(w)[0].state, "closed");
+  w.clock += 3 * MIN;
   await w.kick();
   assert.deepEqual([versions(w, "plan"), textOf(w, "plan", "v3")], [["v1", "v2", "v3"], GITHUB]);
   agrees(w, GITHUB, "v3");
@@ -394,7 +508,7 @@ test("a pending suggestion holds the settle as suggestion; it settles once that 
   const w = world();
   await opened(w);
   w.store.set("docs/plan/versions/v2/annotations/s1", { resolved: false, suggestion: { state: "pending" }, anchor: { exact: "Plan" } });
-  w.gh.closePull(101, 1);
+  w.closePull(1);
   await w.kick();
   assert.deepEqual(said(w, "plan"), { state: "held", reason: "suggestion", path: "docs/plan.md" });
   assert.deepEqual([versions(w, "plan"), w.item("plan").pr.closed.merged, ours(w)], [["v1", "v2"], false, ["bikeshed/plan"]], "nothing settled yet");
@@ -409,7 +523,7 @@ test("a pending suggestion holds the settle as suggestion; it settles once that 
 test("reopened before the settle ran: nothing settles", async () => {
   const w = world();
   await opened(w);
-  w.gh.closePull(101, 1);
+  w.closePull(1);
   // The pulls step sees it closed and marks it; before the next loop settles it, the person reopens it.
   let seen = false;
   w.tap({
@@ -440,7 +554,7 @@ async function taken(w) {
 test("taken, closed: GitHub's file becomes the document's next version", async () => {
   const w = world();
   await taken(w);
-  w.gh.closePull(101, 1);
+  w.closePull(1);
   await w.kick();
   assert.deepEqual([versions(w, "plan"), textOf(w, "plan", "v2"), w.store.get("docs/plan/versions/v2").parentVersion], [["v1", "v2"], GITHUB, "v1"]);
   agrees(w, GITHUB, "v2");
@@ -451,7 +565,7 @@ test("taken, closed after the file was renamed away: the document is sent as new
   const w = world();
   await taken(w);
   w.push({ "docs/plan.md": null, "docs/plan-github.md": GITHUB }, { renames: { "docs/plan.md": "docs/plan-github.md" } });
-  w.gh.closePull(101, 1);
+  w.closePull(1);
   await w.kick();
   assert.deepEqual(versions(w, "plan"), ["v1"], "the document keeps its own copy");
   assert.equal(w.files()["docs/plan.md"], BIKESHED, "sent as new, at its path");

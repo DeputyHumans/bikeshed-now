@@ -375,3 +375,19 @@ test("without dropDraft, a revise makes the Firestore operations it made before 
   assert.deepEqual(await counted({ draft: DRAFT }, { noDraft: true }, PAGE), BEFORE.deduped);
   assert.deepEqual(await counted({}, { noDraft: true }, "<p>Plan, from GitHub</p>"), BEFORE.minted);
 });
+
+test("a deduplicated revise lets go of no draft its caller may not write: someone without edit rights, or a document in the Trash", async () => {
+  // As the mint asks in its transaction: refused, the draft stays.
+  const stranger = { uid: "u-stranger", email: "stranger@example.com", channel: "github", tokenId: "github:hb", via: "GitHub" };
+  await revising({ draft: DRAFT }, async ({ db, store, docRef, objects }) => {
+    const refused = await revise(db, docRef, PAGE, { dropDraft: DRAFT, actor: stranger, authorEmail: stranger.email });
+    assert.equal(refused.status, 403, JSON.stringify(refused));
+    assert.deepEqual([store.get("docs/plan").draft?.storagePrefix, store.get("docs/plan").liveEpoch, draftedIn(objects, DRAFT)], [DRAFT, "e0", true]);
+  });
+  await revising({ draft: DRAFT }, async ({ db, store, docRef, objects }) => {
+    store.get("docs/plan").trashed = { at: new Date(), by: owner.email, folderId: "f" };
+    const refused = await revise(db, docRef, PAGE, { dropDraft: DRAFT });
+    assert.equal(refused.status, 409, JSON.stringify(refused));
+    assert.deepEqual([store.get("docs/plan").draft?.storagePrefix, draftedIn(objects, DRAFT)], [DRAFT, true]);
+  });
+});

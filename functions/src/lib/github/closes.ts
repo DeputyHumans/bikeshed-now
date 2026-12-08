@@ -36,7 +36,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { asDocId, docRef } from "../address";
 import { GithubError, installationApi, type GithubApi } from "./client";
 import { Paused, readHead } from "./branch";
-import { closingComment, pullRecordOf, type PullRecord } from "./conflicts";
+import { closerOf, closingComment, pullRecordOf, samePull, type PullRecord } from "./conflicts";
 import { connectionRef, ours } from "./lease";
 import type { PlannedItem } from "./outbound";
 import { closePull, commentOn, deleteBranch, getPull, listOpenPulls, type Pull } from "./pullio";
@@ -89,14 +89,12 @@ export async function paced<T>(p: SendPass, bytes: number, call: () => Promise<T
 export async function keepPr(p: SendPass, docId: string, at: Place, expect: PullRecord | undefined | "any", next: PullRecord | null): Promise<boolean> {
   const connRef = connectionRef(p.db, p.connId);
   const ref = connRef.collection("items").doc(docId);
-  const same = (a: PullRecord | undefined, b: PullRecord | undefined) =>
-    a?.branch === b?.branch && a?.base === b?.base && a?.head === b?.head && a?.next === b?.next && a?.number === b?.number && a?.kind === b?.kind;
   const kept = await p.db.runTransaction(async (tx) => {
     const c = await tx.get(connRef);
     if (!c.exists || !ours(p, c.data()?.lease)) return "lost" as const;
     const snap = await tx.get(ref);
     const had = recordOf(snap.data());
-    if (expect !== "any" && !same(had?.pr, expect)) return "moved" as const;
+    if (expect !== "any" && !samePull(had?.pr, expect)) return "moved" as const;
     if (next !== null && !had) tx.set(ref, { root: at.root, path: at.path, paths: {}, version: null, gitOf: {}, pr: next });
     else if (next !== null) tx.update(ref, { pr: next });
     else if (had && Object.keys(had.paths).length === 0 && had.version === null) tx.delete(ref);
@@ -262,31 +260,23 @@ export async function closeRemoved(p: SendPass, folderId: string): Promise<"done
   return "done";
 }
 
-
-/** Who closed a pull request, as the `pull_request` webhook kept it (`closers`): a bot's close only when kept for this close. */
-function closedByBot(conn: DocumentData, pull: Pull): boolean {
-  const kept = (conn.closers as Record<string, { bot?: unknown; at?: unknown }> | undefined)?.[String(pull.number)];
-  if (kept?.bot !== true) return false;
-  // One kept from an earlier close, this close's webhook missed, says nothing of who closed it now: a person, then.
-  return pull.closedAt === null || (typeof kept.at === "number" && kept.at >= pull.closedAt);
-}
-
 /**
  * What GitHub made of each open pull request of Bikeshed's in `open`, those whose records the pass serves, each numbered (call 6): one
  * paged list of those open into the connected branch, then each it leaves out read alone. Merged, or closed by a person, it is marked
  * `closed`, for ingest to settle; closed by a bot, it is let go of, its branch deleted while still Bikeshed's own, so its document gets
- * a new one. One still open, or that GitHub has no more, is left as it is. Answers what each record it changed now holds, null for
- * one let go of. A wait GitHub asks for stops it, what was seen kept; GitHub failing otherwise leaves the rest for a later loop.
+ * a new one. One closed with no closer kept for it is marked too, for ingest to ask again (`closerOf`). One still open, or that GitHub
+ * has no more, is left as it is. Answers what each record it changed now holds, null for one let go of. A wait GitHub asks for stops
+ * it, what was seen kept; GitHub failing otherwise leaves the rest for a later loop, `blind`: what it couldn't read may have closed.
  */
-export async function seeClosed(gh: Gh, conn: DocumentData, open: [string, Place, PullRecord][]): Promise<{ seen: Map<string, PullRecord | null>; wait?: GithubError }> {
+export async function seeClosed(gh: Gh, conn: DocumentData, open: [string, Place, PullRecord][]): Promise<{ seen: Map<string, PullRecord | null>; wait?: GithubError; blind?: true }> {
   const seen = new Map<string, PullRecord | null>();
   if (open.length === 0) return { seen };
   const { p, api, repoId } = gh;
-  const stopped = (error: unknown): { wait?: GithubError } => {
+  const stopped = (error: unknown): { wait?: GithubError; blind?: true } => {
     if (rateLimited(error)) return { wait: error as GithubError };
     if (!(error instanceof GithubError)) throw error;
     console.warn(`[github] pull requests not read: ${p.connId} ${error.status}`);
-    return {};
+    return { blind: true };
   };
   let listed: Set<number>;
   try {
@@ -303,7 +293,7 @@ export async function seeClosed(gh: Gh, conn: DocumentData, open: [string, Place
       return { seen, ...stopped(error) };
     }
     if (pull?.state !== "closed") continue;
-    if (!pull.merged && closedByBot(conn, pull)) {
+    if (!pull.merged && closerOf(conn.closers, pull, p.now()) === "bot") {
       // A bot's close changes nothing in Bikeshed: the document, still changed on both sides, gets a new pull request.
       try {
         await finishSettled(gh, docId, at, pr);

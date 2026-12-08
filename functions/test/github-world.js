@@ -138,7 +138,10 @@ function world({ maps = ["hb"], conn = {}, history = [], branch = "main" } = {})
     state: "active", createdAt: at, claimsVersion: maps.length, ...conn,
   };
   const { db, store } = fakeFirestore(records);
+  // GitHub closes a pull request at the world's own time, as a pass reads it.
+  let w;
   const gh = fakeGithub({
+    now: () => w.clock,
     installations: [{ id: 7, account: { login: "ana-gh" } }],
     repos: { 7: [REPO()] },
     branches: { 101: { [branch]: { sha: BASE, tree: TREE0 } } },
@@ -170,7 +173,7 @@ function world({ maps = ["hb"], conn = {}, history = [], branch = "main" } = {})
       for (const [k, d] of saved) if (d) Object.defineProperty(admin, k, d); else delete admin[k];
     }
   };
-  const w = {
+  w = {
     db, store, gh, bucket, users, run,
     /** The Realtime Database's data, or null for a deployment without one. */
     rtdb: null,
@@ -199,6 +202,17 @@ function world({ maps = ["hb"], conn = {}, history = [], branch = "main" } = {})
       return out;
     },
     asked: (method, fragment) => gh.requests.filter((r) => r.method === method && r.path.includes(fragment)),
+    /**
+     * Someone closes pull request `n` on GitHub, unmerged, and the `pull_request` webhook keeps who did, as the endpoint keeps it
+     * (`closers`): `login`, a bot when `bot`, at GitHub's `closed_at`. `delivered: false` is a webhook missed, or still on its way.
+     */
+    closePull(n, { login = "dana-k", bot = false, delivered = true } = {}) {
+      gh.closePull(101, n);
+      if (!delivered) return;
+      const at = Date.parse(gh.state.pulls[101].find((x) => x.number === n).closedAt);
+      const conn = store.get(CONN);
+      conn.closers = { ...(conn.closers ?? {}), [String(n)]: { login, bot, at } };
+    },
     /**
      * A version of `id`, published by `by` into `folderId`, as a publish stores it: each file once by its SHA-256, or, `legacy`,
      * under the version's own prefix. `sizes` says what the record claims, for a file too large to hold here.

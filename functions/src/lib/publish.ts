@@ -470,7 +470,7 @@ export async function reviseDocument(args: {
   if (!("versionId" in committed)) return committed;
   // Nothing to mint: the draft it was told to let go of goes all the same, as it would have with the version.
   if (committed.deduped && args.dropDraft !== undefined) {
-    const kept = await dropDraftAlone(args.db, docRef, baseVersion, args.dropDraft);
+    const kept = await dropDraftAlone(args.db, docRef, baseVersion, args.dropDraft, { actor: args.actor, authorEmail: args.authorEmail, k: args.k, editorsOnly: args.editorsOnly });
     if (kept) return kept;
   }
   const warnings = await agentsWarnings(docRef, compiled.files);
@@ -861,27 +861,41 @@ function dropsDraft(prefix: string | undefined, doc: admin.firestore.DocumentDat
 
 /**
  * A deduplicated revise told to let go of a draft (SPEC §27): that draft goes, as a commit of a draft identical to the head lets its
- * own go, the live session retired with it, while the document is still at `base` and nobody is in the editor. Any other draft
- * refuses as `noDraft` does, and a newer version as stale. Nothing when there is no draft.
+ * own go, the live session retired with it, while the document is still at `base`, nobody is in the editor, and the caller may still
+ * write it, as the mint asks in its transaction (a document in the Trash included). Any other draft refuses as `noDraft` does, and a
+ * newer version as stale. Nothing when there is no draft.
  */
-async function dropDraftAlone(db: Db, docRef: admin.firestore.DocumentReference, base: string, prefix: string): Promise<StaleRefusal | EditingRefusal | null> {
+async function dropDraftAlone(
+  db: Db,
+  docRef: admin.firestore.DocumentReference,
+  base: string,
+  prefix: string,
+  who: { actor: Actor; authorEmail: string; k?: string | null; editorsOnly?: boolean },
+): Promise<StaleRefusal | EditingRefusal | AuthorityRefusal | null> {
   const docId = asDocId(docRef.id);
   if ((await docRef.get()).data()?.draft == null) return null;
   const editing = await editorsRefusal(docId, "published");
   if ("refusal" in editing) return editing.refusal;
   let dropped: unknown;
   let retiredEpoch = "initial";
-  const outcome = await db.runTransaction(async (tx) => {
-    dropped = undefined;
-    const cur = (await tx.get(docRef)).data();
-    if (cur?.currentVersion !== base) return "stale" as const;
-    if (cur?.draft == null) return "none" as const;
-    if (!dropsDraft(prefix, cur)) return "drafted" as const;
-    dropped = cur.draft;
-    retiredEpoch = String(cur.liveEpoch ?? "initial");
-    tx.update(docRef, { draft: FieldValue.delete(), liveEpoch: randomUUID(), updatedAt: now() });
-    return "dropped" as const;
-  });
+  let outcome: "stale" | "none" | "drafted" | "dropped";
+  try {
+    outcome = await db.runTransaction(async (tx) => {
+      dropped = undefined;
+      const cur = (await tx.get(docRef)).data();
+      if (cur?.currentVersion !== base) return "stale" as const;
+      if (cur?.draft == null) return "none" as const;
+      if (!dropsDraft(prefix, cur)) return "drafted" as const;
+      await assertWriteAuthority(tx, docRef, cur, { uid: who.actor.uid ?? "", emailLower: who.authorEmail }, { k: who.k, editorsOnly: who.editorsOnly });
+      dropped = cur.draft;
+      retiredEpoch = String(cur.liveEpoch ?? "initial");
+      tx.update(docRef, { draft: FieldValue.delete(), liveEpoch: randomUUID(), updatedAt: now() });
+      return "dropped" as const;
+    });
+  } catch (e) {
+    if (e instanceof WriteAuthorityError) return { ...e.detail, status: e.status, error: e.message } as AuthorityRefusal;
+    throw e;
+  }
   if (outcome === "stale" || outcome === "drafted") {
     const currentVersion = String((await docRef.get()).data()?.currentVersion ?? "");
     return outcome === "stale"

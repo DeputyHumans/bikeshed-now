@@ -1074,7 +1074,7 @@ test("a pull request a person merged or closed before Bikeshed could gets no com
   const w = world();
   await opened(w);
   // Closed on GitHub, unseen by Bikeshed: no delivery yet.
-  w.gh.closePull(101, 1);
+  w.closePull(1);
   await w.run(() => trashDocument(ctxOf(w), "deck"));
   w.gh.requests.length = 0;
   await w.kick();
@@ -1236,7 +1236,7 @@ test("while a pull request is open, each loop lists those open once, and reads a
   assert.deepEqual(listed().map((r) => new URL(r.url).search), ["?state=open&base=main&per_page=100"]);
   assert.deepEqual([alone(1).length, alone(2).length], [0, 0]);
   // One closed: the list leaves it out, so it alone is read, marked, and settled by the next loop, which reads it once more.
-  w.gh.closePull(101, 1);
+  w.closePull(1);
   w.gh.requests.length = 0;
   w.clock += MIN;
   await w.kick();
@@ -1275,7 +1275,7 @@ test("a mapping removed while a pull request waits to settle deletes its branch,
   const w = world();
   await opened(w);
   w.store.set("docs/deck/versions/v2/annotations/s1", { resolved: false, suggestion: { state: "pending" }, anchor: { exact: "Deck" } });
-  w.gh.closePull(101, 1);
+  w.closePull(1);
   await w.kick();
   assert.deepEqual([said(w, "deck").reason, w.item("deck").pr.closed.merged, ours(w)], ["suggestion", false, ["bikeshed/deck"]]);
   w.gh.requests.length = 0;
@@ -1287,4 +1287,21 @@ test("a mapping removed while a pull request waits to settle deletes its branch,
   assert.equal(w.mapping("hb"), undefined, "removed");
   assert.deepEqual([ours(w), pulls(w)[0].comments, w.asked("PATCH", "/pulls/1").length], [[], [], 0], "its branch deleted, never commented on or closed again");
   assert.equal(w.doc("deck").currentVersion, "v2", "nothing settled");
+});
+
+test("a loop in which GitHub can't say which pull requests are open carries none further, and says each one's number", async () => {
+  // One may have closed: what it carries must stay what it held when it did, so a draft saved since waits for a loop that can read.
+  const w = world();
+  const { agreed, first } = await opened(w);
+  draft(w, "deck", "# Deck, a draft\n");
+  let failing = true;
+  const bad = { status: 502, headers: { "content-type": "application/json" }, body: JSON.stringify({ message: "bad gateway" }) };
+  w.tap({ before: (req, path) => (failing && req.method === "GET" && path === "/repositories/101/pulls" ? bad : undefined) });
+  await w.kick();
+  assert.deepEqual([above(w, "bikeshed/deck", agreed).map((c) => c.sha), w.item("deck").pr.carried], [[first], { version: "v2" }], "carried no further");
+  assert.equal(said(w, "deck").pr, 1);
+  failing = false;
+  w.clock += MIN;
+  await w.kick();
+  assert.equal(above(w, "bikeshed/deck", agreed).length, 2, "carried once GitHub could say");
 });

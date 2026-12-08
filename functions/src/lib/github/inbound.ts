@@ -991,7 +991,8 @@ function renamedTo(
 
 /**
  * A record whose pull request GitHub merged or a person closed (call 6). It settles only while Bikeshed's side is still what the pull
- * request last carried: the document live, at the version it carried, with no draft but the one it carried. Otherwise it is let go of,
+ * request last carried: the document live, at the version it carried, with the draft it carried and no other, or none when it carried
+ * none. Otherwise it is let go of,
  * and nothing in Bikeshed is dropped. Where the pull request carried the document, at the place Bikeshed has it, GitHub's copy there
  * becomes the document's, weighed against the copy carried, so the version is exactly GitHub's copy and none when the bytes are the
  * same. The page a draft was laid over is always taken, so the draft's bytes are never mistaken for the version's. Not there: one
@@ -1001,7 +1002,8 @@ function renamedTo(
 function settling(s: Scope, doc: InboundDoc, rec: InboundRecord, st: NonNullable<InboundRecord["settling"]>): { decision: Decision } | { against: Files } | { letGo: true } {
   const { branch, ignored, currentPath } = s;
   const letGo = { letGo: true as const };
-  if (!doc.live || doc.currentVersion !== st.version || (doc.currentDraft !== undefined && doc.currentDraft !== st.draft)) return letGo;
+  // A draft saved since, or the one it carried discarded: the working copy changed after it was last carried.
+  if (!doc.live || doc.currentVersion !== st.version || doc.currentDraft !== st.draft) return letGo;
   const place = currentPath(doc);
   if (place === undefined) return letGo;
   // The copy it carried, by its paths in the version, at the place Bikeshed has the document: one it carried elsewhere moved since.

@@ -53,7 +53,8 @@
 //   POST  issues/{n}/labels {labels}             -> 200 the labels; POST issues/{n}/comments {body} -> 201
 //   POST  pulls/{n}/requested_reviewers {reviewers} -> 201; 422 for a login `collaborators` ({ [repoId]: [login] }, when set) does not list
 // `pulls` is { [repoId]: [pull] } with a `number` counter per repository; `gh.mergePull(repoId, n, {method, files?})`, `gh.closePull(repoId, n)` and
-// `gh.reopenPull(repoId, n)` act as the person on GitHub who merges, closes or reopens one: a merge makes the base branch's new head, and `files` ({ path: text|null }) stands for what a resolution put
+// `gh.reopenPull(repoId, n)` act as the person on GitHub who merges, closes or reopens one, closing it at `now()` (an option; the real
+// clock without it): a merge makes the base branch's new head, and `files` ({ path: text|null }) stands for what a resolution put
 // where both sides changed a path, which is otherwise refused.
 // A branch moves to the commit and its tree, so `branches/{b}` and `git/trees/{sha}?recursive=1` show the result. A tree is stored as flat blob paths, and listed as GitHub lists one: a `type: "tree"` entry (mode 040000) for every directory, so a directory is gone when its last file is.
 // Tree and commit shas are not real git hashes; only `blobSha` is.
@@ -374,7 +375,7 @@ function fakeGithub(options = {}) {
     p.sha = headOf(repoId, p.head)?.sha ?? p.sha;
     p.state = "closed";
     p.merged = merged;
-    p.closedAt = new Date().toISOString();
+    p.closedAt = new Date(state.now ? state.now() : Date.now()).toISOString();
     if (merged) p.mergedAt = p.closedAt;
   }
   const treeSha = (tree) => crypto.createHash("sha1").update(`tree\n${tree.map((e) => `${e.mode} ${e.path} ${e.sha}`).join("\n")}`).digest("hex");

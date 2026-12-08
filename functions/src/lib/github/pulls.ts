@@ -83,7 +83,7 @@ import { credentialIn, isAgentInstructions } from "../credentials";
 import { versionStoragePrefix } from "../storage";
 import { GithubError, installationApi, type GithubApi } from "./client";
 import { descendsFrom, Paused, readHead, readMappingTrees, type TreeEntry } from "./branch";
-import { branchName, closedPull, closingPull, openPull as pullIsOpen, PULL_LABEL, pullBody, pullKey, pullRefusedLately, PULLS_PER_LOOP, pullTitle, settledPull, type Owed, type PullRecord } from "./conflicts";
+import { branchName, closedPull, closingPull, currentDraftOf, openPull as pullIsOpen, PULL_LABEL, pullBody, pullKey, pullRefusedLately, PULLS_PER_LOOP, pullTitle, settledPull, type Owed, type PullRecord } from "./conflicts";
 import { closeOne, drop, fileNameOf, finishSettled, keepPr, paced, rateLimited, refused, seeClosed, type Gh, type Place } from "./closes";
 import { gitBlobSha, isUtf8Text } from "./gitsha";
 import { rememberUnreadable } from "./ingest";
@@ -173,7 +173,7 @@ export async function runPulls(s: Send, g: Gathered, plan: Plan): Promise<{ wait
     .filter(([docId, rec]) => served(docId) && pullIsOpen(rec.pr) && rec.pr.number !== undefined)
     .sort(([a], [b]) => byString(a, b))
     .map(([docId, rec]): [string, Place, PullRecord] => [docId, placeOf(docId), rec.pr!]);
-  const { seen, wait: early } = await seeClosed(gh, conn, watched);
+  const { seen, wait: early, blind } = await seeClosed(gh, conn, watched);
   if (early) return { wait: early };
   if (seen.size > 0 && !(await patchConnection(p, { dirty: true }))) throw new LeaseLost();
   const prOf = (docId: string) => (seen.has(docId) ? seen.get(docId) ?? undefined : g.records.get(docId)?.pr);
@@ -195,7 +195,12 @@ export async function runPulls(s: Send, g: Gathered, plan: Plan): Promise<{ wait
     const pr = is.open ? now : undefined;
     // A close a pass began and didn't finish is finished first, whatever its document is now.
     if (served(docId) && is.closing) todo.push({ docId, planned, act: "close", pr: now });
-    else if (planned.state === "conflict" && planned.pull !== undefined) todo.push({ docId, planned, act: pr?.number !== undefined ? "keep" : "open", ...(pr ? { pr } : {}) });
+    else if (planned.state === "conflict" && planned.pull !== undefined) {
+      // GitHub couldn't say this loop whether an open one is still open: it is carried no further, since it may have closed, and
+      // what it carries must stay what it held when it did. It says its number meanwhile.
+      if (blind && pr?.number !== undefined) planned.pr = pr.number;
+      else todo.push({ docId, planned, act: pr?.number !== undefined ? "keep" : "open", ...(pr ? { pr } : {}) });
+    }
     // Open while its document no longer stands in a conflict: in the Trash, or no longer syncing.
     else if (pr && served(docId)) todo.push({ docId, planned, act: "close", pr });
   }
@@ -272,10 +277,10 @@ export async function runPulls(s: Send, g: Gathered, plan: Plan): Promise<{ wait
   return wait ? { wait } : {};
 }
 
-/** A draft of the version the document is at now, which the working copy holds; none for a draft of an older one. */
+/** A draft of the version the document is at now, which the working copy holds; none for a draft of an older one (`currentDraftOf`). */
 function draftOf(data: DocumentData): { storagePrefix: string } | undefined {
-  const d = data.draft as { baseVersion?: unknown; storagePrefix?: unknown } | null | undefined;
-  return d && typeof d.storagePrefix === "string" && d.storagePrefix !== "" && d.baseVersion === data.currentVersion ? { storagePrefix: d.storagePrefix } : undefined;
+  const storagePrefix = currentDraftOf(data);
+  return storagePrefix !== undefined ? { storagePrefix } : undefined;
 }
 
 /**

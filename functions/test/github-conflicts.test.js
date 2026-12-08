@@ -112,3 +112,44 @@ test("a record's pr is read as written, anything else dropped; one seen closed i
   assert.equal(pullRefusedLately({ unreadable: { "pull:d2": 1000 } }, "d1", 1000), false);
   assert.equal(pullRefusedLately({}, "d1", 1000), false);
 });
+
+test("samePull: one definition of a record's pull request unchanged, as far as it has gone, for every write of `pr` (ruling 5a-R29)", () => {
+  const { samePull } = lib();
+  const sha = (c) => c.repeat(40);
+  const pr = { branch: "bikeshed/plan", base: sha("a"), kind: "changed", number: 3, head: sha("b"), next: sha("c"), closed: { merged: false, at: 5, bot: false }, closing: true, at: 1 };
+  assert.equal(samePull(pr, { ...pr }), true);
+  // What it owes and what it carried move only with one of the fields compared.
+  assert.equal(samePull(pr, { ...pr, owed: ["label"], carried: { version: "v9" }, paths: {}, at: 2 }), true);
+  for (const [field, value] of [["branch", "bikeshed/other"], ["base", sha("d")], ["kind", "taken"], ["number", 4], ["head", sha("e")], ["next", undefined], ["closed", undefined], ["closed", { merged: false, at: 6, bot: false }], ["closing", undefined]]) {
+    assert.equal(samePull(pr, { ...pr, [field]: value }), false, `${field} differs`);
+  }
+  assert.equal(samePull(undefined, undefined), true);
+  assert.equal(samePull(pr, undefined), false);
+});
+
+test("currentDraftOf: the draft a working copy holds is one of the version the document is at now, by its prefix (ruling 5a-R29)", () => {
+  const { currentDraftOf } = lib();
+  assert.equal(currentDraftOf({ currentVersion: "v2", draft: { baseVersion: "v2", storagePrefix: "docs/d/drafts/x" } }), "docs/d/drafts/x");
+  assert.equal(currentDraftOf({ currentVersion: "v2", draft: { baseVersion: "v1", storagePrefix: "docs/d/drafts/x" } }), undefined, "a draft of an older version");
+  assert.equal(currentDraftOf({ currentVersion: "v2", draft: { baseVersion: "v2", storagePrefix: "" } }), undefined);
+  assert.equal(currentDraftOf({ currentVersion: "v2", draft: null }), undefined);
+  assert.equal(currentDraftOf({ currentVersion: "v2" }), undefined);
+});
+
+test("closerOf: a bot only by a closer kept for this close; none kept is a person's once its webhook could have come", () => {
+  const { closerOf, CLOSE_GRACE_MS } = lib();
+  const pull = { number: 7, closedAt: 1_000_000 };
+  const now = pull.closedAt + CLOSE_GRACE_MS + 1;
+  assert.equal(closerOf({ 7: { login: "stale[bot]", bot: true, at: pull.closedAt } }, pull, pull.closedAt + 1), "bot");
+  assert.equal(closerOf({ 7: { login: "dana-k", bot: false, at: pull.closedAt } }, pull, pull.closedAt + 1), "person");
+  // One kept from an earlier close says nothing of this one.
+  assert.equal(closerOf({ 7: { login: "stale[bot]", bot: true, at: pull.closedAt - 1 } }, pull, now), "person");
+  assert.equal(closerOf({ 7: { login: "stale[bot]", bot: true, at: pull.closedAt - 1 } }, pull, pull.closedAt + 1), "unknown");
+  // None kept: its webhook may be on its way, then missed.
+  assert.equal(closerOf(undefined, pull, pull.closedAt + CLOSE_GRACE_MS - 1), "unknown");
+  assert.equal(closerOf({}, pull, now), "person");
+  assert.equal(closerOf({ 8: { login: "stale[bot]", bot: true, at: pull.closedAt } }, pull, now), "person", "another pull request's closer");
+  // GitHub saying no time: a kept closer counts, and none kept is a person's.
+  assert.equal(closerOf({ 7: { login: "stale[bot]", bot: true, at: 1 } }, { number: 7, closedAt: null }, now), "bot");
+  assert.equal(closerOf(undefined, { number: 7, closedAt: null }, now), "person");
+});

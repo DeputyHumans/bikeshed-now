@@ -111,6 +111,51 @@ export const closedPull = (pr: PullRecord | undefined): pr is PullRecord => pr !
  */
 export const settledPull = (pr: PullRecord | undefined): pr is PullRecord => pr !== undefined && pr.closed !== undefined && pr.closing === true;
 
+/**
+ * Whether a record still holds the pull request `b` names, as far as it has gone: the same branch, start, kind and number, at the same
+ * commit and with the same one written ahead, seen closed at the same time and closing or not alike. What every write of a record's
+ * `pr` checks first, under the lease (lib/github/closes.ts `keepPr`, lib/github/ingest.ts): what it owes and what it carried move only
+ * with one of these, so they are not compared.
+ */
+export const samePull = (a: PullRecord | undefined, b: PullRecord | undefined): boolean =>
+  a?.branch === b?.branch &&
+  a?.base === b?.base &&
+  a?.kind === b?.kind &&
+  a?.number === b?.number &&
+  a?.head === b?.head &&
+  a?.next === b?.next &&
+  a?.closed?.at === b?.closed?.at &&
+  a?.closing === b?.closing;
+
+/**
+ * A document's working copy's draft, by its storage prefix: a saved draft of the version the document is at now, or none, a draft of an
+ * older one included. A pull request carries it (lib/github/pulls.ts), and settling tells it from one saved since (lib/github/ingest.ts),
+ * so both read it here.
+ */
+export function currentDraftOf(data: { draft?: unknown; currentVersion?: unknown }): string | undefined {
+  const d = data.draft as { baseVersion?: unknown; storagePrefix?: unknown } | null | undefined;
+  return d && typeof d.storagePrefix === "string" && d.storagePrefix !== "" && d.baseVersion === data.currentVersion ? d.storagePrefix : undefined;
+}
+
+/**
+ * How long after GitHub closed a pull request its `pull_request` webhook may still be on its way (ms). A close no closer is kept for
+ * yet, younger than this, isn't settled: a bot may have closed it. Older, it is a person's, its webhook missed (call 6).
+ */
+export const CLOSE_GRACE_MS = 2 * 60 * 1000;
+
+/**
+ * Who closed a pull request, as the `pull_request` webhook kept it on the connection (`closers`): `bot` only when the closer kept is for
+ * this close, `person` when none is kept for it and the close is older than `CLOSE_GRACE_MS` at `now`, its webhook missed, and
+ * `unknown` while one may still be on its way.
+ */
+export function closerOf(closers: unknown, pull: { number: number; closedAt: number | null }, now: number): "bot" | "person" | "unknown" {
+  const kept = isMap(closers) ? closers[String(pull.number)] : undefined;
+  // One kept from an earlier close says nothing of who closed it now.
+  const forThis = isMap(kept) && (pull.closedAt === null || (typeof kept.at === "number" && kept.at >= pull.closedAt));
+  if (forThis) return kept.bot === true ? "bot" : "person";
+  return pull.closedAt !== null && now - pull.closedAt < CLOSE_GRACE_MS ? "unknown" : "person";
+}
+
 /** Whether GitHub refused this document's pull request under an hour before `now`, by the connection's `unreadable`. */
 export function pullRefusedLately(conn: { unreadable?: unknown }, docId: string, now: number): boolean {
   const at = isMap(conn.unreadable) ? conn.unreadable[pullKey(docId)] : undefined;
