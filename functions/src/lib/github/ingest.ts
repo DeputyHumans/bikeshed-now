@@ -1539,6 +1539,22 @@ class Run {
     return out;
   }
 
+  /**
+   * A record of a pull request's alone names no file, so settling it reads the document's shape from what its pull request carried,
+   * where the document is now: one file when that holds its file at its place, a directory when it holds files beneath its directory
+   * there. Its record's own `path` was its place when the pull request opened, and a rename or move since leaves it behind, so it is
+   * never read for this (ruling 5a-R33). Carried somewhere else, it is neither, and settling lets it go as it would.
+   */
+  private carriedShape(d: { data: DocumentData; folderId: string }, rec: ItemRecord): "file" | "directory" | undefined {
+    const carried = rec.pr?.paths;
+    const dir = this.folders.get(d.folderId)?.dir;
+    const fileName = d.data.fileName;
+    if (!carried || dir === undefined || typeof fileName !== "string" || fileName === "") return undefined;
+    if (Object.hasOwn(carried, join(dir, fileName))) return "file";
+    const at = join(dir, directoryOf(kindOf(d.data), fileName));
+    return Object.keys(carried).some((p) => p.startsWith(`${at}/`)) ? "directory" : undefined;
+  }
+
   /** The plan's input: every listed document and folder, every record, and GitHub's side with compare's renames. */
   private async input(): Promise<InboundInput> {
     const docs: Record<string, InboundDoc> = {};
@@ -1553,9 +1569,7 @@ class Run {
         currentVersion: typeof d.data.currentVersion === "string" ? d.data.currentVersion : null,
         draft: d.data.draft !== undefined && d.data.draft !== null,
         page: v ? pageOf(v) : "",
-        // A record of a pull request's alone names no file: settling it, the paths its pull request carried say the shape, so a
-        // directory never sent settles as one (ruling 5a-R33).
-        shape: recordShape(rec) ?? (rec && this.settling.has(docId) && rec.pr?.paths ? recordShape({ path: rec.path, paths: rec.pr.paths }) : undefined) ?? "file",
+        shape: recordShape(rec) ?? (rec && this.settling.has(docId) ? this.carriedShape(d, rec) : undefined) ?? "file",
         fileName: typeof d.data.fileName === "string" ? d.data.fileName : "",
         kind: kindOf(d.data),
         ...(d.placed ? { placedBy: storedPlacements(d.data).find((p) => p.folderId === d.folderId)?.byUid ?? "" } : {}),

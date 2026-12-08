@@ -586,3 +586,29 @@ test("taken, merged: the record agrees the head", async () => {
   agrees(w, BIKESHED, "v1");
   assert.deepEqual([ours(w), said(w, "plan").state], [[], "synced"]);
 });
+
+for (const withDraft of [false, true]) {
+  test(`a taken pull request whose document was renamed in Bikeshed while it was open settles at its new name when merged${withDraft ? ", the draft it carried dropped" : ""}`, async () => {
+    // A record of the pull request's alone names no file, and its `path` is where the document was when the pull request opened: the
+    // shape is read from what the pull request carried where the document is now, so a page renamed since still settles as a page.
+    const w = world();
+    w.push({ "docs/plan.md": GITHUB });
+    w.publish("plan", "hb", { title: "Plan", ...md(BIKESHED) });
+    await w.pass();
+    assert.equal(w.item("plan").pr.kind, "taken");
+    w.clock += MIN;
+    w.doc("plan").fileName = "roadmap.md";
+    const prefix = withDraft ? draft(w, "plan", "# Plan, a draft\n") : undefined;
+    await w.kick();
+    assert.deepEqual(Object.keys(w.item("plan").pr.paths), ["docs/roadmap.md"], "carried at its new name");
+    w.clock += MIN;
+    w.gh.mergePull(101, 1, { method: "squash" });
+    await w.kick();
+    w.clock += MIN;
+    await w.kick();
+    assert.deepEqual(versions(w, "plan"), withDraft ? ["v1", "v2"] : ["v1"], "the merged copy is the next version, none when it is the same");
+    if (withDraft) assert.deepEqual([textOf(w, "plan", "v2"), w.doc("plan").draft, drafted(w, prefix)], ["# Plan, a draft\n", undefined, false]);
+    const rec = w.item("plan");
+    assert.deepEqual([w.doc("plan").sync.state, rec.path, Object.keys(rec.paths), rec.version, rec.pr], ["synced", "docs/roadmap.md", ["docs/roadmap.md"], withDraft ? "v2" : "v1", undefined]);
+  });
+}

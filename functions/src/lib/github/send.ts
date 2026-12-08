@@ -106,6 +106,7 @@ import { openPull as pullIsOpen, pullRecordOf, pullRefusedLately, type PullRecor
 import { publicByHome, publicNow, repoMayHold, visibilityOf } from "./connect";
 import { gitBlobSha, isUtf8Text } from "./gitsha";
 import { IGNORE_FILE, IGNORE_MAX_BYTES, ignoring, parseIgnore, type IgnoreRules } from "./ignore";
+import { classify } from "./classify";
 import { IMPORTED_MODES, leftOut, pageOfRecord, shapeOf, type InboundHold } from "./inbound";
 import { directoryOf, type LayoutOutput } from "./layout";
 import { chunkNames, fileNameIn, formatOf, layoutOfVersion, MAX_FILE_BYTES, pageOfVersion, SEED_CHUNK } from "./laidout";
@@ -1265,15 +1266,26 @@ function withCopies(items: PlanItem[], g: Gathered, github: ReadonlyMap<string, 
 }
 
 /**
- * Each live directory item never sent, its files beneath its directory on
- * GitHub that it doesn't write: one a unit there would hold, a file of mode
- * 100644 or 100755 that is not left out (lib/github/inbound.ts `leftOut`),
- * nor matched by .bikeshedignore. The plan weighs them as a difference,
- * holding the item `taken-on-github` for a pull request, so a joined
- * directory is never agreed as the document's while GitHub holds more in it
- * (ruling 5a-R33). The branch is walked once, for all of them.
+ * Each live directory item never sent whose directory GitHub holds a unit
+ * at, a bundle, a template or a design, which joins it (rulings 5a-R31,
+ * 5a-R35): its files beneath that directory on GitHub that it doesn't
+ * write, each one a unit there would hold, a file of mode 100644 or 100755
+ * that is not left out (lib/github/inbound.ts `leftOut`), nor matched by
+ * .bikeshedignore. The plan weighs them as a difference, holding the item
+ * `taken-on-github` for a pull request, so a joined directory is never
+ * agreed as the document's while GitHub holds more in it (ruling 5a-R33). A
+ * directory with no unit there, pictures alone say, is no difference: the
+ * item goes beside what it holds. The branch is walked once for all of
+ * them, and a mapping is classified (lib/github/classify.ts) only when one
+ * of its items has such a file.
  */
-function withBeneath(items: PlanItem[], g: Gathered, github: ReadonlyMap<string, TreeEntry>, ignored: (path: string, dir: boolean) => boolean): PlanItem[] {
+function withBeneath(
+  items: PlanItem[],
+  g: Gathered,
+  github: ReadonlyMap<string, TreeEntry>,
+  ignored: (path: string, dir: boolean) => boolean,
+  spaceOf: (root: string) => Kind,
+): PlanItem[] {
   const dirs = new Map<string, PlanItem>();
   for (const it of items) {
     const rec = g.records.get(it.docId);
@@ -1294,7 +1306,16 @@ function withBeneath(items: PlanItem[], g: Gathered, github: ReadonlyMap<string,
       break;
     }
   }
-  return items.map((it) => (found.has(it.docId) ? { ...it, beneath: found.get(it.docId)!.sort(byString) } : it));
+  if (found.size === 0) return items;
+  // Only a directory the classifier reads as a unit, weighed as arrivals weigh it, beside what the records account for.
+  const units = new Set<string>();
+  const entries = github as Map<string, TreeEntry>;
+  const claimed = new Set([...g.records.values()].flatMap((r) => [...Object.keys(r.paths), ...(recordShape(r) === "directory" && r.path ? [r.path] : [])]));
+  for (const root of new Set([...dirs.values()].filter((it) => found.has(it.docId)).map((it) => it.root))) {
+    const classified = classify({ root: g.roots.get(root) ?? "", space: spaceOf(root), entries, ignored, known: { folders: new Set(g.dirNames.keys()), claimed } });
+    for (const u of classified.units) if (u.path !== u.page) units.add(u.path);
+  }
+  return items.map((it) => (found.has(it.docId) && units.has(it.path!) ? { ...it, beneath: found.get(it.docId)!.sort(byString) } : it));
 }
 
 /** An item ingest couldn't bring home is held for it, or, `pullable`, may go in a pull request instead (lib/github/ingest.ts). */
@@ -2452,7 +2473,8 @@ async function execute(s: Send, g: Gathered, reader: Reader): Promise<SendOutcom
     await pagesOfGone(p, g, g.items, ignored, gonePages);
     const left = leftAlone(g.items, g.records, ignored, g.live, gonePages);
     // A loose page's copies are weighed against what was agreed of each, never sent (lib/github/shown.ts).
-    const items = withBeneath(withCopies(left.items, g, github, ignored), g, github, ignored);
+    const spaceOf = (root: string) => kindOf({ kind: s.mappings.find(([id]) => id === root)?.[1].space });
+    const items = withBeneath(withCopies(left.items, g, github, ignored), g, github, ignored, spaceOf);
     const plan = planOutbound({ items, records: left.records, github: Object.fromEntries([...github].map(([path, e]) => [path, e.sha])) });
     carry(plan, left.carried);
     // A conflict whose pull request has its number says it (call 5).

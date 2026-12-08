@@ -751,6 +751,20 @@ test("a document made after connecting meets a bundle with one file more: a take
   assert.deepEqual([stateOf(w, "guide")[0], w.item("guide").pr], ["synced", undefined]);
 });
 
+test("a never-sent directory document whose directory GitHub holds only a picture, no unit, is sent beside it: nothing deleted, no pull request (ruling 5a-R35)", async () => {
+  const w = world();
+  const logo = Buffer.concat([PNG, Buffer.from([9])]);
+  w.push({ "docs/images/logo.png": logo });
+  w.publish("images", "hb", { title: "Images", ...bundle("# Images\n") });
+  await w.pass();
+  assert.deepEqual([docIds(w), pages(w)], [["images"], []]);
+  assert.deepEqual(stateOf(w, "images"), ["synced", undefined, "docs/images"]);
+  assert.deepEqual(Object.keys(w.item("images").paths).sort(), ["docs/images/index.md", "docs/images/shot.png"]);
+  assert.deepEqual(Buffer.from(w.gh.state.blobs[`101:${gitSha(logo)}`], "base64"), logo);
+  assert.ok(Object.hasOwn(w.files(), "docs/images/logo.png"), "the picture stays on GitHub");
+  assert.equal((w.gh.state.pulls[101] ?? []).length, 0, "and no pull request");
+});
+
 test("a bundle at the directory a never-sent single-page document would take only as a directory is in its way, never its (ruling 5a-R31)", async () => {
   // Plan is one file, plan.md: GitHub's plan/ is not where it goes, so it is no part of it, and waits as any name in its way does.
   const w = world();

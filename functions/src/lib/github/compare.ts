@@ -405,6 +405,14 @@ export async function compared(
     if (gh.files.has(k)) kindAt(x.dir);
     else if (spelt && !spelt.includes(x.dir)) letterCase(x.dir, spelt[0]);
   }
+  // The directories GitHub holds a unit at, a bundle, a template or a design: only such a one can hold a file more than a document laid
+  // out there; one with no unit, pictures alone say, is no difference, and the document goes beside them (rulings 5a-R33, 5a-R35).
+  const known = new Set(folders.map((x) => x.dir));
+  const unitDirs = new Set(
+    classify({ root: f.path, space: f.space, entries: view.tree, ignored: view.ignored, known: { folders: known, claimed: new Set() } })
+      .units.filter((u) => u.path !== u.page)
+      .map((u) => u.path),
+  );
   type Pair = { path: string; entry: InboundEntry & { size?: number } };
   const both: { doc: LaidDoc; pairs: Pair[]; differs: boolean; partial: boolean }[] = [];
   const sent: LaidDoc[] = [];
@@ -435,7 +443,7 @@ export async function compared(
       const p = mine.get(pathKey(q));
       // A file more in its directory on GitHub, one a unit there would hold, never a link, a submodule, `_design/` or what a design's
       // build writes (lib/github/inbound.ts `leftOut`): what the directory holds differs.
-      if (p === undefined) differs ||= imported(view.tree.get(q)!) && !leftOut(q.slice(d.path.length + 1), d.kind);
+      if (p === undefined) differs ||= unitDirs.has(d.path) && imported(view.tree.get(q)!) && !leftOut(q.slice(d.path.length + 1), d.kind);
       else if (p !== q) letterCase(p, q);
       else {
         met.add(p);
@@ -487,7 +495,6 @@ export async function compared(
   // Once the first passes are done, every document here laid out has a record: what each holds on the branch is its, and what is
   // left is what comes in, or doesn't, beside the names this folder holds. One GitHub has nothing at claims nothing there.
   const claimed = new Set(laid.flatMap((d) => [...d.files.keys(), ...(d.directory ? [d.path] : [])]));
-  const known = new Set(folders.map((x) => x.dir));
   const after = classify({ root: f.path, space: f.space, entries: view.tree, ignored: view.ignored, known: { folders: known, claimed } });
   const plan = planArrivals({
     mapping: { folderId: f.id, path: f.path, space: f.space },

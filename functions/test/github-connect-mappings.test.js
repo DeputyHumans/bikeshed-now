@@ -1498,6 +1498,17 @@ test("a design whose built files GitHub holds beside it, index.html, exports/ an
   assert.deepEqual([w.doc("acme").sync.state, w.item("acme").pr, w.head().sha], ["synced", undefined, head], "adopted, no pull request, no commit");
 });
 
+test("a directory GitHub holds with no unit, pictures alone, is no file more: the document is sent beside it (ruling 5a-R35)", async () => {
+  const { w, body } = bothSides();
+  w.publish("images", "plain", { title: "Images", ...bundle("# Images\n") });
+  w.push({ "notes/images/logo.png": PNG });
+  const row = (await w.op({ op: "preview", ...body })).body.rows[0];
+  assert.deepEqual([row.refusal, row.counts.matched, row.counts.sent], [undefined, 0, 1]);
+  assert.equal((await w.op({ op: "connect", ...body })).status, 200);
+  await w.drain();
+  assert.deepEqual([w.doc("images").sync.state, Object.hasOwn(w.files(), "notes/images/logo.png"), (w.gh.state.pulls[101] ?? []).length], ["synced", true, 0]);
+});
+
 test("a README that differs on the two sides is refused, by name, in the preview and at connect", async () => {
   const { w, body } = bothSides();
   w.publish("readme", "plain", { title: "README", ...sync.md("# Notes\n") });
