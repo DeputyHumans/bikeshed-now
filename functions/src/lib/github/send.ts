@@ -101,12 +101,15 @@ import { versionCommit } from "../versions";
 import { forgetInstallationToken, GithubError, installationApi, type GithubApi } from "./client";
 import { descendsFrom, entryIn, Paused, READ_PAUSES, readHead, readMappingTrees, treeLister, type PauseReason, type TreeEntry } from "./branch";
 import { openPull as pullIsOpen, pullRecordOf, pullRefusedLately, type PullRecord } from "./conflicts";
-import { branchPath, publicByHome, publicNow, repoMayHold, visibilityOf } from "./connect";
+import { publicByHome, publicNow, repoMayHold, visibilityOf } from "./connect";
 import { gitBlobSha, isUtf8Text } from "./gitsha";
 import { IGNORE_FILE, IGNORE_MAX_BYTES, ignoring, parseIgnore, type IgnoreRules } from "./ignore";
 import { IMPORTED_MODES, pageOfRecord, shapeOf, type InboundHold } from "./inbound";
 import { directoryOf, layoutOf, type LayoutOutput } from "./layout";
-import { connectionRef, leaseOf, ours, stillOurs, type LeaseRun } from "./lease";
+import { buildTree, checkedCommit, checkedMove, forgetBlobs, HandOver, INLINE_FILE_BYTES, LeaseLost, MAX_INLINE_BYTES, TreeFault, type TreeWrite } from "./commit";
+// What a pass writes to GitHub with, and the limits it keeps, as every reader of the send has always found them here.
+export { BLOB_MEMORY_MS, FORGET_AGAIN_MS, forgetBlobs, forgetsRemembered, INLINE_FILE_BYTES, LeaseLost, MAX_INLINE_BYTES, POST_SPACING_MS, writeTimeoutMs } from "./commit";
+import { connectionRef, leaseOf, ours, type LeaseRun } from "./lease";
 import { markerOf } from "./marker";
 import { changesOf, commitMessage, displayName, SOMEONE, usesConventional, type DocLine } from "./message";
 import { nameKey, seedFileName, type SeedFormat } from "./names";
@@ -116,10 +119,6 @@ import { folderNameRefusals, listTree, type ListedDoc, type TreeListing } from "
 
 /** The most paths one commit changes. */
 export const MAX_PATHS = 300;
-/** The most text one commit carries inline; past it, text goes as blobs. */
-export const MAX_INLINE_BYTES = 20 * 1024 * 1024;
-/** The largest file sent inline in the tree, when it is text. */
-export const INLINE_FILE_BYTES = 512 * 1024;
 /** GitHub refuses a file over this, so it is never sent. */
 export const MAX_FILE_BYTES = 100 * 1024 * 1024;
 /** How long a `protected` pause waits before any kick tries again; Sync now tries at once. */
@@ -144,35 +143,16 @@ export const SEND_PAUSES: Readonly<Record<string, number>> = {
   "read-refused": PROTECTED_RETRY_MS,
   "ignore-too-large": 0,
 };
-/**
- * One write's time: 10 s for the request itself, and at most 240 s however
- * much it sends. A commit whose blobs take longer than one pass is still
- * made: each blob uploaded is remembered, so the next pass sends only the
- * rest (`BLOB_MEMORY_MS`).
- */
-const WRITE_BASE_MS = 10 * 1000;
-const WRITE_MAX_MS = 240 * 1000;
 /** The most a commit sends as blobs, every binary file and every text file over 512 KiB counted; a group larger than this goes alone. */
 export const MAX_COMMIT_BLOB_BYTES = 200 * 1024 * 1024;
 /** No write starts that could run past this, from the invocation's start: the trigger stops the pass at 540 s. */
 export const HARD_STOP_MS = 520 * 1000;
 /** Reading what Bikeshed holds stops this long after the invocation's start, keeping what it worked out, and a continuation carries on. */
 export const GATHER_STOP_MS = 300 * 1000;
-/** How long a blob uploaded for a commit not made yet is taken for being on GitHub: past it, it is uploaded again. */
-export const BLOB_MEMORY_MS = 24 * 60 * 60 * 1000;
 /** Computed git SHAs are written this many at a time, and whatever is left when reading stops. */
 const HASH_BATCH = 50;
 /** How long a git SHA worked out from a file's bytes is kept for a file no item's record names yet (a TTL policy on `expireAt`). */
 export const HASH_MEMORY_MS = 7 * 24 * 60 * 60 * 1000;
-/** After remembered blobs are forgotten for a tree GitHub refused, this long passes before another such refusal forgets them again. */
-export const FORGET_AGAIN_MS = 24 * 60 * 60 * 1000;
-/** How long after one blob, tree or commit POST ends the next may start: GitHub asks for a second between requests that make content. */
-export const POST_SPACING_MS = 1000;
-
-/** How long a write of `bytes` may take: 10 s, and 1 s more per megabyte, at most 240 s. */
-export function writeTimeoutMs(bytes: number): number {
-  return Math.min(WRITE_MAX_MS, WRITE_BASE_MS + Math.ceil(Math.max(0, bytes) / 1_000_000) * 1000);
-}
 /** How long a reading of whether the branch writes conventional subjects is kept. */
 const CONVENTIONAL_MS = 24 * 60 * 60 * 1000;
 /**
@@ -438,7 +418,7 @@ export interface ItemRecord {
 }
 
 /** Where one file Bikeshed would send comes from, and whether it is text that may go inline. */
-export interface Source {
+interface Source {
   key: string;
   gitSha: string;
   size?: number;
@@ -446,7 +426,7 @@ export interface Source {
 }
 
 /** A live document as gathered. */
-export interface Live {
+interface Live {
   docId: string;
   root: string;
   version: DocumentData;
@@ -482,30 +462,8 @@ export interface Gathered {
   dirNames: Map<string, string>;
 }
 
-/** The pass lost its lease: it stops, and moves nothing. */
-export class LeaseLost extends Error {
-  constructor() {
-    super("the lease was lost");
-    this.name = "LeaseLost";
-  }
-}
-
-/** The pass is out of time for the next write: it hands over, and a continuation sends. */
-export class HandOver extends Error {
-  constructor() {
-    super("out of time for the next write");
-    this.name = "HandOver";
-  }
-}
-
-/** A write's time, when there is that much left before the hard stop; otherwise the pass hands over before starting it. */
-export function within(p: SendPass, ms: number): number {
-  if (p.hardStop - p.now() < ms) throw new HandOver();
-  return ms;
-}
-
 /** Something no retry changes stops this cycle's sending, and only that: the reason is a word for the log. */
-export class Skip extends Error {
+class Skip extends Error {
   readonly reason: string;
   constructor(reason: string) {
     super(`outbound skipped: ${reason}`);
@@ -515,10 +473,6 @@ export class Skip extends Error {
 }
 
 const refused = (error: unknown): error is GithubError => error instanceof GithubError && error.permanent;
-
-export async function guard(p: SendPass): Promise<void> {
-  if (!(await stillOurs(p.db, p.connId, p))) throw new LeaseLost();
-}
 
 export function recordOf(data: DocumentData | undefined): ItemRecord | null {
   if (!data || typeof data.root !== "string") return null;
@@ -1662,7 +1616,7 @@ interface Loop {
 }
 
 /** The file an item would send at a path, from whichever of a write's owners holds it. */
-export function sourceOf(w: PlanWrite, g: Gathered): Source | undefined {
+function sourceOf(w: PlanWrite, g: Gathered): Source | undefined {
   for (const o of w.owners) {
     const src = g.live.get(o)?.sources.get(w.repoPath);
     if (src && src.gitSha === w.gitSha) return src;
@@ -2022,7 +1976,7 @@ const STATUS_FIELDS = ["state", "reason", "path", "detail", "version", "at", "pr
  * whose record, as the tree's listing read it moments ago, needs nothing is
  * not read again: should it have changed since, the next pass sees it.
  */
-export async function writeStatuses(s: Send, g: Gathered, plan: Plan, ids: string[]): Promise<boolean> {
+async function writeStatuses(s: Send, g: Gathered, plan: Plan, ids: string[]): Promise<boolean> {
   const { p } = s;
   const connRef = connectionRef(p.db, p.connId);
   const now = Timestamp.fromMillis(p.now());
@@ -2147,7 +2101,7 @@ function addRollups(a: Rollup | undefined, b: Rollup | undefined): Rollup | unde
  * planned this loop (`Send.notSynced`); a mapping that planned none keeps the ones it last wrote, in its list and in its rollup,
  * whose `notSynced` is the part they make, so they never flicker out for a loop.
  */
-export async function writeAttention(s: Send, items: Readonly<Record<string, PlannedItem>>, parents: ReadonlyMap<string, string>, roots: Iterable<string>): Promise<PageEntry[]> {
+async function writeAttention(s: Send, items: Readonly<Record<string, PlannedItem>>, parents: ReadonlyMap<string, string>, roots: Iterable<string>): Promise<PageEntry[]> {
   const rollups = rollupOf(items, parents);
   /** Each mapping's pages as its list now says them, which a transaction run again replaces. */
   const said = new Map<string, PageEntry[]>();
@@ -2306,43 +2260,13 @@ async function stampVersions(p: SendPass, refs: DocumentReference[], commit: str
  * for a branch that can't be read, which can't say whether it moved: the pass
  * that reads it settles the record.
  */
-export async function pauseConnection(s: Send, reason: PauseReason | "protected"): Promise<void> {
+async function pauseConnection(s: Send, reason: PauseReason | "protected"): Promise<void> {
   const unread = reason === "branch-gone" || reason === "read-refused";
   if (!(await patchConnection(s.p, { state: "paused", reason, triedAt: Timestamp.fromMillis(s.p.now()), ...(unread ? {} : { pending: DELETE }) }))) throw new LeaseLost();
   // A token minted before the App's access changed would be refused again: the next try asks for a new one.
   if (reason === "write-refused" || reason === "read-refused") forgetInstallationToken(Number(s.conn.installationId), Number(s.conn.repoId));
   await s.hooks.refreshRoots();
   console.warn(`[github] outbound ${reason === "tree-too-large" || reason === "branch-gone" || reason === "ignore-too-large" ? "paused" : "refused"}: ${s.p.connId} ${reason}`);
-}
-
-/**
- * Wait out what is left of the second after this pass's last content POST
- * ended, the wait counting against the hard stop with the time a write of
- * `bytes` needs: one that could not finish after it is never started.
- */
-export async function pace(p: SendPass, bytes: number): Promise<void> {
-  const wait = p.lastPostAt === undefined ? 0 : Math.max(0, p.lastPostAt + POST_SPACING_MS - p.now());
-  within(p, wait + writeTimeoutMs(bytes));
-  if (wait > 0) await p.sleep(wait);
-}
-
-/**
- * A write to GitHub with the time its body needs, started only when that
- * much is left before the hard stop, and at least a second after this pass's
- * last one ended: GitHub asks that requests making content be spaced so.
- * One GitHub refuses for good, by its status alone, pauses the connection.
- */
-export async function write(p: SendPass, api: GithubApi, path: string, body: unknown, bytes: number): Promise<any> {
-  await pace(p, bytes);
-  const timeoutMs = writeTimeoutMs(bytes);
-  try {
-    return await api.post(path, body, { timeoutMs });
-  } catch (error) {
-    if (refused(error)) throw new Paused("write-refused", error.status);
-    throw error;
-  } finally {
-    p.lastPostAt = p.now();
-  }
 }
 
 /**
@@ -2369,76 +2293,6 @@ export async function clearSendPause(p: SendPass, conn: DocumentData, hooks: Pic
   delete conn.triedAt;
   await hooks.refreshRoots();
   return "done";
-}
-
-const blobsOf = (p: SendPass) => connectionRef(p.db, p.connId).collection("blobs");
-
-/** Of `shas`, those uploaded for a commit not made yet, under a day ago, with when: GitHub has them, so they are not sent again. */
-export async function rememberedBlobs(p: SendPass, shas: string[]): Promise<Map<string, number>> {
-  const out = new Map<string, number>();
-  const wanted = [...new Set(shas)];
-  const now = p.now();
-  for (let i = 0; i < wanted.length; i += 100) {
-    const chunk = wanted.slice(i, i + 100);
-    const snaps = await p.db.getAll(...chunk.map((sha) => blobsOf(p).doc(sha)));
-    snaps.forEach((snap, j) => {
-      const at = millisOf(snap.data()?.at);
-      if (snap.exists && at !== null && at <= now && now - at < BLOB_MEMORY_MS) out.set(chunk[j], at);
-    });
-  }
-  return out;
-}
-
-/** Remember a blob just uploaded, under the lease, for a day: a pass that hands over before its commit leaves it for the next. */
-export async function rememberBlob(p: SendPass, sha: string): Promise<void> {
-  const ref = connectionRef(p.db, p.connId);
-  const now = p.now();
-  const kept = await p.db.runTransaction(async (tx) => {
-    const snap = await tx.get(ref);
-    if (!snap.exists || !ours(p, snap.data()?.lease)) return false;
-    tx.set(blobsOf(p).doc(sha), { at: Timestamp.fromMillis(now), expireAt: Timestamp.fromMillis(now + BLOB_MEMORY_MS) });
-    return true;
-  });
-  if (!kept) throw new LeaseLost();
-}
-
-/**
- * Forget remembered blobs, in transactions that each check the lease first:
- * `shas`, once a commit holds them, or every one, when GitHub may no longer
- * have one. The last transaction also changes the connection as `conn` says.
- * The rest expire on their own. Throws `LeaseLost`, having forgotten nothing
- * more, when this pass no longer holds the lease.
- */
-export async function forgetBlobs(p: SendPass, shas?: Iterable<string>, conn: Record<string, unknown> = {}): Promise<void> {
-  const connRef = connectionRef(p.db, p.connId);
-  const refs = shas ? [...new Set(shas)].map((sha) => blobsOf(p).doc(sha)) : (await blobsOf(p).get()).docs.map((d) => d.ref);
-  const chunks: (typeof refs)[] = [];
-  for (let i = 0; i < refs.length; i += RECORD_CHUNK) chunks.push(refs.slice(i, i + RECORD_CHUNK));
-  if (chunks.length === 0 && Object.keys(conn).length > 0) chunks.push([]);
-  for (let i = 0; i < chunks.length; i++) {
-    const last = i === chunks.length - 1;
-    const kept = await p.db.runTransaction(async (tx) => {
-      const snap = await tx.get(connRef);
-      if (!snap.exists || !ours(p, snap.data()?.lease)) return false;
-      for (const r of chunks[i]) tx.delete(r);
-      if (last && Object.keys(conn).length > 0) tx.update(connRef, conn);
-      return true;
-    });
-    if (!kept) throw new LeaseLost();
-  }
-}
-
-/**
- * Whether a tree GitHub refused with 422, naming blobs remembered at
- * `rememberedAt`, forgets every remembered blob to send them again. Not when
- * the last forgetting (`lastMs`) was under a day ago, nor when every one of
- * them was remembered since it: GitHub's answer doesn't say why it refused,
- * and a refusal that outlasts sending them again is not about them.
- */
-export function forgetsRemembered(lastMs: number | null, rememberedAt: Iterable<number>, nowMs: number): boolean {
-  if (lastMs === null) return true;
-  if (nowMs - lastMs < FORGET_AGAIN_MS) return false;
-  return [...rememberedAt].some((at) => at < lastMs);
 }
 
 /** The write-ahead record, written only while this pass holds the lease, which it extends. */
@@ -2615,75 +2469,29 @@ async function execute(s: Send, g: Gathered, reader: Reader): Promise<SendOutcom
     }
 
     const modeOf = (path: string) => (github.get(path)?.mode === "100755" ? "100755" : "100644");
-    const entries: Record<string, unknown>[] = [];
-    let inline = 0;
-    // A blob an earlier pass uploaded for this commit is taken to be on GitHub still: it is named rather than sent.
-    const remembered = await rememberedBlobs(p, loop.writes.filter((w) => w.gitSha !== null && !onHead.has(w.gitSha)).map((w) => w.gitSha as string));
-    const usedRemembered = new Map<string, number>();
-    const uploaded = new Set<string>();
-    for (const w of loop.writes) {
-      const at = { path: w.repoPath, mode: modeOf(w.repoPath), type: "blob" };
-      if (w.gitSha === null || onHead.has(w.gitSha)) {
-        entries.push({ ...at, sha: w.gitSha });
-        continue;
-      }
-      if (remembered.has(w.gitSha)) {
-        usedRemembered.set(w.gitSha, remembered.get(w.gitSha)!);
-        entries.push({ ...at, sha: w.gitSha });
-        continue;
-      }
-      const src = sourceOf(w, g);
-      if (!src) throw new Skip("no-source");
-      const bytes = await reader.bytes(src.key);
-      if (gitBlobSha(bytes) !== w.gitSha) throw new Skip("bytes-changed");
-      if (bytes.length <= INLINE_FILE_BYTES && inline + bytes.length <= MAX_INLINE_BYTES && isUtf8Text(bytes)) {
-        inline += bytes.length;
-        entries.push({ ...at, content: bytes.toString("utf8") });
-        continue;
-      }
-      // A blob is the long part of a commit: none starts once the pass's deadline has come.
-      if (p.now() >= p.deadline) throw new HandOver();
-      await guard(p);
-      const content = bytes.toString("base64");
-      const made = await write(p, api, `${repo}/git/blobs`, { content, encoding: "base64" }, content.length + 64);
-      if (made?.sha !== w.gitSha) throw new Skip("blob-sha");
-      await rememberBlob(p, w.gitSha);
-      onHead.add(w.gitSha);
-      uploaded.add(w.gitSha);
-      entries.push({ ...at, sha: w.gitSha });
-    }
-    await guard(p);
-    // Deletions first, then the rest in path order: a path given up is gone before one that needs its place is added.
-    const treeBody = { base_tree: head.tree, tree: [...entries.filter((e) => e.sha === null), ...entries.filter((e) => e.sha !== null)] };
-    let tree: { sha?: unknown } | null;
+    // Each file a write sends, read from whichever owner holds it, only when GitHub must be sent its bytes (lib/github/commit.ts).
+    const writes: TreeWrite[] = loop.writes.map((w) => {
+      const src = w.gitSha === null ? undefined : sourceOf(w, g);
+      return { path: w.repoPath, gitSha: w.gitSha, mode: modeOf(w.repoPath), ...(src ? { bytes: () => reader.bytes(src.key) } : {}) };
+    });
+    let built: Awaited<ReturnType<typeof buildTree>>;
     try {
-      tree = await write(p, api, `${repo}/git/trees`, treeBody, Buffer.byteLength(JSON.stringify(treeBody)));
+      built = await buildTree(p, api, repo, head.tree, writes, onHead);
     } catch (error) {
-      // A 422 for a tree that names remembered blobs may be GitHub not having one any more: forget them all and send them again,
-      // with no pause, unless they were forgotten under a day ago or all remembered since. Then it is a refusal, and pauses.
-      if (!(error instanceof Paused && error.status === 422 && usedRemembered.size > 0)) throw error;
-      const last = millisOf((await connectionRef(p.db, p.connId).get()).data()?.blobsForgottenAt);
-      if (!forgetsRemembered(last, usedRemembered.values(), p.now())) throw error;
-      await forgetBlobs(p, undefined, { blobsForgottenAt: Timestamp.fromMillis(p.now()), dirty: true });
-      console.warn(`[github] outbound: remembered blobs forgotten, ${p.connId}`);
-      return "done";
+      if (error instanceof TreeFault) throw new Skip(error.reason);
+      throw error;
     }
-    if (typeof tree?.sha !== "string" || tree.sha === "") throw new GithubError("GitHub named no tree", 0, false);
+    if (built === "forgotten") return "done";
+    const { tree, usedRemembered, uploaded } = built;
     const message = await describe(s, g, plan, loop, github, await conventional(s, api, repo, branch));
     const roots = new Set(loop.writes.flatMap((w) => w.owners).filter((d) => plan.items[d]).map((d) => plan.items[d].root));
     // Every document whose files this commit carries, at home or filed: each read again, then its home folder with the roots, before the commit and the move.
     const carried = carriedBy(loop);
     // Read live before the commit is made, not only before the branch moves: GitHub serves a commit by its SHA, even one no branch
     // names, and its page shows its whole change, so none is ever made in a repository more people can read than its folders.
-    // The second GitHub asks for is waited out first: the read of the repository, the lease check and the commit then follow one another with nothing between.
-    const commitBytes = Buffer.byteLength(message) + 256;
-    await pace(p, commitBytes);
-    p.lastPostAt = undefined;
-    if (await visibilityBlocks(s, api, repo, roots, carried, g.placed)) return "done";
-    await guard(p);
-    const made = await write(p, api, `${repo}/git/commits`, { message, tree: tree.sha, parents: [head.sha] }, commitBytes);
-    const commit = made?.sha;
-    if (typeof commit !== "string" || commit === "") throw new GithubError("GitHub named no commit", 0, false);
+    const blocks = () => visibilityBlocks(s, api, repo, roots, carried, g.placed);
+    const commit = await checkedCommit(p, api, repo, { message, tree, parents: [head.sha] }, blocks);
+    if (commit === null) return "done";
 
     const now = Timestamp.fromMillis(p.now());
     const pendingItems: Record<string, unknown>[] = [];
@@ -2699,29 +2507,18 @@ async function execute(s: Send, g: Gathered, reader: Reader): Promise<SendOutcom
       else if (next) pendingItems.push({ docId, root: next.root, path: next.path ?? "", paths: next.paths, version: next.version, ...(next.by ? { by: next.by } : {}), ...(carried.has(docId) ? { carried: true } : {}), ...(next.shown ? { shown: next.shown } : {}) });
     }
     if (!(await writePending(p, { commit, parent: head.sha, items: pendingItems, removed, at: now }))) throw new LeaseLost();
-    // The branch's move is a write like the rest: the second after the commit's POST is waited out here, before the last read, so
-    // the read, the lease check and the move follow one another with nothing between.
-    await pace(p, 256);
-    if (await visibilityBlocks(s, api, repo, roots, carried, g.placed)) return "done";
-    await guard(p);
-    try {
-      // GitHub names a branch in a ref's path with its slashes as they are, each part encoded. A write like the rest, whatever
-      // follows it, the commit status included, waits its second after it ended.
-      await api.patch(`${repo}/git/refs/heads/${branchPath(branch)}`, { sha: commit, force: false }, { timeoutMs: within(p, writeTimeoutMs(256)) }).finally(() => (p.lastPostAt = p.now()));
-    } catch (error) {
-      if (!refused(error)) throw error;
-      // GitHub's words are undocumented: the head alone says what happened.
-      const after = await readHead(api, conn.repoId, branch);
-      if (after?.sha !== commit) {
-        if (after?.sha !== head.sha) {
-          if (s.read) return startOver(s);
-          if (p.restarts >= MAX_RESTARTS) return "deadline";
-          p.restarts += 1;
-          continue;
-        }
-        await pauseConnection(s, "protected");
-        return "done";
+    // The branch's move is a write like the rest, read live again just before it (lib/github/commit.ts).
+    const moved = await checkedMove(p, api, conn.repoId, repo, branch, commit, blocks);
+    if (moved === "blocked") return "done";
+    if (moved !== "moved") {
+      if (moved.refused?.sha !== head.sha) {
+        if (s.read) return startOver(s);
+        if (p.restarts >= MAX_RESTARTS) return "deadline";
+        p.restarts += 1;
+        continue;
       }
+      await pauseConnection(s, "protected");
+      return "done";
     }
     p.worked = true;
     s.planned = { g, plan, head: head.sha, tree: head.tree, commit, github };
@@ -2837,7 +2634,7 @@ export async function sendOutbound(s: Send): Promise<SendOutcome> {
  * What an error that stops a send or the pulls step after it comes to: a lease lost, out of time, a pause the connection takes,
  * or a cycle's sending skipped. Anything else is thrown, for the trigger to retry.
  */
-export async function stopped(s: Send, error: unknown): Promise<SendOutcome> {
+async function stopped(s: Send, error: unknown): Promise<SendOutcome> {
   if (error instanceof LeaseLost) return "lost";
   if (error instanceof HandOver) return "deadline";
   if (error instanceof Paused) {

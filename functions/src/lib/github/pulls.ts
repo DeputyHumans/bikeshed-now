@@ -46,7 +46,6 @@ import { credentialIn, isAgentInstructions } from "../credentials";
 import { versionStoragePrefix } from "../storage";
 import { GithubError, installationApi, type GithubApi } from "./client";
 import { descendsFrom, Paused, readHead, readMappingTrees, type TreeEntry } from "./branch";
-import { branchPath } from "./connect";
 import { branchName, openPull as pullIsOpen, PULL_LABEL, pullBody, pullKey, PULLS_PER_LOOP, pullTitle, type PullRecord } from "./conflicts";
 import { gitBlobSha, isUtf8Text } from "./gitsha";
 import { rememberUnreadable } from "./ingest";
@@ -54,33 +53,8 @@ import { connectionRef, ours } from "./lease";
 import { directoryForm } from "./names";
 import type { Plan, PlannedItem } from "./outbound";
 import { addLabel, createBranch, deleteBranch, findOpenPull, openPull, readCommit, requestReview } from "./pullio";
-import {
-  conventional,
-  forgetBlobs,
-  forgetsRemembered,
-  guard,
-  HandOver,
-  INLINE_FILE_BYTES,
-  LeaseLost,
-  MAX_COMMIT_BLOB_BYTES,
-  MAX_INLINE_BYTES,
-  MAX_PATHS,
-  pace,
-  pageOfVersion,
-  patchConnection,
-  Reader,
-  recordOf,
-  rememberBlob,
-  rememberedBlobs,
-  repoRoute,
-  visibilityBlocks,
-  within,
-  write,
-  writeTimeoutMs,
-  type Gathered,
-  type Send,
-  type SendPass,
-} from "./send";
+import { buildTree, checkedCommit, checkedMove, forgetBlobs, guard, INLINE_FILE_BYTES, LeaseLost, MAX_INLINE_BYTES, pace, TreeFault, type TreeWrite } from "./commit";
+import { conventional, MAX_COMMIT_BLOB_BYTES, MAX_PATHS, pageOfVersion, patchConnection, Reader, recordOf, repoRoute, visibilityBlocks, type Gathered, type Send, type SendPass } from "./send";
 
 const DELETE = FieldValue.delete();
 const byString = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
@@ -102,7 +76,10 @@ interface Run {
   api: GithubApi;
   repo: string;
   reader: Reader;
-  /** The connected branch's head after the send, its tree, and its entries under the mappings, the loop's own commit's included. */
+  /**
+   * The connected branch's head after the send: its own commit, when it made one. `where` holds the head the loop read, with that
+   * head's tree and its entries under the mappings, read before any commit of the send's, which never touches a conflict's paths.
+   */
   head: string;
   where: NonNullable<Send["planned"]>;
   /** Every git SHA the branch holds under the mappings: a blob GitHub has, named in a tree rather than sent. */
@@ -371,8 +348,8 @@ async function carry(run: Run, docId: string, planned: PlannedItem): Promise<Car
 }
 
 /**
- * The commit a pull request carries, on its branch's start: blobs GitHub hasn't got, a tree on the start's with the deletions first,
- * the visibility read live, the commit, written ahead, and the branch moved to it.
+ * The commit a pull request carries, on its branch's start, made as the send makes its own (lib/github/commit.ts): the tree, the
+ * commit read live first, its write-ahead, and the branch moved to it read live again. A refusal for good is the document's.
  */
 async function commitOn(
   run: Run,
@@ -390,105 +367,44 @@ async function commitOn(
   const { p } = s;
   const live = g.live.get(docId)!;
   const modeOf = (path: string) => (entries.get(path)?.mode === "100755" ? "100755" : "100644");
-  const remembered = await rememberedBlobs(p, puts.filter(([, sha]) => !run.onGithub.has(sha)).map(([, sha]) => sha));
-  const usedRemembered = new Map<string, number>();
-  const uploaded = new Set<string>();
-  const tree: Record<string, unknown>[] = dels.map((path) => ({ path, mode: modeOf(path), type: "blob", sha: null }));
-  let inline = 0;
-  for (const [path, sha] of puts) {
-    const at = { path, mode: modeOf(path), type: "blob" };
-    if (run.onGithub.has(sha) || uploaded.has(sha)) {
-      tree.push({ ...at, sha });
-      continue;
-    }
-    if (remembered.has(sha)) {
-      usedRemembered.set(sha, remembered.get(sha)!);
-      tree.push({ ...at, sha });
-      continue;
-    }
-    const src = live.sources.get(path);
-    const bytes = inHand.get(path) ?? (src ? await run.reader.bytes(src.key) : undefined);
+  const writes: TreeWrite[] = [
+    ...dels.map((path): TreeWrite => ({ path, gitSha: null, mode: modeOf(path) })),
+    ...puts.map(([path, sha]): TreeWrite => {
+      const src = live.sources.get(path);
+      return { path, gitSha: sha, mode: modeOf(path), bytes: async () => inHand.get(path) ?? (src ? await run.reader.bytes(src.key) : undefined) };
+    }),
+  ];
+  const blocks = () => visibilityBlocks(s, api, repo, new Set([planned.root]), [docId], g.placed);
+  try {
+    const built = await buildTree(p, api, repo, start.tree, writes, run.onGithub);
+    // GitHub may no longer hold a blob remembered for it: forgotten, they go again next loop.
+    if (built === "forgotten") return { stop: true };
+    const message = pullTitle(fileName, (run.prefix ??= await conventional(s, api, repo, String(s.conn.branch))));
+    const commit = await checkedCommit(p, api, repo, { message, tree: built.tree, parents: [start.sha] }, blocks);
+    if (commit === null) return { stop: true };
+    const data = g.listed.get(docId)!;
+    const draft = draftOf(data);
+    const paths = Object.fromEntries([...new Map([...Object.entries(planned.pull!.files), ...puts])].sort(([a], [b]) => byString(a, b)));
+    const next: PullRecord = { ...pr, head: commit, paths, carried: { version: String(data.currentVersion), ...(draft ? { draft: draft.storagePrefix } : {}) } };
+    if (!(await keepPr(p, docId, planned, pr, next))) return { skip: true, wrote: true };
+    const moved = await moveBranch(run, docId, planned, next);
+    if (moved !== "moved") return moved;
+    await forgetBlobs(p, [...built.usedRemembered.keys(), ...built.uploaded]);
+    return { pr: next };
+  } catch (error) {
     // Bikeshed's bytes moved on since the loop read them: the next loop carries what is there then.
-    if (!bytes || gitBlobSha(bytes) !== sha) return { skip: true, wrote: true };
-    if (bytes.length <= INLINE_FILE_BYTES && inline + bytes.length <= MAX_INLINE_BYTES && isUtf8Text(bytes)) {
-      inline += bytes.length;
-      tree.push({ ...at, content: bytes.toString("utf8") });
-      continue;
-    }
-    if (p.now() >= p.deadline) throw new HandOver();
-    await guard(p);
-    const content = bytes.toString("base64");
-    let made: { sha?: unknown } | null;
-    try {
-      made = await write(p, api, `${repo}/git/blobs`, { content, encoding: "base64" }, content.length + 64);
-    } catch (error) {
-      if (error instanceof Paused && error.reason === "write-refused") return refuse(run, docId, planned, pr, true);
-      throw error;
-    }
-    if (made?.sha !== sha) return refuse(run, docId, planned, pr, true);
-    await rememberBlob(p, sha);
-    uploaded.add(sha);
-    tree.push({ ...at, sha });
-  }
-  await guard(p);
-  const treeBody = { base_tree: start.tree, tree };
-  let madeTree: { sha?: unknown } | null;
-  try {
-    madeTree = await write(p, api, `${repo}/git/trees`, treeBody, Buffer.byteLength(JSON.stringify(treeBody)));
-  } catch (error) {
-    if (!(error instanceof Paused && error.reason === "write-refused")) throw error;
-    // As the send does: GitHub may no longer hold a blob remembered for it. Forgotten, they go again next loop.
-    if (error.status === 422 && usedRemembered.size > 0) {
-      const last = (await connectionRef(p.db, p.connId).get()).data()?.blobsForgottenAt as { toMillis?: () => number } | undefined;
-      if (forgetsRemembered(last?.toMillis?.() ?? null, usedRemembered.values(), p.now())) {
-        await forgetBlobs(p, undefined, { blobsForgottenAt: Timestamp.fromMillis(p.now()), dirty: true });
-        return { stop: true };
-      }
-    }
-    return refuse(run, docId, planned, pr, true);
-  }
-  if (typeof madeTree?.sha !== "string" || madeTree.sha === "") throw new GithubError("GitHub named no tree", 0, false);
-  const message = pullTitle(fileName, (run.prefix ??= await conventional(s, api, repo, String(s.conn.branch))));
-  const commitBytes = Buffer.byteLength(message) + 256;
-  // Read live right before the commit is made, as the send does: a commit GitHub serves by its SHA is never made where it mustn't be.
-  await pace(p, commitBytes);
-  p.lastPostAt = undefined;
-  if (await visibilityBlocks(s, api, repo, new Set([planned.root]), [docId], g.placed)) return { stop: true };
-  await guard(p);
-  let commit: unknown;
-  try {
-    commit = (await write(p, api, `${repo}/git/commits`, { message, tree: madeTree.sha, parents: [start.sha] }, commitBytes))?.sha;
-  } catch (error) {
-    if (error instanceof Paused && error.reason === "write-refused") return refuse(run, docId, planned, pr, true);
+    if (error instanceof TreeFault && error.reason !== "blob-sha") return { skip: true, wrote: true };
+    if (error instanceof TreeFault || (error instanceof Paused && error.reason === "write-refused")) return refuse(run, docId, planned, pr, true);
     throw error;
   }
-  if (typeof commit !== "string" || commit === "") throw new GithubError("GitHub named no commit", 0, false);
-  const data = g.listed.get(docId)!;
-  const draft = draftOf(data);
-  const paths = Object.fromEntries([...new Map([...Object.entries(planned.pull!.files), ...puts])].sort(([a], [b]) => byString(a, b)));
-  const next: PullRecord = { ...pr, head: commit, paths, carried: { version: String(data.currentVersion), ...(draft ? { draft: draft.storagePrefix } : {}) } };
-  if (!(await keepPr(p, docId, planned, pr, next))) return { skip: true, wrote: true };
-  const moved = await moveBranch(run, docId, planned, next);
-  if (moved !== "moved") return moved;
-  await forgetBlobs(p, [...usedRemembered.keys(), ...uploaded]);
-  return { pr: next };
 }
 
-/** Move the branch to the commit its `pr` names, the visibility read live just before, as the send moves its own. */
+/** Move the branch to the commit its `pr` names, read live just before, as the send moves its own (lib/github/commit.ts). */
 async function moveBranch(run: Run, docId: string, planned: PlannedItem, pr: PullRecord): Promise<"moved" | Carried> {
   const { s, api, repo, g } = run;
-  const { p } = s;
-  await pace(p, 256);
-  if (await visibilityBlocks(s, api, repo, new Set([planned.root]), [docId], g.placed)) return { stop: true };
-  await guard(p);
-  try {
-    await api.patch(`${repo}/git/refs/heads/${branchPath(pr.branch)}`, { sha: pr.head, force: false }, { timeoutMs: within(p, writeTimeoutMs(256)) }).finally(() => (p.lastPostAt = p.now()));
-  } catch (error) {
-    if (!refused(error)) throw error;
-    // GitHub's words are undocumented: the branch alone says what happened.
-    const after = await readHead(api, s.conn.repoId, pr.branch);
-    if (after?.sha !== pr.head) return refuse(run, docId, planned, pr, after?.sha === pr.base);
-  }
+  const moved = await checkedMove(s.p, api, s.conn.repoId, repo, pr.branch, pr.head!, () => visibilityBlocks(s, api, repo, new Set([planned.root]), [docId], g.placed));
+  if (moved === "blocked") return { stop: true };
+  if (moved !== "moved") return refuse(run, docId, planned, pr, moved.refused?.sha === pr.base);
   return "moved";
 }
 
