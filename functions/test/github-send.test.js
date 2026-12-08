@@ -1854,6 +1854,34 @@ test("a tree's 422 forgets remembered blobs only with no forgetting in the last 
   assert.equal(forgetsRemembered(now - DAY - H, [now - 2 * H, now - DAY - 2 * H], now), true, "one remembered before it, over a day ago");
 });
 
+test("what the records account for, as a never-sent directory is read beside them, is every place one claims: where it has its files, and where it waits, GitHub's move of it, a pull request's carries and ingest's places, another record's alone (rulings 5a-R15, 5a-R38)", () => {
+  const { ownedByRecords } = require("../lib/lib/github/send.js");
+  const pr = (extra) => ({ branch: "bikeshed/x", base: "b".repeat(40), kind: "taken", number: 1, paths: { "docs/d/pr.md": "p".repeat(40) }, at: T0, ...extra });
+  const records = [
+    ["file", { root: "hb", path: "docs/d/f.md", paths: { "docs/d/f.md": "1".repeat(40) }, version: "v1" }],
+    ["dir", { root: "hb", path: "docs/d/sub", paths: { "docs/d/sub/index.md": "2".repeat(40), "docs/d/sub/x.png": "3".repeat(40) }, version: "v1" }],
+    ["moved", { root: "hb", path: "docs/m.md", paths: { "docs/m.md": "4".repeat(40) }, version: "v1", moved: "docs/d/AGENTS.md" }],
+    ["open", { root: "hb", paths: {}, version: null, pr: pr() }],
+    ["settled", { root: "hb", paths: {}, version: null, pr: pr({ paths: { "docs/d/gone.md": "5".repeat(40) }, closed: { merged: true, at: T0, bot: false }, closing: true }) }],
+  ];
+  const of = ownedByRecords(records, [["parked", "docs/d/parked"], ["renamed", "docs/d/r.md"]])("d");
+  const kinds = (p) => [of.owned(p), of.claimed(p)];
+  assert.deepEqual(kinds("docs/d/f.md"), [true, false], "a file a record names");
+  assert.deepEqual(kinds("docs/d/sub/more.md"), [true, false], "beneath a directory record's path");
+  assert.deepEqual(kinds("docs/d/AGENTS.md"), [false, true], "where GitHub moved a record, which it keeps");
+  assert.deepEqual(kinds("docs/d/pr.md"), [false, true], "what an open pull request carries");
+  assert.deepEqual(kinds("docs/d/gone.md"), [false, false], "nothing of one Bikeshed has settled");
+  assert.deepEqual(kinds("docs/d/parked/index.md"), [false, true], "beneath a place a mapping remembers");
+  assert.deepEqual(kinds("docs/d/r.md"), [false, true], "where ingest found GitHub renamed one this loop");
+  assert.deepEqual(kinds("docs/d/index.md"), [false, false], "nobody's");
+  assert.deepEqual(kinds("docs/d/f.md.bak"), [false, false], "a claim is a whole path segment");
+  // A document's own claims are never in its own way; another's at the same place are.
+  const mine = ownedByRecords(records, [["open", "docs/d/x.md"]])("open");
+  assert.deepEqual([mine.claimed("docs/d/pr.md"), mine.claimed("docs/d/x.md"), mine.claimed("docs/d/AGENTS.md")], [false, false, true]);
+  const shared = ownedByRecords([...records, ["twin", { root: "hb", paths: {}, version: null, pr: pr() }]])("open");
+  assert.equal(shared.claimed("docs/d/pr.md"), true, "another record's claim at the same place still counts");
+});
+
 test("remembered blobs are forgotten only under the lease, every one or those named", async () => {
   const { forgetBlobs } = require("../lib/lib/github/send.js");
   const lease = { holder: "h", run: "r", until: Timestamp.fromMillis(T0 + 10 * MIN) };

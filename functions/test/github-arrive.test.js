@@ -927,6 +927,34 @@ test("a folder renamed in Bikeshed, and a new bundle given its old name whose ow
   assert.deepEqual(Object.keys(w.files()).filter((p) => p.startsWith("docs/")).sort(), ["docs/Guides/index.md", "docs/Guides/shot.png", "docs/Manual/y.md"]);
 });
 
+for (const [label, y, ypath, d, own, to] of [
+  ["an HTML bundle's, as another page", { title: "Y", files: { "index.html": "<!doctype html><title>Y</title><p>Y</p>\n" }, format: "html", entry: "index.html" }, "docs/y.html", { title: "Site", files: { "index.html": "<!doctype html><title>Site</title><p>Site</p>\n", "style.css": "p {}\n" }, format: "html", entry: "index.html" }, { "docs/site/index.html": "<!doctype html><title>Site</title><p>Site</p>\n", "docs/site/style.css": "p {}\n" }, "docs/site/about.html"],
+  ["a Markdown bundle's, as its AGENTS.md", { title: "Y", ...md("# Y\n") }, "docs/y.md", { title: "Guide", ...bundle("# Guide\n") }, { "docs/guide/index.md": "# Guide\n", "docs/guide/shot.png": PNG }, "docs/guide/AGENTS.md"],
+  ["a Markdown bundle's, as a page no bundle holds", { title: "Y", ...md("# Y\n") }, "docs/y.md", { title: "Guide", ...bundle("# Guide\n") }, { "docs/guide/index.md": "# Guide\n", "docs/guide/shot.png": PNG }, "docs/guide/notes.md"],
+]) {
+  test(`a page GitHub renamed into a never-sent directory document's directory stays the renamed document's: no pull request takes it, nothing goes to the Trash, ${label} (rulings 5a-R36, 5a-R38)`, async () => {
+    // Y's record keeps GitHub's place (`moved`) while Bikeshed can't follow it there, D's name holding the directory: the page is
+    // Y's, waiting, so it is in D's way (send.ts `ownedByRecords`), never a file more of D's that a pull request would take.
+    const w = world();
+    w.publish("y", "hb", y);
+    await w.pass();
+    const text = w.files()[ypath];
+    w.publish("d", "hb", d);
+    w.push({ ...own, [ypath]: null, [to]: text }, { renames: { [ypath]: to } });
+    const head = w.head().sha;
+    const github = w.files();
+    const dir = to.slice(0, to.lastIndexOf("/"));
+    for (let i = 0; i < 4; i++) {
+      w.clock += MIN;
+      await w.kick();
+      assert.deepEqual([stateOf(w, "y"), w.item("y").moved, !!w.doc("y").trashed], [["held", "move-refused-on-github", ypath], to, false], `pass ${i + 1}: Y waits, in no Trash`);
+      assert.deepEqual([stateOf(w, "d"), w.doc("d").sync.detail], [["held", "taken-on-github", dir], [to]], `pass ${i + 1}: D waits, naming Y's page`);
+      assert.deepEqual([(w.gh.state.pulls[101] ?? []).length, w.head().sha, w.files()], [0, head, github], `pass ${i + 1}: no pull request, nothing written`);
+      assert.deepEqual([w.doc("d").currentVersion, w.doc("y").currentVersion, docIds(w)], ["v1", "v1", ["d", "y"]], `pass ${i + 1}: nothing taken in`);
+    }
+  });
+}
+
 test("a bundle at the directory a never-sent single-page document would take only as a directory is in its way, never its (ruling 5a-R31)", async () => {
   // Plan is one file, plan.md: GitHub's plan/ is not where it goes, so it is no part of it, and waits as any name in its way does.
   const w = world();

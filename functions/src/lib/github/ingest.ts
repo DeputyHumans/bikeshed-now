@@ -171,8 +171,8 @@ import { trashDocument, trashFolder } from "../trash";
 import { bringIn, type ArriveContext, type Made, type PageEntry, type ReadFile, type WholeRead } from "./arrive";
 import { planArrivals, type ArrivalPlan } from "./arrivals";
 import { closedPull, closerOf, currentDraftOf, openPull as pullIsOpen, pullRefusedLately, samePull, type PullRecord } from "./conflicts";
-import { getPull } from "./pullio";
-import { compareCommits, descendsFrom, Paused, type TreeEntry } from "./branch";
+import { getPull, readCommit } from "./pullio";
+import { compareCommits, descent, Paused, readMappingTrees, type TreeEntry } from "./branch";
 import { answers, leaveOut, letGo, letGoListed, putBackEvery, settleGone, spend, tripBreaker, verdict, type Verdict } from "./breaker";
 import { classify, directoryReading } from "./classify";
 import { GithubError, installationApi, type GithubApi } from "./client";
@@ -323,6 +323,8 @@ export interface Ingested {
   mappings: [string, DocumentData][];
   /** Per mapping whose new files this loop planned, the pages GitHub has there that don't come in (lib/github/arrive.ts). */
   notSynced?: Record<string, PageEntry[]>;
+  /** Each place this loop found a record at beside what its record keeps, which the send reads a never-sent directory beside too. */
+  claimed?: [string, string][];
 }
 
 /** Bring home what GitHub changed, for every connected mapping (see the top of this file). `lost` says another attempt holds the lease. */
@@ -652,7 +654,8 @@ class Run {
    * - closed by a bot, by who the webhook keeps closed it now (`closerOf`, read afresh), it is let go of, nothing changed in Bikeshed;
    *   closed with no closer kept for it yet, its webhook possibly on its way, it waits;
    * - carried further after GitHub closed it, Bikeshed's commit on its branch past the head GitHub closed it at, what the record says it
-   *   carried was never in what was merged or closed: let go of, as stale;
+   *   carried was never in what was merged or closed: let go of, as stale; and so is one GitHub's compare can't place for good, whose
+   *   carry may have been (`descent`), so nothing is dropped on a guess;
    * - otherwise still closed, this loop settles it.
    * GitHub failing to say for now, it waits, read as open. One whose document left the trees this pass reads, or that carried nothing,
    * is let go of. A wait GitHub asks for is thrown, for the pass to keep.
@@ -668,12 +671,16 @@ class Run {
         continue;
       }
       let seen: Awaited<ReturnType<typeof getPull>>;
-      let past = false;
+      // Bikeshed's head past the one GitHub closed it at, or GitHub unable to say for good: either way what it carried may never have
+      // been in what was closed, so only a plain "not" settles.
+      let past: Awaited<ReturnType<typeof descent>> = "not";
+      let added = false;
       try {
         seen = await getPull(this.api, this.s.conn.repoId, pr.number);
         if (seen?.state === "closed" && seen.headSha !== "" && pr.head !== undefined && seen.headSha !== pr.head) {
-          past = await descendsFrom(this.api, this.s.conn.repoId, seen.headSha, pr.head);
+          past = await descent(this.api, this.s.conn.repoId, seen.headSha, pr.head);
         }
+        if (seen?.state === "closed" && past === "not") added = await this.addedBeneath(docId, rec, pr);
       } catch (error) {
         if (!(error instanceof GithubError) || asksToWait(error)) throw error;
         console.warn(`[github] a closed pull request waits: ${this.p.connId} ${error.status}`);
@@ -701,12 +708,41 @@ class Run {
           continue;
         }
       }
-      if (past) {
+      if (past !== "not" || added) {
         await this.letGo(docId);
         continue;
       }
       this.settling.set(docId, pr);
     }
+  }
+
+  /**
+   * Whether GitHub's directory for a never-sent document's `taken` pull request, where the document is now, holds a file that is
+   * none of the document's: neither one its pull request carries nor one GitHub had there when it opened (its `base`), a
+   * page pushed there while it was open, say. Settled, the document would become GitHub's copy of the directory with that file in it,
+   * a page taken into it that was never its (ruling 5a-R36); let go of instead, nothing is dropped, and the send weighs the document as
+   * it weighs any never sent beside what GitHub holds there (lib/github/classify.ts `directoryReading`). Only files a unit could hold
+   * count, as there. GitHub's start unreadable, it can't say which files were there, and it is let go of all the same.
+   */
+  private async addedBeneath(docId: string, rec: ItemRecord, pr: PullRecord): Promise<boolean> {
+    const d = this.docs.get(docId);
+    const dir = d ? this.folders.get(d.folderId)?.dir : undefined;
+    if (pr.kind !== "taken" || !pr.paths || !d || dir === undefined || this.carriedShape(d, rec) !== "directory") return false;
+    const kind = kindOf(d.data);
+    const at = join(dir, directoryOf(kind, String(d.data.fileName)));
+    const carried = pr.paths;
+    const others = this.entries.beneath(at).filter((path) => imported(this.read.github.get(path)) && !leftOut(path.slice(at.length + 1), kind) && !this.read.ignored(path, false) && !Object.hasOwn(carried, path));
+    if (others.length === 0) return false;
+    const start = await readCommit(this.api, this.s.conn.repoId, pr.base);
+    if (!start) return true;
+    let there: Map<string, TreeEntry>;
+    try {
+      there = (await readMappingTrees(this.api, this.s.conn.repoId, start.tree, [at])).get(at)!.entries;
+    } catch (error) {
+      if (error instanceof Paused) return true;
+      throw error;
+    }
+    return others.some((path) => !there.has(path));
   }
 
   /** Let go of a pull request seen closed, settled or not: `closing` beside `closed`, and the pulls step deletes its branch and lets `pr` go. */
@@ -940,7 +976,7 @@ class Run {
     leaveOut(this.listed, this.tripped);
     const holds: Record<string, Hold> = {};
     for (const [docId, h] of [...this.holds].sort(([a], [b]) => byString(a, b))) holds[docId] = { reason: h.reason, ...(h.detail && h.detail.length > 0 ? { detail: cut(h.detail) } : {}), ...(h.pullable ? { pullable: true as const } : {}) };
-    return { holds, outcome: "done", ...(waits ? { waits: true as const } : {}), ...(this.wrote ? {} : { listed: this.listed }), read: this.read, notSynced: arrived.notSynced };
+    return { holds, outcome: "done", ...(waits ? { waits: true as const } : {}), ...(this.wrote ? {} : { listed: this.listed }), read: this.read, notSynced: arrived.notSynced, claimed: this.claimedPlaces() };
   }
 
   /**
@@ -1041,8 +1077,8 @@ class Run {
       if (typeof d.data.currentVersion === "string" && safeSegment(d.data.currentVersion)) reads.push({ docId, data: d.data, dir, name, fileName, kind });
     }
     const bucket = this.s.bucket ?? (() => admin.storage().bucket(bucketName()) as unknown as SendBucket);
-    // What a record accounts for is its, never GitHub's in the way, as the send reads it.
-    const owned = ownedByRecords(this.listed.records.values());
+    // What a record accounts for is its, never GitHub's in the way, as the send reads it: where this loop found GitHub moved one too.
+    const owned = ownedByRecords(this.listed.records, this.claimedPlaces());
     for (let i = 0; i < reads.length; i += CHUNK) {
       const chunk = reads.slice(i, i + CHUNK);
       const snaps = await this.db.getAll(...chunk.map((r) => docRef(this.db, asDocId(r.docId)).collection("versions").doc(String(r.data.currentVersion))));
@@ -1062,7 +1098,7 @@ class Run {
         if (!laid?.layout.directory) continue;
         const at = join(r.dir, r.name);
         const github = this.entries.beneath(at).map((p) => [p, this.read.github.get(p)] as const);
-        const reading = directoryReading({ dir: at, kind: r.kind, unit: asUnit(r.kind, v), writes: laid.layout.paths.map((x) => x.repoPath), github, ignored: this.read.ignored, owned });
+        const reading = directoryReading({ dir: at, kind: r.kind, unit: asUnit(r.kind, v), writes: laid.layout.paths.map((x) => x.repoPath), github, ignored: this.read.ignored, ...owned(r.docId) });
         if (reading.as === "own") this.unsentDirs.set(r.docId, r.name);
       }
     }
@@ -1235,6 +1271,17 @@ class Run {
       const after = await this.s.hooks.settleMapping(root, (_m, c) => (ours(this.p, c.lease) ? { parked: Object.keys(kept).length > 0 ? kept : DELETE } : null));
       if (after) this.mappingData.set(root, after as DocumentData);
     }
+  }
+
+  /**
+   * Each place this loop found a record at beside what its record keeps, by document: GitHub's rename or move of it, which its record
+   * keeps as `moved` once this loop writes it, and where a mapping remembers a resting mapping's record went (ruling 5a-R15). The send
+   * reads a never-sent document's directory beside them as the arrivals do (lib/github/send.ts `ownedByRecords`).
+   */
+  private claimedPlaces(): [string, string][] {
+    const out: [string, string][] = [...this.movedWant];
+    for (const [docId, e] of Object.entries(this.parked)) out.push([docId, e.place]);
+    return out.sort(([a, x], [b, y]) => byString(a, b) || byString(x, y));
   }
 
   /** The files a mapping claims for a resting mapping's records, each listed as waiting for that mapping, by its path (ruling 5a-R15). */

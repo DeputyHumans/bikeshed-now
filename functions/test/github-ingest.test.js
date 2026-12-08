@@ -1528,6 +1528,27 @@ test("a file waiting in a mapping for its document's paused mapping comes in as 
   assert.equal(w.mapping("ben-notes").parked, undefined, "and nothing waits for the one deleted");
 });
 
+test("a file waiting in a mapping for its document's paused mapping, renamed into a never-sent bundle's directory there, stays that document's: the bundle waits, no pull request takes the file (rulings 5a-R15, 5a-R38)", async () => {
+  // What Notes remembers of Handbook's record is that record's, waiting, as the send reads the bundle's directory beside it
+  // (send.ts `ownedByRecords`): never an AGENTS.md more of the bundle's, which a taken pull request would delete from GitHub.
+  const w = anasTwo();
+  await threeSent(w);
+  await manageAs(w, "pause", "hb");
+  w.publish("guide", "ben-notes", { title: "Guide", files: { "index.md": "# Guide\n", "index.html": "<p>Guide</p>", "shot.png": PNG }, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
+  w.push({ "ben/guide/index.md": "# Guide\n", "ben/guide/shot.png": PNG, "docs/plan.md": null, "ben/guide/AGENTS.md": "# Plan, moved\n" }, { renames: { "docs/plan.md": "ben/guide/AGENTS.md" } });
+  const head = w.head().sha;
+  const github = w.files();
+  for (let i = 0; i < 3; i++) {
+    w.clock += MIN;
+    await w.pass();
+    assert.deepEqual(Object.keys(w.mapping("ben-notes").parked ?? {}), ["plan"], `pass ${i + 1}: Notes remembers it`);
+    assert.deepEqual([stateOf(w, "guide"), w.doc("guide").sync.detail], [["held", "taken-on-github", "ben/guide"], ["ben/guide/AGENTS.md"]], `pass ${i + 1}: the bundle waits, naming it`);
+    assert.deepEqual([(w.gh.state.pulls[101] ?? []).length, w.head().sha, w.files()], [0, head, github], `pass ${i + 1}: no pull request, nothing written`);
+    assert.deepEqual([w.doc("plan").folderId, w.doc("plan").trashed, w.doc("guide").currentVersion, docIds(w)], ["hb", undefined, "v1", ["guide", "note", "other", "plan"]], `pass ${i + 1}: nothing taken in or put in the Trash`);
+    assert.deepEqual(pagesOf(w, "ben-notes"), [["ben/guide", "refused", "taken-in-bikeshed", ["guide.md"]], ["ben/guide/AGENTS.md", "held", "folder-paused", ["docs"]]], `pass ${i + 1}: ingest reads the directory as the send does, never the bundle's own, so GitHub's directory waits beside the file waiting for Handbook`);
+  }
+});
+
 /** Passes that may throw, as a pass a wait GitHub asked for stops: each error's message, in order. */
 const passesThrough = async (w, n) => {
   const errors = [];

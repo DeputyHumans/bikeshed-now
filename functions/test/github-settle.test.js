@@ -387,6 +387,40 @@ test("a draft carried after the person closed it is never dropped: the pull requ
   assert.deepEqual(w.item("plan").pr.carried, { version: "v2", draft: later });
 });
 
+test("a compare GitHub refuses for good never settles a pull request Bikeshed may have carried past its close: it lets go (call 6)", async () => {
+  // As above, but GitHub can't say whether Bikeshed's commit is past the head it closed at (a 404 for good): that is no "behind",
+  // so nothing settles, the draft stays, and a new pull request carries it.
+  const w = world();
+  await opened(w, { drafted: "# Plan, draft one\n" });
+  const later = draft(w, "plan", "# Plan, draft two\n");
+  let listed = false;
+  w.tap({
+    after: (req, path) => {
+      if (!listed && req.method === "GET" && path === "/repositories/101/pulls") {
+        listed = true;
+        queueMicrotask(() => w.closePull(1));
+      }
+    },
+  });
+  await w.kick();
+  let compares = 0;
+  w.tap({
+    before: (req, path) => {
+      if (req.method !== "GET" || !path.includes("/compare/")) return undefined;
+      compares += 1;
+      return { status: 404, headers: { "content-type": "application/json" }, body: JSON.stringify({ message: "Not Found" }) };
+    },
+  });
+  w.clock += MIN;
+  await w.kick();
+  w.clock += MIN;
+  await w.kick();
+  assert.ok(compares > 0, "the settle asked GitHub");
+  assert.deepEqual([versions(w, "plan"), w.doc("plan").draft?.storagePrefix, drafted(w, later)], [["v1", "v2"], later, true], "nothing dropped, nothing of GitHub's taken");
+  assert.deepEqual(pulls(w).map((p) => [p.number, p.state]), [[1, "closed"], [2, "open"]]);
+  assert.deepEqual(w.item("plan").pr.carried, { version: "v2", draft: later });
+});
+
 test("a person's commit on the branch after Bikeshed's last, then a close, still settles", async () => {
   // The other way round: the head GitHub closed it at descends from Bikeshed's commit, so what Bikeshed carried was in it.
   const w = world();
@@ -635,4 +669,145 @@ test("a taken pull request for a directory whose document became one file while 
   assert.deepEqual([textOf(w, "guide", "v3"), w.doc("guide").draft, drafted(w, prefix)], ["# Guide, a draft\n", undefined, false]);
   const rec = w.item("guide");
   assert.deepEqual([w.doc("guide").sync.state, rec.path, Object.keys(rec.paths), rec.version, rec.pr], ["synced", "docs/guide.md", ["docs/guide.md"], "v3", undefined]);
+});
+
+// --- A taken pull request carried after a rename or a change of shape ------------------------------------------------
+
+const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0xff, 0xfe]);
+/** GitHub's own files: the plan, or the guide's directory with a file more than the document's, as they were before any pull request. */
+const THEIRS = {
+  plan: { "docs/plan.md": GITHUB },
+  guide: { "docs/guide/index.md": "# Guide\n", "docs/guide/shot.png": PNG, "docs/guide/more.png": Buffer.concat([PNG, Buffer.from([2])]) },
+};
+/** Each way a never-sent document moves or changes shape while its taken pull request is open, with the paths its copy then has. */
+const MOVES = [
+  ["renamed", "plan", (w) => (w.doc("plan").fileName = "roadmap.md"), ["docs/roadmap.md"]],
+  ["made a bundle", "plan", (w) => w.publish("plan", "hb", { files: { "index.md": "# Plan, a bundle\n", "index.html": "<p>Plan</p>", "shot.png": PNG }, format: "markdown", entry: "index.html", sourceEntry: "index.md" }), ["docs/plan/index.md", "docs/plan/shot.png"]],
+  ["a bundle made one file", "guide", (w) => w.publish("guide", "hb", md("# Guide, one file\n")), ["docs/guide.md"]],
+  ["a bundle renamed", "guide", (w) => (w.doc("guide").fileName = "manual.md"), ["docs/manual/index.md", "docs/manual/shot.png"]],
+];
+/** The document, never sent, where GitHub has its own file or directory: taken pull request #1 open; then `move` while it is. */
+async function takenThenMoved(w, id, move) {
+  if (id === "plan") w.publish("plan", "hb", { title: "Plan", ...md(BIKESHED) });
+  else w.publish("guide", "hb", { title: "Guide", files: { "index.md": "# Guide\n", "index.html": "<p>Guide</p>", "shot.png": PNG }, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
+  w.push(THEIRS[id]);
+  await w.pass();
+  assert.deepEqual([w.item(id).pr.kind, w.item(id).pr.number], ["taken", 1]);
+  w.clock += MIN;
+  move(w);
+  await w.kick();
+  w.clock += MIN;
+  await w.kick();
+}
+/** What a tree holds at each of `files`' paths, path to git SHA, the branch's head by default. */
+const holds = (w, files, tree = w.head().tree) => {
+  const at = new Map(w.gh.state.trees[`101:${tree}`].tree.map((e) => [e.path, e.sha]));
+  return Object.fromEntries(Object.keys(files).map((p) => [p, at.get(p)]));
+};
+/** `files` as GitHub names them, path to git SHA. */
+const named = (files) => Object.fromEntries(Object.entries(files).map(([p, b]) => [p, gitSha(b)]));
+
+for (const [label, id, move, mine] of MOVES) {
+  test(`a taken pull request carried after its document was ${label} in Bikeshed puts GitHub's original back as it was, never deletes it: merged, GitHub's files stay, and the document is its copy where it is now (call 5)`, async () => {
+    const w = world();
+    await takenThenMoved(w, id, move);
+    assert.deepEqual(Object.keys(w.item(id).pr.paths).sort(), mine, "carried where it is now");
+    assert.deepEqual(holds(w, THEIRS[id], w.gh.state.branches[101][w.item(id).pr.branch].tree), named(THEIRS[id]), "the branch has GitHub's files as they were");
+    w.gh.mergePull(101, 1, { method: "squash" });
+    await w.kick();
+    w.clock += MIN;
+    await w.kick();
+    assert.deepEqual(holds(w, THEIRS[id]), named(THEIRS[id]), "every file GitHub had is still there, as it was");
+    assert.deepEqual(Object.keys(w.files()).filter((p) => mine.includes(p)).sort(), mine, "and the document's copy beside them");
+    assert.deepEqual([said(w, id).state, Object.keys(w.item(id).paths).sort(), w.item(id).pr], ["synced", mine, undefined]);
+    assert.deepEqual([...w.store.keys()].filter((k) => /^docs\/[^/]+$/.test(k)).filter((k) => w.store.get(k).trashed !== undefined), [], "nothing in the Trash");
+  });
+}
+
+test("a taken pull request whose document gives up a file where it still is deletes it there, as the pull request takes that directory: merged, the directory is exactly its copy (call 5)", async () => {
+  // Only a path given up elsewhere goes back to GitHub's start: in the directory the pull request still takes, shot.png goes, as
+  // more.png went when it opened.
+  const w = world();
+  const other = Buffer.concat([PNG, Buffer.from([7])]);
+  await takenThenMoved(w, "guide", (x) => x.publish("guide", "hb", { files: { "index.md": "# Guide\n", "index.html": "<p>Guide</p>", "other.png": other }, format: "markdown", entry: "index.html", sourceEntry: "index.md" }));
+  const head = w.gh.state.branches[101][w.item("guide").pr.branch].tree;
+  const mine = { "docs/guide/index.md": "# Guide\n", "docs/guide/other.png": other };
+  assert.deepEqual(holds(w, { ...THEIRS.guide, ...mine }, head), { ...named(mine), "docs/guide/shot.png": undefined, "docs/guide/more.png": undefined }, "the branch's directory is its copy alone");
+  w.gh.mergePull(101, 1, { method: "squash" });
+  await w.kick();
+  w.clock += MIN;
+  await w.kick();
+  assert.deepEqual(Object.keys(w.files()).filter((p) => p.startsWith("docs/")).sort(), Object.keys(mine));
+  assert.deepEqual([said(w, "guide").state, Object.keys(w.item("guide").paths).sort(), w.item("guide").pr], ["synced", Object.keys(mine), undefined]);
+});
+
+for (const [label, id, move, mine] of MOVES) {
+  test(`a taken pull request closed after its document was ${label} in Bikeshed never loses GitHub's file: it stays as it was, and the document keeps its own copy where it is now (call 6)`, async () => {
+    const w = world();
+    await takenThenMoved(w, id, move);
+    w.closePull(1);
+    await w.kick();
+    w.clock += MIN;
+    await w.kick();
+    assert.deepEqual(holds(w, THEIRS[id]), named(THEIRS[id]), "every file GitHub had is still there, as it was");
+    assert.deepEqual([said(w, id).state, Object.keys(w.item(id).paths).sort(), w.item(id).pr], ["synced", mine, undefined]);
+    assert.deepEqual([...w.store.keys()].filter((k) => /^docs\/[^/]+$/.test(k)).filter((k) => w.store.get(k).trashed !== undefined), [], "nothing in the Trash");
+  });
+}
+
+for (const end of ["merged", "closed"]) {
+  test(`a page GitHub adds inside a never-sent document's directory while its taken pull request is open is never absorbed by the settle, ${end}: the pull request is let go of, and the page waits as arrivals decide (ruling 5a-R36)`, async () => {
+    // GitHub's directory had index.md, shot.png and more.png when the pull request opened: those are the document's, what its pull
+    // request carries and what it started from. notes.md, pushed after, is neither: the settle never makes it the document's, and the
+    // document is weighed again as one never sent, beside a folder of pages (ruling 5a-R36).
+    const w = world();
+    w.publish("guide", "hb", { title: "Guide", files: { "index.md": "# Guide\n", "index.html": "<p>Guide</p>", "shot.png": PNG }, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
+    w.push(THEIRS.guide);
+    await w.pass();
+    assert.deepEqual([w.item("guide").pr.kind, w.item("guide").pr.number], ["taken", 1]);
+    w.clock += MIN;
+    w.push({ "docs/guide/notes.md": "# Notes\n" });
+    await w.kick();
+    if (end === "merged") w.gh.mergePull(101, 1, { method: "merge" });
+    else w.closePull(1);
+    for (let i = 0; i < 3; i++) {
+      w.clock += 3 * MIN;
+      await w.kick();
+    }
+    assert.deepEqual(versions(w, "guide"), ["v1"], "nothing of GitHub's taken into it");
+    assert.deepEqual([said(w, "guide").state, said(w, "guide").reason, w.doc("guide").sync.detail, w.item("guide")?.pr], ["held", "taken-on-github", ["docs/guide/notes.md"], undefined], "it waits, naming the page, its pull request let go of");
+    assert.deepEqual([pulls(w).map((p) => p.state), ours(w)], [["closed"], []], "no new pull request while the page is there, and its branch gone");
+    assert.equal(w.files()["docs/guide/notes.md"], "# Notes\n", "the page stays GitHub's");
+    assert.deepEqual((w.mapping("hb").attention ?? []).filter((a) => a.docId === undefined).map((a) => [a.state, a.reason, a.path]), [["refused", "taken-in-bikeshed", "docs/guide"]], "and waits as arrivals decide");
+    // Moved out of the directory, the page comes in as its own document, and the document is weighed as it would be with no page there.
+    w.push({ "docs/guide/notes.md": null, "docs/notes.md": "# Notes\n" }, { renames: { "docs/guide/notes.md": "docs/notes.md" } });
+    for (let i = 0; i < 2; i++) {
+      w.clock += MIN;
+      await w.kick();
+    }
+    const notes = [...w.store.keys()].filter((k) => /^docs\/[^/]+$/.test(k) && w.store.get(k).fileName === "notes.md");
+    assert.equal(notes.length, 1, "the page is a document of its own");
+    assert.deepEqual(versions(w, "guide"), ["v1"]);
+    if (end === "merged") assert.deepEqual([said(w, "guide").state, Object.keys(w.item("guide").paths).sort()], ["synced", ["docs/guide/index.md", "docs/guide/shot.png"]], "merged, its copy is GitHub's already: adopted");
+    else assert.deepEqual([said(w, "guide").state, said(w, "guide").reason, pulls(w).length], ["conflict", "taken-on-github", 2], "closed, GitHub's more.png still differs: a pull request of its own again");
+  });
+}
+
+test("a picture GitHub adds inside a never-sent document's directory while its taken pull request is open is never taken by the settle either: the settle takes only the document's own files, and a pull request of its own carries the difference (call 6)", async () => {
+  const w = world();
+  w.publish("guide", "hb", { title: "Guide", files: { "index.md": "# Guide\n", "index.html": "<p>Guide</p>", "shot.png": PNG }, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
+  w.push(THEIRS.guide);
+  await w.pass();
+  w.clock += MIN;
+  const extra = Buffer.concat([PNG, Buffer.from([9])]);
+  w.push({ "docs/guide/extra.png": extra });
+  await w.kick();
+  w.closePull(1);
+  for (let i = 0; i < 3; i++) {
+    w.clock += 3 * MIN;
+    await w.kick();
+  }
+  assert.deepEqual(versions(w, "guide"), ["v1"], "nothing of GitHub's taken into it");
+  assert.deepEqual([pulls(w).map((p) => [p.number, p.state]), said(w, "guide").state, said(w, "guide").reason], [[[1, "closed"], [2, "open"]], "conflict", "taken-on-github"], "let go of, and a pull request of its own carries the difference");
+  assert.deepEqual(holds(w, { ...THEIRS.guide, "docs/guide/extra.png": extra }), named({ ...THEIRS.guide, "docs/guide/extra.png": extra }), "GitHub's files as they were");
 });

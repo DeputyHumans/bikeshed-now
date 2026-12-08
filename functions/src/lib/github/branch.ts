@@ -205,13 +205,27 @@ async function viewOf(path: string, rootTree: string, list: TreeLister): Promise
  * them, says no; anything else is thrown.
  */
 export async function descendsFrom(api: GithubApi, repoId: number | string, base: string, head: string): Promise<boolean> {
+  return (await descent(api, repoId, base, head)) === "descends";
+}
+
+/**
+ * How `head` stands to `base`, as GitHub's compare says: `descends`, `head`
+ * is `base` or descends from it (`ahead` or `identical`); `not`, it doesn't
+ * (`behind` or `diverged`); `unknown`, GitHub can't say, for good (a base
+ * or head it doesn't know, say) or in an answer that names neither. For a
+ * caller to whom "can't say" is no "not", which would fail open. A wait or a
+ * failure GitHub may recover from is thrown.
+ */
+export async function descent(api: GithubApi, repoId: number | string, base: string, head: string): Promise<"descends" | "not" | "unknown"> {
+  let found: { status?: unknown } | null;
   try {
-    const found = (await api.get(`${route(repoId)}/compare/${encodeURIComponent(base)}...${encodeURIComponent(head)}`)) as { status?: unknown } | null;
-    return found?.status === "ahead" || found?.status === "identical";
+    found = (await api.get(`${route(repoId)}/compare/${encodeURIComponent(base)}...${encodeURIComponent(head)}`)) as { status?: unknown } | null;
   } catch (error) {
-    if (lasting(error)) return false;
+    if (lasting(error)) return "unknown";
     throw error;
   }
+  if (found?.status === "ahead" || found?.status === "identical") return "descends";
+  return found?.status === "behind" || found?.status === "diverged" ? "not" : "unknown";
 }
 
 /** The most files a compare lists: one listing this long may be GitHub's cap, with more left out. */

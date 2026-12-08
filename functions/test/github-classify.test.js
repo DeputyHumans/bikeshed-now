@@ -592,6 +592,27 @@ test("a directory is read against the paths a never-sent document writes there f
   assert.deepEqual(read(["DESIGN.md"], ["DESIGN.md", "index.html"]), { as: "clash", pages: ["docs/d/index.html"] });
 });
 
+test("a file another record waits at beneath a never-sent document's directory is in its way, whatever else is there: never a file more a pull request would take, never left out as one the record moves (rulings 5a-R36, 5a-R38)", () => {
+  const { directoryReading } = lib();
+  const at = (p) => (typeof p === "string" ? `docs/d/${p}` : [`docs/d/${p[0]}`, p[1]]);
+  const MD = { kind: "markdown-bundle", page: "index.md" };
+  const read = (paths, { owned, claimed } = {}) =>
+    directoryReading({ dir: "docs/d", kind: "document", unit: MD, writes: ["index.md", "shot.png"].map(at), github: branch(paths.map(at)), ignored: () => false, ...(owned ? { owned } : {}), ...(claimed ? { claimed } : {}) });
+  // GitHub renamed another document's page here as an AGENTS.md: the unit it comes back as would hold it as a page more, but it is
+  // that record's, waiting, so it is in the way, named alone.
+  assert.deepEqual(read(["index.md", "shot.png", "AGENTS.md"], { claimed: (p) => p === "docs/d/AGENTS.md" }), { as: "clash", pages: ["docs/d/AGENTS.md"] });
+  // A picture of a bundle GitHub moved in beneath it, or its own paths: in the way all the same, before a letter case or a page more.
+  assert.deepEqual(read(["index.md", "shot.png", "sub/index.md", "sub/x.png", "Index.md"], { claimed: (p) => p.startsWith("docs/d/sub/") }), { as: "clash", pages: ["docs/d/sub/index.md", "docs/d/sub/x.png"] });
+  assert.deepEqual(read(["index.md", "shot.png"], { claimed: (p) => p === "docs/d/shot.png" }), { as: "clash", pages: ["docs/d/shot.png"] });
+  // Where a record has its files, which the send moves with it, is no part of it, as before; a place claimed both ways is in the way.
+  assert.deepEqual(read(["index.md", "shot.png", "notes.md"], { owned: (p) => p === "docs/d/notes.md" }), { as: "own", more: [] });
+  assert.deepEqual(read(["index.md", "shot.png", "notes.md"], { owned: (p) => p === "docs/d/notes.md", claimed: (p) => p === "docs/d/notes.md" }), { as: "clash", pages: ["docs/d/notes.md"] });
+  // Only what a unit could hold: a link another record names there is no file of any.
+  assert.deepEqual(read(["index.md", "shot.png", ["l.md", link()]], { claimed: (p) => p === "docs/d/l.md" }), { as: "own", more: [] });
+  // With nothing claimed, the same files are what they were: a page more of the unit, or the other kind.
+  assert.deepEqual(read(["index.md", "shot.png", "AGENTS.md"]), { as: "own", more: ["docs/d/AGENTS.md"] });
+});
+
 test("whatever a directory document's layout sends reads back as its own, however the classifier reads it; a file more is named, a page more is a file more only inside the unit it comes back as, and its page in another letter case waits (rulings 5a-R37, 5a-R39)", () => {
   const { directoryReading, classify } = lib();
   let read = 0;

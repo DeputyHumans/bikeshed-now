@@ -102,7 +102,7 @@ import { versionFiles, type ListingBucket, type VersionFile } from "../storage";
 import { versionCommit } from "../versions";
 import { forgetInstallationToken, GithubError, installationApi, type GithubApi } from "./client";
 import { descendsFrom, entryIn, Paused, READ_PAUSES, readHead, readMappingTrees, treeLister, type PauseReason, type TreeEntry } from "./branch";
-import { openPull as pullIsOpen, pullRecordOf, pullRefusedLately, type PullRecord } from "./conflicts";
+import { closedPull, openPull as pullIsOpen, pullRecordOf, pullRefusedLately, type PullRecord } from "./conflicts";
 import { publicByHome, publicNow, repoMayHold, visibilityOf } from "./connect";
 import { gitBlobSha, isUtf8Text } from "./gitsha";
 import { IGNORE_FILE, IGNORE_MAX_BYTES, ignoring, parseIgnore, type IgnoreRules } from "./ignore";
@@ -316,6 +316,12 @@ export interface Send {
    * then it is thrown, for the pass to keep, so nothing more is asked of GitHub until it is over.
    */
   pulls?: (s: Send, g: Gathered, plan: Plan) => Promise<{ wait?: unknown }>;
+  /**
+   * Each place ingest found a record at this loop beside what the record keeps, by document: GitHub's rename or move of it, and where
+   * a mapping remembers a resting mapping's record went (ruling 5a-R15). A never-sent document's directory is read beside them as
+   * ingest read it (`ownedByRecords`).
+   */
+  claimed?: readonly (readonly [string, string])[];
 }
 
 /**
@@ -1288,7 +1294,7 @@ function withCopies(items: PlanItem[], g: Gathered, github: ReadonlyMap<string, 
  *
  * The branch is walked once for all of them.
  */
-function withBeneath(items: PlanItem[], g: Gathered, github: ReadonlyMap<string, TreeEntry>, ignored: (path: string, dir: boolean) => boolean): PlanItem[] {
+function withBeneath(items: PlanItem[], g: Gathered, github: ReadonlyMap<string, TreeEntry>, ignored: (path: string, dir: boolean) => boolean, claimed: Send["claimed"]): PlanItem[] {
   const dirs = new Map<string, PlanItem>();
   for (const it of items) {
     const rec = g.records.get(it.docId);
@@ -1307,12 +1313,12 @@ function withBeneath(items: PlanItem[], g: Gathered, github: ReadonlyMap<string,
     }
   }
   if (found.size === 0) return items;
-  const owned = ownedByRecords(g.records.values());
+  const owned = ownedByRecords(g.records, claimed ?? []);
   return items.map((it) => {
     const there = found.get(it.docId);
     const live = g.live.get(it.docId);
     if (!there || !live) return it;
-    const reading = directoryReading({ dir: it.path!, kind: live.kind, unit: asUnit(live.kind, live.version), writes: it.layout!.paths.map((f) => f.repoPath), github: there, ignored, owned });
+    const reading = directoryReading({ dir: it.path!, kind: live.kind, unit: asUnit(live.kind, live.version), writes: it.layout!.paths.map((f) => f.repoPath), github: there, ignored, ...owned(it.docId) });
     if (reading.as === "clash") return { ...it, hold: { reason: "taken-on-github", detail: reading.pages } };
     if (reading.as === "case") return { ...it, hold: { reason: "taken-on-github", detail: reading.pairs.map((x) => x.theirs) } };
     return reading.as === "own" && reading.more.length > 0 ? { ...it, beneath: reading.more } : it;
@@ -1321,19 +1327,48 @@ function withBeneath(items: PlanItem[], g: Gathered, github: ReadonlyMap<string,
 
 /**
  * What the records account for on the branch, as a never-sent document's directory is read beside them (lib/github/classify.ts
- * `directoryReading`): each file a record names, and everything beneath a directory-shaped record's path. The send and ingest both
- * read with this, so a file is GitHub's in the way for both or for neither.
+ * `directoryReading`): every place a record claims, as inbound claims them (lib/github/inbound.ts `claimsOf`, `parkedOf`), each with
+ * everything beneath it. The send and ingest both read with this, so a file is GitHub's for both or for neither, and a file a record
+ * claims is never GitHub's page more, which a pull request would take from that record (ruling 5a-R38). Two kinds:
+ *
+ * - `owned`: where a record has its files, each file it names and everything beneath a directory-shaped record's path. The send
+ *   writes those from the record, moving them with the document or leaving them, so they are no part of the directory read;
+ * - `claimed`: where a record waits for GitHub's copy of it and nothing writes, the place it keeps where GitHub renamed or moved it
+ *   (`moved`), each file its pull request carries, open or waiting to settle, and `places`, each place ingest found a record at this
+ *   loop beside its record: GitHub's rename of it before its record keeps it, and where a mapping remembers a resting mapping's record
+ *   went (ruling 5a-R15). Such a file stays there, so it is in the way: the document never goes over it, nor beside it into a directory
+ *   whose every file its record would claim.
+ *
+ * Answers both for the document whose directory is read, claims of other records only: its own, a pull request of its own say, are
+ * never in its way. A place claimed both ways is `claimed`.
  */
-export function ownedByRecords(records: Iterable<ItemRecord>): (path: string) => boolean {
-  const claimed = new Set<string>();
-  for (const r of records) {
-    for (const p of Object.keys(r.paths)) claimed.add(p);
-    if (recordShape(r) === "directory" && r.path) claimed.add(r.path);
+export function ownedByRecords(
+  records: Iterable<readonly [string, ItemRecord]>,
+  places: Iterable<readonly [string, string]> = [],
+): (docId: string) => { owned: (path: string) => boolean; claimed: (path: string) => boolean } {
+  const named = new Map<string, Set<string>>();
+  const kept = new Map<string, Set<string>>();
+  const claim = (to: Map<string, Set<string>>, docId: string, p: string | undefined) => {
+    if (p === undefined || p === "") return;
+    const by = to.get(p);
+    if (by) by.add(docId);
+    else to.set(p, new Set([docId]));
+  };
+  for (const [docId, r] of records) {
+    for (const p of Object.keys(r.paths)) claim(named, docId, p);
+    if (recordShape(r) === "directory") claim(named, docId, r.path);
+    claim(kept, docId, r.moved);
+    if ((pullIsOpen(r.pr) || closedPull(r.pr)) && r.pr.paths) for (const p of Object.keys(r.pr.paths)) claim(kept, docId, p);
   }
-  return (path) => {
-    for (let at = path.length; at > 0; at = path.lastIndexOf("/", at - 1)) if (claimed.has(path.slice(0, at))) return true;
+  for (const [docId, p] of places) claim(kept, docId, p);
+  const by = (to: Map<string, Set<string>>, docId: string) => (path: string) => {
+    for (let at = path.length; at > 0; at = path.lastIndexOf("/", at - 1)) {
+      const ids = to.get(path.slice(0, at));
+      if (ids && (ids.size > 1 || !ids.has(docId))) return true;
+    }
     return false;
   };
+  return (docId) => ({ owned: by(named, docId), claimed: by(kept, docId) });
 }
 
 /** An item ingest couldn't bring home is held for it, or, `pullable`, may go in a pull request instead (lib/github/ingest.ts). */
@@ -2491,7 +2526,7 @@ async function execute(s: Send, g: Gathered, reader: Reader): Promise<SendOutcom
     await pagesOfGone(p, g, g.items, ignored, gonePages);
     const left = leftAlone(g.items, g.records, ignored, g.live, gonePages);
     // A loose page's copies are weighed against what was agreed of each, never sent (lib/github/shown.ts).
-    const items = withBeneath(withCopies(left.items, g, github, ignored), g, github, ignored);
+    const items = withBeneath(withCopies(left.items, g, github, ignored), g, github, ignored, s.claimed);
     const plan = planOutbound({ items, records: left.records, github: Object.fromEntries([...github].map(([path, e]) => [path, e.sha])) });
     carry(plan, left.carried);
     // A conflict whose pull request has its number says it (call 5).

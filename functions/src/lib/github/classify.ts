@@ -323,13 +323,17 @@ export type DirectoryReading =
  * kind and its page (lib/github/laidout.ts `asUnit`). Of GitHub's files
  * there only what a unit could hold counts: a file of mode 100644 or 100755,
  * not left out (lib/github/inbound.ts `leftOut`), not matched by
- * .bikeshedignore, and not a record's (`owned`). A file meets a path it
- * writes only at exactly that path.
+ * .bikeshedignore, and not where a record has its files (`owned`). A file
+ * meets a path it writes only at exactly that path.
  *
- * - `clash`: a page there it doesn't write, and GitHub's directory, read as
- *   the classifier reads it, is not the unit it comes back as: the other
- *   kind, a folder of pages or a unit of another kind, format or page
- *   (ruling 5a-R36). Its `pages` are those pages.
+ * - `clash`: a file there that another record waits at (`claimed`: where
+ *   GitHub renamed or moved it, or a mapping remembers it went, or its pull
+ *   request carries), which is that record's and nothing moves, so it is
+ *   in the way, never GitHub's file more; or else a page there it doesn't
+ *   write, and GitHub's directory, read as the classifier reads it, is not
+ *   the unit it comes back as: the other kind, a folder of pages or a unit
+ *   of another kind, format or page (ruling 5a-R36). Its `pages` are those
+ *   files, or those pages.
  * - `case`: otherwise, a file there at a path it writes in another letter
  *   case or Unicode form only, beside that path or instead of it: a clone
  *   holds one of the two, so neither is taken for the other, and it waits as
@@ -356,6 +360,7 @@ export function directoryReading(input: {
   github: Iterable<readonly [string, InboundEntry | undefined]>;
   ignored: (path: string, dir: boolean) => boolean;
   owned?: (path: string) => boolean;
+  claimed?: (path: string) => boolean;
 }): DirectoryReading {
   const { dir } = input;
   const prefix = `${dir}/`;
@@ -365,9 +370,15 @@ export function directoryReading(input: {
   const pages: string[] = [];
   const more: string[] = [];
   const pairs: { mine: string; theirs: string }[] = [];
+  const elsewhere: string[] = [];
   let paged = false;
   for (const [path, e] of input.github) {
-    if (!path.startsWith(prefix) || e === undefined || !imported(e) || leftOut(path.slice(prefix.length), input.kind) || input.ignored(path, false) || input.owned?.(path)) continue;
+    if (!path.startsWith(prefix) || e === undefined || !imported(e) || leftOut(path.slice(prefix.length), input.kind) || input.ignored(path, false)) continue;
+    if (input.claimed?.(path)) {
+      elsewhere.push(path);
+      continue;
+    }
+    if (input.owned?.(path)) continue;
     held.set(path, e);
     const page = PAGE.test(path);
     paged ||= page;
@@ -379,6 +390,8 @@ export function directoryReading(input: {
       if (page) pages.push(path);
     }
   }
+  // Another record's, waiting there for GitHub's copy of it, which nothing moves: in the way, whatever else is there.
+  if (elsewhere.length > 0) return { as: "clash", pages: elsewhere.sort(byString) };
   if (pages.length > 0) {
     // The classifier's reading of exactly what GitHub holds there: one unit at the directory, of the kind and with the page it comes
     // back as, holds its pages more as its own, as `unitOf` holds them.

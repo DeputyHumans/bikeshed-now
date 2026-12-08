@@ -566,14 +566,71 @@ async function carryOn(
   entries ??= await entriesAt(run, on.tree, mappingPath);
   // What Bikeshed changed since it last carried the copy, and only that, where the branch doesn't hold it already.
   const puts = Object.entries(files).filter(([path, sha]) => was[path] !== sha && entries.get(path)?.sha !== sha);
-  const dels = Object.keys(was).filter((path) => !Object.hasOwn(files, path) && entries.has(path)).sort(byString);
+  let dels = Object.keys(was).filter((path) => !Object.hasOwn(files, path) && entries.has(path)).sort(byString);
+  let modes = entries;
+  if (pr.kind === "taken") {
+    const back = await givenBack(run, pr, planned.path, g.records.get(docId)?.path, was, files, entries, mappingPath);
+    if (back === null) {
+      // Where its branch started is unreadable, so what GitHub had there is unknown: the pull request stays as it is.
+      console.warn(`[github] a pull request's start is unreadable: ${p.connId}`);
+      return { opened: pr.number!, wrote: false };
+    }
+    puts.push(...back.puts);
+    dels = back.dels;
+    modes = back.modes;
+  }
   if (puts.length === 0 && dels.length === 0) return recorded(base);
   if (overBudget(run, live, copy.inHand, puts, dels)) {
     // Past one commit's budgets: the pull request stays as it is, and the document in it, its number said, until the copy fits.
     console.warn(`[github] a pull request's copy is past one commit's budgets: ${p.connId}`);
     return { opened: pr.number!, wrote: false };
   }
-  return commitOn(run, docId, planned, pr, base, on, entries, puts, dels, copy.inHand, fileName, settled(base));
+  return commitOn(run, docId, planned, pr, base, on, modes, puts, dels, copy.inHand, fileName, settled(base));
+}
+
+/**
+ * A taken pull request's paths given up, where its branch started at GitHub's own file or directory. Within the place its
+ * document has now, one is deleted, as any carry deletes it: the pull request takes that place, which merged is exactly Bikeshed's
+ * copy. Anywhere else, renamed or moved away from, or left by a change of shape, it goes back to what the start had there, never
+ * deleted: GitHub's file there was GitHub's, never Bikeshed's, so merging leaves it as it was, to come in as a document of its own,
+ * and so does what the opening deleted beneath the directory it took (`origin`, where its record says it opened), that directory
+ * left too. A path the start had nothing at is deleted, as before. Read from the start only when a path given up lies elsewhere.
+ * Answers the restores to put, every deletion, and the modes the tree writes them with; `null` when the start can't be read.
+ */
+async function givenBack(
+  run: Run,
+  pr: PullRecord,
+  place: string,
+  origin: string | undefined,
+  was: Record<string, string>,
+  files: Record<string, string>,
+  entries: ReadonlyMap<string, TreeEntry>,
+  mappingPath: string,
+): Promise<{ puts: [string, string][]; dels: string[]; modes: ReadonlyMap<string, TreeEntry> } | null> {
+  const within = (at: string) => (path: string) => path === at || path.startsWith(`${at}/`);
+  const here = within(place);
+  const gave = Object.keys(was).filter((path) => !Object.hasOwn(files, path));
+  const elsewhere = gave.filter((path) => !here(path));
+  const dels = gave.filter((path) => here(path) && entries.has(path));
+  if (elsewhere.length === 0) return { puts: [], dels: dels.sort(byString), modes: entries };
+  const start = await readCommit(run.api, run.s.conn.repoId, pr.base);
+  if (!start) return null;
+  const started = await entriesAt(run, start.tree, mappingPath);
+  const left = origin !== undefined && origin !== "" && !here(origin) && !Object.keys(files).some(within(origin));
+  const opened = left ? [...started.keys()].filter((path) => within(origin)(path) && !Object.hasOwn(was, path) && !Object.hasOwn(files, path) && !entries.has(path)) : [];
+  const puts: [string, string][] = [];
+  const modes = new Map(entries);
+  for (const path of [...new Set([...elsewhere, ...opened])].sort(byString)) {
+    const had = started.get(path);
+    if (had && had.type === "blob" && (had.mode === "100644" || had.mode === "100755")) {
+      if (entries.get(path)?.sha === had.sha) continue;
+      puts.push([path, had.sha]);
+      modes.set(path, had);
+      // GitHub has it: its start holds it, so the tree names it rather than sending it.
+      run.onGithub.add(had.sha);
+    } else if (entries.has(path)) dels.push(path);
+  }
+  return { puts, dels: dels.sort(byString), modes };
 }
 
 /**

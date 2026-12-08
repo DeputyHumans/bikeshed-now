@@ -733,6 +733,7 @@ async function cycle(p: Pass): Promise<"done" | "deadline" | "flag-off" | "gone"
     ...(brought.listed ? { listed: brought.listed } : {}),
     ...(brought.read ? { read: brought.read } : {}),
     ...(brought.notSynced ? { notSynced: brought.notSynced } : {}),
+    ...(brought.claimed ? { claimed: brought.claimed } : {}),
     // Each conflict the send plans goes in a pull request of its own, under the same lease and pacing, once the send's records are
     // written and before its statuses say how each stands (lib/github/pulls.ts).
     pulls: runPulls,

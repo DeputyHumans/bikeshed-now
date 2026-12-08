@@ -150,6 +150,27 @@ test("the head is the branch's commit and tree; a branch GitHub doesn't have is 
   await assert.rejects(readHead(r.api, 101, "main"), (e) => e instanceof GithubError && !e.permanent, "GitHub's rate limit is waited out, never a pause");
 });
 
+test("how one commit stands to another is three answers: it descends, it doesn't, or GitHub can't say, which is never a no", async () => {
+  const w = world();
+  const api = installationApi(7, 101);
+  const { descent, descendsFrom } = branch();
+  const one = w.head().sha;
+  w.push({ "docs/plan.md": "# Plan\n" });
+  const two = w.head().sha;
+  assert.deepEqual([await descent(api, 101, one, two), await descent(api, 101, two, two)], ["descends", "descends"], "ahead, and identical");
+  assert.equal(await descent(api, 101, two, one), "not", "history that went back");
+  assert.equal(await descent(api, 101, "0".repeat(40), two), "unknown", "a base GitHub doesn't know, a 404 for good");
+  w.tap({ before: (req, path) => (path.includes("/compare/") ? { status: 200, headers: { "content-type": "application/json" }, body: JSON.stringify({ files: [] }) } : undefined) });
+  assert.equal(await descent(api, 101, one, two), "unknown", "an answer that names no status");
+  w.tap({ before: (req, path) => (path.includes("/compare/") ? { status: 200, headers: { "content-type": "application/json" }, body: JSON.stringify({ status: "behind" }) } : undefined) });
+  assert.equal(await descent(api, 101, one, two), "not", "behind");
+  w.tap({ before: (req, path) => (path.includes("/compare/") ? { status: 502, headers: {}, body: "" } : undefined) });
+  await assert.rejects(descent(api, 101, one, two), (e) => e instanceof GithubError && !e.permanent, "a failure GitHub may recover from is thrown");
+  w.tap({});
+  // descendsFrom keeps its yes or no: GitHub unable to say is a no there, as its callers read it.
+  assert.deepEqual([await descendsFrom(api, 101, one, two), await descendsFrom(api, 101, two, one), await descendsFrom(api, 101, "0".repeat(40), two)], [true, false, false]);
+});
+
 test("compare is usable only ahead or identical with fewer than 300 files, and names GitHub's renames and every path it lists", async () => {
   const w = world();
   const api = installationApi(7, 101);

@@ -1127,6 +1127,48 @@ test("a commit written ahead that added a file the copy has since dropped never 
   assert.deepEqual([w.item("deck").pr.head, w.item("deck").pr.next, w.item("deck").pr.carried], [last.sha, undefined, { version: "v4" }]);
 });
 
+for (const when of ["before", "after"]) {
+  test(`a taken pull request's carry after a rename, stopped ${when} its branch moved, puts GitHub's original back all the same, and its record carries only the document's copy (ruling 5a-R27)`, async () => {
+    const w = world();
+    w.push({ "docs/plan.md": "# Plan, on GitHub\n" });
+    w.publish("plan", "hb", { title: "Plan", ...md("# Plan, in Bikeshed\n") });
+    await w.pass();
+    const opening = w.item("plan").pr;
+    assert.deepEqual([opening.kind, opening.number, Object.keys(opening.paths)], ["taken", 1, ["docs/plan.md"]]);
+    w.clock += MIN;
+    w.doc("plan").fileName = "roadmap.md";
+    dieAtMove(w, when);
+    await assert.rejects(w.kick());
+    w.tap({});
+    w.clock += MIN;
+    await w.kick();
+    const [last] = above(w, "bikeshed/plan", opening.base);
+    assert.deepEqual(filesOf(w, last.sha), { "README.md": README, "docs/plan.md": "# Plan, on GitHub\n", "docs/roadmap.md": "# Plan, in Bikeshed\n" }, "GitHub's plan.md as it was, the document's copy at its new name");
+    const pr = w.item("plan").pr;
+    assert.deepEqual([pr.head, pr.next, Object.keys(pr.paths)], [last.sha, undefined, ["docs/roadmap.md"]], "the record carries the document's copy alone");
+  });
+}
+
+test("a taken pull request carried after a rename puts back what GitHub had where its branch started, not what GitHub has since: merged, GitHub's later edit stands (call 5)", async () => {
+  // The start's blob, which GitHub's branch no longer holds: named by its SHA, never sent, so the merge sees the file untouched.
+  const w = world();
+  w.push({ "docs/plan.md": "# Plan, on GitHub\n" });
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan, in Bikeshed\n") });
+  await w.pass();
+  const opening = w.item("plan").pr;
+  w.clock += MIN;
+  w.push({ "docs/plan.md": "# Plan, edited on GitHub since\n" });
+  await w.kick();
+  w.clock += MIN;
+  w.doc("plan").fileName = "roadmap.md";
+  await w.kick();
+  const [last] = above(w, "bikeshed/plan", opening.base);
+  assert.deepEqual(filesOf(w, last.sha), { "README.md": README, "docs/plan.md": "# Plan, on GitHub\n", "docs/roadmap.md": "# Plan, in Bikeshed\n" }, "the start's plan.md, the document's copy at its new name");
+  assert.equal(w.asked("POST", "/git/blobs").length, 0, "nothing uploaded for it");
+  w.gh.mergePull(101, 1, { method: "merge" });
+  assert.deepEqual([w.files()["docs/plan.md"], w.files()["docs/roadmap.md"]], ["# Plan, edited on GitHub since\n", "# Plan, in Bikeshed\n"]);
+});
+
 test("a move that landed before its record caught up is read from the branch: a draft discarded since is undone by the next pass", async () => {
   const w = world();
   const { agreed, first } = await opened(w);
