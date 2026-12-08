@@ -1053,6 +1053,31 @@ test("a removal goes ahead without closing only when GitHub can never be asked, 
   assert.ok(said.some((l) => /left 1 pull request open/.test(l) && l.includes("#1")), `it says which: ${JSON.stringify(said)}`);
 });
 
+test("a removal that leaves open a pull request not yet numbered logs it with no number, never by its branch, which holds the document's file name", async () => {
+  const w = world();
+  await bothSides(w);
+  // A pass that dies just before opening the pull request: its record's pr is written ahead, with its branch and no number.
+  let died = false;
+  w.tap({
+    before: (req, path) => {
+      if (!died && req.method === "POST" && path.endsWith("/pulls")) {
+        died = true;
+        throw new Error("the pass died");
+      }
+    },
+  });
+  await assert.rejects(w.pass());
+  w.tap({});
+  assert.deepEqual([w.item("deck").pr.branch, w.item("deck").pr.number], ["bikeshed/deck", undefined]);
+  await w.run(() => manageMapping(ctxOf(w), "remove", "hb"));
+  w.gh.state.installations = [];
+  const said = await warned(() => w.kick("op", "101", "remove"));
+  const left = said.filter((l) => /a removed mapping left/.test(l));
+  assert.equal(left.length, 1, JSON.stringify(said));
+  assert.match(left[0], /left 1 pull request open: \(no number\), /);
+  assert.ok(!said.some((l) => l.includes("bikeshed/") || l.includes("deck")), `no file's name in the log: ${JSON.stringify(said)}`);
+});
+
 /** Make the pass die at its first move of a branch of Bikeshed's, `before` GitHub serves it or `after`. */
 function dieAtMove(w, when) {
   let died = false;

@@ -229,7 +229,8 @@ export async function closeRemoved(p: SendPass, folderId: string): Promise<"done
   if (open.length === 0) return "done";
   open.sort(([a], [b]) => byString(a, b));
   const leave = (prs: PullRecord[]) => {
-    const said = prs.map((pr) => (pr.number !== undefined ? `#${pr.number}` : pr.branch)).join(", ");
+    // By number alone: a branch holds the document's file name, which a log's readers may not see.
+    const said = prs.map((pr) => (pr.number !== undefined ? `#${pr.number}` : "(no number)")).join(", ");
     console.warn(`[github] a removed mapping left ${prs.length} pull request${prs.length === 1 ? "" : "s"} open: ${said}, ${p.connId}`);
   };
   if (conn.state === "paused" && UNASKABLE.includes(String(conn.reason))) {
