@@ -33,9 +33,12 @@ import { fileKeys, nameKey } from "./names";
  * A page GitHub has at exactly the path of a document never sent, a file of
  * exactly its file name in exactly its folder, is that document's, not a
  * twin of it (call 11): it doesn't come in, and it is no page entry either,
- * since the send meets GitHub's file there and carries the document's copy
- * in a pull request instead (lib/github/outbound.ts). One differing from it
- * in letter case or form, or a directory, is in its way as any name is.
+ * since the send meets GitHub's file there and adopts it when it is the
+ * same, or carries the document's copy in a pull request instead
+ * (lib/github/outbound.ts). So is a unit that is a directory, a bundle, a
+ * template or a design, at exactly the directory a document never sent is
+ * laid out at (`unsentDirs`, ruling 5a-R31). One differing from it in letter
+ * case or form, or of the other kind, is in its way as any name is.
  *
  * A unit in the way doesn't come in: it is not synced `taken-in-bikeshed`,
  * naming the first name in its way. A directory in the way is one entry, and
@@ -66,9 +69,10 @@ export interface ArrivalInput {
   folders: Record<string, { parentId: string | null; name: string; dir: string }>;
   /**
    * Per folder id, the names it holds: its live documents' file names, and its live subfolders' names. `unsent` are those of its
-   * documents never sent, no record naming a file of theirs: a page at exactly one's path is that document's.
+   * documents never sent, no record naming a file of theirs: a page at exactly one's path is that document's. `unsentDirs` are those
+   * of them laid out as a directory, by that directory's name: a unit that is a directory there is that document's (ruling 5a-R31).
    */
-  names: Record<string, { documents: string[]; folders: string[]; unsent?: string[] }>;
+  names: Record<string, { documents: string[]; folders: string[]; unsent?: string[]; unsentDirs?: Record<string, string> }>;
   /** Each reserved id, with the page path it was reserved for. */
   reservations: Record<string, { path: string }>;
   /**
@@ -158,8 +162,14 @@ export function planArrivals(input: ArrivalInput): ArrivalPlan {
       if (name !== undefined) return { path: dir, name, folder: at };
       making = true;
     }
-    // A page of exactly a never-sent document's name, beside it: that document's, unless something else is in its way too.
-    const exact = !making && (unit.kind === "markdown" || unit.kind === "html") && (namesOf(at).unsent ?? []).includes(unit.name) ? unit.name : undefined;
+    // A page of exactly a never-sent document's name, or a directory of exactly the directory one is laid out at, beside it: that
+    // document's, unless something else is in its way too (ruling 5a-R31).
+    const dirs = namesOf(at).unsentDirs ?? {};
+    const exact = making
+      ? undefined
+      : unit.path !== unit.page
+        ? Object.hasOwn(dirs, unit.name) ? dirs[unit.name] : undefined
+        : (unit.kind === "markdown" || unit.kind === "html") && (namesOf(at).unsent ?? []).includes(unit.name) ? unit.name : undefined;
     const name = inTheWay(making ? null : at, unit.dir, fileKeys(fileNameOf(unit)), exact);
     if (name === undefined) return exact !== undefined ? "joins" : null;
     return { path: unit.path, name, folder: at };

@@ -703,6 +703,50 @@ test("a new file at exactly the path of a never-sent document the send won't car
   assert.equal((v.gh.state.pulls[101] ?? []).length, 0);
 });
 
+/** A Markdown bundle: its page, its rendering, and a picture, so it is a directory on GitHub. */
+const bundle = (page, png = PNG, extra = {}) => ({ files: { "index.md": page, "index.html": `<p>${page}</p>`, "shot.png": png, ...extra }, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
+
+test("a bundle GitHub has at exactly a never-sent document's directory, one file differing, joins it: a taken pull request, no twin, no page entry (ruling 5a-R31)", async () => {
+  const w = world();
+  w.publish("guide", "hb", { title: "Guide", ...bundle("# Guide\n") });
+  w.push({ "docs/guide/index.md": "# Guide\n", "docs/guide/shot.png": Buffer.concat([PNG, Buffer.from([1])]) });
+  const head = w.head().sha;
+  await w.pass();
+  assert.equal(w.doc("guide").fileName, "guide.md");
+  assert.deepEqual(docIds(w), ["guide"], "nothing came in beside it");
+  assert.deepEqual(pages(w), [], "GitHub's directory is the document's, no page of its own");
+  assert.deepEqual(stateOf(w, "guide"), ["conflict", "taken-on-github", "docs/guide"]);
+  assert.deepEqual([w.item("guide").pr.kind, w.item("guide").pr.number, w.item("guide").version], ["taken", 1, null]);
+  assert.equal(w.head().sha, head, "nothing is written to the branch");
+  assert.deepEqual(w.gh.state.pulls[101].map((p) => [p.number, p.head]), [[1, "bikeshed/guide"]]);
+});
+
+test("a bundle at the directory a never-sent single-page document would take only as a directory is in its way, never its (ruling 5a-R31)", async () => {
+  // Plan is one file, plan.md: GitHub's plan/ is not where it goes, so it is no part of it, and waits as any name in its way does.
+  const w = world();
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  w.push({ "docs/plan/index.md": "# Plan\n", "docs/plan/shot.png": PNG });
+  await w.pass();
+  assert.deepEqual(docIds(w), ["plan"], "nothing came in beside it");
+  assert.deepEqual(pages(w), [{ state: "refused", reason: "taken-in-bikeshed", path: "docs/plan", detail: ["plan.md"], folder: "hb" }]);
+  assert.equal((w.gh.state.pulls[101] ?? []).length, 0);
+});
+
+test("a bundle at exactly the directory of a never-sent document the send won't carry waits taken-in-bikeshed, as a page does (rulings 5a-R20, 5a-R31)", async () => {
+  // Refused for a credential in its AGENTS.md before GitHub had the directory: GitHub's bundle is no pull request's.
+  const w = world();
+  w.publish("guide", "hb", { title: "Guide", ...bundle("# Guide\n", PNG, { "AGENTS.md": `Deploy with ${token()}\n` }) });
+  await w.pass();
+  assert.deepEqual(stateOf(w, "guide"), ["refused", "credential", "docs/guide"]);
+  w.push({ "docs/guide/index.md": "# Guide\n", "docs/guide/shot.png": PNG });
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(docIds(w), ["guide"], "nothing came in over it");
+  assert.deepEqual(pages(w), [{ state: "refused", reason: "taken-in-bikeshed", path: "docs/guide", detail: ["guide.md"], folder: "hb" }]);
+  assert.deepEqual(stateOf(w, "guide"), ["refused", "credential", "docs/guide"]);
+  assert.equal((w.gh.state.pulls[101] ?? []).length, 0);
+});
+
 test("a new file whose name a Bikeshed document holds in another case waits on both sides, and renaming the Bikeshed document lets both through", async () => {
   const w = world();
   w.publish("plan", "hb", { title: "Plan", ...md("# Plan, in Bikeshed\n") });

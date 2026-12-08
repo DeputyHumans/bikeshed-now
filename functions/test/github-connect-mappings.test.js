@@ -1317,6 +1317,8 @@ test("a folder holding documents connects to a path holding pages when no path d
   assert.deepEqual(seen.body, { rows: [{ folderId: "plain", path: "notes", counts: { ...NONE, markdown: 1, html: 1, matched: 3, sent: 3 }, notSynced: [] }] });
   assert.equal((await w.op({ op: "connect", ...body })).status, 200);
   await w.drain();
+  // The bundles the same, or the same as far as GitHub has them, are their documents' from the first pass (ruling 5a-R31).
+  assert.deepEqual((w.mapping("plain").attention ?? []).filter((a) => a.docId === undefined), [], "no page waits after the connect's own passes");
   w.clock += sync.MIN;
   await w.kick();
 
@@ -1346,6 +1348,64 @@ test("a folder holding documents connects to a path holding pages when no path d
   assert.deepEqual([w.doc("deck").currentVersion, Object.keys(w.item("deck").paths).sort()], ["v1", ["notes/deck/index.md", "notes/deck/shot.png"]], "the bundle GitHub had the page of: its page adopted, its picture sent");
   assert.deepEqual((w.mapping("plain").attention ?? []).filter((a) => a.docId === undefined), [], "no page waits");
 });
+
+const ACME = readFileSync(join(__dirname, "fixtures", "design", "acme", "DESIGN.md"), "utf8");
+/** A Templates or a Design systems folder of Ana's, at the root, to connect in place of Plain. */
+const spaceFolder = (w, id, name, kind) => w.store.set(`folders/${id}`, sync.folder(id, name, null, [], "ana", { kind }));
+
+for (const [label, kind, setUp] of [
+  ["a Markdown bundle", "document", (w) => {
+    w.publish("one", "plain", { title: "Guide", ...bundle("# Guide\n\n![](shot.png)\n") });
+    w.push({ "notes/guide/index.md": "# Guide\n\n![](shot.png)\n", "notes/guide/shot.png": PNG });
+    return { folderId: "plain", path: "notes", at: "notes/guide", files: ["notes/guide/index.md", "notes/guide/shot.png"] };
+  }],
+  ["an HTML bundle", "document", (w) => {
+    const page = '<!doctype html><html><head><title>Site</title><link rel="stylesheet" href="style.css"></head><body><p>Site</p></body></html>\n';
+    w.publish("one", "plain", { title: "Site", files: { "index.html": page, "style.css": "body { margin: 0 }\n" }, format: "html", entry: "index.html" });
+    w.push({ "notes/site/index.html": page, "notes/site/style.css": "body { margin: 0 }\n" });
+    return { folderId: "plain", path: "notes", at: "notes/site", files: ["notes/site/index.html", "notes/site/style.css"] };
+  }],
+  ["a template", "template", (w) => {
+    spaceFolder(w, "forms", "Forms", "template");
+    const page = "<!doctype html><html><head><title>Invoice</title></head><body><p>[Client]</p></body></html>\n";
+    w.publish("one", "forms", { title: "Invoice", kind: "template", files: { "index.html": page }, format: "html", entry: "index.html" });
+    w.push({ "forms/invoice/index.html": page });
+    return { folderId: "forms", path: "forms", at: "forms/invoice", files: ["forms/invoice/index.html"] };
+  }],
+  ["a design", "design", (w) => {
+    spaceFolder(w, "brand", "Brand", "design");
+    // What a design's build writes, index.html here, is never sent, so GitHub has DESIGN.md alone.
+    w.publish("one", "brand", { title: "Acme", kind: "design", files: { "DESIGN.md": ACME, "index.html": "<!doctype html><p>Acme</p>\n" }, format: "html", entry: "index.html", sourceEntry: "DESIGN.md" });
+    w.push({ "brand/acme/DESIGN.md": ACME });
+    return { folderId: "brand", path: "brand", at: "brand/acme", files: ["brand/acme/DESIGN.md"] };
+  }],
+]) {
+  test(`${label} the same on both sides at connect joins its document: no page entry after the first pass, adopted with no commit, and the pass after writes nothing (ruling 5a-R31)`, async () => {
+    const { w, body } = bothSides();
+    const { folderId, path, at: where, files } = setUp(w);
+    const mapped = { ...body, mappings: [{ folderId, path }] };
+    const head = w.head().sha;
+    const row = (await w.op({ op: "preview", ...mapped })).body.rows[0];
+    assert.deepEqual([row.refusal, row.counts.matched, row.counts.sent, row.notSynced], [undefined, 1, 0, []]);
+    assert.equal((await w.op({ op: "connect", ...mapped })).status, 200);
+    await w.drain();
+    assert.equal(w.mapping(folderId).state, "connected");
+    assert.deepEqual((w.mapping(folderId).attention ?? []).filter((a) => a.docId === undefined), [], "no page entry: GitHub's directory is the document's");
+    assert.deepEqual(docsIn(w, folderId), ["one"], "and nothing came in beside it");
+    assert.deepEqual([w.doc("one").currentVersion, w.doc("one").sync.state, w.doc("one").sync.path, w.item("one").version], ["v1", "synced", where, "v1"]);
+    assert.deepEqual(Object.keys(w.item("one").paths).sort(), files, "adopted where GitHub has it");
+    assert.equal(w.item("one").pr, undefined);
+    assert.equal(w.head().sha, head, "no commit");
+    // The pass after: nothing to do on either side.
+    const asked = w.gh.requests.length;
+    const before = JSON.stringify([...w.store.entries()].filter(([k]) => k.startsWith("docs/") || k.startsWith("folders/")).sort());
+    w.clock += sync.MIN;
+    await w.kick();
+    assert.deepEqual(w.gh.requests.slice(asked).filter((r) => r.method !== "GET").map((r) => `${r.method} ${r.path}`), [], "writes nothing to GitHub");
+    assert.equal(JSON.stringify([...w.store.entries()].filter(([k]) => k.startsWith("docs/") || k.startsWith("folders/")).sort()), before, "nor to any document or folder");
+    assert.deepEqual([w.head().sha, (w.mapping(folderId).attention ?? []).filter((a) => a.docId === undefined)], [head, []]);
+  });
+}
 
 test("a README that differs on the two sides is refused, by name, in the preview and at connect", async () => {
   const { w, body } = bothSides();

@@ -166,7 +166,7 @@ import { load, ManagementError, moveDocument, ONLY_OWNER_MOVES, organizeFolder, 
 import { fileDocument, type FileRequest, type Following } from "../placements";
 import { reviseDocument } from "../publish";
 import { isStageable } from "../staging";
-import { isStoredLayout, storedFiles, versionObjectKey } from "../storage";
+import { isStoredLayout, storedFiles, versionFiles, versionObjectKey, type VersionFile } from "../storage";
 import { trashDocument, trashFolder } from "../trash";
 import { bringIn, type ArriveContext, type Made, type PageEntry, type ReadFile, type WholeRead } from "./arrive";
 import { planArrivals, type ArrivalPlan } from "./arrivals";
@@ -178,7 +178,7 @@ import { classify } from "./classify";
 import { GithubError, installationApi, type GithubApi } from "./client";
 import { gitBlobSha, isUtf8Text } from "./gitsha";
 import { IMPORTED_MODES, leftOut, planInbound, type InboundAction, type InboundDoc, type InboundHold, type InboundHoldEntry, type InboundInput, type InboundPlan } from "./inbound";
-import { directoryOf } from "./layout";
+import { directoryOf, layoutOf } from "./layout";
 import { assignWriters, eligibility, placedAt, rootOf, scanShown, shownAgain, shownDirectories, textKindOf, versionRoom, writesOf } from "./shown";
 import { connectionRef, ours, stillOurs } from "./lease";
 import { isOtherRoot } from "./marker";
@@ -551,6 +551,11 @@ class Run {
   private readonly letGoVersions = new Map<string, DocumentData>();
   /** For each newer version that differs from its record only in files never sent, those with a place on GitHub, by version path. */
   private readonly unsentMarked = new Map<string, string[]>();
+  /**
+   * Each document never sent that the send would carry, laid out as a directory GitHub has something in: that directory's name, so a
+   * unit GitHub has there is that document's (ruling 5a-R31). Read once a loop, before what comes in is planned.
+   */
+  private readonly unsentDirs = new Map<string, string>();
   private readonly via: string;
   /** What this loop holds, by document. */
   private readonly holds = new Map<string, InboundHoldEntry>();
@@ -965,6 +970,7 @@ class Run {
     const claimed = new Set(plan.claims);
     const memory = (ingested.arrived ??= new Map());
     const used = { ...spent, units: 0 };
+    await this.readUnsentDirs();
     for (const root of [...this.listed.roots.keys()].sort(byString)) {
       if (this.mappingData.get(root)?.state !== "connected" || this.tripped.has(root)) continue;
       const planned = this.arrivalPlan(root, claimed);
@@ -998,6 +1004,70 @@ class Run {
   }
 
   /**
+   * Never sent: no record, or a pull request's alone, naming no file and no version, so a page GitHub has at exactly its path is its
+   * own (call 11). Only one the send carries into a pull request, though: none whose status says something else keeps it home, a
+   * refusal or a withholding say, nor one whose pull request GitHub refused lately. Such a page waits as any name in its way makes it
+   * wait (ruling 5a-R20), and so does a directory (ruling 5a-R31).
+   */
+  private unsentCarried(docId: string, data: DocumentData): boolean {
+    const rec = this.listed.records.get(docId);
+    const state = (data.sync as { state?: unknown } | undefined)?.state;
+    const carried = (state === undefined || state === "conflict") && !pullRefusedLately(this.s.conn, docId, this.p.now());
+    return carried && (!rec || (Object.keys(rec.paths).length === 0 && rec.version === null));
+  }
+
+  /**
+   * Each live document never sent that the send would carry (`unsentCarried`), whose directory GitHub has something in, and that the
+   * send lays out as a directory there (lib/github/layout.ts): a template or a design always, a document by its current version's
+   * files, read only for such a one, as the send reads them (`versionFiles`). Its directory's name, kept for this loop's arrivals,
+   * so a bundle, a template or a design GitHub has at exactly that directory joins it as a page at a never-sent document's path does
+   * (ruling 5a-R31).
+   */
+  private async readUnsentDirs(): Promise<void> {
+    this.unsentDirs.clear();
+    const reads: { docId: string; data: DocumentData; dir: string; name: string; fileName: string }[] = [];
+    for (const [docId, d] of [...this.docs].sort(([a], [b]) => byString(a, b))) {
+      const fileName = d.data.fileName;
+      if (typeof fileName !== "string" || fileName === "" || isTrashed(d.data) || isPurged(d.data) || isUnpublished(d.data)) continue;
+      if (!this.listed.roots.has(d.root) || !this.unsentCarried(docId, d.data)) continue;
+      const dir = this.folders.get(d.folderId)?.dir;
+      if (dir === undefined) continue;
+      const kind = kindOf(d.data);
+      const name = directoryOf(kind, fileName);
+      if (this.entries.beneath(join(dir, name)).length === 0) continue;
+      if (kind !== "document") this.unsentDirs.set(docId, name);
+      else if (typeof d.data.currentVersion === "string" && safeSegment(d.data.currentVersion)) reads.push({ docId, data: d.data, dir, name, fileName });
+    }
+    const bucket = this.s.bucket ?? (() => admin.storage().bucket(bucketName()) as unknown as SendBucket);
+    for (let i = 0; i < reads.length; i += CHUNK) {
+      const chunk = reads.slice(i, i + CHUNK);
+      const snaps = await this.db.getAll(...chunk.map((r) => docRef(this.db, asDocId(r.docId)).collection("versions").doc(String(r.data.currentVersion))));
+      for (const [j, snap] of snaps.entries()) {
+        const v = snap.data();
+        const r = chunk[j];
+        if (!snap.exists || !v || typeof v.entry !== "string") continue;
+        let files: VersionFile[];
+        try {
+          files = await versionFiles(asDocId(r.docId), String(r.data.currentVersion), v, { getFiles: (q) => bucket().getFiles(q) });
+        } catch (error) {
+          if (error instanceof Error && error.message.startsWith("invalid")) continue;
+          throw error;
+        }
+        const layout = layoutOf({
+          kind: "document",
+          format: v.format === "markdown" ? "markdown" : "html",
+          fileName: r.fileName,
+          dir: r.dir,
+          files: files.map((f) => ({ rel: f.rel, size: f.size ?? 0, ...(f.sha256 ? { sha256: f.sha256 } : {}) })),
+          entry: v.entry,
+          sourceEntry: typeof v.sourceEntry === "string" ? v.sourceEntry : null,
+        });
+        if (layout.directory) this.unsentDirs.set(r.docId, r.name);
+      }
+    }
+  }
+
+  /**
    * What of a mapping's part of the branch comes in, as the classifier reads
    * it, less what the records account for (`claims`), weighed against the
    * names its folders hold now: each live document's file name in the folder
@@ -1012,8 +1082,8 @@ class Run {
     const path = this.listed.roots.get(root) ?? "";
     const space = kindOf({ kind: this.mappingData.get(root)?.space });
     const folders: Record<string, { parentId: string | null; name: string; dir: string }> = {};
-    const names: Record<string, { documents: string[]; folders: string[]; unsent: string[] }> = {};
-    const namesIn = (id: string) => (names[id] ??= { documents: [], folders: [], unsent: [] });
+    const names: Record<string, { documents: string[]; folders: string[]; unsent: string[]; unsentDirs: Record<string, string> }> = {};
+    const namesIn = (id: string) => (names[id] ??= { documents: [], folders: [], unsent: [], unsentDirs: {} });
     for (const [id, f] of this.folders) {
       if (f.root !== root) continue;
       folders[id] = { parentId: f.parentId, name: f.name, dir: f.dir };
@@ -1023,14 +1093,9 @@ class Run {
       if (d.root !== root || isTrashed(d.data) || isPurged(d.data) || isUnpublished(d.data)) continue;
       if (typeof d.data.fileName === "string" && d.data.fileName !== "") {
         namesIn(d.folderId).documents.push(d.data.fileName);
-        // Never sent: no record, or a pull request's alone, naming no file and no version, so a page GitHub has at exactly its path
-        // is its own (call 11). Only one the send carries into a pull request, though: none whose status says something else keeps it
-        // home, a refusal or a withholding say, nor one whose pull request GitHub refused lately. Such a page waits as any name in its
-        // way makes it wait (ruling 5a-R20).
-        const rec = this.listed.records.get(docId);
-        const state = (d.data.sync as { state?: unknown } | undefined)?.state;
-        const carried = (state === undefined || state === "conflict") && !pullRefusedLately(this.s.conn, docId, this.p.now());
-        if (carried && (!rec || (Object.keys(rec.paths).length === 0 && rec.version === null))) namesIn(d.folderId).unsent.push(d.data.fileName);
+        if (this.unsentCarried(docId, d.data)) namesIn(d.folderId).unsent.push(d.data.fileName);
+        const dir = this.unsentDirs.get(docId);
+        if (dir !== undefined) namesIn(d.folderId).unsentDirs[dir] = d.data.fileName;
       }
     }
     for (const m of made) namesIn(m.folderId).documents.push(m.fileName);

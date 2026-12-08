@@ -223,6 +223,22 @@ test("a page at exactly a never-sent document's path joins it and is no page ent
   assert.deepEqual(short(dir), ["taken-in-bikeshed docs/plan (plan.md) in R"]);
 });
 
+test("a unit whose directory is exactly a never-sent document's directory joins it, whatever its kind; a name in its way still holds it (ruling 5a-R31)", () => {
+  // guide.md, site.html, invoice and acme were never sent, each laid out as a directory: what GitHub has there is that document's.
+  const bundles = arrive(["docs/guide/index.md", "docs/guide/img/map.png", "docs/site/index.html", "docs/site/style.css", "docs/notes.md"], {
+    names: { R: { documents: ["guide.md", "site.html", "notes.md"], folders: [], unsent: ["guide.md", "site.html"], unsentDirs: { guide: "guide.md", site: "site.html" } } },
+  });
+  // notes.md was sent: in its way as any name is.
+  assert.deepEqual(short(bundles), ["taken-in-bikeshed docs/notes.md (notes.md) in R"]);
+  assert.deepEqual(short(arrive(["docs/invoice/index.html"], { space: "template", names: { R: { documents: ["invoice"], folders: [], unsent: ["invoice"], unsentDirs: { invoice: "invoice" } } } })), []);
+  assert.deepEqual(short(arrive(["docs/acme/DESIGN.md"], { space: "design", names: { R: { documents: ["acme"], folders: [], unsent: ["acme"], unsentDirs: { acme: "acme" } } } })), []);
+  // Another document's name in its way, a record's beside it, or a folder still to be made on the way: no join.
+  const blocked = arrive(["docs/guide/index.md", "docs/team/site/index.html"], {
+    names: { R: { documents: ["guide.md", "guide.html"], folders: [], unsent: ["guide.md"], unsentDirs: { guide: "guide.md", site: "site.html" } } },
+  });
+  assert.deepEqual(short(blocked), ["create docs/team/site", "taken-in-bikeshed docs/guide (guide.html) in R"]);
+});
+
 test("one differing only in letter case stays taken-in-bikeshed, as does one meeting another name too", () => {
   const plan = arrive(["docs/Plan.md", "docs/notes.md"], {
     names: { R: { documents: ["plan.md", "notes.md", "notes.html"], folders: [], unsent: ["plan.md", "notes.md"] } },
@@ -252,7 +268,7 @@ test("the plan is the same however its input is ordered", () => {
         mapping: input.mapping,
         classified: { units: shuffled(c.units, s), folders: shuffled(c.folders, s + 1), notSynced: shuffled(c.notSynced, s + 2), leftAlone: shuffled(c.leftAlone, s + 3) },
         folders: reorder(input.folders, s + 4),
-        names: Object.fromEntries(shuffled(Object.entries(input.names), s + 5).map(([id, h]) => [id, { documents: shuffled(h.documents, s + 6), folders: shuffled(h.folders, s + 7), ...(h.unsent ? { unsent: shuffled(h.unsent, s + 10) } : {}) }])),
+        names: Object.fromEntries(shuffled(Object.entries(input.names), s + 5).map(([id, h]) => [id, { documents: shuffled(h.documents, s + 6), folders: shuffled(h.folders, s + 7), ...(h.unsent ? { unsent: shuffled(h.unsent, s + 10) } : {}), ...(h.unsentDirs ? { unsentDirs: reorder(h.unsentDirs, s + 11) } : {}) }])),
         reservations: reorder(input.reservations, s + 8),
         ...(input.claimed ? { claimed: shuffled(input.claimed, s + 9) } : {}),
       };
