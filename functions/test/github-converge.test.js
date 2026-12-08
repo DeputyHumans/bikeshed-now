@@ -145,19 +145,20 @@ const FIRST_SEED = 20261204;
  * Seeds fresh searches found failing, kept since: what each found is fixed, in the product or in what these checks know (the stage's
  * final review: rulings 4b-R54 to 4b-R59, and the checks' own precision for a page back from the Trash, a dead pass's commit, a
  * listing's name, a rename made while ignored, a dead pass's write-ahead, and a document's own listing where GitHub moved its copy),
- * and stage 5a's: a document in the Trash whose folder .bikeshedignore leaves alone keeps its conflict with GitHub's move, a
- * folder no pass read follows GitHub's rename of what Bikeshed last sent it (ruling 5a-R10), a listing that moves no document's
- * place, and pull requests answered at the end; and the 93000000 search's, each class it found fixed in the product or in these
- * checks' precision; and the 94000000 search's move raced by a pass that sent it. Most were found on an earlier generator, so their
- * seed now draws another list: where the list that found a class was kept, it is a fixture (`FIXTURES`), and its seed is no longer
- * here; the unit tests named for each class hold its cause either way.
+ * and stage 5a's: a document in the Trash whose folder .bikeshedignore leaves alone keeps its conflict with GitHub's move, a folder
+ * no pass read follows GitHub's rename of what Bikeshed last sent it (ruling 5a-R10), a listing that moves no document's place, and
+ * pull requests answered at the end; and the 93000000 search's, each class it found fixed in the product or in these checks'
+ * precision; the 94000000 search's move raced by a pass that sent it; and the 95000000 search's merged branch made again for the next
+ * pull request, and a pull request Bikeshed let go of that a person reopened and merged. Most were found on an earlier generator, so
+ * their seed now draws another list: where the list that found a class was kept, it is a fixture (`FIXTURES`), and its seed is no
+ * longer here; the unit tests named for each class hold its cause either way.
  */
 const FOUND_SEEDS = [
   40000034, 40002244, 40000062, 40000865, 40001439, 40001872, 40004071, 40000583, 40002037, 40003649, 40002490, 50002015,
   50002298, 50002342, 50002499, 60000247, 60001324, 60001618, 80000667, 70001489, 91000064, 91000115, 91000263, 91000292,
   91000561, 91000945, 93000058, 93000066, 93000082, 93000495, 93000559, 93000656, 93000842, 93000938, 93001249, 93001344,
   93001345, 93001475, 93001535, 93001744, 93001862, 93001900, 93001943, 93002014, 93002071, 93002227, 93002260, 93002383,
-  93002566, 93002598, 94000721,
+  93002566, 93002598, 94000721, 95000193, 95000206,
 ];
 /**
  * Step lists searches found failing, kept as they were drawn, each with its seed (fixtures/converge): each is replayed through
@@ -456,8 +457,11 @@ const openPulls = (w) => pullsOf(w).filter((p) => p.state === "open");
 /** Each branch of Bikeshed's name, to its head. */
 const ownBranches = (w) => Object.fromEntries(Object.entries(w.gh.state.branches[101]).filter(([b]) => b.startsWith("bikeshed/")).map(([b, h]) => [b, typeof h === "string" ? h : h.sha]));
 const branchHead = (w, b) => ownBranches(w)[b];
-/** Whether GitHub merged a pull request from branch `b` at exactly head `sha`, which its own Delete branch then deletes (ruling 5a-R56). */
-const mergedAt = (w, b, sha) => (w.gh.state.pulls[101] ?? []).some((p) => p.merged && p.head === b && p.sha === sha);
+/**
+ * Whether GitHub merged a pull request from branch `b` at exactly head `sha`, which its own Delete branch then deletes (ruling 5a-R56):
+ * any such pull request, or with `own`, only one Bikeshed's records named when it was merged, which Bikeshed deletes.
+ */
+const mergedAt = (w, b, sha, own) => (w.gh.state.pulls[101] ?? []).some((p) => p.merged && p.head === b && p.sha === sha && (!own || own.has(p.number)));
 
 /** Every commit `sha` reaches, itself first, over all its parents. */
 function lineageOf(w, sha) {
@@ -624,6 +628,8 @@ async function startWorld(seed = 0) {
     /** Each pull request's number to what it carried last, its document, version and draft, and how a step ended it. */
     carried: new Map(),
     prEnd: new Map(),
+    /** Pull requests merged while a record named them: Bikeshed deletes each one's branch at the head GitHub merged (ruling 5a-R56). */
+    mergedOwn: new Set(),
     /** Pull requests a person reopened, and what Bikeshed did with pull requests over the seed. */
     reopened: new Set(),
     events: { opened: 0, updated: 0, closed: 0, settled: 0 },
@@ -1842,6 +1848,8 @@ async function exec(w, M, s) {
       if (s.k === "gh-merge-pr") {
         M.pushed.add(w.head().sha);
         M.prEnd.set(s.n, "merged");
+        // Bikeshed's own when a record names it: one it let go of and a person reopened is theirs, and so is its branch.
+        if (w.items().some((k) => w.store.get(k)?.pr?.number === s.n)) M.mergedOwn.add(s.n);
       } else M.pushed.add(branchHead(w, p.head));
       return "done";
     }
@@ -2385,11 +2393,11 @@ function checkStep(w, M, s, before, after) {
       if (c.to !== null ? !had.has(c.to) : !has.has(c.from)) out.push(`${id} was sent to the connected branch at ${c.path} while changed on both sides`);
     }
     // A branch of Bikeshed's a person's commit heads is never deleted, nor moved anywhere but on from there (call 4), but at the head
-    // GitHub merged, as GitHub's own Delete branch deletes it (ruling 5a-R56). One Bikeshed's own commit heads it may delete once its
-    // pull request is settled, and make again for the next.
+    // GitHub merged, as GitHub's own Delete branch deletes it, and then it may be made again for the next pull request (ruling 5a-R56).
+    // One Bikeshed's own commit heads it may delete once its pull request is settled, and make again for the next.
     for (const [b, sha] of Object.entries(before.branches)) {
       const now = after.branches[b];
-      if (now === undefined && mergedAt(w, b, sha)) continue;
+      if (mergedAt(w, b, sha)) continue;
       if (M.pushed.has(sha) && (now === undefined || !lineageOf(w, now).includes(sha))) out.push(`a pass ${now === undefined ? "deleted" : "replaced"} ${b}, which a person's commit heads`);
     }
   }
@@ -2559,7 +2567,7 @@ function checkEnd(w, M) {
   for (const [b, sha] of Object.entries(ownBranches(w))) {
     if ([...awaiting.values()].some((pr) => pr.branch === b)) continue;
     if (!M.pushed.has(sha)) out.push(`${b} is left on GitHub, at a commit of Bikeshed's`);
-    else if (mergedAt(w, b, sha)) out.push(`${b} is left on GitHub, at the head GitHub merged`);
+    else if (mergedAt(w, b, sha, M.mergedOwn)) out.push(`${b} is left on GitHub, at the head GitHub merged`);
   }
   for (const [id, d] of L.docs) {
     if (d.trashed || d.draftPrefix === undefined || awaiting.has(id)) continue;
