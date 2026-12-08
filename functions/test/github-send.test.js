@@ -5193,6 +5193,37 @@ test("a loose page back from the Trash goes back to its old path, its picture wh
   await sendsNothing(w);
 });
 
+test("a loose page followed into its owner's other mapping, put in the Trash and restored, comes back loose (rulings R85, 4b-R47)", async () => {
+  // Its marker keeps the base it had in the first mapping, outside the one it syncs in now: read as no base at all, the page came back
+  // as a directory, its marker still saying it is loose.
+  const w = world({ maps: ["hb", "ben"] });
+  Object.assign(w.store.get("folders/ben-notes"), owned("ana"), { name: "Notes" });
+  Object.assign(w.mapping("ben-notes"), { ownerUid: "u-ana", ownerEmail: "ana@example.com", githubLogin: "ana-gh" });
+  const page = "# Travel\n\n![Map](img/map.png)\n";
+  w.push({ "docs/travel.md": page, "docs/img/map.png": PNG });
+  await w.pass();
+  assert.equal(w.doc("travel").sync.base, "docs");
+  w.push({ "docs/travel.md": null, "ben/travel.md": page }, { renames: { "docs/travel.md": "ben/travel.md" } });
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual([w.doc("travel").folderId, w.item("travel").root, stateOf(w, "travel")], ["ben-notes", "ben-notes", ["synced", undefined, "ben/travel.md"]], "followed into Notes, the same document");
+  await w.run(() => require("../lib/lib/trash.js").trashDocument(anaActs(w), "travel"));
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.item("travel"), undefined, "its record went with its page");
+  await w.run(() => require("../lib/lib/trash.js").restoreDocument(anaActs(w), "travel"));
+  for (let i = 0; i < 2; i++) {
+    w.clock += MIN;
+    await w.pass();
+  }
+  const rec = w.item("travel");
+  assert.deepEqual(stateOf(w, "travel"), ["synced", undefined, "ben/travel.md"], "one file where it was in Notes");
+  assert.equal(w.files()["ben/travel/index.md"], undefined, "never a directory");
+  assert.ok(rec.shown && Object.hasOwn(rec.paths, "ben/travel.md"), "a loose page's record");
+  assert.equal(w.doc("travel").sync.base, rec.shown.base, "its marker keeps its record's base");
+  await sendsNothing(w);
+});
+
 /** A loose page in Guides that writes its picture, sent, put in the Trash, sent, restored, then sent back by a pass that dies once the branch has moved to its commit, before its record is written: only the write-ahead record knows what it agreed. */
 async function restoredThenDies() {
   const w = world();

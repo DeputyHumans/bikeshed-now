@@ -900,14 +900,15 @@ async function gather(s: Send, reader: Reader, hashes: Hashes): Promise<Gathered
   for (const [path, docId] of claims) if (!writtenBy.has(path)) writtenBy.set(path, { docId, ...(s.read?.github.has(path) ? { sha: s.read.github.get(path)!.sha } : {}) });
   /**
    * The base a loose page's marker keeps (`sync.base`), for one whose record keeps none, back from the Trash say: within its own
-   * mapping's path, or none (ruling 4b-R47).
+   * mapping's path (ruling 4b-R47). A base in another mapping, kept since GitHub moved the page into this one (ruling R85), is the
+   * page's own directory, as a loose page moved into another synced folder is laid out: one file, what it shows beside it.
    */
   const restoredBase = (c: Candidate): string | undefined => {
     if (records.get(c.doc.id)?.shown) return undefined;
     const base = (c.doc.data.sync as { base?: unknown } | undefined)?.base;
     const path = roots.get(c.root);
     if (typeof base !== "string" || path === undefined) return undefined;
-    return path === "" || base === path || base.startsWith(`${path}/`) ? base : undefined;
+    return path === "" || base === path || base.startsWith(`${path}/`) ? base : c.doc.dir;
   };
   // Each version's files and where they go first. A file's SHA comes from its item's record; only the files it would send that
   // the record doesn't name are looked up among the SHAs kept, read at once, so only what is new is ever downloaded.
