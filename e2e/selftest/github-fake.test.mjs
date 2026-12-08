@@ -520,6 +520,10 @@ test("pull requests as the unit fake serves them: a branch made and deleted by r
   assert.deepEqual((await listed("?head=other%3Abikeshed%2Fa")).json, [], "another owner");
   assert.deepEqual((await listed("?state=closed")).json, []);
   assert.deepEqual([(await call("GET", `${byId}/pulls/1`)).json.merged, (await call("GET", `${byId}/pulls/9`)).status], [false, 404]);
+  // Its files are its own diff, against where it left main: main's own changes since are none of them.
+  const filesOf = async (n) => (await call("GET", `${byId}/pulls/${n}/files?per_page=100`)).json.map((x) => [x.filename, x.status]);
+  assert.deepEqual(await filesOf(1), [["docs/a.md", "modified"], ["docs/c.md", "added"]]);
+  assert.equal((await call("GET", `${byId}/pulls/9/files`)).status, 404);
   // Paging: Link header, as the client follows it.
   for (const n of ["b", "c"]) {
     await own(`bikeshed/${n}`);
@@ -556,6 +560,16 @@ test("pull requests as the unit fake serves them: a branch made and deleted by r
   assert.deepEqual([(await call("GET", `${byId}/pulls/1`)).json.merged, (await call("GET", `${byId}/pulls/1`)).json.state], [true, "closed"]);
   assert.equal((await merge(1, { method: "merge" })).status, 400, "a pull request no longer open");
   assert.equal((await call("PATCH", `${byId}/pulls/1`, { state: "open" })).status, 422, "a merged one is not reopened");
+  assert.deepEqual(await filesOf(1), [["docs/a.md", "modified"], ["docs/c.md", "added"]], "merged, still its own diff");
+  // Update branch: main merged into #2's branch, the branch's head then main's; #2's files are still its own diff alone.
+  const prBefore = (await call("GET", `${byId}/branches/bikeshed/b`)).json.commit.sha;
+  const updated = await control("POST", `/scenarios/${sid}/repos/${repo.id}/pulls/2/update`, {});
+  assert.equal(updated.status, 200);
+  const onB = (await control("GET", `/scenarios/${sid}/repos/${repo.id}/history?branch=${encodeURIComponent("bikeshed/b")}`)).json;
+  assert.deepEqual([onB.head, onB.commits[0].parents], [updated.json.commit, [prBefore, merged.json.commit]]);
+  assert.equal(historyFile(onB, "docs/a.md").toString(), "a-resolved", "main's changes are on the branch");
+  assert.deepEqual(await filesOf(2), [["bikeshed-b.md", "added"]]);
+  assert.equal((await control("POST", `/scenarios/${sid}/repos/${repo.id}/pulls/1/update`, {})).status, 400, "a pull request no longer open");
   // Squash and rebase make a one-parent commit.
   const squashed = await merge(2, { method: "squash" });
   const after = (await control("GET", `/scenarios/${sid}/repos/${repo.id}/history`)).json;
@@ -634,6 +648,9 @@ test("the aux process serves the fake on its own port and its scenarios, histori
   assert.equal((await client.pulls(hsid, hrepo.id)).pulls[0].merged, true);
   assert.equal(await api("POST", "/git/refs", { ref: "refs/heads/bikeshed/r", sha: await onMain("r") }), 201);
   assert.equal(await api("POST", "/pulls", { title: "r", head: "bikeshed/r", base: "main", body: "" }), 201);
+  const updatedR = await client.updateBranch(hsid, hrepo.id, 2);
+  assert.equal((await client.history(hsid, hrepo.id, { branch: "bikeshed/r" })).head, updatedR.commit, "the client presses Update branch");
+  assert.throws(() => client.updateBranch(hsid, hrepo.id, 0), TypeError);
   await client.closePull(hsid, hrepo.id, 2);
   assert.deepEqual((await client.pulls(hsid, hrepo.id)).pulls.map((p) => [p.state, p.merged]), [["closed", true], ["closed", false]]);
   await assert.rejects(client.mergePull(hsid, hrepo.id, 2), (e) => e.code === "E2E_GITHUB_FAKE", "one that is closed");

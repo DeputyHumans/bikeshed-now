@@ -94,6 +94,22 @@ export async function getPull(api: GithubApi, repoId: number | string, n: number
   }
 }
 
+/**
+ * The files a pull request's own changes touch, as GitHub lists them: its head against where it left its base, each path with how it
+ * changed (`added`, `modified`, `removed`, `renamed`…). `incomplete` when the list ran past what ten pages hold. None when GitHub has no
+ * such pull request, or refuses to list it for good.
+ */
+export async function pullFiles(api: GithubApi, repoId: number | string, n: number): Promise<{ files: { path: string; status: string }[]; incomplete: boolean } | null> {
+  try {
+    const { items, incomplete } = await api.paged(`${route(repoId)}/pulls/${n}/files?per_page=100`);
+    const files = items.flatMap((f: { filename?: unknown; status?: unknown } | null) => (typeof f?.filename === "string" && f.filename !== "" ? [{ path: f.filename, status: String(f.status ?? "") }] : []));
+    return { files, incomplete };
+  } catch (e) {
+    if (refused(e, 404, 422)) return null;
+    throw e;
+  }
+}
+
 /** Open a pull request. GitHub's refusal, such as one already open for the head, is thrown. */
 export async function openPull(api: GithubApi, repoId: number | string, req: { title: string; head: string; base: string; body: string }): Promise<Pull> {
   return toPull(await api.post(`${route(repoId)}/pulls`, { title: req.title, head: req.head, base: req.base, body: req.body }));

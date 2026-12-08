@@ -171,7 +171,7 @@ import { trashDocument, trashFolder } from "../trash";
 import { bringIn, type ArriveContext, type Made, type PageEntry, type ReadFile, type WholeRead } from "./arrive";
 import { planArrivals, type ArrivalPlan } from "./arrivals";
 import { closedPull, closerOf, currentDraftOf, openPull as pullIsOpen, pullRefusedLately, samePull, type PullRecord } from "./conflicts";
-import { getPull, readCommit } from "./pullio";
+import { getPull, pullFiles, readCommit } from "./pullio";
 import { compareCommits, descent, Paused, readMappingTrees, type TreeEntry } from "./branch";
 import { answers, leaveOut, letGo, letGoListed, putBackEvery, settleGone, spend, tripBreaker, verdict, type Verdict } from "./breaker";
 import { classify, directoryReading } from "./classify";
@@ -608,6 +608,8 @@ class Run {
   private readonly settling = new Map<string, PullRecord>();
   /** Each one GitHub couldn't say of for now: it waits, its pull request read as open, GitHub's change to it not taken. */
   private readonly unsure = new Set<string>();
+  /** What the records claim as a settle reads them (`claimsAtSettle`), once a loop. */
+  private settleClaims: ReturnType<typeof ownedByRecords> | null = null;
 
   constructor(
     private readonly s: IngestPass,
@@ -713,7 +715,7 @@ class Run {
       // Asked only once nothing else lets it go: a bot's close, or one still in its grace, reads nothing more.
       let added: boolean;
       try {
-        added = seen?.state === "closed" && (await this.addedBeneath(docId, rec, pr, seen.merged ? seen.headSha : undefined));
+        added = seen?.state === "closed" && (await this.addedBeneath(docId, rec, pr, seen.merged));
       } catch (error) {
         if (!(error instanceof GithubError) || asksToWait(error)) throw error;
         console.warn(`[github] a closed pull request waits: ${this.p.connId} ${error.status}`);
@@ -729,32 +731,61 @@ class Run {
   }
 
   /**
-   * Whether GitHub's directory for a never-sent document's `taken` pull request, where the document is now, holds a file that is
-   * none of the document's: neither one its pull request carries, nor, merged, one the head it was merged from holds there (`merged`,
-   * a file a person added on its branch: what they merge becomes the next version), nor one GitHub had there when it opened (its
-   * `base`). A page pushed to the connected branch while it was open, say. Settled, the document would become GitHub's copy of the
-   * directory with that file in it, a page taken into it that was never its (ruling 5a-R36); let go of instead, nothing is dropped, and
-   * the send weighs the document as it weighs any never sent beside what GitHub holds there (lib/github/classify.ts
-   * `directoryReading`). Only files a unit could hold count, as there. A commit GitHub can't show, it can't say which files were there,
-   * and it is let go of all the same. Each commit's directory is read only while some such file is left to place (ruling 5a-R42).
+   * Whether GitHub's place for a never-sent document's `taken` pull request, where the document is now, holds a file that is none of
+   * the document's, so that settling would make it the document's (ruling 5a-R36):
+   * - one another record claims there, at its files, where GitHub renamed or moved it, where a mapping remembers it went, or what its
+   *   pull request carries (send.ts `ownedByRecords`), whatever the pull request brought: it is that record's, and the document waits
+   *   beside it as the send holds it (rulings 5a-R40, 5a-R43);
+   * - beneath a directory, one its pull request doesn't carry, didn't bring in its own changes when merged (GitHub's list of the pull
+   *   request's files, its head against where it left the connected branch, so a file a person added on its branch counts and one the
+   *   connected branch brought in by Update branch doesn't), and GitHub didn't have there when it opened (its `base`): a page pushed
+   *   beside the pull request while it was open, say.
+   * Let go of instead, nothing is dropped, and the send weighs the document as it weighs any never sent beside what GitHub holds there
+   * (lib/github/classify.ts `directoryReading`). Only files a unit could hold count, as there. GitHub unable to list the pull request's
+   * files whole, or to show its start, can't say which were the document's, and it is let go of all the same. Each is asked only while
+   * some such file is left to place (rulings 5a-R42, 5a-R43).
    */
-  private async addedBeneath(docId: string, rec: ItemRecord, pr: PullRecord, merged: string | undefined): Promise<boolean> {
+  private async addedBeneath(docId: string, rec: ItemRecord, pr: PullRecord, merged: boolean): Promise<boolean> {
     const d = this.docs.get(docId);
     const dir = d ? this.folders.get(d.folderId)?.dir : undefined;
-    if (pr.kind !== "taken" || !pr.paths || !d || dir === undefined || this.carriedShape(d, rec) !== "directory") return false;
+    const shape = d ? this.carriedShape(d, rec) : undefined;
+    if (pr.kind !== "taken" || !pr.paths || pr.number === undefined || !d || dir === undefined || shape === undefined) return false;
     const kind = kindOf(d.data);
-    const at = join(dir, directoryOf(kind, String(d.data.fileName)));
-    const carried = pr.paths;
-    const others = this.entries.beneath(at).filter((path) => imported(this.read.github.get(path)) && !leftOut(path.slice(at.length + 1), kind) && !this.read.ignored(path, false) && !Object.hasOwn(carried, path));
-    let left = others;
-    for (const sha of [merged, pr.base]) {
+    const fileName = String(d.data.fileName);
+    const at = join(dir, shape === "directory" ? directoryOf(kind, fileName) : fileName);
+    const here =
+      shape === "directory"
+        ? this.entries.beneath(at).filter((path) => imported(this.read.github.get(path)) && !leftOut(path.slice(at.length + 1), kind) && !this.read.ignored(path, false))
+        : imported(this.read.github.get(at))
+          ? [at]
+          : [];
+    const theirs = this.claimsAtSettle()(docId);
+    if (here.some((path) => theirs.owned(path) || theirs.claimed(path))) return true;
+    if (shape !== "directory") return false;
+    let left = here.filter((path) => !Object.hasOwn(pr.paths!, path));
+    if (left.length === 0) return false;
+    if (merged) {
+      const brought = await pullFiles(this.api, this.s.conn.repoId, pr.number);
+      if (brought === null || brought.incomplete) return true;
+      const own = new Set(brought.files.filter((f) => f.status !== "removed").map((f) => f.path));
+      left = left.filter((path) => !own.has(path));
       if (left.length === 0) return false;
-      if (sha === undefined || sha === "") continue;
-      const there = await this.directoryAt(sha, at);
-      if (there === null) return true;
-      left = left.filter((path) => !there.has(path));
     }
-    return left.length > 0;
+    const there = await this.directoryAt(pr.base, at);
+    if (there === null) return true;
+    return left.some((path) => !there.has(path));
+  }
+
+  /**
+   * What the records claim as a settle reads them, before this loop's plan: each record's own places, and where each mapping remembers
+   * a resting mapping's record went (send.ts `ownedByRecords`), worked out once a loop.
+   */
+  private claimsAtSettle(): ReturnType<typeof ownedByRecords> {
+    if (this.settleClaims) return this.settleClaims;
+    const places: [string, string][] = [];
+    for (const [, m] of [...this.s.mappings, ...(this.s.resting ?? [])]) for (const [docId, at] of Object.entries(rememberedOf(m))) places.push([docId, at.place]);
+    this.settleClaims = ownedByRecords(this.listed.records, places);
+    return this.settleClaims;
   }
 
   /** The entries beneath `at` in commit `sha`'s tree, or `null` when GitHub can't show that commit or that tree. */

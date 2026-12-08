@@ -874,3 +874,96 @@ test("a close takes nothing from its pull request's branch: a page a person put 
   }
   assert.deepEqual([versions(w, "guide"), said(w, "guide").state, w.doc("guide").sync.detail], [["v1"], "held", ["docs/guide/notes.md"]], "nothing taken in, the page in its way");
 });
+
+/** Guide never sent, GitHub's own copy of it at its directory with more.png beside: taken pull request #1 open. */
+async function guideTaken(w) {
+  w.publish("guide", "hb", { title: "Guide", files: { "index.md": "# Guide\n", "index.html": "<p>Guide</p>", "shot.png": PNG }, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
+  w.push(THEIRS.guide);
+  await w.pass();
+  assert.deepEqual([w.item("guide").pr.kind, w.item("guide").pr.number], ["taken", 1]);
+  w.clock += MIN;
+}
+const settles = async (w, n = 3) => {
+  for (let i = 0; i < n; i++) {
+    w.clock += 3 * MIN;
+    await w.kick();
+  }
+};
+
+for (const shape of ["a page pushed to the connected branch", "a page GitHub renamed in"]) {
+  test(`Update branch brings ${shape} into a taken pull request's branch, then a merge: the page is none of the pull request's, so nothing is taken in and nothing goes to the Trash (ruling 5a-R43)`, async () => {
+    // Update branch merges the connected branch into the pull request's: its head then holds the page, but its own changes, its
+    // head against where it left the connected branch, don't.
+    const w = world();
+    const renamed = shape.includes("renamed");
+    if (renamed) {
+      w.publish("y", "hb", { title: "Y", ...md("# Y\n") });
+      await w.pass();
+    }
+    await guideTaken(w);
+    const page = renamed ? "docs/guide/AGENTS.md" : "docs/guide/notes.md";
+    const text = renamed ? w.files()["docs/y.md"] : "# Notes\n";
+    w.push(renamed ? { "docs/y.md": null, [page]: text } : { [page]: text }, renamed ? { renames: { "docs/y.md": page } } : {});
+    await w.kick();
+    w.updateBranch(1);
+    assert.equal(w.files(w.gh.state.branches[101]["bikeshed/guide"].tree)[page], text, "the pull request's branch holds the page");
+    w.gh.mergePull(101, 1, { method: "merge" });
+    await settles(w, 4);
+    assert.deepEqual([said(w, "guide").state, said(w, "guide").reason, w.doc("guide").sync.detail, versions(w, "guide")], ["held", "taken-on-github", [page], ["v1"]], "Guide waits beside the page, nothing taken in");
+    assert.deepEqual([pulls(w).map((p) => [p.number, p.state]), w.files()[page]], [[[1, "closed"]], text], "no pull request takes it, and GitHub keeps it");
+    if (renamed) assert.deepEqual([said(w, "y").state, said(w, "y").reason, w.item("y").moved, !!w.doc("y").trashed], ["held", "move-refused-on-github", page, false], "Y waits, never the Trash");
+  });
+}
+
+test("a file a person adds on a taken pull request's own branch is the pull request's, Update branch or not: merged, the document's next version holds it (ruling 5a-R43)", async () => {
+  const w = world();
+  await guideTaken(w);
+  const diagram = Buffer.concat([PNG, Buffer.from([5])]);
+  w.push({ "docs/guide/diagram.png": diagram }, { branch: w.item("guide").pr.branch });
+  w.push({ "docs/elsewhere.md": "# Elsewhere\n" });
+  w.updateBranch(1);
+  w.gh.mergePull(101, 1, { method: "merge" });
+  await settles(w);
+  assert.deepEqual([said(w, "guide").state, versions(w, "guide")], ["synced", ["v1", "v2"]]);
+  assert.ok(w.store.get("docs/guide/versions/v2").files.includes("diagram.png"), "the merged file is in the next version");
+  assert.deepEqual(pulls(w).map((p) => [p.number, p.state]), [[1, "closed"]]);
+});
+
+for (const end of ["closed", "merged"]) {
+  test(`a page GitHub renames onto a path a taken pull request carries is another record's, so the settle never takes it, ${end}: the renamed document waits, never the Trash (ruling 5a-R43)`, async () => {
+    // GitHub removes its own copy, then renames Y onto index.md, which the pull request carries: Y's record keeps that place, and the
+    // settle lets the pull request go instead of making Y's page the document's.
+    const w = world();
+    w.publish("y", "hb", { title: "Y", ...md("# Y\n") });
+    await w.pass();
+    const text = w.files()["docs/y.md"];
+    w.publish("guide", "hb", { title: "Guide", files: { "index.md": "# Guide\n", "index.html": "<p>Guide</p>", "shot.png": PNG }, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
+    w.push({ "docs/guide/index.md": "# Guide, GitHub's\n", "docs/guide/shot.png": PNG });
+    w.clock += MIN;
+    await w.kick();
+    assert.equal(w.item("guide").pr.number, 1);
+    w.push({ "docs/guide/index.md": null, "docs/guide/shot.png": null });
+    w.clock += MIN;
+    await w.kick();
+    w.push({ "docs/y.md": null, "docs/guide/index.md": text }, { renames: { "docs/y.md": "docs/guide/index.md" } });
+    w.clock += MIN;
+    await w.kick();
+    if (end === "merged") w.gh.mergePull(101, 1, { method: "merge", files: { "docs/guide/index.md": "# Guide\n" } });
+    else w.closePull(1);
+    await settles(w);
+    assert.deepEqual([said(w, "y").state, said(w, "y").reason, w.item("y").moved, !!w.doc("y").trashed], ["held", "move-refused-on-github", "docs/guide/index.md", false], "Y waits, never the Trash");
+    assert.deepEqual([said(w, "guide").state, said(w, "guide").reason, versions(w, "guide"), Object.keys(w.item("guide")?.paths ?? {})], ["held", "taken-on-github", ["v1"], []], "Guide takes nothing in, and holds no record of it");
+    assert.deepEqual(pulls(w).map((p) => [p.number, p.state]), [[1, "closed"]]);
+  });
+}
+
+test("a merged taken pull request whose files GitHub won't list can't say which files it brought: let go of, nothing taken in on a guess (ruling 5a-R43)", async () => {
+  const w = world();
+  await guideTaken(w);
+  w.push({ "docs/guide/diagram.png": Buffer.concat([PNG, Buffer.from([5])]) }, { branch: w.item("guide").pr.branch });
+  w.gh.mergePull(101, 1, { method: "merge" });
+  w.gh.state.fail["/repositories/101/pulls/1/files"] = 404;
+  await settles(w);
+  assert.equal(w.asked("GET", "/pulls/1/files").length > 0, true, "it asked");
+  assert.deepEqual([versions(w, "guide"), said(w, "guide").state, pulls(w).map((p) => [p.number, p.state])], [["v1"], "conflict", [[1, "closed"], [2, "open"]]], "let go of, and the difference in a pull request of its own");
+});

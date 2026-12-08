@@ -203,6 +203,13 @@ function world({ maps = ["hb"], conn = {}, history = [], branch = "main" } = {})
     },
     asked: (method, fragment) => gh.requests.filter((r) => r.method === method && r.path.includes(fragment)),
     /**
+     * Someone presses Update branch on pull request `n`: the connected branch merged into its branch, a commit of two parents, the
+     * branch's head first, as GitHub makes it. `files` resolves a path both sides changed.
+     */
+    updateBranch(n, { files } = {}) {
+      return gh.updateBranch(101, n, files ? { files } : {});
+    },
+    /**
      * Someone closes pull request `n` on GitHub, unmerged, and the `pull_request` webhook keeps who did, as the endpoint keeps it
      * (`closers`): `login`, a bot when `bot`, at GitHub's `closed_at`. `delivered: false` is a webhook missed, or still on its way.
      */

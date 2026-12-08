@@ -85,6 +85,10 @@
  *        open (the default), closed or all; each {number, state, title, body,
  *        merged_at, head: {ref, sha}, base: {ref}, html_url, labels}; paged
  *        with a Link header. GET pulls/{n} adds `merged`
+ *   GET  pulls/{n}/files?per_page=&page=           the pull request's own
+ *        diff, paged: each {sha, filename, status, previous_filename?},
+ *        its head against its merge base with the base branch (every
+ *        parent walked), the one kept at its merge once merged
  *   POST pulls {title, head, base, body}           201; 422 for a branch it
  *        does not know, when a pull request is open for that head, or "No
  *        commits between" when the head holds no commit the base doesn't
@@ -147,6 +151,12 @@
  *          request is closed and merged
  *   POST   /github-fake/scenarios/<sid>/repos/<id>/pulls/<n>/close
  *          → {ok}: someone closes it on GitHub, unmerged
+ *   POST   /github-fake/scenarios/<sid>/repos/<id>/pulls/<n>/update
+ *          {files?: {path: base64 | null}} → {commit}: someone presses
+ *          Update branch: the base merged into the pull request's branch, a
+ *          commit of two parents, the branch's head then the base's, three
+ *          ways as a merge is (409 where both changed a path and `files`
+ *          gives no resolution)
  *   PUT    /github-fake/scenarios/<sid>/repos/<id>/protection
  *          {branch, refuse?, flag?, rules?} → {branch, refuse, flag, rules}:
  *          `refuse` makes PATCH git/refs refuse with 422 and keep the head,
@@ -781,6 +791,10 @@ export async function startGithubFake({ listenPort = 0, host = "127.0.0.1", conf
       const p = pullOf(r, Number(m[1]));
       return p ? [200, pullView(r, p, true)] : [404, notFound];
     }
+    if ((m = /^pulls\/(\d+)\/files$/.exec(rest))) {
+      const p = pullOf(r, Number(m[1]));
+      return p ? pullFiles(r, p, url, origin) : [404, notFound];
+    }
     if ((m = /^git\/commits\/([^/]+)$/.exec(rest))) {
       const sha = decodeURIComponent(m[1]);
       const c = r.git.commits.get(sha);
@@ -854,6 +868,23 @@ export async function startGithubFake({ listenPort = 0, host = "127.0.0.1", conf
     }
     return [200, items.slice((page - 1) * size, page * size), headers];
   }
+  /** A pull request's own diff, as GitHub lists its files: its head against where it left the base, the merge base kept once merged. */
+  function pullFiles(r, p, url, origin) {
+    const head = p.state === "open" ? r.repo.branches[p.head]?.sha ?? p.sha : p.sha;
+    const base = p.merged ? p.mergeBase : r.repo.branches[p.base]?.sha;
+    const [status, body] = base && head ? compare(r, base, head) : [404];
+    const items = status === 200 ? body.files.map(({ sha, filename, status: how, previous_filename }) => ({ sha, filename, status: how, ...(previous_filename ? { previous_filename } : {}) })) : [];
+    const page = Math.max(1, Number(url.searchParams.get("page")) || 1);
+    const asked = Number(url.searchParams.get("per_page"));
+    const size = Number.isInteger(asked) && asked > 0 ? Math.min(asked, 100) : 30;
+    const headers = {};
+    if (page * size < items.length) {
+      const next = new URL(`${origin}${url.pathname}${url.search}`);
+      next.searchParams.set("page", String(page + 1));
+      headers.link = `<${next.toString()}>; rel="next"`;
+    }
+    return [200, items.slice((page - 1) * size, page * size), headers];
+  }
   /** The pull request stops being open, with the head it had. */
   function settle(r, p, merged) {
     p.sha = r.repo.branches[p.head]?.sha ?? p.sha;
@@ -869,10 +900,41 @@ export async function startGithubFake({ listenPort = 0, host = "127.0.0.1", conf
     const baseHead = r.repo.branches[p.base];
     const prHead = r.repo.branches[p.head];
     if (!baseHead || !prHead) throw fakeError("E2E_GITHUB_FAKE", "a branch of the pull request is gone");
-    const inBase = new Set(lineage(r, baseHead.sha));
-    const start = lineage(r, prHead.sha).find((sha) => inBase.has(sha)) ?? null;
-    const mine = filesAt(r, baseHead.sha);
-    const theirs = filesAt(r, prHead.sha);
+    const start = mergeBaseOf(r, baseHead.sha, prHead.sha);
+    const tree = keepTree(r, threeWay(r, baseHead.sha, prHead.sha, start, files).values());
+    const parents = method === "merge" ? [baseHead.sha, prHead.sha] : [baseHead.sha];
+    const message = method === "merge" ? `Merge pull request #${n} from ${p.head}` : `${p.title} (#${n})`;
+    const commit = keepCommit(r, { message, tree, parents, by: "merge", authorSent: true, committerSent: true });
+    r.repo.branches[p.base] = { sha: commit, tree };
+    // Where it left the base, kept: its files stay its own diff once merged.
+    p.mergeBase = start;
+    settle(r, p, true);
+    return { commit };
+  }
+  /** Where `head` left `base`: the nearest commit of head's history, over all parents, that base's holds; null for none. */
+  function mergeBaseOf(r, base, head) {
+    const inBase = new Set(lineage(r, base));
+    return lineage(r, head).find((sha) => inBase.has(sha)) ?? null;
+  }
+  /**
+   * Someone presses Update branch: the base merged into the pull request's branch, a commit whose parents are the branch's head and
+   * the base's, the branch moved to it. Throws a `conflict` for a path both sides changed and no resolution names.
+   */
+  function updateBranch(r, n, { files = {} } = {}) {
+    const p = pullOf(r, n);
+    if (!p || p.state !== "open") throw fakeError("E2E_GITHUB_FAKE", `pull request ${n} is not open`);
+    const baseHead = r.repo.branches[p.base];
+    const prHead = r.repo.branches[p.head];
+    if (!baseHead || !prHead) throw fakeError("E2E_GITHUB_FAKE", "a branch of the pull request is gone");
+    const tree = keepTree(r, threeWay(r, prHead.sha, baseHead.sha, mergeBaseOf(r, baseHead.sha, prHead.sha), files).values());
+    const commit = keepCommit(r, { message: `Merge branch '${p.base}' into ${p.head}`, tree, parents: [prHead.sha, baseHead.sha], by: "update", authorSent: true, committerSent: true });
+    r.repo.branches[p.head] = { sha: commit, tree };
+    return { commit };
+  }
+  /** Two commits' files merged three ways from `start`: `ours` kept where only it changed, `theirs` taken where only it did. */
+  function threeWay(r, ours, theirsSha, start, files) {
+    const mine = filesAt(r, ours);
+    const theirs = filesAt(r, theirsSha);
     const origin = start ? filesAt(r, start) : new Map();
     const same = (x, y) => x?.sha === y?.sha;
     const out = new Map();
@@ -888,13 +950,7 @@ export async function startGithubFake({ listenPort = 0, host = "127.0.0.1", conf
       if (pick) out.set(path, { path, mode: pick.mode, type: "blob", sha: pick.sha });
     }
     for (const [path, content] of Object.entries(files)) if (!out.has(path) && content !== null && !mine.has(path) && !theirs.has(path)) out.set(path, { path, mode: "100644", type: "blob", ...resolved(r, content) });
-    const tree = keepTree(r, out.values());
-    const parents = method === "merge" ? [baseHead.sha, prHead.sha] : [baseHead.sha];
-    const message = method === "merge" ? `Merge pull request #${n} from ${p.head}` : `${p.title} (#${n})`;
-    const commit = keepCommit(r, { message, tree, parents, by: "merge", authorSent: true, committerSent: true });
-    r.repo.branches[p.base] = { sha: commit, tree };
-    settle(r, p, true);
-    return { commit };
+    return out;
   }
   function resolved(r, base64) {
     const bytes = Buffer.from(String(base64), "base64");
@@ -1319,7 +1375,7 @@ export async function startGithubFake({ listenPort = 0, host = "127.0.0.1", conf
       }
       return true;
     }
-    const pulls = /^\/scenarios\/([0-9a-f]{32})\/repos\/(\d+)\/pulls(?:\/(\d+)\/(merge|close))?$/.exec(rest);
+    const pulls = /^\/scenarios\/([0-9a-f]{32})\/repos\/(\d+)\/pulls(?:\/(\d+)\/(merge|close|update))?$/.exec(rest);
     if (pulls) {
       const r = repos.get(Number(pulls[2]));
       const wanted = pulls[4] === undefined ? "GET" : "POST";
@@ -1341,6 +1397,11 @@ export async function startGithubFake({ listenPort = 0, host = "127.0.0.1", conf
               closePull(r, n);
               log({ kind: "github-fake", scenario: r.sid, closePull: r.repo.id, number: n });
               return send(res, 200, { ok: true });
+            }
+            if (pulls[4] === "update") {
+              const made = updateBranch(r, n, { files: body.files ?? {} });
+              log({ kind: "github-fake", scenario: r.sid, updateBranch: r.repo.id, number: n });
+              return send(res, 200, { ok: true, ...made });
             }
             const made = mergePull(r, n, { method: body.method, files: body.files ?? {} });
             log({ kind: "github-fake", scenario: r.sid, mergePull: r.repo.id, number: n, method: body.method ?? "merge" });
@@ -1458,6 +1519,7 @@ export async function startGithubFake({ listenPort = 0, host = "127.0.0.1", conf
  *   mergePull(sid, repoId, n, {method, files})   merge it → {commit};
  *                             `files` {path: Buffer | string | null}
  *   closePull(sid, repoId, n) close it unmerged
+ *   updateBranch(sid, repoId, n, {files})   Update branch → {commit}
  * E2E_CAPABILITY without the capability; E2E_GITHUB_FAKE when a control
  * route answers otherwise than 200.
  */
@@ -1526,6 +1588,12 @@ export function githubFake(target, { fetchImpl = fetch } = {}) {
     closePull(scenario, repoId, n) {
       if (!Number.isSafeInteger(n) || n <= 0) throw new TypeError("githubFake.closePull: a pull request's number");
       return call("POST", `${repoPath(scenario, repoId)}/pulls/${n}/close`, {});
+    },
+    updateBranch(scenario, repoId, n, { files = {} } = {}) {
+      if (!Number.isSafeInteger(n) || n <= 0) throw new TypeError("githubFake.updateBranch: a pull request's number");
+      if (!files || typeof files !== "object" || Array.isArray(files)) throw new TypeError("githubFake.updateBranch: files is {path: Buffer | string | null}");
+      const encoded = Object.fromEntries(Object.entries(files).map(([p, v]) => [p, v === null ? null : Buffer.from(v).toString("base64")]));
+      return call("POST", `${repoPath(scenario, repoId)}/pulls/${n}/update`, { files: encoded });
     },
     webhookSecret() {
       const dir = target.stack?.treeDir;

@@ -46,12 +46,15 @@
 //   DELETE git/refs/heads/{b}                    -> 204; 422 when the branch is gone. An open pull request whose head it was is closed, unmerged
 //   GET   pulls?state=&base=&head=owner:branch   -> open (the default), closed or all, paged; each {number, state, merged_at, closed_at, head: {ref, sha}, base: {ref}, html_url, title, body}
 //   GET   pulls/{n}                              -> the same, with `merged`; 404 for none
+//   GET   pulls/{n}/files                        -> paged [{filename, status, previous_filename?}]: the pull request's own diff, its head
+//                                                    against its merge base with the base branch (all parents walked), the one kept at its merge once merged
 //   POST  pulls {title, head, base, body}        -> 201; 422 for a branch it does not know, when a pull request is open for that head, or
 //                                                    "No commits between" when the head holds no commit the base doesn't
 //   GET   git/commits/{sha}                      -> {sha, tree: {sha}, parents: [{sha}]}; 404 for a sha that is no commit
 //   PATCH pulls/{n} {state: closed|open}         -> 200; a merged one stays closed
 //   POST  issues/{n}/labels {labels}             -> 200 the labels; POST issues/{n}/comments {body} -> 201
 //   POST  pulls/{n}/requested_reviewers {reviewers} -> 201; 422 for a login `collaborators` ({ [repoId]: [login] }, when set) does not list
+// `gh.updateBranch(repoId, n, {files?})` is a person pressing Update branch: the base merged into the pull request's branch, two parents.
 // `pulls` is { [repoId]: [pull] } with a `number` counter per repository; `gh.mergePull(repoId, n, {method, files?})`, `gh.closePull(repoId, n)` and
 // `gh.reopenPull(repoId, n)` act as the person on GitHub who merges, closes or reopens one, closing it at `now()` (an option; the real
 // clock without it): a merge makes the base branch's new head, and `files` ({ path: text|null }) stands for what a resolution put
@@ -239,6 +242,10 @@ function fakeGithub(options = {}) {
       const pull = pullOf(repoId, Number(m[1]));
       return pull ? json(200, pullView(repoId, pull, true)) : json(404, { message: "Not Found" });
     }
+    if (repoId && (m = /^pulls\/(\d+)\/files$/.exec(rest))) {
+      const pull = pullOf(repoId, Number(m[1]));
+      return pull ? pullFiles(repoId, pull, req.url) : json(404, { message: "Not Found" });
+    }
     if (repoId && (m = /^git\/blobs\/([^/]+)$/.exec(rest))) {
       const stored = state.blobs[`${repoId}:${m[1]}`];
       if (stored === undefined) return json(404, { message: "Not Found" });
@@ -301,6 +308,13 @@ function fakeGithub(options = {}) {
     const base = commitOf(repoId, baseRef);
     const head = commitOf(repoId, headRef);
     if (!base || !head) return json(404, { message: "Not Found" });
+    const files = changes(repoId, base, head);
+    const status = base === head ? "identical" : descends(repoId, head, base) ? "ahead" : "diverged";
+    return json(200, { status, ahead_by: status === "ahead" ? 1 : 0, behind_by: 0, total_commits: status === "ahead" ? 1 : 0, files });
+  }
+
+  /** What changed from commit `base` to commit `head`, by name: each file added, removed, modified, or renamed. */
+  function changes(repoId, base, head) {
     const before = filesAt(repoId, base);
     const after = filesAt(repoId, head);
     const declared = {};
@@ -327,8 +341,29 @@ function fakeGithub(options = {}) {
     for (const p of removed) if (!moved.has(p)) files.push({ filename: p, status: "removed" });
     for (const [p, e] of after) if (before.has(p) && (before.get(p).sha !== e.sha || before.get(p).mode !== e.mode)) files.push({ filename: p, status: "modified" });
     files.sort((x, y) => (x.filename < y.filename ? -1 : x.filename > y.filename ? 1 : 0));
-    const status = base === head ? "identical" : descends(repoId, head, base) ? "ahead" : "diverged";
-    return json(200, { status, ahead_by: status === "ahead" ? 1 : 0, behind_by: 0, total_commits: status === "ahead" ? 1 : 0, files });
+    return files;
+  }
+
+  /** Every commit `sha` reaches, itself first, nearest first, over all its parents, as git walks history. */
+  function lineage(repoId, sha) {
+    const order = [];
+    const seen = new Set();
+    for (let todo = [sha]; todo.length; ) {
+      const next = [];
+      for (const cur of todo) {
+        if (!cur || seen.has(cur)) continue;
+        seen.add(cur);
+        order.push(cur);
+        next.push(...(state.commits[`${repoId}:${cur}`]?.parents || []));
+      }
+      todo = next;
+    }
+    return order;
+  }
+  /** Where `head` left `base`: the nearest commit of head's history, over all parents, that base's holds; null for none. */
+  function mergeBase(repoId, base, head) {
+    const inBase = new Set(lineage(repoId, base));
+    return lineage(repoId, head).find((c) => inBase.has(c)) ?? null;
   }
 
   function commitList(repoId, url) {
@@ -386,21 +421,51 @@ function fakeGithub(options = {}) {
     if (!p || p.state !== "open") throw new Error(`pull request ${n} is not open`);
     const baseHead = headOf(repoId, p.base);
     const prHead = headOf(repoId, p.head);
-    // Where the branch left the base: the first commit on its way down that the base's own history holds.
-    const history = new Set();
-    for (let todo = [baseHead.sha]; todo.length; ) {
-      const cur = todo.pop();
-      if (history.has(cur)) continue;
-      history.add(cur);
-      todo.push(...(state.commits[`${repoId}:${cur}`]?.parents || []));
-    }
-    let start = null;
-    for (let sha = prHead.sha, seen = new Set(); sha && !seen.has(sha); sha = state.commits[`${repoId}:${sha}`]?.parents[0]) {
-      if (history.has(sha)) { start = sha; break; }
-      seen.add(sha);
-    }
-    const mine = filesAt(repoId, baseHead.sha);
-    const theirs = filesAt(repoId, prHead.sha);
+    // Where the branch left the base, over all parents, as git finds it: kept, so the pull request's files stay its own diff.
+    const start = mergeBase(repoId, baseHead.sha, prHead.sha);
+    const tree = merged(repoId, baseHead.sha, prHead.sha, start, files);
+    const tsha = treeSha(tree);
+    state.trees[`${repoId}:${tsha}`] = { tree };
+    const parents = method === "merge" ? [baseHead.sha, prHead.sha] : [baseHead.sha];
+    const message = method === "merge" ? `Merge pull request #${n} from ${p.head}` : `${p.title} (#${n})`;
+    const sha = crypto.createHash("sha1").update(`commit\n${tsha}\n${parents.join(",")}\n${message}`).digest("hex");
+    state.commits[`${repoId}:${sha}`] = { message, tree: tsha, parents, authorSent: false, committerSent: false };
+    state.branches[repoId][p.base] = { sha, tree: tsha };
+    p.mergeBase = start;
+    closeIt(repoId, p, true);
+    return sha;
+  }
+  /**
+   * Someone presses Update branch on GitHub: the base branch merged into the pull request's, a commit whose parents are the branch's
+   * head and the base's, as GitHub makes it. `files` resolves a path both sides changed, as in a merge.
+   */
+  function updateBranch(repoId, n, { files = {} } = {}) {
+    repoId = String(repoId);
+    const p = pullOf(repoId, n);
+    if (!p || p.state !== "open") throw new Error(`pull request ${n} is not open`);
+    const baseHead = headOf(repoId, p.base);
+    const prHead = headOf(repoId, p.head);
+    const tree = merged(repoId, prHead.sha, baseHead.sha, mergeBase(repoId, baseHead.sha, prHead.sha), files);
+    const tsha = treeSha(tree);
+    state.trees[`${repoId}:${tsha}`] = { tree };
+    const parents = [prHead.sha, baseHead.sha];
+    const message = `Merge branch '${p.base}' into ${p.head}`;
+    const sha = crypto.createHash("sha1").update(`commit\n${tsha}\n${parents.join(",")}\n${message}`).digest("hex");
+    state.commits[`${repoId}:${sha}`] = { message, tree: tsha, parents, authorSent: false, committerSent: false };
+    state.branches[repoId][p.head] = { sha, tree: tsha };
+    return sha;
+  }
+  /** The pull request's own diff, as GitHub lists its files: its head against where it left the base, the merge base kept once merged. */
+  function pullFiles(repoId, p, url) {
+    const head = p.state === "open" ? headOf(repoId, p.head)?.sha ?? p.sha : p.sha;
+    const base = p.merged ? p.mergeBase : mergeBase(repoId, headOf(repoId, p.base)?.sha, head);
+    const files = base && head ? changes(repoId, base, head).map(({ filename, status, previous_filename }) => ({ filename, status, ...(previous_filename ? { previous_filename } : {}) })) : [];
+    return paged(files, null, url);
+  }
+  /** Two commits' trees merged three ways from `start`: `ours` kept where only it changed, `theirs` where only it did. */
+  function merged(repoId, ours, theirsSha, start, files) {
+    const mine = filesAt(repoId, ours);
+    const theirs = filesAt(repoId, theirsSha);
     const origin = start ? filesAt(repoId, start) : new Map();
     const out = new Map();
     for (const path of new Set([...mine.keys(), ...theirs.keys(), ...origin.keys()])) {
@@ -432,16 +497,7 @@ function fakeGithub(options = {}) {
       state.blobs[`${repoId}:${sha}`] = bytes.toString("base64");
       out.set(path, { path, mode: "100644", type: "blob", sha });
     }
-    const tree = [...out.values()].sort((x, y) => (x.path < y.path ? -1 : 1));
-    const tsha = treeSha(tree);
-    state.trees[`${repoId}:${tsha}`] = { tree };
-    const parents = method === "merge" ? [baseHead.sha, prHead.sha] : [baseHead.sha];
-    const message = method === "merge" ? `Merge pull request #${n} from ${p.head}` : `${p.title} (#${n})`;
-    const sha = crypto.createHash("sha1").update(`commit\n${tsha}\n${parents.join(",")}\n${message}`).digest("hex");
-    state.commits[`${repoId}:${sha}`] = { message, tree: tsha, parents, authorSent: false, committerSent: false };
-    state.branches[repoId][p.base] = { sha, tree: tsha };
-    closeIt(repoId, p, true);
-    return sha;
+    return [...out.values()].sort((x, y) => (x.path < y.path ? -1 : 1));
   }
   /** Someone closes the pull request on GitHub without merging it. */
   function closePull(repoId, n) {
@@ -615,7 +671,7 @@ function fakeGithub(options = {}) {
     delete state.branches[repoId]?.[branch];
   }
 
-  return { transport, requests, state, deleteBranch, mergePull, closePull, reopenPull };
+  return { transport, requests, state, deleteBranch, mergePull, updateBranch, closePull, reopenPull };
 }
 
 module.exports = { fakeGithub };

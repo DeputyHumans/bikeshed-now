@@ -228,6 +228,47 @@ test("gh.closePull closes without merging, and a merge needs no resolution when 
   assert.equal((await io.getPull(api(), 101, 1)).merged, true);
 });
 
+test("pullFiles lists a pull request's own changes, its head against where it left the base, paged; none for a number GitHub doesn't have (ruling 5a-R43)", async () => {
+  const w = newWorld();
+  w.push({ "a.md": "a0", "gone.md": "g" });
+  const start = w.head().sha;
+  await io.createBranch(api(), 101, "bikeshed/x", start);
+  w.push({ "a.md": "a-pr", "new.md": "n", "gone.md": null }, { branch: "bikeshed/x" });
+  w.push({ "b.md": "b-base" });
+  await io.openPull(api(), 101, { title: "t", head: "bikeshed/x", base: "main", body: "" });
+  const want = [{ path: "a.md", status: "modified" }, { path: "gone.md", status: "removed" }, { path: "new.md", status: "added" }];
+  assert.deepEqual(await io.pullFiles(api(), 101, 1), { files: want, incomplete: false }, "b.md, the base's own change, is none of it");
+  assert.match(w.asked("GET", "/pulls/1/files")[0].path, /per_page=100/);
+  w.gh.state.perPage = 1;
+  assert.deepEqual(await io.pullFiles(api(), 101, 1), { files: want, incomplete: false }, "every page");
+  w.gh.state.perPage = undefined;
+  assert.equal(await io.pullFiles(api(), 101, 9), null);
+  w.gh.state.fail["/repositories/101/pulls/1/files"] = 502;
+  await assert.rejects(io.pullFiles(api(), 101, 1), (e) => e instanceof GithubError && !e.permanent);
+});
+
+test("gh.updateBranch merges the base into a pull request's branch with two parents, and the merge base walks both: the pull request's files stay its own, and so does what a merge then takes (ruling 5a-R43)", async () => {
+  const w = newWorld();
+  w.push({ "a.md": "a0", "c.md": "c0" });
+  const start = w.head().sha;
+  await io.createBranch(api(), 101, "bikeshed/x", start);
+  w.push({ "a.md": "a-pr" }, { branch: "bikeshed/x" });
+  w.push({ "b.md": "b-base", "c.md": "c-base" });
+  const baseHead = w.head().sha;
+  await io.openPull(api(), 101, { title: "t", head: "bikeshed/x", base: "main", body: "" });
+  const prHead = w.gh.state.branches[101]["bikeshed/x"].sha;
+  const updated = w.updateBranch(1);
+  assert.deepEqual(w.gh.state.commits[`101:${updated}`].parents, [prHead, baseHead], "the branch's head first, then the base's");
+  assert.deepEqual(w.files(w.gh.state.branches[101]["bikeshed/x"].tree), { "README.md": w.files()["README.md"], "a.md": "a-pr", "b.md": "b-base", "c.md": "c-base" });
+  // Where it left the base is now the base's head, its second parent: what the base brought is none of the pull request's.
+  assert.deepEqual((await io.pullFiles(api(), 101, 1)).files, [{ path: "a.md", status: "modified" }]);
+  // The base moves on and changes c.md again: a merge from the base's head as merge base takes it, never a conflict with c-base.
+  w.push({ "c.md": "c-later" });
+  w.gh.mergePull(101, 1, { method: "merge" });
+  assert.deepEqual([w.files()["a.md"], w.files()["b.md"], w.files()["c.md"]], ["a-pr", "b-base", "c-later"]);
+  assert.deepEqual((await io.pullFiles(api(), 101, 1)).files, [{ path: "a.md", status: "modified" }], "merged, its files are still its own diff");
+});
+
 test("a second world push on another branch leaves the world's own branch alone", () => {
   const w = newWorld();
   w.gh.state.branches[101].side = { sha: BASE, tree: w.head().tree };
