@@ -547,6 +547,11 @@ test("pull requests as the unit fake serves them: a branch made and deleted by r
   const refused = await merge(1, { method: "squash" });
   assert.equal(refused.status, 409);
   assert.match(refused.json.error, /docs\/a\.md changed on both sides/);
+  // A resolution for a path in no conflict is refused, as the unit fake refuses it: docs/b.md changed on main alone, README.md nowhere.
+  for (const idle of [{ "docs/b.md": b64("b-mine") }, { "README.md": b64("readme") }, { "docs/new.md": b64("new") }]) {
+    const wasted = await merge(1, { method: "merge", files: { "docs/a.md": b64("a-resolved"), ...idle } });
+    assert.deepEqual([wasted.status, /in no conflict, so no resolution applies/.test(wasted.json.error)], [400, true], `a resolution of ${Object.keys(idle)[0]}, in no conflict`);
+  }
   assert.equal((await call("GET", `${byId}/pulls/1`)).json.state, "open", "a refused merge changes nothing");
   const mainBefore = (await call("GET", `${byId}/branches/main`)).json.commit.sha;
   const merged = await merge(1, { method: "merge", files: { "docs/a.md": b64("a-resolved") } });
@@ -557,7 +562,8 @@ test("pull requests as the unit fake serves them: a branch made and deleted by r
   assert.equal(historyFile(hist, "docs/a.md").toString(), "a-resolved");
   assert.equal(historyFile(hist, "docs/b.md").toString(), "b-base", "changed on the base only keeps the base's");
   assert.equal(historyFile(hist, "docs/c.md").toString(), "c-pr", "changed on the branch only takes the branch's");
-  assert.deepEqual([(await call("GET", `${byId}/pulls/1`)).json.merged, (await call("GET", `${byId}/pulls/1`)).json.state], [true, "closed"]);
+  const mergedOne = (await call("GET", `${byId}/pulls/1`)).json;
+  assert.deepEqual([mergedOne.merged, mergedOne.state, mergedOne.closed_at !== null, mergedOne.closed_at === mergedOne.merged_at], [true, "closed", true, true], "merged and closed at once, and says when");
   assert.equal((await merge(1, { method: "merge" })).status, 400, "a pull request no longer open");
   assert.equal((await call("PATCH", `${byId}/pulls/1`, { state: "open" })).status, 422, "a merged one is not reopened");
   assert.deepEqual(await filesOf(1), [["docs/a.md", "modified"], ["docs/c.md", "added"]], "merged, still its own diff");
@@ -575,8 +581,11 @@ test("pull requests as the unit fake serves them: a branch made and deleted by r
   const after = (await control("GET", `/scenarios/${sid}/repos/${repo.id}/history`)).json;
   assert.deepEqual([after.commits[0].sha, after.commits[0].parents], [squashed.json.commit, [merged.json.commit]]);
   // Closing by PATCH, by control, and by deleting the head branch: none merges.
-  assert.equal((await call("PATCH", `${byId}/pulls/3`, { state: "closed" })).json.state, "closed");
-  assert.equal((await call("PATCH", `${byId}/pulls/3`, { state: "open" })).json.state, "open", "an unmerged one reopens");
+  assert.equal((await call("GET", `${byId}/pulls/3`)).json.closed_at, null, "an open one has no closed_at");
+  const patched = (await call("PATCH", `${byId}/pulls/3`, { state: "closed" })).json;
+  assert.deepEqual([patched.state, Number.isFinite(Date.parse(patched.closed_at)), patched.merged_at], ["closed", true, null], "closed, when it closed, and never merged");
+  const reopened = (await call("PATCH", `${byId}/pulls/3`, { state: "open" })).json;
+  assert.deepEqual([reopened.state, reopened.closed_at], ["open", null], "an unmerged one reopens, its closed_at gone");
   assert.equal((await control("POST", `/scenarios/${sid}/repos/${repo.id}/pulls/3/close`)).status, 200);
   assert.deepEqual([(await call("GET", `${byId}/pulls/3`)).json.state, (await call("GET", `${byId}/pulls/3`)).json.merged_at], ["closed", null]);
   await own("bikeshed/d");
@@ -652,7 +661,10 @@ test("the aux process serves the fake on its own port and its scenarios, histori
   assert.equal((await client.history(hsid, hrepo.id, { branch: "bikeshed/r" })).head, updatedR.commit, "the client presses Update branch");
   assert.throws(() => client.updateBranch(hsid, hrepo.id, 0), TypeError);
   await client.closePull(hsid, hrepo.id, 2);
-  assert.deepEqual((await client.pulls(hsid, hrepo.id)).pulls.map((p) => [p.state, p.merged]), [["closed", true], ["closed", false]]);
+  const listedPulls = (await client.pulls(hsid, hrepo.id)).pulls;
+  assert.deepEqual(listedPulls.map((p) => [p.state, p.merged]), [["closed", true], ["closed", false]]);
+  const servedClose = (await (await asApi("GET", "/pulls/2")).json()).closed_at;
+  assert.deepEqual([typeof listedPulls[1].closedAt, listedPulls[1].closedAt], ["string", servedClose], "the client lists when each closed, as GitHub serves it");
   await assert.rejects(client.mergePull(hsid, hrepo.id, 2), (e) => e.code === "E2E_GITHUB_FAKE", "one that is closed");
   assert.throws(() => client.mergePull(hsid, hrepo.id, 0), TypeError);
   assert.throws(() => client.closePull(hsid, hrepo.id, "1"), TypeError);

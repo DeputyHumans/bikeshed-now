@@ -83,7 +83,8 @@
  *        is gone. An open pull request whose head it was is closed, unmerged
  *   GET  pulls?state=&base=&head=owner:branch&per_page=&page=
  *        open (the default), closed or all; each {number, state, title, body,
- *        merged_at, head: {ref, sha}, base: {ref}, html_url, labels}; paged
+ *        merged_at, closed_at, head: {ref, sha}, base: {ref}, html_url,
+ *        labels}, `closed_at` when it last closed, null while open; paged
  *        with a Link header. GET pulls/{n} adds `merged`
  *   GET  pulls/{n}/files?per_page=&page=           the pull request's own
  *        diff, paged: each {sha, filename, status, previous_filename?},
@@ -137,9 +138,11 @@
  *          stay, so compare between their shas still answers, and its name
  *          answers 404 everywhere
  *   GET    /github-fake/scenarios/<sid>/repos/<id>/pulls
- *          {pulls: [{number, state, merged, title, body, head, base, sha,
- *          labels, comments, reviewers, html_url}]}: every pull request,
- *          oldest first, with what was added to it
+ *          {pulls: [{number, state, merged, closedAt, title, body, head, base,
+ *          sha, labels, comments, reviewers, html_url}]}: every pull request,
+ *          oldest first, with what was added to it, `closedAt` the
+ *          `closed_at` GitHub serves for it, so a case delivers its close's
+ *          event with the time GitHub would
  *   POST   /github-fake/scenarios/<sid>/repos/<id>/pulls/<n>/merge
  *          {method: merge | squash | rebase, files?: {path: base64 | null}}
  *          → {commit}: someone merges it on GitHub. The base branch's new
@@ -147,8 +150,10 @@
  *          the base head for the others, its tree the base's with the
  *          branch's changes since it left the base (three-way: a path
  *          changed on one side only takes that side's; where both changed it
- *          `files` gives the resolution, else it is refused, 409). The pull
- *          request is closed and merged
+ *          `files` gives the resolution, else it is refused, 409; a
+ *          resolution for a path in no conflict is refused too, 400, as the
+ *          unit fake refuses it, since GitHub resolves only what conflicts).
+ *          The pull request is closed and merged
  *   POST   /github-fake/scenarios/<sid>/repos/<id>/pulls/<n>/close
  *          → {ok}: someone closes it on GitHub, unmerged
  *   POST   /github-fake/scenarios/<sid>/repos/<id>/pulls/<n>/update
@@ -156,7 +161,8 @@
  *          Update branch: the base merged into the pull request's branch, a
  *          commit of two parents, the branch's head then the base's, three
  *          ways as a merge is (409 where both changed a path and `files`
- *          gives no resolution)
+ *          gives no resolution, 400 for a resolution of a path in no
+ *          conflict)
  *   PUT    /github-fake/scenarios/<sid>/repos/<id>/protection
  *          {branch, refuse?, flag?, rules?} → {branch, refuse, flag, rules}:
  *          `refuse` makes PATCH git/refs refuse with 422 and keep the head,
@@ -844,7 +850,7 @@ export async function startGithubFake({ listenPort = 0, host = "127.0.0.1", conf
   function pullView(r, p, detail) {
     const sha = p.state === "open" ? r.repo.branches[p.head]?.sha ?? p.sha : p.sha;
     return {
-      number: p.number, state: p.state, title: p.title, body: p.body, merged_at: p.merged ? p.mergedAt : null, ...(detail ? { merged: p.merged } : {}),
+      number: p.number, state: p.state, title: p.title, body: p.body, merged_at: p.merged ? p.mergedAt : null, closed_at: p.state === "closed" ? p.closedAt ?? null : null, ...(detail ? { merged: p.merged } : {}),
       head: { ref: p.head, sha }, base: { ref: p.base }, html_url: p.url, labels: p.labels.map((name) => ({ name })),
     };
   }
@@ -885,12 +891,13 @@ export async function startGithubFake({ listenPort = 0, host = "127.0.0.1", conf
     }
     return [200, items.slice((page - 1) * size, page * size), headers];
   }
-  /** The pull request stops being open, with the head it had. */
+  /** The pull request stops being open, with the head it had, closed now, and merged then when it was merged. */
   function settle(r, p, merged) {
     p.sha = r.repo.branches[p.head]?.sha ?? p.sha;
     p.state = "closed";
     p.merged = merged;
-    if (merged) p.mergedAt = new Date(now()).toISOString();
+    p.closedAt = new Date(now()).toISOString();
+    if (merged) p.mergedAt = p.closedAt;
   }
   /** Someone merges it on GitHub; see the control route's account of what the base becomes. Throws a `conflict` for a path both sides changed and no resolution names. */
   function mergePull(r, n, { method = "merge", files = {} } = {}) {
@@ -931,13 +938,19 @@ export async function startGithubFake({ listenPort = 0, host = "127.0.0.1", conf
     r.repo.branches[p.head] = { sha: commit, tree };
     return { commit };
   }
-  /** Two commits' files merged three ways from `start`: `ours` kept where only it changed, `theirs` taken where only it did. */
+  /**
+   * Two commits' files merged three ways from `start`: `ours` kept where only it changed, `theirs` taken where only it did. A path both
+   * changed, each its own way, takes its resolution in `files`, bytes or null for none, and is otherwise refused as a `conflict`; a
+   * resolution for any other path is refused too, as the unit fake (functions/test/github-fake.js) refuses it, since GitHub resolves
+   * only what conflicts: a case can't mean one it never applies.
+   */
   function threeWay(r, ours, theirsSha, start, files) {
     const mine = filesAt(r, ours);
     const theirs = filesAt(r, theirsSha);
     const origin = start ? filesAt(r, start) : new Map();
     const same = (x, y) => x?.sha === y?.sha;
     const out = new Map();
+    const used = new Set();
     for (const path of new Set([...mine.keys(), ...theirs.keys(), ...origin.keys()])) {
       const a = mine.get(path);
       const b = theirs.get(path);
@@ -945,11 +958,14 @@ export async function startGithubFake({ listenPort = 0, host = "127.0.0.1", conf
       let pick;
       if (same(a, b) || same(b, o)) pick = a;
       else if (same(a, o)) pick = b;
-      else if (path in files) pick = files[path] === null ? undefined : resolved(r, files[path]);
-      else throw fakeError("E2E_GITHUB_FAKE_CONFLICT", `${path} changed on both sides, and no resolution was given`);
+      else if (Object.hasOwn(files, path)) {
+        used.add(path);
+        pick = files[path] === null ? undefined : resolved(r, files[path]);
+      } else throw fakeError("E2E_GITHUB_FAKE_CONFLICT", `${path} changed on both sides, and no resolution was given`);
       if (pick) out.set(path, { path, mode: pick.mode, type: "blob", sha: pick.sha });
     }
-    for (const [path, content] of Object.entries(files)) if (!out.has(path) && content !== null && !mine.has(path) && !theirs.has(path)) out.set(path, { path, mode: "100644", type: "blob", ...resolved(r, content) });
+    const idle = Object.keys(files).filter((path) => !used.has(path));
+    if (idle.length > 0) throw fakeError("E2E_GITHUB_FAKE", `${idle.join(", ")} ${idle.length === 1 ? "is" : "are"} in no conflict, so no resolution applies`);
     return out;
   }
   function resolved(r, base64) {
@@ -1009,6 +1025,7 @@ export async function startGithubFake({ listenPort = 0, host = "127.0.0.1", conf
         if (p.merged) return invalid("Cannot reopen a merged pull request");
         if (!r.repo.branches[p.head]) return invalid("The head branch is gone");
         p.state = "open";
+        delete p.closedAt;
       }
       return [200, pullView(r, p, true)];
     }
@@ -1387,7 +1404,7 @@ export async function startGithubFake({ listenPort = 0, host = "127.0.0.1", conf
         send(res, 404, { error: "no such repository in that scenario" });
       } else if (pulls[4] === undefined) {
         req.resume();
-        send(res, 200, { ok: true, pulls: r.git.pulls.map((p) => ({ number: p.number, state: p.state, merged: p.merged, title: p.title, body: p.body, head: p.head, base: p.base, sha: p.state === "open" ? r.repo.branches[p.head]?.sha ?? p.sha : p.sha, labels: [...p.labels], comments: [...p.comments], reviewers: [...p.reviewers], html_url: p.url })) });
+        send(res, 200, { ok: true, pulls: r.git.pulls.map((p) => ({ number: p.number, state: p.state, merged: p.merged, closedAt: p.state === "closed" ? p.closedAt ?? null : null, title: p.title, body: p.body, head: p.head, base: p.base, sha: p.state === "open" ? r.repo.branches[p.head]?.sha ?? p.sha : p.sha, labels: [...p.labels], comments: [...p.comments], reviewers: [...p.reviewers], html_url: p.url })) });
       } else {
         readBody(req, GIT_BODY_MAX)
           .then((text) => {
@@ -1515,9 +1532,12 @@ export async function startGithubFake({ listenPort = 0, host = "127.0.0.1", conf
  *   statuses(sid, repoId)     {statuses: {sha: [{state, description,
  *                             context, target_url}]}}: every commit status
  *                             GitHub took, oldest first
- *   pulls(sid, repoId)        {pulls: [...]}: every pull request
+ *   pulls(sid, repoId)        {pulls: [...]}: every pull request, each
+ *                             with `closedAt`, the `closed_at` GitHub serves
  *   mergePull(sid, repoId, n, {method, files})   merge it → {commit};
- *                             `files` {path: Buffer | string | null}
+ *                             `files` {path: Buffer | string | null}, the
+ *                             resolution of each path both sides changed,
+ *                             and of no other
  *   closePull(sid, repoId, n) close it unmerged
  *   updateBranch(sid, repoId, n, {files})   Update branch → {commit}
  * E2E_CAPABILITY without the capability; E2E_GITHUB_FAKE when a control
