@@ -400,7 +400,7 @@ test("ten pull requests a loop, the rest the next", async () => {
 // --- While a pull request is open (call 5) ---------------------------------------------------
 
 const { Timestamp } = require("firebase-admin/firestore");
-const { trashDocument } = require("../lib/lib/trash.js");
+const { trashDocument, restoreDocument } = require("../lib/lib/trash.js");
 const { manageMapping } = require("../lib/lib/github/mappings.js");
 
 /** What a person's request carries, in Bikeshed's own browser. */
@@ -840,30 +840,236 @@ test("GitHub refusing for good to carry an open pull request further leaves it o
   assert.deepEqual([above(w, "bikeshed/deck", agreed).length, w.item("deck").pr.carried], [2, { version: "v3" }], "an hour on, carried");
 });
 
-test("a new version past one commit's budgets leaves the open pull request as it is, and holds changed-on-github", async () => {
+test("a new version past one commit's budgets leaves the open pull request as it is, the document still in it with its number", async () => {
   const w = world();
   const { agreed, first } = await opened(w);
   const many = Object.fromEntries(Array.from({ length: 301 }, (_, i) => [`p${String(i).padStart(3, "0")}.txt`, `${i}\n`]));
   w.publish("deck", "hb", deck("# Deck, third\n", many));
   await w.kick();
-  assert.deepEqual([pulls(w)[0].state, above(w, "bikeshed/deck", agreed).map((c) => c.sha), w.item("deck").pr.number], ["open", [first], 1]);
-  assert.deepEqual([said(w, "deck").state, said(w, "deck").reason], ["held", "changed-on-github"]);
+  assert.deepEqual([pulls(w)[0].state, above(w, "bikeshed/deck", agreed).map((c) => c.sha), w.item("deck").pr.number, w.item("deck").pr.carried], ["open", [first], 1, { version: "v2" }]);
+  assert.deepEqual(said(w, "deck"), { state: "conflict", reason: "changed-on-github", path: "docs/deck", detail: ["docs/deck/index.md"], pr: 1 });
 });
 
-test("a removal never waits for GitHub: asked for a wait, or failing to close, the mapping goes and the pull request stays open", async () => {
+/** Every warning a pass logs while `run` runs. */
+async function warned(run) {
+  const said = [];
+  const was = console.warn;
+  console.warn = (...args) => void said.push(args.join(" "));
+  try {
+    await run();
+  } finally {
+    console.warn = was;
+  }
+  return said;
+}
+
+test("a removal waits out GitHub's wait, and a close GitHub fails for now, and closes its pull requests before it goes (ruling 5a-R23)", async () => {
   const w = world();
   await opened(w);
   w.conn().retryAt = Timestamp.fromMillis(w.clock + 30 * MIN);
   await w.run(() => manageMapping(ctxOf(w), "remove", "hb"));
   w.gh.requests.length = 0;
+  await assert.rejects(w.kick("op", "101", "remove"), /wait/);
+  assert.deepEqual([w.mapping("hb")?.state, w.item("deck")?.pr?.number, pulls(w)[0].state], ["removing", 1, "open"], "it waits, its record and pull request kept");
+  assert.deepEqual(w.gh.requests.filter((r) => r.method !== "GET" && !r.path.includes("/access_tokens")).length, 0, "nothing asked of GitHub meanwhile");
+  w.clock += 31 * MIN;
   await w.kick("op", "101", "remove");
-  assert.deepEqual([w.mapping("hb"), w.conn(), w.gh.requests.length], [undefined, undefined, 0], "removed with its connection, nothing asked of GitHub");
-  assert.equal(pulls(w)[0].state, "open");
+  assert.deepEqual([w.mapping("hb"), pulls(w)[0].state, pulls(w)[0].comments], [undefined, "closed", ["Bikeshed closed this: deck.md no longer syncs with main."]]);
 
+  // GitHub failing the comment for now: the removal is tried again, and goes once its pull request is closed.
   const v = world();
   await opened(v);
   v.gh.state.fail["/repositories/101/issues/1/comments"] = 502;
   await v.run(() => manageMapping(ctxOf(v), "remove", "hb"));
+  await assert.rejects(v.kick("op", "101", "remove"));
+  assert.deepEqual([v.mapping("hb")?.state, v.item("deck")?.pr?.number, pulls(v)[0].state], ["removing", 1, "open"]);
+  delete v.gh.state.fail["/repositories/101/issues/1/comments"];
+  v.clock += MIN;
   await v.kick("op", "101", "remove");
-  assert.deepEqual([v.mapping("hb"), pulls(v)[0].state], [undefined, "open"], "removed, the pull request left for a person");
+  assert.deepEqual([v.mapping("hb"), pulls(v)[0].state, pulls(v)[0].comments.length, ours(v)], [undefined, "closed", 1, []]);
+});
+
+test("a removal goes ahead without closing only when GitHub can never be asked, and logs the pull requests it leaves open (ruling 5a-R23)", async () => {
+  const w = world();
+  await opened(w);
+  await w.run(() => manageMapping(ctxOf(w), "remove", "hb"));
+  // The App uninstalled: GitHub can never be asked about this repository again.
+  w.gh.state.installations = [];
+  const said = await warned(() => w.kick("op", "101", "remove"));
+  assert.deepEqual([w.mapping("hb"), w.conn(), pulls(w)[0].state, pulls(w)[0].comments], [undefined, undefined, "open", []]);
+  assert.ok(said.some((l) => /left 1 pull request open/.test(l) && l.includes("#1")), `it says which: ${JSON.stringify(said)}`);
+});
+
+// --- A head written ahead that never landed, and a close that stops part way ---------------------------------
+
+test("a commit written ahead whose move never happened, its copy since changed back, never reaches the branch", async () => {
+  const w = world();
+  const { agreed, first } = await opened(w);
+  draft(w, "deck", "# Deck, a draft\n");
+  let died = false;
+  w.tap({
+    before: (req, path) => {
+      if (!died && req.method === "PATCH" && path.includes("/git/refs/heads/bikeshed/")) {
+        died = true;
+        throw new Error("the pass died");
+      }
+    },
+  });
+  await assert.rejects(w.kick("open", "deck", "open"));
+  w.tap({});
+  // The draft is discarded before the next pass, and a later version changes only b.txt.
+  delete w.doc("deck").draft;
+  w.clock += MIN;
+  await w.kick();
+  w.publish("deck", "hb", deck("# Deck, second\n", { "b.txt": "B, third\n" }));
+  w.clock += MIN;
+  await w.kick();
+  const [last, ...rest] = above(w, "bikeshed/deck", agreed);
+  assert.deepEqual(rest.map((c) => c.sha), [first], "built on the branch's head, the pending commit left aside");
+  assert.deepEqual(filesOf(w, last.sha), { "README.md": README, "docs/deck/index.md": "# Deck, second\n", "docs/deck/b.txt": "B, third\n" }, "the discarded draft never comes back");
+  assert.deepEqual([w.item("deck").pr.head, w.item("deck").pr.carried], [last.sha, { version: "v3" }]);
+});
+
+test("an update stopped before its move, by the live read or a person's push, leaves its record at the branch's head, and the document in its pull request", async () => {
+  // A public repository: the document is made private once the commit is made.
+  const w = world();
+  const open = [{ folderId: "hb", visibility: "public", expiresAt: null }];
+  Object.assign(w.gh.state.repos[7][0], { visibility: "public", private: false });
+  Object.assign(w.store.get(CONN), { visibility: "public", private: false });
+  Object.assign(w.store.get("folders/hb"), { visibility: "public", reach: open });
+  const { first } = await opened(w);
+  w.publish("deck", "hb", deck("# Deck, third\n", { "b.txt": "B\n" }));
+  let flipped = false;
+  w.tap({
+    after: (req, path) => {
+      if (!flipped && req.method === "POST" && path.endsWith("/git/commits")) {
+        flipped = true;
+        w.doc("deck").folderId = "plain";
+      }
+    },
+  });
+  w.gh.requests.length = 0;
+  await w.kick();
+  w.tap({});
+  assert.ok(flipped);
+  assert.deepEqual(moves(w), [], "the branch never moved");
+  // The next loop of the same pass, the document out of the tree, closed its pull request: Bikeshed's own branch, at its last commit, went too.
+  assert.deepEqual([pulls(w)[0].state, ours(w), w.item("deck")], ["closed", [], undefined]);
+
+  // A person pushes to the branch once the commit is made: the move is refused, and the next pass builds on their push.
+  const v = world();
+  const on = await opened(v);
+  v.publish("deck", "hb", deck("# Deck, third\n", { "b.txt": "B\n" }));
+  let pushed = false;
+  let theirs;
+  /** The record and the marker as the next loop, which the refused move asked for, begins. */
+  let between;
+  v.tap({
+    before: (req, path) => {
+      if (pushed && between === undefined && req.method === "GET" && path.endsWith("/branches/main")) between = { head: v.item("deck").pr.head, carried: v.item("deck").pr.carried, said: said(v, "deck") };
+    },
+    after: (req, path) => {
+      if (!pushed && req.method === "POST" && path.endsWith("/git/commits")) {
+        pushed = true;
+        v.push({ "docs/deck/notes.txt": "N\n" }, { branch: "bikeshed/deck" });
+        theirs = v.gh.state.branches[101]["bikeshed/deck"].sha;
+      }
+    },
+  });
+  await v.kick();
+  v.tap({});
+  assert.ok(pushed);
+  assert.deepEqual([between.head, between.carried], [on.first, { version: "v2" }], "its record names the head it had, not the commit that never moved");
+  assert.deepEqual(between.said, { state: "conflict", reason: "changed-on-github", path: "docs/deck", detail: ["docs/deck/index.md"], pr: 1 }, "still in its pull request, the number said");
+  // The next loop built on their push.
+  const [mine] = above(v, "bikeshed/deck", on.agreed);
+  assert.deepEqual([mine.parents, v.item("deck").pr.head, filesOf(v, mine.sha)["docs/deck/notes.txt"]], [[theirs], mine.sha, "N\n"]);
+  assert.ok(first);
+});
+
+test("a close after a pass stopped between an update's commit and its move still deletes Bikeshed's own branch", async () => {
+  const w = world();
+  const { first } = await opened(w);
+  w.publish("deck", "hb", deck("# Deck, third\n", { "b.txt": "B\n" }));
+  let died = false;
+  w.tap({
+    before: (req, path) => {
+      if (!died && req.method === "PATCH" && path.includes("/git/refs/heads/bikeshed/")) {
+        died = true;
+        throw new Error("the pass died");
+      }
+    },
+  });
+  await assert.rejects(w.kick());
+  w.tap({});
+  assert.deepEqual([w.gh.state.branches[101]["bikeshed/deck"].sha === first, w.item("deck").pr.head !== first], [true, true], "its commit written ahead, the branch where it was");
+  await w.run(() => trashDocument(ctxOf(w), "deck"));
+  w.clock += MIN;
+  await w.kick();
+  assert.deepEqual([pulls(w)[0].state, ours(w), w.item("deck").pr], ["closed", [], undefined]);
+});
+
+test("a close GitHub fails part way is finished by a later pass, saying it once, and every status is written meanwhile", async () => {
+  const w = world();
+  await opened(w);
+  await w.run(() => trashDocument(ctxOf(w), "deck"));
+  // GitHub fails the close itself, once the comment is made.
+  let failing = true;
+  const bad = { status: 502, headers: { "content-type": "application/json" }, body: JSON.stringify({ message: "bad gateway" }) };
+  w.tap({ before: (req, path) => (failing && req.method === "PATCH" && path.endsWith("/pulls/1") ? bad : undefined) });
+  await w.kick();
+  assert.deepEqual([pulls(w)[0].state, pulls(w)[0].comments.length, w.item("deck").pr.number], ["open", 1, 1]);
+  assert.deepEqual(said(w, "deck"), { state: "held", reason: "changed-on-github", path: "docs/deck", detail: ["docs/deck/index.md"] }, "the settle wrote its status");
+  w.clock += MIN;
+  await w.kick();
+  assert.deepEqual([pulls(w)[0].state, pulls(w)[0].comments.length], ["open", 1], "tried again, said once");
+  failing = false;
+  w.clock += MIN;
+  await w.kick();
+  assert.deepEqual([pulls(w)[0].state, pulls(w)[0].comments.length, ours(w), w.item("deck").pr], ["closed", 1, [], undefined]);
+
+  // GitHub failing the branch's deletion for now: the close is done, the branch left, and nothing is said again.
+  const v = world();
+  await opened(v);
+  await v.run(() => trashDocument(ctxOf(v), "deck"));
+  v.tap({ before: (req, path) => (req.method === "DELETE" && path.includes("/git/refs/heads/bikeshed/") ? { status: 502, headers: { "content-type": "application/json" }, body: JSON.stringify({ message: "bad gateway" }) } : undefined) });
+  await v.kick();
+  v.clock += MIN;
+  await v.kick();
+  v.tap({});
+  assert.deepEqual([pulls(v)[0].state, pulls(v)[0].comments.length, ours(v), v.item("deck").pr], ["closed", 1, ["bikeshed/deck"], undefined]);
+});
+
+test("a pull request a person merged or closed before Bikeshed could gets no comment and no close, and its pr stays for settling", async () => {
+  const w = world();
+  await opened(w);
+  // Closed on GitHub, unseen by Bikeshed: no delivery yet.
+  w.gh.closePull(101, 1);
+  await w.run(() => trashDocument(ctxOf(w), "deck"));
+  w.gh.requests.length = 0;
+  await w.kick();
+  assert.deepEqual([pulls(w)[0].comments, w.asked("PATCH", "/pulls/1").length, w.asked("DELETE", "/git/refs/").length], [[], 0, 0]);
+  assert.equal(w.item("deck").pr.number, 1, "left for settling to read");
+  assert.equal(w.item("deck").pr.closing, undefined);
+});
+
+test("a document restored while its close is under way is never said to be in that pull request again, and gets a new one", async () => {
+  const w = world();
+  await opened(w);
+  await w.run(() => trashDocument(ctxOf(w), "deck"));
+  let failing = true;
+  const bad = { status: 502, headers: { "content-type": "application/json" }, body: JSON.stringify({ message: "bad gateway" }) };
+  w.tap({ before: (req, path) => (failing && req.method === "PATCH" && path.endsWith("/pulls/1") ? bad : undefined) });
+  await w.kick();
+  assert.equal(w.item("deck").pr.closing, true, "its close begun");
+  await w.run(() => restoreDocument(ctxOf(w), "deck"));
+  failing = false;
+  w.clock += MIN;
+  await w.kick();
+  w.tap({});
+  assert.deepEqual([pulls(w)[0].state, pulls(w)[0].comments.length, said(w, "deck").state, said(w, "deck").pr], ["closed", 1, "conflict", undefined], "the close finished, and #1 is not said");
+  w.clock += MIN;
+  await w.kick();
+  assert.deepEqual(pulls(w).map((p) => [p.number, p.state]), [[1, "closed"], [2, "open"]]);
+  assert.equal(said(w, "deck").pr, 2);
 });

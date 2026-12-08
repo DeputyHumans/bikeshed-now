@@ -41,20 +41,27 @@
  * commits there stay: only the files Bikeshed changed since are written, and
  * those it gave up deleted, so a file a person changed there and Bikeshed
  * didn't stays theirs. Only the commit is written ahead, and what it carries
- * once the branch has moved to it: a pass that stops between finds the
- * branch at the commit's parent, and moves it. A draft carried or let go of
- * since asks for the body to be said again. GitHub refusing any of it for
- * good leaves the pull request as it is, its document's copy not carried
- * further for an hour (`pull:<docId>`).
+ * once the branch has moved to it; a move that doesn't happen puts the
+ * record back at the branch's head. A pass that stops between finds the
+ * branch at the commit's parent, and moves it only while the commit holds
+ * exactly the copy Bikeshed has then. A draft carried or let go of since
+ * asks for the body to be said again. GitHub refusing any of it for good
+ * leaves the pull request as it is, its document's copy not carried further
+ * for an hour (`pull:<docId>`), and a copy past one commit's budgets waits
+ * until it fits: while the pull request is open, its number is said.
  *
  * **Closed** (call 7): one whose document is in the Trash, or stops syncing,
  * withheld, refused, left alone by .bikeshedignore or moved out of the tree,
- * is closed with a comment saying why, its branch deleted while Bikeshed's
- * commit is still its head, and its `pr` let go of; the document then stands
- * as it would have with none. A mapping's removal, or its connection's,
- * closes its pull requests the same way, as far as GitHub lets it
- * (`closeRemoved`). A mapping this pass doesn't serve, paused say, has its
- * pull requests left as they are.
+ * is read first, then closed with a comment saying why, its branch deleted
+ * while Bikeshed's commit is still its head, and its `pr` let go of; the
+ * document then stands as it would have with none. `closing`, written once
+ * the comment is made, says it once however many passes GitHub's failures
+ * take, and one a person closed or merged first is left for settling. GitHub
+ * failing a close for now holds up that document alone. A mapping's removal,
+ * or its connection's, closes its pull requests the same way first, waiting
+ * for GitHub unless it can never be asked (`closeRemoved`, ruling 5a-R23). A
+ * mapping this pass doesn't serve, paused say, has its pull requests left as
+ * they are.
  *
  * **Refused**: GitHub refusing the branch, the tree, the commit, the move
  * or the pull request for good, or a read any of them needs, or every name
@@ -74,15 +81,15 @@ import { credentialIn, isAgentInstructions } from "../credentials";
 import { versionStoragePrefix } from "../storage";
 import { GithubError, installationApi, type GithubApi } from "./client";
 import { descendsFrom, Paused, readHead, readMappingTrees, type TreeEntry } from "./branch";
-import { branchName, closingComment, openPull as pullIsOpen, PULL_LABEL, pullBody, pullKey, pullRecordOf, pullRefusedLately, PULLS_PER_LOOP, pullTitle, type Owed, type PullRecord } from "./conflicts";
+import { branchName, closingComment, closingPull, openPull as pullIsOpen, PULL_LABEL, pullBody, pullKey, pullRecordOf, pullRefusedLately, PULLS_PER_LOOP, pullTitle, type Owed, type PullRecord } from "./conflicts";
 import { gitBlobSha, isUtf8Text } from "./gitsha";
 import { rememberUnreadable } from "./ingest";
 import { connectionRef, ours } from "./lease";
 import { directoryOf } from "./layout";
 import type { Plan, PlannedItem } from "./outbound";
-import { addLabel, closePull, commentOn, createBranch, deleteBranch, findOpenPull, openPull, readCommit, requestReview, setPullBody } from "./pullio";
+import { addLabel, closePull, commentOn, createBranch, deleteBranch, findOpenPull, getPull, openPull, readCommit, requestReview, setPullBody } from "./pullio";
 import { buildTree, checkedCommit, checkedMove, forgetBlobs, guard, HandOver, INLINE_FILE_BYTES, LeaseLost, MAX_INLINE_BYTES, pace, TreeFault, type TreeWrite } from "./commit";
-import { conventional, MAX_COMMIT_BLOB_BYTES, MAX_PATHS, pageOfVersion, patchConnection, Reader, recordOf, repoRoute, SEND_PAUSES, visibilityBlocks, type Gathered, type Send, type SendPass } from "./send";
+import { conventional, MAX_COMMIT_BLOB_BYTES, MAX_PATHS, pageOfVersion, patchConnection, Reader, recordOf, repoRoute, visibilityBlocks, type Gathered, type Send, type SendPass } from "./send";
 
 const DELETE = FieldValue.delete();
 const byString = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
@@ -91,6 +98,8 @@ const refused = (error: unknown): error is GithubError => error instanceof Githu
 /** GitHub refusing for good anything a pull request needs, a read of the branch or of a tree included: that document's alone. */
 const lasting = (error: unknown): boolean => refused(error) || error instanceof Paused;
 const missing = (error: unknown) => (error as { code?: unknown } | null)?.code === 404;
+/** GitHub asking Bikeshed to wait: a 429, or a transient refusal naming how long. */
+const rateLimited = (error: unknown): boolean => error instanceof GithubError && !error.permanent && (error.status === 429 || error.retryAfter !== undefined);
 const millisOf = (v: unknown): number | null => {
   const ms = (v as { toMillis?: () => number } | null | undefined)?.toMillis?.();
   return typeof ms === "number" && Number.isFinite(ms) ? ms : null;
@@ -169,11 +178,14 @@ export async function runPulls(s: Send, g: Gathered, plan: Plan): Promise<void> 
   const todo: Todo[] = [];
   for (const [docId, planned] of Object.entries(plan.items)) {
     const rec = g.records.get(docId);
+    // A record of a mapping this pass doesn't serve, a paused one's say, is left as it is, its pull request with it.
+    const served = rec !== undefined && g.roots.has(rec.root);
     const pr = rec && pullIsOpen(rec.pr) ? rec.pr : undefined;
-    if (planned.state === "conflict" && planned.pull !== undefined) todo.push({ docId, planned, act: pr?.number !== undefined ? "keep" : "open", ...(pr ? { pr } : {}) });
-    // Open while its document no longer stands in a conflict: in the Trash, or no longer syncing. A record of a mapping this pass
-    // doesn't serve, a paused one's say, is left as it is, its pull request with it.
-    else if (pr && rec && g.roots.has(rec.root)) todo.push({ docId, planned, act: "close", pr });
+    // A close a pass began and didn't finish is finished first, whatever its document is now.
+    if (served && closingPull(rec.pr)) todo.push({ docId, planned, act: "close", pr: rec.pr });
+    else if (planned.state === "conflict" && planned.pull !== undefined) todo.push({ docId, planned, act: pr?.number !== undefined ? "keep" : "open", ...(pr ? { pr } : {}) });
+    // Open while its document no longer stands in a conflict: in the Trash, or no longer syncing.
+    else if (pr && served) todo.push({ docId, planned, act: "close", pr });
   }
   if (todo.length === 0) return;
   todo.sort((x, y) => byString(x.planned.path, y.planned.path) || byString(x.docId, y.docId));
@@ -203,15 +215,25 @@ export async function runPulls(s: Send, g: Gathered, plan: Plan): Promise<void> 
       else if (act === "keep") got = await keep(run, docId, planned, pr!);
       else got = await close(run, docId, planned, pr!);
     } catch (error) {
+      if (act === "close") {
+        // GitHub failing a close for now holds up that document alone: a later pass goes on from where it got to, never saying it
+        // twice, and the rest of the step and the settle go on now. A wait GitHub asks for stops the step. A close refuses nothing.
+        if (!(error instanceof GithubError) || error.permanent) throw error;
+        console.warn(`[github] a pull request's close waits: ${p.connId} ${error.status}`);
+        if (rateLimited(error)) break;
+        continue;
+      }
       // GitHub refusing anything of it for good, a read included, is its pull request's refusal, never the connection's pause. One
       // not opened yet lets go of whatever its record has written ahead, and a branch still its own is deleted; an open one stays
-      // as it is, carried no further for the hour. A close says what it can, and refuses nothing.
-      if (!lasting(error) || act === "close") throw error;
+      // as it is, carried no further for the hour.
+      if (!lasting(error)) throw error;
       if (act === "open") {
         const now = recordOf((await connectionRef(p.db, p.connId).collection("items").doc(docId).get()).data())?.pr;
         got = await refuse(run, docId, planned, now, true);
       } else got = await holdOn(run, docId, pr!);
     }
+    // While its pull request is open, the document says its number, whatever stopped this loop's update.
+    if (act === "keep" && !("stands" in got)) planned.pr = pr!.number;
     if ("stop" in got) break;
     if (got.wrote) {
       if (act !== "close") made += 1;
@@ -539,22 +561,35 @@ async function carryOn(
   const there = await readHead(api, repoId, pr.branch);
   // Gone: GitHub closed its pull request with it, which settling reads; nothing is made again here.
   if (!there) return { skip: true, wrote: false };
+  const mappingPath = g.roots.get(planned.root) ?? "";
   let on = there;
+  let entries: ReadonlyMap<string, TreeEntry> | undefined;
   if (pr.head !== undefined && there.sha !== pr.head) {
-    // Its commit was made and written ahead, and the branch is still at that commit's parent: a pass stopped before moving it.
+    // Its commit was made and written ahead, and the branch is still at that commit's parent: a pass stopped before moving it. It
+    // moves now only while it holds exactly the copy Bikeshed has now; one holding a copy since changed is left aside, and the copy
+    // goes on the branch's head as any other, so nothing Bikeshed no longer has reaches the branch.
     const mine = await readCommit(api, repoId, pr.head);
     if (mine && mine.parents[0] === there.sha) {
-      const moved = await moveOn(run, docId, planned, pr, there.sha, pr.head);
-      if (moved !== "moved") return moved;
-      on = { sha: mine.sha, tree: mine.tree };
+      const held = await entriesAt(run, mine.tree, mappingPath);
+      const exact = Object.entries(files).every(([path, sha]) => held.get(path)?.sha === sha) && Object.keys(was).every((path) => Object.hasOwn(files, path) || !held.has(path));
+      if (exact) {
+        const moved = await moveOn(run, docId, planned, pr, there.sha, pr.head);
+        if (moved !== "moved") return moved;
+        on = { sha: mine.sha, tree: mine.tree };
+        entries = held;
+      }
     }
   }
-  const entries = await entriesAt(run, on.tree, g.roots.get(planned.root) ?? "");
+  entries ??= await entriesAt(run, on.tree, mappingPath);
   // What Bikeshed changed since it last carried the copy, and only that, where the branch doesn't hold it already.
   const puts = Object.entries(files).filter(([path, sha]) => was[path] !== sha && entries.get(path)?.sha !== sha);
   const dels = Object.keys(was).filter((path) => !Object.hasOwn(files, path) && entries.has(path)).sort(byString);
   if (puts.length === 0 && dels.length === 0) return recorded();
-  if (overBudget(run, live, copy.inHand, puts, dels)) return { stands: { state: "held", reason: "changed-on-github", ...(planned.detail ? { detail: planned.detail } : {}) }, wrote: false };
+  if (overBudget(run, live, copy.inHand, puts, dels)) {
+    // Past one commit's budgets: the pull request stays as it is, and the document in it, its number said, until the copy fits.
+    console.warn(`[github] a pull request's copy is past one commit's budgets: ${p.connId}`);
+    return { opened: pr.number!, wrote: false };
+  }
   return commitOn(run, docId, planned, pr, on, entries, puts, dels, copy.inHand, fileName, settled(pr));
 }
 
@@ -602,7 +637,12 @@ async function commitOn(
     const ahead: PullRecord = open ? { ...pr, head: commit } : { ...then, head: commit };
     if (!(await keepPr(p, docId, planned, pr, ahead))) return { skip: true, wrote: true };
     const moved = open ? await moveOn(run, docId, planned, ahead, on.sha, commit) : await moveBranch(run, docId, planned, ahead);
-    if (moved !== "moved") return moved;
+    if (moved !== "moved") {
+      // The branch never moved to it: the record names the head the branch has again, so no later pass, nor a close, takes the
+      // commit for Bikeshed's last.
+      if (open) await keepPr(p, docId, planned, ahead, pr);
+      return moved;
+    }
     let done = ahead;
     if (open) {
       done = { ...then, head: commit };
@@ -666,7 +706,11 @@ async function holdOn(run: Run, docId: string, pr: PullRecord): Promise<Carried>
   return { opened: pr.number!, wrote: true };
 }
 
-/** Delete `pr`'s branch while its head is one of `heads`, Bikeshed's own; a branch GitHub won't show or delete is left as it is. */
+/**
+ * Delete `pr`'s branch while it is still Bikeshed's own: its head one of `heads`, or, while `pr.head` names a commit written ahead
+ * that never landed, a pass having stopped before the move, that commit's parent, where the branch was left. A branch GitHub won't
+ * show or delete is left as it is.
+ */
 async function deleteOwn(gh: Gh, pr: PullRecord, heads: (string | undefined)[]): Promise<void> {
   let there: { sha: string } | null;
   try {
@@ -675,7 +719,16 @@ async function deleteOwn(gh: Gh, pr: PullRecord, heads: (string | undefined)[]):
     if (error instanceof Paused) return;
     throw error;
   }
-  if (!there || !heads.includes(there.sha)) return;
+  if (!there) return;
+  let own = heads.includes(there.sha);
+  if (!own && pr.head !== undefined && there.sha !== pr.head) {
+    try {
+      own = (await readCommit(gh.api, gh.repoId, pr.head))?.parents[0] === there.sha;
+    } catch (error) {
+      if (!refused(error)) throw error;
+    }
+  }
+  if (!own) return;
   try {
     await paced(gh.p, 256, () => deleteBranch(gh.api, gh.repoId, pr.branch));
   } catch (error) {
@@ -690,25 +743,51 @@ async function drop(gh: Gh, docId: string, at: Place, pr: PullRecord, ours_: boo
 }
 
 /**
- * Close a pull request of Bikeshed's that its document no longer needs (call 7): a comment saying why, the pull request closed, its
- * branch deleted while Bikeshed's commit is still its head, so a branch a person pushed to stays, and its `pr` let go of, under the
- * lease. One not opened yet is let go of as a refusal lets go: its branch deleted while still its own. GitHub refusing the comment,
- * the close or the deletion for good does what else it can, and the record lets go all the same.
+ * Close a pull request of Bikeshed's that its document no longer needs (call 7), from as far as a pass got before. It is read
+ * first: one a person or GitHub closed or merged meanwhile is not Bikeshed's to close, and is left as it is, `pr` and all, for
+ * settling to read (`settles`); a removal, which leaves nothing to settle, lets it go. Otherwise a comment says why, then `closing`
+ * is written, so a pass that stops part way finishes without saying it again and settling knows the close for Bikeshed's own; then
+ * the close, the branch deleted while Bikeshed's commit is still its head, so a branch a person pushed to stays, and `pr` let go of,
+ * under the lease. GitHub refusing the comment, the close or the deletion for good does what else it can, and failing the deletion
+ * for now leaves the branch: either way the record lets go. One not opened yet is let go of as a refusal lets go: its branch deleted
+ * while still its own. `left` when nothing was closed and `pr` stays.
  */
-async function closeOne(gh: Gh, docId: string, at: Place, pr: PullRecord, why: "trash" | "stopped", fileName: string): Promise<void> {
+async function closeOne(gh: Gh, docId: string, at: Place, pr: PullRecord, why: "trash" | "stopped", fileName: string, settles = true): Promise<"closed" | "left"> {
   const { p, api, repoId } = gh;
   const n = pr.number;
-  if (n === undefined) return drop(gh, docId, at, pr, true);
-  const comment = closingComment(fileName, why, gh.branch);
-  await paced(p, Buffer.byteLength(comment) + 256, () => commentOn(api, repoId, n, comment));
-  try {
-    await paced(p, 256, () => closePull(api, repoId, n));
-  } catch (error) {
-    if (!refused(error)) throw error;
-    console.warn(`[github] a pull request wasn't closed: ${p.connId} ${error.status}`);
+  if (n === undefined) {
+    await drop(gh, docId, at, pr, true);
+    return "closed";
   }
-  await deleteOwn(gh, pr, [pr.head ?? pr.base]);
+  let now = pr;
+  let closing = pr.closing === true;
+  if (!closing) {
+    const seen = await getPull(api, repoId, n);
+    if (seen?.state === "closed" && settles) return "left";
+    closing = seen?.state === "open";
+    if (closing) {
+      const comment = closingComment(fileName, why, gh.branch);
+      await paced(p, Buffer.byteLength(comment) + 256, () => commentOn(api, repoId, n, comment));
+      now = { ...pr, closing: true };
+      if (!(await keepPr(p, docId, at, pr, now))) return "left";
+    }
+  }
+  if (closing) {
+    try {
+      await paced(p, 256, () => closePull(api, repoId, n));
+    } catch (error) {
+      if (!refused(error)) throw error;
+      console.warn(`[github] a pull request wasn't closed: ${p.connId} ${error.status}`);
+    }
+  }
+  try {
+    await deleteOwn(gh, now, [now.head ?? now.base]);
+  } catch (error) {
+    if (!(error instanceof GithubError)) throw error;
+    console.warn(`[github] a closed pull request's branch is left: ${p.connId} ${error.status}`);
+  }
   await keepPr(p, docId, at, "any", null);
+  return "closed";
 }
 
 /** Close the pull request of a document in the Trash, or no longer syncing, saying which. */
@@ -716,7 +795,7 @@ async function close(run: Run, docId: string, planned: PlannedItem, pr: PullReco
   const { s, g } = run;
   const data = g.listed.get(docId) ?? (await docRef(s.p.db, asDocId(docId)).get()).data();
   const why = data && isTrashed(data) && !isPurged(data) ? "trash" : "stopped";
-  await closeOne(run.gh, docId, planned, pr, why, fileNameOf(data, planned.path));
+  if ((await closeOne(run.gh, docId, planned, pr, why, fileNameOf(data, planned.path))) === "left") return { skip: true, wrote: false };
   return { closed: true, wrote: true };
 }
 
@@ -755,38 +834,52 @@ async function payOwed(run: Run, docId: string, at: Place, pr: PullRecord, fileN
   await keepPr(s.p, docId, at, pr, { ...rest, ...(left.length > 0 ? { owed: left } : {}) });
 }
 
+/** The pauses under which GitHub can never be asked about the repository again: the App removed, or the repository gone. */
+const UNASKABLE: readonly string[] = ["app-removed", "repo-gone"];
+
 /**
  * A mapping removed, or its connection disconnected (lib/github/reconcile.ts): each pull request of Bikeshed's its records name is
- * closed as a document that no longer syncs closes its own (call 7), its `pr` let go of, before the records go. Nothing in Bikeshed
- * is touched. Best effort, since a removal never waits for GitHub: nothing is asked while GitHub asks for a wait or can't be asked
- * at all, the App removed or the repository gone, and a close GitHub fails is logged and left for a person, the removal going on.
- * A wait GitHub asks for meanwhile is thrown, for the pass to keep. `deadline` when the pass's time ran out first.
+ * closed as a document that no longer syncs closes its own (call 7), its `pr` let go of, before the records go, and nothing in
+ * Bikeshed is touched. The removal waits for it (ruling 5a-R23): `waiting`, nothing asked, while GitHub asks for a wait, and GitHub
+ * failing a close for now is thrown, for the pass to be tried again. It goes ahead without closing them only when GitHub can never
+ * be asked about the repository, the App removed or the repository gone, or refuses one's close for good, and then logs each pull
+ * request it leaves open. `deadline` when the pass's time ran out first.
  */
-export async function closeRemoved(p: SendPass, folderId: string): Promise<"done" | "deadline"> {
+export async function closeRemoved(p: SendPass, folderId: string): Promise<"done" | "deadline" | "waiting"> {
   const connRef = connectionRef(p.db, p.connId);
   const conn = (await connRef.get()).data();
   if (!conn) return "done";
-  if ((millisOf(conn.retryAt) ?? 0) > p.now() || (conn.state === "paused" && !Object.hasOwn(SEND_PAUSES, String(conn.reason)))) return "done";
   const open: [string, Place, PullRecord][] = [];
   for (const d of (await connRef.collection("items").where("root", "==", folderId).get()).docs) {
     const pr = pullRecordOf(d.data().pr);
-    if (pullIsOpen(pr)) open.push([d.id, { root: folderId, path: typeof d.data().path === "string" ? d.data().path : "" }, pr]);
+    if (pullIsOpen(pr) || closingPull(pr)) open.push([d.id, { root: folderId, path: typeof d.data().path === "string" ? d.data().path : "" }, pr]);
   }
   if (open.length === 0) return "done";
   open.sort(([a], [b]) => byString(a, b));
+  const leave = (prs: PullRecord[]) => {
+    const said = prs.map((pr) => (pr.number !== undefined ? `#${pr.number}` : pr.branch)).join(", ");
+    console.warn(`[github] a removed mapping left ${prs.length} pull request${prs.length === 1 ? "" : "s"} open: ${said}, ${p.connId}`);
+  };
+  if (conn.state === "paused" && UNASKABLE.includes(String(conn.reason))) {
+    leave(open.map(([, , pr]) => pr));
+    return "done";
+  }
+  if ((millisOf(conn.retryAt) ?? 0) > p.now()) return "waiting";
   const gh: Gh = { p, api: installationApi(Number(conn.installationId), Number(conn.repoId)), repoId: conn.repoId, branch: String(conn.branch) };
+  const left: PullRecord[] = [];
   for (const [docId, at, pr] of open) {
     if (p.worked && p.now() >= p.deadline) return "deadline";
     try {
       const data = (await docRef(p.db, asDocId(docId)).get()).data();
-      await closeOne(gh, docId, at, pr, "stopped", fileNameOf(data, at.path));
+      await closeOne(gh, docId, at, pr, "stopped", fileNameOf(data, at.path), false);
       p.worked = true;
     } catch (error) {
-      if (error instanceof LeaseLost) throw error;
       if (error instanceof HandOver) return "deadline";
-      if (error instanceof GithubError && !error.permanent && (error.status === 429 || error.retryAfter !== undefined)) throw error;
-      console.warn(`[github] a removed mapping's pull request wasn't closed: ${p.connId} ${(error as Error)?.name ?? "error"}`);
+      // Refused for good, the token or the pull request's own read: GitHub will never close it for Bikeshed.
+      if (!refused(error)) throw error;
+      left.push(pr);
     }
   }
+  if (left.length > 0) leave(left);
   return "done";
 }

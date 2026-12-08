@@ -37,6 +37,11 @@ export interface PullRecord {
    * the pull request is open; one refused for good is never asked again.
    */
   owed?: Owed[];
+  /**
+   * Bikeshed is closing it (call 7): written once its comment is made, so a pass that stops part way finishes the close without
+   * saying it again, and settling never takes Bikeshed's own close for a person's or a bot's.
+   */
+  closing?: true;
   at: unknown;
 }
 
@@ -63,7 +68,7 @@ const isMap = (v: unknown): v is Record<string, unknown> => v !== null && typeof
 /** A record's `pr` as stored, or none when it isn't one. */
 export function pullRecordOf(v: unknown): PullRecord | undefined {
   if (!isMap(v)) return undefined;
-  const { branch, base, kind, number, head, paths, carried, closed, owed, at } = v;
+  const { branch, base, kind, number, head, paths, carried, closed, owed, closing, at } = v;
   if (typeof branch !== "string" || !branch.startsWith("bikeshed/") || typeof base !== "string" || !GIT_SHA.test(base)) return undefined;
   if (kind !== "changed" && kind !== "taken") return undefined;
   const out: PullRecord = { branch, base, kind, at: at ?? null };
@@ -76,11 +81,15 @@ export function pullRecordOf(v: unknown): PullRecord | undefined {
     const left = OWED.filter((o) => owed.includes(o));
     if (left.length > 0) out.owed = left;
   }
+  if (closing === true) out.closing = true;
   return out;
 }
 
-/** Whether a pull request a record names is still Bikeshed's to carry: not seen closed. */
-export const openPull = (pr: PullRecord | undefined): pr is PullRecord => pr !== undefined && pr.closed === undefined;
+/** Whether a pull request a record names is still Bikeshed's to carry: not seen closed, and not being closed by Bikeshed. */
+export const openPull = (pr: PullRecord | undefined): pr is PullRecord => pr !== undefined && pr.closed === undefined && pr.closing === undefined;
+
+/** Whether Bikeshed began closing a pull request a record names and hasn't finished: a later pass finishes it. */
+export const closingPull = (pr: PullRecord | undefined): pr is PullRecord => pr !== undefined && pr.closed === undefined && pr.closing === true;
 
 /** Whether GitHub refused this document's pull request under an hour before `now`, by the connection's `unreadable`. */
 export function pullRefusedLately(conn: { unreadable?: unknown }, docId: string, now: number): boolean {

@@ -17,9 +17,9 @@
  * repository, finding the installation again by the repository when the App
  * was installed anew; checks each mapping's folder and owner; pauses or
  * resumes what those say; and works through each mapping by its state,
- * marking or unmarking its tree in chunks, a removal closing the pull
- * requests of Bikeshed's that the mapping's documents had open, as far as
- * GitHub can be asked. Then it brings home what GitHub
+ * marking or unmarking its tree in chunks, a removal first closing the pull
+ * requests of Bikeshed's that the mapping's documents had open, waiting for
+ * GitHub unless it can never be asked. Then it brings home what GitHub
  * changed in documents both sides have (lib/github/ingest.ts), and sends
  * what the connected mappings hold to GitHub, in one commit for all of them
  * (lib/github/send.ts), holding what ingest couldn't take, and tells GitHub
@@ -548,16 +548,22 @@ async function finishRemoval(db: Firestore, connId: string, folderId: string): P
   });
 }
 
-/** One mapping's work for its state: marking or unmarking its tree, or walking it again when Sync now asked. */
-async function work(p: Pass, folderId: string, mapping: DocumentData, connPaused: boolean): Promise<"done" | "deadline"> {
+/**
+ * One mapping's work for its state: marking or unmarking its tree, or walking it again when Sync now asked. A removal is `waiting`
+ * while it waits for GitHub to close its pull requests (ruling 5a-R23).
+ */
+async function work(p: Pass, folderId: string, mapping: DocumentData, connPaused: boolean): Promise<"done" | "deadline" | "waiting"> {
   const { db, connId } = p;
   const state = mapping.state as MappingState;
   if (state === "removing") {
-    // Unmarking asks nothing of GitHub, so a connection paused for GitHub's sake can still be disconnected.
+    // Unmarking asks nothing of GitHub, so a connection paused for GitHub's sake can still be disconnected; closing its pull requests
+    // does, and waits for GitHub unless GitHub can never be asked.
     const walked = await walkMapping(p, folderId, state, mapping, MAX_WALKS, (o) => clearTreeMarkers(db, folderId, connId, o));
     if (walked === "deadline") return "deadline";
-    // Its pull requests close, each saying its document no longer syncs, as far as GitHub can be asked: a removal never waits for it.
-    if ((await closeRemoved(p, folderId)) === "deadline") return "deadline";
+    // Its pull requests close first, each saying its document no longer syncs: the removal waits through a wait GitHub asked for, and
+    // goes ahead without closing them only when GitHub can never be asked (ruling 5a-R23).
+    const closed = await closeRemoved(p, folderId);
+    if (closed !== "done") return closed;
     // What its items last agreed with GitHub goes too; nothing is sent, and what was sent stays there (O5).
     await forgetItems(db, connId, folderId);
     await finishRemoval(db, connId, folderId);
@@ -612,8 +618,10 @@ const answering = (conn: DocumentData) => conn.state !== "paused" || sendPaused(
 
 /**
  * A loop while GitHub's wait is on the connection: each mapping being removed
- * is unmarked and deleted, since that asks GitHub nothing, and the rest
- * waits. `waiting` when the connection is still there to be waited for.
+ * is unmarked, since that asks GitHub nothing, and deleted unless it has a
+ * pull request of Bikeshed's open, which it closes once the wait is over
+ * (ruling 5a-R23); the rest waits. `waiting` when the connection is still
+ * there to be waited for.
  */
 async function removalsWhileWaiting(p: Pass): Promise<"done" | "deadline" | "waiting"> {
   const { db, connId } = p;
