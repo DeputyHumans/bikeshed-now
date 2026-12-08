@@ -1493,6 +1493,50 @@ test("the caps are one connect's, across every mapping it holds, and the too-man
   assert.deepEqual(answer(await root.w.op({ op: "connect", ...whole })), { status: 409, body: { error: rootWords } });
 });
 
+test("connecting lists at most 2,000 documents of a tree: one more refuses before anything is compared, preview and connect alike, so a large tree never runs past Hosting's minute (ruling 5a-R56)", async () => {
+  const { CONNECT_LIST_DOCS } = require("../lib/lib/github/compare.js");
+  assert.equal(CONNECT_LIST_DOCS, 2000);
+  /**
+   * Plain holding `n` documents in all, at home in it and in a subfolder, `filed` of them filed there from elsewhere; GitHub's notes
+   * holding a page. The rest are document records as a listing reads them, whatever they hold.
+   */
+  const holding = (n, filed = 1) => {
+    const { w, body } = bothSides();
+    inPlain(w, "plain-team", "team");
+    w.publish("readme", "plain", { title: "README", ...sync.md("# Notes\n") });
+    w.store.set("folders/elsewhere", sync.folder("elsewhere", "Elsewhere", null, []));
+    w.publish("filed", "elsewhere", { title: "Filed", ...sync.md("# Filed\n") });
+    const listing = { placedIn: ["plain-team"], placements: [{ folderId: "plain-team", byUid: "u-ana", at: sync.at }] };
+    Object.assign(w.doc("filed"), listing);
+    const bare = (i, folderId) => ({ title: `Bulk ${i}`, folderId, ownerUid: "u-ana", ownerEmail: "ana@example.com" });
+    for (let i = 1; i < filed; i++) w.store.set(`docs/filed${String(i).padStart(4, "0")}`, { ...bare(i, "elsewhere"), ...listing });
+    for (let i = 0; i < n - 1 - filed; i++) w.store.set(`docs/bulk${String(i).padStart(4, "0")}`, bare(i, i % 2 === 0 ? "plain" : "plain-team"));
+    w.push({ "notes/README.md": "# Notes\n", "notes/other.md": "# Other\n" });
+    return { w, body };
+  };
+  const words = "Plain holds too many documents to compare with notes on main while connecting. Connect an empty folder, or move some documents out first.";
+  for (const filed of [1, 3]) {
+    const at = holding(2000, filed);
+    assert.equal((await at.w.op({ op: "preview", ...at.body })).body.rows[0].refusal, undefined, `2,000 are compared, ${filed} filed`);
+    const past = holding(2001, filed);
+    assert.equal((await past.w.op({ op: "preview", ...past.body })).body.rows[0].refusal, words, `2,001 refuse, ${filed} filed`);
+    assert.deepEqual(answer(await past.w.op({ op: "connect", ...past.body })), { status: 409, body: { error: words } });
+    assert.equal(past.w.mapping("plain"), undefined, "nothing connected");
+  }
+  // Past it at home alone, it refuses at that count, and asks for no filed document at all.
+  const home = holding(2002, 1);
+  const asked = [];
+  const collection = home.w.db.collection.bind(home.w.db);
+  home.w.db.collection = (name) => {
+    const c = collection(name);
+    const where = c.where.bind(c);
+    if (name === "docs") c.where = (field, ...rest) => (asked.push(field), where(field, ...rest));
+    return c;
+  };
+  assert.equal((await home.w.op({ op: "preview", ...home.body })).body.rows[0].refusal, words);
+  assert.deepEqual([asked.includes("folderId"), asked.includes("placedIn")], [true, false]);
+});
+
 test("a document GitHub has nothing at costs no listing of its version's files: only one GitHub has something of its name is laid out", async () => {
   const { w, body } = bothSides();
   // Versions stored under a prefix of their own, as before ADR 0036: listing one is a Storage call.

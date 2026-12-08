@@ -15,8 +15,9 @@
  * bounded per request, across every mapping it holds: a version's files are
  * listed only for a document GitHub has something at, by key, as a file or a
  * directory of its name; and at most `CONNECT_COMPARE_DOCS` documents, and
- * `CONNECT_COMPARE_BYTES` of their bytes, are compared. Listings and reads
- * run a few at a time.
+ * `CONNECT_COMPARE_BYTES` of their bytes, are compared. A tree is listed only
+ * to `CONNECT_LIST_DOCS` documents, and one holding more refuses. Listings
+ * and reads run a few at a time.
  */
 
 import * as admin from "firebase-admin";
@@ -42,6 +43,11 @@ import { eligibility, shownDirectories } from "./shown";
 /** The most documents one connect, or one preview, compares with what GitHub has at their paths, and the most of their bytes it reads (call 10, ruling 5a-R32). */
 export const CONNECT_COMPARE_DOCS = 100;
 export const CONNECT_COMPARE_BYTES = 50 * 1024 * 1024;
+/**
+ * The most documents connecting lists in one tree, at home in it or filed there, the Trash's included, before it compares anything: one
+ * more refuses, so a tree too large to list in time never runs a connect past Hosting's minute (ruling 5a-R56).
+ */
+export const CONNECT_LIST_DOCS = 2000;
 /** How many listings or reads of Storage connecting has in flight at once. */
 const AT_ONCE = 8;
 
@@ -188,6 +194,8 @@ interface LaidDoc {
 }
 
 type Listed = { id: string; data: DocumentData };
+/** What `treeOf` answers for a tree holding more than `CONNECT_LIST_DOCS` documents: connecting refuses it. */
+const TOO_MANY_LISTED = "too-many-listed" as const;
 
 /**
  * The tree being connected, read as a pass will list it once it is marked
@@ -210,6 +218,8 @@ type Listed = { id: string; data: DocumentData };
  * A document's version's files are listed only when GitHub has something at
  * a path of its name, a file or a directory, by key (`gh`): one GitHub has
  * nothing at goes, and is counted `sent` by its name alone (ruling 5a-R32).
+ * A tree holding more than `CONNECT_LIST_DOCS` documents, every one the
+ * listing reads counted, is listed no further (`TOO_MANY_LISTED`).
  */
 async function treeOf(db: Firestore, root: { id: string; data: DocumentData; path: string }, gh: Beneath, ignored: BranchView["ignored"], bucket: () => ListingBucket) {
   const children = new Map<string, Listed[]>();
@@ -231,8 +241,13 @@ async function treeOf(db: Firestore, root: { id: string; data: DocumentData; pat
   const inTree = new Set(folders.map((x) => x.id));
   const home = new Map<string, Listed[]>();
   const ids = folders.map((x) => x.id);
+  // Each query asks only for what is left of the cap and one more, so a tree past it reads no more than that before it refuses.
+  let listed = 0;
   for (let i = 0; i < ids.length; i += 30) {
-    for (const d of (await db.collection("docs").where("folderId", "in", ids.slice(i, i + 30)).get()).docs) {
+    const got = await db.collection("docs").where("folderId", "in", ids.slice(i, i + 30)).limit(CONNECT_LIST_DOCS + 1 - listed).get();
+    listed += got.size;
+    if (listed > CONNECT_LIST_DOCS) return TOO_MANY_LISTED;
+    for (const d of got.docs) {
       const at = String(d.data().folderId);
       (home.get(at) ?? home.set(at, []).get(at)!).push({ id: d.id, data: d.data() });
     }
@@ -244,12 +259,15 @@ async function treeOf(db: Firestore, root: { id: string; data: DocumentData; pat
   const counted = new Set<string>();
   for (let i = 0; i < folders.length; i += 10) {
     const chunk = folders.slice(i, i + 10);
-    const got = await Promise.all(chunk.map((x) => db.collection("docs").where("placedIn", "array-contains", x.id).get()));
+    const room = CONNECT_LIST_DOCS + 1 - listed;
+    const got = await Promise.all(chunk.map((x) => db.collection("docs").where("placedIn", "array-contains", x.id).limit(room).get()));
     chunk.forEach((x, j) => {
       const here = got[j].docs.map((d) => ({ id: d.id, data: d.data() })).filter((d) => !atHome.has(d.id) && !counted.has(d.id)).sort(byId);
       for (const d of here) counted.add(d.id);
       if (here.length > 0) (filed.get(x.id) ?? filed.set(x.id, []).get(x.id)!).push(...here);
     });
+    listed = atHome.size + counted.size;
+    if (listed > CONNECT_LIST_DOCS) return TOO_MANY_LISTED;
   }
 
   // Each filed document's sync home once this tree is marked: its home folder's marker first, else its oldest granting listing in a
@@ -366,6 +384,8 @@ async function treeOf(db: Firestore, root: { id: string; data: DocumentData; pat
  *   in that it doesn't write (lib/github/classify.ts `directoryReading`),
  *   refuses, naming the first by Bikeshed's path;
  * - a document none of whose paths GitHub has is sent;
+ * - a tree holding more than `CONNECT_LIST_DOCS` documents refuses before
+ *   anything is compared;
  * - one GitHub has is compared, its bytes read for each file both sides have
  *   at one path; more than `CONNECT_COMPARE_DOCS` such documents, or more
  *   than `CONNECT_COMPARE_BYTES` of their bytes, in the whole request
@@ -396,7 +416,9 @@ export async function compared(
   const gh = branchBeneath(view, f.path);
   const bucket = (): ListingBucket & { file(key: string): { download(): Promise<[Buffer]> } } =>
     admin.storage().bucket(bucketName()) as unknown as ListingBucket & { file(key: string): { download(): Promise<[Buffer]> } };
-  const { folders, names, laid, unlisted } = await treeOf(db, f, gh, view.ignored, bucket);
+  const tree = await treeOf(db, f, gh, view.ignored, bucket);
+  if (tree === TOO_MANY_LISTED) return `${name} holds too many documents to compare with ${named(f.path, repo.fullName)} on ${branch} while connecting. Connect an empty folder, or move some documents out first.`;
+  const { folders, names, laid, unlisted } = tree;
 
   /** What refuses by name, by Bikeshed's path: the first in path order is said. */
   const byName: { at: string; words: string }[] = [];
