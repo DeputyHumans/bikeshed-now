@@ -145,6 +145,24 @@ test("a draft against GitHub's edit goes in a pull request: the draft laid over 
   assert.deepEqual(said(w, "plan"), { state: "conflict", reason: "changed-on-github", path: "docs/plan.md", detail: ["docs/plan.md"], pr: 1 });
 });
 
+test("the branch is named from the document's file name as it is now, without its extension, after a rename in Bikeshed", async () => {
+  const w = world();
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  await w.pass();
+  const agreed = w.item("plan").commit;
+  w.push({ "docs/plan.md": "# Plan, edited on GitHub\n" });
+  // Renamed in Bikeshed, and a new version: its record still has it at plan.md.
+  w.doc("plan").fileName = "roadmap.md";
+  w.publish("plan", "hb", md("# Roadmap\n"));
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(ours(w), ["bikeshed/roadmap"]);
+  const [commit] = above(w, "bikeshed/roadmap", agreed);
+  const there = filesOf(w, commit.sha);
+  assert.deepEqual([there["docs/roadmap.md"], there["docs/plan.md"]], ["# Roadmap\n", undefined], "carried where it goes now, the old name given up");
+  assert.equal(pulls(w)[0].title, "Bikeshed's copy of roadmap.md");
+});
+
 test("the branch starts at the head when GitHub's head no longer descends from the record's commit", async () => {
   const w = world();
   await bothSides(w);

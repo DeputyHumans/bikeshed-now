@@ -162,6 +162,7 @@ import { isStoredLayout, storedFiles, versionObjectKey } from "../storage";
 import { trashDocument, trashFolder } from "../trash";
 import { bringIn, type ArriveContext, type Made, type PageEntry, type ReadFile, type WholeRead } from "./arrive";
 import { planArrivals, type ArrivalPlan } from "./arrivals";
+import { pullRefusedLately } from "./conflicts";
 import { compareCommits, Paused, type TreeEntry } from "./branch";
 import { answers, leaveOut, letGo, letGoListed, putBackEvery, settleGone, spend, tripBreaker, verdict, type Verdict } from "./breaker";
 import { classify } from "./classify";
@@ -910,9 +911,13 @@ class Run {
       if (typeof d.data.fileName === "string" && d.data.fileName !== "") {
         namesIn(d.folderId).documents.push(d.data.fileName);
         // Never sent: no record, or a pull request's alone, naming no file and no version, so a page GitHub has at exactly its path
-        // is its own (call 11).
+        // is its own (call 11). Only one the send carries into a pull request, though: none whose status says something else keeps it
+        // home, a refusal or a withholding say, nor one whose pull request GitHub refused lately. Such a page waits as any name in its
+        // way makes it wait (ruling 5a-R20).
         const rec = this.listed.records.get(docId);
-        if (!rec || (Object.keys(rec.paths).length === 0 && rec.version === null)) namesIn(d.folderId).unsent.push(d.data.fileName);
+        const state = (d.data.sync as { state?: unknown } | undefined)?.state;
+        const carried = (state === undefined || state === "conflict") && !pullRefusedLately(this.s.conn, docId, this.p.now());
+        if (carried && (!rec || (Object.keys(rec.paths).length === 0 && rec.version === null))) namesIn(d.folderId).unsent.push(d.data.fileName);
       }
     }
     for (const m of made) namesIn(m.folderId).documents.push(m.fileName);

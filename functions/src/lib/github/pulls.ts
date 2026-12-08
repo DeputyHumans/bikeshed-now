@@ -42,6 +42,7 @@
 import type { DocumentData } from "firebase-admin/firestore";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { asDocId } from "../address";
+import { kindOf } from "../folders";
 import { credentialIn, isAgentInstructions } from "../credentials";
 import { versionStoragePrefix } from "../storage";
 import { GithubError, installationApi, type GithubApi } from "./client";
@@ -50,7 +51,7 @@ import { branchName, openPull as pullIsOpen, PULL_LABEL, pullBody, pullKey, PULL
 import { gitBlobSha, isUtf8Text } from "./gitsha";
 import { rememberUnreadable } from "./ingest";
 import { connectionRef, ours } from "./lease";
-import { directoryForm } from "./names";
+import { directoryOf } from "./layout";
 import type { Plan, PlannedItem } from "./outbound";
 import { addLabel, createBranch, deleteBranch, findOpenPull, openPull, readCommit, requestReview } from "./pullio";
 import { buildTree, checkedCommit, checkedMove, forgetBlobs, guard, INLINE_FILE_BYTES, LeaseLost, MAX_INLINE_BYTES, pace, TreeFault, type TreeWrite } from "./commit";
@@ -190,10 +191,13 @@ function draftOf(data: DocumentData): { storagePrefix: string } | undefined {
   return d && typeof d.storagePrefix === "string" && d.storagePrefix !== "" && d.baseVersion === data.currentVersion ? { storagePrefix: d.storagePrefix } : undefined;
 }
 
-/** The stem a branch is named from: a file's name without its extension, or a directory document's directory's name. */
-function stemOf(planned: PlannedItem): string {
-  const name = baseName(planned.path);
-  return planned.pull && Object.hasOwn(planned.pull.files, planned.path) ? directoryForm(name) : name;
+/**
+ * The stem a branch is named from: the document's file name without its extension, which is also a directory document's directory,
+ * or a template's or design's directory, its name as it is (lib/github/layout.ts `directoryOf`). Its name in Bikeshed, wherever its
+ * record has it, so one renamed or moved in Bikeshed is named as it goes now.
+ */
+function stemOf(data: DocumentData, fileName: string): string {
+  return directoryOf(kindOf(data), fileName);
 }
 
 /** Carry one conflict in a pull request, or say why it waits (see the top of this file). */
@@ -273,7 +277,7 @@ async function carry(run: Run, docId: string, planned: PlannedItem): Promise<Car
   }
 
   // Its branch, written ahead, and made at its start: a name in use by a branch not its own takes the next.
-  const stem = stemOf(planned);
+  const stem = stemOf(data, fileName);
   let pr: PullRecord;
   if (resume) pr = resume;
   else {

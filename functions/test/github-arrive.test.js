@@ -677,6 +677,32 @@ test("a new file at exactly the path of a document never sent joins it: no page 
   assert.deepEqual(w.gh.state.pulls[101].map((p) => [p.number, p.head]), [[1, "bikeshed/plan"]]);
 });
 
+test("a new file at exactly the path of a never-sent document the send won't carry waits taken-in-bikeshed, as before (ruling 5a-R20)", async () => {
+  // Refused for a credential before GitHub had the file: its status says so, and GitHub's page is no pull request's.
+  const w = world();
+  w.publish("agents", "hb", { title: "Agents", ...md(`# Agents\n\nDeploy with ${token()}\n`) });
+  await w.pass();
+  assert.deepEqual(stateOf(w, "agents"), ["refused", "credential", "docs/agents.md"]);
+  w.push({ "docs/agents.md": "# Agents, on GitHub\n" });
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(docIds(w), ["agents"], "nothing came in over it");
+  assert.deepEqual(pages(w), [{ state: "refused", reason: "taken-in-bikeshed", path: "docs/agents.md", detail: ["agents.md"], folder: "hb" }]);
+  assert.deepEqual(stateOf(w, "agents"), ["refused", "credential", "docs/agents.md"]);
+  assert.equal((w.gh.state.pulls[101] ?? []).length, 0);
+  // Its pull request refused within the hour: the same.
+  const v = world();
+  v.publish("plan", "hb", { title: "Plan", ...md("# Plan, in Bikeshed\n") });
+  v.doc("plan").fileName = "plan.md";
+  v.push({ "docs/plan.md": "# Plan, on GitHub\n" });
+  v.store.get(CONN).unreadable = { "pull:plan": v.clock };
+  await v.pass();
+  assert.deepEqual(docIds(v), ["plan"]);
+  assert.deepEqual(pages(v), [{ state: "refused", reason: "taken-in-bikeshed", path: "docs/plan.md", detail: ["plan.md"], folder: "hb" }]);
+  assert.deepEqual(stateOf(v, "plan"), ["held", "taken-on-github", "docs/plan.md"]);
+  assert.equal((v.gh.state.pulls[101] ?? []).length, 0);
+});
+
 test("a new file whose name a Bikeshed document holds in another case waits on both sides, and renaming the Bikeshed document lets both through", async () => {
   const w = world();
   w.publish("plan", "hb", { title: "Plan", ...md("# Plan, in Bikeshed\n") });
