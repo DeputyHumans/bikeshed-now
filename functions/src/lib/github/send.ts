@@ -310,9 +310,10 @@ export interface Send {
   /**
    * The pulls step (lib/github/pulls.ts), run once a loop's records are written and before its statuses are, so each document's
    * status and each mapping's attention list say what came of its conflict, written once a loop: each pull request opened, carried
-   * further or closed. The reconciler gives it.
+   * further or closed. The reconciler gives it. A wait GitHub asked for meanwhile comes back (`wait`): the statuses are written, and
+   * then it is thrown, for the pass to keep, so nothing more is asked of GitHub until it is over.
    */
-  pulls?: (s: Send, g: Gathered, plan: Plan) => Promise<void>;
+  pulls?: (s: Send, g: Gathered, plan: Plan) => Promise<{ wait?: unknown }>;
 }
 
 /**
@@ -2196,9 +2197,11 @@ async function settleLoop(s: Send, g: Gathered, plan: Plan, loop: Loop, commit: 
   if (!done.ours) return false;
   if (done.cleared) await s.hooks.refreshRoots();
   // Each conflict goes in a pull request of its own, under the same lease and pacing, before its status says how it stands.
-  if (s.pulls) await s.pulls(s, g, plan);
+  const pulled = s.pulls ? await s.pulls(s, g, plan) : {};
   if (!(await writeStatuses(s, g, plan, [...loop.applied]))) return false;
   const pages = await writeAttention(s, plan.items, g.parents, g.roots.keys());
+  // A wait GitHub asked for in the pulls step, kept by the pass once Firestore says how each document stands.
+  if (pulled.wait !== undefined) throw pulled.wait;
   s.p.settled = { head, ...(commit !== head ? { commit } : {}), items: plan.items, pages };
   return true;
 }

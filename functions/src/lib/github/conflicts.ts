@@ -25,6 +25,11 @@ export interface PullRecord {
   number?: number;
   /** The last commit Bikeshed put on the branch. */
   head?: string;
+  /**
+   * A commit made for an open pull request and written ahead of the branch's move, not yet known to be on the branch: `head` stays
+   * the last one Bikeshed knows is there, and a later pass reads the branch to learn which it was (lib/github/pulls.ts).
+   */
+  next?: string;
   /** Each repository path that commit holds for the document, with its git SHA. */
   paths?: Record<string, string>;
   /** The working copy it holds: the version, and the draft's storage prefix when a draft was laid over it. */
@@ -68,12 +73,13 @@ const isMap = (v: unknown): v is Record<string, unknown> => v !== null && typeof
 /** A record's `pr` as stored, or none when it isn't one. */
 export function pullRecordOf(v: unknown): PullRecord | undefined {
   if (!isMap(v)) return undefined;
-  const { branch, base, kind, number, head, paths, carried, closed, owed, closing, at } = v;
+  const { branch, base, kind, number, head, next, paths, carried, closed, owed, closing, at } = v;
   if (typeof branch !== "string" || !branch.startsWith("bikeshed/") || typeof base !== "string" || !GIT_SHA.test(base)) return undefined;
   if (kind !== "changed" && kind !== "taken") return undefined;
   const out: PullRecord = { branch, base, kind, at: at ?? null };
   if (typeof number === "number" && Number.isSafeInteger(number) && number > 0) out.number = number;
   if (typeof head === "string" && GIT_SHA.test(head)) out.head = head;
+  if (typeof next === "string" && GIT_SHA.test(next)) out.next = next;
   if (isMap(paths)) out.paths = Object.fromEntries(Object.entries(paths).filter((e): e is [string, string] => typeof e[1] === "string" && GIT_SHA.test(e[1])));
   if (isMap(carried) && typeof carried.version === "string" && carried.version !== "") out.carried = { version: carried.version, ...(typeof carried.draft === "string" && carried.draft !== "" ? { draft: carried.draft } : {}) };
   if (isMap(closed) && typeof closed.merged === "boolean" && typeof closed.at === "number" && typeof closed.bot === "boolean") out.closed = { merged: closed.merged, at: closed.at, bot: closed.bot };

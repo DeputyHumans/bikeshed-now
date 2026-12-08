@@ -480,6 +480,8 @@ interface Pass extends LeasePass {
   /** What this loop's send settled, and what its commit status is told from (lib/github/status.ts). */
   settled?: Settled;
   report?: Report;
+  /** GitHub failing a removal's pull request close for now: thrown once the loop is done, for the trigger to try the pass again. */
+  failed?: unknown;
 }
 
 const past = (p: Pass) => p.worked && p.now() >= p.deadline;
@@ -550,9 +552,10 @@ async function finishRemoval(db: Firestore, connId: string, folderId: string): P
 
 /**
  * One mapping's work for its state: marking or unmarking its tree, or walking it again when Sync now asked. A removal is `waiting`
- * while it waits for GitHub to close its pull requests (ruling 5a-R23).
+ * while it waits out a wait GitHub asked for before closing its pull requests, and `retry`, with GitHub's failure, when a close
+ * failed for now (ruling 5a-R23).
  */
-async function work(p: Pass, folderId: string, mapping: DocumentData, connPaused: boolean): Promise<"done" | "deadline" | "waiting"> {
+async function work(p: Pass, folderId: string, mapping: DocumentData, connPaused: boolean): Promise<"done" | "deadline" | "waiting" | { retry: unknown }> {
   const { db, connId } = p;
   const state = mapping.state as MappingState;
   if (state === "removing") {
@@ -648,7 +651,7 @@ async function removing(db: Firestore, connId: string): Promise<boolean> {
  */
 async function cycle(p: Pass): Promise<"done" | "deadline" | "flag-off" | "gone" | "lost" | "waiting"> {
   const { db, connId } = p;
-  p.report = p.settled = undefined;
+  p.report = p.settled = p.failed = undefined;
   if (githubSync() === "off") return (await pauseForFlag(db, connId)) ? "flag-off" : "gone";
   const snap = await connectionRef(db, connId).get();
   if (!snap.exists) return "gone";
@@ -677,7 +680,10 @@ async function cycle(p: Pass): Promise<"done" | "deadline" | "flag-off" | "gone"
   }
   for (const [id, mapping] of settled) {
     if (past(p)) return "deadline";
-    if ((await work(p, id, mapping, connPaused)) === "deadline") return "deadline";
+    const done = await work(p, id, mapping, connPaused);
+    if (done === "deadline") return "deadline";
+    // A removal GitHub failed for now waits alone: the rest of the loop goes on, and the pass is tried again after it.
+    if (typeof done === "object") p.failed ??= done.retry;
   }
   if (connPaused) return "done";
   if (past(p)) return "deadline";
@@ -858,6 +864,8 @@ export async function runPass(db: Firestore, connId: string, deps: PassDeps = {}
       if (ran === "gone" || ran === "flag-off" || ran === "lost") return { outcome: ran, loops };
       // GitHub is told how the loop took the branch, while the pass still holds the lease; nothing it answers changes the outcome.
       if (ran === "done" && p.report) await reportStatus(p, p.report);
+      // A removal waiting on GitHub's failure: the trigger tries the pass again, with its backoff, once the rest is done.
+      if (ran === "done" && p.failed !== undefined) throw p.failed;
       // The wait was found, not met: it is thrown for the platform to retry, and it is not asked for again.
       if (ran === "waiting") break;
       if (ran !== "deadline" && (await loopOrRelease(p)) === "released") return { outcome: "done", loops };
