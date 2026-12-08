@@ -955,6 +955,42 @@ for (const [label, y, ypath, d, own, to] of [
   });
 }
 
+for (const to of ["docs/guide/AGENTS.md", "docs/guide/notes.md"]) {
+  for (const end of ["merged", "closed"]) {
+    test(`a page GitHub renames into a never-sent document's directory after its taken pull request opened stays the renamed document's, as in one push: held, never the Trash, and no pull request takes it, as ${to.slice("docs/guide/".length)}, the first ${end} (ruling 5a-R42)`, async () => {
+      // Guide's pull request opened first (GitHub's more.png is a file more), so a record of its alone names guide's directory. Y's
+      // rename into it is Y's rename, which Bikeshed can't follow beside Guide's name: Y waits with GitHub's place kept, the page in
+      // Guide's way, and Guide's pull request carries on until it ends, let go of then, the page none of Guide's.
+      const w = world();
+      w.publish("y", "hb", { title: "Y", ...md("# Y\n") });
+      await w.pass();
+      const text = w.files()["docs/y.md"];
+      w.publish("guide", "hb", { title: "Guide", ...bundle("# Guide\n") });
+      w.push({ "docs/guide/index.md": "# Guide\n", "docs/guide/shot.png": PNG, "docs/guide/more.png": Buffer.concat([PNG, Buffer.from([3])]) });
+      w.clock += MIN;
+      await w.kick();
+      assert.deepEqual([w.item("guide").pr.kind, w.item("guide").pr.number, w.item("guide").path], ["taken", 1, "docs/guide"]);
+      w.push({ "docs/y.md": null, [to]: text }, { renames: { "docs/y.md": to } });
+      const yHolds = () => assert.deepEqual([stateOf(w, "y"), w.item("y")?.moved, !!w.doc("y").trashed, Object.keys(w.item("y")?.paths ?? {})], [["held", "move-refused-on-github", "docs/y.md"], to, false, ["docs/y.md"]], "Y waits, GitHub's place kept, never the Trash");
+      for (let i = 0; i < 2; i++) {
+        w.clock += MIN;
+        await w.kick();
+        yHolds();
+        assert.deepEqual([stateOf(w, "guide"), w.doc("guide").sync.pr, (w.gh.state.pulls[101] ?? []).map((p) => [p.number, p.state])], [["conflict", "taken-on-github", "docs/guide"], 1, [[1, "open"]]], "Guide's pull request carries on");
+      }
+      if (end === "merged") w.gh.mergePull(101, 1, { method: "merge" });
+      else w.closePull(1);
+      for (let i = 0; i < 3; i++) {
+        w.clock += 3 * MIN;
+        await w.kick();
+      }
+      yHolds();
+      assert.deepEqual([stateOf(w, "guide"), w.doc("guide").sync.detail, w.doc("guide").currentVersion], [["held", "taken-on-github", "docs/guide"], [to], "v1"], "Guide waits, naming Y's page, nothing taken in");
+      assert.deepEqual([(w.gh.state.pulls[101] ?? []).map((p) => [p.number, p.state]), w.files()[to], docIds(w)], [[[1, "closed"]], text, ["guide", "y"]], "no pull request takes the page, which stays on GitHub");
+    });
+  }
+}
+
 test("a bundle at the directory a never-sent single-page document would take only as a directory is in its way, never its (ruling 5a-R31)", async () => {
   // Plan is one file, plan.md: GitHub's plan/ is not where it goes, so it is no part of it, and waits as any name in its way does.
   const w = world();

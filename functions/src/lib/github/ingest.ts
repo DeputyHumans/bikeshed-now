@@ -674,13 +674,11 @@ class Run {
       // Bikeshed's head past the one GitHub closed it at, or GitHub unable to say for good: either way what it carried may never have
       // been in what was closed, so only a plain "not" settles.
       let past: Awaited<ReturnType<typeof descent>> = "not";
-      let added = false;
       try {
         seen = await getPull(this.api, this.s.conn.repoId, pr.number);
         if (seen?.state === "closed" && seen.headSha !== "" && pr.head !== undefined && seen.headSha !== pr.head) {
           past = await descent(this.api, this.s.conn.repoId, seen.headSha, pr.head);
         }
-        if (seen?.state === "closed" && past === "not") added = await this.addedBeneath(docId, rec, pr);
       } catch (error) {
         if (!(error instanceof GithubError) || asksToWait(error)) throw error;
         console.warn(`[github] a closed pull request waits: ${this.p.connId} ${error.status}`);
@@ -708,7 +706,21 @@ class Run {
           continue;
         }
       }
-      if (past !== "not" || added) {
+      if (past !== "not") {
+        await this.letGo(docId);
+        continue;
+      }
+      // Asked only once nothing else lets it go: a bot's close, or one still in its grace, reads nothing more.
+      let added: boolean;
+      try {
+        added = seen?.state === "closed" && (await this.addedBeneath(docId, rec, pr, seen.merged ? seen.headSha : undefined));
+      } catch (error) {
+        if (!(error instanceof GithubError) || asksToWait(error)) throw error;
+        console.warn(`[github] a closed pull request waits: ${this.p.connId} ${error.status}`);
+        this.unsure.add(docId);
+        continue;
+      }
+      if (added) {
         await this.letGo(docId);
         continue;
       }
@@ -718,13 +730,15 @@ class Run {
 
   /**
    * Whether GitHub's directory for a never-sent document's `taken` pull request, where the document is now, holds a file that is
-   * none of the document's: neither one its pull request carries nor one GitHub had there when it opened (its `base`), a
-   * page pushed there while it was open, say. Settled, the document would become GitHub's copy of the directory with that file in it,
-   * a page taken into it that was never its (ruling 5a-R36); let go of instead, nothing is dropped, and the send weighs the document as
-   * it weighs any never sent beside what GitHub holds there (lib/github/classify.ts `directoryReading`). Only files a unit could hold
-   * count, as there. GitHub's start unreadable, it can't say which files were there, and it is let go of all the same.
+   * none of the document's: neither one its pull request carries, nor, merged, one the head it was merged from holds there (`merged`,
+   * a file a person added on its branch: what they merge becomes the next version), nor one GitHub had there when it opened (its
+   * `base`). A page pushed to the connected branch while it was open, say. Settled, the document would become GitHub's copy of the
+   * directory with that file in it, a page taken into it that was never its (ruling 5a-R36); let go of instead, nothing is dropped, and
+   * the send weighs the document as it weighs any never sent beside what GitHub holds there (lib/github/classify.ts
+   * `directoryReading`). Only files a unit could hold count, as there. A commit GitHub can't show, it can't say which files were there,
+   * and it is let go of all the same. Each commit's directory is read only while some such file is left to place (ruling 5a-R42).
    */
-  private async addedBeneath(docId: string, rec: ItemRecord, pr: PullRecord): Promise<boolean> {
+  private async addedBeneath(docId: string, rec: ItemRecord, pr: PullRecord, merged: string | undefined): Promise<boolean> {
     const d = this.docs.get(docId);
     const dir = d ? this.folders.get(d.folderId)?.dir : undefined;
     if (pr.kind !== "taken" || !pr.paths || !d || dir === undefined || this.carriedShape(d, rec) !== "directory") return false;
@@ -732,17 +746,27 @@ class Run {
     const at = join(dir, directoryOf(kind, String(d.data.fileName)));
     const carried = pr.paths;
     const others = this.entries.beneath(at).filter((path) => imported(this.read.github.get(path)) && !leftOut(path.slice(at.length + 1), kind) && !this.read.ignored(path, false) && !Object.hasOwn(carried, path));
-    if (others.length === 0) return false;
-    const start = await readCommit(this.api, this.s.conn.repoId, pr.base);
-    if (!start) return true;
-    let there: Map<string, TreeEntry>;
+    let left = others;
+    for (const sha of [merged, pr.base]) {
+      if (left.length === 0) return false;
+      if (sha === undefined || sha === "") continue;
+      const there = await this.directoryAt(sha, at);
+      if (there === null) return true;
+      left = left.filter((path) => !there.has(path));
+    }
+    return left.length > 0;
+  }
+
+  /** The entries beneath `at` in commit `sha`'s tree, or `null` when GitHub can't show that commit or that tree. */
+  private async directoryAt(sha: string, at: string): Promise<Map<string, TreeEntry> | null> {
+    const commit = await readCommit(this.api, this.s.conn.repoId, sha);
+    if (!commit) return null;
     try {
-      there = (await readMappingTrees(this.api, this.s.conn.repoId, start.tree, [at])).get(at)!.entries;
+      return (await readMappingTrees(this.api, this.s.conn.repoId, commit.tree, [at])).get(at)!.entries;
     } catch (error) {
-      if (error instanceof Paused) return true;
+      if (error instanceof Paused) return null;
       throw error;
     }
-    return others.some((path) => !there.has(path));
   }
 
   /** Let go of a pull request seen closed, settled or not: `closing` beside `closed`, and the pulls step deletes its branch and lets `pr` go. */

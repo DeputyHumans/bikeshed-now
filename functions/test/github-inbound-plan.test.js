@@ -1035,6 +1035,27 @@ test("a rename onto a folder's directory is refused", () => {
   );
 });
 
+test("a rename into the directory a never-sent document's pull request opened at is weighed as with no record there at all: never a removal (ruling 5a-R42)", () => {
+  // Guide never sent, its taken pull request open: its record names no file, only where the pull request opened. Y's rename into
+  // that directory is Y's rename, the same plan as before the pull request existed, never Y gone.
+  const y = { y: doc({ fileName: "y.md" }) };
+  const github = { "docs/guide/index.md": A, "docs/guide/more.png": B, "docs/guide/AGENTS.md": C };
+  const row = (records, docs) => input({ docs: { ...y, ...docs }, records: { y: rec("docs/y.md", { "docs/y.md": C }), ...records }, github, renames: { R: [["docs/y.md", "docs/guide/AGENTS.md"]] } });
+  const pr = { guide: { root: "R", path: "docs/guide", paths: {}, version: null, pr: true, carries: ["docs/guide/index.md", "docs/guide/shot.png"] } };
+  const guide = { guide: dirDoc("guide.md") };
+  const { claims: _a, ...withPr } = planInbound(row(pr, guide));
+  const { claims: _b, ...without } = planInbound(row({}, guide));
+  // For the spelling and order property, which respells what records name: its carries are no part of the rename.
+  const { carries: _carries, ...bare } = pr.guide;
+  cases.push(row({ guide: bare }, guide));
+  assert.deepEqual(withPr, without, "the same plan, record or none");
+  assert.equal(withPr.actions.some((a) => a.kind === "trash" && a.docId === "y"), false, "Y is never put in the Trash");
+  assert.deepEqual(withPr.deletes, NO_DELETES);
+  // A record that names files there still refuses the rename, as before.
+  const sent = { guide: { root: "R", path: "docs/guide", paths: { "docs/guide/index.md": A }, version: "v1" } };
+  assert.deepEqual(planInbound(row(sent, guide)).deletes, gone("y", "docs/y.md"));
+});
+
 test("a rename onto a path another record names is refused, even one whose document is gone", () => {
   check(
     "docs/a.md renamed to docs/B.md, which a lingering record names as docs/b.md",

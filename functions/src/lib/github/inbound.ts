@@ -779,6 +779,9 @@ function scopeOf(input: InboundInput): Scope {
   const mains = new Map<string, Set<string>>();
   const around = new Map<string, Set<string>>();
   for (const [docId, rec] of records) {
+    // A pull request's record alone, for a document never sent, names no file: its `path` is only where the pull request opened, and
+    // a rename landing there is weighed as it is with no record at all (ruling 5a-R42).
+    if (Object.keys(rec.paths ?? {}).length === 0 && rec.version === null) continue;
     for (const p of [rec.path, ...Object.keys(rec.paths ?? {})]) {
       if (typeof p !== "string" || p === "") continue;
       const key = keyOf(p);

@@ -594,7 +594,8 @@ async function carryOn(
  * copy. Anywhere else, renamed or moved away from, or left by a change of shape, it goes back to what the start had there, never
  * deleted: GitHub's file there was GitHub's, never Bikeshed's, so merging leaves it as it was, to come in as a document of its own,
  * and so does what the opening deleted beneath the directory it took (`origin`, where its record says it opened), that directory
- * left too. A path the start had nothing at is deleted, as before. Read from the start only when a path given up lies elsewhere.
+ * left too, but only where the branch still holds what Bikeshed put there, so a person's edit of it on the branch stays. A path the
+ * start had nothing at is deleted, as before. Read from the start only when a path given up lies elsewhere.
  * Answers the restores to put, every deletion, and the modes the tree writes them with; `null` when the start can't be read.
  */
 async function givenBack(
@@ -624,6 +625,8 @@ async function givenBack(
     const had = started.get(path);
     if (had && had.type === "blob" && (had.mode === "100644" || had.mode === "100755")) {
       if (entries.get(path)?.sha === had.sha) continue;
+      // Only where the branch still holds what Bikeshed put there: a person's edit of it on the branch stays theirs (ruling 5a-R42).
+      if (Object.hasOwn(was, path) && entries.get(path)?.sha !== was[path]) continue;
       puts.push([path, had.sha]);
       modes.set(path, had);
       // GitHub has it: its start holds it, so the tree names it rather than sending it.

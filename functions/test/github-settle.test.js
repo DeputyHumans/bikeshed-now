@@ -811,3 +811,66 @@ test("a picture GitHub adds inside a never-sent document's directory while its t
   assert.deepEqual([pulls(w).map((p) => [p.number, p.state]), said(w, "guide").state, said(w, "guide").reason], [[[1, "closed"], [2, "open"]], "conflict", "taken-on-github"], "let go of, and a pull request of its own carries the difference");
   assert.deepEqual(holds(w, { ...THEIRS.guide, "docs/guide/extra.png": extra }), named({ ...THEIRS.guide, "docs/guide/extra.png": extra }), "GitHub's files as they were");
 });
+
+for (const [label, add] of [["a picture", { "docs/guide/diagram.png": Buffer.concat([PNG, Buffer.from([5])]) }], ["a page", { "docs/guide/AGENTS.md": "# Agents\n" }]]) {
+  test(`${label} a person adds on a taken pull request's own branch and merges is the document's: what they merge becomes the next version, no pull request after (ruling 5a-R42)`, async () => {
+    // The head GitHub merged holds it: it came in through the pull request, never pushed beside it, so the settle takes it.
+    const w = world();
+    w.publish("guide", "hb", { title: "Guide", files: { "index.md": "# Guide\n", "index.html": "<p>Guide</p>", "shot.png": PNG }, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
+    w.push(THEIRS.guide);
+    await w.pass();
+    w.clock += MIN;
+    w.push(add, { branch: w.item("guide").pr.branch });
+    w.gh.mergePull(101, 1, { method: "merge" });
+    for (let i = 0; i < 3; i++) {
+      w.clock += 3 * MIN;
+      await w.kick();
+    }
+    const [path] = Object.keys(add);
+    assert.deepEqual([said(w, "guide").state, versions(w, "guide")], ["synced", ["v1", "v2"]]);
+    assert.deepEqual(w.store.get(`docs/guide/versions/v2`).files.slice().sort(), [path.slice("docs/guide/".length), "index.html", "index.md", "shot.png"].sort(), "the merged file is in the next version");
+    assert.deepEqual([pulls(w).map((p) => [p.number, p.state]), w.item("guide").pr, ours(w)], [[[1, "closed"]], undefined, ["bikeshed/guide"]], "settled, no new pull request, the branch a person pushed to left");
+    assert.deepEqual(holds(w, add), named(add), "and GitHub keeps it");
+  });
+}
+
+test("a close in its grace, or a bot's, reads nothing of a taken pull request's directory: only a close that would settle asks what was there (ruling 5a-R42)", async () => {
+  // GitHub's more.png is outside what the pull request carries, so a settle reads where its branch started; a close that won't
+  // settle yet, or ever, never does.
+  for (const bot of [false, true]) {
+    const w = world();
+    w.publish("guide", "hb", { title: "Guide", files: { "index.md": "# Guide\n", "index.html": "<p>Guide</p>", "shot.png": PNG }, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
+    w.push(THEIRS.guide);
+    await w.pass();
+    const base = w.item("guide").pr.base;
+    w.clock += MIN;
+    if (bot) w.closePull(1, { login: "tidy[bot]", bot: true });
+    else w.closePull(1, { delivered: false });
+    w.gh.requests.length = 0;
+    await w.kick();
+    assert.deepEqual(w.asked("GET", `/git/commits/${base}`), [], bot ? "a bot's close" : "in its grace");
+    if (bot) continue;
+    w.clock += 3 * MIN;
+    await w.kick();
+    assert.equal(w.asked("GET", `/git/commits/${base}`).length, 1, "past it, the settle asks once");
+    assert.deepEqual([said(w, "guide").state, versions(w, "guide")], ["synced", ["v1", "v2"]], "and settles as GitHub's copy, more.png included");
+  }
+});
+
+test("a close takes nothing from its pull request's branch: a page a person put there and pushed to the connected branch too is never taken by the settle (ruling 5a-R42)", async () => {
+  // Only a merge brings what its head holds; a closed pull request's branch never reached the connected one, so the page there came
+  // beside the pull request, and the settle lets go.
+  const w = world();
+  w.publish("guide", "hb", { title: "Guide", files: { "index.md": "# Guide\n", "index.html": "<p>Guide</p>", "shot.png": PNG }, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
+  w.push(THEIRS.guide);
+  await w.pass();
+  w.clock += MIN;
+  w.push({ "docs/guide/notes.md": "# Notes\n" }, { branch: w.item("guide").pr.branch });
+  w.push({ "docs/guide/notes.md": "# Notes\n" });
+  w.closePull(1);
+  for (let i = 0; i < 3; i++) {
+    w.clock += 3 * MIN;
+    await w.kick();
+  }
+  assert.deepEqual([versions(w, "guide"), said(w, "guide").state, w.doc("guide").sync.detail], [["v1"], "held", ["docs/guide/notes.md"]], "nothing taken in, the page in its way");
+});

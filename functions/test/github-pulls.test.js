@@ -1169,6 +1169,21 @@ test("a taken pull request carried after a rename puts back what GitHub had wher
   assert.deepEqual([w.files()["docs/plan.md"], w.files()["docs/roadmap.md"]], ["# Plan, edited on GitHub since\n", "# Plan, in Bikeshed\n"]);
 });
 
+test("a taken pull request carried after a rename puts GitHub's file back only where the branch still holds Bikeshed's: a person's edit there on the branch stays theirs (ruling 5a-R42)", async () => {
+  const w = world();
+  w.push({ "docs/plan.md": "# Plan, on GitHub\n" });
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan, in Bikeshed\n") });
+  await w.pass();
+  const opening = w.item("plan").pr;
+  w.push({ "docs/plan.md": "# Plan, as a person resolved it\n" }, { branch: "bikeshed/plan" });
+  w.clock += MIN;
+  w.doc("plan").fileName = "roadmap.md";
+  await w.kick();
+  const [last] = above(w, "bikeshed/plan", opening.base);
+  assert.deepEqual(filesOf(w, last.sha), { "README.md": README, "docs/plan.md": "# Plan, as a person resolved it\n", "docs/roadmap.md": "# Plan, in Bikeshed\n" }, "their plan.md, the document's copy at its new name");
+  assert.deepEqual(Object.keys(w.item("plan").pr.paths), ["docs/roadmap.md"]);
+});
+
 test("a move that landed before its record caught up is read from the branch: a draft discarded since is undone by the next pass", async () => {
   const w = world();
   const { agreed, first } = await opened(w);
