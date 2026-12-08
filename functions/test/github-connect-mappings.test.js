@@ -1551,6 +1551,69 @@ test("a bundle whose directory GitHub holds as a folder of pages, or as a unit o
   }
 });
 
+test("the unit a directory document comes back as, holding a page more, differs: an AGENTS.md or a VOICE.md in a Markdown bundle, another page in an HTML bundle, a README beside a template's page or a design's DESIGN.md (ruling 5a-R39)", async () => {
+  const site = "<!doctype html><title>Site</title><p>Site</p>\n";
+  const invoice = "<!doctype html><html><head><title>Invoice</title></head><body><p>[Client]</p></body></html>\n";
+  for (const [label, setUp] of [
+    ["an AGENTS.md in a Markdown bundle", (w) => {
+      w.publish("one", "plain", { title: "Guide", ...bundle("# Guide\n") });
+      w.push({ "notes/guide/index.md": "# Guide\n", "notes/guide/shot.png": PNG, "notes/guide/AGENTS.md": "Keep it short.\n" });
+      return { folderId: "plain", path: "notes", name: "Plain", at: "notes/guide" };
+    }],
+    ["a VOICE.md in a Markdown bundle", (w) => {
+      w.publish("one", "plain", { title: "Guide", ...bundle("# Guide\n") });
+      w.push({ "notes/guide/index.md": "# Guide\n", "notes/guide/shot.png": PNG, "notes/guide/VOICE.md": "Plain words.\n" });
+      return { folderId: "plain", path: "notes", name: "Plain", at: "notes/guide" };
+    }],
+    ["another page in an HTML bundle", (w) => {
+      w.publish("one", "plain", { title: "Site", files: { "index.html": site, "style.css": "p {}\n" }, format: "html", entry: "index.html" });
+      w.push({ "notes/site/index.html": site, "notes/site/style.css": "p {}\n", "notes/site/about.html": "<p>About</p>\n" });
+      return { folderId: "plain", path: "notes", name: "Plain", at: "notes/site" };
+    }],
+    ["a README beside a template's page", (w) => {
+      spaceFolder(w, "forms", "Forms", "template");
+      w.publish("one", "forms", { title: "Invoice", kind: "template", files: { "index.html": invoice }, format: "html", entry: "index.html" });
+      w.push({ "forms/invoice/index.html": invoice, "forms/invoice/README.md": "# How to fill it in\n" });
+      return { folderId: "forms", path: "forms", name: "Forms", at: "forms/invoice" };
+    }],
+    ["a README beside a design's DESIGN.md", (w) => {
+      spaceFolder(w, "brand", "Brand", "design");
+      w.publish("one", "brand", { title: "Acme", kind: "design", files: { "DESIGN.md": ACME, "index.html": "<!doctype html><p>Acme</p>\n" }, format: "html", entry: "index.html", sourceEntry: "DESIGN.md" });
+      w.push({ "brand/acme/DESIGN.md": ACME, "brand/acme/README.md": "# Acme\n" });
+      return { folderId: "brand", path: "brand", name: "Brand", at: "brand/acme" };
+    }],
+  ]) {
+    const { w, body } = bothSides();
+    const { folderId, path, name, at: where } = setUp(w);
+    const mapped = { ...body, mappings: [{ folderId, path }] };
+    const words = differs(where, name);
+    const before = JSON.stringify([...w.store.entries()].sort());
+    assert.equal((await w.op({ op: "preview", ...mapped })).body.rows[0].refusal, words, label);
+    assert.deepEqual(answer(await w.op({ op: "connect", ...mapped })), { status: 409, body: { error: words } }, label);
+    assert.equal(JSON.stringify([...w.store.entries()].sort()), before, `${label}: nothing written`);
+  }
+});
+
+test("a directory document's page or picture in another letter case on GitHub, beside its own or instead of it, refuses in the letter-case words (ruling 5a-R39)", async () => {
+  const words = (mine, theirs) => `${mine} in Plain and ${theirs} on main differ only in letter case. Rename one of them.`;
+  for (const [label, files, mine, theirs, asLink] of [
+    ["its page twinned", { "notes/guide/index.md": "# Guide\n", "notes/guide/Index.md": "# Other\n", "notes/guide/shot.png": PNG }, "notes/guide/index.md", "notes/guide/Index.md"],
+    ["its picture twinned", { "notes/guide/index.md": "# Guide\n", "notes/guide/shot.png": PNG, "notes/guide/SHOT.png": Buffer.from("another picture") }, "notes/guide/shot.png", "notes/guide/SHOT.png"],
+    ["its page in another case alone", { "notes/guide/Index.md": "# Guide\n", "notes/guide/shot.png": PNG }, "notes/guide/index.md", "notes/guide/Index.md"],
+    // No unit would hold a link, yet a clone holds one of the two all the same.
+    ["a link at its page's path in another case", { "notes/guide/Index.md": "index.md", "notes/guide/shot.png": PNG }, "notes/guide/index.md", "notes/guide/Index.md", true],
+  ]) {
+    const { w, body } = bothSides();
+    w.publish("guide", "plain", { title: "Guide", ...bundle("# Guide\n") });
+    w.push(files);
+    if (asLink) w.gh.state.trees[`101:${w.head().tree}`].tree.find((e) => e.path === theirs).mode = "120000";
+    const before = JSON.stringify([...w.store.entries()].sort());
+    assert.equal((await w.op({ op: "preview", ...body })).body.rows[0].refusal, words(mine, theirs), label);
+    assert.deepEqual(answer(await w.op({ op: "connect", ...body })), { status: 409, body: { error: words(mine, theirs) } }, label);
+    assert.equal(JSON.stringify([...w.store.entries()].sort()), before, `${label}: nothing written`);
+  }
+});
+
 test("a README that differs on the two sides is refused, by name, in the preview and at connect", async () => {
   const { w, body } = bothSides();
   w.publish("readme", "plain", { title: "README", ...sync.md("# Notes\n") });

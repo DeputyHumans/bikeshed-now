@@ -33,7 +33,7 @@ import { classify, directoryReading, type Classified, type Unit, type UnitKind }
 import type { BranchView, VerifiedRepo } from "./connect";
 import { gitBlobSha } from "./gitsha";
 import { IMPORTED_MODES, type InboundEntry } from "./inbound";
-import { fileNameIn, formatOf, layoutOfVersion, MAX_FILE_BYTES, pageOfVersion, seededNames } from "./laidout";
+import { asUnit, fileNameIn, formatOf, layoutOfVersion, MAX_FILE_BYTES, pageOfVersion, seededNames } from "./laidout";
 import { directoryOf } from "./layout";
 import { grantingListings, isOtherRoot, markerOf } from "./marker";
 import { nameKey } from "./names";
@@ -178,6 +178,8 @@ interface TreeFolder {
 interface LaidDoc {
   id: string;
   kind: Kind;
+  /** The unit it comes back from GitHub as when it is a directory (lib/github/laidout.ts `asUnit`). */
+  unit: { kind: UnitKind; page: string };
   /** Its main path: its file, or its directory. */
   path: string;
   directory: boolean;
@@ -347,7 +349,7 @@ async function treeOf(db: Firestore, root: { id: string; data: DocumentData; pat
     const sends = new Map<string, VersionFile>();
     // GitHub can't hold one over 100 MB, so it never goes; nor does one .bikeshedignore matches.
     for (const [repoPath, v] of out.files) if ((v.size === undefined || v.size <= MAX_FILE_BYTES) && !ignored(repoPath, false)) sends.set(repoPath, v);
-    if (sends.size > 0) laid.push({ id: d.id, kind, path, directory: layout.directory, files: sends });
+    if (sends.size > 0) laid.push({ id: d.id, kind, unit: asUnit(kind, version), path, directory: layout.directory, files: sends });
   });
   laid.sort(byId);
   return { folders, names, laid, unlisted };
@@ -430,14 +432,19 @@ export async function compared(
       both.push({ doc: d, pairs: [{ path: d.path, entry: view.tree.get(d.path)! }], differs: false, partial: false });
       continue;
     }
-    // What GitHub holds in its directory, read against the paths it writes there, as the send and the arrivals read it: a page it
-    // doesn't write is the other kind (ruling 5a-R36); with every page there one of its own, a file more, one a unit there would hold,
-    // never a link, a submodule, `_design/` or what a design's build writes, differs (ruling 5a-R33); with no page there, what GitHub
-    // holds is no difference, and it goes beside it (rulings 5a-R35, 5a-R37).
+    // What GitHub holds in its directory, read as the send and the arrivals read it (lib/github/classify.ts `directoryReading`): a page
+    // it doesn't write, where the directory is not the unit it comes back as, is the other kind (ruling 5a-R36); one of its paths in
+    // another letter case refuses as letter case does; a file more, one a unit there would hold, never a link, a submodule, `_design/`
+    // or what a design's build writes, differs (rulings 5a-R33, 5a-R39); with no page there, what GitHub holds is no difference, and it
+    // goes beside it (ruling 5a-R35).
     const under = gh.under.get(d.path) ?? [];
-    const reading = directoryReading({ dir: d.path, kind: d.kind, writes: d.files.keys(), github: under.map((q) => [q, view.tree.get(q)] as const), ignored: view.ignored });
+    const reading = directoryReading({ dir: d.path, kind: d.kind, unit: d.unit, writes: d.files.keys(), github: under.map((q) => [q, view.tree.get(q)] as const), ignored: view.ignored });
     if (reading.as === "clash") {
       kindAt(d.path);
+      continue;
+    }
+    if (reading.as === "case") {
+      for (const { mine, theirs } of reading.pairs) letterCase(mine, theirs);
       continue;
     }
     const mine = new Map([...d.files.keys()].map((p) => [pathKey(p), p]));
@@ -445,13 +452,14 @@ export async function compared(
     const pairs: Pair[] = [];
     const differs = reading.as === "own" && reading.more.length > 0;
     for (const q of under) {
-      const p = mine.get(pathKey(q));
-      if (p === undefined) continue;
-      if (p !== q) letterCase(p, q);
-      else {
-        met.add(p);
-        pairs.push({ path: p, entry: view.tree.get(q)! });
+      if (d.files.has(q)) {
+        met.add(q);
+        pairs.push({ path: q, entry: view.tree.get(q)! });
+        continue;
       }
+      // A link or a submodule at one of its paths in another letter case, which the reading doesn't count: a clone holds one of the two.
+      const p = mine.get(pathKey(q));
+      if (p !== undefined && !imported(view.tree.get(q)!)) letterCase(p, q);
     }
     both.push({ doc: d, pairs, differs, partial: [...d.files.keys()].some((p) => !met.has(p)) });
   }

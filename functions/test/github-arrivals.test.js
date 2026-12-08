@@ -252,8 +252,8 @@ test("everything at or beneath a never-sent document's own directory joins it, h
   assert.deepEqual(short(theirs), ["taken-in-bikeshed docs/deck (deck.html) in R", "taken-in-bikeshed docs/manual (manual.md) in R"]);
   // A template whose page is main.html: its README, which a Templates folder never takes as a template, is its too, no entry.
   assert.deepEqual(short(arrive(["docs/invoice/main.html", "docs/invoice/README.md"], { space: "template", names: { R: { documents: ["invoice"], folders: [], unsent: ["invoice"], unsentDirs: { invoice: "invoice" } } } })), []);
-  // A design's source is DESIGN.md however GitHub spells it.
-  assert.deepEqual(short(arrive(["docs/acme/design.md"], { space: "design", names: { R: { documents: ["acme"], folders: [], unsent: ["acme"], unsentDirs: { acme: "acme" } } } })), []);
+  // A design, its build's files beside it.
+  assert.deepEqual(short(arrive(["docs/acme/DESIGN.md", "docs/acme/index.html", "docs/acme/exports/tokens.css"], { space: "design", names: { R: { documents: ["acme"], folders: [], unsent: ["acme"], unsentDirs: { acme: "acme" } } } })), []);
   // Another document's name in its way, or a folder still to be made on the way: no join, and the directory waits whole.
   const blocked = arrive(["docs/guide/index.md", "docs/team/site/index.html", "docs/deck/slides.html", "docs/deck/notes/a.md"], {
     names: { R: { documents: ["guide.md", "guide.html", "deck.html", "deck.md"], folders: [], unsent: ["guide.md", "deck.html"], unsentDirs: { guide: "guide.md", site: "site.html", deck: "deck.html" } } },

@@ -37,15 +37,17 @@ import { fileKeys, nameKey } from "./names";
  * same, or carries the document's copy in a pull request instead
  * (lib/github/outbound.ts). So is every unit, and every page that won't
  * sync, at or beneath the directory a document never sent is laid out at,
- * when every page GitHub has there is one that document writes
- * (`unsentDirs`, lib/github/classify.ts `directoryReading`, rulings 5a-R31,
- * 5a-R37): GitHub's directory is that document's own shape, however the
- * classifier reads it, a bundle, a folder of pages, or a page whose name
- * isn't `index`, and the send adopts it or carries the document's copy in a
- * pull request. Unless something else is in its way too: the document's
- * directory then waits as a directory in the way does. A directory holding
- * a page that document doesn't write is the other kind (ruling 5a-R36), and
- * what is there is in its way as any name is.
+ * when GitHub's directory is that document's (`unsentDirs`,
+ * lib/github/classify.ts `directoryReading`, rulings 5a-R31, 5a-R37,
+ * 5a-R39): every page there one it writes, however the classifier reads it,
+ * a bundle, a folder of pages, or a page whose name isn't `index`, or the
+ * unit it comes back as holding pages more; and the send adopts it or
+ * carries the document's copy in a pull request. Unless something else is in
+ * its way too: the document's directory then waits as a directory in the way
+ * does. A directory holding a page that document doesn't write, no such
+ * unit, is the other kind (ruling 5a-R36), and one holding a file of it in
+ * another letter case waits as letter case does: what is there is in its way
+ * as any name is.
  *
  * A unit in the way doesn't come in: it is not synced `taken-in-bikeshed`,
  * naming the first name in its way. A directory in the way is one entry, and
@@ -77,8 +79,8 @@ export interface ArrivalInput {
   /**
    * Per folder id, the names it holds: its live documents' file names, and its live subfolders' names. `unsent` are those of its
    * documents never sent, no record naming a file of theirs: a page at exactly one's path is that document's. `unsentDirs` are those
-   * of them laid out as a directory whose every page on GitHub is one it writes (`directoryReading` reads it `own`), each by that
-   * directory's name, with its file name: all there is that document's (rulings 5a-R31, 5a-R37).
+   * of them laid out as a directory GitHub holds as theirs (`directoryReading` reads it `own`), each by that directory's name, with
+   * its file name: all there is that document's (rulings 5a-R31, 5a-R37, 5a-R39).
    */
   names: Record<string, { documents: string[]; folders: string[]; unsent?: string[]; unsentDirs?: Record<string, string> }>;
   /** Each reserved id, with the page path it was reserved for. */
@@ -176,7 +178,7 @@ export function planArrivals(input: ArrivalInput): ArrivalPlan {
    * the way, the name in its way, and the folder it would be in.
    */
   const weigh = (unit: Unit): { path: string; name: string; folder: string } | "joins" | null => {
-    // At or beneath a never-sent document's own directory: that document's, unless something else is in its way (ruling 5a-R37).
+    // At or beneath a never-sent document's own directory: that document's, unless something else is in its way (rulings 5a-R37, 5a-R39).
     const mine = ownAt(unit.path);
     if (mine) return mine.inWay === undefined ? "joins" : { path: mine.dir, name: mine.inWay, folder: mine.folder };
     let at = mapping.folderId;

@@ -305,28 +305,41 @@ export function classify(input: ClassifyInput): Classified {
   };
 }
 
-/** How what GitHub holds beneath a never-sent document's directory stands to it (`directoryReading`, ruling 5a-R37). */
-export type DirectoryReading = { as: "clash"; pages: string[] } | { as: "own"; more: string[] } | { as: "beside" };
+/** How what GitHub holds beneath a never-sent document's directory stands to it (`directoryReading`, rulings 5a-R37, 5a-R39). */
+export type DirectoryReading =
+  | { as: "clash"; pages: string[] }
+  | { as: "case"; pairs: { mine: string; theirs: string }[] }
+  | { as: "own"; more: string[] }
+  | { as: "beside" };
 
 /**
  * What GitHub holds beneath the directory a document never sent is laid out
- * at, read against that document by path, never by what the classifier
- * makes of the directory, since the send writes each file at its version's
- * path and some layouts read back as a folder of pages or a loose page
- * (ruling 5a-R37). `writes` are the paths its layout writes there
- * (lib/github/laidout.ts `layoutOfVersion`, as the send lays it out); of
- * GitHub's files there, only what a unit could hold counts: a file of mode
- * 100644 or 100755, not left out (lib/github/inbound.ts `leftOut`), not
- * matched by .bikeshedignore, and not a record's (`owned`). A path it writes
- * is met in any letter case or Unicode form, as a clone meets it.
+ * at, read against that document: by path first, since the send writes each
+ * file at its version's path and some layouts read back as a folder of pages
+ * or a loose page (ruling 5a-R37), and by the classifier's reading only where
+ * that finds a page it doesn't write (ruling 5a-R39). `writes` are the paths
+ * its layout writes there (lib/github/laidout.ts `layoutOfVersion`, as the
+ * send lays it out), and `unit` the unit it comes back from GitHub as, its
+ * kind and its page (lib/github/laidout.ts `asUnit`). Of GitHub's files
+ * there only what a unit could hold counts: a file of mode 100644 or 100755,
+ * not left out (lib/github/inbound.ts `leftOut`), not matched by
+ * .bikeshedignore, and not a record's (`owned`). A file meets a path it
+ * writes only at exactly that path.
  *
- * - `clash`: a page there it doesn't write: GitHub's directory is the other
- *   kind, a folder of pages or a unit of another kind (ruling 5a-R36). Its
- *   `pages` are those pages.
- * - `own`: every page there is one it writes: GitHub's directory is the
- *   document's own shape. What is the same at its paths is adopted, and a
- *   difference at one, or `more`, a file there it doesn't write, is a pull
- *   request's to carry (ruling 5a-R33).
+ * - `clash`: a page there it doesn't write, and GitHub's directory, read as
+ *   the classifier reads it, is not the unit it comes back as: the other
+ *   kind, a folder of pages or a unit of another kind, format or page
+ *   (ruling 5a-R36). Its `pages` are those pages.
+ * - `case`: otherwise, a file there at a path it writes in another letter
+ *   case or Unicode form only, beside that path or instead of it: a clone
+ *   holds one of the two, so neither is taken for the other, and it waits as
+ *   any letter case does. Its `pairs` are its path and GitHub's spelling.
+ * - `own`: otherwise, a page there: GitHub's directory is the document's,
+ *   every page there one it writes, or the unit it comes back as holding
+ *   pages more, an AGENTS.md in a Markdown bundle say, or a README beside a
+ *   template's page (ruling 5a-R39). What is the same at its paths is
+ *   adopted, and a difference at one, or `more`, a file there it doesn't
+ *   write, is a pull request's to carry (ruling 5a-R33).
  * - `beside`: no page there: no difference, and the document goes beside
  *   what GitHub holds (ruling 5a-R35).
  *
@@ -336,25 +349,45 @@ export type DirectoryReading = { as: "clash"; pages: string[] } | { as: "own"; m
  */
 export function directoryReading(input: {
   dir: string;
-  kind: "document" | "template" | "design";
+  kind: Space;
+  unit: { kind: UnitKind; page: string };
   writes: Iterable<string>;
   /** GitHub's entries beneath `dir`, by repository path; any elsewhere is no part of it. */
   github: Iterable<readonly [string, InboundEntry | undefined]>;
   ignored: (path: string, dir: boolean) => boolean;
   owned?: (path: string) => boolean;
 }): DirectoryReading {
-  const prefix = `${input.dir}/`;
-  const mine = new Set([...input.writes].map(nameKey));
+  const { dir } = input;
+  const prefix = `${dir}/`;
+  const mine = new Set(input.writes);
+  const byKey = new Map([...mine].map((p) => [nameKey(p), p]));
+  const held = new Map<string, InboundEntry>();
   const pages: string[] = [];
   const more: string[] = [];
+  const pairs: { mine: string; theirs: string }[] = [];
   let paged = false;
   for (const [path, e] of input.github) {
     if (!path.startsWith(prefix) || e === undefined || !imported(e) || leftOut(path.slice(prefix.length), input.kind) || input.ignored(path, false) || input.owned?.(path)) continue;
+    held.set(path, e);
     const page = PAGE.test(path);
     paged ||= page;
-    if (!mine.has(nameKey(path))) (page ? pages : more).push(path);
+    if (mine.has(path)) continue;
+    const twin = byKey.get(nameKey(path));
+    if (twin !== undefined) pairs.push({ mine: twin, theirs: path });
+    else {
+      more.push(path);
+      if (page) pages.push(path);
+    }
   }
-  if (pages.length > 0) return { as: "clash", pages: pages.sort(byString) };
+  if (pages.length > 0) {
+    // The classifier's reading of exactly what GitHub holds there: one unit at the directory, of the kind and with the page it comes
+    // back as, holds its pages more as its own, as `unitOf` holds them.
+    const read = classify({ root: dirOf(dir), space: input.kind, entries: held, ignored: () => false, known: { folders: new Set(), claimed: new Set() } });
+    const [u] = read.units;
+    const same = read.units.length === 1 && u.path === dir && u.kind === input.unit.kind && (u.kind === "design" || u.page === `${prefix}${input.unit.page}`);
+    if (!same) return { as: "clash", pages: pages.sort(byString) };
+  }
+  if (pairs.length > 0) return { as: "case", pairs: pairs.sort((a, b) => byString(a.theirs, b.theirs)) };
   return paged ? { as: "own", more: more.sort(byString) } : { as: "beside" };
 }
 

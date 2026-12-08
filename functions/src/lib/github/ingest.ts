@@ -179,11 +179,11 @@ import { GithubError, installationApi, type GithubApi } from "./client";
 import { gitBlobSha, isUtf8Text } from "./gitsha";
 import { IMPORTED_MODES, leftOut, planInbound, type InboundAction, type InboundDoc, type InboundHold, type InboundHoldEntry, type InboundInput, type InboundPlan } from "./inbound";
 import { directoryOf } from "./layout";
-import { layoutOfVersion } from "./laidout";
+import { asUnit, layoutOfVersion } from "./laidout";
 import { assignWriters, eligibility, placedAt, rootOf, scanShown, shownAgain, shownDirectories, textKindOf, versionRoom, writesOf } from "./shown";
 import { connectionRef, ours, stillOurs } from "./lease";
 import { isOtherRoot } from "./marker";
-import { HASH_MEMORY_MS, LeaseLost, listMapped, mainPath, MAX_FILE_BYTES, readBranch, recordOf, recordShape, restingOf, seedListed, writeTimeoutMs, type BranchRead, type ItemRecord, type Listed, type SendBucket, type SendHooks, type SendPass } from "./send";
+import { HASH_MEMORY_MS, LeaseLost, listMapped, mainPath, MAX_FILE_BYTES, ownedByRecords, readBranch, recordOf, recordShape, restingOf, seedListed, writeTimeoutMs, type BranchRead, type ItemRecord, type Listed, type SendBucket, type SendHooks, type SendPass } from "./send";
 
 /** The most documents, a folder counting as one, a loop of ingest takes; the rest wait for the next loop. */
 export const INGEST_DOCUMENTS = 100;
@@ -971,7 +971,7 @@ class Run {
     const claimed = new Set(plan.claims);
     const memory = (ingested.arrived ??= new Map());
     const used = { ...spent, units: 0 };
-    await this.readUnsentDirs(claimed);
+    await this.readUnsentDirs();
     for (const root of [...this.listed.roots.keys()].sort(byString)) {
       if (this.mappingData.get(root)?.state !== "connected" || this.tripped.has(root)) continue;
       const planned = this.arrivalPlan(root, claimed);
@@ -1020,12 +1020,13 @@ class Run {
   /**
    * Each live document never sent that the send would carry (`unsentCarried`), whose directory GitHub has something in, and that the
    * send lays out as a directory there (lib/github/layout.ts): a template or a design always, a document by its current version's
-   * files, read only for such a one, as the send reads them (`versionFiles`). When every page GitHub has there, beside what the
-   * records account for (`claimed`), is one its layout writes (lib/github/classify.ts `directoryReading`, the send's own test), its
-   * directory's name is kept for this loop's arrivals, so what GitHub has there joins it as a page at a never-sent document's path
-   * does, however the classifier reads it (rulings 5a-R31, 5a-R37).
+   * files, read only for such a one, as the send reads them (`versionFiles`). When GitHub's directory, beside what the records account
+   * for, is the document's (lib/github/classify.ts `directoryReading` reads it `own`, the send's own test with the send's own
+   * `ownedByRecords`), every page there one its layout writes or the unit it comes back as holding pages more, its directory's name is
+   * kept for this loop's arrivals, so what GitHub has there joins it as a page at a never-sent document's path does (rulings 5a-R31,
+   * 5a-R37, 5a-R39).
    */
-  private async readUnsentDirs(claimed: ReadonlySet<string>): Promise<void> {
+  private async readUnsentDirs(): Promise<void> {
     this.unsentDirs.clear();
     const reads: { docId: string; data: DocumentData; dir: string; name: string; fileName: string; kind: Kind }[] = [];
     for (const [docId, d] of [...this.docs].sort(([a], [b]) => byString(a, b))) {
@@ -1040,11 +1041,8 @@ class Run {
       if (typeof d.data.currentVersion === "string" && safeSegment(d.data.currentVersion)) reads.push({ docId, data: d.data, dir, name, fileName, kind });
     }
     const bucket = this.s.bucket ?? (() => admin.storage().bucket(bucketName()) as unknown as SendBucket);
-    // What a record accounts for is its, never GitHub's in the way: each path it claims, and all beneath a claimed directory.
-    const owned = (path: string) => {
-      for (let at = path.length; at > 0; at = path.lastIndexOf("/", at - 1)) if (claimed.has(path.slice(0, at))) return true;
-      return false;
-    };
+    // What a record accounts for is its, never GitHub's in the way, as the send reads it.
+    const owned = ownedByRecords(this.listed.records.values());
     for (let i = 0; i < reads.length; i += CHUNK) {
       const chunk = reads.slice(i, i + CHUNK);
       const snaps = await this.db.getAll(...chunk.map((r) => docRef(this.db, asDocId(r.docId)).collection("versions").doc(String(r.data.currentVersion))));
@@ -1064,7 +1062,7 @@ class Run {
         if (!laid?.layout.directory) continue;
         const at = join(r.dir, r.name);
         const github = this.entries.beneath(at).map((p) => [p, this.read.github.get(p)] as const);
-        const reading = directoryReading({ dir: at, kind: r.kind, writes: laid.layout.paths.map((x) => x.repoPath), github, ignored: this.read.ignored, owned });
+        const reading = directoryReading({ dir: at, kind: r.kind, unit: asUnit(r.kind, v), writes: laid.layout.paths.map((x) => x.repoPath), github, ignored: this.read.ignored, owned });
         if (reading.as === "own") this.unsentDirs.set(r.docId, r.name);
       }
     }

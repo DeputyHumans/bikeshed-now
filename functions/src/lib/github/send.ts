@@ -109,7 +109,7 @@ import { IGNORE_FILE, IGNORE_MAX_BYTES, ignoring, parseIgnore, type IgnoreRules 
 import { directoryReading } from "./classify";
 import { IMPORTED_MODES, pageOfRecord, shapeOf, type InboundHold } from "./inbound";
 import { directoryOf, type LayoutOutput } from "./layout";
-import { chunkNames, fileNameIn, formatOf, layoutOfVersion, MAX_FILE_BYTES, pageOfVersion, SEED_CHUNK } from "./laidout";
+import { asUnit, chunkNames, fileNameIn, formatOf, layoutOfVersion, MAX_FILE_BYTES, pageOfVersion, SEED_CHUNK } from "./laidout";
 import { buildTree, checkedCommit, checkedMove, forgetBlobs, HandOver, INLINE_FILE_BYTES, LeaseLost, MAX_INLINE_BYTES, TreeFault, type TreeWrite } from "./commit";
 // What a pass writes to GitHub with, and the limits it keeps, as every reader of the send has always found them here.
 export { BLOB_MEMORY_MS, FORGET_AGAIN_MS, forgetBlobs, forgetsRemembered, INLINE_FILE_BYTES, LeaseLost, MAX_INLINE_BYTES, POST_SPACING_MS, writeTimeoutMs } from "./commit";
@@ -1267,20 +1267,22 @@ function withCopies(items: PlanItem[], g: Gathered, github: ReadonlyMap<string, 
 
 /**
  * Each live directory item never sent, weighed against what GitHub holds
- * beneath its directory by path, against the paths it writes there
- * (lib/github/classify.ts `directoryReading`, ruling 5a-R37), beside what the
- * records account for, only for an item GitHub has anything beneath:
+ * beneath its directory (lib/github/classify.ts `directoryReading`, rulings
+ * 5a-R37, 5a-R39), beside what the records account for (`ownedByRecords`),
+ * only for an item GitHub has anything beneath:
  *
- * - every page there one it writes, GitHub's directory its own shape: each
- *   file there it doesn't write, one a unit there would hold, is `beneath`
- *   it, which the plan weighs as a difference, a pull request's to carry
- *   (ruling 5a-R33), as it weighs a file it writes that GitHub has with other
- *   bytes; what is the same is adopted;
- * - a page there it doesn't write: the other kind, a folder of pages or a
- *   unit of another kind (ruling 5a-R36). The item is held `taken-on-github`,
- *   naming those pages, and nothing of it is written there, so GitHub's pages
- *   stay theirs, waiting as arrivals weigh them, never taken into the
- *   document;
+ * - GitHub's directory the document's, every page there one it writes or the
+ *   unit it comes back as holding pages more: each file there it doesn't
+ *   write, one a unit there would hold, is `beneath` it, which the plan
+ *   weighs as a difference, a pull request's to carry (ruling 5a-R33), as it
+ *   weighs a file it writes that GitHub has with other bytes; what is the
+ *   same is adopted;
+ * - a page there it doesn't write, in a folder of pages or a unit of another
+ *   kind (ruling 5a-R36): the item is held `taken-on-github`, naming those
+ *   pages, and nothing of it is written there, so GitHub's pages stay
+ *   theirs, waiting as arrivals weigh them, never taken into the document;
+ * - one of its paths in another letter case only: held `taken-on-github`,
+ *   naming GitHub's spellings, never adopted beside them;
  * - no page there, pictures alone say: no difference, and the item goes
  *   beside what GitHub holds (ruling 5a-R35).
  *
@@ -1305,20 +1307,33 @@ function withBeneath(items: PlanItem[], g: Gathered, github: ReadonlyMap<string,
     }
   }
   if (found.size === 0) return items;
-  // What a record accounts for is its, never GitHub's in the way: each file it names, and all beneath a directory-shaped one's path.
-  const claimed = new Set([...g.records.values()].flatMap((r) => [...Object.keys(r.paths), ...(recordShape(r) === "directory" && r.path ? [r.path] : [])]));
-  const owned = (path: string) => {
+  const owned = ownedByRecords(g.records.values());
+  return items.map((it) => {
+    const there = found.get(it.docId);
+    const live = g.live.get(it.docId);
+    if (!there || !live) return it;
+    const reading = directoryReading({ dir: it.path!, kind: live.kind, unit: asUnit(live.kind, live.version), writes: it.layout!.paths.map((f) => f.repoPath), github: there, ignored, owned });
+    if (reading.as === "clash") return { ...it, hold: { reason: "taken-on-github", detail: reading.pages } };
+    if (reading.as === "case") return { ...it, hold: { reason: "taken-on-github", detail: reading.pairs.map((x) => x.theirs) } };
+    return reading.as === "own" && reading.more.length > 0 ? { ...it, beneath: reading.more } : it;
+  });
+}
+
+/**
+ * What the records account for on the branch, as a never-sent document's directory is read beside them (lib/github/classify.ts
+ * `directoryReading`): each file a record names, and everything beneath a directory-shaped record's path. The send and ingest both
+ * read with this, so a file is GitHub's in the way for both or for neither.
+ */
+export function ownedByRecords(records: Iterable<ItemRecord>): (path: string) => boolean {
+  const claimed = new Set<string>();
+  for (const r of records) {
+    for (const p of Object.keys(r.paths)) claimed.add(p);
+    if (recordShape(r) === "directory" && r.path) claimed.add(r.path);
+  }
+  return (path) => {
     for (let at = path.length; at > 0; at = path.lastIndexOf("/", at - 1)) if (claimed.has(path.slice(0, at))) return true;
     return false;
   };
-  return items.map((it) => {
-    const there = found.get(it.docId);
-    if (!there) return it;
-    const kind = g.live.get(it.docId)?.kind ?? "document";
-    const reading = directoryReading({ dir: it.path!, kind, writes: it.layout!.paths.map((f) => f.repoPath), github: there, ignored, owned });
-    if (reading.as === "clash") return { ...it, hold: { reason: "taken-on-github", detail: reading.pages } };
-    return reading.as === "own" && reading.more.length > 0 ? { ...it, beneath: reading.more } : it;
-  });
 }
 
 /** An item ingest couldn't bring home is held for it, or, `pullable`, may go in a pull request instead (lib/github/ingest.ts). */
