@@ -58,7 +58,8 @@
 // `pulls` is { [repoId]: [pull] } with a `number` counter per repository; `gh.mergePull(repoId, n, {method, files?})`, `gh.closePull(repoId, n)` and
 // `gh.reopenPull(repoId, n)` act as the person on GitHub who merges, closes or reopens one, closing it at `now()` (an option; the real
 // clock without it): a merge makes the base branch's new head, and `files` ({ path: text|null }) stands for what a resolution put
-// where both sides changed a path, which is otherwise refused.
+// where both sides changed a path, which is otherwise refused; a resolution for a path in no conflict is refused too. A path one side
+// renamed and the other changed in place is merged where it went, as git's rename detection merges it.
 // A branch moves to the commit and its tree, so `branches/{b}` and `git/trees/{sha}?recursive=1` show the result. A tree is stored as flat blob paths, and listed as GitHub lists one: a `type: "tree"` entry (mode 040000) for every directory, so a directory is gone when its last file is.
 // Tree and commit shas are not real git hashes; only `blobSha` is.
 // A request the fake does not know answers 404.
@@ -462,12 +463,27 @@ function fakeGithub(options = {}) {
     const files = base && head ? changes(repoId, base, head).map(({ filename, status, previous_filename }) => ({ filename, status, ...(previous_filename ? { previous_filename } : {}) })) : [];
     return paged(files, null, url);
   }
-  /** Two commits' trees merged three ways from `start`: `ours` kept where only it changed, `theirs` where only it did. */
+  /**
+   * Two commits' trees merged three ways from `start`: `ours` kept where only it changed, `theirs` where only it did. A path both
+   * changed, each its own way, takes its resolution in `files`, text or null for none, and is otherwise refused with `conflict`; a
+   * resolution for any other path is refused too, as GitHub resolves only what conflicts, so a test can't mean one it never applies.
+   */
   function merged(repoId, ours, theirsSha, start, files) {
     const mine = filesAt(repoId, ours);
     const theirs = filesAt(repoId, theirsSha);
     const origin = start ? filesAt(repoId, start) : new Map();
+    // A path one side renamed and the other changed in place: git follows the rename, so the change lands where the file went.
+    for (const [side, other] of [[mine, theirs], [theirs, mine]]) {
+      for (const [from, to] of renamedOn(repoId, side === mine ? ours : theirsSha, start, origin, side)) {
+        if (!other.has(from) || other.has(to) || !origin.has(from)) continue;
+        other.set(to, other.get(from));
+        other.delete(from);
+        origin.set(to, origin.get(from));
+        origin.delete(from);
+      }
+    }
     const out = new Map();
+    const resolved = new Set();
     for (const path of new Set([...mine.keys(), ...theirs.keys(), ...origin.keys()])) {
       const a = mine.get(path);
       const b = theirs.get(path);
@@ -477,7 +493,8 @@ function fakeGithub(options = {}) {
       if (same(a, b)) pick = a;
       else if (same(b, o)) pick = a;
       else if (same(a, o)) pick = b;
-      else if (path in files) {
+      else if (Object.hasOwn(files, path)) {
+        resolved.add(path);
         const text = files[path];
         if (text === null) pick = undefined;
         else {
@@ -489,15 +506,30 @@ function fakeGithub(options = {}) {
       } else throw Object.assign(new Error(`${path} changed on both sides, and no resolution was given`), { conflict: path });
       if (pick) out.set(path, { path, mode: pick.mode, type: "blob", sha: pick.sha });
     }
-    // A path a resolution names that neither side held still lands.
-    for (const [path, text] of Object.entries(files)) {
-      if (out.has(path) || text === null || mine.has(path) || theirs.has(path)) continue;
-      const bytes = Buffer.from(text);
-      const sha = blobSha(bytes);
-      state.blobs[`${repoId}:${sha}`] = bytes.toString("base64");
-      out.set(path, { path, mode: "100644", type: "blob", sha });
-    }
+    const idle = Object.keys(files).filter((path) => !resolved.has(path));
+    if (idle.length > 0) throw new Error(`${idle.join(", ")} ${idle.length === 1 ? "is" : "are"} in no conflict, so no resolution applies`);
     return [...out.values()].sort((x, y) => (x.path < y.path ? -1 : 1));
+  }
+  /**
+   * What one side of a merge renamed since `start`, from path to path: each file that left with one that arrived holding its bytes, or
+   * that a commit on its first-parent history declared renamed (`renames`), as git's rename detection pairs them.
+   */
+  function renamedOn(repoId, head, start, origin, side) {
+    const declared = {};
+    for (let sha = head, seen = new Set(); sha && sha !== start && !seen.has(sha); sha = state.commits[`${repoId}:${sha}`]?.parents[0]) {
+      seen.add(sha);
+      Object.assign(declared, { ...state.renames[`${repoId}:${sha}`], ...declared });
+    }
+    const added = [...side.keys()].filter((p) => !origin.has(p));
+    const out = [];
+    const taken = new Set();
+    for (const from of [...origin.keys()].filter((p) => !side.has(p)).sort()) {
+      const to = declared[from] !== undefined && added.includes(declared[from]) ? declared[from] : added.find((p) => !taken.has(p) && side.get(p).sha === origin.get(from).sha);
+      if (to === undefined || taken.has(to)) continue;
+      taken.add(to);
+      out.push([from, to]);
+    }
+    return out;
   }
   /** Someone closes the pull request on GitHub without merging it. */
   function closePull(repoId, n) {

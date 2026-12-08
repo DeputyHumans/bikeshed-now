@@ -215,10 +215,32 @@ function world({ maps = ["hb"], conn = {}, history = [], branch = "main" } = {})
      */
     closePull(n, { login = "dana-k", bot = false, delivered = true } = {}) {
       gh.closePull(101, n);
-      if (!delivered) return;
+      if (delivered) w.closedBy(n, { login, bot });
+    },
+    /** The `pull_request` webhook for pull request `n`'s close arrives: the connection keeps who closed it, as the endpoint keeps it. */
+    closedBy(n, { login = "dana-k", bot = false } = {}) {
       const at = Date.parse(gh.state.pulls[101].find((x) => x.number === n).closedAt);
       const conn = store.get(CONN);
       conn.closers = { ...(conn.closers ?? {}), [String(n)]: { login, bot, at } };
+    },
+    /**
+     * Someone merges pull request `n` on GitHub, as `method`, `files` resolving each path both sides changed: the connected branch's new
+     * head. Delivered, the `pull_request` webhook keeps who merged it and the `push` webhook who pushed that head, as the endpoint does.
+     */
+    mergePull(n, { method = "merge", files, login = "dana-k", delivered = true } = {}) {
+      const sha = gh.mergePull(101, n, { method, ...(files ? { files } : {}) });
+      if (delivered) {
+        w.closedBy(n, { login });
+        store.get(CONN).lastPush = { login: `${login}-gh`, after: sha, at };
+      }
+      return sha;
+    },
+    /** Someone deletes branch `name` on GitHub, which closes a pull request open from it, unmerged: delivered, its closer is kept. */
+    deleteBranch(name, { login = "dana-k", delivered = true } = {}) {
+      const closing = (gh.state.pulls[101] ?? []).filter((x) => x.state === "open" && x.head === name).map((x) => x.number);
+      gh.deleteBranch("101", name);
+      if (delivered) for (const n of closing) w.closedBy(n, { login });
+      return closing;
     },
     /**
      * A version of `id`, published by `by` into `folderId`, as a publish stores it: each file once by its SHA-256, or, `legacy`,

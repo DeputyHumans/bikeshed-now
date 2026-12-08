@@ -194,6 +194,10 @@ test("gh.mergePull makes the base's new head: merge has two parents, squash and 
     const before = w.head().sha;
     const prHead = w.gh.state.branches[101]["bikeshed/x"].sha;
     assert.throws(() => w.gh.mergePull(101, 1, { method }), /c\.md changed on both sides/, "a path both sides changed is refused without a resolution");
+    // A resolution only for what conflicts, as GitHub resolves: one changed on one side, held by neither, or named "constructor", is refused.
+    for (const extra of [{ "a.md": "a-other" }, { "b.md": "b-other" }, { "z.md": "z" }, { constructor: "x" }]) {
+      assert.throws(() => w.gh.mergePull(101, 1, { method, files: { "c.md": "c-resolved", ...extra } }), /in no conflict/, `${Object.keys(extra)[0]} is no conflict`);
+    }
     assert.deepEqual((await io.getPull(api(), 101, 1)).state, "open");
     w.gh.mergePull(101, 1, { method, files: { "c.md": "c-resolved" } });
     assert.deepEqual(w.files(), { "README.md": w.files()["README.md"], "a.md": "a-pr", "b.md": "b-base", "c.md": "c-resolved", "new.md": "n" }, method);
@@ -204,6 +208,31 @@ test("gh.mergePull makes the base's new head: merge has two parents, squash and 
     assert.deepEqual(await io.listOpenPulls(api(), 101, "main"), []);
     assert.throws(() => w.gh.mergePull(101, 1, { method }), /not open/);
   }
+});
+
+test("gh.mergePull and Update branch follow a rename, as git does: a file one side moved and the other changed lands moved, changed", async () => {
+  for (const how of ["merge", "update"]) {
+    const w = newWorld();
+    w.push({ "a.md": "a0", "keep.md": "k" });
+    await io.createBranch(api(), 101, "bikeshed/x", w.head().sha);
+    w.push({ "a.md": "a-pr" }, { branch: "bikeshed/x" });
+    // Moved on the base, found by its bytes, and declared moved with an edit: either way the change goes where it went.
+    w.push({ "a.md": null, "moved/a.md": "a0" });
+    await io.openPull(api(), 101, { title: "t", head: "bikeshed/x", base: "main", body: "" });
+    if (how === "merge") w.gh.mergePull(101, 1, { method: "squash" });
+    else w.updateBranch(1);
+    const files = how === "merge" ? w.files() : w.files(w.gh.state.branches[101]["bikeshed/x"].tree);
+    assert.deepEqual([files["a.md"], files["moved/a.md"], files["keep.md"]], [undefined, "a-pr", "k"], how);
+  }
+  const w = newWorld();
+  w.push({ "a.md": "a0" });
+  await io.createBranch(api(), 101, "bikeshed/x", w.head().sha);
+  w.push({ "a.md": "a-pr" }, { branch: "bikeshed/x" });
+  w.push({ "a.md": null, "b.md": "a-base" }, { renames: { "a.md": "b.md" } });
+  await io.openPull(api(), 101, { title: "t", head: "bikeshed/x", base: "main", body: "" });
+  assert.throws(() => w.gh.mergePull(101, 1), /b\.md changed on both sides/, "changed on both sides where it went: a conflict there");
+  w.gh.mergePull(101, 1, { files: { "b.md": "b-resolved" } });
+  assert.deepEqual([w.files()["a.md"], w.files()["b.md"]], [undefined, "b-resolved"]);
 });
 
 test("gh.closePull closes without merging, and a merge needs no resolution when the sides never meet", async () => {

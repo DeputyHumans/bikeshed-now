@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Both sides converge, and nothing is overwritten, whatever order edits, pushes, new files, kicks, crashes and the breaker's answers come in: 200 seeded interleavings over the fake GitHub, and every seed a fresh search found failing (SPEC §27).
+// Both sides converge, and nothing is overwritten, whatever order edits, pushes, new files, kicks, crashes, the breaker's answers and pull requests come in: 200 seeded interleavings over the fake GitHub, and every seed a fresh search found failing (SPEC §27).
 
 /**
  * Each seed builds the same world: one connection holding two mappings, Ana's
@@ -75,6 +75,31 @@
  * there through its own listing, identical (ruling 4b-R57); and one more pass
  * writes nothing to either side.
  *
+ * Stage 5a's conflicts (calls 2 to 10): a seed draws its world first, Ben's
+ * notes Ana's in one of four, so GitHub's move between the two mappings is
+ * followed (ruling R85), and in one of four the Handbook connected through
+ * connecting itself while GitHub has the same copies of three documents,
+ * one side then changing one before the first pass. Steps change a document
+ * on both sides at once, mostly followed by a pass and what a person does
+ * with the pull request that opens: merge it as GitHub's three methods,
+ * resolving what conflicts, or not; close it, as a person or a bot whose
+ * webhook comes, never comes or comes late; push to its branch or press
+ * Update branch; delete its branch; reopen it; or Bikeshed's copy changes
+ * again, or goes to the Trash. A mapping is paused by hand and resumed, once
+ * as ruling 5a-R10's path: a page sent, its mapping paused, the other's send
+ * moving the head on, GitHub renaming the page, the mapping resumed. After
+ * each step besides: no Bikeshed copy is dropped, a draft or a version
+ * GitHub never had, but by a merge or a person's close of the pull request
+ * that carried it; no document a pull request carries, or a pass found
+ * changed on both sides, is sent to the connected branch; no document has
+ * two pull requests open; and a branch of Bikeshed's a person's commit heads
+ * is never deleted. At the end, every pull request open is merged or closed
+ * by a person, again until none opens: none is left open, no record names
+ * one but one whose settling waits on a hold that stands, no branch of
+ * Bikeshed's is left but one a person's commit heads, and no draft a merged
+ * or closed one carried survives its settling; a document held `editing`
+ * holds nothing a pull request could carry.
+ *
  * Where a document syncs from is worked out here from its records alone, as
  * ruling R45 says it: its home folder when that is in a live tree, otherwise
  * the oldest listing in one whose folder its grants name. A copy of a
@@ -91,7 +116,8 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { createHash } = require("node:crypto");
-const { useWorldEnv, world, gitSha, C, CONN, MIN, at, IN, folder, account } = require("./github-world.js");
+const { Timestamp } = require("firebase-admin/firestore");
+const { useWorldEnv, world, gitSha, C, CONN, MIN, at, IN, folder, account, owned } = require("./github-world.js");
 
 useWorldEnv();
 
@@ -107,19 +133,29 @@ const lib = {
   names: () => require("../lib/lib/github/names.js"),
   placements: () => require("../lib/lib/placements.js"),
   folders: () => require("../lib/lib/folders.js"),
+  ids: () => require("../lib/lib/github/ids.js"),
 };
 
 const RANGE = 200;
-const STEPS = 20;
+const STEPS = 28;
 const FIRST_SEED = 20261204;
 /**
  * Seeds fresh searches found failing, kept since: what each found is fixed, in the product or in what these checks know (the stage's
  * final review: rulings 4b-R54 to 4b-R59, and the checks' own precision for a page back from the Trash, a dead pass's commit, a
  * listing's name, a rename made while ignored, a dead pass's write-ahead, and a document's own listing where GitHub moved its copy),
- * and stage 5a's: a document in the Trash whose folder .bikeshedignore leaves alone keeps its conflict with GitHub's move, and a
- * folder no pass read follows GitHub's rename of what Bikeshed last sent it (ruling 5a-R10).
+ * and stage 5a's: a document in the Trash whose folder .bikeshedignore leaves alone keeps its conflict with GitHub's move, a
+ * folder no pass read follows GitHub's rename of what Bikeshed last sent it (ruling 5a-R10), a listing that moves no document's
+ * place, and pull requests answered at the end; and the 93000000 search's, each class it found fixed in the product or in these
+ * checks' precision (Task 11's report, which ledgers the classes still open with their seeds).
  */
-const FOUND_SEEDS = [40000034, 40002244, 40000062, 40000865, 40001439, 40001872, 40004071, 40000583, 40002037, 40003649, 40002490, 50002015, 50002298, 50002342, 50002499, 60000247, 60001324, 60001618, 80000667, 70001489];
+const FOUND_SEEDS = [
+  40000034, 40002244, 40000062, 40000865, 40001439, 40001872, 40004071, 40000583, 40002037, 40003649, 40002490, 50002015,
+  50002298, 50002342, 50002499, 60000247, 60001324, 60001618, 80000667, 70001489, 91000064, 91000115, 91000263, 91000292,
+  91000561, 91000945, 93000058, 93000066, 93000082, 93000284, 93000495, 93000559, 93000563, 93000656, 93000838, 93000842,
+  93000929, 93000938, 93001249, 93001344, 93001345, 93001364, 93001410, 93001475, 93001479, 93001535, 93001744, 93001794,
+  93001862, 93001900, 93001901, 93001943, 93002014, 93002071, 93002227, 93002260, 93002383, 93002566, 93002598, 93002651,
+  93002943,
+];
 /** `ONE_SEED=<seed>` runs that seed alone, to trace one failure; the coverage tests below are skipped then, since one seed meets few steps. */
 const ONE_SEED = process.env.ONE_SEED ? Number(process.env.ONE_SEED) : undefined;
 /** The seeds run, every one of the range from the first and every one found: none is ever left out. */
@@ -137,7 +173,10 @@ function prng(seed) {
   };
 }
 
-/** The two mappings: each root folder, its path on the branch, and whose it is. */
+/**
+ * The two mappings: each root folder, its path on the branch, and whose it is. Ben's notes are Ana's in a seed that draws one owner
+ * for both (`startWorld`), so GitHub's move from one into the other is followed (ruling R85).
+ */
 const ROOTS = { hb: { path: "docs", who: "ana" }, "ben-notes": { path: "ben", who: "ben" } };
 const PEOPLE = { ana: { uid: "u-ana", email: "ana@example.com" }, ben: { uid: "u-ben", email: "ben@example.com" }, sam: { uid: "u-sam", email: "sam@example.com" } };
 const whoOf = (uid) => Object.keys(PEOPLE).find((k) => PEOPLE[k].uid === uid) ?? "ana";
@@ -395,6 +434,62 @@ function holdings(w) {
   return { writers, copies, holds };
 }
 
+// --- Pull requests ---------------------------------------------------------------------
+
+/** Every pull request of Bikeshed's into the connected branch, as GitHub keeps them. */
+const pullsOf = (w) => (w.gh.state.pulls[101] ?? []).filter((p) => p.head.startsWith("bikeshed/") && p.base === "main");
+const openPulls = (w) => pullsOf(w).filter((p) => p.state === "open");
+/** Each branch of Bikeshed's name, to its head. */
+const ownBranches = (w) => Object.fromEntries(Object.entries(w.gh.state.branches[101]).filter(([b]) => b.startsWith("bikeshed/")).map(([b, h]) => [b, typeof h === "string" ? h : h.sha]));
+const branchHead = (w, b) => ownBranches(w)[b];
+
+/** Every commit `sha` reaches, itself first, over all its parents. */
+function lineageOf(w, sha) {
+  const order = [];
+  const seen = new Set();
+  for (let todo = [sha]; todo.length > 0; ) {
+    const next = [];
+    for (const c of todo) {
+      if (!c || seen.has(c)) continue;
+      seen.add(c);
+      order.push(c);
+      next.push(...(w.gh.state.commits[`101:${c}`]?.parents ?? []));
+    }
+    todo = next;
+  }
+  return order;
+}
+const treeAt = (w, sha) => w.gh.state.commits[`101:${sha}`]?.tree;
+
+/**
+ * The documents a pull request carries, read from GitHub alone: each file its head changed since it left the connected branch names
+ * one, as every file either side writes does.
+ */
+function pullDocs(w, M, p) {
+  const head = p.state === "open" ? branchHead(w, p.head) ?? p.sha : p.sha;
+  const inMain = new Set(lineageOf(w, w.head().sha));
+  const start = lineageOf(w, head).find((c) => inMain.has(c));
+  const was = start ? filesIn(w, treeAt(w, start)) : new Map();
+  const now = filesIn(w, treeAt(w, head));
+  const ids = new Set();
+  for (const q of new Set([...was.keys(), ...now.keys()])) {
+    if (was.get(q) === now.get(q)) continue;
+    const word = wordOf(rawOf(w, now.get(q) ?? was.get(q)).toString("utf8"));
+    if (word !== undefined) ids.add(M.alias.get(word) ?? word);
+  }
+  return ids;
+}
+
+/** How a pull request ended that a step ended: merged, closed by a person or a bot (its webhook kept, missed, or late), or by Bikeshed. */
+const DROPS = new Set(["merged", "person", "bot-missed", "bot-late"]);
+
+/**
+ * Whether a pull request that carried `id`'s copy, `version` and `draft` as given (each when said), ended as only a person's merge or
+ * close ends one: the one way a copy Bikeshed had may give way to GitHub's (call 6).
+ */
+const carriedAndClosed = (M, id, { version, draft } = {}) =>
+  [...M.carried].some(([n, c]) => c.docId === id && (version === undefined || c.version === version) && (draft === undefined || c.draft === draft) && DROPS.has(M.prEnd.get(n)));
+
 /** What the checks compare across a step. */
 function look(w, M) {
   const gh = scanGithub(w, M);
@@ -405,6 +500,7 @@ function look(w, M) {
     docs.set(id, {
       version: d.currentVersion,
       draft: d.draft != null,
+      draftPrefix: typeof d.draft?.storagePrefix === "string" ? d.draft.storagePrefix : undefined,
       trashed: !!d.trashed,
       owner: d.ownerUid,
       sync: d.sync ? JSON.stringify([d.sync.state ?? null, d.sync.reason ?? null]) : "none",
@@ -454,7 +550,8 @@ function look(w, M) {
     const root = M.ids.has(id) ? docs.get(id)?.place?.root : folderPlace(w, d.folderId)?.root;
     if (root && records.get(id)?.root === root) allLive[root] += 1;
   }
-  return { gh, docs, folders, records, pending, mappings, trees, head: w.head().sha, paths: Object.keys(shas), shas, held, protect, allLive };
+  const pulls = new Map(pullsOf(w).map((p) => [p.number, { state: p.state, merged: p.merged, head: p.head, sha: p.state === "open" ? branchHead(w, p.head) : p.sha }]));
+  return { gh, docs, folders, records, pending, mappings, trees, head: w.head().sha, paths: Object.keys(shas), shas, held, protect, allLive, pulls, branches: ownBranches(w) };
 }
 
 /**
@@ -486,9 +583,34 @@ function publishDoc(w, M, id, folderId, who, dir, tok, title = id) {
   if (dir) M.dirDocs.add(id);
 }
 
-async function startWorld() {
+/** Ana's proof of who she is on GitHub, as connecting's link holds it, for ana-gh/notes. */
+const LINK = "q".repeat(43);
+const linkFor = () => ({
+  uid: "u-ana", folderId: "hb", createdAt: Timestamp.fromMillis(Date.now()), expireAt: Timestamp.fromMillis(Date.now() + 30 * 60 * 1000), claimedAt: at,
+  verified: { githubUserId: 4242, login: "ana-gh", repos: [{ id: 101, fullName: "ana-gh/notes", private: true, visibility: "private", defaultBranch: "main", installationId: 7 }] },
+});
+
+/**
+ * The world every seed starts from, as its configuration draws it: Ben's notes his or Ana's, and the Handbook connected before it holds
+ * anything or connected holding documents GitHub has the same copies of, a change racing the connect sometimes (call 10).
+ */
+async function startWorld(seed = 0) {
+  const draw = prng((seed ^ 0x2545f491) >>> 0);
+  const sameOwner = draw() < 0.25;
+  const content = draw() < 0.25;
+  const race = content && draw() < 0.6 ? (draw() < 0.5 ? "github" : "bikeshed") : undefined;
+  ROOTS["ben-notes"].who = sameOwner ? "ana" : "ben";
+  const notesOwner = ROOTS["ben-notes"].who;
   const w = world({ maps: ["hb", "ben"] });
   const M = {
+    /** What the seed drew for its world (`startWorld`). */
+    cfg: { sameOwner, content, ...(race ? { race } : {}) },
+    /** Each pull request's number to what it carried last, its document, version and draft, and how a step ended it. */
+    carried: new Map(),
+    prEnd: new Map(),
+    /** Pull requests a person reopened, and what Bikeshed did with pull requests over the seed. */
+    reopened: new Set(),
+    events: { opened: 0, updated: 0, closed: 0, settled: 0 },
     ids: new Set(),
     dirDocs: new Set(),
     /** Every place each document has had on GitHub, so a rename is declared from each, as GitHub's similarity finds it. */
@@ -535,9 +657,22 @@ async function startWorld() {
     violations: [],
     /** Documents a pass found GitHub had renamed or moved while .bikeshedignore left their record's place alone. */
     renamedAlone: new Set(),
+    /** Drafts saved, each under a prefix of its own. */
+    drafts: 0,
   };
   w.M = M;
-  w.store.set("folders/arch", folder("arch", "Archive", "ben-notes", ["ben-notes"], "ben", { sync: IN("ben-notes") }));
+  if (sameOwner) {
+    Object.assign(w.store.get("folders/ben-notes"), owned("ana"));
+    Object.assign(w.mapping("ben-notes"), { ownerUid: "u-ana", ownerEmail: "ana@example.com", githubLogin: "ana-gh" });
+  }
+  if (content) {
+    // The Handbook isn't connected yet: it is connected below, holding what it holds, as connecting a folder with content is.
+    w.store.delete(`${CONN}/mappings/hb`);
+    w.store.delete(`githubPaths/${lib.ids().pathId(101, "main", "docs")}`);
+    delete w.store.get("folders/hb").sync;
+    delete w.store.get("folders/guides").sync;
+  }
+  w.store.set("folders/arch", folder("arch", "Archive", "ben-notes", ["ben-notes"], notesOwner, { sync: IN("ben-notes") }));
   publishDoc(w, M, "a", "hb", "ana", false, "s0");
   publishDoc(w, M, "b", "hb", "ana", false, "s0");
   publishDoc(w, M, "c", "hb", "ana", true, "s0");
@@ -551,9 +686,9 @@ async function startWorld() {
     suggesterMembers: [...bd.suggesterMembers, "ana@example.com"],
     editorMembers: [...bd.editorMembers, "ana@example.com"],
   });
-  publishDoc(w, M, "bn", "ben-notes", "ben", false, "s0");
-  publishDoc(w, M, "bm", "ben-notes", "ben", true, "s0");
-  publishDoc(w, M, "ba", "arch", "ben", false, "s0");
+  publishDoc(w, M, "bn", "ben-notes", notesOwner, false, "s0");
+  publishDoc(w, M, "bm", "ben-notes", notesOwner, true, "s0");
+  publishDoc(w, M, "ba", "arch", notesOwner, false, "s0");
   // Ben can edit Ana's Guides, so a listing there may be his and not hers.
   const guides = w.store.get("folders/guides");
   for (const key of ["members", "suggesterMembers", "editorMembers"]) guides[key] = [...guides[key], "ben@example.com"].sort();
@@ -578,8 +713,20 @@ async function startWorld() {
     "docs/img/s1.png": imageBytes("s1"),
     "ben/l3.md": `${pageText("l3", "s0")}\n![l3](img/s2.png)\n`,
     "ben/img/s2.png": imageBytes("s2"),
+    // Connecting with content: GitHub has the Handbook's own copies of three documents already, where the send lays each out.
+    ...(content ? { "docs/a.md": pageText("a", "s0"), "docs/c/index.md": pageText("c", "s0"), "docs/c/notes.txt": auxText("c", "s0n"), "docs/Guides/g.md": pageText("g", "s0") } : {}),
   }, {}, false);
   for (const word of ["l1", "l2", "l3"]) M.fresh.add(word);
+  if (content) {
+    // Ana connects the Handbook: the same on both sides, so connecting judges nothing differs. Then, before the first pass, one side
+    // changes a document GitHub has a copy of: an ordinary conflict, never a refusal.
+    w.store.set(`githubLinks/${LINK}`, linkFor());
+    const r = await w.op({ op: "connect", state: LINK, repoId: 101, branch: "main", mappings: [{ folderId: "hb", path: "docs" }] });
+    if (r.status !== 200) throw new Error(`connecting with content was refused: ${r.status} ${JSON.stringify(r.body)}`);
+    if (race === "github") push(w, { "docs/a.md": pageText("a", "s0g") }, {}, true);
+    if (race === "bikeshed") await revise(w, M, "a", "s0b", false);
+    w.handled = new Set([...w.store.keys()].filter((k) => k.startsWith("githubKicks/")));
+  }
   await w.pass();
   w.clock += MIN;
   remember(w, M);
@@ -642,6 +789,20 @@ function observe(w, M) {
       if (!Object.hasOwn(r.paths, r.path)) M.dirDocs.add(id);
     } else M.untracked.add(id);
   }
+  // A taken pull request let go of instead of settled, its document never sent: what GitHub has of that document anywhere but where it
+  // goes now is GitHub's own from then on, a copy new to it, as one moved across mappings is (the limit Task 11's report ledgers): its
+  // merged copy left where a rename in Bikeshed took the document from, or moved on GitHub before the settle.
+  for (const [id, was] of M.prevRecs ?? []) {
+    const now = w.item(id);
+    if (was?.pr?.kind !== "taken" || now?.pr?.branch === was.pr.branch) continue;
+    const goes = placeOf(w, M, id)?.layout;
+    for (const [p, t] of Object.entries(w.files())) {
+      const word = wordOf(t);
+      if (word === undefined || (M.alias.get(word) ?? word) !== id || Object.hasOwn(now?.paths ?? {}, p) || p === goes || (goes !== undefined && p.startsWith(`${goes}/`))) continue;
+      M.strays.add(p);
+    }
+  }
+  M.prevRecs = new Map(w.items().map((k) => [k.slice(`${CONN}/items/`.length), w.store.get(k)]));
   // The reservations standing now, each page to its id.
   M.reservedFor = new Map();
   for (const k of w.items()) {
@@ -651,10 +812,14 @@ function observe(w, M) {
 }
 
 /** Each document's place on GitHub now, kept with every place it has had. */
-function remember(w, M, s) {
+function remember(w, M, s, before) {
   observe(w, M);
   M.step += 1;
-  if (s && (s.k === "bs-move" || s.k === "bs-place" || s.k === "bs-unplace" || s.k === "race-move" || s.k === "bs-rename") && (s.outcome === "done" || s.outcome === "raced")) M.movedAt.set(s.id, M.step);
+  // A listing added or taken out moves a document only when it changes where it syncs from: one listed beside an older listing that
+  // still decides its place, say, stays where it was (ruling R45).
+  const listing = s && (s.k === "bs-place" || s.k === "bs-unplace");
+  const placeMoved = !listing || !before || JSON.stringify(before.docs.get(s.id)?.place ?? null) !== JSON.stringify(placeOf(w, M, s.id) ?? null);
+  if (s && (s.k === "bs-move" || listing || s.k === "race-move" || s.k === "bs-rename") && (s.outcome === "done" || s.outcome === "raced") && placeMoved) M.movedAt.set(s.id, M.step);
   for (const id of M.ids) {
     // Where its record places it: a record written again in place, a status's time or a SHA it learned, places it nowhere new; nor,
     // for a loose page, placed by its page alone, does a file handed over to it (ruling 4b-R49).
@@ -833,6 +998,33 @@ function twinOf(name) {
   return t === c ? undefined : `${t}${name.slice(1)}`;
 }
 
+/**
+ * What a person does with pull request `n` on GitHub (calls 4 to 6): merge it, as any of GitHub's three methods, resolving what
+ * conflicts with Bikeshed's side, GitHub's, words of their own or nothing, or not at all; close it, as a person or as a bot whose
+ * webhook comes, never comes, or comes after a pass; push to its branch, or press Update branch; delete its branch. Null with no number.
+ */
+function pullAction(M, rnd, n, tok) {
+  if (n === undefined) return null;
+  const hook = rnd() < 0.5;
+  const r = rnd();
+  if (r < 0.36) return { k: "gh-merge-pr", n, method: pick(rnd, ["merge", "squash", "rebase"]), resolve: rnd() < 0.75, take: pick(rnd, ["ours", "theirs", "new", "new", "gone"]), tok: tok(), hook };
+  if (r < 0.5) {
+    // Sometimes reopened before any pass sees it closed.
+    if (rnd() < 0.4) M.queue.push(() => ({ k: "gh-reopen-pr", n }));
+    return { k: "gh-close-pr", n, hook };
+  }
+  if (r < 0.72) {
+    const how = pick(rnd, ["now", "now", "missed", "late"]);
+    if (how === "late") M.queue.push(() => ({ k: "pass", dt: pick(rnd, [5, 30]) * 1000 }), () => ({ k: "gh-closer", n, bot: true }));
+    return { k: "gh-bot-close-pr", n, how };
+  }
+  // A commit of a person's on its branch, then, often, a pass and the pull request merged or closed.
+  if (r < 0.89) M.queue.push(() => (rnd() < 0.5 ? { k: "pass", dt: 30_000 } : null), () => (rnd() < 0.7 ? pullAction(M, rnd, n, tok) : null));
+  if (r < 0.82) return { k: "gh-push-pr-branch", n, tok: tok(), aux: rnd() < 0.3 };
+  if (r < 0.89) return { k: "gh-update-branch", n, take: pick(rnd, ["ours", "theirs", "new"]), tok: tok() };
+  return { k: "gh-delete-pr-branch", n, hook };
+}
+
 /** Choose the next step among what the world allows now, by weight; a scenario's next step first. */
 function generate(w, M, rnd) {
   const L = look(w, M);
@@ -891,6 +1083,14 @@ function generate(w, M, rnd) {
   const named = live.filter((id) => typeof w.doc(id).fileName === "string" && visible(L.docs.get(id).place?.layout ?? ""));
   const takenOnGithub = named.filter((id) => w.doc(id).sync?.reason === "taken-on-github");
   const paused = Object.keys(ROOTS).filter((r) => L.mappings[r].state === "paused");
+  const connected = Object.keys(ROOTS).filter((r) => L.mappings[r].state === "connected");
+  const byOwner = paused.filter((r) => L.mappings[r].reason === "by-owner");
+  // Documents GitHub has a copy of that their records agree, to change on both sides; pull requests open, and closed ones whose branch
+  // is still there; and the live documents a pull request carries now.
+  const both = live.filter((id) => L.gh.get(id)?.page && visible(L.gh.get(id).page) && Object.keys(L.records.get(id)?.paths ?? {}).length > 0 && L.records.get(id)?.pr === undefined);
+  const prs = openPulls(w);
+  const reopenable = pullsOf(w).filter((p) => p.state === "closed" && !p.merged && branchHead(w, p.head) !== undefined);
+  const inPull = live.filter((id) => L.records.get(id)?.pr?.number !== undefined && L.records.get(id).pr.closed === undefined);
   const pending = [...w.store.keys()].filter((k) => k.startsWith("githubKicks/") && !(w.handled ?? new Set()).has(k));
   // Unique within the seed's own world, and naming nothing of the seed, so two seeds that draw the same steps hold the same list.
   const tok = () => `t${++M.n}`;
@@ -976,7 +1176,7 @@ function generate(w, M, rnd) {
       const into = [...L.folders].filter(([, f]) => !f.trashed && f.place?.root === root).map(([id]) => id);
       return { k: "bs-publish", id: `p${++M.n}`, folder: pick(rnd, into), dir: rnd() < 0.3, tok: tok() };
     }],
-    [3, live.some((id) => !L.docs.get(id).draft), () => ({ k: "bs-draft", id: pick(rnd, live.filter((id) => !L.docs.get(id).draft)) })],
+    [3, live.some((id) => !L.docs.get(id).draft), () => ({ k: "bs-draft", id: pick(rnd, live.filter((id) => !L.docs.get(id).draft)), ...(rnd() < 0.6 ? { tok: tok() } : {}) })],
     [2, drafted.length > 0, () => ({ k: "bs-draft-publish", id: pick(rnd, drafted), tok: tok() })],
     [2, drafted.length > 0, () => ({ k: "bs-draft-discard", id: pick(rnd, drafted) })],
     [3, live.length > 0, () => ({ k: "bs-trash", id: pick(rnd, live) })],
@@ -1060,9 +1260,9 @@ function generate(w, M, rnd) {
     }],
     // Bikeshed makes a document whose name a page GitHub has, not in yet, holds: unnamed, so the send seeds its name after the page
     // came in (ruling 4b-R30), or named so by somebody, so both wait until either is renamed (Review Focus 2).
-    [3, pagesNew.some((p) => folderAtDir(w, dirOf(p))), () => {
+    [4, pagesNew.some((p) => folderAtDir(w, dirOf(p))), () => {
       const path = pick(rnd, pagesNew.filter((p) => folderAtDir(w, dirOf(p))));
-      return { k: "bs-same-name", path, id: `p${++M.n}`, tok: tok(), named: rnd() < 0.3 };
+      return { k: "bs-same-name", path, id: `p${++M.n}`, tok: tok(), named: rnd() < 0.4 };
     }],
     [2, named.length > 0, () => {
       const id = takenOnGithub.length > 0 && rnd() < 0.7 ? pick(rnd, takenOnGithub) : pick(rnd, named);
@@ -1118,9 +1318,57 @@ function generate(w, M, rnd) {
       return { k: "crash-on", key: rnd() < 0.5 ? `${CONN}/items/${word}` : `docs/${word}`, dt };
     }],
     [2, true, () => ({ k: "crash-ref", dt })],
-    // The breaker's two answers.
+    // The breaker's two answers, and its owner pausing a mapping by hand and resuming it: another's send moves the head on meanwhile
+    // (ruling 5a-R10).
     [6, paused.some((r) => L.mappings[r].reason === "deletes"), () => ({ k: "op", op: "applyDeletes", root: pick(rnd, paused.filter((r) => L.mappings[r].reason === "deletes")) })],
-    [6, paused.length > 0, () => ({ k: "op", op: "putBack", root: pick(rnd, paused) })],
+    [6, paused.some((r) => L.mappings[r].reason !== "by-owner"), () => ({ k: "op", op: "putBack", root: pick(rnd, paused.filter((r) => L.mappings[r].reason !== "by-owner")) })],
+    [2, connected.length > 0, () => ({ k: "op", op: "pause", root: pick(rnd, connected) })],
+    // Ruling 5a-R10's path with nothing dying: a page new in one mapping sent, that mapping paused by hand, the other's send moving
+    // the head on, GitHub renaming the new page, then the first resumed and a pass.
+    [2, connected.length === 2, () => {
+      const root = pick(rnd, connected);
+      const other = connected.find((r) => r !== root);
+      const into = [...L.folders].filter(([, f]) => !f.trashed && f.place?.root === root).map(([fid]) => fid);
+      const id = `p${++M.n}`;
+      const name = `${id}-r${++M.n}.md`;
+      const edit = live.filter((x) => L.docs.get(x).place?.root === other);
+      M.queue.push(
+        () => ({ k: "pass", dt }),
+        () => ({ k: "op", op: "pause", root }),
+        () => (edit.length > 0 ? { k: "bs-edit", id: pick(rnd, edit), tok: tok(), notes: false } : null),
+        () => ({ k: "pass", dt }),
+        () => ({ k: "gh-rename", id, name, hook: true }),
+        () => ({ k: "op", op: "resume", root }),
+        () => ({ k: "pass", dt }),
+      );
+      return { k: "bs-publish", id, folder: pick(rnd, into), dir: false, tok: tok() };
+    }],
+    [6, byOwner.length > 0, () => ({ k: "op", op: "resume", root: pick(rnd, byOwner) })],
+    // Changed on both sides in one interval, a document GitHub has a copy of: a new version or a draft in Bikeshed, and GitHub's edit of
+    // its page; the next pass carries Bikeshed's copy in a pull request (call 2).
+    [8, both.length > 0, () => {
+      // Then, often, a pass that opens its pull request, and what a person does with it.
+      // Or Bikeshed's copy changes again, carried on its branch, or its document goes to the Trash, which closes it (calls 5, 7).
+      const id = pick(rnd, both);
+      const then = rnd();
+      const number = (L2) => L2.records.get(id)?.pr?.number;
+      M.queue.push(() => ({ k: "pass", dt }));
+      if (then < 0.6) M.queue.push((L2) => pullAction(M, rnd, number(L2), tok));
+      else if (then < 0.8) M.queue.push((L2) => (number(L2) === undefined ? null : rnd() < 0.5 ? { k: "bs-edit", id, tok: tok(), notes: false } : { k: "bs-draft", id, tok: tok() }), () => ({ k: "pass", dt }));
+      else if (then < 0.95) M.queue.push((L2) => (number(L2) === undefined ? null : { k: "bs-trash", id }), () => ({ k: "pass", dt }));
+      // Bikeshed's side: a new version; a draft with words of its own; or a new version and a draft saved as it is, which a pull
+      // request carries with the version and its settle lets go of with no version when GitHub's copy is the same (call 6).
+      const side = rnd();
+      return { k: "both-edit", id, tok: tok(), draft: side < 0.35 ? true : side < 0.55 ? "same" : false, hook: hook() };
+    }],
+    // What people do with a pull request of Bikeshed's on GitHub (calls 4 to 6): merge it, as any of GitHub's three methods, resolving
+    // what conflicts with Bikeshed's side, GitHub's, words of their own or nothing, or not at all; close it, as a person or as a bot
+    // whose webhook comes, never comes, or comes later; push to its branch, or press Update branch; delete its branch; reopen it.
+    [6, prs.length > 0, () => pullAction(M, rnd, pick(rnd, prs).number, tok)],
+    [4, reopenable.length > 0, () => ({ k: "gh-reopen-pr", n: pick(rnd, reopenable).number })],
+    // Bikeshed's side of one: its copy changed again, carried on the branch; or its document to the Trash, which closes it (calls 5, 7).
+    [4, inPull.length > 0, () => (rnd() < 0.5 ? { k: "bs-edit", id: pick(rnd, inPull), tok: tok(), notes: rnd() < 0.3 } : { k: "bs-draft", id: pick(rnd, inPull), tok: tok() })],
+    [2, inPull.length > 0, () => ({ k: "bs-trash", id: pick(rnd, inPull) })],
     // Passes and kicks.
     [8, true, () => ({ k: "pass", dt })],
     [6, true, () => ({ k: "kick", source: pick(rnd, ["webhook", "doc", "op", "open"]), ref: pick(rnd, [...M.ids]), dt })],
@@ -1299,6 +1547,37 @@ async function passDyingAtRef(w) {
   return dead;
 }
 
+/**
+ * A draft of `id`'s current version, as the editor saves one, under a prefix of its own: with `tok`, its page saved with those words and
+ * what it shows kept; without, its page saved as the version has it, which a pull request has nothing of to carry (call 3).
+ */
+function saveDraft(w, M, id, tok) {
+  const d = w.doc(id);
+  const storagePrefix = `docs/${id}/drafts/d${++M.drafts}`;
+  const v = versionAt(w, id, numberOf(d.currentVersion));
+  const page = v.sourceEntry ?? "index.md";
+  const was = fileOf(w, id, v, page) ?? Buffer.from("");
+  w.bucket.objects.set(`${storagePrefix}/${page}`, tok === undefined ? was : Buffer.from(pageText(id, tok) + tailOf(was.toString("utf8"))));
+  w.bucket.objects.set(`${storagePrefix}/index.html`, Buffer.from(`<p>${id} ${tok ?? "as it is"}</p>`));
+  return { baseVersion: d.currentVersion, entry: "index.html", storagePrefix };
+}
+
+/**
+ * What a person resolves a path both sides changed to, in a merge or an Update branch: the pull request's side, `ours`; the connected
+ * branch's, `theirs`; words of their own, `new`, which a picture takes from the pull request's side; or nothing there, `gone`.
+ */
+function resolution(w, q, take, tok, prHead) {
+  const ours = filesIn(w, treeAt(w, prHead)).get(q);
+  const theirs = shasOf(w)[q];
+  if (take === "gone") return null;
+  const side = take === "theirs" ? theirs : ours;
+  if (take !== "new") return side === undefined ? null : rawOf(w, side);
+  const text = rawOf(w, ours ?? theirs).toString("utf8");
+  const word = wordOf(text);
+  if (word === undefined) return rawOf(w, ours ?? theirs);
+  return isPagePath(q) ? pageText(word, tok) + tailOf(text) : auxText(word, tok);
+}
+
 /** Run one step. Anything the world doesn't allow now (a replayed step's target gone, say) does nothing. */
 async function exec(w, M, s) {
   const gh = scanGithub(w, M);
@@ -1327,7 +1606,9 @@ async function exec(w, M, s) {
       if (!rootOfPath(to) || rootOfPath(to) === e.root || occupied(w, to)) return "skip";
       const { changes, renames } = relocate(w, M, e, to, s.tok);
       push(w, changes, renames, s.hook);
-      M.strays.add(to);
+      // Between two mappings of one owner it is a move, which Bikeshed follows (ruling R85); otherwise a copy new in the other.
+      if (M.cfg.sameOwner) touch(M, `docs/${e.id}`);
+      else M.strays.add(to);
       return "done";
     }
     case "gh-delete": {
@@ -1495,9 +1776,90 @@ async function exec(w, M, s) {
       return "done";
     }
     case "bs-draft": {
+      // A draft of the version: with words, its page changed, over one saved before; without, its page as the version has it.
       const d = w.doc(s.id);
-      if (!d || d.trashed || d.draft != null) return "skip";
-      d.draft = { baseVersion: d.currentVersion, entry: "index.html", storagePrefix: `docs/${s.id}/drafts/d${M.n}` };
+      if (!d || d.trashed || (d.draft != null && s.tok === undefined)) return "skip";
+      d.draft = saveDraft(w, M, s.id, s.tok);
+      return "done";
+    }
+    case "both-edit": {
+      if (!e?.page) return "skip";
+      const d = w.doc(s.id);
+      if (!d || d.trashed) return "skip";
+      if (s.draft === true) d.draft = saveDraft(w, M, s.id, s.tok);
+      else if (!("versionId" in (await revise(w, M, s.id, s.tok, false)))) return "refused";
+      else if (s.draft === "same") w.doc(s.id).draft = saveDraft(w, M, s.id);
+      push(w, { [e.page]: pageText(e.id, `${s.tok}g`) + tailOf(w.files()[e.page]) }, {}, s.hook);
+      return "done";
+    }
+    case "gh-merge-pr":
+    case "gh-update-branch": {
+      const p = openPulls(w).find((x) => x.number === s.n);
+      const from = p && branchHead(w, p.head);
+      if (!from) return "skip";
+      // Each path both sides changed is resolved as the step says, one at a time, as GitHub's editor shows them; or not at all.
+      const files = {};
+      for (let i = 0; ; i++) {
+        try {
+          if (s.k === "gh-merge-pr") w.mergePull(s.n, { method: s.method, ...(i > 0 ? { files } : {}), delivered: s.hook });
+          else w.updateBranch(s.n, i > 0 ? { files } : {});
+          break;
+        } catch (error) {
+          if (error?.conflict === undefined || i >= 50) throw error;
+          if (s.k === "gh-merge-pr" && !s.resolve) return "refused";
+          files[error.conflict] = resolution(w, error.conflict, s.take, s.tok, from);
+          s.resolved = true;
+        }
+      }
+      if (s.k === "gh-merge-pr") {
+        M.pushed.add(w.head().sha);
+        M.prEnd.set(s.n, "merged");
+      } else M.pushed.add(branchHead(w, p.head));
+      return "done";
+    }
+    case "gh-close-pr":
+    case "gh-bot-close-pr": {
+      if (!openPulls(w).some((x) => x.number === s.n)) return "skip";
+      const bot = s.k === "gh-bot-close-pr";
+      w.closePull(s.n, bot ? { login: "stale[bot]", bot: true, delivered: s.how === "now" } : { delivered: s.hook });
+      M.prEnd.set(s.n, bot ? (s.how === "now" ? "bot" : `bot-${s.how}`) : "person");
+      return "done";
+    }
+    case "gh-closer": {
+      // A bot's close, its webhook come at last.
+      const p = pullsOf(w).find((x) => x.number === s.n);
+      if (p?.state !== "closed" || p.merged || M.prEnd.get(s.n) !== "bot-late") return "skip";
+      w.closedBy(s.n, { login: "stale[bot]", bot: true });
+      return "done";
+    }
+    case "gh-delete-pr-branch": {
+      const p = openPulls(w).find((x) => x.number === s.n);
+      if (!p || branchHead(w, p.head) === undefined) return "skip";
+      for (const n of w.deleteBranch(p.head, { delivered: s.hook })) M.prEnd.set(n, "person");
+      return "done";
+    }
+    case "gh-reopen-pr": {
+      const p = pullsOf(w).find((x) => x.number === s.n);
+      if (p?.state !== "closed" || p.merged || branchHead(w, p.head) === undefined || openPulls(w).some((x) => x.head === p.head)) return "skip";
+      w.gh.reopenPull(101, s.n);
+      M.reopened.add(s.n);
+      M.prEnd.delete(s.n);
+      return "done";
+    }
+    case "gh-push-pr-branch": {
+      // A person's commit on the branch: the page of the document it carries, in words of their own, or a file more in its directory.
+      const p = openPulls(w).find((x) => x.number === s.n);
+      const head = p && branchHead(w, p.head);
+      if (!head) return "skip";
+      const ids = pullDocs(w, M, p);
+      const there = filesIn(w, treeAt(w, head));
+      const page = [...there].map(([q, sha]) => [q, rawOf(w, sha).toString("utf8")]).find(([q, text]) => isPagePath(q) && ids.has(M.alias.get(wordOf(text)) ?? wordOf(text)));
+      if (!page) return "skip";
+      const [q, text] = page;
+      const word = wordOf(text);
+      const changes = s.aux && baseOf(q) === "index.md" ? { [`${dirOf(q)}/x${s.tok}.txt`]: auxText(word, s.tok) } : { [q]: pageText(word, s.tok) + tailOf(text) };
+      w.push(changes, { branch: p.head, message: "Edit on the pull request's branch" });
+      M.pushed.add(branchHead(w, p.head));
       return "done";
     }
     case "bs-draft-discard": {
@@ -1552,7 +1914,7 @@ async function exec(w, M, s) {
     }
     case "op": {
       const m = w.mapping(s.root);
-      if (m?.state !== "paused") return "skip";
+      if (s.op === "pause" ? m?.state !== "connected" : m?.state !== "paused") return "skip";
       // What the person was asked about: the folder as GitHub had it when the breaker tripped.
       if (s.op === "applyDeletes" && m.reason === "deletes") M.answers.set(s.root, { tree: M.tripTree.get(s.root), count: m.deletes?.count });
       if (s.op === "putBack") M.answers.delete(s.root);
@@ -1652,9 +2014,29 @@ function holdStands(w, M, L, id, reason) {
   const mappingOwner = PEOPLE[ROOTS[place.root].who].uid;
   const someoneElses = d.ownerUid !== mappingOwner;
   switch (reason) {
-    case "editing":
-      // Someone in the editor, or a draft of the version: one holding nothing a pull request could carry waits for it (call 3).
-      return M.open.has(id) || d.draft?.baseVersion === d.currentVersion ? null : "nobody is in the editor, and it has no draft";
+    case "editing": {
+      // Someone in the editor, whom ingest's revise waits for.
+      if (M.open.has(id)) return null;
+      // Or a draft of the version whose working copy holds nothing a pull request could carry: the version with the draft's page laid
+      // over it, its page never saved or saved as the version has it, the same, file for file, as the commit its record agrees holds
+      // where its record has it (call 3).
+      if (d.draft?.baseVersion !== d.currentVersion) return "nobody is in the editor, and it has no draft of its version";
+      if (!rec?.commit) return "it has no record a branch would start from";
+      if (place.layout !== rec.path) return `it moved in Bikeshed since its record, to ${place.layout}, which a pull request would carry`;
+      const v = w.store.get(`docs/${id}/versions/${d.currentVersion}`);
+      const sides = sidesOf(w, L, id, v, rec.path);
+      // A document of one file is its page at its path, and a directory one everything beneath it, as its record has it.
+      const at = rec.shown ? sides.at : new Map([...sides.ours.keys()].map((rel) => [rel, isDir(w, M, id) ? `${rec.path}/${rel}` : rel === sides.page ? rec.path : undefined]));
+      const saved = w.bucket.objects.get(`${d.draft.storagePrefix}/${sides.page}`);
+      const start = filesIn(w, treeAt(w, rec.commit));
+      for (const [rel, bytes] of sides.ours) {
+        const q = at.get(rel);
+        // A loose page's copy of a file another page writes is never sent, so no pull request carries it either.
+        if (q !== undefined && Object.hasOwn(rec.shown?.copies ?? {}, q)) continue;
+        if (q === undefined || start.get(q) !== gitSha(rel === sides.page && saved ? saved : bytes)) return `its working copy differs at ${q ?? rel} from what its record agreed, which a pull request would carry`;
+      }
+      return null;
+    }
     case "folder-paused":
       // It waits for the paused folder its record is in, syncing from another now (rulings R65, R70).
       if (!rec || rec.root === place.root) return "its record is in the folder it syncs from";
@@ -1757,7 +2139,9 @@ function checkStep(w, M, s, before, after) {
       if (v?.publishedBy?.channel !== "github") continue;
       const base = versionAt(w, id, n - 1);
       const page = base && fileOf(w, id, base, base.sourceEntry ?? "index.md");
-      if (base?.publishedBy?.channel !== "github" && !(page && blobs.has(gitSha(page)))) out.push(`${id} v${n} from GitHub replaced v${n - 1}, which GitHub never had`);
+      // Unless it is a pull request's settling: merged, or closed by a person, the copy it carried gives way to GitHub's (call 6).
+      const settled = carriedAndClosed(M, id, { version: `v${n - 1}` });
+      if (base?.publishedBy?.channel !== "github" && !(page && blobs.has(gitSha(page))) && !settled) out.push(`${id} v${n} from GitHub replaced v${n - 1}, which GitHub never had`);
       if (b.draft && a.draft) out.push(`${id} v${n} from GitHub came in over a draft`);
       if (b.trashed) out.push(`${id} v${n} from GitHub came in while it was in the Trash`);
       // Nor any other file whose bytes GitHub never had: a copy changed in Bikeshed, or a file .bikeshedignore leaves out, that a
@@ -1767,13 +2151,16 @@ function checkStep(w, M, s, before, after) {
         if (rel === (base.sourceEntry ?? "index.md") || (base.format === "markdown" && rel === base.entry)) continue;
         const was = fileOf(w, id, base, rel);
         const now = fileOf(w, id, v, rel);
-        if (was && !(now && now.equals(was)) && !blobs.has(gitSha(was))) out.push(`${id} v${n} from GitHub ${now ? "replaced" : "dropped"} ${rel}, whose bytes in v${n - 1} GitHub never had`);
+        if (was && !(now && now.equals(was)) && !blobs.has(gitSha(was)) && !settled) out.push(`${id} v${n} from GitHub ${now ? "replaced" : "dropped"} ${rel}, whose bytes in v${n - 1} GitHub never had`);
       }
     }
     // Nothing went to the Trash in a pass that GitHub still had, nor out of the folder somebody listed it in. One GitHub renamed while
     // .bikeshedignore left its place alone reads as removed once the line goes, its file coming in as a new document: the limit SPEC
     // §27 "As it stands" states (rulings 4b-R13, 4b-R23).
     if (pass && !b.trashed && a.trashed && stillOnGithub(before, id) && !M.renamedAlone.has(id)) out.push(`${id} went to the Trash while GitHub still had ${before.gh.get(id).all.join(", ")}`);
+    // No dropped copy: a pass lets go of a draft only as it settles a pull request that carried that draft, merged or closed by a person
+    // (call 6).
+    if (pass && b.draftPrefix !== undefined && a.draftPrefix !== b.draftPrefix && !carriedAndClosed(M, id, { draft: b.draftPrefix })) out.push(`${id}'s draft was dropped, though no pull request that carried it was merged or closed by a person`);
     if (pass && b.place?.placed && !a.listers.includes(b.place.by) && stillOnGithub(before, id)) out.push(`${id} was taken out of ${b.place.folderId} while GitHub still had ${before.gh.get(id).all.join(", ")}`);
     // In the Trash, a file GitHub changed since its record, one it records holding other bytes, is a conflict and never a
     // departure: that file and the record stay (ruling R69). A file GitHub added beside them is no change of what was agreed.
@@ -1795,7 +2182,9 @@ function checkStep(w, M, s, before, after) {
     // Where its record places it is where the write-ahead a dead pass left settles it, once that pass's commit is on the branch: that
     // commit's move is Bikeshed's own, never GitHub's.
     const placedAt = before.pending.get(id)?.path ?? rb?.path;
-    if (pass && b.trashed && a.trashed && rb && gbt && gbt.places.size > 0 && !gbt.places.has(placedAt)) {
+    // A record of a pull request's alone agrees nothing of GitHub's: what GitHub has of its document's words is GitHub's own (call 2).
+    const agreesFiles = rb && Object.keys(rb.paths ?? {}).length > 0;
+    if (pass && b.trashed && a.trashed && agreesFiles && gbt && gbt.places.size > 0 && !gbt.places.has(placedAt)) {
       if (!after.records.get(id)) out.push(`${id} is in the Trash and GitHub had moved it to ${[...gbt.places].join(", ")}, yet its record went`);
       if (![...gbt.places].some((x) => after.shas[x] !== undefined || after.paths.some((q) => q.startsWith(`${x}/`)))) out.push(`${id} is in the Trash and GitHub had moved it to ${[...gbt.places].join(", ")}, yet that went`);
     }
@@ -1902,8 +2291,14 @@ function checkStep(w, M, s, before, after) {
     for (const [id, a] of after.folders) {
       const b = before.folders.get(id);
       if (!b || b.trashed || !a.trashed || !b.place) continue;
-      // A file there that is no page and no record holds, a picture, keeps no folder: a directory with no page is no folder.
-      if (before.paths.some((p) => p.startsWith(`${b.place.dir}/`) && (isPagePath(p) || before.held.holds(p)))) out.push(`folder ${id} went to the Trash while GitHub still had ${b.place.dir}`);
+      // A file there that is no page and no record holds, a picture, keeps no folder: a directory with no page is no folder. Nor does a
+      // document that has left the folder, nowhere to sync from or syncing elsewhere, whose files the pass takes off GitHub (ruling R64).
+      const leaving = (p) =>
+        [...before.records].some(([rid, r]) => {
+          const a = after.docs.get(rid);
+          return Object.hasOwn(r?.paths ?? {}, p) && !!a && !a.trashed && !(a.place?.dir === b.place.dir || a.place?.dir?.startsWith(`${b.place.dir}/`));
+        });
+      if (before.paths.some((p) => p.startsWith(`${b.place.dir}/`) && (isPagePath(p) || before.held.holds(p)) && !leaving(p))) out.push(`folder ${id} went to the Trash while GitHub still had ${b.place.dir}`);
     }
   }
   // No two documents claim one path, on their records or as synced. A path is claimed while GitHub has it, or anything beneath it:
@@ -1923,6 +2318,49 @@ function checkStep(w, M, s, before, after) {
       claims.set(p, id);
     }
   }
+  // One pull request per document: none has two open, but one a person reopened after Bikeshed let it go, which is theirs.
+  const byDoc = new Map();
+  const named = new Set([...after.records.values()].map((r) => r?.pr?.number).filter((n) => n !== undefined));
+  for (const p of openPulls(w)) {
+    if (M.reopened.has(p.number) && !named.has(p.number)) continue;
+    for (const id of pullDocs(w, M, p)) (byDoc.get(id) ?? byDoc.set(id, []).get(id)).push(p.number);
+  }
+  for (const [id, ns] of byDoc) if (ns.length > 1) out.push(`${id} has ${ns.length} pull requests open, ${ns.map((n) => `#${n}`).join(" and ")}`);
+  if (pass) {
+    // No direct overwrite: a document a pull request carries, or that a pass found changed on both sides, is never sent to the
+    // connected branch (call 5). Still in one after the pass, nothing of it is written there but bytes the branch had, moved; one a
+    // pull request carried before the pass, settled or let go of in it, replaces or deletes nothing of GitHub's, though one never sent
+    // goes as new where GitHub has nothing (call 6).
+    // In the Trash, or with nowhere to sync from, one stands as it would with none: its pull request is Bikeshed's to close (call 7).
+    const stands = (id) => !!after.docs.get(id) && !after.docs.get(id).trashed && !!after.docs.get(id).place;
+    const now = new Set([...after.records].filter(([id, r]) => r?.pr !== undefined && r.pr.closed === undefined && stands(id)).map(([id]) => id));
+    // Its status says conflict until a pass writes it again: one dead after its pull request was let go of says it a while longer.
+    for (const [id, a] of after.docs) if (a.sync.startsWith('["conflict"') && stands(id) && after.records.get(id)?.pr?.closed === undefined) now.add(id);
+    const was = new Set([...before.records].filter(([, r]) => r?.pr !== undefined).map(([id]) => id));
+    for (const [id, b] of before.docs) if (b.sync.startsWith('["conflict"')) was.add(id);
+    const had = new Set(Object.values(before.shas));
+    const has = new Set(Object.values(after.shas));
+    for (const c of M.commits) {
+      const word = wordOf(rawOf(w, c.to ?? c.from).toString("utf8"));
+      const id = word === undefined ? undefined : M.alias.get(word) ?? word;
+      // One with nowhere to sync from now, or syncing from another tree, is taken off GitHub where its record had it, whatever GitHub did
+      // to it (ruling R64), and one in the Trash as any is, what GitHub changed of it kept (ruling R69, checked above): its pull request
+      // is closed or let go of, and stands for nothing.
+      const a = after.docs.get(id);
+      const left = c.to === null && !now.has(id) && !!a && (a.trashed || !a.place || a.place.root !== before.records.get(id)?.root);
+      if (id === undefined || !(now.has(id) || was.has(id)) || left) continue;
+      // Settled or let go of in the pass, it may be sent as any is, over nothing of GitHub's: bytes its record agreed, or none.
+      const agreed = before.records.get(id)?.paths?.[c.path];
+      if (!now.has(id) && (c.from === null || c.from === agreed)) continue;
+      if (c.to !== null ? !had.has(c.to) : !has.has(c.from)) out.push(`${id} was sent to the connected branch at ${c.path} while changed on both sides`);
+    }
+    // A branch of Bikeshed's a person's commit heads is never deleted, nor moved anywhere but on from there (call 4). One Bikeshed's
+    // own commit heads it may delete once its pull request is settled, and make again for the next.
+    for (const [b, sha] of Object.entries(before.branches)) {
+      const now = after.branches[b];
+      if (M.pushed.has(sha) && (now === undefined || !lineageOf(w, now).includes(sha))) out.push(`a pass ${now === undefined ? "deleted" : "replaced"} ${b}, which a person's commit heads`);
+    }
+  }
   const synced = new Map();
   for (const id of after.docs.keys()) {
     const d = w.doc(id);
@@ -1937,10 +2375,15 @@ function checkStep(w, M, s, before, after) {
       // that came to sync from it while its record was another connected mapping's is that mapping's to take off GitHub, its
       // status with it (ruling R64).
       if (after.mappings[r].state === "paused") {
+        // A pass that settled a pull request a person closed weighs the removal it brings in a loop after the rest of GitHub's change:
+        // the breaker may pause the mapping only there, after an earlier loop of the pass applied what it allowed (call 6).
+        const settling = before.mappings[r].state !== "paused" && [...before.records].some(([, rec]) => rec?.root === r && rec.pr?.number !== undefined && before.pulls.get(rec.pr.number)?.state === "closed");
         for (const [id, a] of after.docs) {
           const b = before.docs.get(id);
           const elsewhere = before.records.get(id)?.root;
-          const theirs = elsewhere !== undefined && elsewhere !== r && after.mappings[elsewhere]?.state === "connected";
+          // Or one a pass took into another mapping of the same owner, following GitHub, is that mapping's now (ruling R85).
+          const now = after.records.get(id)?.root;
+          const theirs = (elsewhere !== undefined && elsewhere !== r && after.mappings[elsewhere]?.state === "connected") || (now !== undefined && now !== r && a.place?.root === now && after.mappings[now]?.state === "connected") || settling;
           // Its owner's own move in the step, which writes its marker, is no pass's doing.
           const moved = s.k === "race-move" && s.id === id && s.outcome !== "refused";
           if (b?.place?.root === r && !theirs && !moved && b.sync !== a.sync) out.push(`${id}'s status went from ${b.sync} to ${a.sync} while ${r} was left paused ${after.mappings[r].reason}`);
@@ -1953,7 +2396,10 @@ function checkStep(w, M, s, before, after) {
         .filter(([id, a]) => {
           const b = before.docs.get(id);
           // One its owner moved out in the step is Bikeshed's move, never a deletion the breaker weighs.
-          return b && !b.trashed && b.place?.root === r && (a.trashed || a.place?.root !== r) && !(s.k === "race-move" && s.id === id && !a.trashed);
+          // Between two mappings of one owner, one GitHub moved into the other is followed there, never a deletion (ruling R85).
+          const across = M.cfg.sameOwner && !a.trashed && a.place?.root !== undefined && a.place.root !== r;
+          // Nor is one whose pull request a person closed, or merged, onto GitHub's removal: that is their answer, settled (call 6).
+          return b && !b.trashed && b.place?.root === r && (a.trashed || a.place?.root !== r) && !across && !carriedAndClosed(M, id) && !(s.k === "race-move" && s.id === id && !a.trashed);
         })
         .map(([id]) => id);
       const live = Math.max(liveWithRecord(before, r), liveWithRecord(after, r) + gone.length);
@@ -1965,6 +2411,37 @@ function checkStep(w, M, s, before, after) {
     }
   }
   return out;
+}
+
+/**
+ * What Bikeshed did with pull requests in a step, by what GitHub shows: each it opened, carried further on its branch, or closed itself,
+ * and each record whose closed one a pass let go of; and what each record's pull request carries now, by its number.
+ */
+function track(w, M, s, before, after) {
+  const pass = PASSES.has(s.k);
+  for (const [n, a] of after.pulls) {
+    const b = before.pulls.get(n);
+    if (!b) {
+      if (pass) M.events.opened += 1;
+      continue;
+    }
+    if (!pass || b.state !== "open") continue;
+    if (a.state === "open" && a.sha !== b.sha) M.events.updated += 1;
+    if (a.state === "closed" && !a.merged) {
+      M.events.closed += 1;
+      M.prEnd.set(n, "bikeshed");
+    }
+  }
+  for (const [id, r] of before.records) {
+    const n = r?.pr?.number;
+    if (pass && n !== undefined && before.pulls.get(n)?.state === "closed" && after.records.get(id)?.pr === undefined) M.events.settled += 1;
+  }
+  for (const [id, r] of after.records) {
+    const pr = r?.pr;
+    if (!pr?.carried) continue;
+    const n = pr.number ?? openPulls(w).find((p) => p.head === pr.branch)?.number;
+    if (n !== undefined) M.carried.set(n, { docId: id, version: pr.carried.version, draft: pr.carried.draft, paths: pr.paths ?? {} });
+  }
 }
 
 /** The end: every live document synced with the same files on both sides, or held for a reason that still holds. */
@@ -2006,14 +2483,6 @@ function checkEnd(w, M) {
     } else if (state === "held") {
       const why = holdStands(w, M, L, id, doc.sync.reason);
       if (why) out.push(`${id} is held ${doc.sync.reason}, but ${why}`);
-    } else if (state === "conflict") {
-      // Changed on both sides, Bikeshed's copy carried in a pull request of its own (call 2). Nothing here merges or closes one yet,
-      // so a conflict ends as it is, as long as its record names its pull request, open on GitHub from the branch its record names,
-      // and its marker says that number: its branch is never the connected one, which the steps' checks hold to nothing overwritten.
-      const pr = rec?.pr;
-      const open = pr?.number !== undefined && (w.gh.state.pulls[101] ?? []).some((x) => x.number === pr.number && x.state === "open" && x.head === pr.branch && x.base === "main");
-      if (!open) out.push(`${id} is in a conflict, ${doc.sync.reason}, but no open pull request its record names carries it`);
-      else if (doc.sync.pr !== pr.number) out.push(`${id}'s marker names pull request ${doc.sync.pr}, but its record ${pr.number}`);
     } else if (state === "refused" && doc.sync.reason === "name-clash") {
       // Two live documents of one folder whose names meet in any case, one restored from the Trash beside a page that came in
       // meanwhile, say; or another held at the place this one goes, its record keeping it: the send refuses one until somebody
@@ -2044,14 +2513,34 @@ function checkEnd(w, M) {
     if (!d.trashed && !d.place && e && e.places.size > 0) out.push(`${id} has nowhere to sync from, yet GitHub has it at ${e.all.join(", ")}${L.records.get(id) ? "" : ", with no record"}`);
   }
   out.push(...checkArrivals(w, M, L));
+  // Every pull request answered and settled: none open, no record naming one, no branch of Bikeshed's left but one a person's commit
+  // heads (call 4), and no draft a merged or closed one carried kept beside the version it was a draft of (call 6).
+  // One merged or closed whose settling waits, its document held for a reason that stands (no edit rights, someone else's move), keeps
+  // its record's pull request and its branch until it can.
+  const awaiting = new Map([...L.records].filter(([id, r]) => r?.pr?.closed !== undefined && w.doc(id)?.sync?.state === "held").map(([id, r]) => [id, r.pr]));
+  for (const p of openPulls(w)) out.push(`pull request #${p.number} is still open, from ${p.head}`);
+  for (const [id, rec] of L.records) if (rec?.pr !== undefined && !awaiting.has(id)) out.push(`${id}'s record still names pull request ${rec.pr.number ?? rec.pr.branch}`);
+  for (const [b, sha] of Object.entries(ownBranches(w))) if (!M.pushed.has(sha) && ![...awaiting.values()].some((pr) => pr.branch === b)) out.push(`${b} is left on GitHub, at a commit of Bikeshed's`);
+  for (const [id, d] of L.docs) {
+    if (d.trashed || d.draftPrefix === undefined || awaiting.has(id)) continue;
+    const by = [...M.carried].find(([n, c]) => c.docId === id && c.draft === d.draftPrefix && DROPS.has(M.prEnd.get(n)));
+    // Settled, its record agrees what the pull request carried, GitHub's copy the same: let go of instead, stale or GitHub's file gone
+    // from where it carried it, it agrees something else, and nothing is dropped (call 6).
+    const rec = L.records.get(id);
+    const agreed = by && rec?.paths !== undefined && Object.keys(by[1].paths).length > 0 && JSON.stringify(Object.entries(rec.paths).sort()) === JSON.stringify(Object.entries(by[1].paths).sort());
+    if (agreed) out.push(`${id} keeps the draft pull request #${by[0]} carried, which was ${M.prEnd.get(by[0])} and settled`);
+  }
   // A page that came in loose stays loose while its marker stays, back from the Trash included: its record keeps the base its
   // marker does, and lays it out as one file at its path (ruling 4b-R47).
   for (const [k, d] of w.store) {
     if (!/^docs\/[^/]+$/.test(k) || d.trashed || typeof d.sync?.base !== "string" || d.sync.state === "refused") continue;
     const id = k.slice("docs/".length);
     const rec = L.records.get(id);
-    // A record naming no file, a reservation or one Put back let go of that waits, says nothing of its shape.
+    // A record naming no file, a reservation or one Put back let go of that waits, says nothing of its shape. Nor does one GitHub moved
+    // into another mapping of the same owner, whose base stays in the first: that page comes back from the Trash as a directory (the
+    // limit Task 11's report ledgers).
     if (!rec || rec.paths === undefined || Object.keys(rec.paths).length === 0) continue;
+    if (rootOfPath(d.sync.base) !== rec.root) continue;
     if (!rec.shown || rec.shown.base !== d.sync.base || !Object.hasOwn(rec.paths, rec.path)) out.push(`${id}'s marker keeps base ${d.sync.base}, but its record ${rec.shown ? `keeps ${rec.shown.base}` : "is no loose page's"}${Object.hasOwn(rec.paths, rec.path) ? "" : ", a directory's"}`);
   }
   return out;
@@ -2196,7 +2685,7 @@ async function runSeed(seed, given) {
 
 /** The seed's own run, its steps recorded in `steps` as they are drawn, so a throw anywhere still names them. */
 async function runSteps(seed, given, steps, fail) {
-  const { w, M } = await startWorld();
+  const { w, M } = await startWorld(seed);
   const rnd = prng(seed);
   for (let i = 0; i < (given ? given.length : STEPS); i++) {
     const s = given ? given[i] : generate(w, M, rnd);
@@ -2209,28 +2698,49 @@ async function runSteps(seed, given, steps, fail) {
       return fail(`step ${i + 1} (${s.k}) threw: ${error?.stack ?? error}`);
     }
     s.outcome = outcome;
-    remember(w, M, s);
-    const broken = checkStep(w, M, s, before, look(w, M));
+    remember(w, M, s, before);
+    const after = look(w, M);
+    const broken = checkStep(w, M, s, before, after);
     if (broken.length > 0) return fail(`after step ${i + 1} (${s.k}): ${broken.join("; ")}`);
+    track(w, M, s, before, after);
   }
-  // Each standing pause answered, a deletes one as a seeded choice, then passes until one changes nothing.
+  // Each standing pause answered, a deletes one as a seeded choice and one by hand resumed, and each pull request of Bikeshed's open
+  // merged or closed by a person, as a seeded choice, its webhooks delivered; then, past any close's grace, passes until one changes
+  // nothing; and again, until nothing is paused and none is open.
   const choose = prng(seed ^ 0x5bd1e995);
   let answered = 0;
+  /** One answer, checked as a step is. */
+  const answer = async (s, what) => {
+    steps.push(s);
+    const before = look(w, M);
+    s.outcome = await exec(w, M, s);
+    answered++;
+    observe(w, M);
+    const after = look(w, M);
+    const broken = checkStep(w, M, s, before, after);
+    track(w, M, s, before, after);
+    return broken.length > 0 ? `${what}: ${broken.join("; ")}` : null;
+  };
   for (let round = 0; ; round++) {
-    for (const r of Object.keys(ROOTS)) {
+    const paused = Object.keys(ROOTS).filter((r) => w.mapping(r)?.state === "paused");
+    const open = openPulls(w);
+    if (round > 0 && paused.length === 0 && open.length === 0) break;
+    if (round >= 4) return fail(`after ${round} rounds of answers, ${[...paused.map((r) => `${r} is paused ${w.mapping(r).reason}`), ...open.map((p) => `#${p.number} is open`)].join(", ")}`);
+    for (const r of paused) {
       const m = w.mapping(r);
-      if (m?.state !== "paused") continue;
-      if (round >= 3) return fail(`${r} is still paused ${m.reason} after ${round} rounds of answers`);
-      const op = m.reason === "deletes" && choose() < 0.5 ? "applyDeletes" : "putBack";
-      const s = { k: "op", op, root: r, final: true };
-      steps.push(s);
-      const before = look(w, M);
-      s.outcome = await exec(w, M, s);
-      answered++;
-      observe(w, M);
-      const broken = checkStep(w, M, s, before, look(w, M));
-      if (broken.length > 0) return fail(`answering ${r}: ${broken.join("; ")}`);
+      const op = m.reason === "by-owner" ? "resume" : m.reason === "deletes" && choose() < 0.5 ? "applyDeletes" : "putBack";
+      const why = await answer({ k: "op", op, root: r, final: true }, `answering ${r}`);
+      if (why) return fail(why);
     }
+    for (const p of open) {
+      const s =
+        choose() < 0.5
+          ? { k: "gh-merge-pr", n: p.number, method: ["merge", "squash", "rebase"][Math.floor(choose() * 3)], resolve: true, take: ["ours", "theirs", "new"][Math.floor(choose() * 3)], tok: `e${round}${p.number}`, hook: true, final: true }
+          : { k: "gh-close-pr", n: p.number, hook: true, final: true };
+      const why = await answer(s, `answering #${p.number}`);
+      if (why) return fail(why);
+    }
+    w.clock += 3 * MIN;
     let quiet = false;
     for (let i = 0; i < 10 && !quiet; i++) {
       const s = { k: "pass", dt: MIN, final: true };
@@ -2244,12 +2754,13 @@ async function runSteps(seed, given, steps, fail) {
         return fail(`a final pass threw: ${error?.stack ?? error}`);
       }
       observe(w, M);
-      const broken = checkStep(w, M, s, before, look(w, M));
+      const after = look(w, M);
+      const broken = checkStep(w, M, s, before, after);
       if (broken.length > 0) return fail(`in a final pass: ${broken.join("; ")}`);
+      track(w, M, s, before, after);
       quiet = snapshot(w) === was && w.head().sha === head && gitWrites(w) === writes;
     }
     if (!quiet) return fail("ten passes in a row each changed something");
-    if (Object.keys(ROOTS).every((r) => w.mapping(r)?.state !== "paused")) break;
   }
   const end = checkEnd(w, M);
   if (end.length > 0) return fail(`at the end: ${end.join("; ")}`);
@@ -2265,7 +2776,7 @@ async function runSteps(seed, given, steps, fail) {
   }
   if (gitWrites(w) > 0 || w.head().sha !== head) return fail("a final pass wrote to GitHub");
   if (snapshot(w) !== was) return fail("a final pass wrote to Bikeshed");
-  return { seed, steps, answered };
+  return { seed, steps, answered, cfg: M.cfg, events: M.events };
 }
 
 /** Run a seed with the product's console words kept, for a failure to show, and not printed. */
@@ -2373,9 +2884,57 @@ test("each step new files brought runs in at least 10 seeds", { skip: ONE_SEED !
     lists = [];
     for (const seed of SEED_LIST) lists.push(await runQuietly(seed));
   }
+  const short = [];
   for (const [k, met] of Object.entries(NEW_FILE_STEPS)) {
     const seeds = lists.filter((r) => r.steps.some((s) => !s.final && met(s))).length;
     t.diagnostic(`${k}: ${seeds} of ${SEEDS} seeds`);
-    assert.ok(seeds >= 10, `${k} ran in ${seeds} seeds`);
+    if (seeds < 10) short.push(`${k} ran in ${seeds} seeds`);
   }
+  assert.deepEqual(short, []);
+});
+
+/**
+ * The configurations and steps conflicts brought, and what Bikeshed does with its pull requests, each of which must happen in enough
+ * seeds to mean something: a step done as it means to, a configuration drawn, an event counted over the seed, answers included.
+ */
+const PULL_STEPS = {
+  "one owner for both mappings": (r) => r.cfg?.sameOwner === true,
+  "connecting with content": (r) => r.cfg?.content === true,
+  "a change racing the connect": (r) => r.cfg?.race !== undefined,
+  "both-edit": (r) => done(r, (s) => s.k === "both-edit"),
+  "gh-merge-pr merge": (r) => done(r, (s) => s.k === "gh-merge-pr" && s.method === "merge"),
+  "gh-merge-pr squash": (r) => done(r, (s) => s.k === "gh-merge-pr" && s.method === "squash"),
+  "gh-merge-pr rebase": (r) => done(r, (s) => s.k === "gh-merge-pr" && s.method === "rebase"),
+  "gh-merge-pr with a resolution": (r) => done(r, (s) => s.k === "gh-merge-pr" && s.resolved === true),
+  "gh-merge-pr refused unresolved": (r) => r.steps.some((s) => !s.final && s.k === "gh-merge-pr" && s.outcome === "refused"),
+  "gh-close-pr": (r) => done(r, (s) => s.k === "gh-close-pr"),
+  "gh-bot-close-pr, its webhook kept": (r) => done(r, (s) => s.k === "gh-bot-close-pr" && s.how === "now"),
+  "gh-bot-close-pr, its webhook missed or late": (r) => done(r, (s) => s.k === "gh-bot-close-pr" && s.how !== "now"),
+  "gh-push-pr-branch": (r) => done(r, (s) => s.k === "gh-push-pr-branch"),
+  "gh-update-branch": (r) => done(r, (s) => s.k === "gh-update-branch"),
+  "gh-delete-pr-branch": (r) => done(r, (s) => s.k === "gh-delete-pr-branch"),
+  "gh-reopen-pr": (r) => done(r, (s) => s.k === "gh-reopen-pr"),
+  "a pause by hand": (r) => done(r, (s) => s.k === "op" && s.op === "pause"),
+  "a resume by hand": (r) => done(r, (s) => s.k === "op" && s.op === "resume"),
+  "a pull request opened": (r) => r.events?.opened > 0,
+  "a pull request carried further": (r) => r.events?.updated > 0,
+  "a pull request Bikeshed closed": (r) => r.events?.closed > 0,
+  "a pull request settled or let go of": (r) => r.events?.settled > 0,
+};
+/** Whether a seed's own steps, its answers left out, did one `met` asks for. */
+const done = (r, met) => r.steps.some((s) => !s.final && s.outcome === "done" && met(s));
+
+test("each configuration and pull request step runs in at least 10 seeds, and Bikeshed opens, carries, closes and settles pull requests in at least 10", { skip: ONE_SEED !== undefined }, async (t) => {
+  let lists = results;
+  if (lists.length !== SEEDS) {
+    lists = [];
+    for (const seed of SEED_LIST) lists.push(await runQuietly(seed));
+  }
+  const short = [];
+  for (const [k, met] of Object.entries(PULL_STEPS)) {
+    const seeds = lists.filter((r) => met(r)).length;
+    t.diagnostic(`${k}: ${seeds} of ${SEEDS} seeds`);
+    if (seeds < 10) short.push(`${k} ran in ${seeds} seeds`);
+  }
+  assert.deepEqual(short, []);
 });
