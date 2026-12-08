@@ -1510,6 +1510,8 @@ class Run {
         ...(rec.shown ? { shown: rec.shown } : {}),
         ...(pullIsOpen(rec.pr) || this.unsure.has(docId) ? { pr: true as const } : {}),
         ...(this.settling.has(docId) ? { settling: settlingOf(this.settling.get(docId)!) } : {}),
+        // What its pull request carries, open or waiting to settle, is this record's: merged, none of it is new (call 6).
+        ...((pullIsOpen(rec.pr) || closedPull(rec.pr)) && rec.pr.paths ? { carries: Object.keys(rec.pr.paths) } : {}),
       };
     }
     const folders: InboundInput["folders"] = {};

@@ -153,6 +153,26 @@ test("merged after Bikeshed renamed it: no version, and the record agrees GitHub
   agrees(w, "# Roadmap\n", "v2", "docs/roadmap.md");
   assert.deepEqual([ours(w), said(w, "plan").state, said(w, "plan").path], [[], "synced", "docs/roadmap.md"]);
   assert.deepEqual([...w.store.keys()].filter((k) => /^docs\/[^/]+$/.test(k)), ["docs/plan"], "no twin of it came in");
+  assert.deepEqual((w.mapping("hb").attention ?? []).filter((a) => a.docId === undefined), [], "and the file there is its, never a page that doesn't come in");
+});
+
+test("merged after Bikeshed renamed it, held by a pending suggestion, then a new version: never put in the Trash, and a new pull request opens", async () => {
+  // While the settle is held, its record keeps GitHub's place, where Bikeshed has it too: let go of later, it is still found there.
+  const w = world();
+  await renamedInBikeshed(w);
+  w.store.set("docs/plan/versions/v2/annotations/s1", { resolved: false, suggestion: { state: "pending" }, anchor: { exact: "Roadmap" } });
+  // Someone edits it on the pull request's branch, then merges: the settle has a version to make, which the suggestion holds.
+  w.push({ "docs/roadmap.md": "# Roadmap, resolved\n" }, { branch: "bikeshed/roadmap" });
+  w.gh.mergePull(101, 1, { method: "merge", files: { "docs/plan.md": null } });
+  await w.kick();
+  assert.deepEqual([said(w, "plan").reason, w.item("plan").moved], ["suggestion", "docs/roadmap.md"]);
+  w.publish("plan", "hb", md("# Roadmap, third\n"));
+  w.clock += MIN;
+  await w.kick();
+  assert.equal(isTrashed(w.doc("plan")), false);
+  assert.deepEqual([versions(w, "plan"), w.doc("plan").fileName], [["v1", "v2", "v3"], "roadmap.md"]);
+  assert.deepEqual(pulls(w).map((p) => [p.number, p.state]), [[1, "closed"], [2, "open"]]);
+  assert.deepEqual([w.item("plan").pr.carried, said(w, "plan").state, said(w, "plan").pr], [{ version: "v3" }, "conflict", 2]);
 });
 
 test("closed after Bikeshed renamed it, GitHub back at what both last agreed: that copy comes in at GitHub's place, and the rename is then sent", async () => {
@@ -292,6 +312,25 @@ test("stale: a version or draft made after it was last carried is never dropped;
     assert.deepEqual([versions(w, "plan"), w.doc("plan").draft?.storagePrefix, drafted(w, prefix)], [["v1", "v2"], prefix, true], "the draft is never dropped");
     assert.deepEqual(pulls(w).map((p) => [p.number, p.state]), [[1, "closed"], [2, "open"]]);
     assert.deepEqual(w.item("plan").pr.carried, { version: "v2", draft: prefix });
+  }
+  // Merged as it was, then a version made before any pass settled it: GitHub's copy is the carried version's bytes, so a revise onto
+  // that version would change nothing; the version made since still stands, and a new pull request carries it.
+  {
+    const w = world();
+    w.publish("plan", "hb", { title: "Plan", ...html("<p>Plan</p>") });
+    await w.pass();
+    w.push({ "docs/plan.html": "<p>Plan, on GitHub</p>" });
+    const page = Buffer.from("<p>Plan, in Bikeshed</p>");
+    w.publish("plan", "hb", { ...html(page.toString()), extra: { contentHash: listedHash([{ rel: "index.html", data: page }]), hashVersion: 2 } });
+    w.clock += MIN;
+    await w.pass();
+    w.gh.mergePull(101, 1, { method: "merge", files: { "docs/plan.html": "<p>Plan, in Bikeshed</p>" } });
+    w.publish("plan", "hb", html("<p>Plan, third</p>"));
+    w.clock += MIN;
+    await w.kick();
+    assert.deepEqual([w.doc("plan").currentVersion, versions(w, "plan")], ["v3", ["v1", "v2", "v3"]]);
+    assert.deepEqual(pulls(w).map((p) => [p.number, p.state]), [[1, "closed"], [2, "open"]], "a new pull request");
+    assert.deepEqual(w.item("plan").pr.carried, { version: "v3" });
   }
   // A version GitHub refused to carry for the hour: the pull request held an older copy, so its close drops nothing either.
   {

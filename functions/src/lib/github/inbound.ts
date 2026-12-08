@@ -255,6 +255,11 @@ export interface InboundRecord {
    * and its kind. The document becomes exactly GitHub's copy at its place, weighed against that copy, never the record's.
    */
   settling?: { version: string; paths: Record<string, string>; draft?: string; kind: "changed" | "taken" };
+  /**
+   * The repository paths a pull request of Bikeshed's carries, open or waiting to settle: claimed for this record, so once GitHub merges
+   * it, or has a file there meanwhile, none of them is ever a new file (call 6).
+   */
+  carries?: string[];
 }
 
 export interface InboundInput {
@@ -435,9 +440,7 @@ type Decision =
   | { kind: "trash" }
   | { kind: "unplace" }
   | { kind: "revise"; revise: Revise; met?: string; settle?: { place: string } }
-  | { kind: "relocate"; target: string; revise: Revise | null; from: string; followed?: string }
-  /** A pull request seen closed that isn't settled: let go of (`InboundPlan.letGo`). */
-  | { kind: "letGo" };
+  | { kind: "relocate"; target: string; revise: Revise | null; from: string; followed?: string };
 
 /** The branch's entries in path order, so what lies beneath a directory is one contiguous run. */
 class Branch {
@@ -995,9 +998,9 @@ function renamedTo(
  * never sent is let go of, GitHub's file having gone, and any other is decided at the place GitHub has it, renamed or removed as any
  * change of GitHub's is, against the copy carried (`against`).
  */
-function settling(s: Scope, doc: InboundDoc, rec: InboundRecord, st: NonNullable<InboundRecord["settling"]>): { decision: Decision } | { against: Files } {
+function settling(s: Scope, doc: InboundDoc, rec: InboundRecord, st: NonNullable<InboundRecord["settling"]>): { decision: Decision } | { against: Files } | { letGo: true } {
   const { branch, ignored, currentPath } = s;
-  const letGo = { decision: { kind: "letGo" } as Decision };
+  const letGo = { letGo: true as const };
   if (!doc.live || doc.currentVersion !== st.version || (doc.currentDraft !== undefined && doc.currentDraft !== st.draft)) return letGo;
   const place = currentPath(doc);
   if (place === undefined) return letGo;
@@ -1020,8 +1023,12 @@ function settling(s: Scope, doc: InboundDoc, rec: InboundRecord, st: NonNullable
   return { against };
 }
 
-/** Each decided document's decision, one in a folder GitHub moved whole going where the folder went (`folderTarget`). */
-function decisionsOf(s: Scope, decided: Decided[], folderTarget: ReadonlyMap<string, string>): Map<string, Decision> {
+/**
+ * Each decided document's decision, one in a folder GitHub moved whole going where the folder went (`folderTarget`). A record whose
+ * pull request is let go of instead of settled goes in `letGo`, and is decided as any other record is, its document changed in
+ * Bikeshed since.
+ */
+function decisionsOf(s: Scope, decided: Decided[], folderTarget: ReadonlyMap<string, string>, letGo: Set<string>): Map<string, Decision> {
   const { mappings, branch, ignored, currentPath, bikeshedChanged, unsentLarge, keptCopies, mayFollow } = s;
   const decide = (docId: string, doc: InboundDoc, rec: InboundRecord): Decision => {
     const m = mappings.get(rec.root)!;
@@ -1031,6 +1038,11 @@ function decisionsOf(s: Scope, decided: Decided[], folderTarget: ReadonlyMap<str
     let against: Files | undefined;
     if (st) {
       const settled = settling(s, doc, rec, st);
+      if ("letGo" in settled) {
+        letGo.add(docId);
+        const { settling: _settling, ...plain } = rec;
+        return decide(docId, doc, plain);
+      }
       if ("decision" in settled) return settled.decision;
       against = settled.against;
     }
@@ -1187,11 +1199,18 @@ function renamedPlace(d: Decision | undefined): string | undefined {
  * no active record covers (ruling 4b-R23).
  */
 function claimsOf(s: Scope, decisions: ReadonlyMap<string, Decision>, leftAt: Record<string, string>): string[] {
-  const { branch, ignored, mappings, docs, records } = s;
+  const { branch, ignored, mappings, docs, records, currentPath } = s;
   const claims = new Set<string>();
   for (const [docId, rec] of records) {
     // The records this pass plans for: none of another pass's mapping, and no reservation, which names no file yet.
     if (!mappings.has(rec.root)) continue;
+    // What its pull request carries, a directory document's directory where Bikeshed has it included: merged, it is its own (call 6).
+    if (rec.carries) {
+      for (const p of rec.carries) claims.add(p);
+      const d = docs.get(docId);
+      const at = d && d.shape === "directory" && rec.carries.length > 0 ? currentPath(d) : undefined;
+      if (at !== undefined && at !== "") claims.add(at);
+    }
     if (Object.keys(rec.paths ?? {}).length === 0 && rec.moved === undefined && rec.settling === undefined) continue;
     const doc: Shaped = docs.get(docId) ?? { shape: shapeOf(rec), page: "", kind: undefined, rels: undefined };
     const recorded = recordedFiles(doc, rec, ignored);
@@ -1212,10 +1231,10 @@ const onto = (doc: InboundDoc, recorded: string): string => (doc.unsent !== unde
 
 /**
  * What a revise goes onto, and, settling a pull request (call 6), the version it carried and the draft that goes with it, its record
- * agreeing GitHub's copy at `place`.
+ * agreeing GitHub's copy at `place`. One let go of instead is no settle.
  */
-function ontoSettled(doc: InboundDoc, rec: InboundRecord, recorded: string, place: string): Pick<Extract<InboundAction, { kind: "revise" }>, "baseVersion" | "settle"> {
-  const st = rec.settling;
+function ontoSettled(doc: InboundDoc, rec: InboundRecord, letGo: boolean, recorded: string, place: string): Pick<Extract<InboundAction, { kind: "revise" }>, "baseVersion" | "settle"> {
+  const st = letGo ? undefined : rec.settling;
   if (!st) return { baseVersion: onto(doc, recorded) };
   return { baseVersion: st.version, settle: { place, ...(st.draft !== undefined ? { draft: st.draft } : {}) } };
 }
@@ -1300,7 +1319,8 @@ export function planInbound(input: InboundInput): InboundPlan {
   const { chain } = s;
   const { decided, left, alone, waiting, rehome } = partition(s);
   const { movedFolders, folderTarget } = wholeFolderMoves(s, decided, alone);
-  const decisions = decisionsOf(s, decided, folderTarget);
+  const letGoSet = new Set<string>();
+  const decisions = decisionsOf(s, decided, folderTarget, letGoSet);
   const leaving = departing(s, input, decided, decisions);
   const gone = new Set(input.mappings.filter((m) => m.gone).map((m) => m.folderId));
   const leftAt = leftPlaces(s, left.filter(([, rec]) => !gone.has(rec.root)));
@@ -1317,7 +1337,7 @@ export function planInbound(input: InboundInput): InboundPlan {
   const deletes: InboundPlan["deletes"] = {};
   for (const m of input.mappings) deletes[m.folderId] = { count: 0, items: [] };
   const deleting = (docId: string, rec: InboundRecord) => deletes[rec.root].items.push({ docId, path: rec.path });
-  const letGo: string[] = [];
+  const letGo = [...letGoSet].sort(byString);
 
   for (const [id, next] of movedFolders) {
     // Into another mapping of the same owner, it is that mapping's from then on, and so is everything it holds (ruling R85).
@@ -1333,17 +1353,15 @@ export function planInbound(input: InboundInput): InboundPlan {
     if ((d.kind === "none" || d.kind === "revise") && d.met !== undefined) metAt[docId] = d.met;
     if (d.kind === "hold") {
       holds[docId] = d.hold;
-    } else if (d.kind === "letGo") {
-      letGo.push(docId);
     } else if (d.kind === "trash" || d.kind === "unplace") {
       // Settling, the Trash weighs Bikeshed's side against what the pull request carried (call 6).
-      const st = rec.settling;
+      const st = letGoSet.has(docId) ? undefined : rec.settling;
       const as = d.kind === "trash" && st ? { as: { version: st.version, ...(st.draft !== undefined ? { draft: st.draft } : {}) } } : {};
       if (!inTrashedFolder(doc)) actions.push({ kind: d.kind, docId, ...as });
       deleting(docId, rec);
     } else if (d.kind === "revise") {
       // Settling, at its own place unless the plan names another.
-      actions.push({ kind: "revise", docId, ...d.revise, ...ontoSettled(doc, rec, baseVersion, d.settle?.place ?? rec.path) });
+      actions.push({ kind: "revise", docId, ...d.revise, ...ontoSettled(doc, rec, letGoSet.has(docId), baseVersion, d.settle?.place ?? rec.path) });
     } else if (d.kind === "relocate") {
       if (!folderTarget.has(docId)) {
         // A directory document's file name keeps its page's extension, so its directory is the one GitHub named. A template's or a
@@ -1356,7 +1374,7 @@ export function planInbound(input: InboundInput): InboundPlan {
         if (dirOf(d.target) === dirOf(d.from)) actions.push({ kind: "rename", docId, fileName });
         else actions.push({ kind: doc.placedBy !== undefined ? "place" : "move", docId, toDir: dirOf(d.target), fileName, ...(into !== rec.root ? { into } : {}) });
       }
-      if (d.revise) actions.push({ kind: "revise", docId, ...d.revise, ...ontoSettled(doc, rec, baseVersion, d.target) });
+      if (d.revise) actions.push({ kind: "revise", docId, ...d.revise, ...ontoSettled(doc, rec, letGoSet.has(docId), baseVersion, d.target) });
     }
   }
 
@@ -1382,7 +1400,7 @@ export function planInbound(input: InboundInput): InboundPlan {
     followed: followedAt,
     metAt,
     ...(alone.size > 0 ? { alone: [...alone].sort(byString) } : {}),
-    ...(letGo.length > 0 ? { letGo: letGo.sort(byString) } : {}),
+    ...(letGo.length > 0 ? { letGo } : {}),
     ...(waiting.size > 0 ? { waiting: [...waiting.keys()].sort(byString) } : {}),
     ...(Object.keys(rehome).length > 0 ? { rehome } : {}),
     ...(Object.keys(parked).length > 0 ? { parked } : {}),
