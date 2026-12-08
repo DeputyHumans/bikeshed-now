@@ -451,18 +451,22 @@ function ConnectFlow({ folder, folders, me, builtIn, start, onShare, onClose }: 
           </>
         }
       >
-        {error ? <ErrorBanner names={errorNames}>{error}</ErrorBanner> : null}
-        {refusals.map((words, i) => (
-          <ErrorBanner key={i}>{words}</ErrorBanner>
-        ))}
-        {previewed && "error" in previewed ? (
-          <div className="banner banner-warn" role="status">
-            {previewed.error}
-          </div>
-        ) : null}
-        {rules ? (
-          <div className="banner banner-warn" role="status">
-            {`${branch} has protection rules. Bikeshed's App must be allowed to push to it, or the first push will be refused.`}
+        {error || refusals.length > 0 || (previewed && "error" in previewed) || rules ? (
+          <div className="dialog-notices">
+            {error ? <ErrorBanner names={errorNames}>{error}</ErrorBanner> : null}
+            {refusals.map((words, i) => (
+              <ErrorBanner key={i}>{words}</ErrorBanner>
+            ))}
+            {previewed && "error" in previewed ? (
+              <div className="banner banner-warn" role="status">
+                {previewed.error}
+              </div>
+            ) : null}
+            {rules ? (
+              <div className="banner banner-warn" role="status">
+                {`${branch} has protection rules. Bikeshed's App must be allowed to push to it, or the first push will be refused.`}
+              </div>
+            ) : null}
           </div>
         ) : null}
         <h3>Ready to connect</h3>

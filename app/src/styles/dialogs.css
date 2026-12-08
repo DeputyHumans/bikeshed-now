@@ -37,6 +37,8 @@
 .modal-title { font-size: var(--fs-h3); }
 .modal-head .icon-btn { margin-left: auto; }
 .modal-body { padding: var(--s-3); overflow-y: auto; }
+/* What a dialog has to say before its content: its banners a gap apart, and a gap before the heading that follows. */
+.dialog-notices { display: flex; flex-direction: column; gap: var(--s-2); margin-bottom: var(--s-3); }
 .modal-foot {
   display: flex;
   align-items: center;

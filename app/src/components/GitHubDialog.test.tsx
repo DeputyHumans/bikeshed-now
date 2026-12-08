@@ -433,6 +433,10 @@ describe("connecting", () => {
     const alert = await screen.findByRole("alert");
     expect(alert.className).toContain("banner-error");
     expect(alert.textContent).toBe(words);
+    // The banners stand together, apart from the heading after them, never flush against it.
+    const notices = alert.parentElement!;
+    expect(notices.className).toBe("dialog-notices");
+    expect(notices.nextElementSibling?.textContent).toBe("Ready to connect");
     // The refused row says nothing of what it brings in, so no "Brings in nothing" ever sits beside a refusal; the other row does.
     await screen.findByText("Brings in nothing from docs/policies.");
     const [refusedRow, otherRow] = screen.getAllByRole("listitem");
