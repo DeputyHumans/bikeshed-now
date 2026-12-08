@@ -116,6 +116,8 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { createHash } = require("node:crypto");
+const { readdirSync, readFileSync } = require("node:fs");
+const { join } = require("node:path");
 const { Timestamp } = require("firebase-admin/firestore");
 const { useWorldEnv, world, gitSha, C, CONN, MIN, at, IN, folder, account, owned } = require("./github-world.js");
 
@@ -146,19 +148,28 @@ const FIRST_SEED = 20261204;
  * and stage 5a's: a document in the Trash whose folder .bikeshedignore leaves alone keeps its conflict with GitHub's move, a
  * folder no pass read follows GitHub's rename of what Bikeshed last sent it (ruling 5a-R10), a listing that moves no document's
  * place, and pull requests answered at the end; and the 93000000 search's, each class it found fixed in the product or in these
- * checks' precision (Task 11's report, which ledgers the classes still open with their seeds); and five of those classes, fixed in
- * the product or in these checks' precision, and the 94000000 search's move raced by a pass that sent it (Task 11b's report). Four
- * of the five were found on an earlier generator, so their seed now draws another list: the unit tests named for each class hold
- * its cause.
+ * checks' precision; and the 94000000 search's move raced by a pass that sent it. Most were found on an earlier generator, so their
+ * seed now draws another list: where the list that found a class was kept, it is a fixture (`FIXTURES`), and its seed is no longer
+ * here; the unit tests named for each class hold its cause either way.
  */
 const FOUND_SEEDS = [
   40000034, 40002244, 40000062, 40000865, 40001439, 40001872, 40004071, 40000583, 40002037, 40003649, 40002490, 50002015,
   50002298, 50002342, 50002499, 60000247, 60001324, 60001618, 80000667, 70001489, 91000064, 91000115, 91000263, 91000292,
-  91000561, 91000945, 93000058, 93000066, 93000082, 93000284, 93000495, 93000559, 93000563, 93000656, 93000838, 93000842,
-  93000929, 93000938, 93001249, 93001344, 93001345, 93001364, 93001410, 93001475, 93001479, 93001535, 93001744, 93001794,
-  93001862, 93001900, 93001901, 93001943, 93002014, 93002071, 93002227, 93002260, 93002383, 93002566, 93002598, 93002651,
-  93002943, 93000980, 93000138, 93001369, 93000592, 93001495, 93001502, 94000721,
+  91000561, 91000945, 93000058, 93000066, 93000082, 93000495, 93000559, 93000656, 93000842, 93000938, 93001249, 93001344,
+  93001345, 93001475, 93001535, 93001744, 93001862, 93001900, 93001943, 93002014, 93002071, 93002227, 93002260, 93002383,
+  93002566, 93002598, 94000721,
 ];
+/**
+ * Step lists searches found failing, kept as they were drawn, each with its seed (fixtures/converge): each is replayed through
+ * `runSeed(seed, steps)`, the seed still drawing its world and the answers at the end, so a change to what a seed draws never loses
+ * what a list found. Each list's class is fixed, in the product or in these checks, and its `$comment` says which and where. A list
+ * whose class is still open is not kept here.
+ */
+const FIXTURE_DIR = join(__dirname, "fixtures", "converge");
+const FIXTURES = readdirSync(FIXTURE_DIR)
+  .filter((f) => f.endsWith(".json"))
+  .sort()
+  .map((f) => JSON.parse(readFileSync(join(FIXTURE_DIR, f), "utf8")));
 /** `ONE_SEED=<seed>` runs that seed alone, to trace one failure; the coverage tests below are skipped then, since one seed meets few steps. */
 const ONE_SEED = process.env.ONE_SEED ? Number(process.env.ONE_SEED) : undefined;
 /** The seeds run, every one of the range from the first and every one found: none is ever left out. */
@@ -2837,6 +2848,24 @@ test(`${TITLE} converge, and nothing is overwritten`, async () => {
     const f = failures[0];
     assert.fail(
       `${failures.length} of ${SEEDS} seeds failed (${failures.map((x) => x.seed).join(", ")}). First, seed ${f.seed}: ${f.failure}\n` +
+        `steps: ${JSON.stringify(f.steps)}\n` +
+        `logs: ${(f.logs ?? []).join("\n")}`,
+    );
+  }
+});
+
+/** `ONE_SEED=<seed>` replays that seed's fixture alone, if it has one. */
+const REPLAYED = ONE_SEED !== undefined ? FIXTURES.filter((f) => f.seed === ONE_SEED) : FIXTURES;
+test(`${REPLAYED.length} step lists searches found replay, converge, and overwrite nothing`, async () => {
+  const failures = [];
+  for (const f of REPLAYED) {
+    const r = await quietly(() => runSeed(f.seed, f.steps)).catch((error) => ({ seed: f.seed, steps: [], logs: [], failure: `threw: ${error?.stack ?? error}` }));
+    if (r.failure) failures.push({ ...r, found: f.found });
+  }
+  if (failures.length > 0) {
+    const f = failures[0];
+    assert.fail(
+      `${failures.length} of ${REPLAYED.length} lists failed (${failures.map((x) => x.seed).join(", ")}). First, seed ${f.seed}'s, which found "${f.found}": ${f.failure}\n` +
         `steps: ${JSON.stringify(f.steps)}\n` +
         `logs: ${(f.logs ?? []).join("\n")}`,
     );

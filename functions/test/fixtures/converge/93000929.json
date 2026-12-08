@@ -1,0 +1,28 @@
+{
+  "$comment": "A step list a search found failing, replayed through the convergence fuzz's runSeed(seed, steps): the seed draws the world and the answers at the end, and the steps are as they were drawn, so a change to what a seed draws never loses what this found. A document in the Trash read as having lost its record while GitHub had moved it, though its record was a pull request's alone. Fixed in these checks: the check applies to a record that agrees files (ruling R72).",
+  "seed": 93000929,
+  "found": "after step 21 (pass): a is in the Trash and GitHub had moved it to docs/a-r3.md, yet its record went",
+  "steps": [
+    {"k": "bs-edit-shown", "id": "l1", "rel": "img/s1.png", "tag": "t1", "also": [{"id": "l2", "tok": "t2"}]},
+    {"k": "crash-ref", "dt": 70000},
+    {"k": "gh-rename", "id": "a", "name": "a-r3.md", "hook": true},
+    {"k": "gh-twin", "to": "ben/Archive/n4.md", "pair": "N4.md", "name": "n4", "twin": "n5", "tok": "t6", "hook": true},
+    {"k": "bs-trash", "id": "ba"},
+    {"k": "gh-delete", "ids": ["bm", "bn"], "hook": true},
+    {"k": "bs-edit", "id": "bm", "tok": "t7", "notes": false},
+    {"k": "gh-rename", "id": "s1", "name": "s1-r8.md", "tok": "t9", "hook": true},
+    {"k": "gh-rename", "id": "l1", "name": "l1-r10.md", "tok": "t11", "hook": true},
+    {"k": "bs-trash", "id": "a"},
+    {"k": "gh-bot-close-pr", "n": 1, "how": "missed"},
+    {"k": "bs-edit-shown", "id": "l3", "rel": "img/s2.png", "tag": "t12"},
+    {"k": "gh-reopen-pr", "n": 1},
+    {"k": "gh-delete", "ids": ["ba"], "hook": true},
+    {"k": "gh-edit", "id": "s2", "tok": "t13", "hook": false},
+    {"k": "bs-restore", "id": "ba"},
+    {"k": "bs-trash", "id": "l3"},
+    {"k": "bs-move", "id": "l1", "folder": "guides"},
+    {"k": "gh-dir-rename", "dir": "docs/Guides", "to": "docs/GuidesR14", "hook": false},
+    {"k": "gh-move-listing", "id": "s1", "dir": "docs/Moved15", "tok": "t16", "hook": false},
+    {"k": "pass", "dt": 5000}
+  ]
+}

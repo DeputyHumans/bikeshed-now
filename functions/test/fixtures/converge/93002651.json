@@ -1,0 +1,20 @@
+{
+  "$comment": "A step list a search found failing, replayed through the convergence fuzz's runSeed(seed, steps): the seed draws the world and the answers at the end, and the steps are as they were drawn, so a change to what a seed draws never loses what this found. A document whose pull request was seen closed read as still in a conflict by its status, and so as written over on the connected branch once a pass, after one that died at its ref, settled it. Fixed in these checks: a conflict whose pull request was seen closed is settling, and may be sent as any settled document is.",
+  "seed": 93002651,
+  "found": "after step 13 (crash-ref): a was sent to the connected branch at docs/Guides/a.md while changed on both sides",
+  "steps": [
+    {"k": "gh-add-bundle", "dir": "ben/New1", "name": "n2", "tok": "t3", "hook": false},
+    {"k": "both-edit", "id": "ba", "tok": "t4", "draft": false, "hook": false},
+    {"k": "pass", "dt": 70000},
+    {"k": "gh-push-pr-branch", "n": 2, "tok": "t5", "aux": false},
+    {"k": "gh-merge-pr", "n": 2, "method": "merge", "resolve": true, "take": "new", "tok": "t6", "hook": true},
+    {"k": "bs-edit-shown", "id": "l3", "rel": "img/s2.png", "tag": "t7"},
+    {"k": "gh-rename", "id": "n2", "name": "n2-r8", "tok": "t9", "hook": false},
+    {"k": "bs-move", "id": "a", "folder": "guides"},
+    {"k": "gh-merge-pr", "n": 1, "method": "merge", "resolve": true, "take": "gone", "tok": "t10", "hook": true},
+    {"k": "gh-aux", "id": "bm", "add": "x11.txt", "tok": "t12", "hook": false},
+    {"k": "gh-delete", "ids": ["l3"], "hook": false},
+    {"k": "gh-delete", "ids": ["a"], "hook": true},
+    {"k": "crash-ref", "dt": 70000}
+  ]
+}

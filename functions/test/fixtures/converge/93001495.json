@@ -1,0 +1,31 @@
+{
+  "$comment": "A step list a search found failing, replayed through the convergence fuzz's runSeed(seed, steps): the seed draws the world and the answers at the end, and the steps are as they were drawn, so a change to what a seed draws never loses what this found. A never-sent document's taken pull request, renamed while it was open and its first name then left alone by .bikeshedignore, was planned nothing, and stayed a conflict with no pull request open. Fixed in the product: a record of a pull request's alone names no file (lib/github/inbound.ts `partition`).",
+  "seed": 93001495,
+  "found": "at the end: a ends conflict taken-on-github; hb's docs/a-b2.md is no document, in none, and not said not to sync; a's record still names pull request 1; bikeshed/a is left on GitHub, at a commit of Bikeshed's",
+  "steps": [
+    {"k": "bs-unplace", "id": "s1", "folder": "guides"},
+    {"k": "both-edit", "id": "s2", "tok": "t1", "draft": false, "hook": true},
+    {"k": "pass", "dt": 30000},
+    {"k": "gh-bot-close-pr", "n": 2, "how": "now"},
+    {"k": "bs-rename", "id": "a", "name": "a-b2.md"},
+    {"k": "gh-reopen-pr", "n": 2},
+    {"k": "bs-trash", "id": "bm"},
+    {"k": "race-move", "id": "l2", "folder": "guides", "dt": 70000},
+    {"k": "gh-ignore", "add": "/docs/a.md", "hook": false},
+    {"k": "bs-restore", "id": "bm"},
+    {"k": "bs-publish", "id": "p3", "folder": "ben-notes", "dir": false, "tok": "t4"},
+    {"k": "both-edit", "id": "l3", "tok": "t5", "draft": false, "hook": true},
+    {"k": "pass", "dt": 180000},
+    {"k": "bs-draft", "id": "l3", "tok": "t6"},
+    {"k": "pass", "dt": 180000},
+    {"k": "bs-publish", "id": "p7", "folder": "hb", "dir": false, "tok": "t8"},
+    {"k": "drain", "dt": 5000},
+    {"k": "gh-dir-rename", "dir": "docs/Guides", "to": "docs/GuidesR9", "hook": false},
+    {"k": "kick", "source": "doc", "ref": "l1", "dt": 180000},
+    {"k": "gh-twin", "of": "ben/bn.md", "to": "ben/Bn.md", "name": "n10", "tok": "t11", "hook": true},
+    {"k": "bs-draft", "id": "a", "tok": "t12"},
+    {"k": "bs-trash", "id": "l1"},
+    {"k": "pass", "dt": 30000},
+    {"k": "bs-restore", "id": "l1"}
+  ]
+}

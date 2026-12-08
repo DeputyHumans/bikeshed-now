@@ -1,0 +1,31 @@
+{
+  "$comment": "A step list a search found failing, replayed through the convergence fuzz's runSeed(seed, steps): the seed draws the world and the answers at the end, and the steps are as they were drawn, so a change to what a seed draws never loses what this found. A document in the Trash read as having lost its record while GitHub had moved it, though its record was a pull request's alone. Fixed in these checks: the check applies to a record that agrees files (ruling R72).",
+  "seed": 93002943,
+  "found": "in a final pass: a is in the Trash and GitHub had moved it to docs/a-r5.md, yet its record went",
+  "steps": [
+    {"k": "gh-delete", "ids": ["l1"], "hook": true},
+    {"k": "gh-cross", "id": "c", "dir": "ben/Archive", "hook": true},
+    {"k": "gh-bot-close-pr", "n": 1, "how": "late"},
+    {"k": "pass", "dt": 5000},
+    {"k": "gh-closer", "n": 1, "bot": true},
+    {"k": "gh-reopen-pr", "n": 1},
+    {"k": "bs-trash", "id": "a"},
+    {"k": "bs-edit", "id": "ba", "tok": "t1", "notes": true},
+    {"k": "crash", "after": 21, "dt": 5000},
+    {"k": "gh-page-gone", "id": "bm", "hook": true},
+    {"k": "crash-ref", "dt": 70000},
+    {"k": "bs-move", "id": "ba", "folder": "ben-notes"},
+    {"k": "bs-edit-shown", "id": "l1", "rel": "img/s1.png", "tag": "t2", "also": [{"id": "l2", "tok": "t3"}]},
+    {"k": "crash-ref", "dt": 5000},
+    {"k": "gh-merge-pr", "n": 1, "method": "squash", "resolve": true, "take": "theirs", "tok": "t4", "hook": true},
+    {"k": "gh-rename", "id": "a", "name": "a-r5.md", "tok": "t6", "hook": false},
+    {"k": "op", "op": "applyDeletes", "root": "hb"},
+    {"k": "gh-dir-delete", "dir": "docs/Guides", "hook": false},
+    {"k": "bs-unshow", "id": "l2", "rel": "img/s1.png", "also": [{"id": "l2", "tok": "t7"}, {"id": "l1", "rel": "img/s1.png", "tag": "t8"}]},
+    {"k": "crash-ref", "dt": 180000},
+    {"k": "gh-rename", "id": "ba", "name": "ba-r9.md", "hook": true},
+    {"k": "gh-add", "dir": "ben", "name": "n10", "tok": "t11", "hook": true},
+    {"k": "bs-same-name", "path": "ben/n10.md", "id": "p12", "tok": "t13", "named": false},
+    {"k": "bs-place", "id": "s3", "who": "ben", "folder": "ben-notes", "role": "viewer"}
+  ]
+}
