@@ -595,19 +595,23 @@ export function planOutbound(input: PlanInput, options: PlanOptions = {}): Plan 
   const stand = (reason: Reason, detail: string[], conflict: boolean): Standing => ({ state: conflict ? "conflict" : "held", reason, detail });
   /** How an item stands before any clash is settled: held, a conflict, or free to go. */
   const standingOf = (e: Entry): Standing | undefined => {
-    const hold = given.get(e.docId);
-    if (hold) return hold.reason === "changed-on-github" && pullable.has(e.docId) && carriable(e) && ours(e) ? { ...hold, state: "conflict" } : hold;
-    // What it leaves behind goes as it is now on GitHub, whatever GitHub made of it.
-    // A file it keeps but no longer sends is let go of, so GitHub's change to it is nothing to wait for.
-    const changed = e.item!.leaves
-      ? []
-      : [...e.recorded].filter(([p, sha]) => github.get(p) !== sha && github.get(p) !== e.target.get(p) && !(e.keeps.has(p) && !e.target.has(p))).map(([p]) => p);
     // Gone, and not leaving, with files where GitHub moved it: GitHub changed it, as surely as by an edit (ruling R72). Live, with
     // such files outside where it goes now: Bikeshed moved it elsewhere while a pass followed GitHub's move, so it waits as changed
     // on both sides, never sent beside GitHub's copy (ruling R87).
     const going = e.item!.state === "live" ? e.item!.path ?? mainPathOf(e.item!.layout!.paths.map((f) => f.repoPath)) : undefined;
     const elsewhere = (p: string) => going === undefined || (p !== going && !p.startsWith(`${going}/`));
     const movedAway = !e.item!.leaves ? (e.item!.movedTo ?? []).filter((p) => github.has(p) && elsewhere(p)) : [];
+    const hold = given.get(e.docId);
+    // Ingest's hold a pull request may carry, unless the document moved on both sides, Bikeshed's place against the one GitHub moved it
+    // to: a move is no change one carries, and carried at Bikeshed's place, merged, it would leave the document on GitHub twice (ruling
+    // R87). Moved on GitHub alone, its pull request changes it where it was, which a merge carries to where GitHub moved it.
+    const movedBoth = movedAway.length > 0 && going !== undefined && e.recorded.size > 0 && recordedPath(e, going) !== going;
+    if (hold) return hold.reason === "changed-on-github" && pullable.has(e.docId) && carriable(e) && ours(e) && !movedBoth ? { ...hold, state: "conflict" } : hold;
+    // What it leaves behind goes as it is now on GitHub, whatever GitHub made of it.
+    // A file it keeps but no longer sends is let go of, so GitHub's change to it is nothing to wait for.
+    const changed = e.item!.leaves
+      ? []
+      : [...e.recorded].filter(([p, sha]) => github.get(p) !== sha && github.get(p) !== e.target.get(p) && !(e.keeps.has(p) && !e.target.has(p))).map(([p]) => p);
     if (changed.length > 0 || movedAway.length > 0) {
       // Deleted for good, there is nothing to hold: every file its record names stays as GitHub has it, changed or not, since a
       // copy is a whole, and its record lets go of them (ruling 5a-R11).
@@ -640,9 +644,11 @@ export function planOutbound(input: PlanInput, options: PlanOptions = {}): Plan 
     if (taken.size === 0) return undefined;
     // Never sent, with GitHub's file at exactly a path it takes, or a file more in its directory: a conflict, carried in a pull request
     // from the head, whose settling makes the document GitHub's copy, that file included. In another letter case, or as the other
-    // kind, it waits.
+    // kind, it waits. So does a page of one file whose own path GitHub lacks, a picture it would write taken: closing could never make
+    // GitHub's copy the document's, with no page of it there, and a pull request would be let go of and opened again at each close.
     const exact = never && [...taken].every((u) => e.wanted.has(u) || more.includes(u));
-    return stand("taken-on-github", [...taken].sort(byString), exact && carriable(e));
+    const pageless = going !== undefined && e.wanted.has(going) && !taken.has(going);
+    return stand("taken-on-github", [...taken].sort(byString), exact && !pageless && carriable(e));
   };
   for (const docId of order) {
     const e = get(docId);

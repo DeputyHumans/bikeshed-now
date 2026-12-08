@@ -956,6 +956,12 @@ test("GitHub's file at exactly the path a never-sent document takes plans confli
     writes: [],
     items: { d1: { state: "conflict", reason: "taken-on-github", detail: ["docs/plan.md"], paths: {}, version: null, pull: { kind: "taken", files: { "docs/plan.md": A }, drop: [] } } },
   });
+  // A page and the picture it shows, never sent, GitHub holding both: the same, its page among them.
+  check({
+    input: { items: [live("d1", "docs/plan.md", { "docs/plan.md": A, "docs/img/x.png": B })], records: {}, github: { "docs/plan.md": C, "docs/img/x.png": C } },
+    writes: [],
+    items: { d1: { state: "conflict", reason: "taken-on-github", detail: ["docs/img/x.png", "docs/plan.md"] } },
+  });
   // A directory document never sent, GitHub holding one of exactly its files: the same.
   check({
     input: { items: [live("d1", "docs/plan", { "docs/plan/index.md": A, "docs/plan/a.png": B })], records: {}, github: { "docs/plan/index.md": C } },
@@ -978,6 +984,9 @@ test("in the Trash, over 100 MB, a shared copy, a letter-case clash, a move on b
   held(live("d1", "docs/plan.md", { "docs/plan.md": A }), { records: {}, github: { "docs/Plan.md": C } }, "taken-on-github");
   held(live("d1", "docs/plan.md", { "docs/plan.md": A }), { records: {}, github: { "docs/plan.md/x.png": C } }, "taken-on-github");
   held(live("d1", "docs/plan.md", { "docs/plan.md": A }, { noPull: true }), { records: {}, github: { "docs/plan.md": C } }, "taken-on-github");
+  // A page never sent whose own path is free, GitHub holding only a picture it would write: a close couldn't make GitHub's copy the
+  // document's, GitHub having no page of it, so a pull request would be let go of and opened again at every close. It waits.
+  held(live("d1", "docs/plan.md", { "docs/plan.md": A, "docs/img/x.png": B }), { records: {}, github: { "docs/img/x.png": C } }, "taken-on-github");
   held(live("d1", "docs/plan.md", { "docs/plan.md": B }, { noPull: true }));
   // Moved on both sides: Bikeshed's place against GitHub's (ruling R87).
   held(live("d1", "docs/b/plan.md", { "docs/b/plan.md": B }, { movedTo: ["docs/c/plan.md"] }), { records: { d1: rec({ "docs/a/plan.md": A }) }, github: { "docs/c/plan.md": A } });
@@ -985,6 +994,9 @@ test("in the Trash, over 100 MB, a shared copy, a letter-case clash, a move on b
   held(live("d1", "docs/b/plan.md", { "docs/b/plan.md": A }), { records: { d1: rec({ "docs/a/plan.md": A }) }, github: { "docs/a/plan.md": A, "docs/b/plan.md": C } }, "taken-on-github");
   // Ingest's own hold that a pull request may carry, for a document Bikeshed hasn't changed, waits.
   held(live("d1", "docs/plan.md", { "docs/plan.md": A }, { version: "v1", hold: { reason: "changed-on-github", pullable: true } }), changed);
+  // And one moved on both sides, Bikeshed's place against the one GitHub moved it to: a move is no change a pull request carries, and
+  // carried at Bikeshed's place, merging it would leave the document on GitHub twice (ruling R87).
+  held(live("d1", "docs/b/plan.md", { "docs/b/plan.md": B }, { hold: { reason: "changed-on-github", pullable: true }, movedTo: ["docs/c/plan.md"] }), { records: { d1: rec({ "docs/a/plan.md": A }) }, github: { "docs/c/plan.md": C } });
 });
 
 test("one a pull request carries already stands conflict whatever else, never sent, until a refusal, a withholding or leaving comes first", () => {

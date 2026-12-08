@@ -182,6 +182,13 @@ export async function runPulls(s: Send, g: Gathered, plan: Plan): Promise<{ wait
     const now = prOf(docId);
     // Where its pull request stands, read without narrowing `now`: each of these is one state among several.
     const is = { open: pullIsOpen(now), closed: closedPull(now), settled: settledPull(now), closing: closingPull(now) };
+    // Closed on GitHub before this loop, its document no longer syncing, refused, withheld or left alone by .bikeshedignore: nothing
+    // will settle it, so it is let go of as one settled is, its branch deleted while still Bikeshed's own, nothing in Bikeshed dropped
+    // (call 7).
+    if (!seen.has(docId) && is.closed && served(docId) && (planned.state === "refused" || (planned.state === "held" && planned.reason === "public-repo"))) {
+      todo.push({ docId, planned, act: "finish", pr: now });
+      continue;
+    }
     // Seen closed this loop: its number is said until ingest settles it; let go of, a bot having closed it, a new one opens next loop.
     if (seen.has(docId) || is.closed) {
       if (planned.state === "conflict" && now?.number !== undefined) planned.pr = now.number;

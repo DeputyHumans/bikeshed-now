@@ -596,6 +596,26 @@ for (const [why, stop] of [
   });
 }
 
+for (const [why, stop] of [
+  ["left alone by .bikeshedignore", (w) => w.push({ ".bikeshedignore": "deck/\n" })],
+  ["moved out of the tree", (w) => void (w.doc("deck").folderId = "plain")],
+]) {
+  test(`one a person closed before its document stopped syncing, ${why}, is let go of: its branch deleted, nothing of Bikeshed's dropped`, async () => {
+    // Nothing will settle it while the document doesn't sync: it would keep its record's pull request, and Bikeshed's branch, for good.
+    const w = world();
+    await opened(w);
+    w.closePull(1);
+    stop(w);
+    for (let i = 0; i < 3; i++) {
+      w.clock += 3 * MIN;
+      await w.kick();
+    }
+    assert.deepEqual([ours(w), w.item("deck")?.pr, said(w, "deck").pr], [[], undefined, undefined]);
+    assert.deepEqual([pulls(w)[0].state, pulls(w)[0].comments], ["closed", []], "theirs, closed as they left it");
+    assert.equal(w.doc("deck").currentVersion, "v2", "Bikeshed's copy kept");
+  });
+}
+
 test("a branch a person pushed to is not deleted", async () => {
   const w = world();
   await opened(w);

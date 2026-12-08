@@ -367,6 +367,15 @@ const pathOf = (rec: ItemRecord) => rec.path ?? mainPath(Object.keys(rec.paths))
 /** A record's shape, from where the send's layout takes it (`recordShape`); one naming no file yet reads as a directory, as `shapeOf` reads it. */
 const shapeOfRecord = (rec: ItemRecord) => recordShape(rec) ?? "directory";
 
+/** What a loose page writes beside its page and the copies it holds, each path to its path in the version, but those `gone` from it. */
+function keptLoose(rec: ItemRecord, rels: Map<string, string>, gone: ReadonlySet<string>): { writes: Map<string, string>; copies: Map<string, string> } {
+  const page = pathOf(rec);
+  return {
+    writes: new Map([...rels].filter(([p, rel]) => Object.hasOwn(rec.paths, p) && p !== page && !gone.has(rel))),
+    copies: new Map([...rels].filter(([p, rel]) => Object.hasOwn(rec.shown?.copies ?? {}, p) && !gone.has(rel))),
+  };
+}
+
 /** The page of a version: the file a one-file document is. */
 const pageOf = (v: DocumentData) =>
   typeof v.sourceEntry === "string" ? v.sourceEntry : v.format === "markdown" ? "index.md" : typeof v.entry === "string" ? v.entry : "index.html";
@@ -1854,8 +1863,12 @@ class Run {
     const pathAt = new Map([...(loose ?? [])].map(([p, rel]) => [rel, p]));
     const removed = (rel: string) => (shapeOfRecord(rec) === "file" ? pathAt.get(rel) ?? pathOf(rec) : join(pathOf(rec), rel));
     const detail = [...put.map((f) => f.repoPath), ...a.remove.map(removed)].sort(byString);
-    // Settling a pull request with nothing to bring: its record still agrees GitHub's copy (call 6).
-    if (put.length === 0 && a.remove.length === 0) return a.settle ? { bytes: 0, ready: { overlay: [], remove: [], detail: [] } } : { bytes: 0 };
+    // Settling a pull request with nothing to bring: its record still agrees GitHub's copy (call 6), a loose page's what it writes and
+    // the copies it holds with it, as any revise of one agrees them.
+    if (put.length === 0 && a.remove.length === 0) {
+      if (!a.settle) return { bytes: 0 };
+      return { bytes: 0, ready: { overlay: [], remove: [], detail: [], ...(loose ? { loose: keptLoose(rec, loose, new Set()) } : {}) } };
+    }
     const order = [...put.filter((f) => isAgentInstructions(f.repoPath)), ...put.filter((f) => !isAgentInstructions(f.repoPath))];
     const read = await this.readWhole(order, { where: "ingest", unit: a.docId });
     if ("late" in read) return { bytes: read.bytes, late: true };
@@ -1894,10 +1907,7 @@ class Run {
     rels: Map<string, string>,
     got: Map<string, Buffer>,
   ): Promise<{ bytes: number; late: true } | { bytes: number; overlay: { rel: string; data: Buffer }[]; remove: string[]; loose: NonNullable<Ready["loose"]> }> {
-    const gone = new Set(a.remove);
-    const page = pathOf(rec);
-    const writes = new Map([...rels].filter(([p, rel]) => Object.hasOwn(rec.paths, p) && p !== page && !gone.has(rel)));
-    const copies = new Map([...rels].filter(([p, rel]) => Object.hasOwn(rec.shown!.copies, p) && !gone.has(rel)));
+    const { writes, copies } = keptLoose(rec, rels, new Set(a.remove));
     const pageRel = pageOf(v);
     const changed = a.put.some((f) => f.rel === pageRel || textKindOf(f.rel) === "css");
     const none = { bytes: 0, overlay: [], remove: [], loose: { writes, copies } };
@@ -2643,7 +2653,9 @@ class Run {
    * GitHub's removal of a folder, it and each document and folder inside
    * judged as the Trash's own writes read them: a document this pass read in
    * the same folder, live and still at its record's version with no draft and
-   * live, or in the Trash or unpublished and still so; a folder this pass read
+   * live (one whose pull request this loop settles, still the version and the
+   * draft that carried, which goes to the Trash with it), or in the Trash or
+   * unpublished and still so; a folder this pass read
    * under the same parent, the removed one included. Anything else, one it
    * never read included, is Bikeshed's change, so the folder stays where it
    * is, held by nothing, the send sees the change, and its mapping keeps the
@@ -2660,10 +2672,15 @@ class Run {
       const rec = this.mine.get(id);
       // A listing names somebody else's folder: the home this pass read it in is its own record's.
       const home = listed?.placed ? listed.data.folderId : listed?.folderId;
+      // One whose pull request this loop settles is weighed as the settle weighs it: unchanged while it is still the version and the
+      // draft its pull request carried, which goes to the Trash with it (call 6, ruling 5a-R28).
+      const carried = this.settling.get(id)?.carried;
+      const unchanged = (d: DocumentData) =>
+        carried ? d.currentVersion === carried.version && currentDraftOf(d) === carried.draft && (carried.draft !== undefined || !drafted(d)) : !!rec && d.currentVersion === rec.version && !drafted(d);
       const same = !listed || data.folderId !== home
         ? false
         : live(listed.data)
-          ? !!rec && live(data) && data.currentVersion === rec.version && !drafted(data)
+          ? live(data) && unchanged(data)
           : !live(data) && isTrashed(data) === isTrashed(listed.data) && data.currentVersion === listed.data.currentVersion;
       return same ? null : CHANGED;
     };
@@ -2697,7 +2714,10 @@ class Run {
     for (const [docId, rec] of this.mine) {
       if (this.untouched.has(docId)) continue;
       const now = this.movedNow.has(docId) ? this.movedNow.get(docId) : rec.moved;
-      const want = this.movedWant.get(docId) ?? (now !== undefined && !this.entries.holds(now, shapeOfRecord(rec)) ? undefined : now);
+      // A record of a pull request's alone names no file: its shape is what its pull request carried, as the settle read it.
+      const d = this.docs.get(docId);
+      const shape = recordShape(rec) ?? (d && this.settling.has(docId) ? this.carriedShape(d, rec) : undefined) ?? shapeOfRecord(rec);
+      const want = this.movedWant.get(docId) ?? (now !== undefined && !this.entries.holds(now, shape) ? undefined : now);
       const followed = want !== undefined && this.holds.has(docId) ? this.followedWant.get(docId) : undefined;
       if (want !== now || followed !== this.followedOf(docId)) changes.push([docId, want, followed]);
     }

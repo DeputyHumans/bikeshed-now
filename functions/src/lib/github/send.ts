@@ -1292,29 +1292,45 @@ function withCopies(items: PlanItem[], g: Gathered, github: ReadonlyMap<string, 
  * - no page there, pictures alone say: no difference, and the item goes
  *   beside what GitHub holds (ruling 5a-R35).
  *
+ * A document of one file never sent, whose exact path GitHub has where
+ * another record claims it (`claimed`: where GitHub renamed or moved that
+ * record's document, say), is held `taken-on-github` too, naming the path:
+ * the file is that record's, so neither a pull request nor a settle may
+ * make it this document's, and a pull request opened for it would be let go
+ * of at each close only to open again (ruling 5a-R40's rule, for one file).
+ * A pull request open for it already carries it on as before (call 5).
+ *
  * The branch is walked once for all of them.
  */
 function withBeneath(items: PlanItem[], g: Gathered, github: ReadonlyMap<string, TreeEntry>, ignored: (path: string, dir: boolean) => boolean, claimed: Send["claimed"]): PlanItem[] {
   const dirs = new Map<string, PlanItem>();
+  const files = new Set<string>();
   for (const it of items) {
     const rec = g.records.get(it.docId);
     if (it.state !== "live" || it.path === undefined || it.hold || it.refuse || it.withheld || (rec && (Object.keys(rec.paths).length > 0 || rec.version !== null))) continue;
-    if (!it.layout || it.layout.paths.length === 0 || it.layout.paths.some((f) => f.repoPath === it.path)) continue;
+    if (!it.layout || it.layout.paths.length === 0) continue;
+    if (it.layout.paths.some((f) => f.repoPath === it.path)) {
+      if (github.has(it.path)) files.add(it.docId);
+      continue;
+    }
     dirs.set(it.path, it);
   }
-  if (dirs.size === 0) return items;
+  if (dirs.size === 0 && files.size === 0) return items;
   const found = new Map<string, [string, TreeEntry][]>();
-  for (const [path, e] of github) {
-    for (let at = path.lastIndexOf("/"); at > 0; at = path.lastIndexOf("/", at - 1)) {
-      const it = dirs.get(path.slice(0, at));
-      if (!it) continue;
-      (found.get(it.docId) ?? found.set(it.docId, []).get(it.docId)!).push([path, e]);
-      break;
+  if (dirs.size > 0) {
+    for (const [path, e] of github) {
+      for (let at = path.lastIndexOf("/"); at > 0; at = path.lastIndexOf("/", at - 1)) {
+        const it = dirs.get(path.slice(0, at));
+        if (!it) continue;
+        (found.get(it.docId) ?? found.set(it.docId, []).get(it.docId)!).push([path, e]);
+        break;
+      }
     }
   }
-  if (found.size === 0) return items;
+  if (found.size === 0 && files.size === 0) return items;
   const owned = ownedByRecords(g.records, claimed ?? []);
   return items.map((it) => {
+    if (files.has(it.docId)) return owned(it.docId).claimed(it.path!) ? { ...it, hold: { reason: "taken-on-github", detail: [it.path!] } } : it;
     const there = found.get(it.docId);
     const live = g.live.get(it.docId);
     if (!there || !live) return it;
