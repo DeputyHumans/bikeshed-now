@@ -51,7 +51,8 @@
 //   POST  pulls {title, head, base, body}        -> 201; 422 for a branch it does not know, when a pull request is open for that head, or
 //                                                    "No commits between" when the head holds no commit the base doesn't
 //   GET   git/commits/{sha}                      -> {sha, tree: {sha}, parents: [{sha}]}; 404 for a sha that is no commit
-//   PATCH pulls/{n} {state: closed|open}         -> 200; a merged one stays closed
+//   PATCH pulls/{n} {state: closed|open, base?}  -> 200; a merged one stays closed; `base` retargets an open one onto a branch the
+//                                                    repository has, 422 for a branch it doesn't or a closed pull request
 //   POST  issues/{n}/labels {labels}             -> 200 the labels; POST issues/{n}/comments {body} -> 201
 //   POST  pulls/{n}/requested_reviewers {reviewers} -> 201; 422 for a login `collaborators` ({ [repoId]: [login] }, when set) does not list
 // `gh.updateBranch(repoId, n, {files?})` is a person pressing Update branch: the base merged into the pull request's branch, two parents.
@@ -583,6 +584,12 @@ function fakeGithub(options = {}) {
       const p = pullOf(repoId, Number(m[1]));
       if (!p) return json(404, { message: "Not Found" });
       if (b.state !== undefined && b.state !== "open" && b.state !== "closed") return invalid("state is invalid");
+      // Retargeting, as Edit beside the title does: only while it is open, and only onto a branch the repository has.
+      if (b.base !== undefined) {
+        if (typeof b.base !== "string" || !headOf(repoId, b.base)) return invalid("Proposed base branch was not found");
+        if (p.state !== "open") return invalid("Cannot change the base branch of a closed pull request.");
+        p.base = b.base;
+      }
       if (typeof b.title === "string") p.title = b.title;
       if (typeof b.body === "string") p.body = b.body;
       if (b.state === "closed" && p.state === "open") closeIt(repoId, p, false);

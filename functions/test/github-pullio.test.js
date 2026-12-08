@@ -257,6 +257,25 @@ test("gh.closePull closes without merging, and a merge needs no resolution when 
   assert.equal((await io.getPull(api(), 101, 1)).merged, true);
 });
 
+test("a pull request retargeted onto another branch says its base, lists under it, and merges into it; GitHub refuses a branch it hasn't, or a closed one", async () => {
+  const w = newWorld();
+  await branched(w);
+  await io.openPull(api(), 101, { title: "t", head: "bikeshed/handbook", base: "main", body: "" });
+  w.gh.state.branches[101].release = { ...w.gh.state.branches[101].main };
+  await assert.rejects(api().patch("/repositories/101/pulls/1", { base: "nowhere" }), lasting(422));
+  assert.equal((await io.getPull(api(), 101, 1)).baseRef, "main", "a refused retarget changes nothing");
+  await api().patch("/repositories/101/pulls/1", { base: "release" });
+  assert.equal((await io.getPull(api(), 101, 1)).baseRef, "release");
+  assert.deepEqual([(await io.listOpenPulls(api(), 101, "main")).length, (await io.listOpenPulls(api(), 101, "release")).map((p) => p.number)], [0, [1]], "listed under its base alone");
+  const mainHead = w.head().sha;
+  w.gh.mergePull(101, 1, { method: "merge" });
+  assert.equal(w.head().sha, mainHead, "the connected branch as it was");
+  assert.equal(w.files(w.gh.state.branches[101].release.tree)["a.md"], "mine", "merged into the branch it went to");
+  const merged = await io.getPull(api(), 101, 1);
+  assert.deepEqual([merged.state, merged.merged, merged.baseRef], ["closed", true, "release"]);
+  await assert.rejects(api().patch("/repositories/101/pulls/1", { base: "main" }), lasting(422));
+});
+
 test("pullFiles lists a pull request's own changes, its head against where it left the base, paged; none for a number GitHub doesn't have (ruling 5a-R43)", async () => {
   const w = newWorld();
   w.push({ "a.md": "a0", "gone.md": "g" });

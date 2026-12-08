@@ -616,6 +616,90 @@ for (const [why, stop] of [
   });
 }
 
+// --- Withheld from a public repository: a filed document made private (P6, ruling 5a-R45) ------------------------------------
+
+/**
+ * A public repository, Ana's Handbook public and Guides within it reaching as far, and Ben's Travel filed into Guides by Dana, public
+ * and synced there, the only page of docs/Guides; then GitHub edits it and Ben publishes v2, a draft of v2 saved as well with `drafted`:
+ * pull request #1 carries Bikeshed's copy. Travel's draft prefix, when it has one.
+ */
+async function filedPublic(w, { drafted } = {}) {
+  const { folder } = require("./github-world.js");
+  const { persistDocMembership } = require("../lib/lib/folders.js");
+  const { fileDocument } = require("../lib/lib/placements.js");
+  Object.assign(w.gh.state.repos[7][0], { visibility: "public", private: false });
+  Object.assign(w.store.get(CONN), { visibility: "public", private: false });
+  const reach = [{ folderId: "hb", visibility: "public", expiresAt: null }];
+  Object.assign(w.store.get("folders/hb"), { visibility: "public", reach });
+  Object.assign(w.store.get("folders/guides"), { reach });
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  w.store.set("folders/bens", folder("bens", "Ben's", null, [], "ben"));
+  w.store.set("profiles/u-dana", { name: "Dana R", chosen: true });
+  w.store.set("users/u-dana", { uid: "u-dana", email: "dana@example.com" });
+  const guides = w.store.get("folders/guides");
+  for (const key of ["members", "suggesterMembers", "editorMembers"]) guides[key] = [...guides[key], "dana@example.com"].sort();
+  guides.editors = ["dana@example.com"];
+  w.publish("travel", "bens", { title: "Travel", by: "ben", ...md("# Travel\n") });
+  Object.assign(w.doc("travel"), { editors: ["dana@example.com"] });
+  await w.run(() => persistDocMembership(w.db, w.db.collection("docs").doc("travel")));
+  await w.run(() => fileDocument(ctxOf(w, "dana"), { id: "travel", ref: w.db.collection("docs").doc("travel"), data: w.doc("travel") }, { folder: "guides", role: "editor" }));
+  w.doc("travel").visibility = "public";
+  await w.pass();
+  assert.equal(w.files()["docs/Guides/travel.md"], "# Travel\n");
+  w.push({ "docs/Guides/travel.md": "# Travel, on GitHub\n" });
+  w.publish("travel", "bens", { title: "Travel", by: "ben", ...md("# Travel, in Bikeshed\n") });
+  const prefix = drafted ? draft(w, "travel", drafted) : undefined;
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual([pulls(w).map((p) => [p.number, p.state]), said(w, "travel").state, w.item("travel").pr.carried], [[[1, "open"]], "conflict", { version: "v2", ...(prefix ? { draft: prefix } : {}) }]);
+  return prefix;
+}
+/** Whether any commit of the repository's, on any branch, holds `text` anywhere. */
+const inAnyCommit = (w, text) => Object.entries(w.gh.state.commits).some(([k, c]) => k.startsWith("101:") && Object.values(w.files(c.tree)).includes(text));
+/** Travel's listings, by folder. */
+const listedIn = (w) => (w.doc("travel").placements ?? []).map((x) => x.folderId).sort();
+
+test("a filed document made private while its pull request is open in a public repository: closed with the stopped comment, its branch deleted, the private version in no commit, its pr let go (P6)", async () => {
+  const w = world();
+  await filedPublic(w);
+  w.doc("travel").visibility = "private";
+  w.publish("travel", "bens", { title: "Travel", by: "ben", ...md("# Travel, private now\n") });
+  w.clock += MIN;
+  await w.kick();
+  const [pr] = pulls(w);
+  assert.deepEqual([pr.state, pr.merged, pr.comments], ["closed", false, ["Bikeshed closed this: travel.md no longer syncs with main."]]);
+  assert.deepEqual(ours(w), [], "its branch deleted");
+  assert.equal(inAnyCommit(w, "# Travel, private now\n"), false, "the private version is in no commit, on any branch");
+  assert.equal(w.files()["docs/Guides/travel.md"], undefined, "and what it had on the branch goes, as a withheld document's does");
+  assert.deepEqual([w.item("travel")?.pr, said(w, "travel").state, said(w, "travel").reason, said(w, "travel").pr], [undefined, "held", "public-repo", undefined]);
+  assert.deepEqual([listedIn(w), w.store.get("folders/guides").trashed], [["guides"], undefined], "still filed where Dana filed it");
+  w.clock += MIN;
+  await w.kick();
+  assert.equal(pulls(w).length, 1, "no pull request opens for it");
+});
+
+for (const end of ["closed", "merged"]) {
+  test(`one a person ${end} before its filed document was made private in a public repository is let go of, never settled: its draft kept, no version from GitHub, its listing and folder where they were (P6, ruling 5a-R45)`, async () => {
+    const w = world();
+    const prefix = await filedPublic(w, { drafted: "# Travel, a draft\n" });
+    if (end === "merged") w.mergePull(1, { files: { "docs/Guides/travel.md": "# Travel, merged\n" } });
+    else w.closePull(1);
+    // Before any pass reads the answer, Ben makes it private: it no longer syncs, so nothing of GitHub's becomes it.
+    w.doc("travel").visibility = "private";
+    for (let i = 0; i < 3; i++) {
+      w.clock += 3 * MIN;
+      await w.kick();
+    }
+    const vs = [...w.store.keys()].filter((k) => k.startsWith("docs/travel/versions/") && k.split("/").length === 4).map((k) => k.split("/")[3]).sort();
+    assert.deepEqual([vs, w.doc("travel").currentVersion], [["v1", "v2"], "v2"], "no version from GitHub");
+    assert.deepEqual([w.doc("travel").draft?.storagePrefix, [...w.bucket.objects.keys()].some((k) => k.startsWith(`${prefix}/`))], [prefix, true], "the draft kept, its bytes too");
+    assert.deepEqual([pulls(w).map((p) => [p.number, p.state, p.merged, p.comments.length]), ours(w), w.item("travel")?.pr], [[[1, "closed", end === "merged", 0]], [], undefined], "theirs, as they left it; Bikeshed's branch deleted; its pr let go");
+    assert.deepEqual([listedIn(w), w.store.get("folders/guides").trashed], [["guides"], undefined], "still filed where Dana filed it, and Guides not in the Trash");
+    assert.deepEqual([said(w, "travel").state, said(w, "travel").reason], ["held", "public-repo"]);
+    assert.equal(w.files()["docs/Guides/travel.md"], undefined, "what was on the branch goes, as a withheld document's does");
+  });
+}
+
 test("a branch a person pushed to is not deleted", async () => {
   const w = world();
   await opened(w);

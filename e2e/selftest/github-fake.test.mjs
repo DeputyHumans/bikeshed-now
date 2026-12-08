@@ -602,6 +602,22 @@ test("pull requests as the unit fake serves them: a branch made and deleted by r
   assert.deepEqual([still.state, still.merged, still.merged_at !== null], ["closed", true, true], "and a merged one stays merged");
   assert.equal((await control("GET", `/scenarios/${sid}/repos/${repo.id}/pulls/1/merge`)).status, 405);
   assert.equal((await control("POST", `/scenarios/${sid}/repos/${repo.id}/pulls`)).status, 405);
+  // Retargeting, as Edit beside the title does: onto a branch the repository has, while open; then it lists and merges there.
+  await own("bikeshed/e");
+  assert.equal((await ref("release", (await call("GET", `${byId}/branches/main`)).json.commit.sha)).status, 201);
+  assert.equal((await call("POST", `${byId}/pulls`, { title: "e", head: "bikeshed/e", base: "main", body: "" })).json.number, 5);
+  assert.equal((await call("PATCH", `${byId}/pulls/5`, { base: "nowhere" })).status, 422, "a branch the repository hasn't");
+  assert.equal((await call("GET", `${byId}/pulls/5`)).json.base.ref, "main", "a refused retarget changes nothing");
+  const moved = await call("PATCH", `${byId}/pulls/5`, { base: "release" });
+  assert.deepEqual([moved.status, moved.json.base.ref], [200, "release"]);
+  assert.deepEqual([(await listed("?state=open&base=main")).json.map((p) => p.number), (await listed("?state=open&base=release")).json.map((p) => p.number)], [[], [5]], "listed under its base alone");
+  const mainAt = (await call("GET", `${byId}/branches/main`)).json.commit.sha;
+  const intoRelease = await merge(5, { method: "merge" });
+  assert.equal(intoRelease.status, 200);
+  assert.deepEqual([(await call("GET", `${byId}/branches/release`)).json.commit.sha, (await call("GET", `${byId}/branches/main`)).json.commit.sha], [intoRelease.json.commit, mainAt], "merged into the branch it went to, the connected one as it was");
+  const mergedThere = (await call("GET", `${byId}/pulls/5`)).json;
+  assert.deepEqual([mergedThere.state, mergedThere.merged, mergedThere.base.ref], ["closed", true, "release"]);
+  assert.equal((await call("PATCH", `${byId}/pulls/5`, { base: "main" })).status, 422, "a closed one keeps its base");
 });
 
 async function tokenOf(f, repo) {

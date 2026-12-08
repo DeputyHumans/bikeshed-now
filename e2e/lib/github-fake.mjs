@@ -93,8 +93,9 @@
  *   POST pulls {title, head, base, body}           201; 422 for a branch it
  *        does not know, when a pull request is open for that head, or "No
  *        commits between" when the head holds no commit the base doesn't
- *   PATCH pulls/{n} {state, title?, body?}         200; a merged one is not
- *        reopened (422)
+ *   PATCH pulls/{n} {state, title?, body?, base?}  200; a merged one is not
+ *        reopened (422); `base` retargets an open one onto a branch the
+ *        repository has, 422 for a branch it doesn't or a closed one
  *   POST issues/{n}/labels {labels}, issues/{n}/comments {body},
  *        pulls/{n}/requested_reviewers {reviewers}  200, 201, 201; the last
  *        is 422 for a login that is not the scenario's user or an account of
@@ -1018,6 +1019,12 @@ export async function startGithubFake({ listenPort = 0, host = "127.0.0.1", conf
       const p = pullOf(r, Number(m[1]));
       if (!p) return [404, notFound];
       if (b.state !== undefined && b.state !== "open" && b.state !== "closed") return invalid("state is invalid");
+      // Retargeting, as Edit beside the title does: only while it is open, and only onto a branch the repository has.
+      if (b.base !== undefined) {
+        if (typeof b.base !== "string" || !r.repo.branches[b.base]) return invalid("Proposed base branch was not found");
+        if (p.state !== "open") return invalid("Cannot change the base branch of a closed pull request.");
+        p.base = b.base;
+      }
       if (typeof b.title === "string") p.title = b.title;
       if (typeof b.body === "string") p.body = b.body;
       if (b.state === "closed" && p.state === "open") settle(r, p, false);

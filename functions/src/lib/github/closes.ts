@@ -25,10 +25,14 @@
  * kept closer is from an earlier close, is a person's. One Bikeshed is
  * closing itself is never seen so.
  *
+ * A pull request retargeted to another branch and merged or closed there is
+ * let go of as a bot's close is: the connected branch never had that answer.
+ *
  * **Let go of** (`settledPull`): settled, or found changed in Bikeshed since
  * it was carried, ingest writes `closing` beside `closed`, and the pulls step
- * deletes its branch while Bikeshed's commit is still its head, so a branch a
- * person pushed to after closing stays, and lets `pr` go (`finishSettled`).
+ * deletes its branch while Bikeshed's commit is still its head, or, merged,
+ * the head GitHub merged, so a branch a person pushed to after closing stays,
+ * and lets `pr` go (`finishSettled`).
  */
 
 import type { DocumentData } from "firebase-admin/firestore";
@@ -293,8 +297,9 @@ export async function seeClosed(gh: Gh, conn: DocumentData, open: [string, Place
       return { seen, ...stopped(error) };
     }
     if (pull?.state !== "closed") continue;
-    if (!pull.merged && closerOf(conn.closers, pull, p.now()) === "bot") {
-      // A bot's close changes nothing in Bikeshed: the document, still changed on both sides, gets a new pull request.
+    if (pull.baseRef !== gh.branch || (!pull.merged && closerOf(conn.closers, pull, p.now()) === "bot")) {
+      // A bot's close changes nothing in Bikeshed, and nor does a merge or a close into another branch, the pull request retargeted
+      // there: the connected branch never had that answer (ruling 5a-R56). The document, still changed on both sides, gets a new one.
       try {
         await finishSettled(gh, docId, at, pr);
       } catch (error) {
@@ -305,7 +310,7 @@ export async function seeClosed(gh: Gh, conn: DocumentData, open: [string, Place
       seen.set(docId, null);
       continue;
     }
-    const marked: PullRecord = { ...pr, closed: { merged: pull.merged, at: pull.closedAt ?? p.now(), bot: false } };
+    const marked: PullRecord = { ...pr, closed: { merged: pull.merged, at: pull.closedAt ?? p.now(), bot: false, ...(pull.merged && pull.headSha !== "" ? { head: pull.headSha } : {}) } };
     if (await keepPr(p, docId, at, pr, marked)) seen.set(docId, marked);
   }
   return { seen };
@@ -313,12 +318,13 @@ export async function seeClosed(gh: Gh, conn: DocumentData, open: [string, Place
 
 /**
  * Let go of a pull request seen closed, settled or let go of in Bikeshed: its branch deleted while Bikeshed's commit is still its head,
- * so a branch a person pushed to after closing stays, and `pr` dropped under the lease. GitHub failing the deletion for now leaves the
- * branch, logged; a wait it asks for is thrown.
+ * or, merged, while its head is still the one GitHub merged, a person's commit included, as GitHub's own Delete branch does, the pull
+ * request keeping every commit it merged (ruling 5a-R56); so a branch a person pushed to after the close or the merge stays. `pr`
+ * dropped under the lease. GitHub failing the deletion for now leaves the branch, logged; a wait it asks for is thrown.
  */
 export async function finishSettled(gh: Gh, docId: string, at: Place, pr: PullRecord): Promise<void> {
   try {
-    await deleteOwn(gh, pr, [pr.head ?? pr.base, pr.next]);
+    await deleteOwn(gh, pr, [pr.head ?? pr.base, pr.next, pr.closed?.merged ? pr.closed.head : undefined]);
   } catch (error) {
     if (!(error instanceof GithubError) || rateLimited(error)) throw error;
     console.warn(`[github] a settled pull request's branch is left: ${gh.p.connId} ${error.status}`);

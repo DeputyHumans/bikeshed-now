@@ -175,6 +175,7 @@ import { getPull, pullFiles, readCommit } from "./pullio";
 import { compareCommits, descent, Paused, readMappingTrees, type TreeEntry } from "./branch";
 import { answers, leaveOut, letGo, letGoListed, putBackEvery, settleGone, spend, tripBreaker, verdict, type Verdict } from "./breaker";
 import { classify, directoryReading } from "./classify";
+import { repoMayHold } from "./connect";
 import { GithubError, installationApi, type GithubApi } from "./client";
 import { gitBlobSha, isUtf8Text } from "./gitsha";
 import { IMPORTED_MODES, leftOut, planInbound, type InboundAction, type InboundDoc, type InboundHold, type InboundHoldEntry, type InboundInput, type InboundPlan } from "./inbound";
@@ -662,14 +663,18 @@ class Run {
    * Each record whose pull request the pulls step saw merged or closed by a person (lib/github/closes.ts), asked about again before it
    * is settled (call 6):
    * - reopened since, it is open again and nothing settles;
+   * - merged or closed into a branch other than the connected one, retargeted there, it is let go of as a bot's close is: the
+   *   connected branch never had that answer (ruling 5a-R56);
    * - closed by a bot, by who the webhook keeps closed it now (`closerOf`, read afresh), it is let go of, nothing changed in Bikeshed;
    *   closed with no closer kept for it yet, its webhook possibly on its way, it waits;
    * - carried further after GitHub closed it, Bikeshed's commit on its branch past the head GitHub closed it at, what the record says it
    *   carried was never in what was merged or closed: let go of, as stale; and so is one GitHub's compare can't place for good, whose
    *   carry may have been (`descent`), so nothing is dropped on a guess;
    * - otherwise still closed, this loop settles it.
-   * GitHub failing to say for now, it waits, read as open. One whose document left the trees this pass reads, or that carried nothing,
-   * is let go of. A wait GitHub asks for is thrown, for the pass to keep.
+   * GitHub failing to say for now, it waits, read as open. One whose document left the trees this pass reads, that carried nothing, or
+   * whose document a public or internal repository may no longer hold, withheld, is let go of: a document no longer syncing has no
+   * copy on GitHub to become, and its copy there goes as any withheld document's does, which settling would read as GitHub's removal
+   * (ruling 5a-R45). A wait GitHub asks for is thrown, for the pass to keep.
    */
   private async seeSettling(): Promise<void> {
     let closers: unknown;
@@ -677,7 +682,7 @@ class Run {
     for (const [docId, rec] of [...this.mine].sort(([a], [b]) => byString(a, b))) {
       const pr = rec.pr;
       if (!closedPull(pr)) continue;
-      if (!this.docs.has(docId) || pr.number === undefined || pr.carried === undefined) {
+      if (!this.docs.has(docId) || pr.number === undefined || pr.carried === undefined || (await this.withheld(docId))) {
         await this.letGo(docId);
         continue;
       }
@@ -699,6 +704,10 @@ class Run {
       if (seen?.state === "open") {
         const { closed: _closed, ...open } = pr;
         await this.writePr(docId, pr, open);
+        continue;
+      }
+      if (seen && seen.baseRef !== String(this.s.conn.branch)) {
+        await this.letGo(docId);
         continue;
       }
       if (seen && !seen.merged) {
@@ -807,6 +816,17 @@ class Run {
       if (error instanceof Paused) return null;
       throw error;
     }
+  }
+
+  /**
+   * Whether a document listed here by somebody else, filed, is one a public or internal repository may not hold now, as the send
+   * withholds it (lib/github/send.ts, ruling R47): it no longer syncs. A document at home goes with its folder, and is never withheld.
+   */
+  private async withheld(docId: string): Promise<boolean> {
+    const d = this.docs.get(docId);
+    if (!d?.placed) return false;
+    const home = (folderId: string) => this.db.collection("folders").doc(folderId).get().then((snap) => snap.data());
+    return !(await repoMayHold(this.s.conn.visibility, d.data, home, this.p.now()));
   }
 
   /** Let go of a pull request seen closed, settled or not: `closing` beside `closed`, and the pulls step deletes its branch and lets `pr` go. */

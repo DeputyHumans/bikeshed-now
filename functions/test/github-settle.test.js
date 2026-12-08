@@ -7,6 +7,7 @@ const { randomBytes } = require("node:crypto");
 const { useWorldEnv, world, md, html, gitSha, MIN, C } = require("./github-world.js");
 const { isTrashed } = require("../lib/lib/acl.js");
 const { listedHash } = require("./stored.js");
+const { installationApi } = require("../lib/lib/github/client.js");
 
 useWorldEnv();
 
@@ -878,7 +879,7 @@ for (const [label, add] of [["a picture", { "docs/guide/diagram.png": Buffer.con
     const [path] = Object.keys(add);
     assert.deepEqual([said(w, "guide").state, versions(w, "guide")], ["synced", ["v1", "v2"]]);
     assert.deepEqual(w.store.get(`docs/guide/versions/v2`).files.slice().sort(), [path.slice("docs/guide/".length), "index.html", "index.md", "shot.png"].sort(), "the merged file is in the next version");
-    assert.deepEqual([pulls(w).map((p) => [p.number, p.state]), w.item("guide").pr, ours(w)], [[[1, "closed"]], undefined, ["bikeshed/guide"]], "settled, no new pull request, the branch a person pushed to left");
+    assert.deepEqual([pulls(w).map((p) => [p.number, p.state]), w.item("guide").pr, ours(w)], [[[1, "closed"]], undefined, []], "settled, no new pull request, and the branch deleted at the head GitHub merged, a person's commit, as GitHub's Delete branch does (ruling 5a-R56)");
     assert.deepEqual(holds(w, add), named(add), "and GitHub keeps it");
   });
 }
@@ -1090,4 +1091,98 @@ test("a merged taken pull request whose files GitHub won't list can't say which 
   await settles(w);
   assert.equal(w.asked("GET", "/pulls/1/files").length > 0, true, "it asked");
   assert.deepEqual([versions(w, "guide"), said(w, "guide").state, pulls(w).map((p) => [p.number, p.state])], [["v1"], "conflict", [[1, "closed"], [2, "open"]]], "let go of, and the difference in a pull request of its own");
+});
+
+// --- A pull request retargeted, a merged one's branch, and who a settle names (ruling 5a-R56) ------------------------------
+
+/** A person retargets pull request `n` to `base` on GitHub, as Edit does beside its title. */
+const retarget = (n, base) => installationApi(7, 101).patch(`/repositories/101/pulls/${n}`, { base });
+/** A branch `name` made on GitHub at the connected branch's head. */
+const branchAtHead = (w, name) => (w.gh.state.branches[101][name] = { ...w.gh.state.branches[101].main });
+
+for (const end of ["merged", "closed"]) {
+  test(`a pull request retargeted to another branch and ${end} there is let go of as a bot's close is: nothing dropped, nothing settles, and a new one opens while the document is still changed on both sides (ruling 5a-R56)`, async () => {
+    const w = world();
+    const { prefix } = await opened(w, { drafted: "# Plan, a draft\n" });
+    const mainHead = w.head().sha;
+    branchAtHead(w, "release");
+    await retarget(1, "release");
+    assert.equal(pulls(w)[0].base, "release");
+    if (end === "merged") w.gh.mergePull(101, 1, { method: "merge", files: { "docs/plan.md": "# Plan, a draft\n" } });
+    else w.gh.closePull(101, 1);
+    // Its delivery names another branch, so no closer is kept for this connection: past the grace, it would read as a person's.
+    const marked = [];
+    w.tap({ before: () => void marked.push(w.item("plan")?.pr?.closed !== undefined) });
+    w.clock += 3 * MIN;
+    await w.kick();
+    w.clock += MIN;
+    await w.kick();
+    w.tap({});
+    assert.ok(!marked.includes(true), "never marked closed for ingest: the pulls step lets it go as soon as it sees it");
+    assert.deepEqual([versions(w, "plan"), w.doc("plan").currentVersion], [["v1", "v2"], "v2"], "no version from the connected branch's copy");
+    assert.deepEqual([w.doc("plan").draft?.storagePrefix, drafted(w, prefix)], [prefix, true], "the draft is kept, its bytes too");
+    assert.deepEqual([w.head().sha, w.files()["docs/plan.md"]], [mainHead, GITHUB], "the connected branch as it was");
+    assert.deepEqual(pulls(w).map((p) => [p.number, p.state, p.merged, p.base]), [[1, "closed", end === "merged", "release"], [2, "open", false, "main"]]);
+    assert.deepEqual([w.item("plan").pr.number, w.item("plan").pr.carried], [2, { version: "v2", draft: prefix }]);
+    assert.deepEqual(said(w, "plan"), { state: "conflict", reason: "changed-on-github", path: "docs/plan.md", pr: 2 });
+  });
+}
+
+test("one seen closed, then reopened, retargeted and merged into another branch before ingest settles it, is let go of: ingest reads the branch it went into (ruling 5a-R56)", async () => {
+  const w = world();
+  const { prefix } = await opened(w, { drafted: "# Plan, a draft\n" });
+  // The pulls step saw it closed by a person, for the next loop's ingest to settle.
+  w.closePull(1);
+  const closedAt = Date.parse(pulls(w)[0].closedAt);
+  w.item("plan").pr = { ...w.item("plan").pr, closed: { merged: false, at: closedAt, bot: false } };
+  // Then a person reopens it, retargets it, and merges it there.
+  await installationApi(7, 101).patch("/repositories/101/pulls/1", { state: "open" });
+  branchAtHead(w, "release");
+  await retarget(1, "release");
+  w.gh.mergePull(101, 1, { method: "merge", files: { "docs/plan.md": "# Plan, a draft\n" } });
+  w.clock += 3 * MIN;
+  await w.kick();
+  assert.deepEqual([versions(w, "plan"), w.doc("plan").draft?.storagePrefix, drafted(w, prefix)], [["v1", "v2"], prefix, true], "nothing dropped, nothing taken");
+  assert.deepEqual(pulls(w).map((p) => [p.number, p.state, p.base]), [[1, "closed", "release"], [2, "open", "main"]]);
+});
+
+for (const [method, done] of [["merge", "merged"], ["squash", "squashed"], ["rebase", "rebased"]]) {
+  test(`a ${done} pull request whose head is a person's commit, Update branch's say, has its branch deleted while its head is still the one GitHub merged, as GitHub's Delete branch does (ruling 5a-R56)`, async () => {
+    const w = world();
+    await opened(w, { drafted: "# Plan, a draft\n" });
+    w.updateBranch(1, { files: { "docs/plan.md": "# Plan, resolved on the branch\n" } });
+    const merged = w.gh.state.branches[101]["bikeshed/plan"].sha;
+    w.mergePull(1, { method });
+    assert.equal(pulls(w)[0].sha, merged, "GitHub merged the person's head");
+    w.clock += MIN;
+    await w.kick();
+    assert.deepEqual([versions(w, "plan"), textOf(w, "plan", "v3"), w.doc("plan").draft], [["v1", "v2", "v3"], "# Plan, resolved on the branch\n", undefined]);
+    assert.deepEqual(ours(w), [], "the branch deleted");
+    assert.equal(w.item("plan").pr, undefined);
+  });
+}
+
+test("a merged pull request's branch a person pushed to after the merge stays: only the head GitHub merged, or Bikeshed's own, is deleted (ruling 5a-R56)", async () => {
+  const w = world();
+  await opened(w);
+  w.updateBranch(1, { files: { "docs/plan.md": "# Plan, resolved on the branch\n" } });
+  w.mergePull(1, { method: "merge" });
+  // Before any pass reads the merge, a person goes on with the branch.
+  w.push({ "docs/plan.md": "# Plan, more on the branch\n" }, { branch: "bikeshed/plan" });
+  const theirs = w.gh.state.branches[101]["bikeshed/plan"].sha;
+  w.clock += MIN;
+  await w.kick();
+  assert.deepEqual([versions(w, "plan"), textOf(w, "plan", "v3")], [["v1", "v2", "v3"], "# Plan, resolved on the branch\n"]);
+  assert.deepEqual([ours(w), w.gh.state.branches[101]["bikeshed/plan"].sha, w.item("plan").pr], [["bikeshed/plan"], theirs, undefined], "their branch stays as they left it");
+});
+
+test("a person's close of a pull request whose head is their commit leaves the branch: only a merge deletes at the head GitHub took (ruling 5a-R56)", async () => {
+  const w = world();
+  await opened(w);
+  w.updateBranch(1, { files: { "docs/plan.md": "# Plan, resolved on the branch\n" } });
+  w.closePull(1);
+  w.clock += MIN;
+  await w.kick();
+  assert.deepEqual([versions(w, "plan"), textOf(w, "plan", "v3")], [["v1", "v2", "v3"], GITHUB]);
+  assert.deepEqual(ours(w), ["bikeshed/plan"], "a closed pull request's branch with a person's commit on top stays");
 });

@@ -445,6 +445,8 @@ const openPulls = (w) => pullsOf(w).filter((p) => p.state === "open");
 /** Each branch of Bikeshed's name, to its head. */
 const ownBranches = (w) => Object.fromEntries(Object.entries(w.gh.state.branches[101]).filter(([b]) => b.startsWith("bikeshed/")).map(([b, h]) => [b, typeof h === "string" ? h : h.sha]));
 const branchHead = (w, b) => ownBranches(w)[b];
+/** Whether GitHub merged a pull request from branch `b` at exactly head `sha`, which its own Delete branch then deletes (ruling 5a-R56). */
+const mergedAt = (w, b, sha) => (w.gh.state.pulls[101] ?? []).some((p) => p.merged && p.head === b && p.sha === sha);
 
 /** Every commit `sha` reaches, itself first, over all its parents. */
 function lineageOf(w, sha) {
@@ -2371,10 +2373,12 @@ function checkStep(w, M, s, before, after) {
       if (!now.has(id) && (c.from === null || c.from === agreed)) continue;
       if (c.to !== null ? !had.has(c.to) : !has.has(c.from)) out.push(`${id} was sent to the connected branch at ${c.path} while changed on both sides`);
     }
-    // A branch of Bikeshed's a person's commit heads is never deleted, nor moved anywhere but on from there (call 4). One Bikeshed's
-    // own commit heads it may delete once its pull request is settled, and make again for the next.
+    // A branch of Bikeshed's a person's commit heads is never deleted, nor moved anywhere but on from there (call 4), but at the head
+    // GitHub merged, as GitHub's own Delete branch deletes it (ruling 5a-R56). One Bikeshed's own commit heads it may delete once its
+    // pull request is settled, and make again for the next.
     for (const [b, sha] of Object.entries(before.branches)) {
       const now = after.branches[b];
+      if (now === undefined && mergedAt(w, b, sha)) continue;
       if (M.pushed.has(sha) && (now === undefined || !lineageOf(w, now).includes(sha))) out.push(`a pass ${now === undefined ? "deleted" : "replaced"} ${b}, which a person's commit heads`);
     }
   }
@@ -2534,13 +2538,18 @@ function checkEnd(w, M) {
   }
   out.push(...checkArrivals(w, M, L));
   // Every pull request answered and settled: none open, no record naming one, no branch of Bikeshed's left but one a person's commit
-  // heads (call 4), and no draft a merged or closed one carried kept beside the version it was a draft of (call 6).
+  // heads (call 4) that GitHub didn't merge there (ruling 5a-R56), and no draft a merged or closed one carried kept beside the version
+  // it was a draft of (call 6).
   // One merged or closed whose settling waits, its document held for a reason that stands (no edit rights, someone else's move), keeps
   // its record's pull request and its branch until it can.
   const awaiting = new Map([...L.records].filter(([id, r]) => r?.pr?.closed !== undefined && w.doc(id)?.sync?.state === "held").map(([id, r]) => [id, r.pr]));
   for (const p of openPulls(w)) out.push(`pull request #${p.number} is still open, from ${p.head}`);
   for (const [id, rec] of L.records) if (rec?.pr !== undefined && !awaiting.has(id)) out.push(`${id}'s record still names pull request ${rec.pr.number ?? rec.pr.branch}`);
-  for (const [b, sha] of Object.entries(ownBranches(w))) if (!M.pushed.has(sha) && ![...awaiting.values()].some((pr) => pr.branch === b)) out.push(`${b} is left on GitHub, at a commit of Bikeshed's`);
+  for (const [b, sha] of Object.entries(ownBranches(w))) {
+    if ([...awaiting.values()].some((pr) => pr.branch === b)) continue;
+    if (!M.pushed.has(sha)) out.push(`${b} is left on GitHub, at a commit of Bikeshed's`);
+    else if (mergedAt(w, b, sha)) out.push(`${b} is left on GitHub, at the head GitHub merged`);
+  }
   for (const [id, d] of L.docs) {
     if (d.trashed || d.draftPrefix === undefined || awaiting.has(id)) continue;
     const by = [...M.carried].find(([n, c]) => c.docId === id && c.draft === d.draftPrefix && DROPS.has(M.prEnd.get(n)));

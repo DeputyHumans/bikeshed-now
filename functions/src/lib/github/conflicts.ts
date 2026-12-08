@@ -37,9 +37,11 @@ export interface PullRecord {
   /**
    * Seen closed on GitHub, merged or by a person, and not by Bikeshed (lib/github/closes.ts): ingest settles it (call 6). `at` is when
    * GitHub closed it, and `bot` whether a bot closed it, by the `pull_request` webhook's sender (`closers`); a close whose webhook was
-   * missed is a person's. Settled, or let go of, `closing` joins it, and the pulls step deletes the branch and lets `pr` go.
+   * missed is a person's. `head`, for a merged one, is the head GitHub merged, whatever commit it is: the branch is deleted while it
+   * is still there, as GitHub's own Delete branch does (ruling 5a-R56). Settled, or let go of, `closing` joins it, and the pulls step
+   * deletes the branch and lets `pr` go.
    */
-  closed?: { merged: boolean; at: number; bot: boolean };
+  closed?: { merged: boolean; at: number; bot: boolean; head?: string };
   /**
    * What it still owes the pull request, each best effort: its label, the mapping owner's review asked for, and its body said again
    * for the draft it now carries or no longer does. GitHub failing one for now leaves it here, asked again on a later pass while
@@ -87,7 +89,9 @@ export function pullRecordOf(v: unknown): PullRecord | undefined {
   if (typeof next === "string" && GIT_SHA.test(next)) out.next = next;
   if (isMap(paths)) out.paths = Object.fromEntries(Object.entries(paths).filter((e): e is [string, string] => typeof e[1] === "string" && GIT_SHA.test(e[1])));
   if (isMap(carried) && typeof carried.version === "string" && carried.version !== "") out.carried = { version: carried.version, ...(typeof carried.draft === "string" && carried.draft !== "" ? { draft: carried.draft } : {}) };
-  if (isMap(closed) && typeof closed.merged === "boolean" && typeof closed.at === "number" && typeof closed.bot === "boolean") out.closed = { merged: closed.merged, at: closed.at, bot: closed.bot };
+  if (isMap(closed) && typeof closed.merged === "boolean" && typeof closed.at === "number" && typeof closed.bot === "boolean") {
+    out.closed = { merged: closed.merged, at: closed.at, bot: closed.bot, ...(closed.merged && typeof closed.head === "string" && GIT_SHA.test(closed.head) ? { head: closed.head } : {}) };
+  }
   if (Array.isArray(owed)) {
     const left = OWED.filter((o) => owed.includes(o));
     if (left.length > 0) out.owed = left;
