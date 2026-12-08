@@ -202,19 +202,21 @@ export async function deliverPush(ctx, fake, { repoId, installationId, fullName,
 /**
  * A pull request's event delivered to the App's webhook as GitHub delivers
  * one, signed as `deliverPush` signs a push: `action` (closed, reopened and
- * the like) on pull request `number`, from `head` into `base`, `merged`
- * whether it was merged, by `login`, a bot when `bot` is set. The fake's
- * control port closes or merges the pull request; this tells the function it
- * changed, which kicks the connection and records who closed it. Answers the
- * delivery id, once the function took it with its 202.
+ * the like) on pull request `number`, from `head`, a branch of the
+ * repository itself, into `base`, `merged` whether it was merged, closed at
+ * `closedAt` (ISO 8601, now by default) when it was, by `login`, a bot when
+ * `bot` is set. The fake's control port closes or merges the pull request;
+ * this tells the function it changed, which kicks the connection and records
+ * who closed it and when. Answers the delivery id, once the function took it
+ * with its 202.
  */
-export async function deliverPullRequest(ctx, fake, { repoId, installationId, fullName, number, action = "closed", merged = false, base = "main", head, login, bot = false }) {
+export async function deliverPullRequest(ctx, fake, { repoId, installationId, fullName, number, action = "closed", merged = false, base = "main", head, login, bot = false, closedAt }) {
   if (!Number.isSafeInteger(number) || number <= 0) throw new TypeError(`deliverPullRequest: a pull request's number, got ${JSON.stringify(number)}`);
   if (typeof head !== "string" || head === "") throw new TypeError(`deliverPullRequest: head is the branch the pull request is from, got ${JSON.stringify(head)}`);
   const raw = Buffer.from(JSON.stringify({
     action,
     number,
-    pull_request: { number, merged, head: { ref: head }, base: { ref: base } },
+    pull_request: { number, merged, closed_at: action === "closed" ? closedAt ?? new Date().toISOString() : null, head: { ref: head, repo: { id: repoId } }, base: { ref: base } },
     repository: { id: repoId, full_name: fullName },
     installation: { id: installationId },
     sender: { login, type: bot ? "Bot" : "User" },
