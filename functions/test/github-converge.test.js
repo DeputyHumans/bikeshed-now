@@ -154,7 +154,7 @@ const FOUND_SEEDS = [
   91000561, 91000945, 93000058, 93000066, 93000082, 93000284, 93000495, 93000559, 93000563, 93000656, 93000838, 93000842,
   93000929, 93000938, 93001249, 93001344, 93001345, 93001364, 93001410, 93001475, 93001479, 93001535, 93001744, 93001794,
   93001862, 93001900, 93001901, 93001943, 93002014, 93002071, 93002227, 93002260, 93002383, 93002566, 93002598, 93002651,
-  93002943,
+  93002943, 93000980,
 ];
 /** `ONE_SEED=<seed>` runs that seed alone, to trace one failure; the coverage tests below are skipped then, since one seed meets few steps. */
 const ONE_SEED = process.env.ONE_SEED ? Number(process.env.ONE_SEED) : undefined;
@@ -659,6 +659,8 @@ async function startWorld(seed = 0) {
     renamedAlone: new Set(),
     /** Drafts saved, each under a prefix of its own. */
     drafts: 0,
+    /** Copies a taken pull request let go of left on GitHub, which its own document may still take as any identical file (`observe`). */
+    released: new Set(),
   };
   w.M = M;
   if (sameOwner) {
@@ -800,6 +802,7 @@ function observe(w, M) {
       const word = wordOf(t);
       if (word === undefined || (M.alias.get(word) ?? word) !== id || Object.hasOwn(now?.paths ?? {}, p) || p === goes || (goes !== undefined && p.startsWith(`${goes}/`))) continue;
       M.strays.add(p);
+      M.released.add(p);
     }
   }
   M.prevRecs = new Map(w.items().map((k) => [k.slice(`${CONN}/items/`.length), w.store.get(k)]));
@@ -2642,7 +2645,8 @@ function checkArrivals(w, M, L) {
       const place = M.ids.has(id) && !M.untracked.has(id) ? placeOf(w, M, id) : undefined;
       const laidOutThere = !!place?.placed && place.layout === x && d.sync?.via === place.folderId && d.sync?.state === "synced" && d.sync.path === x;
       if (M.ids.has(id) && !M.untracked.has(id)) {
-        if (!laidOutThere) out.push(`GitHub moved ${x} across mappings, and ${id}, its own document, took it`);
+        // A copy a taken pull request let go of is its document's own copy, which it may come back to, from the Trash say, and adopt.
+        if (!laidOutThere && !M.released.has(x)) out.push(`GitHub moved ${x} across mappings, and ${id}, its own document, took it`);
       } else if (!d || d.trashed || folderPlace(w, d.folderId)?.dir !== dirOf(x) || d.sync?.state !== "synced" || d.sync.path !== x) out.push(`GitHub moved ${x} across mappings, and ${id} ends ${JSON.stringify([d?.folderId, d?.trashed ?? false, d?.sync?.state, d?.sync?.path])}`);
     }
   }
