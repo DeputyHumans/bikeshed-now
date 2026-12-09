@@ -598,13 +598,17 @@ export function attentionPull(a: { state: string; pr?: unknown }): number | null
  * `detail` was carried names nothing ("A file", "A folder above it"), and a
  * reason or state the app doesn't know is said as any unknown reason is. A
  * conflict's words are told its path, which is how they tell a folder from a
- * file (`conflictWords`).
+ * file (`conflictWords`), and so are the words of an entry that says where
+ * GitHub has it (`there`, the one path that decides them), which say it was
+ * removed or renamed there by its path, as the banner does; one written
+ * before `there` was carried says what it always said.
  */
-export function attentionFact(a: { state: string; reason: string; path?: unknown; detail?: readonly unknown[]; pr?: unknown }): string {
+export function attentionFact(a: { state: string; reason: string; path?: unknown; detail?: readonly unknown[]; there?: readonly unknown[]; pr?: unknown }): string {
   const detail = (a.detail ?? []).filter((d): d is string => typeof d === "string");
   const pr = attentionPull(a);
-  const path = a.state === "conflict" && typeof a.path === "string" && a.path !== "" ? { path: a.path } : {};
-  return itemWords(isReason(a.reason) ? a.reason : undefined, isState(a.state) ? a.state : undefined, { detail, ...path, ...(pr !== null ? { pr } : {}) }).fact;
+  const there = Array.isArray(a.there) ? { there: a.there.filter((p): p is string => typeof p === "string") } : {};
+  const path = (a.state === "conflict" || "there" in there) && typeof a.path === "string" && a.path !== "" ? { path: a.path } : {};
+  return itemWords(isReason(a.reason) ? a.reason : undefined, isState(a.state) ? a.state : undefined, { detail, ...path, ...there, ...(pr !== null ? { pr } : {}) }).fact;
 }
 
 /** Every reason a page GitHub has may not come in for, so a list from the server is narrowed rather than cast. */

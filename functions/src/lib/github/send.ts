@@ -2163,19 +2163,34 @@ async function writeStatuses(s: Send, g: Gathered, plan: Plan, ids: string[]): P
 
 /**
  * One entry of a mapping's attention list: the document, how it stands, its path, and what its reason names, cut as its own
- * status's `detail` is, so the manage view names the file or folder at fault and never only the document's path. A page that
- * doesn't come in has no document: its entry names its folder instead, and what its own reason names.
+ * status's `detail` is, so the manage view names the file or folder at fault and never only the document's path, and where
+ * GitHub has it (`attentionThere`). A page that doesn't come in has no document: its entry names its folder instead, and what its
+ * own reason names.
  */
 export function attentionEntry(
   a: Attention,
-  planned: Pick<PlannedItem, "reason" | "detail" | "pr"> | undefined,
-): { docId?: string; state: string; reason: string; path: string; detail?: string[]; folder?: string; pr?: number } {
+  planned: Pick<PlannedItem, "reason" | "detail" | "pr" | "there"> | undefined,
+): { docId?: string; state: string; reason: string; path: string; detail?: string[]; there?: string[]; folder?: string; pr?: number } {
   if (a.docId === undefined) {
     const detail = cutDetail(a.detail ?? []);
     return { state: a.state, reason: a.reason, path: a.path, ...(detail.length > 0 ? { detail } : {}), ...(a.folder !== undefined ? { folder: a.folder } : {}) };
   }
   const detail = planned ? detailOf(planned) : [];
-  return { docId: a.docId, state: a.state, reason: a.reason, path: a.path, ...(detail.length > 0 ? { detail } : {}), ...(planned?.pr !== undefined ? { pr: planned.pr } : {}) };
+  const there = planned ? attentionThere(a.path, thereOf(planned)) : undefined;
+  return { docId: a.docId, state: a.state, reason: a.reason, path: a.path, ...(detail.length > 0 ? { detail } : {}), ...(there ? { there } : {}), ...(planned?.pr !== undefined ? { pr: planned.pr } : {}) };
+}
+
+/**
+ * What of a document's `there` its attention entry carries (ruling 5a-R57). The manage view words an entry and never links it, so
+ * it needs only the one path that decides its words, as the app decides them (app/src/workspace/sync.ts `itemWords`): none when
+ * GitHub removed it whole; else a path GitHub has at the document's own place, its path or inside it, which keeps the words
+ * "changed"; else the first, where GitHub moved it, which they name. One path of at most 300 characters adds a fifth of what an
+ * entry's `detail` may weigh, where all five would double what the list may weigh beside a walk's cursor on the same record
+ * (lib/github/marker.ts `MAX_CURSOR_BYTES`).
+ */
+function attentionThere(path: string, there: string[] | undefined): string[] | undefined {
+  if (there === undefined || there.length === 0) return there;
+  return [there.find((p) => p === path || p.startsWith(`${path}/`)) ?? there[0]];
 }
 
 /** A mapping's page entries as it last wrote them, read back from its attention list, for a loop that planned none. */

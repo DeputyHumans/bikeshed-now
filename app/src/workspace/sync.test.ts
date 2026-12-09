@@ -304,6 +304,21 @@ describe("every reason", () => {
     expect(attentionFact({ state: "held", reason: "something-new", detail: ["x"] })).toBe("It isn't on GitHub as it is here.");
   });
 
+  it("a manager's attention entry says removed or renamed when there says so, and what it always said without it", () => {
+    const removed = "docs/plan.md was removed on GitHub after Bikeshed last sent it, and this document has changed here since. Bikeshed doesn't put back what was removed there, so its newer versions stay here for now.";
+    const renamed = "docs/plan.md was renamed on GitHub to docs/roadmap.md after Bikeshed last sent it, and this document has changed here since. Bikeshed never overwrites a change made there, so its newer versions stay here for now.";
+    const changed = "docs/plan.md was changed on GitHub after Bikeshed last sent it. Bikeshed never overwrites a change made there, so this document's newer versions stay here for now.";
+    const held = { state: "held", reason: "changed-on-github", path: "docs/plan.md", detail: ["docs/plan.md"] };
+    expect(attentionFact({ ...held, there: [] })).toBe(removed);
+    expect(attentionFact({ ...held, there: ["docs/roadmap.md"] })).toBe(renamed);
+    expect(attentionFact({ ...held, there: ["docs/plan.md"] })).toBe(changed);
+    // An entry written before `there` was carried says what it always said, and so does one a reason never reads it for.
+    expect(attentionFact(held)).toBe(changed);
+    expect(attentionFact({ state: "held", reason: "link-on-github", path: "docs/plan.md", detail: ["docs/plan.md"], there: [] })).toBe("docs/plan.md on GitHub is now a link or a submodule, which Bikeshed can't take, so this change waits.");
+    // A conflict's words are its own, whatever `there` says.
+    expect(attentionFact({ ...held, state: "conflict", pr: 4, there: ["docs/roadmap.md"] })).toBe("It changed in Bikeshed and on GitHub. Pull request #4 on GitHub has Bikeshed's copy.");
+  });
+
   it("a chip explains with the fact alone", () => {
     const sync = item({ state: "held", reason: "changed-on-github", detail: ["docs/a.md"] });
     const got = docChip(doc(sync), root(), loud)!;

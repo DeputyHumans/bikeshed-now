@@ -768,6 +768,28 @@ test("every reason's attention entry carries what its reason names, cut as a doc
   assert.deepEqual(cut, long.slice(0, 5).map((d) => d.slice(0, 300)));
 });
 
+test("an attention entry says where GitHub has a held document by the one path that decides its words, so the list keeps its budget (ruling 5a-R57)", () => {
+  const { attentionEntry } = require("../lib/lib/github/send.js");
+  const entry = (reason, path, there, state = "held") => attentionEntry({ root: "hb", docId: "d", state, reason, path }, { reason, detail: [path], ...(there ? { there } : {}) }).there;
+  // GitHub removed it whole: nothing.
+  assert.deepEqual(entry("changed-on-github", "docs/plan.md", []), []);
+  // Renamed there: GitHub's place, which the words name.
+  assert.deepEqual(entry("changed-on-github", "docs/plan.md", ["docs/roadmap.md"]), ["docs/roadmap.md"]);
+  assert.deepEqual(entry("changed-on-github", "docs/guide", ["docs/guide-old/a.png", "docs/guide-old/index.md"]), ["docs/guide-old/a.png"], "a path that only starts the same is no place of its own");
+  // Still where it was: a path at its own place, even when another of GitHub's sorts first, as a loose page's copy does.
+  assert.deepEqual(entry("changed-on-github", "docs/plan.md", ["docs/img/map.png", "docs/plan.md"]), ["docs/plan.md"]);
+  assert.deepEqual(entry("changed-on-github", "docs/guide", ["docs/guide/a.png", "docs/guide/index.md"], "conflict"), ["docs/guide/a.png"]);
+  assert.deepEqual(entry("moved-on-github", "docs/plan.md", ["docs/x/plan.md"]), ["docs/x/plan.md"]);
+  assert.deepEqual(entry("page-gone-on-github", "docs/guide", ["docs/guide/a.png"]), ["docs/guide/a.png"]);
+  // Cut as a status's is, to 300 characters.
+  const long = `docs/${"x".repeat(400)}.md`;
+  assert.deepEqual(entry("changed-on-github", "docs/plan.md", [long]), [long.slice(0, 300)]);
+  // Nothing for a status that doesn't say, nor for a reason that says nothing of where GitHub has it.
+  assert.equal(entry("changed-on-github", "docs/plan.md", undefined), undefined);
+  assert.equal(entry("editing", "docs/plan.md", ["docs/plan.md"]), undefined);
+  assert.equal(entry("taken-on-github", "docs/plan.md", ["docs/plan.md"], "conflict"), undefined);
+});
+
 test("a document moved between two mappings of one connection is one git move, and its record and status follow it", async () => {
   const w = world({ maps: ["hb", "ben"] });
   w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
@@ -5850,6 +5872,8 @@ test("a document changed here whose file GitHub removed whole holds with there [
     // Nothing of it is left on GitHub to open: the banner goes to the mapping's folder (app/src/workspace/sync.ts syncBanner).
     assert.deepEqual([s.state, s.reason, s.path, s.there], ["held", "changed-on-github", path, []], `${id}: held, and GitHub holds none of it`);
   }
+  // The manage view's list says so too.
+  assert.deepEqual(w.mapping("hb").attention.map((a) => [a.docId, a.there]), [["guide", []], ["plan", []]]);
 });
 
 test("a document changed here that GitHub renamed holds with there naming GitHub's path", async () => {
@@ -5873,6 +5897,7 @@ test("a document changed here that GitHub renamed holds with there naming GitHub
   await m.pass();
   const t = m.doc("plan").sync;
   assert.deepEqual([t.state, t.reason, t.path, t.there], ["held", "changed-on-github", "docs/plan.md", ["docs/roadmap.md"]], "held, naming where GitHub has it now");
+  assert.deepEqual(m.mapping("hb").attention, [{ docId: "plan", state: "held", reason: "changed-on-github", path: "docs/plan.md", detail: t.detail, there: ["docs/roadmap.md"] }], "and so does the manage view's list");
 });
 
 test("there is deleted when the hold clears", async () => {
