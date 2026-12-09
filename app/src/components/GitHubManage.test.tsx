@@ -325,6 +325,9 @@ describe("managing a connection", () => {
       at("d7", "partial", "too-large", "docs/handbook/film", ["docs/handbook/film/film.mp4"]),
       at("d8", "refused", "paths-too-long", "docs/handbook/deep"),
       at("d9", "held", "something-new", "docs/handbook/new.md", ["docs/handbook/new.md"]),
+      // GitHub removed or renamed it while it waited, as the entry's `there` says (sync.test.ts says the same words): the path once.
+      { ...at("e1", "held", "changed-on-github", "docs/handbook/plan.md", ["docs/handbook/plan.md"]), there: [] },
+      { ...at("e2", "held", "changed-on-github", "docs/handbook/road.md", ["docs/handbook/road.md"]), there: ["docs/handbook/roadmap.md"] },
     ];
     await manage({ ...STATUS, mappings: [{ ...STATUS.mappings[0], attention, attentionCount: attention.length }, STATUS.mappings[1]] });
     expect(listed()).toEqual([
@@ -337,6 +340,8 @@ describe("managing a connection", () => {
       "docs/handbook/film: docs/handbook/film/film.mp4 is over GitHub's 100 MB limit, so it stays in Bikeshed. The rest of the document is on GitHub.",
       "docs/handbook/deep: Its files' paths on GitHub are too long for Bikeshed to keep track of, so none of it goes there.",
       "docs/handbook/new.md: It isn't on GitHub as it is here.",
+      "docs/handbook/plan.md: It was removed on GitHub after Bikeshed last sent it, and this document has changed here since. Bikeshed doesn't put back what was removed there, so its newer versions stay here for now.",
+      "docs/handbook/road.md: It was renamed on GitHub to docs/handbook/roadmap.md after Bikeshed last sent it, and this document has changed here since. Bikeshed never overwrites a change made there, so its newer versions stay here for now.",
     ]);
     expect(screen.queryByText(/and \d+ more/)).toBeNull();
     // The other mapping has nothing to list.

@@ -781,9 +781,9 @@ test("an attention entry says where GitHub has a held document by the one path t
   assert.deepEqual(entry("changed-on-github", "docs/guide", ["docs/guide/a.png", "docs/guide/index.md"], "conflict"), ["docs/guide/a.png"]);
   assert.deepEqual(entry("moved-on-github", "docs/plan.md", ["docs/x/plan.md"]), ["docs/x/plan.md"]);
   assert.deepEqual(entry("page-gone-on-github", "docs/guide", ["docs/guide/a.png"]), ["docs/guide/a.png"]);
-  // Cut as a status's is, to 300 characters.
+  // The path that decides the words is kept whole, however long, as a status keeps it: shortened, it would be no path GitHub has.
   const long = `docs/${"x".repeat(400)}.md`;
-  assert.deepEqual(entry("changed-on-github", "docs/plan.md", [long]), [long.slice(0, 300)]);
+  assert.deepEqual(entry("changed-on-github", "docs/plan.md", [long]), [long]);
   // Nothing for a status that doesn't say, nor for a reason that says nothing of where GitHub has it.
   assert.equal(entry("changed-on-github", "docs/plan.md", undefined), undefined);
   assert.equal(entry("editing", "docs/plan.md", ["docs/plan.md"]), undefined);
@@ -5917,6 +5917,20 @@ test("there is deleted when the hold clears", async () => {
   assert.deepEqual(stateOf(w, "plan"), ["synced", undefined, "docs/plan.md"]);
   assert.equal(w.files()["docs/plan.md"], "# Plan, changed here\n");
   assert.equal(Object.hasOwn(w.doc("plan").sync, "there"), false, "there went with the hold");
+  // The removed words' other way out, the Trash: the status is cleared field by field (STATUS_FIELDS), `there` with the rest.
+  const t = world();
+  t.publish("notes", "hb", { title: "Notes", ...md("# Notes\n") });
+  t.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  await t.pass();
+  t.publish("plan", "hb", { title: "Plan", ...md("# Plan, changed here\n") });
+  t.push({ "docs/plan.md": null });
+  t.clock += MIN;
+  await t.pass();
+  assert.deepEqual(t.doc("plan").sync.there, [], "held, GitHub holding none of it");
+  await t.run(() => trashDocument(ctxOf(t, "ana"), "plan"));
+  t.clock += MIN;
+  await t.pass();
+  assert.deepEqual(t.doc("plan").sync, { ...IN("hb"), sent: true }, "in the Trash with nothing of it on GitHub: its status goes, there included, and that it was sent stays");
 });
 
 test("a status written before there was carried is written again by the next pass, and one whose reason says nothing of GitHub's place loses it", async () => {
@@ -5962,4 +5976,48 @@ test("a loose page whose copy GitHub changed and whose page GitHub removed is he
   await w.pass();
   const s = w.doc("beta").sync;
   assert.deepEqual([s.state, s.reason, s.path, s.detail, s.there], ["held", "changed-on-github", "docs/beta.md", ["docs/img/map.png"], []]);
+});
+
+test("a loose page whose six copies GitHub changed keeps its own page in there, so it reads as changed, never renamed (ruling 5a-R57)", async () => {
+  const w = world();
+  const imgs = ["a", "b", "c", "d", "e", "f"].map((x) => `img/${x}.png`);
+  const page = (t) => `# ${t}\n\n${imgs.map((p) => `![${p}](${p})`).join("\n")}\n`;
+  const bytes = (i, tag = "") => Buffer.concat([PNG, Buffer.from(`${i}${tag}`)]);
+  // Alpha writes the six pictures, which sort before docs/report.md; Report shows them, holding copies.
+  w.push({ "docs/alpha.md": page("Alpha"), "docs/report.md": page("Report"), ...Object.fromEntries(imgs.map((p, i) => [`docs/${p}`, bytes(i)])) });
+  await w.pass();
+  assert.equal(Object.keys(w.item("report").shown.copies).length, 6);
+  w.publish("report", "hb", loosePage(page("Report"), Object.fromEntries(imgs.map((p, i) => [p, bytes(i, " here")]))));
+  w.clock += MIN;
+  await w.pass();
+  w.push(Object.fromEntries(imgs.map((p, i) => [`docs/${p}`, bytes(i, " on GitHub")])));
+  w.clock += MIN;
+  await w.pass();
+  const s = w.doc("report").sync;
+  assert.deepEqual([s.state, s.reason, s.path], ["held", "changed-on-github", "docs/report.md"]);
+  // Its page, which decides its words, survives the cut to five: without it, it would read as renamed to docs/img/a.png.
+  assert.deepEqual(s.there, ["docs/img/a.png", "docs/img/b.png", "docs/img/c.png", "docs/img/d.png", "docs/report.md"]);
+  assert.deepEqual(w.mapping("hb").attention.find((a) => a.docId === "report").there, ["docs/report.md"], "and the manage view's entry names it");
+});
+
+test("a status's there keeps the entry that decides its words first and whole, and leaves out any other over 300 characters, never shortening one (ruling 5a-R57)", () => {
+  const { thereOf } = require("../lib/lib/github/send.js");
+  const cut = (path, there, reason = "changed-on-github") => thereOf({ reason, path, there });
+  const long = (dir) => `${dir}/${"x".repeat(320)}.md`;
+  // Its own place past the first five: kept, the four before it with it.
+  const copies = ["a", "b", "c", "d", "e", "f"].map((x) => `docs/img/${x}.png`);
+  assert.deepEqual(cut("docs/report.md", [...copies, "docs/report.md"]), [...copies.slice(0, 4), "docs/report.md"]);
+  // A document at a path over 300 characters keeps its own entry whole, so it still reads as changed, and links where GitHub has it.
+  const own = long("docs");
+  assert.deepEqual(cut(own, [own]), [own]);
+  assert.deepEqual(cut(own, ["docs/a.md", own]), ["docs/a.md", own]);
+  // Renamed to a path over 300 characters: GitHub's place, whole, never removed.
+  const to = long("docs/archive");
+  assert.deepEqual(cut("docs/plan.md", [to]), [to]);
+  // Any other entry over 300 characters is left out, never shortened to a path GitHub doesn't have.
+  assert.deepEqual(cut("docs/guide", ["docs/guide/a.png", long("docs/guide"), "docs/guide/z.png"]), ["docs/guide/a.png", "docs/guide/z.png"]);
+  // Removed whole, and a reason that says nothing of where GitHub has it.
+  assert.deepEqual(cut("docs/plan.md", []), []);
+  assert.equal(cut("docs/plan.md", ["docs/plan.md"], "editing"), undefined);
+  assert.equal(cut("docs/plan.md", undefined), undefined);
 });

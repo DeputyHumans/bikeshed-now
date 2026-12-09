@@ -29,8 +29,8 @@
  *   3. The owner opens the conflict: its banner says the fact, then the
  *      fix, and Open pull request #n goes to the pull request on the fake,
  *      with Open on GitHub ↗ beside it to GitHub's copy. On a phone, 390
- *      wide, the banner's button keeps its words whole, inside it and the
- *      banner, clear of the sentence.
+ *      wide, each of the banner's two buttons keeps its words whole, inside
+ *      it and the banner, clear of the sentence and of the other.
  *   4. The reader opens it: the chip and its fact, and no banner.
  *   5. A new version of the synced document, with the reader on it: the
  *      chip reads "Syncing", then "GitHub" again, drawn only after the
@@ -141,27 +141,38 @@ async function listed(u, docId) {
 }
 
 /**
- * In the page, for a banner: whether its button's label is whole (nothing
- * scrolls inside the button), the button lies inside the banner, and the
- * label's ink is clear of the sentence, with the boxes that decided it.
+ * In the page, for a banner: for each of its buttons, in order, whether its
+ * label is whole (nothing scrolls inside the button), the button lies inside
+ * the banner, and the label's ink is clear of the sentence; and which
+ * buttons overlap another, by their labels; with the boxes that decided it.
  */
 function buttonFit(banner) {
-  const button = banner.querySelector(":scope > .btn");
   const sentence = banner.querySelector(":scope > span");
-  const range = document.createRange();
-  range.selectNodeContents(button);
-  const ink = range.getBoundingClientRect();
-  const b = button.getBoundingClientRect();
   const box = banner.getBoundingClientRect();
   const s = sentence.getBoundingClientRect();
   const r = (v) => Math.round(v);
+  const apart = (a, b) => a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom;
+  const buttons = [...banner.querySelectorAll(":scope > .btn")].map((button) => {
+    const range = document.createRange();
+    range.selectNodeContents(button);
+    const ink = range.getBoundingClientRect();
+    const b = button.getBoundingClientRect();
+    return {
+      label: button.textContent,
+      whole: button.scrollWidth <= button.clientWidth,
+      insideBanner: b.left >= box.left && b.right <= box.right && b.top >= box.top && b.bottom <= box.bottom,
+      clearOfSentence: apart(ink, s),
+      rect: b,
+      button: { left: r(b.left), right: r(b.right), top: r(b.top), bottom: r(b.bottom), scrollWidth: button.scrollWidth, clientWidth: button.clientWidth },
+      ink: { left: r(ink.left), right: r(ink.right) },
+    };
+  });
+  const overlapping = [];
+  for (let i = 0; i < buttons.length; i++) for (let j = i + 1; j < buttons.length; j++) if (!apart(buttons[i].rect, buttons[j].rect)) overlapping.push([buttons[i].label, buttons[j].label]);
   return {
     width: window.innerWidth,
-    whole: button.scrollWidth <= button.clientWidth,
-    insideBanner: b.left >= box.left && b.right <= box.right && b.top >= box.top && b.bottom <= box.bottom,
-    clearOfSentence: ink.right <= s.left || ink.left >= s.right || ink.bottom <= s.top || ink.top >= s.bottom,
-    button: { left: r(b.left), right: r(b.right), scrollWidth: button.scrollWidth, clientWidth: button.clientWidth },
-    label: { left: r(ink.left), right: r(ink.right) },
+    buttons: buttons.map(({ rect: _rect, ...b }) => b),
+    overlapping,
     sentence: { left: r(s.left), right: r(s.right), top: r(s.top), bottom: r(s.bottom) },
     banner: { left: r(box.left), right: r(box.right) },
   };
@@ -340,14 +351,20 @@ scenario("A45.1 a synced folder's state shows wherever it is listed: the root's 
     const copyAt = `/${[...REPO.split("/"), "tree", "main", ...B_PATH.split("/")].map(encodeURIComponent).join("/")}`;
     assert.deepEqual([copyHref.origin, copyHref.pathname], [fake.origin, copyAt], "Open on GitHub ↗ goes to GitHub's copy, its file on main (ruling 5a-R44)");
 
-    ctx.step("the owner opens it on a phone, 390 wide, where the touch floor applies: the banner's button and its label");
+    ctx.step("the owner opens it on a phone, 390 wide, where the touch floor applies: the banner's two buttons and their labels");
     const phone = await ctx.users.user({ name: "superadmin-phone", device: PHONE });
     await phone.signInUi(SA.email, SA.password, { timeout: UI_MS });
     await openDoc(phone, B.docId);
     const phoneBanner = phone.page.locator(".banner").filter({ hasText: conflictFact(bPr) });
     await phoneBanner.getByRole("link", { name: openPull(bPr), exact: true }).waitFor({ state: "visible", timeout: UI_MS });
+    await phoneBanner.getByRole("link", { name: OPEN_ON_GITHUB, exact: true }).waitFor({ state: "visible", timeout: UI_MS });
     const fit = await phoneBanner.evaluate(buttonFit);
-    assert.deepEqual({ whole: fit.whole, insideBanner: fit.insideBanner, clearOfSentence: fit.clearOfSentence }, { whole: true, insideBanner: true, clearOfSentence: true }, `on a phone the banner's button keeps its words whole, inside it and the banner, clear of the sentence: ${JSON.stringify(fit)}`);
+    // Both buttons, the pull request and GitHub's copy, each whole, inside the banner and clear of the sentence, and of each other.
+    assert.deepEqual(
+      { buttons: fit.buttons.map((b) => ({ label: b.label, whole: b.whole, insideBanner: b.insideBanner, clearOfSentence: b.clearOfSentence })), overlapping: fit.overlapping },
+      { buttons: [openPull(bPr), OPEN_ON_GITHUB].map((label) => ({ label, whole: true, insideBanner: true, clearOfSentence: true })), overlapping: [] },
+      `on a phone each of the banner's buttons keeps its words whole, inside it and the banner, clear of the sentence and of the other: ${JSON.stringify(fit)}`,
+    );
 
     // --- 4 ---
     ctx.step("the reader opens it: the chip and its fact, and no banner");

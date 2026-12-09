@@ -346,12 +346,17 @@ function gitHubHas(reason: ItemReason | undefined, sync: Pick<DocSync, "there">)
 /** A path at a document's own place on GitHub: the place itself, or a file inside it, never one that only starts the same. */
 const atOrIn = (path: string, place: string) => path === place || path.startsWith(`${place}/`);
 
-/** Names a reason's words may need that the marker does not hold: the repository and who can read it there, the folder that lists the document, and who added it. */
+/**
+ * Names a reason's words may need that the marker does not hold: the repository and who can read it there, the folder that lists
+ * the document, and who added it. `pathShown`: the caller prints the document's path before the words (the manage view), so the
+ * words that would start with it say "It" instead, naming it once.
+ */
 export interface ItemContext {
   repo?: string;
   visibility?: string;
   folder?: string;
   adder?: string;
+  pathShown?: boolean;
 }
 
 /**
@@ -470,14 +475,14 @@ export function itemWords(
       const has = gitHubHas(reason, sync);
       if (has?.length === 0) {
         return {
-          fact: `${sync.path || file || "It"} was removed on GitHub after Bikeshed last sent it, and this document has changed here since. Bikeshed doesn't put back what was removed there, so its newer versions stay here for now.`,
+          fact: `${(!ctx.pathShown && (sync.path || file)) || "It"} was removed on GitHub after Bikeshed last sent it, and this document has changed here since. Bikeshed doesn't put back what was removed there, so its newer versions stay here for now.`,
           fix: "To keep it, put the file back on GitHub. To let it go, move this document to the Trash.",
         };
       }
       const own = sync.path;
       if (has !== undefined && own && !has.some((p) => atOrIn(p, own))) {
         return {
-          fact: `${own} was renamed on GitHub to ${has[0]} after Bikeshed last sent it, and this document has changed here since. Bikeshed never overwrites a change made there, so its newer versions stay here for now.`,
+          fact: `${ctx.pathShown ? "It" : own} was renamed on GitHub to ${has[0]} after Bikeshed last sent it, and this document has changed here since. Bikeshed never overwrites a change made there, so its newer versions stay here for now.`,
           fix: "Open it on GitHub to see where it went.",
         };
       }
@@ -600,15 +605,16 @@ export function attentionPull(a: { state: string; pr?: unknown }): number | null
  * conflict's words are told its path, which is how they tell a folder from a
  * file (`conflictWords`), and so are the words of an entry that says where
  * GitHub has it (`there`, the one path that decides them), which say it was
- * removed or renamed there by its path, as the banner does; one written
- * before `there` was carried says what it always said.
+ * removed or renamed there as the banner does, but as "It", since the view
+ * prints its path before them; one written before `there` was carried says
+ * what it always said.
  */
 export function attentionFact(a: { state: string; reason: string; path?: unknown; detail?: readonly unknown[]; there?: readonly unknown[]; pr?: unknown }): string {
   const detail = (a.detail ?? []).filter((d): d is string => typeof d === "string");
   const pr = attentionPull(a);
   const there = Array.isArray(a.there) ? { there: a.there.filter((p): p is string => typeof p === "string") } : {};
   const path = (a.state === "conflict" || "there" in there) && typeof a.path === "string" && a.path !== "" ? { path: a.path } : {};
-  return itemWords(isReason(a.reason) ? a.reason : undefined, isState(a.state) ? a.state : undefined, { detail, ...path, ...there, ...(pr !== null ? { pr } : {}) }).fact;
+  return itemWords(isReason(a.reason) ? a.reason : undefined, isState(a.state) ? a.state : undefined, { detail, ...path, ...there, ...(pr !== null ? { pr } : {}) }, { pathShown: true }).fact;
 }
 
 /** Every reason a page GitHub has may not come in for, so a list from the server is narrowed rather than cast. */

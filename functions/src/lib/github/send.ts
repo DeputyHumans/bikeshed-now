@@ -2051,11 +2051,24 @@ function detailOf(planned: Pick<PlannedItem, "reason" | "detail">): string[] {
 const cutDetail = (detail: readonly string[]): string[] => detail.slice(0, DETAIL_ENTRIES).map((d) => [...d].slice(0, DETAIL_LENGTH).join(""));
 
 /**
- * Where a planned item's status says GitHub has it (`there`), cut as its detail is: only for a reason that says so, `[]` when GitHub
- * removed it whole, and none for any other, so a status never keeps one its reason no longer has (ruling 5a-R57).
+ * The one path of where GitHub has a document that decides its words (app/src/workspace/sync.ts `itemWords`): one GitHub has at
+ * its own place, its path or inside it, which keeps them "changed", else the first, where GitHub moved it, which they name.
  */
-function thereOf(planned: Pick<PlannedItem, "reason" | "there">): string[] | undefined {
-  return planned.reason !== undefined && THERE_REASONS.has(planned.reason) && planned.there ? cutDetail(planned.there) : undefined;
+const decidingPath = (path: string, there: readonly string[]): string | undefined => there.find((p) => p === path || p.startsWith(`${path}/`)) ?? there[0];
+
+/**
+ * Where a planned item's status says GitHub has it (`there`): only for a reason that says so, `[]` when GitHub removed it whole,
+ * and none for any other, so a status never keeps one its reason no longer has (ruling 5a-R57). At most as many entries as its
+ * detail, but the one that decides its words (`decidingPath`) is always among them, and whole: cut away, or shortened, a document
+ * changed in place would read as renamed, and one renamed as removed. Any other entry over 300 characters is left out rather than
+ * shortened, since a shortened path is one GitHub doesn't have.
+ */
+export function thereOf(planned: Pick<PlannedItem, "reason" | "there" | "path">): string[] | undefined {
+  if (planned.reason === undefined || !THERE_REASONS.has(planned.reason) || !planned.there) return undefined;
+  const decides = decidingPath(planned.path, planned.there);
+  if (decides === undefined) return [];
+  const rest = planned.there.filter((p) => p !== decides && [...p].length <= DETAIL_LENGTH).slice(0, DETAIL_ENTRIES - 1);
+  return [decides, ...rest].sort(byString);
 }
 
 /** Deep equality of plain JSON, whatever order a map's keys come back in. */
@@ -2176,21 +2189,20 @@ export function attentionEntry(
     return { state: a.state, reason: a.reason, path: a.path, ...(detail.length > 0 ? { detail } : {}), ...(a.folder !== undefined ? { folder: a.folder } : {}) };
   }
   const detail = planned ? detailOf(planned) : [];
-  const there = planned ? attentionThere(a.path, thereOf(planned)) : undefined;
+  const there = planned ? attentionThere(a.path, thereOf({ ...planned, path: a.path })) : undefined;
   return { docId: a.docId, state: a.state, reason: a.reason, path: a.path, ...(detail.length > 0 ? { detail } : {}), ...(there ? { there } : {}), ...(planned?.pr !== undefined ? { pr: planned.pr } : {}) };
 }
 
 /**
  * What of a document's `there` its attention entry carries (ruling 5a-R57). The manage view words an entry and never links it, so
- * it needs only the one path that decides its words, as the app decides them (app/src/workspace/sync.ts `itemWords`): none when
- * GitHub removed it whole; else a path GitHub has at the document's own place, its path or inside it, which keeps the words
- * "changed"; else the first, where GitHub moved it, which they name. One path of at most 300 characters adds a fifth of what an
- * entry's `detail` may weigh, where all five would double what the list may weigh beside a walk's cursor on the same record
+ * it needs only the one path that decides its words (`decidingPath`), as the app decides them (app/src/workspace/sync.ts
+ * `itemWords`): none when GitHub removed it whole. That one path, whole as GitHub has it, weighs about what the entry's own `path`
+ * does, where all five of a status's would double what the list may weigh beside a walk's cursor on the same record
  * (lib/github/marker.ts `MAX_CURSOR_BYTES`).
  */
 function attentionThere(path: string, there: string[] | undefined): string[] | undefined {
   if (there === undefined || there.length === 0) return there;
-  return [there.find((p) => p === path || p.startsWith(`${path}/`)) ?? there[0]];
+  return [decidingPath(path, there)!];
 }
 
 /** A mapping's page entries as it last wrote them, read back from its attention list, for a loop that planned none. */

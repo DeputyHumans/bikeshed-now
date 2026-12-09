@@ -305,8 +305,9 @@ describe("every reason", () => {
   });
 
   it("a manager's attention entry says removed or renamed when there says so, and what it always said without it", () => {
-    const removed = "docs/plan.md was removed on GitHub after Bikeshed last sent it, and this document has changed here since. Bikeshed doesn't put back what was removed there, so its newer versions stay here for now.";
-    const renamed = "docs/plan.md was renamed on GitHub to docs/roadmap.md after Bikeshed last sent it, and this document has changed here since. Bikeshed never overwrites a change made there, so its newer versions stay here for now.";
+    // The view prints the entry's path before its fact, so the words that would start with that path say "It" (GitHubManage.test.tsx says the same lines).
+    const removed = "It was removed on GitHub after Bikeshed last sent it, and this document has changed here since. Bikeshed doesn't put back what was removed there, so its newer versions stay here for now.";
+    const renamed = "It was renamed on GitHub to docs/roadmap.md after Bikeshed last sent it, and this document has changed here since. Bikeshed never overwrites a change made there, so its newer versions stay here for now.";
     const changed = "docs/plan.md was changed on GitHub after Bikeshed last sent it. Bikeshed never overwrites a change made there, so this document's newer versions stay here for now.";
     const held = { state: "held", reason: "changed-on-github", path: "docs/plan.md", detail: ["docs/plan.md"] };
     expect(attentionFact({ ...held, there: [] })).toBe(removed);
