@@ -1083,7 +1083,7 @@ export function DocList({
   const headerRoot = headerRepoPath !== null && current ? syncRootOf(allFolders.find((f) => f.folderId === current.sync?.root)) : null;
   const headerGitHub =
     headerRepoPath !== null && headerRoot?.repo && headerRoot.branch && linksWeb
-      ? { href: githubUrl(linksWeb, headerRoot.repo, headerRoot.branch, headerRepoPath, "tree"), name: `Open ${headerRepoPath || headerRoot.repo} on GitHub` }
+      ? { href: githubUrl(linksWeb, headerRoot.repo, headerRoot.branch, headerRepoPath, "tree"), name: `Open on GitHub: ${headerRepoPath || headerRoot.repo}` }
       : null;
 
   return (

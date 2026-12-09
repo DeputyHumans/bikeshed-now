@@ -987,7 +987,7 @@ describe("GitHub sync from a folder", () => {
   describe("links to GitHub's own pages", () => {
     const root = () => folderMeta({ folderId: "plans", name: "Plans", sync: { root: "plans", conn: "c1", isRoot: true, state: "connected", repo: "acme/handbook", branch: "main", path: "docs" } });
     const kid = () => folderMeta({ folderId: "kid", name: "Q1", parentId: "plans", sync: { root: "plans", conn: "c1" } });
-    const link = () => screen.queryByRole("link", { name: /on GitHub$/ }) as HTMLAnchorElement | null;
+    const link = () => screen.queryByRole("link", { name: /^Open on GitHub/ }) as HTMLAnchorElement | null;
     let opened: ReturnType<typeof vi.fn>;
     beforeEach(() => {
       opened = vi.fn();
@@ -1004,14 +1004,16 @@ describe("GitHub sync from a folder", () => {
       await openFolderAt("/folder/plans", [root(), kid()]);
       await waitFor(() => expect(link()).not.toBeNull());
       expect(link()!.textContent).toBe("Open on GitHub ↗");
-      expect(link()!.getAttribute("aria-label")).toBe("Open docs on GitHub");
+      expect(link()!.getAttribute("aria-label")).toBe("Open on GitHub: docs");
+      // The name holds the visible words, arrow aside (WCAG 2.5.3).
+      expect(link()!.getAttribute("aria-label")).toContain(link()!.textContent!.replace(" ↗", ""));
       expect(link()!.getAttribute("href")).toBe("https://github.com/acme/handbook/tree/main/docs");
       expect([link()!.target, link()!.rel]).toEqual(["_blank", "noopener noreferrer"]);
       cleanup();
       forgetGitHubAvailability();
       await openFolderAt("/folder/kid", [root(), kid()]);
       await waitFor(() => expect(link()).not.toBeNull());
-      expect(link()!.getAttribute("aria-label")).toBe("Open docs/Q1 on GitHub");
+      expect(link()!.getAttribute("aria-label")).toBe("Open on GitHub: docs/Q1");
       expect(link()!.getAttribute("href")).toBe("https://github.com/acme/handbook/tree/main/docs/Q1");
     });
 
