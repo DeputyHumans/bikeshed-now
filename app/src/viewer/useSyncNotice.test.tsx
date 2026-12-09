@@ -75,7 +75,8 @@ describe("a document changed on both sides on the viewer", () => {
       expect(result.current.banner?.fix).toBe("Merge it to keep Bikeshed's changes, or close it to keep GitHub's.");
       // The pull request's address is the deployment's GitHub website's, known once GET /github has answered.
       await waitFor(() => expect(result.current.banner?.pull).toEqual({ url: "https://git.test/acme/handbook/pull/12", label: "Open pull request #12" }));
-      expect(result.current.banner?.link, "its place on GitHub is the pull request").toBeNull();
+      // And GitHub's copy beside it, to weigh closing against (ruling 5a-R44).
+      expect(result.current.banner?.link, "GitHub's copy").toBe("https://git.test/acme/handbook/tree/main/docs/plan.md");
     }
     github.available.mockClear();
     const { result } = run("rae@example.com");

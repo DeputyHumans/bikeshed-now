@@ -1,21 +1,21 @@
 --- a/functions/src/lib/github/outbound.ts
 +++ b/functions/src/lib/github/outbound.ts
-@@ -606,7 +606,7 @@
-     // to: a move is no change one carries, and carried at Bikeshed's place, merged, it would leave the document on GitHub twice (ruling
-     // R87). Moved on GitHub alone, its pull request changes it where it was, which a merge carries to where GitHub moved it.
+@@ -629,7 +629,7 @@ export function planOutbound(input: PlanInput, options: PlanOptions = {}): Plan
      const movedBoth = movedAway.length > 0 && going !== undefined && e.recorded.size > 0 && recordedPath(e, going) !== going;
--    if (hold) return hold.reason === "changed-on-github" && pullable.has(e.docId) && carriable(e) && ours(e) && !movedBoth ? { ...hold, state: "conflict" } : hold;
-+    if (hold) return hold.reason === "changed-on-github" && pullable.has(e.docId) && carriable(e) && ours(e) && !movedBoth ? undefined : hold;
+     if (hold) {
+       const placed = THERE_REASONS.has(hold.reason) ? { ...hold, there: thereOf(e, movedAway, hold.there) } : hold;
+-      return hold.reason === "changed-on-github" && pullable.has(e.docId) && carriable(e) && ours(e) && !movedBoth ? { ...placed, state: "conflict" } : placed;
++      return hold.reason === "changed-on-github" && pullable.has(e.docId) && carriable(e) && ours(e) && !movedBoth ? undefined : placed;
+     }
      // What it leaves behind goes as it is now on GitHub, whatever GitHub made of it.
      // A file it keeps but no longer sends is let go of, so GitHub's change to it is nothing to wait for.
-     const changed = e.item!.leaves
-@@ -624,7 +624,8 @@
+@@ -648,7 +648,8 @@ export function planOutbound(input: PlanInput, options: PlanOptions = {}): Plan
        // files but keeps its place is a conflict.
        const removed = [...e.recorded.keys()].every((p) => !github.has(p)) || (e.page !== undefined && e.recorded.has(e.page) && !github.has(e.page));
        // A move on both sides is no change a pull request carries: it waits (ruling R87).
--      return stand("changed-on-github", [...changed, ...movedAway].sort(byString), changed.length > 0 && movedAway.length === 0 && !removed && carriable(e) && ours(e));
+-      return stand("changed-on-github", [...changed, ...movedAway].sort(byString), changed.length > 0 && movedAway.length === 0 && !removed && carriable(e) && ours(e), thereOf(e, movedAway));
 +      if (changed.length > 0 && movedAway.length === 0 && !removed && carriable(e) && ours(e)) return undefined;
-+      return stand("changed-on-github", [...changed, ...movedAway].sort(byString), false);
++      return stand("changed-on-github", [...changed, ...movedAway].sort(byString), false, thereOf(e, movedAway));
      }
      const taken = new Set<string>();
      for (const [p, sha] of e.wanted) {

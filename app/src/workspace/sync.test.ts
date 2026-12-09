@@ -144,18 +144,27 @@ describe("a conflict: changed on both sides, Bikeshed's copy in a pull request",
     // The control: a synced sibling in the same folder says nothing.
     expect(docChip(doc(item()), root(), quiet)).toBeNull();
   });
-  it("its banner offers the pull request alone: its place on GitHub is the pull request, and before it has a number there is nowhere to go", () => {
-    const b = syncBanner(doc(conflict({ pr: 12 })), root(), true);
-    expect(b).toEqual({
+  it("a conflict's banner has Open on GitHub to GitHub's copy beside Open pull request", () => {
+    const at = (path: string) => ({ repo: "acme/handbook", branch: "main", path });
+    const pull = { repo: "acme/handbook", number: 12, label: "Open pull request #12" };
+    // GitHub's copy, from where the status says GitHub has it: renamed there while changed here, at GitHub's new path (ruling 5a-R44).
+    expect(syncBanner(doc(conflict({ pr: 12, there: ["docs/roadmap.md"] })), root(), true)).toEqual({
       fact: "It changed in Bikeshed and on GitHub. Pull request #12 on GitHub has Bikeshed's copy.",
       fix: "Merge it to keep Bikeshed's changes, or close it to keep GitHub's.",
-      link: null,
-      pull: { repo: "acme/handbook", number: 12, label: "Open pull request #12" },
+      link: at("docs/roadmap.md"),
+      pull,
     });
-    expect(syncBanner(doc(conflict({ reason: "taken-on-github", pr: 12 })), root(), true)?.link).toBeNull();
-    expect(syncBanner(doc(conflict()), root(), true)).toEqual({ fact: "It changed in Bikeshed and on GitHub. Bikeshed is opening a pull request with its copy.", fix: "", link: null });
+    // Of a directory GitHub has several files of, the file GitHub changed.
+    expect(syncBanner(doc(conflict({ pr: 12, path: "docs/guide", detail: ["docs/guide/index.md"], there: ["docs/guide/a.png", "docs/guide/index.md"] })), root(), true)?.link).toEqual(at("docs/guide/index.md"));
+    // A status written before `there` was carried, and a taken one, which never has it: its own path, where GitHub's copy is.
+    expect(syncBanner(doc(conflict({ pr: 12 })), root(), true)?.link).toEqual(at("docs/plan.md"));
+    expect(syncBanner(doc(conflict({ reason: "taken-on-github", path: "docs/guide", detail: ["docs/guide/notes.md"], pr: 12 })), root(), true)?.link).toEqual(at("docs/guide"));
+    // Before it has a number there is nothing to weigh yet, so nowhere to go; and a reader has the chip alone.
+    expect(syncBanner(doc(conflict({ there: ["docs/plan.md"] })), root(), true)).toEqual({ fact: "It changed in Bikeshed and on GitHub. Bikeshed is opening a pull request with its copy.", fix: "", link: null });
+    expect(syncBanner(doc(conflict({ pr: 12, there: ["docs/plan.md"] })), root(), false)).toBeNull();
+    expect(syncBanner(doc(conflict({ pr: 12 })), null, true)?.link, "nowhere without the repository").toBeNull();
     // The same reason held still links to the file on GitHub.
-    expect(syncBanner(doc(item({ state: "held", reason: "changed-on-github", detail: ["docs/plan.md"] })), root(), true)?.link).toEqual({ repo: "acme/handbook", branch: "main", path: "docs/plan.md" });
+    expect(syncBanner(doc(item({ state: "held", reason: "changed-on-github", detail: ["docs/plan.md"] })), root(), true)?.link).toEqual(at("docs/plan.md"));
   });
   it("a never-sent directory GitHub holds other files in names its folder, not a file that has this name (ruling 5a-R33)", () => {
     const dir = conflict({ reason: "taken-on-github", path: "docs/guide", detail: ["docs/guide/notes.md"], pr: 4 });
@@ -546,6 +555,64 @@ describe("the banner, for the people who can fix it", () => {
     for (const reason of ["editing", "suggestion", "accepted", "expired", "no-access"] as const) {
       expect(syncBanner(held({ reason, detail: ["docs/a/x.md"] }), root(), true)?.link, reason).toBeNull();
     }
+  });
+
+  it("the removed words say removed, never changed", () => {
+    // GitHub removed it whole while it waited, changed here: nothing of it there to open, so Open on GitHub ↗ goes to the mapping's folder.
+    const removed = {
+      fact: "docs/plan.md was removed on GitHub after Bikeshed last sent it, and this document has changed here since. Bikeshed doesn't put back what was removed there, so its newer versions stay here for now.",
+      fix: "To keep it, put the file back on GitHub. To let it go, move this document to the Trash.",
+    };
+    const b = syncBanner(held({ detail: ["docs/plan.md"], there: [] }), root({ path: "docs" }), true)!;
+    expect({ fact: b.fact, fix: b.fix }).toEqual(removed);
+    expect(b.link).toEqual({ repo: "acme/handbook", branch: "main", path: "docs" });
+    expect(b.fact).not.toMatch(/changed on GitHub/);
+    expect(docChip(held({ detail: ["docs/plan.md"], there: [] }), root(), { quiet: false, viewer: true })?.explanation, "every reader's chip says it too").toBe(removed.fact);
+    // A directory names itself, never the first of its files, and so does a loose page, never a file it writes beside it.
+    expect(itemWords("changed-on-github", "held", { path: "docs/guide", detail: ["docs/guide/a.png", "docs/guide/index.md"], there: [] }).fact).toMatch(/^docs\/guide was removed on GitHub after Bikeshed last sent it, /);
+    expect(itemWords("changed-on-github", "held", { path: "docs/beta.md", detail: ["docs/beta.md", "docs/img/map.png"], there: [] }).fact).toMatch(/^docs\/beta\.md was removed on GitHub /);
+    // A status written before `there` was carried says what it always said, until the next pass writes it again.
+    expect(syncBanner(held({ detail: ["docs/plan.md"] }), root(), true)?.fact).toMatch(/^docs\/plan\.md was changed on GitHub after Bikeshed last sent it\./);
+  });
+
+  it("the renamed words name GitHub's path", () => {
+    const renamed = (from: string, to: string) => ({
+      fact: `${from} was renamed on GitHub to ${to} after Bikeshed last sent it, and this document has changed here since. Bikeshed never overwrites a change made there, so its newer versions stay here for now.`,
+      fix: "Open it on GitHub to see where it went.",
+    });
+    expect(itemWords("changed-on-github", "held", { path: "docs/plan.md", detail: ["docs/plan.md"], there: ["docs/roadmap.md"] })).toEqual(renamed("docs/plan.md", "docs/roadmap.md"));
+    // A directory, GitHub's place for it; and one moved on both sides, whose detail names where GitHub moved it (ruling R87).
+    expect(itemWords("changed-on-github", "held", { path: "docs/guide", detail: ["docs/guide/film.mp4"], there: ["docs/manual"] })).toEqual(renamed("docs/guide", "docs/manual"));
+    expect(itemWords("changed-on-github", "held", { path: "docs/old/plan.md", detail: ["docs/x/plan.md"], there: ["docs/x/plan.md"] })).toEqual(renamed("docs/old/plan.md", "docs/x/plan.md"));
+    expect(syncBanner(held({ detail: ["docs/plan.md"], there: ["docs/roadmap.md"] }), root(), true)?.link).toEqual({ repo: "acme/handbook", branch: "main", path: "docs/roadmap.md" });
+    // Still where it was, it was changed: a file, a directory's file, a loose page with the copy GitHub changed beside it.
+    const changed = (file: string) => `${file} was changed on GitHub after Bikeshed last sent it. Bikeshed never overwrites a change made there, so this document's newer versions stay here for now.`;
+    expect(itemWords("changed-on-github", "held", { path: "docs/plan.md", detail: ["docs/plan.md"], there: ["docs/plan.md"] }).fact).toBe(changed("docs/plan.md"));
+    expect(itemWords("changed-on-github", "held", { path: "docs/guide", detail: ["docs/guide/a.png"], there: ["docs/guide/index.md"] }).fact).toBe(changed("docs/guide/a.png"));
+    expect(itemWords("changed-on-github", "held", { path: "docs/beta.md", detail: ["docs/img/map.png"], there: ["docs/beta.md", "docs/img/map.png"] }).fact).toBe(changed("docs/img/map.png"));
+    // A path that only starts the same is no place of its own: docs/plan.md.bak is not docs/plan.md.
+    expect(itemWords("changed-on-github", "held", { path: "docs/guide", detail: ["docs/guide/a.png"], there: ["docs/guide-old/a.png"] })).toEqual(renamed("docs/guide", "docs/guide-old/a.png"));
+  });
+
+  it("the banner never links a path outside there", () => {
+    const cases: [DocSync, string][] = [
+      // The file its hold names that GitHub still has, else the first GitHub has, else the mapping's folder.
+      [item({ state: "held", reason: "changed-on-github", path: "docs/plan", detail: ["docs/plan/gone.png", "docs/plan/index.md"], there: ["docs/plan/a.png", "docs/plan/index.md"] }), "docs/plan/index.md"],
+      [item({ state: "held", reason: "changed-on-github", path: "docs/plan", detail: ["docs/plan/gone.png"], there: ["docs/plan/a.png", "docs/plan/index.md"] }), "docs/plan/a.png"],
+      [item({ state: "held", reason: "changed-on-github", path: "docs/plan.md", detail: ["docs/plan.md"], there: [] }), "docs"],
+      [item({ state: "held", reason: "moved-on-github", path: "docs/plan.md", detail: ["docs/x/plan.md"], there: ["docs/x/plan.md"] }), "docs/x/plan.md"],
+      [item({ state: "held", reason: "page-gone-on-github", path: "docs/plan", detail: ["docs/plan/index.md"], there: ["docs/plan/a.png"] }), "docs/plan/a.png"],
+      [item({ state: "conflict", reason: "changed-on-github", path: "docs/plan.md", detail: ["docs/plan.md"], there: ["docs/roadmap.md"], pr: 3 }), "docs/roadmap.md"],
+      [item({ state: "conflict", reason: "changed-on-github", path: "docs/plan.md", detail: ["docs/plan.md"], there: [], pr: 3 }), "docs"],
+    ];
+    for (const [sync, want] of cases) {
+      const link = syncBanner(doc(sync), root({ path: "docs" }), true)?.link;
+      expect(link?.path, JSON.stringify(sync)).toBe(want);
+      expect([...(sync.there ?? []), "docs"], JSON.stringify(sync)).toContain(link?.path);
+    }
+    // A reason that says nothing of where GitHub has it never reads `there`, should one linger: it links as it always did.
+    expect(syncBanner(doc(item({ state: "held", reason: "link-on-github", path: "docs/plan.md", detail: ["docs/plan.md"], there: ["docs/elsewhere.md"] })), root(), true)?.link?.path).toBe("docs/plan.md");
+    expect(itemWords("link-on-github", "held", { path: "docs/plan.md", detail: ["docs/plan.md"], there: [] }).fact).toBe("docs/plan.md on GitHub is now a link or a submodule, which Bikeshed can't take, so this change waits.");
   });
 });
 

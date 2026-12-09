@@ -117,7 +117,7 @@ import { connectionRef, leaseOf, ours, type LeaseRun } from "./lease";
 import { markerOf } from "./marker";
 import { changesOf, commitMessage, displayName, SOMEONE, usesConventional, type DocLine } from "./message";
 import type { SeedFormat } from "./names";
-import { attentionOf, commitGroups, keepsRecord, planOutbound, rollupOf, ROLLUP_FOLDERS_CAP, type Attention, type PageEntry, type Rollup, type Plan, type PlanFile, type PlanItem, type PlanRecord, type PlanWrite, type PlannedItem } from "./outbound";
+import { attentionOf, commitGroups, keepsRecord, planOutbound, rollupOf, ROLLUP_FOLDERS_CAP, THERE_REASONS, type Attention, type PageEntry, type Rollup, type Plan, type PlanFile, type PlanItem, type PlanRecord, type PlanWrite, type PlannedItem } from "./outbound";
 import { copyStates, handOver, placedAt, rootOf, writesOf } from "./shown";
 import { folderNameRefusals, listTree, type ListedDoc, type TreeListing } from "./tree";
 
@@ -288,8 +288,11 @@ export interface Send {
   mappings: [string, DocumentData][];
   bucket: () => SendBucket;
   hooks: SendHooks;
-  /** What ingest couldn't bring home, by document: each is held for it, or, `pullable`, may go in a pull request (lib/github/ingest.ts). */
-  holds?: Readonly<Record<string, { reason: InboundHold; detail?: string[]; pullable?: true }>>;
+  /**
+   * What ingest couldn't bring home, by document: each is held for it, or, `pullable`, may go in a pull request, `there` naming
+   * GitHub's place for it (lib/github/ingest.ts).
+   */
+  holds?: Readonly<Record<string, { reason: InboundHold; detail?: string[]; pullable?: true; there?: string[] }>>;
   /** The trees and records ingest listed this loop, when it wrote nothing since: they are this loop's too. */
   listed?: Listed;
   /** The branch as ingest read it this loop, for the first plan when it read the same paths: ingest writes nothing to GitHub. */
@@ -1261,7 +1264,10 @@ function withCopies(items: PlanItem[], g: Gathered, github: ReadonlyMap<string, 
     const { shared, changed, copies } = copyStates(rec.shown.copies, live.copies, shas, ignored);
     live.shown = { base: rec.shown.base, copies };
     if (it.refuse || it.withheld || it.hold) return it;
-    if (changed.length > 0) return { ...it, hold: { reason: "changed-on-github", detail: changed } };
+    // Where GitHub has it: the copies GitHub changed that it still holds, beside its page, which the plan adds from its record; none
+    // once its page is gone, since a loose page is its page (ruling 4b-R50), and GitHub then holds nothing of it (ruling 5a-R57).
+    const page = rec.path ?? mainPath(Object.keys(rec.paths));
+    if (changed.length > 0) return { ...it, hold: { reason: "changed-on-github", detail: changed, there: shas.has(page) ? changed.filter((p) => shas!.has(p)) : [] } };
     if (shared.length > 0 && !it.partial) return { ...it, partial: { reason: "shared-file", files: shared } };
     // A copy .bikeshedignore leaves out stays as it is on each side, as a file it writes does, and the page says so (ruling 4b-R15).
     const left = Object.keys(rec.shown.copies).filter((p) => live.copies.has(p) && ignored(p, false));
@@ -1391,7 +1397,9 @@ export function ownedByRecords(
 /** An item ingest couldn't bring home is held for it, or, `pullable`, may go in a pull request instead (lib/github/ingest.ts). */
 function withHold(item: PlanItem, holds: Send["holds"]): PlanItem {
   const hold = holds && Object.hasOwn(holds, item.docId) ? holds[item.docId] : undefined;
-  return hold ? { ...item, hold: { reason: hold.reason, ...(hold.detail ? { detail: [...hold.detail] } : {}), ...(hold.pullable ? { pullable: true as const } : {}) } } : item;
+  return hold
+    ? { ...item, hold: { reason: hold.reason, ...(hold.detail ? { detail: [...hold.detail] } : {}), ...(hold.pullable ? { pullable: true as const } : {}), ...(hold.there ? { there: [...hold.there] } : {}) } }
+    : item;
 }
 
 /** A layout, and for a loose page where its version's root sits now and the repository path of each copy, by its path in the version. */
@@ -2042,6 +2050,14 @@ function detailOf(planned: Pick<PlannedItem, "reason" | "detail">): string[] {
 /** A detail cut to what a banner can show. */
 const cutDetail = (detail: readonly string[]): string[] => detail.slice(0, DETAIL_ENTRIES).map((d) => [...d].slice(0, DETAIL_LENGTH).join(""));
 
+/**
+ * Where a planned item's status says GitHub has it (`there`), cut as its detail is: only for a reason that says so, `[]` when GitHub
+ * removed it whole, and none for any other, so a status never keeps one its reason no longer has (ruling 5a-R57).
+ */
+function thereOf(planned: Pick<PlannedItem, "reason" | "there">): string[] | undefined {
+  return planned.reason !== undefined && THERE_REASONS.has(planned.reason) && planned.there ? cutDetail(planned.there) : undefined;
+}
+
 /** Deep equality of plain JSON, whatever order a map's keys come back in. */
 export function sameJson(a: unknown, b: unknown): boolean {
   if (a === b) return true;
@@ -2052,8 +2068,8 @@ export function sameJson(a: unknown, b: unknown): boolean {
   return keys.length === Object.keys(y).length && keys.every((k) => Object.hasOwn(y, k) && sameJson(x[k], y[k]));
 }
 
-/** Every field of a document's status: a conflict's pull request's number among them (`pr`). */
-const STATUS_FIELDS = ["state", "reason", "path", "detail", "version", "at", "pr"];
+/** Every field of a document's status: a conflict's pull request's number among them (`pr`), and where GitHub has it (`there`). */
+const STATUS_FIELDS = ["state", "reason", "path", "detail", "there", "version", "at", "pr"];
 
 /**
  * Each document's status, written where it changed, in transactions that
@@ -2091,7 +2107,9 @@ async function writeStatuses(s: Send, g: Gathered, plan: Plan, ids: string[]): P
     // A loose page's marker keeps its record's base, set where the send first sets or moves it (ruling 4b-R47).
     const base = baseOf(id);
     const unbased = base !== undefined && had.base !== base;
-    return !unsaid && !unbased && had.state === planned.state && had.reason === planned.reason && had.path === planned.path && had.version === (planned.version ?? undefined) && had.pr === planned.pr && sameJson(had.detail ?? [], detail) ? null : "set";
+    // A status written before `there` was carried has none, and is written again once its reason says where GitHub has it.
+    const placed = sameJson(had.there, thereOf(planned));
+    return !unsaid && !unbased && placed && had.state === planned.state && had.reason === planned.reason && had.path === planned.path && had.version === (planned.version ?? undefined) && had.pr === planned.pr && sameJson(had.detail ?? [], detail) ? null : "set";
   };
   /** The base a loose page's record keeps once this pass agrees it, or none. */
   const baseOf = (id: string): string | undefined => (g.live.get(id)?.shown ?? g.records.get(id)?.shown)?.base;
@@ -2114,6 +2132,7 @@ async function writeStatuses(s: Send, g: Gathered, plan: Plan, ids: string[]): P
         else if (need === "set") {
           const planned = plan.items[id];
           const detail = detailOf(planned);
+          const there = thereOf(planned);
           const base = baseOf(id);
           tx.set(
             snaps[j].ref,
@@ -2123,6 +2142,7 @@ async function writeStatuses(s: Send, g: Gathered, plan: Plan, ids: string[]): P
                 reason: planned.reason ?? DELETE,
                 path: planned.path,
                 detail: detail.length > 0 ? detail : DELETE,
+                there: there ?? DELETE,
                 version: planned.version ?? DELETE,
                 pr: planned.pr ?? DELETE,
                 at: now,
@@ -2665,7 +2685,7 @@ export async function holdPausedWithheld(p: SendPass, conn: DocumentData, paused
         const want = { state: "held", reason: "folder-paused", path: rec.path ?? mainPath(Object.keys(rec.paths)), ...(path !== "" ? { detail: [path] } : {}), ...(rec.version !== null ? { version: rec.version } : {}) };
         const says = (now: DocumentData | undefined) => {
           const had = (now?.sync ?? {}) as Record<string, unknown>;
-          return had.state === want.state && had.reason === want.reason && had.path === want.path && had.version === want.version && sameJson(had.detail ?? [], want.detail ?? []);
+          return had.state === want.state && had.reason === want.reason && had.path === want.path && had.version === want.version && sameJson(had.detail ?? [], want.detail ?? []) && had.there === undefined;
         };
         // Already so, as most passes find it: nothing to write, and no transaction.
         if (says(data)) continue;
@@ -2675,7 +2695,7 @@ export async function holdPausedWithheld(p: SendPass, conn: DocumentData, paused
           const snap = await tx.get(docRef(p.db, asDocId(docId)));
           const now = snap.data();
           if (markerOf(now)?.conn !== p.connId || says(now)) return true;
-          tx.set(snap.ref, { sync: { ...want, detail: want.detail ?? DELETE, version: want.version ?? DELETE, at: Timestamp.fromMillis(p.now()) } }, { merge: true });
+          tx.set(snap.ref, { sync: { ...want, detail: want.detail ?? DELETE, there: DELETE, version: want.version ?? DELETE, at: Timestamp.fromMillis(p.now()) } }, { merge: true });
           return true;
         });
         if (!kept) return "lost";

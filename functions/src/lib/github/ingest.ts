@@ -283,11 +283,15 @@ const dirOf = (p: string) => p.slice(0, Math.max(p.lastIndexOf("/"), 0));
 const imported = (e: TreeEntry | undefined): e is TreeEntry => !!e && e.type === "blob" && IMPORTED_MODES.includes(e.mode);
 const cut = (detail: string[]) => detail.slice(0, DETAIL_ENTRIES).map((d) => [...d].slice(0, DETAIL_LENGTH).join(""));
 
-/** Why a document waits, and what that names, as the send is told it; `pullable` when a pull request may carry it instead (call 2). */
+/**
+ * Why a document waits, and what that names, as the send is told it; `pullable` when a pull request may carry it instead (call 2);
+ * `there`, GitHub's place for it, for a reason that says where GitHub has it (lib/github/inbound.ts `InboundHoldEntry`).
+ */
 export interface Hold {
   reason: InboundHold;
   detail?: string[];
   pullable?: true;
+  there?: string[];
 }
 
 /** What a unit of work came to earlier in this pass, kept so a later loop goes on to the rest rather than trying it again. */
@@ -1072,7 +1076,7 @@ class Run {
     if (waits) await this.markDirty();
     leaveOut(this.listed, this.tripped);
     const holds: Record<string, Hold> = {};
-    for (const [docId, h] of [...this.holds].sort(([a], [b]) => byString(a, b))) holds[docId] = { reason: h.reason, ...(h.detail && h.detail.length > 0 ? { detail: cut(h.detail) } : {}), ...(h.pullable ? { pullable: true as const } : {}) };
+    for (const [docId, h] of [...this.holds].sort(([a], [b]) => byString(a, b))) holds[docId] = { reason: h.reason, ...(h.detail && h.detail.length > 0 ? { detail: cut(h.detail) } : {}), ...(h.pullable ? { pullable: true as const } : {}), ...(h.there ? { there: [...h.there] } : {}) };
     return { holds, outcome: "done", ...(waits ? { waits: true as const } : {}), ...(this.wrote ? {} : { listed: this.listed }), read: this.read, notSynced: arrived.notSynced, claimed: this.claimedPlaces() };
   }
 
@@ -1462,7 +1466,7 @@ class Run {
 
   /** A document held, with GitHub's place when its rename waits. */
   private hold(docId: string, hold: InboundHoldEntry): void {
-    this.holds.set(docId, { reason: hold.reason, ...(hold.detail ? { detail: hold.detail } : {}), ...(hold.moved !== undefined ? { moved: hold.moved } : {}), ...(hold.pullable ? { pullable: true as const } : {}) });
+    this.holds.set(docId, { reason: hold.reason, ...(hold.detail ? { detail: hold.detail } : {}), ...(hold.moved !== undefined ? { moved: hold.moved } : {}), ...(hold.pullable ? { pullable: true as const } : {}), ...(hold.there ? { there: hold.there } : {}) });
     if (hold.moved !== undefined) this.movedWant.set(docId, hold.moved);
   }
 

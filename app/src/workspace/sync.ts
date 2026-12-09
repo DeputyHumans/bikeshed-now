@@ -331,6 +331,21 @@ const STATES: Record<ItemState, true> = { synced: true, held: true, refused: tru
 const isReason = (r: unknown): r is ItemReason => typeof r === "string" && Object.hasOwn(REASONS, r);
 const isState = (s: unknown): s is ItemState => typeof s === "string" && Object.hasOwn(STATES, s);
 
+/** The reasons whose status says where GitHub has the document now (`there`), as the server writes it (ruling 5a-R57). */
+const PLACED: ReadonlySet<ItemReason> = new Set<ItemReason>(["changed-on-github", "moved-on-github", "page-gone-on-github"]);
+
+/**
+ * Where GitHub has a document now, by its status's `there`: only for a reason that says so, and undefined for a status written
+ * before the server said it, which keeps the words and the link it always had until the next pass writes it again.
+ */
+function gitHubHas(reason: ItemReason | undefined, sync: Pick<DocSync, "there">): string[] | undefined {
+  if (reason === undefined || !PLACED.has(reason) || !Array.isArray(sync.there)) return undefined;
+  return sync.there.filter((p): p is string => typeof p === "string" && p !== "");
+}
+
+/** A path at a document's own place on GitHub: the place itself, or a file inside it, never one that only starts the same. */
+const atOrIn = (path: string, place: string) => path === place || path.startsWith(`${place}/`);
+
 /** Names a reason's words may need that the marker does not hold: the repository and who can read it there, the folder that lists the document, and who added it. */
 export interface ItemContext {
   repo?: string;
@@ -342,12 +357,14 @@ export interface ItemContext {
 /**
  * The fact a reason states, and what to do about it. A chip shows the fact
  * alone; a banner for owners and editors adds the fix. `{file}` is the first
- * entry of `detail`, or `path` when the record names nothing else.
+ * entry of `detail`, or `path` when the record names nothing else. A
+ * document GitHub removed whole, or renamed, while it waited names its own
+ * `path` instead, where Bikeshed last sent it and GitHub has nothing now.
  */
 export function itemWords(
   reason: ItemReason | undefined,
   state: ItemState | undefined,
-  sync: Pick<DocSync, "path" | "detail" | "pr"> & { via?: string },
+  sync: Pick<DocSync, "path" | "detail" | "pr" | "there"> & { via?: string },
   ctx: ItemContext = {},
 ): { fact: string; fix: string } {
   if (state === "conflict") return conflictWords(reason, sync);
@@ -447,11 +464,28 @@ export function itemWords(
         fix: `Whoever manages ${paused} can answer its question or resume it.`,
       };
     }
-    case "changed-on-github":
+    case "changed-on-github": {
+      // GitHub holds none of it, or holds it only somewhere other than where Bikeshed last sent it: removed, or renamed, while it
+      // waited, which "changed" would misstate (ruling 5a-R57). A status that doesn't say where GitHub has it says what it always said.
+      const has = gitHubHas(reason, sync);
+      if (has?.length === 0) {
+        return {
+          fact: `${sync.path || file || "It"} was removed on GitHub after Bikeshed last sent it, and this document has changed here since. Bikeshed doesn't put back what was removed there, so its newer versions stay here for now.`,
+          fix: "To keep it, put the file back on GitHub. To let it go, move this document to the Trash.",
+        };
+      }
+      const own = sync.path;
+      if (has !== undefined && own && !has.some((p) => atOrIn(p, own))) {
+        return {
+          fact: `${own} was renamed on GitHub to ${has[0]} after Bikeshed last sent it, and this document has changed here since. Bikeshed never overwrites a change made there, so its newer versions stay here for now.`,
+          fix: "Open it on GitHub to see where it went.",
+        };
+      }
       return {
         fact: `${file || "A file"} was changed on GitHub after Bikeshed last sent it. Bikeshed never overwrites a change made there, so this document's newer versions stay here for now.`,
         fix: "Open it on GitHub to see the change.",
       };
+    }
     case "taken-on-github":
       return {
         fact: `There's already a file at ${file || "that path"} on GitHub that Bikeshed didn't put there, and Bikeshed won't overwrite it.`,
@@ -665,11 +699,11 @@ export function pageFix(a: { reason: string }): string {
  * can act on it (an owner or an editor) and only for a document that is held,
  * refused, partly sent or in a conflict. A reader sees the chip and its fact,
  * never this, and nobody sees it on a document in the Trash, whose row there
- * says what happened. `link` is true where Open on GitHub ↗ belongs: the
- * reason is a change made there, and the repository, branch and path to open
- * are known. `pull` is a conflict's pull request, once it has a number, and
- * the words of the button that opens it, which a conflict has in place of
- * Open on GitHub ↗.
+ * says what happened. `link` is set where Open on GitHub ↗ belongs: the
+ * reason is a change made there, or a conflict's pull request has a number,
+ * and the repository, branch and path to open are known. `pull` is a
+ * conflict's pull request, once it has a number, and the words of the button
+ * that opens it, which comes before Open on GitHub ↗ to GitHub's copy.
  */
 export function syncBanner(
   doc: Pick<DocMeta, "sync" | "unpublished" | "trashed"> & Partial<Pick<DocMeta, "placements">>,
@@ -682,22 +716,31 @@ export function syncBanner(
   if (sync.state !== "held" && sync.state !== "refused" && sync.state !== "partial" && sync.state !== "conflict") return null;
   const words = itemWords(sync.reason, sync.state, sync, contextOf({ sync, placements: doc.placements }, root, names));
   const marker = rootMarker(root);
-  // Every fix that is done on GitHub takes people there, and never to a page GitHub would 404 (ruling R53). A document removed from
-  // GitHub links to the mapping's folder, since the folder that held it may have held it alone, and git keeps no empty folder. A
-  // page gone while its document's other files stay links to the folder holding that document's directory, which they keep there,
-  // else the mapping's folder. Any other links to the file its hold names, else the mapping's folder. A hold Bikeshed keeps for
-  // itself (someone editing, a suggestion, an expiry, no access) has nothing to do there.
-  // A conflict's place on GitHub is its pull request, which a button of its own opens: before it has a number, there is nothing to do there yet.
-  const there = sync.state !== "conflict" && typeof sync.reason === "string" && sync.reason.endsWith("-on-github");
-  const named = (sync.detail ?? []).find((d) => typeof d === "string" && d !== "");
+  // Every fix that is done on GitHub takes people there, and never to a page GitHub would 404 (rulings R53, 5a-R57). A status that
+  // says where GitHub has the document (`there`) links only to one of those paths, the file its hold names first, else to the
+  // mapping's folder, which is there while the mapping isn't paused: GitHub removed it whole. One written before it said so links as
+  // it always did: a document removed from GitHub to the mapping's folder, since the folder that held it may have held it alone,
+  // and git keeps no empty folder; a page gone while its document's other files stay to the folder holding that document's
+  // directory, which they keep there, else the mapping's folder; any other to the file its hold names, else the mapping's folder.
+  // A hold Bikeshed keeps for itself (someone editing, a suggestion, an expiry, no access) has nothing to do there.
+  const fromGitHub = typeof sync.reason === "string" && sync.reason.endsWith("-on-github");
+  const has = gitHubHas(sync.reason, sync);
+  const named = (sync.detail ?? []).filter((d) => typeof d === "string" && d !== "");
+  const placed = has === undefined ? undefined : named.find((d) => has.includes(d)) ?? has[0] ?? marker?.path ?? "";
   const parent = typeof sync.path === "string" && sync.path.includes("/") ? sync.path.slice(0, sync.path.lastIndexOf("/")) : "";
   const at =
-    sync.reason === "removed-on-github" ? marker?.path ?? ""
+    placed !== undefined ? placed
+    : sync.reason === "removed-on-github" ? marker?.path ?? ""
     : sync.reason === "page-gone-on-github" ? parent || marker?.path || ""
-    : named ?? marker?.path ?? "";
-  const link = there && marker?.repo && marker.branch ? { repo: marker.repo, branch: marker.branch, path: at } : null;
-  // A conflict's pull request, once it has a number, is opened by a button of its own.
-  const pull = sync.state === "conflict" && typeof sync.pr === "number" && marker?.repo ? { pull: { repo: marker.repo, number: sync.pr, label: pullButton(sync.pr) } } : {};
+    : named[0] ?? marker?.path ?? "";
+  // A conflict's pull request, once it has a number, is opened by a button of its own, with GitHub's copy beside it, to weigh
+  // closing it against (ruling 5a-R44): where the status says GitHub has it, else its own path. Before it has a number, there is
+  // nothing to weigh yet.
+  const pr = sync.state === "conflict" && typeof sync.pr === "number" ? sync.pr : undefined;
+  const copy = placed ?? sync.path ?? marker?.path ?? "";
+  const repo = marker?.repo && marker.branch ? { repo: marker.repo, branch: marker.branch } : null;
+  const link = !repo ? null : sync.state === "conflict" ? (pr !== undefined ? { ...repo, path: copy } : null) : fromGitHub ? { ...repo, path: at } : null;
+  const pull = pr !== undefined && marker?.repo ? { pull: { repo: marker.repo, number: pr, label: pullButton(pr) } } : {};
   return { ...words, link, ...pull };
 }
 

@@ -256,6 +256,12 @@ export interface DocSync {
   reason?: ItemReason;
   path?: string;
   detail?: string[];
+  /**
+   * Where GitHub has it now, for a document changed, moved or with its page gone there: the paths of it GitHub still has, sorted, at
+   * most five, and none when GitHub removed it whole. Open on GitHub ↗ goes only to one of them. Absent from a status written before
+   * the server said it, which the next pass writes again.
+   */
+  there?: string[];
   /** The folder somebody listed it in that carries it to GitHub, when its own home does not (ADR 0055). */
   via?: string;
   /** The version GitHub holds. */

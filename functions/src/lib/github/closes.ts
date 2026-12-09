@@ -142,7 +142,8 @@ export async function drop(gh: Gh, docId: string, at: Place, pr: PullRecord, our
 
 /**
  * Close a pull request of Bikeshed's that its document no longer needs (call 7), from as far as a pass got before. One seen closed
- * already (`closed`) is only let go of, its branch deleted while still Bikeshed's own. Otherwise it is read
+ * already (`closed`) is only let go of (`finishSettled`), its branch deleted while still Bikeshed's own or, merged, while its head
+ * is still the one GitHub merged, as GitHub's own Delete branch does (ruling 5a-R56). Otherwise it is read
  * first: one a person or GitHub closed or merged meanwhile is not Bikeshed's to close, and is left as it is, `pr` and all, for
  * settling to read (`settles`); a removal, which leaves nothing to settle, lets it go. A read GitHub refuses for good says nothing,
  * and the close goes on. Otherwise a comment says why, then `closing` is written, so a pass that stops part way finishes without

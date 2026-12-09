@@ -23,9 +23,9 @@
  *        review asked; its branch starts at the commit both sides last
  *        agreed and holds Bikeshed's version. The commit status on GitHub's
  *        head counts it in pull requests.
- *     3. The owner opens it: ⑂ and the number, and the banner whose one
- *        button opens the pull request; the manage view lists it with the
- *        same link.
+ *     3. The owner opens it: ⑂ and the number, and the banner whose first
+ *        button opens the pull request, its second GitHub's copy; the
+ *        manage view lists it with the same link.
  *     4. A new version while it is open is one more commit on its branch,
  *        and the pull request stays the same.
  *     5. Someone merges it on GitHub, resolving the file, and GitHub's
@@ -101,6 +101,8 @@ const conflictFact = (n) => `It changed in Bikeshed and on GitHub. Pull request 
 const CONFLICT_FIX = "Merge it to keep Bikeshed's changes, or close it to keep GitHub's.";
 const conflictName = (n) => `Changed on both sides, in pull request #${n}`;
 const openPull = (n) => `Open pull request #${n}`;
+/** A conflict's second button, to GitHub's copy (ruling 5a-R44). */
+const OPEN_ON_GITHUB = "Open on GitHub ↗";
 const onGitHubIn = (repo) => `On GitHub in ${repo}.`;
 /** functions/src/lib/github/conflicts.ts: the label, the title and the body of a `changed` pull request, each name in the body a code span. */
 const PULL_LABEL = "bikeshed";
@@ -309,7 +311,7 @@ scenario("A49.1 a document changed on both sides goes in a pull request of Bikes
     assert.deepEqual(counted && { state: counted.state, description: counted.description, context: counted.context }, { state: "failure", description: inPulls(1), context: STATUS_CONTEXT }, "the commit status on GitHub's head counts the document in pull requests");
 
     // --- 3 ---
-    ctx.step("the owner opens it: ⑂ and the number, and the banner whose one button opens the pull request");
+    ctx.step("the owner opens it: ⑂ and the number, and the banner whose first button opens the pull request, its second GitHub's copy");
     await openDoc(u, A.docId);
     await u.page.locator('.viewer-toolbar .sync-chip[data-sync="conflict"]').waitFor({ state: "visible", timeout: UI_MS });
     assert.deepEqual(await chipsOf(u.page.locator(".viewer-toolbar")), [{ kind: "conflict", label: `#${n}`, name: conflictName(n), explanation: conflictFact(n) }], "the viewer's chip: ⑂ and #n, named for its pull request, with the conflict's fact");
@@ -318,7 +320,13 @@ scenario("A49.1 a document changed on both sides goes in a pull request of Bikes
     await link.waitFor({ state: "visible", timeout: UI_MS });
     const pullPath = `/${[...REPO.split("/"), "pull", String(n)].join("/")}`;
     const href = new URL(await link.getAttribute("href"));
-    assert.deepEqual({ words: squash(await banner.innerText()), links: await banner.getByRole("link").count(), at: [href.origin, href.pathname] }, { words: `${conflictFact(n)} ${CONFLICT_FIX} ${openPull(n)}`, links: 1, at: [fake.origin, pullPath] }, "the owner's banner: the fact, the fix, and its one button, Open pull request #n, on the fake GitHub's address");
+    const copyPath = `/${[...REPO.split("/"), "tree", "main", ...PATH.split("/")].join("/")}`;
+    const links = await banner.getByRole("link").evaluateAll((els) => els.map((a) => [a.textContent, new URL(a.href).origin, new URL(a.href).pathname]));
+    assert.deepEqual(
+      { words: squash(await banner.innerText()), links, at: [href.origin, href.pathname] },
+      { words: `${conflictFact(n)} ${CONFLICT_FIX} ${openPull(n)} ${OPEN_ON_GITHUB}`, links: [[openPull(n), fake.origin, pullPath], [OPEN_ON_GITHUB, fake.origin, copyPath]], at: [fake.origin, pullPath] },
+      "the owner's banner: the fact, the fix, Open pull request #n, then Open on GitHub ↗ to GitHub's copy, both on the fake GitHub's address",
+    );
 
     ctx.step("the manage view lists it with its pull request");
     const manage = await manageDialog(u, F.folderId, name);

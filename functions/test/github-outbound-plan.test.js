@@ -1526,3 +1526,59 @@ test("a copy changed in Bikeshed leaves its page partial shared-file, naming it,
     items: { d1: { state: "partial", reason: "shared-file", detail: ["docs/img/map.png"], paths: { "docs/a.md": B }, version: "v2" } },
   });
 });
+
+test("a held item says where GitHub has it: what of its record GitHub still has, where GitHub moved it, and nothing when GitHub removed it whole (ruling 5a-R57)", () => {
+  const there = (input, state, want, reason = "changed-on-github") => check({ input, writes: [], items: { d1: { state, reason, there: want } } });
+  // Removed whole: a one-file document, a directory, and a loose page whose page is gone, though a file it writes is still there.
+  there({ items: [live("d1", "docs/plan.md", { "docs/plan.md": B })], records: { d1: rec({ "docs/plan.md": A }) }, github: {} }, "held", []);
+  there({ items: [live("d1", "docs/plan", { "docs/plan/index.md": B, "docs/plan/a.png": C })], records: { d1: rec({ "docs/plan/index.md": A, "docs/plan/a.png": C }) }, github: { "docs/plan/notes.txt": X } }, "held", []);
+  there(
+    {
+      items: [live("d1", "docs/beta.md", { "docs/beta.md": B, "docs/img/map.png": C }, { keeps: ["docs/img/map.png"] })],
+      records: { d1: { paths: { "docs/beta.md": A, "docs/img/map.png": C }, version: "v1", page: "docs/beta.md" } },
+      github: { "docs/img/map.png": C },
+    },
+    "held",
+    [],
+  );
+  // Changed in place: its file, and a directory's files GitHub kept, but a loose page is its page alone, never a file it only keeps.
+  there({ items: [live("d1", "docs/plan.md", { "docs/plan.md": B })], records: { d1: rec({ "docs/plan.md": A }) }, github: { "docs/plan.md": C } }, "conflict", ["docs/plan.md"]);
+  there({ items: [live("d1", "docs/plan", { "docs/plan/index.md": B, "docs/plan/a.png": C })], records: { d1: rec({ "docs/plan/index.md": A, "docs/plan/a.png": C }) }, github: { "docs/plan/index.md": A } }, "conflict", ["docs/plan/index.md"]);
+  there(
+    {
+      items: [live("d1", "docs/beta.md", { "docs/beta.md": B, "docs/img/map.png": C }, { keeps: ["docs/img/map.png"] })],
+      records: { d1: { paths: { "docs/beta.md": A, "docs/img/map.png": C }, version: "v1", page: "docs/beta.md" } },
+      github: { "docs/beta.md": D, "docs/img/map.png": C },
+    },
+    "conflict",
+    ["docs/beta.md"],
+  );
+  // Moved on both sides: where GitHub moved it (ruling R87).
+  there({ items: [live("d1", "docs/plan.md", { "docs/plan.md": A }, { movedTo: ["docs/x/plan.md"] })], records: { d1: rec({ "docs/old/plan.md": A }) }, github: { "docs/x/plan.md": A } }, "held", ["docs/x/plan.md"]);
+  // Ingest's hold says where GitHub moved it, beside what of its record GitHub still has; one that says nothing has the latter alone.
+  there(
+    { items: [live("d1", "docs/plan.md", { "docs/plan.md": B }, { hold: { reason: "changed-on-github", detail: ["docs/plan.md"], there: ["docs/roadmap.md"], pullable: true } })], records: { d1: rec({ "docs/plan.md": A }) }, github: { "docs/roadmap.md": A } },
+    "conflict",
+    ["docs/roadmap.md"],
+  );
+  there(
+    { items: [live("d1", "docs/plan.md", { "docs/plan.md": A }, { hold: { reason: "moved-on-github", detail: ["docs/x/plan.md"], there: ["docs/x/plan.md"] } })], records: { d1: rec({ "docs/plan.md": A }) }, github: { "docs/x/plan.md": A } },
+    "held",
+    ["docs/x/plan.md"],
+    "moved-on-github",
+  );
+  there(
+    {
+      items: [live("d1", "docs/plan", { "docs/plan/index.md": A }, { version: "v1", draft: true, hold: { reason: "changed-on-github", detail: ["docs/plan/new.md"], pullable: true } })],
+      records: { d1: rec({ "docs/plan/index.md": A }) },
+      github: { "docs/plan/index.md": A, "docs/plan/new.md": C },
+    },
+    "conflict",
+    ["docs/plan/index.md"],
+  );
+  // A pull request carries it, nothing else holding it: GitHub's copy is what of its record GitHub has.
+  there({ items: [live("d1", "docs/plan.md", { "docs/plan.md": B }, { pr: "changed" })], records: { d1: rec({ "docs/plan.md": A }) }, github: { "docs/plan.md": A } }, "conflict", ["docs/plan.md"]);
+  // A reason that says nothing of where GitHub has it says nothing: taken, and a hold of Bikeshed's own.
+  there({ items: [live("d1", "docs/plan.md", { "docs/plan.md": A })], records: {}, github: { "docs/plan.md": C } }, "conflict", undefined, "taken-on-github");
+  there({ items: [live("d1", "docs/plan.md", { "docs/plan.md": A }, { hold: { reason: "editing", detail: ["docs/plan.md"] } })], records: { d1: rec({ "docs/plan.md": A }) }, github: { "docs/plan.md": C } }, "held", undefined, "editing");
+});

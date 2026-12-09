@@ -318,13 +318,15 @@ export type InboundAction =
 /**
  * Why a document waits, what that names, and for a rename that waits, GitHub's new main path, which its record keeps as `moved`.
  * `pullable`: changed on both sides, Bikeshed's change against GitHub's addition or rename, which the send's plan may carry in a
- * pull request instead (lib/github/outbound.ts, call 2).
+ * pull request instead (lib/github/outbound.ts, call 2). `there`: for a reason that says where GitHub has it now (changed, moved, or
+ * its page gone there), GitHub's place for it, which the send names beside what of its record GitHub still has (ruling 5a-R57).
  */
 export interface InboundHoldEntry {
   reason: InboundHold;
   detail?: string[];
   moved?: string;
   pullable?: true;
+  there?: string[];
 }
 
 export interface InboundPlan {
@@ -1078,9 +1080,9 @@ function decisionsOf(s: Scope, decided: Decided[], folderTarget: ReadonlyMap<str
       const followed = rec.moved !== undefined && current !== undefined && (current === rec.moved || current === rec.followed);
       const kept = followed && current !== found.target ? { followed: current } : {};
       if (changed || (current !== rec.path && current !== found.target && !followed)) {
-        return { kind: "hold", hold: { reason: "changed-on-github", detail: [...recorded.values()].map((f) => f.repoPath).sort(byString), moved: found.target }, ...kept };
+        return { kind: "hold", hold: { reason: "changed-on-github", detail: [...recorded.values()].map((f) => f.repoPath).sort(byString), moved: found.target, there: [found.target] }, ...kept };
       }
-      if (!mayFollow(doc, m.ownerUid, followed ? current : rec.path, found.target)) return { kind: "hold", hold: { reason: "moved-on-github", detail: [found.target], moved: found.target }, ...kept };
+      if (!mayFollow(doc, m.ownerUid, followed ? current : rec.path, found.target)) return { kind: "hold", hold: { reason: "moved-on-github", detail: [found.target], moved: found.target, there: [found.target] }, ...kept };
       return { kind: "hold", hold: { reason: "folder-paused", detail: [found.waits.path], moved: found.target }, ...kept };
     }
     const { target, there } = found;
@@ -1128,12 +1130,16 @@ function decisionsOf(s: Scope, decided: Decided[], folderTarget: ReadonlyMap<str
     if (changed || takesLarge || (current !== rec.path && landed !== target && !followed)) {
       // Renamed on GitHub while Bikeshed changed it, or moved it somewhere else: it waits, remembering GitHub's place. A change of
       // Bikeshed's against the rename may go in a pull request instead (call 2); a move against it never does, which the send judges.
-      return { kind: "hold", hold: { reason: "changed-on-github", detail: [...recorded.values()].map((f) => f.repoPath).sort(byString), moved: target, ...(st ? {} : { pullable: true as const }) }, ...kept };
+      // Changed only by a file over GitHub's limit that never went, it names GitHub's file at that file's place there, which is what
+      // following would replace, never its record's files, which GitHub no longer has where they were.
+      const taken = changed ? [] : (doc.tooLarge ?? []).filter((rel) => there.files.has(rel)).map((rel) => there.files.get(rel)!.repoPath);
+      const detail = taken.length > 0 ? taken.sort(byString) : [...recorded.values()].map((f) => f.repoPath).sort(byString);
+      return { kind: "hold", hold: { reason: "changed-on-github", detail, moved: target, there: [target], ...(st ? {} : { pullable: true as const }) }, ...kept };
     }
     // Where its folder went, it went with it; anywhere else, only as far as the mapping's owner may follow.
-    if (landed !== target && inFolder === undefined && !mayFollow(doc, m.ownerUid, from, target)) return { kind: "hold", hold: { reason: "moved-on-github", detail: [target], moved: target }, ...kept };
+    if (landed !== target && inFolder === undefined && !mayFollow(doc, m.ownerUid, from, target)) return { kind: "hold", hold: { reason: "moved-on-github", detail: [target], moved: target, there: [target] }, ...kept };
     if (there.blocked.length > 0) return { kind: "hold", hold: { reason: "link-on-github", detail: there.blocked, moved: target }, ...kept };
-    if (doc.shape === "directory" && !there.files.has(doc.page)) return { kind: "hold", hold: { reason: "page-gone-on-github", detail: [join(target, doc.page)], moved: target }, ...kept };
+    if (doc.shape === "directory" && !there.files.has(doc.page)) return { kind: "hold", hold: { reason: "page-gone-on-github", detail: [join(target, doc.page)], moved: target, there: [target] }, ...kept };
     const change = diff(there.files, recorded);
     // Settling, the record agrees GitHub's copy there even when Bikeshed holds it already.
     const revise = same(change) && !st ? null : change;

@@ -391,7 +391,7 @@ test("GitHub's move of a document into another mapping of the same owner moves i
       renames: { R: [["docs/plan.md", "ben/plan.md"]], S: [] },
       folders: OTHER_ROOT,
     }),
-    plan({ holds: { d1: { reason: "moved-on-github", detail: ["ben/plan.md"], moved: "ben/plan.md" } }, deletes: NONE_DELETED }),
+    plan({ holds: { d1: { reason: "moved-on-github", detail: ["ben/plan.md"], moved: "ben/plan.md", there: ["ben/plan.md"] } }, deletes: NONE_DELETED }),
   );
   check(
     "a document that left Dana's tree, renamed on GitHub into ben's: its record keeps that place, so the send removes it there (ruling R64)",
@@ -420,7 +420,7 @@ test("a listing moved into another mapping of the same owner moves the owner's o
     }),
     plan({
       actions: [{ kind: "place", docId: "d1", toDir: "ben", fileName: "plan.md", into: "S" }],
-      holds: { d2: { reason: "moved-on-github", detail: ["ben/b.md"], moved: "ben/b.md" } },
+      holds: { d2: { reason: "moved-on-github", detail: ["ben/b.md"], moved: "ben/b.md", there: ["ben/b.md"] } },
       deletes: NONE_DELETED,
     }),
   );
@@ -545,12 +545,12 @@ test("GitHub's move into a mapping of the same owner that takes no changes this 
   check(
     "changed in Bikeshed too, it waits as changed on both sides, keeping GitHub's place",
     { ...row({ docs: { d1: doc({ currentVersion: "v2" }) } }), resting: [RESTING] },
-    plan({ holds: { d1: { reason: "changed-on-github", detail: ["docs/plan.md"], moved: "ben/plan.md" } } }),
+    plan({ holds: { d1: { reason: "changed-on-github", detail: ["docs/plan.md"], moved: "ben/plan.md", there: ["ben/plan.md"] } } }),
   );
   check(
     "someone else's document waits for its owner, as within one mapping",
     { ...row({ docs: { d1: doc({ ownerUid: LEE }) } }), resting: [RESTING] },
-    plan({ holds: { d1: { reason: "moved-on-github", detail: ["ben/plan.md"], moved: "ben/plan.md" } } }),
+    plan({ holds: { d1: { reason: "moved-on-github", detail: ["ben/plan.md"], moved: "ben/plan.md", there: ["ben/plan.md"] } } }),
   );
   check(
     "another owner's mapping is read as before: a removal, behind the breaker",
@@ -604,7 +604,7 @@ test("someone else's document removed holds removed-on-github, and moved holds m
     }),
     plan({
       actions: [revise("d3", [["docs/c.md", "index.md", D]])],
-      holds: { d1: { reason: "removed-on-github" }, d2: { reason: "moved-on-github", detail: ["docs/x/b.md"], moved: "docs/x/b.md" } },
+      holds: { d1: { reason: "removed-on-github" }, d2: { reason: "moved-on-github", detail: ["docs/x/b.md"], moved: "docs/x/b.md", there: ["docs/x/b.md"] } },
       // Only Lee can put d1 in the Trash, so the breaker, which guards what a pass would trash, doesn't count it.
       deletes: NO_DELETES,
     }),
@@ -631,7 +631,7 @@ test("a document Bikeshed moved that GitHub moved elsewhere holds changed-on-git
       renames: { R: [["docs/plan.md", "docs/archive/plan.md"]] },
       folders,
     }),
-    plan({ holds: { d1: { reason: "changed-on-github", detail: ["docs/plan.md"], moved: "docs/archive/plan.md", pullable: true } } }),
+    plan({ holds: { d1: { reason: "changed-on-github", detail: ["docs/plan.md"], moved: "docs/archive/plan.md", there: ["docs/archive/plan.md"], pullable: true } } }),
   );
   check(
     "moved to archive on both sides, GitHub editing it too: no move, but the edit comes in",
@@ -697,7 +697,7 @@ test("a recorded moved keeps its hold whatever compare says now", () => {
     }),
     plan({
       actions: [{ kind: "move", docId: "d2", toDir: "docs/x", fileName: "c.md" }],
-      holds: { d1: { reason: "moved-on-github", detail: ["docs/x/b.md"], moved: "docs/x/b.md" } },
+      holds: { d1: { reason: "moved-on-github", detail: ["docs/x/b.md"], moved: "docs/x/b.md", there: ["docs/x/b.md"] } },
     }),
   );
   check(
@@ -708,7 +708,7 @@ test("a recorded moved keeps its hold whatever compare says now", () => {
       github: { "docs/y/b.md": B },
       renames: { R: [["docs/x/b.md", "docs/y/b.md"]] },
     }),
-    plan({ holds: { d1: { reason: "moved-on-github", detail: ["docs/y/b.md"], moved: "docs/y/b.md" } } }),
+    plan({ holds: { d1: { reason: "moved-on-github", detail: ["docs/y/b.md"], moved: "docs/y/b.md", there: ["docs/y/b.md"] } } }),
   );
 });
 
@@ -725,9 +725,9 @@ test("a rename that meets a draft is held with moved, and comes in as a move onc
     }),
     plan({
       holds: {
-        d1: { reason: "changed-on-github", detail: ["docs/plan.md"], moved: "docs/archive/plan.md", pullable: true },
-        d2: { reason: "changed-on-github", detail: ["docs/b.md"], moved: "docs/archive/b.md", pullable: true },
-        d3: { reason: "changed-on-github", detail: ["docs/c.md"], moved: "docs/archive/c.md", pullable: true },
+        d1: { reason: "changed-on-github", detail: ["docs/plan.md"], moved: "docs/archive/plan.md", there: ["docs/archive/plan.md"], pullable: true },
+        d2: { reason: "changed-on-github", detail: ["docs/b.md"], moved: "docs/archive/b.md", there: ["docs/archive/b.md"], pullable: true },
+        d3: { reason: "changed-on-github", detail: ["docs/c.md"], moved: "docs/archive/c.md", there: ["docs/archive/c.md"], pullable: true },
       },
     }),
   );
@@ -746,7 +746,7 @@ test("a rename that meets a draft is held with moved, and comes in as a move onc
         { kind: "move", docId: "d3", toDir: "docs/archive", fileName: "c.md" },
         revise("d1", [["docs/archive/plan.md", "index.md", D]]),
       ],
-      holds: { d2: { reason: "changed-on-github", detail: ["docs/b.md"], moved: "docs/archive/b.md", pullable: true } },
+      holds: { d2: { reason: "changed-on-github", detail: ["docs/b.md"], moved: "docs/archive/b.md", there: ["docs/archive/b.md"], pullable: true } },
     }),
   );
 });
@@ -792,7 +792,7 @@ test("a place a pass took a document to, following GitHub, stays GitHub's while 
   const SAM = "sam";
   const folders = { G: folder("R", "Guides", "docs/Guides"), H: folder("R", "Archive", "docs/Archive") };
   const listing = doc({ ownerUid: SAM, folder: "G", fileName: "b.md", placedBy: LEE });
-  const waits = { d1: { reason: "moved-on-github", detail: ["docs/b.md"], moved: "docs/b.md" } };
+  const waits = { d1: { reason: "moved-on-github", detail: ["docs/b.md"], moved: "docs/b.md", there: ["docs/b.md"] } };
   check(
     "GitHub moves it out of Guides: it waits for Lee, its record keeping where the pass took it beside GitHub's place",
     input({ docs: { d1: listing }, records: { d1: rec("docs/notes/b.md", { "docs/notes/b.md": B }, { moved: "docs/Guides/b.md" }) }, github: { "docs/b.md": B }, renames: { R: [["docs/Guides/b.md", "docs/b.md"]] }, folders }),
@@ -812,7 +812,7 @@ test("a place a pass took a document to, following GitHub, stays GitHub's while 
   check(
     "Lee moves the listing to Archive in Bikeshed meanwhile: changed on both sides, and where the pass took it is forgotten",
     input({ docs: { d1: { ...listing, folder: "H" } }, records: { d1: kept }, github: { "docs/b.md": B }, renames: { R: [] }, folders }),
-    plan({ holds: { d1: { reason: "changed-on-github", detail: ["docs/notes/b.md"], moved: "docs/b.md", pullable: true } } }),
+    plan({ holds: { d1: { reason: "changed-on-github", detail: ["docs/notes/b.md"], moved: "docs/b.md", there: ["docs/b.md"], pullable: true } } }),
   );
   check(
     "Lee moves the listing where GitHub has it: nothing waits, and nothing is kept",
@@ -839,7 +839,7 @@ test("a place a pass took a document to, following GitHub, stays GitHub's while 
       renames: { R: null },
       folders,
     }),
-    plan({ holds: { d1: { reason: "changed-on-github", detail: ["docs/notes/b.md"], moved: "docs/Archive/b.md", pullable: true } }, followed: { d1: "docs/Guides/b.md" } }),
+    plan({ holds: { d1: { reason: "changed-on-github", detail: ["docs/notes/b.md"], moved: "docs/Archive/b.md", there: ["docs/Archive/b.md"], pullable: true } }, followed: { d1: "docs/Guides/b.md" } }),
   );
 });
 
@@ -910,7 +910,7 @@ test("a folder never moves whole while a document in it, in the Trash too, waits
     }),
     plan({
       actions: [{ kind: "move", docId: "g", toDir: "docs/moved", fileName: "g.md" }],
-      holds: { s2: { reason: "changed-on-github", detail: ["docs/Guides/s2.md"], moved: "docs/s2.md", pullable: true } },
+      holds: { s2: { reason: "changed-on-github", detail: ["docs/Guides/s2.md"], moved: "docs/s2.md", there: ["docs/s2.md"], pullable: true } },
     }),
   );
 });
@@ -931,7 +931,7 @@ test("a folder never moves whole past a document listed in it whose rename waits
     }),
     plan({
       actions: [{ kind: "place", docId: "s1", toDir: "docs/moved", fileName: "s1.md" }],
-      holds: { s2: { reason: "moved-on-github", detail: ["docs/Guides3/s2.md"], moved: "docs/Guides3/s2.md" } },
+      holds: { s2: { reason: "moved-on-github", detail: ["docs/Guides3/s2.md"], moved: "docs/Guides3/s2.md", there: ["docs/Guides3/s2.md"] } },
       followed: { s2: "docs/Guides2/s2.md" },
     }),
   );
@@ -956,7 +956,7 @@ test("a document in the Trash whose file GitHub moved keeps its record when the 
   check(
     "g waits in the Trash where GitHub moved it, the place the pass followed it to kept beside (ruling R93)",
     row,
-    plan({ holds: { g: { reason: "changed-on-github", detail: ["docs/Guides/g.md"], moved: "docs/g-m2.md", pullable: true } }, followed: { g: "docs/GuidesR1/g.md" } }),
+    plan({ holds: { g: { reason: "changed-on-github", detail: ["docs/Guides/g.md"], moved: "docs/g-m2.md", there: ["docs/g-m2.md"], pullable: true } }, followed: { g: "docs/GuidesR1/g.md" } }),
   );
   // Live there, it is left alone, as ever (ruling 4b-R14): only the Trash makes Bikeshed's place no place of its.
   check("live in the ignored folder, g is left alone", { ...row, docs: { g: doc({ folder: "F", fileName: "g.md" }) } }, { ...plan(), alone: ["g"] });
@@ -1099,7 +1099,7 @@ test("a folder holding someone else's document never moves as one", () => {
   check(
     "Lee's document beside Dana's",
     notes({ docs: { a: doc({ folder: "F", fileName: "a.md" }), b: doc({ folder: "F", fileName: "b.md", ownerUid: LEE }) } }),
-    plan({ actions: [toGuides("a", "a.md")], holds: { b: { reason: "moved-on-github", detail: ["docs/guides/b.md"], moved: "docs/guides/b.md" } } }),
+    plan({ actions: [toGuides("a", "a.md")], holds: { b: { reason: "moved-on-github", detail: ["docs/guides/b.md"], moved: "docs/guides/b.md", there: ["docs/guides/b.md"] } } }),
   );
 });
 
@@ -1115,7 +1115,7 @@ test("a folder holding a document Bikeshed changed never moves as one", () => {
   check(
     "a draft on b",
     notes({ docs: { a: doc({ folder: "F", fileName: "a.md" }), b: doc({ folder: "F", fileName: "b.md", draft: true }) } }),
-    plan({ actions: [toGuides("a", "a.md")], holds: { b: { reason: "changed-on-github", detail: ["docs/notes/b.md"], moved: "docs/guides/b.md", pullable: true } } }),
+    plan({ actions: [toGuides("a", "a.md")], holds: { b: { reason: "changed-on-github", detail: ["docs/notes/b.md"], moved: "docs/guides/b.md", there: ["docs/guides/b.md"], pullable: true } } }),
   );
 });
 
@@ -1139,7 +1139,7 @@ test("a folder holding a document Bikeshed moved within it since its record neve
   check(
     "a moved into the subfolder sub in Bikeshed",
     notes({ docs: { a: doc({ folder: "G", fileName: "a.md" }), b: doc({ folder: "F", fileName: "b.md" }) }, folders: { G: folder("F", "sub", "docs/notes/sub") } }),
-    plan({ actions: [toGuides("b", "b.md")], holds: { a: { reason: "changed-on-github", detail: ["docs/notes/a.md"], moved: "docs/guides/a.md", pullable: true } } }),
+    plan({ actions: [toGuides("b", "b.md")], holds: { a: { reason: "changed-on-github", detail: ["docs/notes/a.md"], moved: "docs/guides/a.md", there: ["docs/guides/a.md"], pullable: true } } }),
   );
 });
 
@@ -1239,8 +1239,8 @@ test("a listing GitHub renamed is renamed where it is, and moved only when the m
       // only ever moved home by its owner, never through a listing.
       actions: [{ kind: "place", docId: "p1", toDir: "docs/x", fileName: "a2.md" }, { kind: "rename", docId: "p3", fileName: "c2.md" }],
       holds: {
-        p2: { reason: "moved-on-github", detail: ["docs/x/b.md"], moved: "docs/x/b.md" },
-        p4: { reason: "moved-on-github", detail: ["docs/x/d.md"], moved: "docs/x/d.md" },
+        p2: { reason: "moved-on-github", detail: ["docs/x/b.md"], moved: "docs/x/b.md", there: ["docs/x/b.md"] },
+        p4: { reason: "moved-on-github", detail: ["docs/x/d.md"], moved: "docs/x/d.md", there: ["docs/x/d.md"] },
       },
     }),
   );
@@ -1255,7 +1255,7 @@ test("a folder holding a listing of somebody else's document moves and goes to t
   check(
     "the same with Lee's document at home there",
     notes({ docs: { a: doc({ folder: "F", fileName: "a.md" }), b: doc({ folder: "F", fileName: "b.md", ownerUid: LEE }) } }),
-    plan({ actions: [toGuides("a", "a.md")], holds: { b: { reason: "moved-on-github", detail: ["docs/guides/b.md"], moved: "docs/guides/b.md" } } }),
+    plan({ actions: [toGuides("a", "a.md")], holds: { b: { reason: "moved-on-github", detail: ["docs/guides/b.md"], moved: "docs/guides/b.md", there: ["docs/guides/b.md"] } } }),
   );
   const gone = (b) =>
     input({
@@ -1393,7 +1393,7 @@ test("claims hold every footprint, at its place, its moved place and a rename's 
         { kind: "rename", docId: "d5", fileName: "slides.html" },
         revise("d2", [["docs/guide/b.png", "b.png", C]]),
       ],
-      holds: { d6: { reason: "changed-on-github", detail: ["docs/memo.md"], moved: "docs/memo-2.md", pullable: true }, d9: { reason: "link-on-github", detail: ["docs/linked.md"] } },
+      holds: { d6: { reason: "changed-on-github", detail: ["docs/memo.md"], moved: "docs/memo-2.md", there: ["docs/memo-2.md"], pullable: true }, d9: { reason: "link-on-github", detail: ["docs/linked.md"] } },
       leftAt: { d8: "docs/elsewhere/gone.md" },
     }),
     alone: ["d7"],
@@ -1503,7 +1503,7 @@ test("a mapping whose folder is gone from GitHub follows each record GitHub move
     {
       ...plan({
         actions: [{ kind: "move", docId: "d1", toDir: "ben", fileName: "plan.md", into: "S" }],
-        holds: { d3: { reason: "moved-on-github", detail: ["ben/c.md"], moved: "ben/c.md" } },
+        holds: { d3: { reason: "moved-on-github", detail: ["ben/c.md"], moved: "ben/c.md", there: ["ben/c.md"] } },
         deletes: NONE_DELETED,
       }),
       departing: ["d1", "d3"],
@@ -1556,7 +1556,7 @@ function substance(p, map = (x) => x) {
   };
   return {
     actions: p.actions.map(action),
-    holds: Object.fromEntries(Object.entries(p.holds).map(([id, h]) => [id, { ...h, ...(h.detail ? { detail: sorted(h.detail.map(map)) } : {}), ...(h.moved ? { moved: map(h.moved) } : {}) }])),
+    holds: Object.fromEntries(Object.entries(p.holds).map(([id, h]) => [id, { ...h, ...(h.detail ? { detail: sorted(h.detail.map(map)) } : {}), ...(h.moved ? { moved: map(h.moved) } : {}), ...(h.there ? { there: sorted(h.there.map(map)) } : {}) }])),
     deletes: Object.fromEntries(Object.entries(p.deletes).map(([m, d]) => [m, { count: d.count, items: d.items.map((i) => ({ ...i, path: map(i.path) })).sort((x, y) => (x.path < y.path ? -1 : x.path > y.path ? 1 : 0)) }])),
     leftAt: Object.fromEntries(Object.entries(p.leftAt).map(([id, at]) => [id, map(at)])),
     followed: Object.fromEntries(Object.entries(p.followed).map(([id, at]) => [id, map(at)])),
@@ -1747,5 +1747,22 @@ test("only a file the document's tooLarge lists counts as one over GitHub's limi
     "the same path in differs with nothing in tooLarge to say it is such a film: GitHub's change comes in",
     input({ docs: { d1: dirDoc("plan.md", { differs: ["docs/plan/film.mp4"] }) }, records, github }),
     plan({ actions: [revise("d1", [["docs/plan/film.mp4", "film.mp4", E], ["docs/plan/index.md", "index.md", D]])] }),
+  );
+});
+
+test("a move hold onto an unsent file's place names GitHub's file at the new path", () => {
+  // Bikeshed's film over 100 MB never went, its version newer only by it; GitHub moved the directory, and has a film of its own at
+  // the film's place there. Following would replace Bikeshed's film, so the move waits: naming GitHub's file in the way, never the
+  // record's old files, and GitHub's new place as where GitHub has it.
+  const to = { "docs/guide/index.md": A, "docs/guide/a.png": B, "docs/guide/b.png": C };
+  check(
+    "a directory renamed onto a place where GitHub has a film at the unsent film's path",
+    input({
+      docs: { d1: dirDoc("plan.md", { currentVersion: "v2", unsent: [], tooLarge: ["film.mp4"] }) },
+      records: { d1: rec("docs/plan", PLAN_DIR) },
+      github: { ...to, "docs/guide/film.mp4": E },
+      renames: { R: [["docs/plan/index.md", "docs/guide/index.md"], ["docs/plan/a.png", "docs/guide/a.png"], ["docs/plan/b.png", "docs/guide/b.png"]] },
+    }),
+    plan({ holds: { d1: { reason: "changed-on-github", detail: ["docs/guide/film.mp4"], moved: "docs/guide", there: ["docs/guide"], pullable: true } } }),
   );
 });

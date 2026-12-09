@@ -4948,6 +4948,7 @@ test("Review Focus 3: a copy changed in Bikeshed is not committed: its page read
   assert.deepEqual(storedAt(w, "beta", "img/map.png"), PNG2, "Bikeshed's change to the copy stays");
   assert.deepEqual(stateOf(w, "beta"), ["held", "changed-on-github", "docs/beta.md"]);
   assert.deepEqual(w.doc("beta").sync.detail, ["docs/img/map.png"]);
+  assert.deepEqual(w.doc("beta").sync.there, ["docs/beta.md", "docs/img/map.png"], "where GitHub has it: its page, and the copy GitHub changed");
   assert.deepEqual(onGithub(w, "docs/img/map.png"), PNG3, "nothing on GitHub is overwritten");
 });
 
@@ -5828,4 +5829,112 @@ test("a newer version that changes a loose page's own page still keeps GitHub's 
   await w.pass();
   assert.equal(w.doc("beta").currentVersion, "v2", "GitHub's edit doesn't come in over Bikeshed's page");
   assert.deepEqual(stateOf(w, "beta"), ["conflict", "changed-on-github", "docs/beta.md"]);
+});
+
+// --- Where GitHub has a held document (ruling 5a-R57) -------------------------------
+
+test("a document changed here whose file GitHub removed whole holds with there [] and links the mapping's folder", async () => {
+  const w = world();
+  // A document GitHub leaves alone keeps the synced folder on GitHub, which a removal of everything in it would pause.
+  w.publish("notes", "hb", { title: "Notes", ...md("# Notes\n") });
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  w.publish("guide", "hb", { title: "Guide", files: { "index.md": "# Guide\n", "index.html": "<p>Guide</p>", "img/a.png": "PNG" }, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
+  await w.pass();
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan, changed here\n") });
+  w.publish("guide", "hb", { title: "Guide", files: { "index.md": "# Guide, changed here\n", "index.html": "<p>Guide</p>", "img/a.png": "PNG" }, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
+  w.push({ "docs/plan.md": null, "docs/guide/index.md": null, "docs/guide/img/a.png": null });
+  w.clock += MIN;
+  await w.pass();
+  for (const [id, path] of [["plan", "docs/plan.md"], ["guide", "docs/guide"]]) {
+    const s = w.doc(id).sync;
+    // Nothing of it is left on GitHub to open: the banner goes to the mapping's folder (app/src/workspace/sync.ts syncBanner).
+    assert.deepEqual([s.state, s.reason, s.path, s.there], ["held", "changed-on-github", path, []], `${id}: held, and GitHub holds none of it`);
+  }
+});
+
+test("a document changed here that GitHub renamed holds with there naming GitHub's path", async () => {
+  // Changed here by a new version: a conflict, whose banner opens GitHub's copy where GitHub has it now (ruling 5a-R44).
+  const w = world();
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  await w.pass();
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan, changed here\n") });
+  w.push({ "docs/plan.md": null, "docs/roadmap.md": "# Plan\n" }, { renames: { "docs/plan.md": "docs/roadmap.md" } });
+  w.clock += MIN;
+  await w.pass();
+  const s = w.doc("plan").sync;
+  assert.deepEqual([s.state, s.reason, s.path, s.there], ["conflict", "changed-on-github", "docs/plan.md", ["docs/roadmap.md"]], "a conflict, GitHub's copy where GitHub moved it");
+  // Changed here by a move of Bikeshed's: a move on both sides, which waits (ruling R87).
+  const m = world();
+  m.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  await m.pass();
+  await m.run(() => moveDocument(ctxOf(m, "ana"), "plan", "guides"));
+  m.push({ "docs/plan.md": null, "docs/roadmap.md": "# Plan\n" }, { renames: { "docs/plan.md": "docs/roadmap.md" } });
+  m.clock += MIN;
+  await m.pass();
+  const t = m.doc("plan").sync;
+  assert.deepEqual([t.state, t.reason, t.path, t.there], ["held", "changed-on-github", "docs/plan.md", ["docs/roadmap.md"]], "held, naming where GitHub has it now");
+});
+
+test("there is deleted when the hold clears", async () => {
+  const w = world();
+  w.publish("notes", "hb", { title: "Notes", ...md("# Notes\n") });
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  await w.pass();
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan, changed here\n") });
+  w.push({ "docs/plan.md": null });
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(w.doc("plan").sync.there, [], "held, GitHub holding none of it");
+  // Put back on GitHub as it was agreed: Bikeshed's newer version goes, and nothing says where GitHub has it any more.
+  w.push({ "docs/plan.md": "# Plan\n" });
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(stateOf(w, "plan"), ["synced", undefined, "docs/plan.md"]);
+  assert.equal(w.files()["docs/plan.md"], "# Plan, changed here\n");
+  assert.equal(Object.hasOwn(w.doc("plan").sync, "there"), false, "there went with the hold");
+});
+
+test("a status written before there was carried is written again by the next pass, and one whose reason says nothing of GitHub's place loses it", async () => {
+  const w = world();
+  w.publish("notes", "hb", { title: "Notes", ...md("# Notes\n") });
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  await w.pass();
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan, changed here\n") });
+  w.push({ "docs/plan.md": null });
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(w.doc("plan").sync.there, []);
+  // As a pass before this release wrote it: the same hold, saying nothing of where GitHub has it.
+  delete w.doc("plan").sync.there;
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(w.doc("plan").sync.there, [], "the next pass says it");
+  // A paused folder's hold, written by its own writer, never keeps one a hold before it left (lib/github/send.ts holdPausedWithheld).
+  const p = world();
+  await publicTravelInGuides(p);
+  await p.pass();
+  Object.assign(p.mapping("hb"), { state: "paused", reason: "by-owner" });
+  p.doc("travel").visibility = "private";
+  p.clock += MIN;
+  await p.pass();
+  assert.deepEqual(stateOf(p, "travel").slice(0, 2), ["held", "folder-paused"]);
+  p.doc("travel").sync.there = ["docs/Guides/travel.md"];
+  p.clock += MIN;
+  await p.pass();
+  assert.deepEqual(stateOf(p, "travel").slice(0, 2), ["held", "folder-paused"]);
+  assert.equal(Object.hasOwn(p.doc("travel").sync, "there"), false, "folder-paused says nothing of where GitHub has it");
+});
+
+test("a loose page whose copy GitHub changed and whose page GitHub removed is held with there [], never naming the copy as where it went", async () => {
+  const w = await sharedWorld();
+  w.publish("beta", "hb", loosePage(SHARED["docs/beta.md"], { "img/map.png": PNG2 }));
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(stateOf(w, "beta"), ["partial", "shared-file", "docs/beta.md"]);
+  // GitHub removes the page and changes the copy it showed: a loose page is its page, so GitHub holds nothing of it now.
+  w.push({ "docs/beta.md": null, "docs/img/map.png": PNG3 });
+  w.clock += MIN;
+  await w.pass();
+  const s = w.doc("beta").sync;
+  assert.deepEqual([s.state, s.reason, s.path, s.detail, s.there], ["held", "changed-on-github", "docs/beta.md", ["docs/img/map.png"], []]);
 });

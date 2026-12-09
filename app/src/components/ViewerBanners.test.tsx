@@ -180,6 +180,26 @@ describe("the sync banner", () => {
     expect(links[0].parentElement).toBe(banner);
   });
 
+  test("a conflict's banner has Open on GitHub to GitHub's copy beside Open pull request", () => {
+    const pull = { url: "https://ghe.example.com/acme/handbook/pull/12", label: "Open pull request #12" };
+    const copy = "https://ghe.example.com/acme/handbook/tree/main/docs/roadmap.md";
+    render(<ViewerBanners sync={{ fact: "It changed in Bikeshed and on GitHub. Pull request #12 on GitHub has Bikeshed's copy.", fix: "Merge it to keep Bikeshed's changes, or close it to keep GitHub's.", link: copy, pull }} />);
+    const banner = screen.getByRole("status");
+    // The pull request first, what the fix asks about; GitHub's copy second, to weigh closing against.
+    const links = screen.getAllByRole("link");
+    expect(links.map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
+      ["Open pull request #12", pull.url],
+      ["Open on GitHub ↗", copy],
+    ]);
+    for (const a of links) {
+      expect(a.getAttribute("target")).toBe("_blank");
+      expect(a.getAttribute("rel")).toBe("noreferrer");
+      expect(a.className).toBe("btn btn-sm");
+      expect(a.parentElement).toBe(banner);
+    }
+    expect(banner.textContent).toBe("It changed in Bikeshed and on GitHub. Pull request #12 on GitHub has Bikeshed's copy. Merge it to keep Bikeshed's changes, or close it to keep GitHub's.Open pull request #12Open on GitHub ↗");
+  });
+
   test("draws no link where it has none, and nothing without a sync prop", () => {
     const { container, rerender } = render(<ViewerBanners sync={{ ...SYNC, link: null }} />);
     expect(screen.queryByRole("link")).toBeNull();
