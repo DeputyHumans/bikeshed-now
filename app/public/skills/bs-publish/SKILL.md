@@ -167,7 +167,7 @@ Filing a document into a folder shares it with everyone that folder is shared wi
 
 So, for every new document:
 
-1. **Look first.** `bikeshed folders` (`list_folders`) lists every folder you can see, with how many people can read each. Find the deepest one whose path matches the project, client, team or kind of document. `list_documents` shows what is already filed there (`filedIn`) and how it is named.
+1. **Look first.** `bikeshed folders` (`list_folders`) lists every folder you can see, with how many people can read each; over MCP, follow `nextCursor` until the listing is not `truncated`, or pass `parent`. Find the deepest one whose path matches the project, client, team or kind of document. `list_documents` shows what is already filed there (`filedIn`) and how it is named.
 2. **Decide by who can read it:**
 
    | The folder | Do |

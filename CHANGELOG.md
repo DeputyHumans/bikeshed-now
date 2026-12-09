@@ -8,6 +8,16 @@ Notable changes, newest first. This project follows [semantic versioning](https:
 
 A Markdown renderer bump is **not** breaking, but it is a migration: the rendered bytes are part of the content hash, so every Markdown document's next save mints a new version. `docs/operations/overview.md` says how to plan one.
 
+## Unreleased
+
+### Fixed
+
+- **`list_folders` names every path truly and leaves none of your folders out.** It read only the 200 newest folders, so an account with more lost its oldest ones: on one account a root of its owner's and a customer's folder were missing, and their children were listed under `…`, which means a level that is not yours. An agent looking for a folder before making one could not find it, and made a second. Trashed folders took places on the page too, and a Built in folder would have lost its `builtIn` mark once its root was among those cut. Every folder you are a member of is now read, as the workspace reads them, so each path is named from the whole tree and `builtIn` from its root wherever that is.
+
+### Added
+
+- **`list_folders` pages, and lists beneath one folder.** It answers 200 folders at a time, top levels first, so the first page holds every root; `truncated` says there are more and `cursor` with `nextCursor` reads on. `parent` lists only what is beneath one folder, at every depth, and a folder you are not a member of answers as one that does not exist. `create_folder` and the `bs-folder` skill tell an agent to look where it would make a folder, every page, before it makes one. The CLI, bikeshed-now 0.28.0, reads every page itself, so `bikeshed folders` prints the whole tree again, and `bikeshed folders --parent <id>` prints what is beneath one folder.
+
 ## 0.51.5 — 2026-12-09
 
 ### Changed

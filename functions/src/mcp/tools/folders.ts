@@ -23,6 +23,10 @@ import { setFolderDesign } from "../../lib/design/apply";
 import { safeSegment } from "../../lib/http";
 import {
   FOLDER_LIMIT,
+  compareFolderKeys,
+  encodeFolderCursor,
+  folderCursorOf,
+  type FolderKey,
   str,
   asArray,
   folderPath,
@@ -38,52 +42,90 @@ export const FOLDER_TOOLS: ToolDefinition[] = [
   {
     name: "list_folders",
     description:
-      "List every folder you can see, each with its full path and how many people can read it. " +
+      `List the folders you can see, each with its full path and how many people can read it, ${FOLDER_LIMIT} at a time, top levels first. ` +
+      "`truncated` says there are more: call again with `cursor` set to the `nextCursor` it returned, or pass `parent` to list only what is beneath one folder. " +
+      "Before you create a folder, look for one of that name where you would put it, and reuse it. " +
       "Filing a document in a folder shares it with all of them: get_folder says who they are. " +
       "Use an id as the `folder` argument to publish_document or move_document.",
-    inputSchema: { type: "object", properties: {} },
-    async run(ctx) {
+    inputSchema: {
+      type: "object",
+      properties: {
+        parent: {
+          type: "string",
+          description: "A folder id, from list_folders: list only the folders beneath it, at every depth. Omit for every folder you can see.",
+        },
+        cursor: { type: "string", description: "The `nextCursor` from the previous call, with the same `parent`." },
+      },
+    },
+    async run(ctx, args) {
+      const after = folderCursorOf(args.cursor);
+      // Every folder the caller is a member of, as the workspace reads them:
+      // a path is only true when every ancestor's name is known, so the whole
+      // set is read and only what goes back is paged.
       const snap = await ctx.db
         .collection("folders")
         .where("members", "array-contains", ctx.caller.emailLower)
         .orderBy("createdAt", "desc")
-        .limit(FOLDER_LIMIT + 1)
         .get();
-      // A trashed folder is listed by list_trash, never as a place to put anything.
-      const page = snap.docs.slice(0, FOLDER_LIMIT).filter((d) => !isTrashed(d.data()));
-      const nameOf = new Map(page.map((d) => [d.id, String(d.data().name ?? d.id)]));
+      // A trashed folder is listed by list_trash, never as a place to put
+      // anything, and takes no place on a page.
+      const live = snap.docs.filter((d) => !isTrashed(d.data()));
+      const nameOf = new Map(live.map((d) => [d.id, String(d.data().name ?? d.id)]));
+
+      const parent = str(args, "parent");
+      if (parent) {
+        const found = snap.docs.find((d) => d.id === parent);
+        // The same answer as for an id that does not exist, to anyone who is
+        // not a member of it; its own members already know it is in the Trash.
+        if (!found) throw new Error(`no folder with id "${parent}"`);
+        if (isTrashed(found.data())) throw new Error("that folder is in the Trash: list_trash lists it, and restore_from_trash brings it back");
+      }
 
       // A Built in folder, the platform's (§26): filing into it publishes to every account it opens to.
-      const platformRoots = new Set(page.filter((d) => isPlatformRoot(d.data())).map((d) => d.id));
-      const folders = page.map((d) => {
-        const v = d.data();
-        const name = String(v.name ?? d.id);
-        const root = asArray(v.ancestors)[0] ?? d.id;
-        return {
-          id: d.id,
-          name,
-          // Which space it is in: only that space's items may be filed in it (§26).
-          space: SPACE_NAME[kindOf(v)],
-          parent: typeof v.parentId === "string" ? v.parentId : null,
-          path: folderPath(asArray(v.ancestors), name, nameOf),
-          // Read access and write access differ here: a folder shared with you
-          // as a viewer is one you can see and cannot file into.
-          canWrite: canEditFolder(
-            v as FolderAclData,
-            ctx.caller.uid,
-            ctx.caller.emailLower,
-          ),
-          // A count, not the people: two hundred folders of names would flood
-          // the context. get_folder names them for the one you are about to use.
-          readers: new Set(asArray(v.members)).size,
-          shared: new Set(asArray(v.members)).size > 1,
-          ...(platformRoots.has(root) ? { builtIn: true } : {}),
-        };
-      });
-      // Sorted by path so the listing reads as a tree, and compared by code
+      const platformRoots = new Set(live.filter((d) => isPlatformRoot(d.data())).map((d) => d.id));
+      const rows = live
+        .filter((d) => !parent || asArray(d.data().ancestors).includes(parent))
+        .map((d) => {
+          const v = d.data();
+          const name = String(v.name ?? d.id);
+          const ancestors = asArray(v.ancestors);
+          const root = ancestors[0] ?? d.id;
+          const row = {
+            id: d.id,
+            name,
+            // Which space it is in: only that space's items may be filed in it (§26).
+            space: SPACE_NAME[kindOf(v)],
+            parent: typeof v.parentId === "string" ? v.parentId : null,
+            path: folderPath(ancestors, name, nameOf),
+            // Read access and write access differ here: a folder shared with you
+            // as a viewer is one you can see and cannot file into.
+            canWrite: canEditFolder(
+              v as FolderAclData,
+              ctx.caller.uid,
+              ctx.caller.emailLower,
+            ),
+            // A count, not the people: two hundred folders of names would flood
+            // the context. get_folder names them for the one you are about to use.
+            readers: new Set(asArray(v.members)).size,
+            shared: new Set(asArray(v.members)).size > 1,
+            ...(platformRoots.has(root) ? { builtIn: true } : {}),
+          };
+          return { row, key: [ancestors.length, row.path, d.id] as FolderKey };
+        })
+        .filter((r) => !after || compareFolderKeys(r.key, after) > 0)
+        .sort((a, b) => compareFolderKeys(a.key, b.key));
+
+      const page = rows.slice(0, FOLDER_LIMIT);
+      const truncated = rows.length > FOLDER_LIMIT;
+      const folders = page.map((r) => r.row);
+      // Sorted by path so the page reads as a tree, and compared by code
       // unit rather than by locale so two callers get the same order.
       folders.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
-      return { folders, truncated: snap.docs.length > FOLDER_LIMIT };
+      return {
+        folders,
+        truncated,
+        ...(truncated ? { nextCursor: encodeFolderCursor(page[page.length - 1].key) } : {}),
+      };
     },
   },
 
@@ -147,7 +189,8 @@ export const FOLDER_TOOLS: ToolDefinition[] = [
   {
     name: "create_folder",
     description:
-      "Create a folder, at your root or inside one you can edit. One made inside a shared folder is shared with that folder's people too. Returns its id.",
+      "Create a folder, at your root or inside one you can edit. Look in list_folders first, with `parent` for inside one, and reuse a folder of that name rather than make a second. " +
+      "One made inside a shared folder is shared with that folder's people too. Returns its id.",
     inputSchema: {
       type: "object",
       required: ["name"],
