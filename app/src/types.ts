@@ -165,6 +165,13 @@ export interface DocMeta {
   thumb?: DocThumb;
   /** In a folder synced with GitHub: the marker, and nothing outside one (SPEC §27). */
   sync?: DocSync;
+  /**
+   * Its name in its folder, the same here and on GitHub (SPEC §27, ADR 0053):
+   * server-written, the first time it goes out or when somebody renames its
+   * file. Kept when it leaves a connected tree, and shown only inside one
+   * (`shownFileName`, workspace/sync.ts).
+   */
+  fileName?: string;
 }
 
 /** Where a mapping stands: being marked, in step, paused with a reason, or being taken apart (SPEC §27). */

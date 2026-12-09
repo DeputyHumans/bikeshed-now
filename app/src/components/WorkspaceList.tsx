@@ -21,7 +21,7 @@ import type { RecentRow } from "../workspace/recent";
 import { givenName, usePeople, usePersonName } from "../people";
 import type { DocMeta, FolderMeta } from "../types";
 import { SyncChip } from "./SyncChip";
-import type { ChipWords } from "../workspace/sync";
+import { shownFileName, type ChipWords } from "../workspace/sync";
 import type { Pick } from "../bundleInput";
 
 /** What a row says when the folder a document is filed in is not this account's to open. */
@@ -255,6 +255,7 @@ export function DocRow({
   const s = currentSummary(doc);
   const updated = <UpdatedLine words={s.words} at={s.at} via={viaOf(s.latest)} channel={s.latest?.channel} />;
   const views = doc.stats?.views ?? 0;
+  const fileName = shownFileName(doc);
   return (
     <div role="row" className="doc-row">
       <Link to={`/d/${doc.docId}`} className="doc-row-thumb" tabIndex={-1} aria-hidden="true">
@@ -264,6 +265,7 @@ export function DocRow({
         <Link to={`/d/${doc.docId}`} className="doc-row-title">
           {doc.title}
         </Link>
+        {fileName ? <span className="doc-file-name mono" title={fileName}>{fileName}</span> : null}
         {twinAddress ? <span className="doc-twin-id mono">{twinAddress}</span> : null}
         {builtIn ? <BuiltInChip /> : null}
         <VisibilityChip own={doc.visibility} through={through} />

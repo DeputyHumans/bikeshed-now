@@ -18,6 +18,7 @@ import { visibilityStateOf } from "../visibility";
 import { readership } from "../templates";
 import { addressOf } from "../address";
 import { twinMarks, type TwinMark } from "../workspace/duplicates";
+import { renameFileProps } from "../workspace/sync";
 import { buildTree, docsAtSpaceRoot, docsInFolder, filterDocs, sortDocs, type TreeNode } from "../workspace/tree";
 import { recentRows } from "../workspace/recent";
 import { builtInFolders, NO_PLATFORM, withPlatform, type Platform } from "../workspace/platform";
@@ -552,6 +553,7 @@ export function ExplorerPanel({
               address={addressOf(allDocs.find((d) => d.docId === renaming.docId) ?? renaming)}
               owner={renaming.ownerEmail === me}
               builtIn={Boolean(renaming.folderId && builtIn.has(renaming.folderId))}
+              {...renameFileProps(allDocs.find((d) => d.docId === renaming.docId) ?? renaming, me)}
               onClose={() => setRenaming(null)}
             />,
             document.body,

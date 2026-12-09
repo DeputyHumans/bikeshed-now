@@ -68,6 +68,7 @@ vi.mock("../folders", () => ({
   restoreItem,
   inheritedFolderAccess,
   renameItem: vi.fn(),
+  renameFileOf: vi.fn(),
   moveItem: vi.fn(),
   setFolderAccess: vi.fn(),
 }));
@@ -425,6 +426,47 @@ describe("two documents with one title (SPEC §13)", () => {
     const { container } = mount();
     land([docMeta({ docId: "q3-plan", title: "Q3 plan" }), docMeta({ docId: "budget", title: "Budget", forked: true })]);
     expect(ids(container)).toEqual([]);
+  });
+});
+
+describe("a synced document's file name (SPEC §27)", () => {
+  const land = (docs: DocMeta[]) => {
+    act(() => listeners.folders!([]));
+    act(() => listeners.docs!(docs));
+  };
+  const names = (container: HTMLElement) => Array.from(container.querySelectorAll(".doc-file-name")).map((el) => [el.closest(".doc-card, .doc-row")?.querySelector(".doc-card-title, .doc-row-title")?.textContent, el.textContent]);
+  const MARK = { root: "hb", conn: "c1", state: "synced", version: "v4" } as const;
+  const DOCS = () => [
+    docMeta({ docId: "travel", title: "Travel", fileName: "travel.md", sync: { ...MARK } }),
+    // Moved out of its tree: its name stays stored, unused (O5).
+    docMeta({ docId: "left", title: "Left the tree", fileName: "left.md" }),
+    docMeta({ docId: "fresh", title: "Not yet named", sync: { ...MARK } }),
+  ];
+
+  it("shows on a card and on a row only inside a connected tree, quiet after the title", () => {
+    const { container } = mount();
+    land(DOCS());
+    expect(names(container)).toEqual([["Travel", "travel.md"]]);
+    expect(container.querySelector(".doc-file-name")?.previousElementSibling?.classList.contains("doc-card-head")).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "List" }));
+    expect(names(container)).toEqual([["Travel", "travel.md"]]);
+    expect(container.querySelector(".doc-file-name")?.previousElementSibling?.textContent).toBe("Travel");
+  });
+
+  it("is in the Rename dialog of a synced document, and of no other", () => {
+    mount();
+    land([docMeta({ docId: "travel", title: "Travel", ownerEmail: "me@example.com", ownerUid: "u-me", fileName: "travel.md", sync: { ...MARK } })]);
+    fireEvent.click(screen.getByRole("button", { name: "Actions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Rename…" }));
+    const dialog = screen.getByRole("dialog", { name: "Rename" });
+    expect((within(dialog).getByLabelText("File name") as HTMLInputElement).value).toBe("travel.md");
+    cleanup();
+
+    mount();
+    land([docMeta({ docId: "left", title: "Left the tree", ownerEmail: "me@example.com", ownerUid: "u-me", fileName: "left.md" })]);
+    fireEvent.click(screen.getByRole("button", { name: "Actions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Rename…" }));
+    expect(within(screen.getByRole("dialog", { name: "Rename" })).queryByLabelText("File name")).toBeNull();
   });
 });
 

@@ -23,7 +23,11 @@ import {
   previewPageLine,
   removalWords,
   removedLine,
+  FILE_NAME_EDITORS,
+  RENAME_LINES,
+  renameFileProps,
   rootOf,
+  shownFileName,
   syncBanner,
   trashWords,
   visibilityWarning,
@@ -1041,5 +1045,45 @@ describe("what connecting a path brings in, as the last step before Connect says
     expect(previewPageLine({ path: "docs/link.md", reason: "link-on-github" })).toBe("docs/link.md: It's a link or a submodule, which Bikeshed can't bring in.");
     expect(previewPageLine({ path: "docs/README.md", reason: "not-a-template" })).toBe("docs/README.md: A Templates folder holds only templates, so this doesn't sync.");
     expect(previewPageLine({ path: "docs/x.md", reason: "something-new" })).toBe("docs/x.md: It doesn't come into Bikeshed.");
+  });
+});
+
+describe("a synced document's file name", () => {
+  const MARK = { root: "hb", conn: "c1" };
+
+  it("is shown only inside a connected tree, once it has one", () => {
+    expect(shownFileName({ fileName: "travel.md", sync: MARK })).toBe("travel.md");
+    // One that left a tree keeps its name stored, unused (O5); a marker needs both its root and its connection.
+    expect(shownFileName({ fileName: "travel.md" })).toBeNull();
+    expect(shownFileName({ fileName: "travel.md", sync: { root: "hb" } as never })).toBeNull();
+    expect(shownFileName({ fileName: "travel.md", sync: { root: "", conn: "c1" } })).toBeNull();
+    expect(shownFileName({ fileName: "travel.md", sync: { root: "hb", conn: "" } })).toBeNull();
+    expect(shownFileName({ sync: MARK })).toBeNull();
+    expect(shownFileName({ fileName: "", sync: MARK })).toBeNull();
+  });
+
+  it("goes to the Rename dialog with whether it has one, and whether this person may change it: its editors alone", () => {
+    const mine = { ownerEmail: "me@example.com" };
+    expect(renameFileProps({ ...mine, fileName: "travel.md", sync: MARK }, "me@example.com")).toEqual({ fileName: "travel.md", synced: true, fileEditor: true });
+    expect(renameFileProps({ ...mine, sync: MARK }, "me@example.com")).toEqual({ fileName: undefined, synced: true, fileEditor: true });
+    expect(renameFileProps({ ...mine, fileName: "travel.md" }, "me@example.com")).toEqual({ fileName: undefined, synced: false, fileEditor: false });
+    expect(renameFileProps({ ...mine, fileName: "travel.md", sync: { root: "hb" } as never }, "me@example.com")).toEqual({ fileName: undefined, synced: false, fileEditor: false });
+    // An editor by name, by a folder's grant, or as an approver; never a reader, nor somebody open editing lets in.
+    const theirs = { ownerEmail: "ana@example.com", fileName: "travel.md", sync: MARK };
+    expect(renameFileProps({ ...theirs, editors: ["me@example.com"] }, "me@example.com").fileEditor).toBe(true);
+    expect(renameFileProps({ ...theirs, editorMembers: ["me@example.com"] }, "me@example.com").fileEditor).toBe(true);
+    expect(renameFileProps({ ...theirs, approvers: ["me@example.com"] }, "me@example.com").fileEditor).toBe(true);
+    expect(renameFileProps({ ...theirs, viewers: ["me@example.com"], members: ["me@example.com"] } as never, "me@example.com")).toEqual({ fileName: "travel.md", synced: true, fileEditor: false });
+    expect(renameFileProps({ ...theirs, visibility: "public", publicEdit: true } as never, "me@example.com").fileEditor).toBe(false);
+    expect(renameFileProps({ ...theirs, editors: ["me@example.com"] }, "").fileEditor).toBe(false);
+  });
+
+  it("is said in the Rename dialog's three lines, word for word", () => {
+    expect(RENAME_LINES).toEqual({
+      title: "How it reads in Bikeshed. Changing it never renames the file.",
+      fileName: "Its name in its folder, here and on GitHub. Changing it renames the file on GitHub too.",
+      address: "Its link. Changing it never renames the file.",
+    });
+    expect(FILE_NAME_EDITORS).toBe("Only the document's editors can change its file name.");
   });
 });

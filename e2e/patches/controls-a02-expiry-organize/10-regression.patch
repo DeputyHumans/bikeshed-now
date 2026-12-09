@@ -1,9 +1,12 @@
 --- a/functions/src/endpoints/workspace.ts
 +++ b/functions/src/endpoints/workspace.ts
-@@ -540,12 +540,6 @@
+@@ -540,15 +540,9 @@
      const proof = await linkProofFor(ref, data, caller, null);
      if (!canEdit(data, caller, proof)) {
-       res.status(refusal(data, caller, proof)).end();
+       const status = refusal(data, caller, proof);
+       // A reader renaming its file is told whose it is, in renameFile's words; every other refusal here says nothing.
+       if (op === "fileName" && status === 403) res.status(403).json({ error: FILE_NAME_EDITORS });
+       else res.status(status).end();
 -      return;
 -    }
 -

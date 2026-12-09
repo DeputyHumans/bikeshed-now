@@ -106,6 +106,17 @@ test("a kick for a connection on a slashed branch lands under one valid id", asy
   assert.equal(k.conn, marker.conn);
 });
 
+test("a file renamed in Bikeshed kicks its connection, with one read, so the rename travels; one GitHub renamed makes zero reads", async () => {
+  const w = world();
+  await w.docEvent("marked", ev("file.renamed", { data: { from: "guide.md", to: "field-guide.md" } }), "fr");
+  assert.deepEqual(w.kicks().map(([p]) => p), [at("fr", C1)]);
+  assert.equal(w.kicks()[0][1].type, "file.renamed");
+  assert.equal(w.ops.counts().reads, 1);
+  const g = world();
+  await g.docEvent("marked", { type: "file.renamed", actor: { channel: "github" }, data: { from: "guide.md", to: "field-guide.md" } });
+  quiet(g);
+});
+
 test("a move from tree c1 to tree c2 kicks both, with two reads", async () => {
   const w = world();
   await w.docEvent("tomove", ev("doc.moved", { data: { from: "f1", to: "f2" } }), "mv");

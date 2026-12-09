@@ -242,8 +242,10 @@
   color: var(--color-ink-muted);
 }
 /* The id of a document whose title another on the page has, after the title:
-   under it on a card, beside it in a row (SPEC §13). */
-.doc-twin-id {
+   under it on a card, beside it in a row (SPEC §13). A synced document's file
+   name sits there too, as quietly, only inside a connected tree (SPEC §27). */
+.doc-twin-id,
+.doc-file-name {
   min-width: 0;
   max-width: 100%;
   overflow: hidden;

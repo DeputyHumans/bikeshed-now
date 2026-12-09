@@ -14,7 +14,7 @@ const { toolByName } = require("../lib/mcp/tools.js");
 const { organize, createFolder } = require("../lib/index.js");
 const { moveDocument, organizeFolder, renameFile } = require("../lib/lib/management.js");
 const { githubActor } = require("../lib/lib/actor.js");
-const { seedFileName, isPortableName, portabilityProblem, directoryForm, folderNameProblems, renameFirst } = require("../lib/lib/github/names.js");
+const { seedFileName, isPortableName, portabilityProblem, directoryForm, extensionProblem, folderNameProblems, renameFirst } = require("../lib/lib/github/names.js");
 
 const saved = { presence: presence.syncPresenceAccess, mail: notify.sendInvitations };
 beforeEach(() => {
@@ -545,6 +545,128 @@ test("renameFile keeps a name from GitHub as it came, refuses one typed that won
   const logged = [...lapsed.store.entries()].filter(([p]) => p.startsWith("docs/hb-guide/events/")).map(([, e]) => [e.type, e.data]);
   assert.deepEqual(logged, [["file.renamed", { from: "guide.md", to: "after-its-date.md" }]]);
   assert.equal(lapsed.store.has("docs/hb-guide/versions/v2"), false, "no version");
+});
+
+// --- A file name typed in Bikeshed (N1, N5, N6) ------------------------------
+
+test("a document's typed file name ends in its format's extension, in any case, and the words say which", () => {
+  const MD = "A Markdown document's file name ends in .md or .markdown.";
+  const HTML = "An HTML document's file name ends in .html or .htm.";
+  for (const name of ["notes.md", "Notes.MD", "long.markdown", "README.Markdown", "a.tar.md"]) assert.equal(extensionProblem(name, "markdown"), null, name);
+  for (const name of ["page.html", "PAGE.HTM", "page.htm"]) assert.equal(extensionProblem(name, "html"), null, name);
+  for (const name of ["notes", "notes.txt", "notes.html", "notes.md.txt", "notesmd", "notes.mdx"]) assert.equal(extensionProblem(name, "markdown"), MD, name);
+  for (const name of ["page", "page.md", "page.markdown", "page.html5", "pagehtml"]) assert.equal(extensionProblem(name, "html"), HTML, name);
+});
+
+/** Handbook with a Markdown guide, an HTML page, a travel page beside it, and a template, each named and marked; Plain's documents carry no marker. */
+const TYPED = {
+  ...SEED,
+  "docs/hb-guide/versions/v1": { entry: "index.md", format: "markdown" },
+  "docs/hb-page": doc("hb-page", "hb", { fileName: "page.html", address: "the-page", ...inHb }),
+  "docs/hb-page/versions/v1": { entry: "index.html", format: "html" },
+  // Reached by its address, as the browser may name it.
+  "addresses/the-page": { docId: "hb-page" },
+  "docs/hb-travel": doc("hb-travel", "hb", { fileName: "travel.md", ...inHb }),
+  "docs/hb-travel/versions/v1": { entry: "index.md", format: "markdown" },
+  "docs/hb-tpl": doc("hb-tpl", "hb", { kind: "template", fileName: "kit-template", ...inHb }),
+  "docs/hb-tpl/versions/v1": { entry: "index.md", format: "markdown" },
+  // A marker with no connection is no tree.
+  "docs/hb-half": doc("hb-half", "hb", { fileName: "half.md", sync: { root: "hb" } }),
+  "docs/hb-half/versions/v1": { entry: "index.md", format: "markdown" },
+};
+const NOT_SYNCED = "Only a document in a folder synced with GitHub has a file name.";
+const EDITORS_ONLY = "Only the document's editors can change its file name.";
+const versionReads = (w) => w.ops.log().filter((l) => /^read docs\/[^/]+\/versions\//.test(l));
+
+test("the fileName op renames a synced document's file and logs file.renamed", async () => {
+  const w = world(TYPED);
+  const before = w.store.get("docs/hb-guide");
+  assert.deepEqual(answer(await w.post(organize, { kind: "doc", id: "hb-guide", op: "fileName", name: "  Field guide.md " })), { status: 200, body: { fileName: "Field guide.md" } });
+  const after = w.store.get("docs/hb-guide");
+  assert.deepEqual({ ...after, fileName: before.fileName }, before, "only its file name changes: not its title, its address or its version");
+  assert.equal(after.fileName, "Field guide.md");
+  assert.equal(w.store.has("docs/hb-guide/versions/v2"), false, "no version");
+  const events = [...w.store.entries()].filter(([p]) => p.startsWith("docs/hb-guide/events/")).map(([, e]) => e);
+  assert.deepEqual(events.map((e) => [e.type, e.audience, e.actor.uid, e.data]), [["file.renamed", "editors", owner.uid, { from: "guide.md", to: "Field guide.md" }]]);
+
+  // An HTML page takes .htm; the extension's case is the person's; a document not yet sent gets its first name.
+  assert.deepEqual(answer(await w.post(organize, { kind: "doc", id: "the-page", op: "fileName", name: "Page.HTM" })), { status: 200, body: { fileName: "Page.HTM" } });
+  assert.equal(w.store.get("docs/hb-page").fileName, "Page.HTM");
+  assert.deepEqual(answer(await w.post(organize, { kind: "doc", id: "hb-travel", op: "fileName", name: "trips.markdown" })), { status: 200, body: { fileName: "trips.markdown" } });
+});
+
+test("the fileName op refuses outside a connected tree", async () => {
+  for (const id of ["loose-notes", "plain-doc", "hb-half"]) {
+    const w = world(TYPED);
+    const before = w.snapshot();
+    assert.deepEqual(answer(await w.post(organize, { kind: "doc", id, op: "fileName", name: "renamed.md" })), { status: 409, body: { error: NOT_SYNCED } }, id);
+    assert.equal(w.snapshot(), before, `${id}: nothing written`);
+  }
+  // A folder has a name, which rename changes.
+  const w = world(TYPED);
+  assert.equal((await w.post(organize, { kind: "folder", id: "notes", op: "fileName", name: "x.md" })).status, 400);
+});
+
+test("the fileName op refuses a wrong extension, a reserved stem, a path and a namesake in any case, keeping title and address", async () => {
+  const rows = [
+    ["hb-guide", "guide.html", 409, "A Markdown document's file name ends in .md or .markdown."],
+    ["hb-guide", "guide", 409, "A Markdown document's file name ends in .md or .markdown."],
+    ["the-page", "page.md", 409, "An HTML document's file name ends in .html or .htm."],
+    ["hb-guide", "CON.md", 409, UNPORTABLE("A name can't be “CON”, with or without an extension, because Windows keeps it for itself.")],
+    ["hb-guide", "a/b.md", 400, "a file's name is required, and is one name, not a path"],
+    ["hb-guide", "   ", 400, "a file's name is required, and is one name, not a path"],
+    ["hb-guide", "Travel.md", 409, DOC_BY_DOC("travel.md")],
+    ["hb-guide", "TRAVEL.markdown", 409, DOC_BY_DOC("travel.md")],
+    ["hb-guide", "reports.md", 409, DOC_BY_FOLDER("Reports")],
+  ];
+  for (const [id, name, status, error] of rows) {
+    const w = world(TYPED);
+    const before = w.snapshot();
+    const docId = id === "the-page" ? "hb-page" : id;
+    const { title, address } = w.store.get(`docs/${docId}`);
+    assert.deepEqual(answer(await w.post(organize, { kind: "doc", id, op: "fileName", name })), { status, body: { error } }, `${id} → ${name}`);
+    assert.equal(w.snapshot(), before, `${id} → ${name}: nothing written`);
+    assert.deepEqual([w.store.get(`docs/${docId}`).title, w.store.get(`docs/${docId}`).address], [title, address], `${id} → ${name}: title and address as they were`);
+  }
+  // Somebody who may only read it is told who may, and somebody it isn't shared with finds nothing.
+  const reader = { uid: "u-re", email: "re@example.com", email_verified: true };
+  const shared = world({ ...TYPED, "docs/hb-guide": { ...TYPED["docs/hb-guide"], viewers: [reader.email], members: [owner.email, reader.email] } });
+  const asReader = (w, body) => withFakeAdmin({ db: w.ops.db, sessions: { r: reader } }, () => invoke(organize, { headers: { cookie: "__session=r" }, body }));
+  const readerBefore = shared.snapshot();
+  assert.deepEqual(answer(await asReader(shared, { kind: "doc", id: "hb-guide", op: "fileName", name: "mine.md" })), { status: 403, body: { error: EDITORS_ONLY } });
+  assert.equal(shared.snapshot(), readerBefore, "a reader writes nothing");
+  assert.equal((await asReader(world(TYPED), { kind: "doc", id: "hb-guide", op: "fileName", name: "mine.md" })).status, 404);
+  // Open editing lets anybody signed in change its words and title, never its file name: renameFile takes only its editors.
+  const open = world({ ...TYPED, "docs/hb-guide": { ...TYPED["docs/hb-guide"], visibility: "public", publicEdit: true } });
+  assert.equal((await asReader(open, { kind: "doc", id: "hb-guide", op: "rename", name: "Retitled by a passer-by" })).status, 200, "open editing renames its title");
+  assert.deepEqual(answer(await asReader(open, { kind: "doc", id: "hb-guide", op: "fileName", name: "mine.md" })), { status: 403, body: { error: EDITORS_ONLY } });
+  assert.equal(open.store.get("docs/hb-guide").fileName, "guide.md", "its file name as it was");
+  await assert.rejects(renameFile({ db: open.ops.db, caller: { uid: reader.uid, emailLower: reader.email }, actor: { uid: reader.uid, email: reader.email, channel: "web" } }, "hb-guide", "mine.md", { typed: true }), (e) => (assert.deepEqual(refusal(e), { status: 403, error: EDITORS_ONLY }), true));
+  // In the Trash, it is frozen as for every write.
+  assert.equal((await world(TYPED).post(organize, { kind: "doc", id: "hb-gone", op: "fileName", name: "back.md" })).status, 409);
+});
+
+test("a template's file name takes no extension rule, and only a typed document's rename reads its version", async () => {
+  const w = world(TYPED);
+  await w.ops.reset();
+  assert.deepEqual(answer(await w.post(organize, { kind: "doc", id: "hb-tpl", op: "fileName", name: "Field kit" })), { status: 200, body: { fileName: "Field kit" } });
+  assert.equal(w.store.get("docs/hb-tpl").fileName, "Field kit");
+  assert.deepEqual(versionReads(w), [], "a template is a directory: no version is read");
+  // Still a name that works on every computer.
+  assert.deepEqual(answer(await w.post(organize, { kind: "doc", id: "hb-tpl", op: "fileName", name: "Kit:2" })), { status: 409, body: { error: UNPORTABLE("A name can't contain “:”.") } });
+
+  await w.ops.reset();
+  assert.equal((await w.post(organize, { kind: "doc", id: "hb-guide", op: "fileName", name: "field-guide.md" })).status, 200);
+  assert.deepEqual(versionReads(w), ["read docs/hb-guide/versions/v1"], "a document's typed name is judged by its current version's format");
+
+  // A name from GitHub is kept as it came, its extension too, and reads no version.
+  await w.ops.reset();
+  await renameFile(asGithub(w), "hb-travel", "travel.txt", { typed: false });
+  assert.equal(w.store.get("docs/hb-travel").fileName, "travel.txt");
+  assert.deepEqual(versionReads(w), []);
+  // renameFile typed for a document refuses the wrong extension itself, whoever calls it.
+  await assert.rejects(renameFile(asGithub(w), "hb-travel", "travel.html", { typed: true }), (e) => (assert.deepEqual(refusal(e), { status: 409, error: "A Markdown document's file name ends in .md or .markdown." }), true));
+  assert.equal(await renameFile(asGithub(w), "hb-travel", " trips.md ", { typed: true }), "trips.md", "it answers the name it wrote");
 });
 
 test("organizeFolder with typed false keeps a folder's name from GitHub as it came, and still refuses a namesake", async () => {

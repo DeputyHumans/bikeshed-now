@@ -144,6 +144,27 @@ export function portabilityProblem(name: string): string | null {
   return why === null ? null : `A name ${why}.`;
 }
 
+const MARKDOWN_PAGE = /\.(md|markdown)$/i;
+const HTML_PAGE = /\.(html|htm)$/i;
+
+/**
+ * Why a document's typed file name doesn't fit its format (N6), as a sentence
+ * a person reads, or null when it does: a Markdown document's ends in `.md` or
+ * `.markdown`, an HTML document's in `.html` or `.htm`, in any case, as the
+ * classifier reads a page from GitHub. Only a document's: a template or a
+ * design is a directory, and takes any name that works on every computer.
+ */
+export function extensionProblem(name: string, format: SeedFormat): string | null {
+  if (format === "markdown") return MARKDOWN_PAGE.test(name) ? null : "A Markdown document's file name ends in .md or .markdown.";
+  return HTML_PAGE.test(name) ? null : "An HTML document's file name ends in .html or .htm.";
+}
+
+/** What renaming a file outside every connected tree is refused with: only a synced document has a file name to change. */
+export const NO_FILE_NAME = "Only a document in a folder synced with GitHub has a file name.";
+
+/** What a reader, or somebody open editing lets in, is told when they rename a document's file: its editors' alone (`renameFile`). */
+export const FILE_NAME_EDITORS = "Only the document's editors can change its file name.";
+
 /** Will this name work on every computer that clones the repository. */
 export function isPortableName(name: string): boolean {
   return whyNotPortable(name) === null;

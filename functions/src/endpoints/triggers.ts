@@ -288,7 +288,8 @@ export const recordCommentEvent = onDocumentCreated(
 // GitHub sync: what changed inside a synced tree (SPEC §27)
 // ---------------------------------------------------------------------------
 
-const SYNC_EVENTS = new Set(["version.published", "version.withdrawn", "doc.moved", "doc.placed", "doc.trashed", "doc.restored"]);
+/** What a document does that GitHub has to follow: a file renamed in Bikeshed among them, since a name travels (N1). */
+const SYNC_EVENTS = new Set(["version.published", "version.withdrawn", "doc.moved", "doc.placed", "doc.trashed", "doc.restored", "file.renamed"]);
 
 /** The events whose `from` is a folder the document left, whose tree may have held its copy: a move of its home, and of a listing (ADR 0055). */
 const LEAVES_A_FOLDER = new Set(["doc.moved", "doc.placed"]);
@@ -321,14 +322,15 @@ async function firstVersion(firestore: Firestore, docRef: DocumentReference): Pr
 }
 
 /**
- * Every version, move, Trash and restore already writes an event to the
- * document's log, so one trigger on the log sees every path that does it,
- * the ones added later included, and no write path carries a hook. It turns
- * what it sees inside a tree into a kick for that tree's connection
- * (lib/github/kicks.ts). Whether to look at all is settled from the event
- * alone, with no read: the flag, the event's type and who made it. A change
- * GitHub itself made (`channel: "github"`) is not news. An event it does look
- * at costs one read of the document, and writes nothing outside a tree.
+ * Every version, move, Trash, restore and file rename already writes an
+ * event to the document's log, so one trigger on the log sees every path
+ * that does it, the ones added later included, and no write path carries a
+ * hook. It turns what it sees inside a tree into a kick for that tree's
+ * connection (lib/github/kicks.ts). Whether to look at all is settled from
+ * the event alone, with no read: the flag, the event's type and who made it.
+ * A change GitHub itself made (`channel: "github"`) is not news. An event it
+ * does look at costs one read of the document, and writes nothing outside a
+ * tree.
  *
  * A move reads the folder it left too, since the document now says only where
  * it is, and so does a listing somebody else added, moved or took out

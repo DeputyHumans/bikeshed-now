@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // The Rename dialog: saves a title the server will take, refuses one it would not, says the server's refusal in its words, and moves an owner's address once it is checked (SPEC §13, ADR 0048).
 
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AddressBook, AddressCheck } from "../address";
 
-const { renameItem } = vi.hoisted(() => ({ renameItem: vi.fn() }));
-vi.mock("../folders", () => ({ renameItem }));
+const { renameItem, renameFileOf } = vi.hoisted(() => ({ renameItem: vi.fn(), renameFileOf: vi.fn() }));
+vi.mock("../folders", () => ({ renameItem, renameFileOf }));
 const addresses = vi.hoisted(() => ({
   checkAddress: vi.fn(async (_candidate: string, _id?: string): Promise<AddressCheck> => ({ status: "available" })),
   listAddresses: vi.fn(async (id: string): Promise<AddressBook> => ({ address: id, aliases: [] })),
@@ -18,6 +18,7 @@ vi.mock("../address", async (importOriginal) => ({ ...(await importOriginal<type
 import { ApiError, ConflictError } from "../api";
 import { CHECK_DELAY_MS } from "./AddressField";
 import { RenameDialog, TITLE_LIMIT } from "./RenameDialog";
+import { RENAME_LINES } from "../workspace/sync";
 
 function open(title = "Q3 plan") {
   const onClose = vi.fn();
@@ -374,6 +375,168 @@ describe("the address, for its owner", () => {
     expect(onClose).not.toHaveBeenCalled();
     await act(async () => fireEvent.click(save()));
     expect(addresses.changeAddress).toHaveBeenCalledTimes(1);
+    expect(renameItem).toHaveBeenCalledTimes(2);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a synced document's file name (SPEC §27)", () => {
+  const TITLE_LINE = "How it reads in Bikeshed. Changing it never renames the file.";
+  const FILE_LINE = "Its name in its folder, here and on GitHub. Changing it renames the file on GitHub too.";
+  const ADDRESS_LINE = "Its link. Changing it never renames the file.";
+  const name = () => screen.getByLabelText("File name") as HTMLInputElement;
+  const rename = (value: string) => fireEvent.change(name(), { target: { value } });
+  const hints = (el: Element) => Array.from(el.closest(".field")!.querySelectorAll(".field-hint")).map((h) => h.textContent);
+
+  function synced(props: Partial<Parameters<typeof RenameDialog>[0]> = {}) {
+    const onClose = vi.fn();
+    const onRenamed = vi.fn();
+    const onAddress = vi.fn();
+    render(<RenameDialog docId="travel" title="Travel" fileName="travel.md" synced fileEditor onClose={onClose} onRenamed={onRenamed} onAddress={onAddress} {...props} />);
+    return { onClose, onRenamed, onAddress };
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    renameItem.mockReset();
+    renameItem.mockResolvedValue({ ok: true });
+    renameFileOf.mockReset();
+    renameFileOf.mockImplementation(async (_id: string, to: string) => ({ fileName: to }));
+    addresses.checkAddress.mockReset();
+    addresses.checkAddress.mockResolvedValue({ status: "available" });
+    addresses.listAddresses.mockReset();
+    addresses.listAddresses.mockImplementation(async (id: string) => ({ address: id, aliases: [] }));
+    addresses.changeAddress.mockReset();
+    addresses.changeAddress.mockImplementation(async (_id: string, to: string) => ({ address: to, aliases: [] }));
+  });
+
+  it("shows File name with its line only when synced, and each name says what changing it changes", () => {
+    expect(RENAME_LINES).toEqual({ title: TITLE_LINE, fileName: FILE_LINE, address: ADDRESS_LINE });
+    synced();
+    const dialog = screen.getByRole("dialog", { name: "Rename" });
+    const labels = Array.from(dialog.querySelectorAll(".field-label")).map((l) => l.textContent);
+    expect(labels).toEqual(["Title", "File name", "Address"]);
+    expect(name().value).toBe("travel.md");
+    expect(hints(field())).toEqual([TITLE_LINE]);
+    expect(hints(name())).toEqual([FILE_LINE]);
+    expect(hints(within(dialog).getByText(`${window.location.host}/d/travel`))).toEqual([ADDRESS_LINE, "Only its owner can change the address."]);
+    // Still the title the dialog starts in.
+    expect(document.activeElement).toBe(field());
+  });
+
+  it("says the Address line to its owner too, before what happens to old links", async () => {
+    synced({ owner: true });
+    const address = screen.getByLabelText("Address") as HTMLInputElement;
+    expect(hints(address)).toEqual([ADDRESS_LINE]);
+    fireEvent.change(address, { target: { value: "trips" } });
+    expect(hints(address)[0]).toBe(ADDRESS_LINE);
+    await act(async () => {});
+  });
+
+  it("shows no file name, and none of its words, outside a connected tree, even one it was named in", () => {
+    for (const props of [{}, { fileName: "travel.md" }, { fileName: "travel.md", synced: false }]) {
+      const { unmount } = render(<RenameDialog docId="travel" title="Travel" {...props} onClose={() => {}} />);
+      const dialog = screen.getByRole("dialog", { name: "Rename" });
+      expect(within(dialog).queryByLabelText("File name")).toBeNull();
+      expect(dialog.textContent).not.toContain("file");
+      expect(hints(field())).toEqual(["Links to it keep working."]);
+      unmount();
+    }
+  });
+
+  it("has nothing to save until the file name changes, and saves it alone through renameFileOf", async () => {
+    const { onClose, onRenamed } = synced();
+    expect(save().disabled).toBe(true);
+    rename(" travel.md ");
+    expect(save().disabled).toBe(true);
+    rename(" trips.md ");
+    expect(save().disabled).toBe(false);
+    await act(async () => fireEvent.click(save()));
+    expect(renameFileOf).toHaveBeenCalledTimes(1);
+    expect(renameFileOf).toHaveBeenCalledWith("travel", "trips.md");
+    expect(renameItem).not.toHaveBeenCalled();
+    expect(onRenamed).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("gives a synced document with no file name yet its first", async () => {
+    synced({ fileName: undefined });
+    expect(name().value).toBe("");
+    expect(save().disabled).toBe(true);
+    rename("travel.md");
+    await act(async () => fireEvent.click(save()));
+    expect(renameFileOf).toHaveBeenCalledWith("travel", "travel.md");
+  });
+
+  it("saves the address, then the file name, then the title", async () => {
+    const order: string[] = [];
+    addresses.changeAddress.mockImplementation(async (_id: string, to: string) => (order.push("address"), { address: to, aliases: [] }));
+    renameFileOf.mockImplementation(async (_id: string, to: string) => (order.push("file"), { fileName: to }));
+    renameItem.mockImplementation(async () => (order.push("title"), { ok: true }));
+    const { onClose } = synced({ owner: true });
+    type("Trips");
+    rename("trips.md");
+    fireEvent.change(screen.getByLabelText("Address"), { target: { value: "trips" } });
+    await waitFor(() => expect(save().disabled).toBe(false));
+    await act(async () => fireEvent.click(save()));
+    expect(order).toEqual(["address", "file", "title"]);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the server's refusal under the field, keeps the title unsaved and as typed, and lets the person try again", async () => {
+    renameFileOf.mockRejectedValueOnce(new ConflictError("A Markdown document's file name ends in .md or .markdown.", {}));
+    const { onClose, onRenamed } = synced();
+    type("Trips");
+    rename("trips.html");
+    await act(async () => fireEvent.click(save()));
+
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toBe("A Markdown document's file name ends in .md or .markdown.");
+    expect(alert.closest(".field")).toBe(name().closest(".field"));
+    expect(name().getAttribute("aria-invalid")).toBe("true");
+    expect(renameItem).not.toHaveBeenCalled();
+    expect(onRenamed).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+    expect([field().value, name().value]).toEqual(["Trips", "trips.html"]);
+    // Typing again clears it: it was about the name that was sent.
+    rename("trips.md");
+    expect(screen.queryByRole("alert")).toBeNull();
+    await act(async () => fireEvent.click(save()));
+    expect(renameFileOf).toHaveBeenLastCalledWith("travel", "trips.md");
+    expect(renameItem).toHaveBeenCalledWith("doc", "travel", "Trips");
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the file name read-only, with who may change it, to somebody who isn't one of its editors, and sends nothing for it", async () => {
+    const { onClose } = synced({ fileEditor: false });
+    const dialog = screen.getByRole("dialog", { name: "Rename" });
+    expect(within(dialog).queryByLabelText("File name")).toBeNull();
+    expect(Array.from(dialog.querySelectorAll(".field-label")).map((l) => l.textContent)).toEqual(["Title", "File name", "Address"]);
+    const shown = within(dialog).getByText("travel.md");
+    expect(shown.classList.contains("mono")).toBe(true);
+    expect(hints(shown)).toEqual([FILE_LINE, "Only the document's editors can change its file name."]);
+    expect(save().disabled).toBe(true);
+    type("Trips");
+    await act(async () => fireEvent.click(save()));
+    expect(renameFileOf).not.toHaveBeenCalled();
+    expect(renameItem).toHaveBeenCalledWith("doc", "travel", "Trips");
+    expect(onClose).toHaveBeenCalledTimes(1);
+    // Absent, it is the same: only somebody the caller says is one of its editors gets the field.
+    cleanup();
+    render(<RenameDialog docId="travel" title="Travel" fileName="travel.md" synced onClose={() => {}} />);
+    expect(screen.queryByLabelText("File name")).toBeNull();
+  });
+
+  it("keeps a renamed file renamed when the title is then refused, and sends only the title again", async () => {
+    renameItem.mockRejectedValueOnce(new ApiError("this document has expired — change or clear its expiry to edit it", 409));
+    const { onClose } = synced();
+    type("Trips");
+    rename("trips.md");
+    await act(async () => fireEvent.click(save()));
+    expect(screen.getByRole("alert").closest(".field")).not.toBe(name().closest(".field"));
+    expect(onClose).not.toHaveBeenCalled();
+    await act(async () => fireEvent.click(save()));
+    expect(renameFileOf).toHaveBeenCalledTimes(1);
     expect(renameItem).toHaveBeenCalledTimes(2);
     expect(onClose).toHaveBeenCalledTimes(1);
   });

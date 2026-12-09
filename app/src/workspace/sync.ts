@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-// Every word GitHub sync says about an item, in one place: chips, reasons, pauses, audiences, filings, what connecting brings in and the comments banner (SPEC §27).
+// Every word GitHub sync says about an item, in one place: chips, reasons, pauses, audiences, filings, what connecting brings in, the comments banner and a file name (SPEC §27).
 
 import type { DocMeta, DocSync, FolderMeta, ItemReason, ItemState, PageReason, Role, SyncState } from "../types";
 import { syncRootOf as rootMarker, type GitHubRepo, type PreviewCounts, type PreviewRow } from "../github";
 import type { IconName } from "../components/Icon";
 import { isTrashed } from "../trash";
+import { isDocEditor, type RoleRecord } from "../roles";
 
 /**
  * Nothing else in the app spells a sync sentence. The server says a reason as
@@ -1007,3 +1008,46 @@ export function leftBehindWords(count: number, base: string): string {
     ? `This version came from GitHub. 1 open comment stays on ${base}, where it was made.`
     : `This version came from GitHub. ${count} open comments stay on ${base}, where they were made.`;
 }
+
+const named = (v: unknown): v is string => typeof v === "string" && v !== "";
+
+/** Inside a connected tree: its marker names both a root and a connection. One that left a tree keeps its file name, stored and unused (O5). */
+const inConnectedTree = (doc: Pick<DocMeta, "sync">): boolean => named(doc.sync?.root) && named(doc.sync?.conn);
+
+/**
+ * A document's file name as a row or a card shows it, quiet after the title:
+ * only inside a connected tree, and only once it has one (SPEC §27, O2). The
+ * explorer's tree keeps titles.
+ */
+export function shownFileName(doc: Pick<DocMeta, "sync" | "fileName">): string | null {
+  return inConnectedTree(doc) && named(doc.fileName) ? doc.fileName : null;
+}
+
+/**
+ * What the Rename dialog is told of a document's file name: the name it has,
+ * inside a connected tree, whether it has one, and whether this person may
+ * change it, which only its editors may (`isDocEditor`, as the server's
+ * `renameFile` asks), never somebody open editing lets in.
+ */
+export function renameFileProps(
+  doc: Pick<DocMeta, "sync" | "fileName"> & RoleRecord,
+  emailLower: string,
+): { fileName: string | undefined; synced: boolean; fileEditor: boolean } {
+  const synced = inConnectedTree(doc);
+  return { fileName: synced && named(doc.fileName) ? doc.fileName : undefined, synced, fileEditor: synced && isDocEditor(doc, emailLower) };
+}
+
+/** Under a file name somebody may read but not change, as the server says it when they try (`FILE_NAME_EDITORS`, lib/github/names.ts). */
+export const FILE_NAME_EDITORS = "Only the document's editors can change its file name.";
+
+/**
+ * The Rename dialog's line under each name inside a connected tree: what
+ * changing it changes. Outside one it says what it always has. The server
+ * judges a file name and says why it refuses one; the dialog keeps no copy
+ * of those rules.
+ */
+export const RENAME_LINES = {
+  title: "How it reads in Bikeshed. Changing it never renames the file.",
+  fileName: "Its name in its folder, here and on GitHub. Changing it renames the file on GitHub too.",
+  address: "Its link. Changing it never renames the file.",
+} as const;

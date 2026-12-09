@@ -116,6 +116,16 @@ export function renameItem(
 }
 
 /**
+ * Rename a synced document's file, its name in its folder here and on GitHub
+ * (SPEC §27): the server judges the name and refuses one in its own words,
+ * which the Rename dialog shows as they come; a 403 among them, which says
+ * that only its editors may.
+ */
+export function renameFileOf(docId: string, name: string): Promise<{ fileName: string }> {
+  return post("/organize", { kind: "doc", id: docId, op: "fileName", name }, { speaks: true });
+}
+
+/**
  * Move a document or a folder you own to the Trash (SPEC §4): a folder goes
  * with everything in it. Nothing is deleted yet: `restoreItem` brings it
  * back, and what is not brought back is deleted forever 30 days later.

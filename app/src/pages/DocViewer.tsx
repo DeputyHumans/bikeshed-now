@@ -103,7 +103,7 @@ import type { Handoff } from "../agent/send";
 import { UsePanel } from "../components/UsePanel";
 import { UseDesignDialog } from "../components/UseDesignDialog";
 import { useFirstPublishNotice } from "../viewer/firstPublish";
-import { itemAudience, repoOf, rootOf } from "../workspace/sync";
+import { itemAudience, renameFileProps, repoOf, rootOf } from "../workspace/sync";
 import { signUpFor, useIntents } from "../viewer/intents";
 import { MakeTemplateDialog } from "../components/MakeTemplateDialog";
 import { DesignDialog } from "../components/DesignDialog";
@@ -1991,6 +1991,7 @@ export function DocViewer({
           address={address}
           owner={isOwner}
           builtIn={Boolean(doc.meta?.folderId && builtInFolders(folders, platform).has(doc.meta.folderId))}
+          {...renameFileProps(doc.meta ?? {}, emailLower ?? "")}
           onClose={() => setDialog(null)}
           onAddress={onAddress}
         />

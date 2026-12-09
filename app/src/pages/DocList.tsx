@@ -54,7 +54,7 @@ import { MoreMenu } from "../components/MoreMenu";
 import { MoveDialog } from "../components/MoveDialog";
 import { ExpiryChip } from "../components/ExpiryChip";
 import { SyncChip } from "../components/SyncChip";
-import { adderOf, docChip, folderChips, itemAudience, notOnGitHub, rootOf, visibilityWarning, type ChipWords } from "../workspace/sync";
+import { adderOf, docChip, folderChips, itemAudience, notOnGitHub, renameFileProps, rootOf, shownFileName, visibilityWarning, type ChipWords } from "../workspace/sync";
 import { SharePanel, type ShareTarget } from "../components/SharePanel";
 import {
   BuiltInChip,
@@ -175,6 +175,7 @@ function DocCard({
   twinAddress?: string | null;
 }) {
   const cover = showCover ? coverUrl(doc.docId, doc.thumb) : null;
+  const fileName = shownFileName(doc);
   return (
     <div className="doc-card">
       {/* The same destination as the title, for a pointer. The title is the
@@ -209,6 +210,7 @@ function DocCard({
           />
         </span>
       </div>
+      {fileName ? <div className="doc-file-name mono" title={fileName}>{fileName}</div> : null}
       {twinAddress ? <div className="doc-twin-id mono">{twinAddress}</div> : null}
       {location !== undefined ? <div className="doc-card-location">{location}</div> : null}
       <div className="doc-card-meta">
@@ -1474,6 +1476,7 @@ export function DocList({
           address={addressOf(renamingDoc)}
           owner={renamingDoc.ownerEmail === emailLower}
           builtIn={isBuiltIn(renamingDoc.folderId)}
+          {...renameFileProps(renamingDoc, emailLower)}
           onClose={() => setRenaming(null)}
         />
       ) : null}

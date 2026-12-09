@@ -21,6 +21,8 @@ import { publicOrigin } from "../config";
 import { isMappingRoot, markerOf, viaOf } from "./github/marker";
 import { fileKeys, folderNameProblems, nameKey, portabilityProblem, renameFirst, shownName, whyNotPortable, type NamedFolder, type NameProblem } from "./github/names";
 import { publicKick } from "./github/marker";
+import { extensionProblem, FILE_NAME_EDITORS } from "./github/names";
+import { formatOf } from "./github/laidout";
 
 export interface ManagementContext { db: Firestore; caller: Principal; actor: Actor }
 export type ResourceKind = "document" | "folder";
@@ -618,30 +620,39 @@ export function untypedName(raw: unknown, what: string): string {
 /**
  * Rename a document's file, its name in its folder and on GitHub (SPEC §27,
  * ADR 0053): metadata, so it mints no version, waits for nobody in the editor
- * and leaves trust as it was. Whoever may edit the document may, unless it is
- * in the Trash. An expired document is renamed all the same: its date
+ * and leaves trust as it was. Its editors may, never somebody open editing
+ * lets in, unless it is in the Trash; anybody else who can read it is told
+ * so in words. An expired document is renamed all the same: its date
  * freezes what it says, and a name is not that (N7). Nothing else in its
  * folder may hold the name or its directory form in any case (N5). A name
- * somebody typed must work on every computer; one from GitHub is kept as it
- * came (N2, N6).
+ * somebody typed must work on every computer, and a document's must end in
+ * its format's extension, which its current version says; one from GitHub
+ * is kept as it came (N2, N6). A template or a design is a directory, so its
+ * version is never read.
  * The name and its `file.renamed` event, for editors, are one batch. The name
  * it already has changes nothing. `unless`, a sync pass's, is its judgement
  * of the document as a transaction reads it, which then writes the two
  * instead: words refuse the rename with a 409 carrying `{ changed: true }`
- * (ruling R87).
+ * (ruling R87). It answers the name it now has.
  */
-export async function renameFile(ctx: ManagementContext, docId: string, fileName: string, { typed, unless }: { typed: boolean; unless?: (current: DocumentData) => string | null }): Promise<void> {
+export async function renameFile(ctx: ManagementContext, docId: string, fileName: string, { typed, unless }: { typed: boolean; unless?: (current: DocumentData) => string | null }): Promise<string> {
   const { ref, data } = await load(ctx, "document", docId, false);
-  if (!isDocEditor(data as DocAclData, ctx.caller.uid, ctx.caller.emailLower)) throw new ManagementError(403, "you cannot rename that document's file");
+  // Told in words: whoever gets this far can read it, so they know it, and need to know whom to ask.
+  if (!isDocEditor(data as DocAclData, ctx.caller.uid, ctx.caller.emailLower)) throw said(FILE_NAME_EDITORS);
   refuseTrashed("document", data);
   const name = typed ? (typeof fileName === "string" ? fileName.trim() : "") : untypedName(fileName, "a file's name");
   if (typed) {
     if (name === "" || name.includes("/")) bad("a file's name is required, and is one name, not a path");
     const problem = portabilityProblem(name);
     if (problem) throw new ManagementError(409, `${problem} ${PORTABLE}`);
+    if (kindOf(data) === "document" && typeof data.currentVersion === "string" && safeSegment(data.currentVersion)) {
+      const version = await ref.collection("versions").doc(data.currentVersion).get();
+      const wrong = version.exists ? extensionProblem(name, formatOf(version.data() ?? {})) : null;
+      if (wrong) throw new ManagementError(409, wrong);
+    }
   }
   const from = typeof data.fileName === "string" && data.fileName !== "" ? data.fileName : null;
-  if (from === name) return;
+  if (from === name) return name;
   if (typeof data.folderId === "string") await refuseDocumentNamesake(ctx.db, name, data.folderId, ref.id);
   // Listed by somebody else in the synced folder it syncs through: its name is that folder's too (ruling R46).
   const via = viaOf(data);
@@ -654,12 +665,13 @@ export async function renameFile(ctx: ManagementContext, docId: string, fileName
       tx.update(ref, { fileName: name });
       addEvent(tx, ref, { type: "file.renamed", audience: "editors", actor: eventActor(ctx.actor), data: { from, to: name } });
     });
-    return;
+    return name;
   }
   const batch = ctx.db.batch();
   batch.update(ref, { fileName: name });
   addEvent(batch, ref, { type: "file.renamed", audience: "editors", actor: eventActor(ctx.actor), data: { from, to: name } });
   await batch.commit();
+  return name;
 }
 
 /**
