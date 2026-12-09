@@ -97,7 +97,9 @@ import { UsePanel, type UseTarget } from "../components/UsePanel";
 import { MakeTemplateDialog } from "../components/MakeTemplateDialog";
 import { FolderDesignDialog } from "../components/FolderDesignDialog";
 import { GitHubDialog, type GitHubStart } from "../components/GitHubDialog";
-import { githubAvailability, insideSyncedTree, syncRootOf, type GitHubReturn } from "../github";
+import { docOnGitHub, folderRepoPath, githubAvailability, githubUrl, insideSyncedTree, syncRootOf, type GitHubReturn } from "../github";
+import { useGitHubWeb } from "../hooks/useGitHubWeb";
+import { githubEntries } from "../viewer/githubEntries";
 import { catalogueItems, readership, USE_INTENT, type CatalogueItem, type Readership } from "../templates";
 import type { DocMeta, FolderMeta, Marking, Role, TeamMeta, UserRecord } from "../types";
 
@@ -489,6 +491,8 @@ export function DocList({
   // something keep to the person's own, where they may file it.
   const allFolders = useMemo(() => withPlatform(folders, platform.folders, (f) => f.folderId), [folders, platform]);
   const allDocs = useMemo(() => withPlatform(docs, platform.docs, (d) => d.docId), [docs, platform]);
+  // Links to GitHub's own pages: asked for only once something listed or open is synced, so a workspace with nothing synced makes no request (O2).
+  const linksWeb = useGitHubWeb(useMemo(() => allFolders.some((f) => f.sync?.conn) || allDocs.some((d) => d.sync?.conn), [allFolders, allDocs]), emailLower);
   const builtIn = useMemo(() => builtInFolders(allFolders, platform), [allFolders, platform]);
   const isBuiltIn = (id: string | null | undefined) => Boolean(id && builtIn.has(id));
   // The page is a platform folder this account does not keep: its own, to read and use from.
@@ -889,11 +893,14 @@ export function DocList({
     const kind = kindOf(doc);
     // Until its first publish a copy is its owner's alone: no sharing, no forks (SPEC §26).
     const unpublished = Boolean(doc.unpublished);
+    // Only once it has reached GitHub, and only where the root, whose marker names the repository, is in this person's list.
+    const onGitHub = linksWeb ? docOnGitHub(doc, allFolders, linksWeb) : null;
     const entries: MenuEntry[] = [
       ...(kind === "template"
         ? [{ id: "use", label: "Use this template", onSelect: () => openUse({ id: doc.docId, address: addressOf(doc), title: doc.title }) }]
         : []),
       { id: "open", label: "Open", onSelect: () => navigate(`/d/${doc.docId}`) },
+      ...githubEntries(onGitHub),
       ...handoffEntries(agent, handoffOf(doc), { onPickAnother: () => setAgentFor(handoffOf(doc)) }),
       {
         // Everyone it is shared with sees who owns it and who has access;
@@ -1071,6 +1078,13 @@ export function DocList({
   const ownsCurrent = current ? manages(current, current.folderId) : false;
   const headerOmits = ownsCurrent ? ["open", "share"] : ["open"];
   const headerEntries = current ? folderMenu(current).filter((e) => !headerOmits.includes(e.id)) : [];
+  // A synced folder's own page on GitHub: its root's path and the folders beneath the root, hidden where the list lacks one of them.
+  const headerRepoPath = current && linksWeb ? folderRepoPath(current, allFolders) : null;
+  const headerRoot = headerRepoPath !== null && current ? syncRootOf(allFolders.find((f) => f.folderId === current.sync?.root)) : null;
+  const headerGitHub =
+    headerRepoPath !== null && headerRoot?.repo && headerRoot.branch && linksWeb
+      ? { href: githubUrl(linksWeb, headerRoot.repo, headerRoot.branch, headerRepoPath, "tree"), name: `Open ${headerRepoPath || headerRoot.repo} on GitHub` }
+      : null;
 
   return (
     <div className="workspace">
@@ -1097,8 +1111,13 @@ export function DocList({
           {headerSync.map((words) => (
             <SyncChip key={words.kind} words={words} />
           ))}
-          {current && (ownsCurrent || headerEntries.length > 0) ? (
+          {current && (ownsCurrent || headerEntries.length > 0 || headerGitHub) ? (
             <div className="workspace-head-actions">
+              {headerGitHub ? (
+                <a className="btn btn-sm workspace-head-github" href={headerGitHub.href} target="_blank" rel="noopener noreferrer" aria-label={headerGitHub.name}>
+                  Open on GitHub ↗
+                </a>
+              ) : null}
               {ownsCurrent ? (
                 <button type="button" className="btn btn-sm" onClick={() => shareFolder(current)}>
                   <Icon name="share" size={15} /> Share

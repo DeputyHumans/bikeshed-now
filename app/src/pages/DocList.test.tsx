@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // The workspace never calls itself empty while it is still loading, and says when it is busy (SPEC §5, §13).
 
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter, Route, Routes, useLocation, useNavigationType } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -833,7 +833,7 @@ describe("GitHub sync from a folder", () => {
   const where = () => screen.getByTestId("where");
 
   /** The folder's route as the app routes it, sign-in gate and all. */
-  async function openFolderAt(path: string, folders: FolderMeta[]) {
+  async function openFolderAt(path: string, folders: FolderMeta[], docs: DocMeta[] = []) {
     const view = render(
       <MemoryRouter initialEntries={[path]}>
         <ToastProvider>
@@ -843,7 +843,7 @@ describe("GitHub sync from a folder", () => {
         </ToastProvider>
       </MemoryRouter>,
     );
-    act(() => listeners.docs?.([]));
+    act(() => listeners.docs?.(docs));
     act(() => listeners.folders?.(folders));
     await act(async () => {});
     return view;
@@ -982,6 +982,83 @@ describe("GitHub sync from a folder", () => {
       { op: "finish", state: STATE, code: "CODE" },
       { op: "verified", state: STATE },
     ]);
+  });
+
+  describe("links to GitHub's own pages", () => {
+    const root = () => folderMeta({ folderId: "plans", name: "Plans", sync: { root: "plans", conn: "c1", isRoot: true, state: "connected", repo: "acme/handbook", branch: "main", path: "docs" } });
+    const kid = () => folderMeta({ folderId: "kid", name: "Q1", parentId: "plans", sync: { root: "plans", conn: "c1" } });
+    const link = () => screen.queryByRole("link", { name: /on GitHub$/ }) as HTMLAnchorElement | null;
+    let opened: ReturnType<typeof vi.fn>;
+    beforeEach(() => {
+      opened = vi.fn();
+      vi.stubGlobal("open", opened);
+    });
+    afterEach(() => vi.unstubAllGlobals());
+    const actionsOf = () => {
+      fireEvent.click(screen.getByRole("button", { name: "Actions" }));
+      return screen.getAllByRole("menuitem").map((b) => b.textContent);
+    };
+
+    it("puts Open on GitHub in the header of a mapping's root and of a folder beneath it, each to its own path", async () => {
+      serve({ available: true });
+      await openFolderAt("/folder/plans", [root(), kid()]);
+      await waitFor(() => expect(link()).not.toBeNull());
+      expect(link()!.textContent).toBe("Open on GitHub ↗");
+      expect(link()!.getAttribute("aria-label")).toBe("Open docs on GitHub");
+      expect(link()!.getAttribute("href")).toBe("https://github.com/acme/handbook/tree/main/docs");
+      expect([link()!.target, link()!.rel]).toEqual(["_blank", "noopener noreferrer"]);
+      cleanup();
+      forgetGitHubAvailability();
+      await openFolderAt("/folder/kid", [root(), kid()]);
+      await waitFor(() => expect(link()).not.toBeNull());
+      expect(link()!.getAttribute("aria-label")).toBe("Open docs/Q1 on GitHub");
+      expect(link()!.getAttribute("href")).toBe("https://github.com/acme/handbook/tree/main/docs/Q1");
+    });
+
+    it("shows none outside a connected tree, for a folder whose way up is out of the list, or while the server says off", async () => {
+      serve({ available: true });
+      await openFolderAt("/folder/plans", [folderMeta()]);
+      await act(async () => {});
+      expect(link()).toBeNull();
+      cleanup();
+      await openFolderAt("/folder/kid", [kid()]);
+      await act(async () => {});
+      expect(link()).toBeNull();
+      cleanup();
+      forgetGitHubAvailability();
+      serve({ available: false });
+      await openFolderAt("/folder/plans", [root()]);
+      await act(async () => {});
+      expect(link()).toBeNull();
+    });
+
+    const sent = (o: object = {}) => docMeta({ docId: "d1", title: "Plan", ownerEmail: "me@example.com", folderId: "kid", sync: { root: "plans", conn: "c1", state: "synced", path: "docs/Q1/plan.md", sent: true, ...o } } as Partial<DocMeta>);
+
+    it("lists View, Edit and History on GitHub for a document sent there, each opening beside", async () => {
+      serve({ available: true });
+      await openFolderAt("/folder/kid", [root(), kid()], [sent()]);
+      await waitFor(() => expect(link()).not.toBeNull());
+      const items = actionsOf();
+      expect(items).toEqual(expect.arrayContaining(["View on GitHub ↗", "Edit on GitHub ↗", "History on GitHub ↗"]));
+      fireEvent.click(screen.getByRole("menuitem", { name: "History on GitHub ↗" }));
+      expect(opened).toHaveBeenCalledWith("https://github.com/acme/handbook/commits/main/docs/Q1/plan.md", "_blank", "noopener,noreferrer");
+    });
+
+    it("lists no Edit for a path that is not a page, and nothing at all for a document never sent or with no file there", async () => {
+      serve({ available: true });
+      await openFolderAt("/folder/kid", [root(), kid()], [sent({ path: "docs/Q1/deck" })]);
+      await waitFor(() => expect(link()).not.toBeNull());
+      expect(actionsOf()).toEqual(expect.arrayContaining(["View on GitHub ↗", "History on GitHub ↗"]));
+      expect(screen.queryByRole("menuitem", { name: "Edit on GitHub ↗" })).toBeNull();
+      cleanup();
+      for (const never of [{ sent: undefined }, { there: [] }]) {
+        forgetGitHubAvailability();
+        await openFolderAt("/folder/kid", [root(), kid()], [sent(never)]);
+        await waitFor(() => expect(link()).not.toBeNull());
+        expect(actionsOf().filter((t) => /on GitHub/.test(t ?? ""))).toEqual([]);
+        cleanup();
+      }
+    });
   });
 
   it("opens with a failure when GitHub sent the person back without connecting, and takes that out of the address too", async () => {

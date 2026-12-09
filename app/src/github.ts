@@ -3,7 +3,7 @@
 
 import { ApiError, SIGN_IN_AGAIN, get, postWithIdToken, type IdTokenOptions } from "./api";
 import { auth } from "./firebase";
-import type { FolderMeta, SyncMarker, SyncState } from "./types";
+import type { DocMeta, FolderMeta, SyncMarker, SyncState } from "./types";
 
 /**
  * Asking is the session cookie's, as every read is. Every op is a decision,
@@ -245,8 +245,64 @@ export function branchRules(choice: { state: string; repoId: number; branch: str
  * `web` is the server's, GitHub's own site unless a test stands one in.
  */
 export function onGitHubUrl(web: string, repoFullName: string, branch: string, path: string): string {
+  return githubUrl(web, repoFullName, branch, path, "tree");
+}
+
+/** The pages of GitHub's website a path on a branch has: its tree, its file, its editor and its commits. */
+export type GitHubForm = "tree" | "blob" | "edit" | "commits";
+
+/** `{web}/{repo}/{form}/{branch}/{path}`, each segment encoded, the branch's slashes kept; an empty path leaves it off. */
+export function githubUrl(web: string, repoFullName: string, branch: string, path: string, form: GitHubForm): string {
   const parts = (s: string) => s.split("/").filter((p) => p !== "").map(encodeURIComponent).join("/");
-  return `${webOf(web)}/${parts(repoFullName)}/tree/${parts(branch)}${path.replace(/^\/+|\/+$/g, "") === "" ? "" : `/${parts(path)}`}`;
+  return `${webOf(web)}/${parts(repoFullName)}/${form}/${parts(branch)}${path.replace(/^\/+|\/+$/g, "") === "" ? "" : `/${parts(path)}`}`;
+}
+
+/**
+ * Where a folder is in its repository: its root's path and the names of the folders beneath the root down to it (a folder's name is
+ * its directory's). Null outside a tree, and where the person's list lacks the root or a folder between, since a path guessed is a
+ * link to nothing.
+ */
+export function folderRepoPath(folder: FolderMeta, folders: readonly FolderMeta[]): string | null {
+  const rootId = folder.sync?.root;
+  if (!filled(rootId)) return null;
+  const root = folders.find((f) => f.folderId === rootId);
+  const marker = syncRootOf(root);
+  if (!root || !marker) return null;
+  const names: string[] = [];
+  let at: FolderMeta | undefined = folder;
+  for (let hops = 0; at && at.folderId !== root.folderId; hops++) {
+    if (hops > 64 || at.sync?.root !== rootId || !at.parentId) return null;
+    names.unshift(at.name);
+    const up: string = at.parentId;
+    at = folders.find((f) => f.folderId === up);
+  }
+  if (!at) return null;
+  return [marker.path ?? "", ...names].filter((p) => p !== "").join("/");
+}
+
+const PAGE_FILE = /\.(md|markdown|html|htm)$/i;
+
+/**
+ * A synced document's pages on GitHub, once it has reached there and where it can be found: its record's `there` names where GitHub
+ * holds it now (none when it holds no file of it), otherwise its path once sent. Edit only for a page, which GitHub's editor opens.
+ * Null when the person's list lacks the root, whose marker names the repository.
+ */
+export function docOnGitHub(
+  doc: Pick<DocMeta, "sync">,
+  folders: readonly FolderMeta[],
+  web: string,
+): { view: string; edit?: string; history: string } | null {
+  const sync = doc.sync;
+  if (!sync || !filled(sync.root) || !filled(sync.conn)) return null;
+  const there = Array.isArray(sync.there) ? sync.there.filter(filled) : null;
+  if (there !== null && there.length === 0) return null;
+  if (there === null && sync.sent !== true) return null;
+  const path = there?.[0] ?? sync.path;
+  if (!filled(path)) return null;
+  const marker = syncRootOf(folders.find((f) => f.folderId === sync.root));
+  if (!marker || !filled(marker.repo) || !filled(marker.branch)) return null;
+  const at = (form: GitHubForm) => githubUrl(web, marker.repo!, marker.branch!, path, form);
+  return { view: at("blob"), ...(PAGE_FILE.test(path) ? { edit: at("edit") } : {}), history: at("commits") };
 }
 
 /** A repository's `owner/name` as a path on GitHub's website, each part encoded. */

@@ -13,6 +13,9 @@ import {
   branchRules,
   connect,
   commitUrl,
+  docOnGitHub,
+  folderRepoPath,
+  githubUrl,
   connectionStatus,
   disconnect,
   finishConnect,
@@ -330,5 +333,62 @@ describe("the nudge", () => {
     auth.currentUser = null;
     await nudge("d1");
     expect(sent).toEqual([]);
+  });
+});
+
+describe("links to GitHub's pages (SPEC §27)", () => {
+  const W = "https://github.com";
+  const folder = (o: Partial<FolderMeta> & { folderId: string }): FolderMeta => ({ name: o.folderId, parentId: null, ...o }) as FolderMeta;
+  const root = folder({ folderId: "r", name: "Handbook", sync: { root: "r", conn: "c", isRoot: true, repo: "acme/handbook", branch: "main", path: "docs" } });
+  const mid = folder({ folderId: "m", name: "Plans", parentId: "r", sync: { root: "r", conn: "c" } });
+  const leaf = folder({ folderId: "l", name: "Q1 plans", parentId: "m", sync: { root: "r", conn: "c" } });
+  const all = [root, mid, leaf];
+
+  it("builds the four forms, each segment encoded and the branch's slashes kept", () => {
+    for (const form of ["tree", "blob", "edit", "commits"] as const) {
+      expect(githubUrl(W, "acme/handbook", "release/1.0", "a b/c#d.md", form)).toBe(`${W}/acme/handbook/${form}/release/1.0/a%20b/c%23d.md`);
+    }
+    expect(githubUrl(W, "acme/handbook", "main", "", "tree")).toBe(`${W}/acme/handbook/tree/main`);
+    expect(onGitHubUrl(W, "acme/handbook", "main", "docs")).toBe(githubUrl(W, "acme/handbook", "main", "docs", "tree"));
+  });
+
+  it("names a folder's path in the repository: its root's path and the folders beneath it, or null with one missing", () => {
+    expect(folderRepoPath(root, all)).toBe("docs");
+    expect(folderRepoPath(mid, all)).toBe("docs/Plans");
+    expect(folderRepoPath(leaf, all)).toBe("docs/Plans/Q1 plans");
+    expect(folderRepoPath(leaf, [root, leaf])).toBeNull();
+    expect(folderRepoPath(leaf, [mid, leaf])).toBeNull();
+    expect(folderRepoPath(folder({ folderId: "x" }), [...all, folder({ folderId: "x" })])).toBeNull();
+    const top = folder({ folderId: "r2", name: "Top", sync: { root: "r2", conn: "c", isRoot: true, repo: "a/b", branch: "main", path: "" } });
+    expect(folderRepoPath(top, [top])).toBe("");
+    expect(folderRepoPath(folder({ folderId: "k", name: "K", parentId: "r2", sync: { root: "r2", conn: "c" } }), [top])).toBe("K");
+  });
+
+  const doc = (sync: object | undefined) => ({ sync }) as Parameters<typeof docOnGitHub>[0];
+  it("gives a document sent to GitHub its three links, and edit only for a page", () => {
+    expect(docOnGitHub(doc({ root: "r", conn: "c", state: "synced", path: "docs/a b.md", sent: true }), all, W)).toEqual({
+      view: `${W}/acme/handbook/blob/main/docs/a%20b.md`,
+      edit: `${W}/acme/handbook/edit/main/docs/a%20b.md`,
+      history: `${W}/acme/handbook/commits/main/docs/a%20b.md`,
+    });
+    for (const ext of ["html", "htm", "markdown", "MD"]) {
+      expect(docOnGitHub(doc({ root: "r", conn: "c", path: `docs/a.${ext}`, sent: true }), all, W)?.edit).toBeTruthy();
+    }
+    const folderPath = docOnGitHub(doc({ root: "r", conn: "c", path: "docs/deck", sent: true }), all, W);
+    expect(folderPath?.view).toBe(`${W}/acme/handbook/blob/main/docs/deck`);
+    expect(folderPath && "edit" in folderPath).toBe(false);
+  });
+
+  it("gives nothing to a document never sent, one GitHub holds no file of, or one whose root can't be read", () => {
+    expect(docOnGitHub(doc({ root: "r", conn: "c", path: "docs/a.md" }), all, W)).toBeNull();
+    expect(docOnGitHub(doc({ root: "r", conn: "c", path: "docs/a.md", sent: true, there: [] }), all, W)).toBeNull();
+    expect(docOnGitHub(doc({ root: "r", conn: "c", path: "docs/a.md", sent: true }), [mid, leaf], W)).toBeNull();
+    expect(docOnGitHub(doc(undefined), all, W)).toBeNull();
+  });
+
+  it("goes to where GitHub holds it now when it says so", () => {
+    const got = docOnGitHub(doc({ root: "r", conn: "c", state: "held", path: "docs/a.md", there: ["docs/b.md", "docs/c.md"] }), all, W);
+    expect(got?.view).toBe(`${W}/acme/handbook/blob/main/docs/b.md`);
+    expect(got?.history).toBe(`${W}/acme/handbook/commits/main/docs/b.md`);
   });
 });

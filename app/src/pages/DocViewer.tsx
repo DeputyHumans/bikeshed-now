@@ -65,6 +65,7 @@ import { EditToolbar } from "../wysiwyg/EditToolbar";
 import { ViewerToolbar } from "../components/ViewerToolbar";
 import { ViewerBanners } from "../components/ViewerBanners";
 import { useLeftBehindBanner } from "../viewer/useLeftBehind";
+import { useDocGitHubEntries } from "../viewer/githubEntries";
 import { useSyncNotice } from "../viewer/useSyncNotice";
 import { SelectionFab } from "../components/SelectionFab";
 import { SuggestPopover, popoverPosition, type PopoverPosition } from "../components/SuggestPopover";
@@ -1209,6 +1210,7 @@ export function DocViewer({
     [canWrite, deciding, suggestionWhere, toast],
   );
 
+  const githubMenu = useDocGitHubEntries(doc.meta, folders, emailLower);
   const menuEntries: MenuEntry[] = useMemo(() => {
     const entries: MenuEntry[] = [
       { id: "h-export", label: "Download", heading: true },
@@ -1283,6 +1285,8 @@ export function DocViewer({
     // For every reader: how long it is and when it was updated is anyone's to
     // know; who did it and every version is a member's (DetailsPanel).
     entries.push({ id: "details", label: "Details…", onSelect: () => setDialog("details") });
+    // Where GitHub holds it, once it has reached there (SPEC §27).
+    entries.push(...githubMenu);
     // Its owner's and editors', on a document or a template, on the version a restyle is made from (SPEC §25).
     if (doc.meta && offersDesign({ signedIn, editor: isDocEditor, kind, writable: canWrite })) {
       entries.push({
@@ -1388,7 +1392,7 @@ export function DocViewer({
       }
     }
     return entries;
-  }, [doc, docId, linkKey, isOwner, navigate, toast, fork, forking, forkVersion, offersUpload, openUpload, condensed, printCurrent, trashed, trashThis, restoreTrashed, isDeck, deck.slides, deck.locate, copyLinkTo, othersShown, setOthersShown, notesCount, notesShown, setNotesShown, deck.goTo, mode.kind, isTemplate, unpublished, kind, signedIn, isDocEditor, canWrite, artboardCount]);
+  }, [doc, docId, linkKey, isOwner, navigate, toast, fork, forking, forkVersion, offersUpload, openUpload, condensed, printCurrent, trashed, trashThis, restoreTrashed, isDeck, deck.slides, deck.locate, copyLinkTo, othersShown, setOthersShown, notesCount, notesShown, setNotesShown, deck.goTo, mode.kind, isTemplate, unpublished, kind, signedIn, isDocEditor, canWrite, artboardCount, githubMenu]);
 
   const showComments = commentsOpen && Boolean(doc.currentVersion) && !throughFolder;
 
