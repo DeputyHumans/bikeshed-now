@@ -8,6 +8,12 @@ Notable changes, newest first. This project follows [semantic versioning](https:
 
 A Markdown renderer bump is **not** breaking, but it is a migration: the rendered bytes are part of the content hash, so every Markdown document's next save mints a new version. `docs/operations/overview.md` says how to plan one.
 
+## Unreleased
+
+### Security
+
+- **`websocket-driver` moves to 0.8.3 and `node-forge` to 1.4.4.** `websocket-driver` reaches the functions, the root tree and the app's lockfile through Firebase's Realtime Database client, and before 0.8.1 a crafted frame or header could corrupt a message, crash the parser or make it buffer without limit (GHSA-v36f-rjg3-3v46, GHSA-9g4r-f5gq-qjrr, GHSA-c4gv-fww2-jp3r, GHSA-v674-7268-hvqh, GHSA-7487-9gcw-9w8w; critical and high). It brings `websocket-extensions` 0.3.0. From 0.8 the old draft-75 and draft-76 protocols are off by default, and the Realtime Database speaks neither. In the browser that client uses the browser's own WebSocket, so the built app is byte for byte what it was. `node-forge` reaches the functions and the root tree through `firebase-admin`, and before 1.4.4 it read a multi-prime RSA key as a two-prime one (GHSA-w73w-hhm4-q25p, low). Only the lockfiles move, because every range already allowed these.
+
 ## 0.51.3 — 2026-12-04
 
 - **Updating a document to its design's latest version works when that version looks the same on it.** A design republished with only its own page or prose changed was offered to every document wearing it as an update, and pressing Update said "Nothing changed: it already wears that design." while the offer stayed, because a restyle that made no version never recorded the version it now wore. A restyle that makes no version now still records the design's latest version as worn, says "Up to date with <design>: its latest version looks the same here, so no new version was made.", and the viewer asks again what the document wears, so the offer goes without a reload. Over MCP and the CLI, `update_document` with `design` records it the same way.
