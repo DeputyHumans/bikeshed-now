@@ -1594,6 +1594,72 @@ test("a loop that stops before following a move out of a resumed mapping never l
   assert.deepEqual(docIds(w), ["note", "other", "plan"], "and nothing new came in");
 });
 
+/**
+ * Plan claimed in Notes, where GitHub moved it while Handbook was paused, Notes' compare having moved on since: then Ana resumes
+ * Handbook, and the same window renames the claimed file within Notes, before any pass. `edit` is what the rename brings.
+ */
+async function claimedThenRenamed(w, edit = "# Plan\n") {
+  await threeSent(w);
+  await manageAs(w, "pause", "hb");
+  w.push({ "docs/plan.md": null, "ben/plan.md": "# Plan\n" }, { renames: { "docs/plan.md": "ben/plan.md" } });
+  await passes(w, 2);
+  w.push({ "ben/note.md": "# Note, edited\n" });
+  await passes(w, 2);
+  assert.equal(w.mapping("ben-notes").parked?.plan?.place, "ben/plan.md", "Notes remembers where it claimed it");
+  const notesBase = w.mapping("ben-notes").seenSha;
+  await manageAs(w, "resume", "hb");
+  w.push({ "ben/plan.md": null, "ben/archive/plan.md": edit }, { renames: { "ben/plan.md": "ben/archive/plan.md" } });
+  return notesBase;
+}
+/** Every compare refused but Notes' own, from the head it reads from. */
+const onlyNotesCompares = (w, notesBase, also = () => undefined) =>
+  w.tap({
+    before: (req, path) => {
+      if (req.method === "GET" && path.includes("/compare/") && !path.includes(`/compare/${notesBase}...`)) return { status: 404, headers: {}, body: JSON.stringify({ message: "Not Found" }) };
+      return also(req, path);
+    },
+  });
+/** Plan, the same document, followed to Notes' archive with its comments, and nothing in the Trash or new beside it. */
+function followedToArchive(w, version) {
+  assert.deepEqual(docIds(w), ["note", "other", "plan"], "nothing came in as a new document");
+  assert.deepEqual(docIds(w).filter((id) => w.doc(id).trashed !== undefined), [], "nothing went to the Trash");
+  const [archive] = folders(w, "archive");
+  assert.deepEqual([w.doc("plan").folderId, archive?.parentId, w.doc("plan").currentVersion], [archive?.id, "ben-notes", version], "followed into Notes' archive");
+  assert.deepEqual(w.store.get("docs/plan/versions/v1/annotations/t1").anchor, { exact: "Plan" }, "its comments with it");
+  assert.equal(w.item("plan").root, "ben-notes");
+  assert.deepEqual(stateOf(w, "plan"), ["synced", undefined, "ben/archive/plan.md"]);
+}
+
+for (const sourceCompare of [true, false]) {
+  test(`a claimed file renamed inside the target between the last resting pass and the resume pass keeps its claim when the source's compare is ${sourceCompare ? "usable" : "refused"} (ruling 5a-R15)`, async () => {
+    const w = anasTwo();
+    const notesBase = await claimedThenRenamed(w);
+    if (!sourceCompare) onlyNotesCompares(w, notesBase);
+    await passes(w, 4);
+    followedToArchive(w, "v1");
+  });
+}
+
+test("a loop that stops before following a claimed file renamed inside the target, the source's compare refused, never loses where it went (rulings 5a-R15, 5a-R16)", async () => {
+  const w = anasTwo();
+  const notesBase = await claimedThenRenamed(w, "# Plan, archived\n");
+  // The first file read of the loop that resumes Handbook answered with a wait: that loop stops once Notes lets the claim go.
+  let once = true;
+  onlyNotesCompares(w, notesBase, (req, path) => {
+    if (once && req.method === "GET" && path.includes("/git/blobs/")) {
+      once = false;
+      return { status: 429, headers: { "retry-after": "60" }, body: "{}" };
+    }
+    return undefined;
+  });
+  assert.equal((await passesThrough(w, 1)).length, 1, "the loop stopped");
+  assert.equal(w.mapping("ben-notes").parked, undefined, "Notes let the claim go");
+  assert.equal(w.item("plan").moved, "ben/archive/plan.md", "its record keeps where Notes' compare says it went");
+  w.clock += 5 * MIN;
+  assert.deepEqual(await passesThrough(w, 3), []);
+  followedToArchive(w, "v2");
+});
+
 for (const edited of [true, false]) {
   test(`a pass after one that stopped part way through a merge, ${edited ? "with" : "without"} GitHub's edit on the way, finishes it (ruling 5a-R16)`, async () => {
     const w = anasTwo();
@@ -3727,6 +3793,80 @@ test("a listing Ben made, which GitHub's folder rename carried before its record
   assert.deepEqual([w.item("travel").path, w.item("travel").moved, w.item("travel").followed], ["docs/Manuals/travel.md", undefined, undefined]);
   assert.deepEqual(w.doc("travel").placements.map((p) => [p.byUid, p.folderId]), [["u-ben", "guides"]], "Ben's listing never moved");
 });
+
+/**
+ * Sam's Travel, which Dana lists in Guides, beside three of her own in Handbook, sent once; then GitHub moves it to Handbook, and the
+ * pass that follows dies once her listing is there, before its record catches up.
+ */
+async function travelTakenUp() {
+  const w = danas();
+  for (const id of ["x1", "x2", "x3"]) w.publish(id, "hb", { title: id, by: "dana", ...md(`# ${id}\n`) });
+  await sams(w, "travel", { editors: ["dana@example.com"] });
+  await fileAs(w, "travel", { folder: "guides", role: "editor" }, "dana");
+  await w.pass();
+  assert.deepEqual([...stateOf(w, "travel"), w.item("travel").by], ["synced", undefined, "docs/Guides/travel.md", "u-dana"]);
+  w.push({ "docs/Guides/travel.md": null, "docs/travel.md": "# Travel\n" }, { renames: { "docs/Guides/travel.md": "docs/travel.md" } });
+  w.clock += MIN;
+  await passDyingAfter(w, "docs/travel");
+  assert.deepEqual(w.doc("travel").placements.map((p) => [p.byUid, p.folderId]), [["u-dana", "hb"]], "her listing followed GitHub");
+  assert.deepEqual([w.item("travel").path, w.item("travel").moved, w.item("travel").by], ["docs/Guides/travel.md", "docs/travel.md", "u-dana"], "its record not caught up");
+  return w;
+}
+const listedAt = (w, id) => w.doc(id).placements.map((p) => [p.byUid, p.folderId]);
+
+test("a listing GitHub moves back to the place Bikeshed followed it to stays listed, its followed mark and by kept (seed 96001258; ruling R93)", async () => {
+  const w = await travelTakenUp();
+  // GitHub moves it on to Archive, and the pass taking it there dies once its record keeps both places.
+  w.push({ "docs/travel.md": null, "docs/Archive/travel.md": "# Travel\n" }, { renames: { "docs/travel.md": "docs/Archive/travel.md" } });
+  await passDyingAfter(w, `${CONN}/items/travel`);
+  assert.deepEqual(listedAt(w, "travel"), [["u-dana", "hb"]], "the pass died before taking it on");
+  const was = w.item("travel");
+  assert.deepEqual([was.path, was.moved, was.followed, was.by], ["docs/Guides/travel.md", "docs/Archive/travel.md", "docs/travel.md", "u-dana"]);
+  // Then GitHub moves it back where the pass took it, which no compare names, in a push removing two others: the breaker trips, so
+  // nothing agrees its record after ingest.
+  w.push({ "docs/Archive/travel.md": null, "docs/travel.md": "# Travel\n", "docs/x1.md": null, "docs/x2.md": null });
+  noCompares(w);
+  await w.pass();
+  assert.deepEqual([w.mapping("hb").state, w.mapping("hb").reason], ["paused", "deletes"]);
+  assert.deepEqual(listedAt(w, "travel"), [["u-dana", "hb"]], "still listed where GitHub has it, never taken out");
+  const r = w.item("travel");
+  assert.deepEqual([r.path, r.moved, r.followed, r.by], ["docs/Guides/travel.md", "docs/travel.md", undefined, "u-dana"], "GitHub's place where Bikeshed has it, which its next move is followed from");
+  // Put back: agreed where both sides have it, its adder kept.
+  w.tap({});
+  await w.run(() => manageMapping(asPerson(w, "dana"), "putBack", "hb"));
+  w.clock += MIN;
+  await w.pass();
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(stateOf(w, "travel"), ["synced", undefined, "docs/travel.md"]);
+  assert.deepEqual([w.item("travel").path, w.item("travel").moved, w.item("travel").by], ["docs/travel.md", undefined, "u-dana"]);
+  assert.deepEqual(Object.keys(w.files()).filter((p) => p.endsWith("travel.md")), ["docs/travel.md"], "once on GitHub, where GitHub put it");
+});
+
+for (const edit of [false, true]) {
+  test(`a listing GitHub moves back to its record's place from where Bikeshed followed it follows it back, its by kept (${edit ? "with" : "no"} edit; seed 94002684; ruling R93)`, async () => {
+    const w = await travelTakenUp();
+    // GitHub moves it back to Guides in a push removing two others: the breaker trips, so nothing agrees its record after ingest.
+    const text = edit ? "# Travel, edited\n" : "# Travel\n";
+    w.push({ "docs/travel.md": null, "docs/Guides/travel.md": text, "docs/x1.md": null, "docs/x2.md": null }, { renames: { "docs/travel.md": "docs/Guides/travel.md" } });
+    await w.pass();
+    assert.deepEqual([w.mapping("hb").state, w.mapping("hb").reason], ["paused", "deletes"]);
+    assert.deepEqual([w.doc("travel").folderId, listedAt(w, "travel"), w.doc("travel").currentVersion], ["sams", [["u-dana", "guides"]], edit ? "v2" : "v1"], "her listing followed back, GitHub's edit with it");
+    const r = w.item("travel");
+    assert.equal(r.by, "u-dana", "its record names who added the listing where it is");
+    assert.equal(r.path, "docs/Guides/travel.md");
+    // Put back: nothing is moved back over GitHub's move home.
+    await w.run(() => manageMapping(asPerson(w, "dana"), "putBack", "hb"));
+    w.clock += MIN;
+    await w.pass();
+    w.clock += MIN;
+    await w.pass();
+    assert.deepEqual(stateOf(w, "travel"), ["synced", undefined, "docs/Guides/travel.md"]);
+    assert.deepEqual([w.item("travel").path, w.item("travel").moved, w.item("travel").followed, w.item("travel").by], ["docs/Guides/travel.md", undefined, undefined, "u-dana"]);
+    assert.deepEqual(Object.keys(w.files()).filter((p) => p.endsWith("travel.md")), ["docs/Guides/travel.md"], "once on GitHub, where GitHub put it");
+    assert.equal(w.files()["docs/Guides/travel.md"], text);
+  });
+}
 
 test("GitHub renaming a placed document renames its file when Dana can edit it, and waits no-access when she can't", async () => {
   const w = danas();

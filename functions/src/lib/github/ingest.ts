@@ -158,7 +158,7 @@ import { bucketName, MAX_BUNDLE_BYTES, MAX_BUNDLE_FILES, MAX_VERSION_BYTES } fro
 import { canManageSharing, frozenWrite, isPurged, isTrashed, isUnpublished, type DocAclData } from "../acl";
 import { githubActor, githubVia } from "../actor";
 import { asDocId, docRef } from "../address";
-import { storedPlacements } from "../audience";
+import { placementFields, storedPlacements } from "../audience";
 import { credentialIn, isAgentInstructions } from "../credentials";
 import { createFolderRecord, kindOf, resolveFolderTarget, type Kind } from "../folders";
 import { safeSegment } from "../http";
@@ -2170,6 +2170,12 @@ class Run {
           if (a.kind === "move") await moveDocument(ctx, a.docId, folderId, { unless, ...(rename !== undefined ? { fileName: rename } : {}) });
           else await this.file(ctx, a.docId, { folder: folderId }, { movedFrom: d.folderId, ...(listedName !== undefined ? { fromName: listedName } : {}), ...(rename !== undefined ? { fileName: rename } : {}) });
           this.wrote = this.p.worked = true;
+          // The same listing, in the folder it moved to under GitHub's name, as filing wrote it: a revise of it this loop agrees a
+          // record naming who added it, whom its removal names (ruling R77).
+          if (a.kind === "place") {
+            const placements = storedPlacements(d.data).map((x) => (x.folderId === d.folderId ? { ...x, folderId } : x));
+            d.data = { ...d.data, ...placementFields(placements), ...(rename !== undefined ? { fileName: rename } : {}) };
+          }
           d.folderId = folderId;
           rename = undefined;
           if (into !== rec.root) await this.rehome([a.docId], into);
@@ -2764,8 +2770,10 @@ class Run {
    * Each decided record's `moved` as this loop leaves it: GitHub's place while
    * a rename waits or is under way, and none once nothing of it is there; and
    * its `followed`, the place a pass took it to following GitHub, only beside
-   * a `moved` while it waits (ruling R93). A record of a document left for a
-   * later loop keeps what it has.
+   * a `moved` while it waits (ruling R93). GitHub's place at the record's own,
+   * where a document GitHub moved back from a followed place was followed to,
+   * is kept only beside such a place: without one, nothing moved. A record of
+   * a document left for a later loop keeps what it has.
    */
   private async settleMoved(): Promise<void> {
     const changes: [string, string | undefined, string | undefined][] = [];
@@ -2775,8 +2783,9 @@ class Run {
       // A record of a pull request's alone names no file: its shape is what its pull request carried, as the settle read it.
       const d = this.docs.get(docId);
       const shape = recordShape(rec) ?? (d && this.settling.has(docId) ? this.carriedShape(d, rec) : undefined) ?? shapeOfRecord(rec);
-      const want = this.movedWant.get(docId) ?? (now !== undefined && !this.entries.holds(now, shape) ? undefined : now);
-      const followed = want !== undefined && this.holds.has(docId) ? this.followedWant.get(docId) : undefined;
+      const there = this.movedWant.get(docId) ?? (now !== undefined && !this.entries.holds(now, shape) ? undefined : now);
+      const followed = there !== undefined && this.holds.has(docId) ? this.followedWant.get(docId) : undefined;
+      const want = there === pathOf(rec) && followed === undefined ? undefined : there;
       if (want !== now || followed !== this.followedOf(docId)) changes.push([docId, want, followed]);
     }
     await this.writeMoved(changes);

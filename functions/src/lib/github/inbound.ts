@@ -242,7 +242,10 @@ export interface InboundRecord {
   path: string;
   paths: Record<string, string>;
   version: string | null;
-  /** GitHub's new main path for a document whose rename waits: GitHub's rename, while that path holds its files, whatever compare says now. */
+  /**
+   * GitHub's new main path for a document whose rename waits: GitHub's rename, while that path holds its files, whatever compare says
+   * now. Its own `path` only beside `followed`, where GitHub moved it back from the place a pass took it to (ruling R93).
+   */
   moved?: string;
   /** Where a pass took it following GitHub, before its record caught up, kept once `moved` names a newer place of GitHub's: GitHub's place, never Bikeshed's move (ruling R93). */
   followed?: string;
@@ -605,6 +608,13 @@ function movedOn(rec: InboundRecord, at: string, rn: Map<string, string | null>)
   return target;
 }
 
+/** A mapping's own compare, the renames into it alone, as `movedOn` reads them: a file named with two places is no rename. */
+function renamesInto(list: [string, string][] | null | undefined, path: string): Map<string, string | null> {
+  const map = new Map<string, string | null>();
+  for (const [from, to] of list ?? []) if (beneath(path, to)) map.set(from, map.has(from) && map.get(from) !== to ? null : to);
+  return map;
+}
+
 type Mapping = InboundInput["mappings"][number];
 type Resting = NonNullable<InboundInput["resting"]>[number];
 
@@ -956,14 +966,44 @@ function wholeFolderMoves(s: Scope, decided: Decided[], alone: ReadonlySet<strin
 }
 
 /**
+ * Where Bikeshed has a live document a pass took away from its record's
+ * place following GitHub, before its record caught up: the place its record
+ * keeps as `moved`, or as `followed` beside a newer one of GitHub's (ruling
+ * R93). Undefined anywhere else.
+ */
+function followedAway(s: Scope, doc: InboundDoc, rec: InboundRecord): string | undefined {
+  if (!doc.live || rec.moved === undefined) return undefined;
+  const current = s.currentPath(doc);
+  return current !== undefined && current !== rec.path && (current === rec.moved || current === rec.followed) ? current : undefined;
+}
+
+/**
+ * Where a served mapping remembers a record of a resting one went, that
+ * mapping's own compare naming where it went since first: a rename there in
+ * the window before the record's own mapping is served is followed, whatever
+ * that mapping's compare can say (rulings 5a-R15, 5a-R16).
+ */
+function rememberedPlaces(s: Scope, docId: string, rec: InboundRecord): string[] {
+  const memory = s.remembered.get(docId);
+  if (memory === undefined) return [];
+  const m = s.mappings.get(memory.root);
+  const list = s.lists.get(memory.root);
+  const on = m !== undefined && list ? movedOn(rec, memory.place, renamesInto(list, m.path)) : null;
+  return on !== null && on !== memory.place ? [on, memory.place] : [memory.place];
+}
+
+/**
  * Where GitHub has a document it renamed, and what it holds there: where its
- * folder went (`inFolder`), the place its record keeps, or a rename compare
- * names once nothing is left at its own place; each only while that place
- * holds its files. Nulls when it is at its own place, or gone. A place in a
- * mapping of the same owner that takes no changes this pass, whose part of
- * the branch is never read, is where it went, unread (`waits`): it waits
- * there, keeping that place, and follows once that mapping takes changes,
- * whatever compare says by then (ruling 5a-R12).
+ * folder went (`inFolder`), the place its record keeps, the place a pass took
+ * it to beside that, or once nothing is left at its own place, where a
+ * mapping remembers it went or a rename compare names; each only while that
+ * place holds its files. Nulls when it is at its own place, or gone. Its own
+ * place counts only for one a pass took away from there (`followedAway`):
+ * GitHub moved it back. A place in a mapping of the same owner that takes no
+ * changes this pass, whose part of the branch is never read, is where it
+ * went, unread (`waits`): it waits there, keeping that place, and follows
+ * once that mapping takes changes, whatever compare says by then (ruling
+ * 5a-R12).
  */
 function renamedTo(
   s: Scope,
@@ -978,19 +1018,24 @@ function renamedTo(
   const rn = renames.get(rec.root);
   const rels = [...recorded.keys()];
   const places: (string | null)[] = [];
+  const away = followedAway(s, doc, rec);
   if (inFolder !== undefined) places.push(inFolder);
   else {
     if (rec.moved !== undefined) places.push((rn ? renamedFrom(rec.moved, doc, rels, rn) : null) ?? rec.moved);
+    // Where a pass took it, kept beside GitHub's newer place: GitHub may have moved it back there, which no compare need name, one
+    // that spans none of the way or can't be used (ruling R93).
+    if (rec.followed !== undefined) places.push(rec.followed);
     // Where a mapping it was moved into remembers it went while its own mapping took no changes, whatever compare says (ruling 5a-R15).
-    const kept = s.remembered.get(docId)?.place;
-    if (gone && kept !== undefined) places.push(kept);
+    if (gone) places.push(...rememberedPlaces(s, docId, rec));
     if (gone && rn) places.push(renamedFrom(rec.path, doc, rels, rn));
+    // Back at its record's place, away from where a pass took it: GitHub's move, followed from there as any is (ruling R93).
+    if (away !== undefined) places.push(rec.path);
   }
   const self = new Set([docId]);
   for (const place of places) {
-    // Back at its own place is no rename: compare may name the way home. Nor is a place another folder or document
-    // has: it is read as if nothing were renamed, so a deletion stays one, behind the breaker.
-    if (place === null || place === rec.path) continue;
+    // Back at its own place is no rename, compare may name the way home, but for one a pass took away from there. Nor is a place
+    // another folder or document has: it is read as if nothing were renamed, so a deletion stays one, behind the breaker.
+    if (place === null || (place === rec.path && away === undefined)) continue;
     const waits = insideOwn(rec.root, place) ? undefined : waitsFor(rec.root, place);
     if (!insideOwn(rec.root, place) && waits === undefined) continue;
     if (place !== inFolder && refusedPlace(place, self)) continue;
@@ -1069,8 +1114,10 @@ function decisionsOf(s: Scope, decided: Decided[], folderTarget: ReadonlyMap<str
     const ownCopies = st ? [] : keptCopies(doc, rec);
     const recorded = against ?? new Map([...recordedFiles(doc, rec, ignored)].filter(([, f]) => !ownCopies.includes(f.repoPath)));
     const here = footprintAt(doc, rec.path, recorded, branch, ignored);
-    // Just what was agreed, where it was agreed: nothing to bring home, and any rename that waited is over.
-    if (!st && here.blocked.length === 0 && same(diff(here.files, recorded))) return { kind: "none" };
+    // Just what was agreed, where it was agreed: nothing to bring home, and any rename that waited is over. But for one a pass took
+    // away from there following GitHub: GitHub moved it back, which is followed (ruling R93).
+    const agreedHere = here.blocked.length === 0 && same(diff(here.files, recorded));
+    if (!st && agreedHere && followedAway(s, doc, rec) === undefined) return { kind: "none" };
     if (!st && rec.version === null) return { kind: "none" };
     const theirs = (p: string) => branch.get(p);
     // A newer version that differs from its record only in files never sent is no change of Bikeshed's against GitHub's change to
@@ -1114,6 +1161,8 @@ function decisionsOf(s: Scope, decided: Decided[], folderTarget: ReadonlyMap<str
       if (here.blocked.length > 0) return { kind: "hold", hold: { reason: "link-on-github", detail: here.blocked } };
       if (!gone) {
         if (doc.shape === "directory" && !here.files.has(doc.page)) return { kind: "hold", hold: { reason: "page-gone-on-github", detail: [join(rec.path, doc.page)] } };
+        // Back where it was agreed, from where a pass took it, but no rename may land there: nothing to bring home.
+        if (!st && agreedHere) return { kind: "none" };
         return { kind: "revise", revise: diff(here.files, recorded) };
       }
       // A listing is taken out of its folder: its home, and the document, are no part of it.
@@ -1309,12 +1358,7 @@ function parkedOf(s: Scope, input: InboundInput): { parked: NonNullable<InboundP
   const forgotten = new Set(input.forgotten ?? []);
   const served = input.mappings.filter((m) => !m.gone && m.ownerUid !== "").sort((a, b) => byString(a.folderId, b.folderId));
   // Each served mapping's own compare, the renames into it alone, as `movedOn` reads them.
-  const into = new Map<string, Map<string, string | null>>();
-  for (const m of served) {
-    const map = new Map<string, string | null>();
-    for (const [from, to] of lists.get(m.folderId) ?? []) if (beneath(m.path, to)) map.set(from, map.has(from) && map.get(from) !== to ? null : to);
-    into.set(m.folderId, map);
-  }
+  const into = new Map(served.map((m) => [m.folderId, renamesInto(lists.get(m.folderId), m.path)]));
   for (const docId of [...records.keys()].sort(byString)) {
     const rec = records.get(docId)!;
     const from = (input.resting ?? []).find((r) => r.folderId === rec.root);
@@ -1413,11 +1457,12 @@ export function planInbound(input: InboundInput): InboundPlan {
   actions.sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || byString(idOf(a), idOf(b)));
   // Each waits for the mapping that takes no changes this pass, by its path, as one moving from a paused one does (ruling R70).
   for (const [docId, path] of waiting) holds[docId] = { reason: "folder-paused", detail: [path] };
-  // Where a served mapping remembered a record went, found again now its own mapping is served: its record keeps it from now on.
+  // Where a served mapping remembered a record went, or where its own compare says it went since, found again now the record's own
+  // mapping is served: its record keeps it from now on.
   const adopted: Record<string, string> = {};
-  for (const [docId] of decided) {
-    const kept = s.remembered.get(docId)?.place;
-    if (kept !== undefined && renamedPlace(decisions.get(docId)) === kept) adopted[docId] = kept;
+  for (const [docId, , rec] of decided) {
+    const at = renamedPlace(decisions.get(docId));
+    if (at !== undefined && rememberedPlaces(s, docId, rec).includes(at)) adopted[docId] = at;
   }
   return {
     actions,

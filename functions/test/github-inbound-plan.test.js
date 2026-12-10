@@ -877,6 +877,82 @@ test("a place a pass took a document to, following GitHub, stays GitHub's while 
   );
 });
 
+test("a listing GitHub moves back to the place Bikeshed followed it to stays listed, its followed mark kept (seeds 94002684, 96001258; ruling R93)", () => {
+  // Sam's document, which Dana listed; a pass took her listing where GitHub moved it, and its record never caught up: a pass died,
+  // the folder was paused, or it waited for an editor. No compare names the way back: it spans none of it, or can't be used.
+  const SAM = "sam";
+  const folders = { G: folder("R", "Guides", "docs/Guides"), H: folder("R", "Archive", "docs/Archive") };
+  const listing = (extra = {}) => doc({ ownerUid: SAM, fileName: "b.md", placedBy: DANA, ...extra });
+  const onward = rec("docs/notes/b.md", { "docs/notes/b.md": B }, { moved: "docs/Archive/b.md", followed: "docs/Guides/b.md" });
+  for (const renames of [null, []]) {
+    const how = renames === null ? "compare unusable" : "compare naming nothing";
+    check(
+      `taken to Guides, moved on to Archive, then back to Guides, ${how}: GitHub's place is where Bikeshed has it, never a removal`,
+      input({ docs: { d1: listing({ folder: "G" }) }, records: { d1: onward }, github: { "docs/Guides/b.md": B }, renames: { R: renames }, folders }),
+      plan({ metAt: { d1: "docs/Guides/b.md" } }),
+    );
+  }
+  check(
+    "the same, edited on GitHub there: the edit comes in where Bikeshed has it",
+    input({ docs: { d1: listing({ folder: "G" }) }, records: { d1: onward }, github: { "docs/Guides/b.md": C }, renames: { R: null }, folders }),
+    plan({ actions: [revise("d1", [["docs/Guides/b.md", "index.md", C]])], metAt: { d1: "docs/Guides/b.md" } }),
+  );
+  check(
+    "the same with the document in the Trash: it waits where GitHub has it, so its record outlives the Trash (ruling R72)",
+    input({ docs: { d1: listing({ folder: "G", live: false }) }, records: { d1: onward }, github: { "docs/Guides/b.md": B }, renames: { R: null }, folders }),
+    plan({ holds: { d1: { reason: "changed-on-github", detail: ["docs/notes/b.md"], moved: "docs/Guides/b.md", there: ["docs/Guides/b.md"], pullable: true } } }),
+  );
+  const home = rec("docs/Guides/b.md", { "docs/Guides/b.md": B }, { moved: "docs/b.md" });
+  const homeRow = (d, github = { "docs/Guides/b.md": B }) => input({ docs: { d1: d }, records: { d1: home }, github, renames: { R: [] }, folders });
+  check(
+    "taken from Guides to the root, then moved back to Guides, its record's own place: followed back, keeping where the pass took it in case the move is refused",
+    homeRow(listing({ folder: "R" })),
+    plan({ actions: [{ kind: "place", docId: "d1", toDir: "docs/Guides", fileName: "b.md" }], followed: { d1: "docs/b.md" } }),
+  );
+  check(
+    "the same, compare naming the way back: followed back as it names it",
+    input({ docs: { d1: listing({ folder: "R" }) }, records: { d1: home }, github: { "docs/Guides/b.md": B }, renames: { R: [["docs/b.md", "docs/Guides/b.md"]] }, folders }),
+    plan({ actions: [{ kind: "place", docId: "d1", toDir: "docs/Guides", fileName: "b.md" }], followed: { d1: "docs/b.md" } }),
+  );
+  check(
+    "the same, edited on GitHub on the way: followed back with its edit",
+    homeRow(listing({ folder: "R" }), { "docs/Guides/b.md": C }),
+    plan({ actions: [{ kind: "place", docId: "d1", toDir: "docs/Guides", fileName: "b.md" }, revise("d1", [["docs/Guides/b.md", "index.md", C]])], followed: { d1: "docs/b.md" } }),
+  );
+  check(
+    "the same with a draft saved in Bikeshed: changed on both sides, GitHub's place and where the pass took it kept, for when the draft goes",
+    homeRow(listing({ folder: "R", draft: true })),
+    plan({ holds: { d1: { reason: "changed-on-github", detail: ["docs/Guides/b.md"], moved: "docs/Guides/b.md", there: ["docs/Guides/b.md"], pullable: true } }, followed: { d1: "docs/b.md" } }),
+  );
+  check("Dana moves her listing to Archive meanwhile: her move, which the send takes to GitHub, and nothing comes in", homeRow(listing({ folder: "H" })), plan());
+  check(
+    "Dana's own document, taken to the root and moved back: its home follows",
+    homeRow(doc({ folder: "R", fileName: "b.md" })),
+    plan({ actions: [{ kind: "move", docId: "d1", toDir: "docs/Guides", fileName: "b.md" }], followed: { d1: "docs/b.md" } }),
+  );
+  check(
+    "Lee's listing, which a folder's move took there: it waits for Lee, keeping where the pass took it",
+    homeRow(listing({ folder: "R", placedBy: LEE })),
+    plan({ holds: { d1: { reason: "moved-on-github", detail: ["docs/Guides/b.md"], moved: "docs/Guides/b.md", there: ["docs/Guides/b.md"] } }, followed: { d1: "docs/b.md" } }),
+  );
+  check(
+    "Dana's own document moved back to Guides, where another document's record names that place now: no rename may land there, and nothing comes in for it",
+    input({
+      docs: { d1: doc({ folder: "R", fileName: "b.md" }), d2: doc({ folder: "G", fileName: "b.md" }) },
+      records: { d1: home, d2: rec("docs/Guides/b.md", { "docs/Guides/b.md": C }) },
+      github: { "docs/Guides/b.md": B },
+      renames: { R: [] },
+      folders,
+    }),
+    plan({ actions: [revise("d2", [["docs/Guides/b.md", "index.md", B]])] }),
+  );
+  check(
+    "renamed to roadmap.md, its record not caught up, then renamed back: renamed back where it is",
+    input({ docs: { d1: doc({ fileName: "roadmap.md" }) }, records: { d1: rec("docs/plan.md", { "docs/plan.md": A }, { moved: "docs/roadmap.md" }) }, github: { "docs/plan.md": A }, renames: { R: [] } }),
+    plan({ actions: [{ kind: "rename", docId: "d1", fileName: "plan.md" }], followed: { d1: "docs/roadmap.md" } }),
+  );
+});
+
 test("a recorded moved whose files went back to the recorded path ends the hold with no move", () => {
   check(
     "Lee's document back and edited, Dana's back as agreed, and one back while Bikeshed has a draft",
@@ -1521,6 +1597,18 @@ test("a record a served mapping remembers is followed there once its own mapping
     // Its record keeps the place before the claim is let go, so a loop that stops before the move loses nothing.
     { ...plan({ actions: [{ kind: "move", docId: "d1", toDir: "ben", fileName: "plan.md", into: "S" }], deletes: NONE_DELETED }), adopted: { d1: "ben/plan.md" } },
   );
+  // The claimed file renamed within ben's in the same window as the resume, before any pass: ben's own compare names where it went,
+  // whatever docs' own compare can say.
+  for (const own of [[["docs/plan.md", "ben/archive/plan.md"]], null]) {
+    check(
+      `docs resumed, the remembered file renamed within ben's since, docs' compare ${own ? "usable" : "unusable"}`,
+      {
+        ...input({ mappings: [mapping(), OTHER], docs: { d1: doc() }, records: { d1: rec("docs/plan.md", { "docs/plan.md": A }) }, github: { "ben/archive/plan.md": A }, renames: { R: own, S: [["ben/plan.md", "ben/archive/plan.md"]] }, folders: OTHER_ROOT }),
+        parked: { d1: { root: "S", place: "ben/plan.md" } },
+      },
+      { ...plan({ actions: [{ kind: "move", docId: "d1", toDir: "ben/archive", fileName: "plan.md", into: "S" }], deletes: NONE_DELETED }), adopted: { d1: "ben/archive/plan.md" } },
+    );
+  }
 });
 
 test("a mapping whose folder is gone from GitHub follows each record GitHub moved into another of the same owner, and leaves every other exactly as it is (ruling 5a-R15)", () => {
