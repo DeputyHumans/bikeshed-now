@@ -163,49 +163,95 @@ const pageOf = (d) => `/d/${encodeURIComponent(d.address ?? d.docId)}`;
 /** `{web}/{repo}/{form}/main/{path}`, as the app's githubUrl builds it for paths of plain segments. */
 const onGitHub = (fake, repo, form, path) => `${fake.origin}/${repo}/${form}/main/${path}`;
 
-/**
- * Where the document frame's click listener sends a link with `href` as written, now: a synthetic click on it, with the page's
- * window.open held for the call, so nothing opens. A link the listener opens beside the viewer, which every link to GitHub is
- * and every link leaving the version is, comes back as the address it would have opened; null for any other.
- */
-const followedTo = (u, href) =>
-  u.page.evaluate((href) => {
-    const doc = document.querySelector("iframe.doc-frame")?.contentDocument;
-    const link = doc ? [...doc.querySelectorAll("a[href]")].find((a) => a.getAttribute("href") === href) : undefined;
-    if (!link) return null;
-    const opened = [];
-    const held = window.open;
-    window.open = (url) => {
-      opened.push(String(url));
-      return null;
-    };
-    try {
-      link.dispatchEvent(new doc.defaultView.MouseEvent("click", { bubbles: true, cancelable: true }));
-    } finally {
-      window.open = held;
-    }
-    return opened[0] ?? null;
-  }, href);
+/** An href as the app reads one to ask about (app/src/viewer/useSyncedLinks.ts hrefsToAsk): relative, so no fragment alone, no path from the root and no scheme. */
+const RELATIVE_HREF = /^(?!#|\/|\\|[A-Za-z][A-Za-z0-9+.-]*:)\S/;
 
 /**
- * A document's viewer, loaded afresh, its frame loaded: the page's POST /github op links, once the page asked it. The answer
- * reaches the frame's click listener on a later render, and a click before it follows the raw relative href inside the frame:
- * when the answer sends a link to GitHub, this waits until the listener sends that link there. The only links this spec
- * clicks come after one to GitHub in the same answer, which the same listener follows.
+ * Watch, for `openAsking`, the page take in the links answer and re-attach the frame's link listener with it. In the page's own
+ * realm, two records: once the app's own parse of a /github response holding `links` has resolved (`delivered`; api.ts
+ * postWithIdToken reads it with `res.json()`, and the viewer sets its answer only after that), and each click listener the
+ * document frame's window takes off and puts on in the capture phase, as outboundLinks.ts attachOutboundLinks does. The
+ * viewer's links effect re-runs when the answer changes its resolver (useAnnotationLayer.ts), taking one listener off and
+ * putting another on: such a re-attach once the answer was delivered is the answer applied. Counting only those leaves out a
+ * re-attach for any other reason before it, such as the version's format arriving after the frame. Nothing is clicked.
+ * `unwatchLinks` puts every method back.
+ */
+const watchLinks = (u) =>
+  u.page.evaluate(() => {
+    const win = document.querySelector("iframe.doc-frame")?.contentWindow;
+    if (!win) return false;
+    const seen = { delivered: false, off: [], applied: false };
+    const add = win.addEventListener;
+    const remove = win.removeEventListener;
+    const json = Response.prototype.json;
+    const capturing = (o) => o === true || (typeof o === "object" && o !== null && o.capture === true);
+    Response.prototype.json = function () {
+      const parsed = json.call(this);
+      if (new URL(this.url).pathname === "/github") {
+        parsed.then(
+          (v) => {
+            if (v !== null && typeof v === "object" && Object.hasOwn(v, "links")) seen.delivered = true;
+          },
+          () => undefined,
+        );
+      }
+      return parsed;
+    };
+    win.removeEventListener = function (type, fn, o) {
+      if (type === "click" && capturing(o)) seen.off.push(fn);
+      return remove.call(this, type, fn, o);
+    };
+    win.addEventListener = function (type, fn, o) {
+      if (type === "click" && capturing(o) && seen.delivered && seen.off.length > 0 && !seen.off.includes(fn)) seen.applied = true;
+      return add.call(this, type, fn, o);
+    };
+    window.__a50Links = { win, json, seen };
+    return true;
+  });
+const linksApplied = (u) => u.page.evaluate(() => window.__a50Links?.seen.applied === true);
+const unwatchLinks = (u) =>
+  u.page
+    .evaluate(() => {
+      const w = window.__a50Links;
+      if (!w) return;
+      Response.prototype.json = w.json;
+      delete w.win.addEventListener;
+      delete w.win.removeEventListener;
+      delete window.__a50Links;
+    })
+    .catch(() => undefined);
+
+/**
+ * A document's viewer, loaded afresh, its frame loaded, and the page's POST /github op links for it, with its answer applied:
+ * {asked, status, links}. The app asks once the frame has loaded, about the relative links it holds, and the frame's link
+ * listener, attached at the load, follows an answer only once the viewer has re-attached it with that answer, a render after
+ * the response; a click before that follows the raw relative href inside the frame. So the request is held at the route until
+ * the page is watched (`watchLinks`), then let go; this waits, bounded, for its response, and then, for an answer naming any
+ * link, until the viewer has applied it. An empty answer changes nothing in the page, and is not waited on. A page with no
+ * relative link asks nothing: that is said (`asked: false`), and nothing is waited for.
  */
 async function openAsking(u, docId) {
   const posts = u.capture({ paths: ["/github"] });
+  const held = await u.delayRequests("/github", { match: ({ postJson }) => postJson?.op === "links" && postJson?.docId === docId, rules: [() => watchLinks(u)] });
   try {
     await u.page.goto("about:blank", { timeout: UI_MS });
     await u.goto(`/d/${encodeURIComponent(docId)}`, { timeout: UI_MS });
     await u.waitForFrame({ timeout: UI_MS, match: new RegExp(`/content/${docId}/`) });
-    const asked = await posts.waitFor({ path: "/github", op: "links" }, { timeout: UI_MS });
+    const relative = await (await u.frame()).evaluate((source) => {
+      const re = new RegExp(source);
+      return [...document.querySelectorAll("a[href], area[href]")].some((a) => re.test(a.getAttribute("href").trim()));
+    }, RELATIVE_HREF.source);
+    if (!relative) return { asked: false, status: null, links: null };
+    const asked = await posts.waitFor((r) => r.path === "/github" && r.op === "links" && r.postJson?.docId === docId, { timeout: UI_MS });
     const links = asked.json?.links ?? null;
-    const web = Object.entries(links ?? {}).find(([, to]) => /^https?:\/\//.test(to));
-    if (web) await eventually(async () => (await followedTo(u, web[0])) === web[1], { timeout: 15 * SECOND, interval: 100, message: `the frame's click listener sends ${web[0]} where the server's answer says` });
-    return { status: asked.status, links };
+    if (links && Object.keys(links).length > 0) {
+      await eventually(() => linksApplied(u), { timeout: 15 * SECOND, interval: 50, message: "the viewer re-attaches the frame's link listener once it has the server's answer" });
+    }
+    return { asked: true, status: asked.status, links };
   } finally {
     posts.stop();
+    await held.restore();
+    await unwatchLinks(u);
   }
 }
 
@@ -336,7 +382,7 @@ scenario("A50.1 a synced folder reads as its repository does: its README below i
     ctx.step("the owner opens the README: the travel link goes to travel.md's page here, and the other, to a path with no page here, to GitHub's blob link");
     let asked = await openAsking(u, readme.docId);
     const blobElsewhere = onGitHub(fake, REPO, "blob", `${ELSEWHERE}/x.md`);
-    assert.deepEqual(asked, { status: 200, links: { [TO_TRAVEL]: `${pageOf(travel)}#costs`, [TO_ELSEWHERE]: blobElsewhere } }, "the server answers for both links: travel.md's page here at #costs, and GitHub's blob link for a path with no page here");
+    assert.deepEqual(asked, { asked: true, status: 200, links: { [TO_TRAVEL]: `${pageOf(travel)}#costs`, [TO_ELSEWHERE]: blobElsewhere } }, "the server answers for both links: travel.md's page here at #costs, and GitHub's blob link for a path with no page here");
     const readmeAt = u.page.url();
     const beside = await opensBeside(u, `a[href="${TO_ELSEWHERE}"]`);
     assert.deepEqual([beside, u.page.url()], [blobElsewhere, readmeAt], "the link to a path with no page here opens GitHub's blob link beside the viewer, which stays where it was");
@@ -362,7 +408,7 @@ scenario("A50.1 a synced folder reads as its repository does: its README below i
     const x = named(there, "x.md");
     now = await settled(ctx, fake, sid, repo.id, conn, [readme.docId, travel.docId, visas.docId, x.docId], "x.md's import");
     asked = await openAsking(u, readme.docId);
-    assert.deepEqual(asked, { status: 200, links: { [TO_TRAVEL]: `${pageOf(travel)}#costs`, [TO_ELSEWHERE]: pageOf(x) } }, "for the owner, who reads both folders, the link to x.md now opens its page here");
+    assert.deepEqual(asked, { asked: true, status: 200, links: { [TO_TRAVEL]: `${pageOf(travel)}#costs`, [TO_ELSEWHERE]: pageOf(x) } }, "for the owner, who reads both folders, the link to x.md now opens its page here");
 
     ctx.step("a second account, who reads the handbook folder but not the other one, opens the README: travel.md opens here, and x.md goes to its file on GitHub");
     const lent = await shareFolder(target, { owner: s, folder: H, account: R, role: "viewer", timeoutMs: SEED_MS });
@@ -374,7 +420,7 @@ scenario("A50.1 a synced folder reads as its repository does: its README below i
     }, { timeout: UI_MS, interval: 500, message: "the second account reads the README and travel.md, and not x.md" });
     const { u: reader } = await person(ctx, R, "reader");
     const theirs = await openAsking(reader, readme.docId);
-    assert.deepEqual(theirs, { status: 200, links: { [TO_TRAVEL]: `${pageOf(travel)}#costs`, [TO_ELSEWHERE]: blobElsewhere } }, "for a reader of the folder who can't read x.md, an unreadable target goes to GitHub: its file there, never its page here, while travel.md, which they can read, opens here");
+    assert.deepEqual(theirs, { asked: true, status: 200, links: { [TO_TRAVEL]: `${pageOf(travel)}#costs`, [TO_ELSEWHERE]: blobElsewhere } }, "for a reader of the folder who can't read x.md, an unreadable target goes to GitHub: its file there, never its page here, while travel.md, which they can read, opens here");
     const theirsBeside = await opensBeside(reader, `a[href="${TO_ELSEWHERE}"]`);
     assert.equal(theirsBeside, blobElsewhere, "and following it opens GitHub's blob link beside the viewer");
 
