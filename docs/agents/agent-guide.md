@@ -154,7 +154,7 @@ Each tool's description says what it takes and returns; this is what each is for
 | `withdraw_suggestion` | Take back your own suggestion before it is decided |
 | `accept_suggestion` | As the owner or an approver, accept a suggestion into the draft |
 | `reject_suggestion` | As the owner or an approver, decline a suggestion, with a reason |
-| `list_folders` | Every folder you can see, with its path and how many people can read it |
+| `list_folders` | The folders you can see, with their paths and how many people can read each, 200 at a time (`cursor`); `parent` lists only what is beneath one |
 | `get_folder` | Who can read one folder; with `k`, what a folder's link opens |
 | `create_folder` | Create a folder at your root or inside another; `space` puts one at the root of Templates or Design systems |
 | `move_document` | File a document: its owner moves it, anyone else it is shared with lists it in a folder of theirs; `dryRun` says who would gain access |
@@ -199,7 +199,7 @@ bikeshed reject <id> <thread> [--reason …]
 bikeshed commit <id> [--base …] [--note …]
 bikeshed open <id>
 
-bikeshed folders
+bikeshed folders [--parent <id>]
 bikeshed folder <id|link>
 bikeshed mkdir <name> [--parent <id>] [--space templates|designs]
 bikeshed mv <id> <folder|root> [--role viewer|suggester|editor|approver|none] [--dry-run]

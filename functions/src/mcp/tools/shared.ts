@@ -44,14 +44,60 @@ export const CHANGE_PAGE = 100;
 export const RETRY_AFTER_SECONDS = 60;
 
 /**
- * The folder tree comes back whole or not at all.
+ * Folders per `list_folders` page, so a big workspace cannot flood an agent's
+ * context.
  *
- * Paginating it would be worse than capping it: a page of folders cannot render
- * its own paths, because an ancestor may be on the next page, so half a tree is
- * a tree with wrong names in it. A workspace with more than two hundred folders
- * says so in `truncated` rather than quietly returning some of them.
+ * Only what goes back is paged. Every folder the caller is a member of is
+ * read, so every path is named from the whole tree: an ancestor on another
+ * page still has its name, and `…` keeps its one meaning, a level that is not
+ * the caller's. Reading only the newest two hundred once rendered the caller's
+ * own oldest folders as `…` and left them out, so an agent looking for one
+ * before creating it made a second.
+ *
+ * Pages run top levels first, so the first page an agent reads holds every
+ * root, and `nextCursor` or `parent` reaches the rest.
  */
 export const FOLDER_LIMIT = 200;
+
+/** Where a folder sits in `list_folders`' order: its depth, its path, its id. */
+export type FolderKey = [depth: number, path: string, id: string];
+
+/** Shallower first, then by path and id, each compared by code unit so every caller gets one order. */
+export function compareFolderKeys(a: FolderKey, b: FolderKey): number {
+  if (a[0] !== b[0]) return a[0] - b[0];
+  if (a[1] !== b[1]) return a[1] < b[1] ? -1 : 1;
+  return a[2] < b[2] ? -1 : a[2] > b[2] ? 1 : 0;
+}
+
+/**
+ * The last row of a page, as `nextCursor`. It carries the row's place, not its
+ * id, so a folder made or moved between two calls neither repeats a row nor
+ * makes one skip, and the next page needs no read to find where it starts.
+ */
+export function encodeFolderCursor(key: FolderKey): string {
+  return Buffer.from(JSON.stringify(key), "utf8").toString("base64url");
+}
+
+/** `cursor` as `encodeFolderCursor` wrote it, nothing for none, or a refusal an agent can act on. */
+export function folderCursorOf(raw: unknown): FolderKey | null {
+  if (raw === undefined || raw === null || raw === "") return null;
+  const refuse = () => new Error("cursor must be the nextCursor a previous list_folders call returned");
+  if (typeof raw !== "string" || raw.length > 4096) throw refuse();
+  let key: unknown;
+  try {
+    key = JSON.parse(Buffer.from(raw, "base64url").toString("utf8"));
+  } catch {
+    throw refuse();
+  }
+  if (
+    !Array.isArray(key) || key.length !== 3 ||
+    !Number.isInteger(key[0]) || (key[0] as number) < 0 ||
+    typeof key[1] !== "string" || typeof key[2] !== "string"
+  ) {
+    throw refuse();
+  }
+  return key as FolderKey;
+}
 /**
  * One page of a document's content, so one oversized document cannot consume
  * an agent's context. The rest comes by `offset`, page after page from one

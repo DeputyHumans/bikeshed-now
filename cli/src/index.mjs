@@ -116,7 +116,8 @@ const USAGE = `bikeshed ${VERSION} — publish and revise documents
   document you are not a member of needs the link: its key is in it.
 
 Organising
-  bikeshed folders                     the folder tree, with ids and readers
+  bikeshed folders [--parent <id>]     the folder tree, with ids and readers;
+                                       with --parent, only what is beneath one
   bikeshed folder <id|link>            who can read a folder, and so what is in it;
                                        with a folder's link, what the link opens
   bikeshed mkdir <name> [--parent <id>]  create a folder (--space templates or
@@ -1155,12 +1156,34 @@ async function withdraw(flags, [ref, threadId, ...rest]) {
   out(flags.json, result, () => console.log(`withdrew ${threadId}`));
 }
 
+/**
+ * The folder tree, every page of it: the server sends 200 at a time, top
+ * levels first, and this prints to a terminal or a file, not into a context.
+ * The pages together are sorted by path again, so they print as one tree.
+ */
 async function folders(flags) {
   const { origin, token } = resolveAuth(flags);
-  const result = await callTool(origin, token, "list_folders", {});
+  if (flags.parent === true) fail("usage: bikeshed folders [--parent <id>]");
+  const base = typeof flags.parent === "string" ? { parent: flags.parent } : {};
+  const all = [];
+  const seen = new Set();
+  let page = await callTool(origin, token, "list_folders", base);
+  all.push(...page.folders);
+  // A deployment too old to page says `truncated` and gives no cursor: that
+  // page is all there is, and the line below says so. A cursor seen before
+  // would ask for the same page forever.
+  while (page.truncated && typeof page.nextCursor === "string" && !seen.has(page.nextCursor)) {
+    seen.add(page.nextCursor);
+    page = await callTool(origin, token, "list_folders", { ...base, cursor: page.nextCursor });
+    all.push(...page.folders);
+  }
+  all.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  const result = { folders: all, truncated: page.truncated === true };
   out(flags.json, result, () => {
     if (result.folders.length === 0) {
-      console.log("No folders. `bikeshed mkdir <name>` to make one.");
+      console.log(base.parent
+        ? `Nothing in it. \`bikeshed mkdir <name> --parent ${base.parent}\` to make a folder there.`
+        : "No folders. `bikeshed mkdir <name>` to make one.");
       return;
     }
     for (const folder of result.folders) {

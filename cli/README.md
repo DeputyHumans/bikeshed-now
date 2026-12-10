@@ -70,7 +70,7 @@ bikeshed publish platform.md --id 01-platform
 # published 01-platform v1 — https://bikeshed.now/d/01-platform
 ```
 
-`publish` says where it filed the document and who can read it there. `bikeshed folders` counts who can read each folder, and `bikeshed folder <id>` names them: filing a document in a folder shares it with all of them, and nobody is emailed. Under a folder shared by link or made public it is readable by anyone holding the link, or anyone, and the output says through which folder. Given a folder's link, `bikeshed folder <link>` lists what that link opens, to read only.
+`publish` says where it filed the document and who can read it there. `bikeshed folders` prints the whole folder tree, or with `--parent <id>` what is beneath one folder, and counts who can read each folder, and `bikeshed folder <id>` names them: filing a document in a folder shares it with all of them, and nobody is emailed. Under a folder shared by link or made public it is readable by anyone holding the link, or anyone, and the output says through which folder. Given a folder's link, `bikeshed folder <link>` lists what that link opens, to read only.
 
 Ids are shared by the whole deployment and never change, so choose one every time: put the date first on something time-bound (`2026-10-09-storage-migration-review`), and the project on something that lives on (`billing-storage-migration`, not `migration`). If the id is taken, the document is still published, at the id plus a few random characters, and the CLI says so on stderr. The id is the document's first address; its owner can give it another later, and the id goes on reaching it.
 

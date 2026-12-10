@@ -21,7 +21,7 @@ Documents, templates and design systems each live in their own space, with its o
 
 **Keep each space organised**, when your person has not named a folder:
 
-- Reuse before creating: an existing folder of the right space whose name fits.
+- Reuse before creating: an existing folder of the right space whose name fits. Look where you would make it, with `parent` for inside a folder, and read every page before deciding it is not there.
 - Otherwise create a private one at your person's own root of that space: Documents ▸ Career, Templates ▸ Reports, Design systems ▸ Example Co.
 - At most two levels, plain nouns, a year only for a series (Documents ▸ Invoices ▸ 2026).
 - Never re-file existing items unless asked, and never file into a shared folder, or anyone else's, unasked: filing there shares it.
@@ -51,7 +51,7 @@ Over MCP: `list_folders`. Every row carries:
 | `readers` | how many people can read it, and so anything filed in it |
 | `shared` | whether anyone but you can |
 
-A `…` inside a path is a folder you cannot see: access flows **downward**, so a folder you were given brings everything beneath it, but a child given to you directly says nothing about its parent. A folder shared with you to read has no `canWrite`, and filing into it is refused. If a listing is `truncated`, there are more folders than one call returns: say so rather than treating it as the whole tree.
+A `…` inside a path is a folder you cannot see: access flows **downward**, so a folder you were given brings everything beneath it, but a child given to you directly says nothing about its parent. A folder shared with you to read has no `canWrite`, and filing into it is refused. A call returns 200 folders, top levels first, so the first page holds every root. When it is `truncated`, call again with `cursor` set to its `nextCursor` until it is not, or pass `parent` to list only what is beneath one folder, at every depth. Never take one page for the whole tree. `bikeshed folders` reads every page itself, and takes `--parent <id>`.
 
 ## Who can read a folder
 
@@ -70,7 +70,7 @@ bikeshed mkdir "Storage migration"
 bikeshed mkdir "Reviews" --parent aB3xK9…
 ```
 
-Over MCP: `create_folder`, omitting `parent` for the root.
+Over MCP: `create_folder`, omitting `parent` for the root. Look first for one of that name where it would go (`list_folders` with that `parent`, every page): a second folder of the same name splits what belongs together.
 
 A new folder inherits its parent's members. One you make inside a shared folder is shared with the same people, and being yours does not make it private.
 

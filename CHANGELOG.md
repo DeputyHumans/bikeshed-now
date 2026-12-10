@@ -136,6 +136,35 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 - **`saveDraft` now runs with 1 GiB of memory**, up from the 256 MiB default, so a Markdown save near a million characters can splice. It is not kept warm, so the memory is paid per request. After the deploy, check its log for memory-limit kills while someone edits a large Markdown document.
 - **The rules and indexes carry GitHub sync's groundwork.** The rules refuse every client `githubConnections` (with its mappings, items, blobs and hashes), `githubPaths`, `githubKicks` and `githubLinks`. The `firestore:indexes` step turns on TTL deletion on `expireAt` in `githubKicks`, `githubLinks`, `blobs` and `hashes`, keeps that field out of every index, and builds a `folders` index on `ancestors` and `sync.isRoot`. Nothing holds any of these yet, so nothing is deleted and the index builds empty.
 
+## 0.52.0 — 2026-12-09
+
+### Fixed
+
+- **`list_folders` names every path truly and leaves none of your folders out.** It read only the 200 newest folders, so an account with more lost its oldest ones: on one account a root of its owner's and a customer's folder were missing, and their children were listed under `…`, which means a level that is not yours. An agent looking for a folder before making one could not find it, and made a second. Trashed folders took places on the page too, and a Built in folder would have lost its `builtIn` mark once its root was among those cut. Every folder you are a member of is now read, as the workspace reads them, so each path is named from the whole tree and `builtIn` from its root wherever that is.
+
+### Added
+
+- **`list_folders` pages, and lists beneath one folder.** It answers 200 folders at a time, top levels first, so the first page holds every root; `truncated` says there are more and `cursor` with `nextCursor` reads on. `parent` lists only what is beneath one folder, at every depth, and a folder you are not a member of answers as one that does not exist. `create_folder` and the `bs-folder` skill tell an agent to look where it would make a folder, every page, before it makes one. The CLI, bikeshed-now 0.28.0, reads every page itself, so `bikeshed folders` prints the whole tree again, and `bikeshed folders --parent <id>` prints what is beneath one folder.
+
+## 0.51.5 — 2026-12-09
+
+### Changed
+
+- **CI, the deploy and the hourly audit set up Node with `actions/setup-node` 7.2.0.** Dependabot offered it once 0.51.4 had taken its other workflow update. It asks GitHub for the Node release list in a way that stays inside the API's rate limits, and it no longer takes a prerelease for `latest`. Each workflow still pins it by commit SHA.
+
+## 0.51.4 — 2026-12-09
+
+### Security
+
+- **`websocket-driver` moves to 0.8.3 and `node-forge` to 1.4.4.** `websocket-driver` reaches the functions, the root tree and the app's lockfile through Firebase's Realtime Database client, and before 0.8.1 a crafted frame or header could corrupt a message, crash the parser or make it buffer without limit (GHSA-v36f-rjg3-3v46, GHSA-9g4r-f5gq-qjrr, GHSA-c4gv-fww2-jp3r, GHSA-v674-7268-hvqh, GHSA-7487-9gcw-9w8w; critical and high). It brings `websocket-extensions` 0.3.0. From 0.8 the old draft-75 and draft-76 protocols are off by default, and the Realtime Database speaks neither. In the browser that client uses the browser's own WebSocket, so the built app is byte for byte what it was. `node-forge` reaches the functions and the root tree through `firebase-admin`, and before 1.4.4 it read a multi-prime RSA key as a two-prime one (GHSA-w73w-hhm4-q25p, low). Only the lockfiles move, because every range already allowed these.
+- **Email no longer installs `js-beautify`, or the `glob`, `minimatch` and `cross-spawn` it brought.** `@react-email/components` 0.0.25 pins its own copy of `@react-email/render` 1.0.1, which formats with `js-beautify`, and that drags in `editorconfig`, `glob` 10, `minimatch` 9 and `cross-spawn` 7.0 (GHSA-ghv9-86vm-4v8m, critical on Windows; GHSA-3g3m-2fjr-6pw4 and GHSA-c859-jr93-m5j4, moderate). The functions never called that copy, because the send helper imports the top-level `@react-email/render` 1.4.0, which formats with `prettier`. An `overrides` entry in `functions/package.json` now gives the components that same top-level copy, and 40 packages leave the functions' tree. All five emails render byte for byte as before, in HTML and plain text.
+- **React Router moves to 7.18.7.** Before 7.18.3, a crafted path could make route matching take polynomial time and hang the tab that opened it (GHSA-x8j4-g9rr-8j87, high), and `redirect()` could be steered to another site with a tab character (GHSA-7m2v-44vx-v55w, moderate). Version 6 has no fix. The app uses the declarative `BrowserRouter` and never calls `redirect()`, so it keeps `react-router-dom`, which on 7 re-exports `react-router`, and no import changes. Its earlier advisories, dismissed while the app stayed on 6, are fixed by this too. The main bundle grows by 18 KB (1.2%).
+- **`ws` moves to 8.23.2 in the app's test tree.** It reaches only the tests, through `jsdom`, and before 8.23.0 a peer sending pings could make it queue pongs without limit (GHSA-37g9-w4hg-h9qr, high). Only the app's lockfile moves.
+
+### Changed
+
+- **`playwright-core` moves to 1.65.2, `@types/node` to 24.19.4 and CI's `actions/setup-java` to 6.3.0, for development only.** The new `playwright-core` drives the same Chromium r1255, so the end-to-end harness needs no new browser. Dependabot's pull requests for them close once main carries them.
+
 ## 0.51.3 — 2026-12-04
 
 - **Updating a document to its design's latest version works when that version looks the same on it.** A design republished with only its own page or prose changed was offered to every document wearing it as an update, and pressing Update said "Nothing changed: it already wears that design." while the offer stayed, because a restyle that made no version never recorded the version it now wore. A restyle that makes no version now still records the design's latest version as worn, says "Up to date with <design>: its latest version looks the same here, so no new version was made.", and the viewer asks again what the document wears, so the offer goes without a reload. Over MCP and the CLI, `update_document` with `design` records it the same way.

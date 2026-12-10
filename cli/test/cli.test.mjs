@@ -1663,6 +1663,43 @@ test("folder says who can read a folder, by name, and teams only by theirs", asy
   });
 });
 
+/** A list_folders server that answers each call with the next of `pages`, and the last one after that. */
+const folderPages = (pages) => {
+  let n = 0;
+  return (req, res) => rpcOk(pages[Math.min(n++, pages.length - 1)])(req, res);
+};
+const row = (id, path, extra = {}) => ({ id, name: path.split("/").pop(), path, parent: null, canWrite: true, readers: 1, shared: false, space: "Documents", ...extra });
+
+test("folders reads every page and prints them as one tree, sending --parent with each call", async () => {
+  // The second page holds a child of a root on the first: printed together, in path order.
+  const pages = [
+    { folders: [row("a", "Alpha"), row("b", "Beta")], truncated: true, nextCursor: "c1" },
+    { folders: [row("a1", "Alpha/Inner", { parent: "a" })], truncated: false },
+  ];
+  await withServer(folderPages(pages), async (origin, seen) => {
+    const { stdout } = await runAsync(["folders", "--parent", "top"], { BIKESHED_ORIGIN: origin, BIKESHED_TOKEN: "bsk_a.b" });
+    assert.deepEqual(seen.map((s) => s.body.params.arguments), [{ parent: "top" }, { parent: "top", cursor: "c1" }]);
+    assert.deepEqual(stdout.trim().split("\n").map((l) => l.trim().split(/\s+/).slice(0, 2).join(" ")), ["Alpha a", "Inner a1", "Beta b"]);
+    assert.match(stdout, /^ {2}Inner /m, "a child is indented under its root");
+    assert.doesNotMatch(stdout, /more folders/);
+  });
+});
+
+test("folders stops on a cursor it has seen, and says when a deployment too old to page left folders out", async () => {
+  const looping = [{ folders: [row("a", "Alpha")], truncated: true, nextCursor: "same" }];
+  await withServer(folderPages(looping), async (origin, seen) => {
+    const { stdout } = await runAsync(["folders"], { BIKESHED_ORIGIN: origin, BIKESHED_TOKEN: "bsk_a.b" });
+    assert.equal(seen.length, 2, "the repeated cursor is not asked for again");
+    assert.match(stdout, /There are more folders than this listing shows/);
+  });
+  const old = [{ folders: [row("a", "Alpha")], truncated: true }];
+  await withServer(folderPages(old), async (origin, seen) => {
+    const { stdout } = await runAsync(["folders", "--json"], { BIKESHED_ORIGIN: origin, BIKESHED_TOKEN: "bsk_a.b" });
+    assert.equal(seen.length, 1);
+    assert.deepEqual(JSON.parse(stdout), { folders: [row("a", "Alpha")], truncated: true });
+  });
+});
+
 test("update --base sends the version it revised, by either path", async () => {
   await withServer(rpcOk({ versionId: "v4", deduped: false, fileCount: 1, bytes: 3, threadsLeftBehind: 0 }), async (origin, seen) => {
     const dir = mkdtempSync(join(tmpdir(), "bshd-base-"));

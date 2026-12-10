@@ -183,7 +183,7 @@ Every one is MIT, Apache-2.0 or ISC.
 | app (runtime) | `dom-anchor-text-position`, `dom-anchor-text-quote` | MIT |
 | app (runtime) | `firebase` | Apache-2.0 |
 | app (runtime) | `html-to-image` | MIT |
-| app (runtime) | `react`, `react-dom`, `react-router-dom` | MIT |
+| app (runtime) | `react`, `react-dom`, `react-router-dom` and the `react-router` it re-exports | MIT |
 | app (dev) | `vite`, `vitest`, `jsdom`, `@vitejs/plugin-react`, `@vitest/coverage-v8`, `@testing-library/react` | MIT |
 | app (dev) | `typescript` | Apache-2.0 |
 | functions | `adm-zip`, `cookie`, `mime-types` | MIT |

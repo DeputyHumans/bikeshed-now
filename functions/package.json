@@ -1,6 +1,6 @@
 {
   "name": "bikeshed-now-functions",
-  "version": "0.51.3",
+  "version": "0.52.0",
   "private": true,
   "license": "Apache-2.0",
   "description": "Cloud Functions (v2): every server-side decision — auth, ACL, content proxy, versioning, Markdown compilation, provenance, teams, email, MCP.",
@@ -38,9 +38,14 @@
     "@types/cookie": "^0.6.0",
     "@types/markdown-it": "^14.1.2",
     "@types/mime-types": "^2.1.4",
-    "@types/node": "^24.19.2",
+    "@types/node": "^24.19.4",
     "@types/react": "^18.3.11",
     "@types/turndown": "^5.0.5",
     "typescript": "^5.6.2"
+  },
+  "overrides": {
+    "@react-email/components": {
+      "@react-email/render": "$@react-email/render"
+    }
   }
 }
