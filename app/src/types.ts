@@ -407,6 +407,14 @@ export interface FolderMeta {
   design?: { id: string; title: string } | null;
   /** In a folder synced with GitHub, or the synced folder itself: the marker (SPEC §27). */
   sync?: SyncMarker;
+  /**
+   * Its README, the docId of the document at home in it named `README.md`
+   * (N4): server-written by a sync pass, inside a connected tree only, and
+   * shown only while it still names such a document (`readmeOf`,
+   * workspace/sync.ts). A pointer can be stale for a moment; it never shows
+   * a document from somewhere else.
+   */
+  readme?: string;
   createdAt: Timestamp;
   updatedAt: Timestamp;
 }

@@ -194,8 +194,9 @@ export function grantingListings(data: unknown): { folderId: string; at: number 
     });
 }
 
-/** Does a patch from `inheritedMarker`, or a root's own, change what the record holds. */
+/** Does a patch from `inheritedMarker`, or a root's own, change what the record holds: a cleared README pointer with it among them. */
 function changes(data: DocumentData, patch: Record<string, unknown>): boolean {
+  if (patch.readme instanceof FieldValue && Object.hasOwn(data, "readme")) return true;
   if (!("sync" in patch)) return false;
   if (patch.sync instanceof FieldValue) return true;
   const had = syncOf(data) ?? {};
@@ -475,12 +476,15 @@ export function setTreeMarkers(db: Firestore, rootFolderId: string, conn: string
  * A removal retried after the folder was connected again, to another branch,
  * finds that connection's markers and leaves them, for that connection's own
  * walk. A document losing this tree's marker takes the marker of a listing of
- * it in a tree still synced, outside this one, when it has one.
+ * it in a tree still synced, outside this one, when it has one. A folder's
+ * README pointer goes with its marker: only a pass writes one, and only on a
+ * folder in a connected tree (lib/github/send.ts `writeReadmes`).
  */
 export function clearTreeMarkers(db: Firestore, rootFolderId: string, conn: string, opts: WalkOptions = {}): Promise<WalkResult> {
   const ours: Patch = (data) => {
     const sync = syncOf(data);
-    return sync && sync.root === rootFolderId && sync.conn === conn ? { sync: FieldValue.delete() } : {};
+    if (!sync || sync.root !== rootFolderId || sync.conn !== conn) return {};
+    return { sync: FieldValue.delete(), ...(Object.hasOwn(data, "readme") ? { readme: FieldValue.delete() } : {}) };
   };
   return walkTree(db, rootFolderId, conn, ours, ours, { rootId: rootFolderId, conn }, opts);
 }

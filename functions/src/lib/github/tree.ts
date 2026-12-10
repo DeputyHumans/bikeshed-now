@@ -36,6 +36,8 @@ export interface ListedFolder {
   dir: string;
   /** Whose folder it is, for what only its owner's may do: ingest moves or trashes a folder whole only when it is the mapping owner's. */
   ownerUid: string;
+  /** Its README pointer as its record holds it, when it holds one (lib/github/send.ts `writeReadmes`). */
+  readme?: string;
 }
 
 export interface ListedDoc {
@@ -64,6 +66,8 @@ const DOCUMENT_PAGE = 200;
 const byId = (a: { id: string }, b: { id: string }) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 const below = (dir: string, name: string) => (dir === "" ? name : `${dir}/${name}`);
 const INCOMPLETE: TreeListing = { complete: false, folders: [], docs: [] };
+/** A folder's README pointer, as its record holds it: a string, or nothing. */
+const pointerOf = (data: DocumentData): { readme?: string } => (typeof data.readme === "string" ? { readme: data.readme } : {});
 
 /**
  * Every folder and document in `rootId`'s tree on connection `connId`, whose
@@ -86,7 +90,7 @@ export async function listTree(
   const marker = markerOf(root);
   if (!rootSnap.exists || !root || isTrashed(root) || isPurged(root) || marker?.isRoot !== true || marker.root !== rootId || marker.conn !== connId) return INCOMPLETE;
   if (!admit(root)) return { complete: true, closed: true, folders: [], docs: [] };
-  const first: ListedFolder = { id: rootId, parentId: null, name: String(root.name ?? ""), dir: mappingPath, ownerUid: String(root.ownerUid ?? "") };
+  const first: ListedFolder = { id: rootId, parentId: null, name: String(root.name ?? ""), dir: mappingPath, ownerUid: String(root.ownerUid ?? ""), ...pointerOf(root) };
   /** A listing's marker names this mapping: one naming another is not this tree's to send. */
   const ours = (data: DocumentData) => {
     const m = markerOf(data);
@@ -120,7 +124,7 @@ export async function listTree(
       if (seen.has(child.id) || isTrashed(child.data) || isPurged(child.data) || isOtherRoot(rootId, child.data)) continue;
       seen.add(child.id);
       const name = String(child.data.name ?? "");
-      const listed: ListedFolder = { id: child.id, parentId: at.id, name, dir: below(at.dir, name), ownerUid: String(child.data.ownerUid ?? "") };
+      const listed: ListedFolder = { id: child.id, parentId: at.id, name, dir: below(at.dir, name), ownerUid: String(child.data.ownerUid ?? ""), ...pointerOf(child.data) };
       folders.push(listed);
       queue.push(listed);
     }

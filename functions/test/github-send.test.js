@@ -6021,3 +6021,177 @@ test("a status's there keeps the entry that decides its words first and whole, a
   assert.equal(cut("docs/plan.md", ["docs/plan.md"], "editing"), undefined);
   assert.equal(cut("docs/plan.md", undefined), undefined);
 });
+
+// --- A folder's README (N4) -------------------------------------------------------------------
+
+/** A folder's README pointer, or "absent" when its record has no `readme` field at all. */
+const readmeOf = (w, folderId) => (Object.hasOwn(w.store.get(`folders/${folderId}`), "readme") ? w.store.get(`folders/${folderId}`).readme : "absent");
+
+test("a pass points a synced folder at its README.md", async () => {
+  const w = world();
+  w.publish("readme", "hb", { title: "README", ...md("# Handbook\n") });
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  w.publish("greadme", "guides", { title: "README", ...md("# Guides\n") });
+  w.publish("setup", "guides", { title: "Setup", ...md("# Setup\n") });
+  await w.pass();
+  assert.deepEqual([w.doc("readme").fileName, w.doc("greadme").fileName], ["README.md", "README.md"]);
+  assert.equal(w.files()["docs/README.md"], "# Handbook\n");
+  assert.equal(readmeOf(w, "hb"), "readme");
+  assert.equal(readmeOf(w, "guides"), "greadme", "each folder its own, never one beneath it");
+  for (const id of ["hb", "guides"]) assert.ok(w.store.get(`folders/${id}`).updatedAt.isEqual(at), `${id} reads as updated`);
+  assert.equal(readmeOf(w, "plain"), "absent");
+  await sendsNothing(w, "a pass that finds the pointers as they are");
+});
+
+test("a folder with no README gets no pointer, and its record is not written", async () => {
+  const w = world();
+  fiveDocs(w);
+  await w.pass();
+  assert.deepEqual([readmeOf(w, "hb"), readmeOf(w, "guides")], ["absent", "absent"]);
+  const before = JSON.stringify([w.store.get("folders/hb"), w.store.get("folders/guides")]);
+  w.publish("more", "guides", { title: "More", ...md("# More\n") });
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.files()["docs/Guides/more.md"], "# More\n");
+  assert.equal(JSON.stringify([w.store.get("folders/hb"), w.store.get("folders/guides")]), before, "a pass that sends writes no folder for its README");
+});
+
+test("a README that arrives from GitHub is pointed at in the pass that brings it", async () => {
+  const w = world();
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  await w.pass();
+  w.push({ "docs/README.md": "# Handbook, from GitHub\n" });
+  w.clock += MIN;
+  await w.pass();
+  const arrived = [...w.store.entries()].filter(([k, d]) => /^docs\/[^/]+$/.test(k) && d.fileName === "README.md").map(([k]) => k.slice("docs/".length));
+  assert.equal(arrived.length, 1, "it came in as one document");
+  assert.equal(w.doc(arrived[0]).folderId, "hb");
+  assert.equal(readmeOf(w, "hb"), arrived[0]);
+});
+
+test("renamed to readme.markdown it is still pointed at; renamed away or trashed, the pointer goes", async () => {
+  const w = world();
+  w.publish("readme", "hb", { title: "README", ...md("# Handbook\n") });
+  await w.pass();
+  assert.equal(readmeOf(w, "hb"), "readme");
+  const step = async () => {
+    w.clock += MIN;
+    await w.pass();
+  };
+  w.doc("readme").fileName = "readme.markdown";
+  await step();
+  assert.equal(w.files()["docs/readme.markdown"], "# Handbook\n");
+  assert.equal(readmeOf(w, "hb"), "readme", "any case, .markdown too");
+  w.doc("readme").fileName = "guide.md";
+  await step();
+  assert.equal(readmeOf(w, "hb"), "absent", "renamed away");
+  w.doc("readme").fileName = "README.md";
+  await step();
+  assert.equal(readmeOf(w, "hb"), "readme", "and back");
+  // Moved into the folder beneath: that folder's README now, and no longer this one's.
+  Object.assign(w.doc("readme"), { folderId: "guides" });
+  await step();
+  assert.deepEqual([readmeOf(w, "hb"), readmeOf(w, "guides")], ["absent", "readme"]);
+  w.doc("readme").trashed = { at, by: "u-ana", batch: "b1" };
+  await step();
+  assert.equal(readmeOf(w, "guides"), "absent", "in the Trash");
+  for (const id of ["hb", "guides"]) assert.ok(w.store.get(`folders/${id}`).updatedAt.isEqual(at), `${id} reads as updated`);
+});
+
+test("two READMEs point at README.md", async () => {
+  const w = world();
+  // Raced past the name checks: the lower id has the other name.
+  w.publish("a-readme", "hb", { title: "A", ...md("# A\n") });
+  w.publish("b-readme", "hb", { title: "B", ...md("# B\n") });
+  w.doc("a-readme").fileName = "readme.markdown";
+  w.doc("b-readme").fileName = "README.md";
+  // Both .md, in another case: the lower id.
+  w.publish("d-readme", "guides", { title: "D", ...md("# D\n") });
+  w.publish("c-readme", "guides", { title: "C", ...md("# C\n") });
+  w.doc("d-readme").fileName = "README.md";
+  w.doc("c-readme").fileName = "readme.md";
+  await w.pass();
+  assert.equal(readmeOf(w, "hb"), "b-readme", "README.md wins over README.markdown, whatever the ids");
+  assert.equal(readmeOf(w, "guides"), "c-readme", "then the lower id");
+});
+
+test("only a live Markdown document at home in the folder is its README: never one listed there by somebody else, a template, or one in the Trash", async () => {
+  const w = world();
+  // Ben's README, listed in Guides by Dana: it syncs through Guides, named README.md there, but its home is Ben's folder.
+  await bens(w, "notes", { title: "README" });
+  await file(w, "notes", { folder: "guides", role: "editor" });
+  w.publish("gone", "hb", { title: "README", ...md("# Gone\n") });
+  w.doc("gone").trashed = { at, by: "u-ana", batch: "b1" };
+  // A template is a directory, whatever it is named: one named README.md, raced past the checks, is a folder of that name.
+  w.publish("layout", "hb", { title: "Layout", kind: "template", ...md("# Layout\n") });
+  w.doc("layout").fileName = "README.md";
+  await w.pass();
+  assert.equal(w.doc("notes").fileName, "README.md", "named in Guides");
+  assert.equal(w.files()["docs/Guides/README.md"], "# README\n");
+  assert.equal(readmeOf(w, "guides"), "absent", "a listing is not a README");
+  assert.equal(readmeOf(w, "hb"), "absent", "nor is one in the Trash, or a template");
+  assert.equal(readmeOf(w, "bens"), "absent", "and its own folder is in no tree");
+});
+
+test("a paused mapping's README pointer waits until it resumes", async () => {
+  const w = world({ maps: ["hb", "ben"] });
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  await w.pass();
+  await w.op({ op: "pause", folderId: "hb" });
+  w.publish("readme", "hb", { title: "README", ...md("# Handbook\n") });
+  w.publish("bn", "ben-notes", { by: "ben", ...md("# bn\n") });
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(readmeOf(w, "hb"), "absent", "nothing of a paused folder is written");
+  await w.op({ op: "resume", folderId: "hb" });
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(readmeOf(w, "hb"), "readme");
+});
+
+test("a folder outside a connected tree never gets one", async () => {
+  const w = world();
+  // A Markdown document in an unconnected folder, named README.md in a tree it left: kept, and unused (O5).
+  w.publish("old", "plain", { title: "Old", ...md("# Old\n") });
+  w.doc("old").fileName = "README.md";
+  w.publish("readme", "hb", { title: "README", ...md("# Handbook\n") });
+  await w.pass();
+  assert.deepEqual([readmeOf(w, "hb"), readmeOf(w, "plain")], ["readme", "absent"]);
+  // Moved out of the tree: the folder it left loses its pointer, and the one it went to gets none.
+  const d = w.doc("readme");
+  delete d.sync;
+  d.folderId = "plain";
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual([readmeOf(w, "hb"), readmeOf(w, "plain")], ["absent", "absent"]);
+});
+
+test("a folder that leaves the tree while a pass sends is never given a pointer", async () => {
+  const w = world();
+  w.publish("greadme", "guides", { title: "README", ...md("# Guides\n") });
+  // Guides is moved out of the tree after the pass listed it, before it settles: its marker goes, as membership takes it.
+  w.tap({
+    before: async (req, path) => {
+      if (req.method === "POST" && path.endsWith("/git/commits")) {
+        const g = w.store.get("folders/guides");
+        delete g.sync;
+        g.parentId = null;
+      }
+    },
+  });
+  await w.pass();
+  assert.equal(w.files()["docs/Guides/README.md"], "# Guides\n", "the pass sent what it listed");
+  assert.equal(readmeOf(w, "guides"), "absent");
+});
+
+test("disconnecting clears the pointer with the marker, through the op and its walk", async () => {
+  const w = world();
+  w.publish("readme", "hb", { title: "README", ...md("# Handbook\n") });
+  w.publish("greadme", "guides", { title: "README", ...md("# Guides\n") });
+  await w.pass();
+  assert.deepEqual([readmeOf(w, "hb"), readmeOf(w, "guides")], ["readme", "greadme"]);
+  assert.equal((await w.op({ op: "disconnect", folderId: "hb" })).status, 200);
+  await w.drain();
+  assert.deepEqual([readmeOf(w, "hb"), readmeOf(w, "guides")], ["absent", "absent"]);
+  assert.equal(Object.hasOwn(w.store.get("folders/guides"), "sync"), false);
+});

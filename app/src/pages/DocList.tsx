@@ -94,6 +94,7 @@ import { useHandoff, type Handoff } from "../agent/send";
 import { TemplateGallery } from "../components/TemplateGallery";
 import { builtInFolders, usePlatform, withPlatform } from "../workspace/platform";
 import { UsePanel, type UseTarget } from "../components/UsePanel";
+import { FolderReadme } from "../components/ReadmeFrame";
 import { MakeTemplateDialog } from "../components/MakeTemplateDialog";
 import { FolderDesignDialog } from "../components/FolderDesignDialog";
 import { GitHubDialog, type GitHubStart } from "../components/GitHubDialog";
@@ -1412,6 +1413,10 @@ export function DocList({
               </>
             )}
             <MoreItems list={batch} />
+            {/* Below the list, as GitHub shows a directory's README: a synced folder's own, never while a search spans every folder (SPEC §27). */}
+            {view === "folder" && current && !search ? (
+              <FolderReadme key={current.folderId} folder={current} docs={allDocs} editor={!locked && isDocEditor(current, me)} />
+            ) : null}
           </>
         )}
       </div>

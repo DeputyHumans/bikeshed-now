@@ -44,15 +44,15 @@ export interface UseTarget {
   head?: Head | null;
 }
 
-interface Head {
+export interface Head {
   version: string;
   entry: string;
   /** Which designs it can wear: a Markdown template can wear none, an HTML one cannot be without one. */
   format?: SourceFormat;
 }
 
-/** An item's current version and page: a member reads its record, anyone the public mirror. */
-async function headOf(id: string): Promise<Head | null> {
+/** An item's current version and page: a member reads its record, anyone the public mirror. A synced folder's README frame reads it too (ReadmeFrame.tsx). */
+export async function headOf(id: string): Promise<Head | null> {
   try {
     const meta = await getDoc(id).catch(() => null);
     if (meta?.currentVersion) {

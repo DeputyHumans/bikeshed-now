@@ -654,6 +654,28 @@ test("clearTreeMarkers takes away only this root's markers on this connection", 
   assert.deepEqual(w.mark("docs/d2"), { root: "H", conn: C1 });
 });
 
+test("disconnecting clears the pointer", async () => {
+  const { clearTreeMarkers } = markerLib();
+  // A README pointer is the pass's, on a folder in a connected tree alone (SPEC §27, N4): it goes with the marker that put it there.
+  const w = world({
+    "folders/R": folder("R", "Policies", null, [], { sync: R_ROOT, readme: "d" }),
+    "folders/C": folder("C", "Contracts", "R", ["R"], { sync: IN_R, readme: "d2" }),
+    "folders/S": folder("S", "Handbook", null, [], { sync: S_ROOT, readme: "s1" }),
+  });
+  assert.deepEqual(await clearTreeMarkers(w.db, "R", C1), { folders: 2, documents: 2, done: true });
+  for (const path of ["folders/R", "folders/C"]) {
+    assert.equal(w.mark(path), "absent", path);
+    assert.equal(Object.hasOwn(w.store.get(path), "readme"), false, path);
+    assert.ok(w.store.get(path).updatedAt.isEqual(STAMP), `${path} reads as updated`);
+  }
+  assert.equal(w.store.get("folders/S").readme, "s1", "another tree's stays");
+  assert.deepEqual(await clearTreeMarkers(w.db, "R", C1), { folders: 0, documents: 0, done: true }, "a second run writes nothing");
+  // A root connected again, to another branch, keeps its pointer for that connection's pass, as it keeps its marker.
+  const again = world({ "folders/R": folder("R", "Policies", null, [], { sync: { root: "R", conn: C9, isRoot: true }, readme: "d" }) });
+  await clearTreeMarkers(again.db, "R", C1);
+  assert.equal(again.store.get("folders/R").readme, "d");
+});
+
 test("setTreeMarkers keeps a root's status for the same connection and drops it for another", async () => {
   const { setTreeMarkers } = markerLib();
   const status = { state: "error", reason: "conflict", at: STAMP };

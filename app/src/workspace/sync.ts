@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-// Every word GitHub sync says about an item, in one place: chips, reasons, pauses, audiences, filings, what connecting brings in, the comments banner and a file name (SPEC §27).
+// Every word GitHub sync says about an item, in one place: chips, reasons, pauses, audiences, filings, what connecting brings in, the comments banner, a file name and a folder's README (SPEC §27).
 
 import type { DocMeta, DocSync, FolderMeta, ItemReason, ItemState, PageReason, Role, SyncState } from "../types";
 import { syncRootOf as rootMarker, type GitHubRepo, type PreviewCounts, type PreviewRow } from "../github";
 import type { IconName } from "../components/Icon";
 import { isTrashed } from "../trash";
 import { isDocEditor, type RoleRecord } from "../roles";
+import { isExpired } from "../expiry";
+import { kindOf } from "./spaces";
 
 /**
  * Nothing else in the app spells a sync sentence. The server says a reason as
@@ -1011,8 +1013,8 @@ export function leftBehindWords(count: number, base: string): string {
 
 const named = (v: unknown): v is string => typeof v === "string" && v !== "";
 
-/** Inside a connected tree: its marker names both a root and a connection. One that left a tree keeps its file name, stored and unused (O5). */
-const inConnectedTree = (doc: Pick<DocMeta, "sync">): boolean => named(doc.sync?.root) && named(doc.sync?.conn);
+/** Inside a connected tree: its marker names both a root and a connection. A document that left a tree keeps its file name, stored and unused (O5), and a folder its README pointer. */
+const inConnectedTree = (item: { sync?: { root?: string; conn?: string } }): boolean => named(item.sync?.root) && named(item.sync?.conn);
 
 /**
  * A document's file name as a row or a card shows it, quiet after the title:
@@ -1022,6 +1024,47 @@ const inConnectedTree = (doc: Pick<DocMeta, "sync">): boolean => named(doc.sync?
 export function shownFileName(doc: Pick<DocMeta, "sync" | "fileName">): string | null {
   return inConnectedTree(doc) && named(doc.fileName) ? doc.fileName : null;
 }
+
+/** A README's file name (N4): `README.md` in any case, `.markdown` too, as a sync pass reads it (lib/github/classify.ts `isReadme`). */
+export const README_NAME = /^readme\.(md|markdown)$/i;
+
+/** A synced folder's README area while it has none, for its editors: a sentence and a button. */
+export const README_WORDS = { none: "This folder has no README.", add: "Add a README" } as const;
+
+/**
+ * A Markdown document a folder could call its README: at home in that
+ * folder, in the same connected tree, not in the Trash, published, and
+ * named so. Expired or not is the reader's question, `readmeOf`'s.
+ */
+function homeReadme(folder: Pick<FolderMeta, "folderId" | "sync">, doc: DocMeta): boolean {
+  return (
+    inConnectedTree(folder) &&
+    doc.folderId === folder.folderId &&
+    doc.sync?.root === folder.sync?.root &&
+    doc.sync?.conn === folder.sync?.conn &&
+    !isTrashed(doc) &&
+    !doc.unpublished &&
+    kindOf(doc) === "document" &&
+    named(doc.fileName) &&
+    README_NAME.test(doc.fileName)
+  );
+}
+
+/**
+ * The README a folder shows below its list (SPEC §27): the document its
+ * pointer names, when `doc` is that document, at home in the folder, live,
+ * and named a README. A pointer the pass hasn't caught up with names a
+ * document that moved, went to the Trash or was renamed: then nothing, never
+ * a document from somewhere else. A folder outside every connected tree
+ * shows none, whatever its record still says (O2).
+ */
+export function readmeOf(folder: Pick<FolderMeta, "folderId" | "sync" | "readme">, doc: DocMeta | null): DocMeta | null {
+  if (!doc || !named(folder.readme) || doc.docId !== folder.readme) return null;
+  return homeReadme(folder, doc) && !isExpired(doc.expiresAt) ? doc : null;
+}
+
+/** Whether a folder holds a README the pass hasn't pointed at yet: one just added, say, so Add a README isn't offered twice. */
+export const readmeWaiting = (folder: Pick<FolderMeta, "folderId" | "sync">, docs: readonly DocMeta[]): boolean => docs.some((d) => homeReadme(folder, d));
 
 /**
  * What the Rename dialog is told of a document's file name: the name it has,

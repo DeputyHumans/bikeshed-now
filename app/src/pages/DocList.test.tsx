@@ -1105,6 +1105,65 @@ describe("GitHub sync from a folder", () => {
     });
   });
 
+  describe("a synced folder's README", () => {
+    const ROOT = { root: "plans", conn: "c1", isRoot: true, state: "connected", repo: "acme/handbook", branch: "main", path: "docs" } as const;
+    const synced = (o: Partial<FolderMeta> = {}) => folderMeta({ sync: { ...ROOT }, readme: "r1", ...o });
+    const readme = (o: Partial<DocMeta> = {}) => docMeta({ docId: "r1", title: "Plans", folderId: "plans", fileName: "README.md", sync: { root: "plans", conn: "c1", state: "synced", version: "v4" }, ...o } as Partial<DocMeta>);
+    const plan = () => docMeta({ docId: "plan", title: "Plan", folderId: "plans", fileName: "plan.md", sync: { root: "plans", conn: "c1", state: "synced", version: "v4" } } as Partial<DocMeta>);
+    const frame = () => document.querySelector("iframe.folder-readme-frame");
+    const add = () => screen.queryByRole("button", { name: "Add a README" });
+
+    it("shows the README the pass points at below the folder's list, framed with no script", async () => {
+      serve({ available: true });
+      await openFolderAt("/folder/plans", [synced()], [plan(), readme()]);
+      await waitFor(() => expect(frame()).not.toBeNull());
+      expect(frame()!.getAttribute("sandbox")).toBe("allow-same-origin allow-popups allow-popups-to-escape-sandbox");
+      expect(frame()!.getAttribute("src")).toBe("/content/r1/v4/index.html");
+      // Below the list, as GitHub shows a directory's README: after every row and the list's end.
+      const row = screen.getByText("Plan").closest(".doc-card, .doc-row")!;
+      expect(row.compareDocumentPosition(frame()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(add()).toBeNull();
+    });
+
+    it("shows none in a folder outside a connected tree, whatever its record and its documents still say (O2)", async () => {
+      serve({ available: true });
+      await openFolderAt("/folder/plans", [folderMeta({ readme: "r1" } as Partial<FolderMeta>)], [readme({ sync: undefined }), docMeta({ docId: "plan", title: "Plan", folderId: "plans" })]);
+      await act(async () => {});
+      expect(frame()).toBeNull();
+      expect(add()).toBeNull();
+      expect(document.body.textContent).not.toMatch(/README/);
+    });
+
+    it("offers Add a README below the list to the folder's editors when it has none, and to nobody else", async () => {
+      serve({ available: true });
+      await openFolderAt("/folder/plans", [synced({ readme: undefined })], [plan()]);
+      await waitFor(() => expect(add()).not.toBeNull());
+      expect(screen.getByText("This folder has no README.")).toBeTruthy();
+      const row = screen.getByText("Plan").closest(".doc-card, .doc-row")!;
+      expect(row.compareDocumentPosition(add()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      cleanup();
+      forgetGitHubAvailability();
+      await openFolderAt("/folder/plans", [synced({ readme: undefined, ownerEmail: "dana@example.com", members: ["dana@example.com", "me@example.com"], editorMembers: ["dana@example.com"] } as Partial<FolderMeta>)], [plan()]);
+      await act(async () => {});
+      expect(add()).toBeNull();
+      expect(screen.queryByText("This folder has no README.")).toBeNull();
+    });
+
+    it("leaves the empty state and a search as they were", async () => {
+      serve({ available: true });
+      await openFolderAt("/folder/plans", [synced({ readme: undefined })], []);
+      await act(async () => {});
+      expect(screen.getByText(EMPTY)).toBeTruthy();
+      expect(add()).toBeNull();
+      cleanup();
+      forgetGitHubAvailability();
+      await openFolderAt("/folder/plans", [synced()], [plan(), readme()]);
+      await waitFor(() => expect(frame()).not.toBeNull());
+      fireEvent.change(screen.getByRole("searchbox"), { target: { value: "Plan" } });
+      expect(frame()).toBeNull();
+    });
+  });
+
   it("opens with a failure when GitHub sent the person back without connecting, and takes that out of the address too", async () => {
     serve({ available: true });
     await openFolderAt("/folder/plans#github=failed", [folderMeta()]);

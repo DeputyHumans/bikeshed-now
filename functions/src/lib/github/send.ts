@@ -106,7 +106,7 @@ import { closedPull, openPull as pullIsOpen, pullRecordOf, pullRefusedLately, ty
 import { publicByHome, publicNow, repoMayHold, visibilityOf } from "./connect";
 import { gitBlobSha, isUtf8Text } from "./gitsha";
 import { IGNORE_FILE, IGNORE_MAX_BYTES, ignoring, parseIgnore, type IgnoreRules } from "./ignore";
-import { directoryReading } from "./classify";
+import { directoryReading, isReadme } from "./classify";
 import { IMPORTED_MODES, pageOfRecord, shapeOf, type InboundHold } from "./inbound";
 import { directoryOf, type LayoutOutput } from "./layout";
 import { asUnit, chunkNames, fileNameIn, formatOf, layoutOfVersion, MAX_FILE_BYTES, pageOfVersion, SEED_CHUNK } from "./laidout";
@@ -477,6 +477,8 @@ export interface Gathered {
   placed: Map<string, { folder: string; by: string | null }>;
   /** Each folder's name by its directory on the branch, as far as this pass's listings know them, for a commit line naming where a file went from. */
   dirNames: Map<string, string>;
+  /** Each listed folder's README pointer, as its record holds it and as its listing says it should be (`readmesOf`). */
+  readmes: ReadmePointer[];
 }
 
 /** Something no retry changes stops this cycle's sending, and only that: the reason is a word for the log. */
@@ -1026,7 +1028,35 @@ async function gather(s: Send, reader: Reader, hashes: Hashes): Promise<Gathered
   // outlives its mapping: a removal forgets them first.
   const dirNames = new Map<string, string>();
   for (const { listing } of listings) for (const f of listing.folders) dirNames.set(f.dir, f.name);
-  return { items, records, live: gathered, listed, gone, roots, read: [...new Set(roots.values())], parents, placed, dirNames };
+  const readmes = listings.flatMap(({ root, listing }) => readmesOf(root, listing));
+  return { items, records, live: gathered, listed, gone, roots, read: [...new Set(roots.values())], parents, placed, dirNames, readmes };
+}
+
+/** A listed folder's README pointer: its mapping's root, the document its record points at, and the one it should. */
+export interface ReadmePointer {
+  folderId: string;
+  root: string;
+  had?: string;
+  want?: string;
+}
+
+/**
+ * Each folder of `root`'s listing with the README its record points at and the one it should (N4): the live document at home
+ * there, a document and never a template or a design, which are directories, whose file name is a README's (`isReadme`). Of two,
+ * `README.md` in any case wins over `README.markdown`, then the lower id. A document somebody else listed there is at home
+ * elsewhere, and is never one; nor is one in the Trash, deleted for ever, or a template's copy not published yet.
+ */
+export function readmesOf(root: string, listing: TreeListing): ReadmePointer[] {
+  const best = new Map<string, { id: string; md: boolean }>();
+  for (const d of listing.docs) {
+    const name = d.data.fileName;
+    if (d.placed || typeof name !== "string" || !isReadme(name)) continue;
+    if (isTrashed(d.data) || isPurged(d.data) || isUnpublished(d.data) || kindOf(d.data) !== "document") continue;
+    const md = /\.md$/i.test(name);
+    const had = best.get(d.folderId);
+    if (!had || (md && !had.md) || (md === had.md && byString(d.id, had.id) < 0)) best.set(d.folderId, { id: d.id, md });
+  }
+  return listing.folders.map((f) => ({ folderId: f.id, root, ...(f.readme !== undefined ? { had: f.readme } : {}), ...(best.has(f.id) ? { want: best.get(f.id)!.id } : {}) }));
 }
 
 /** What a loose page's record writes but never deletes: everything but its page (lib/github/outbound.ts `keeps`). */
@@ -2175,6 +2205,37 @@ async function writeStatuses(s: Send, g: Gathered, plan: Plan, ids: string[]): P
 }
 
 /**
+ * Each listed folder's README pointer (`folders/{id}.readme`), written where it changed, in transactions that each check the lease,
+ * and only while the folder still carries the marker of the mapping that listed it: one that left the tree since is never given one,
+ * nor one outside every tree (O2, O3). Pointing at none deletes the field. Never moves `updatedAt`, and changes nothing the folder
+ * trigger looks at, so writing one never asks for another pass (endpoints/triggers.ts `githubFolderWrites`). A folder whose pointer
+ * is as it should be is not read again: should it have changed since, the next pass sees it.
+ */
+async function writeReadmes(p: SendPass, pointers: readonly ReadmePointer[]): Promise<boolean> {
+  const changed = pointers.filter((x) => x.had !== x.want).sort((a, b) => byString(a.folderId, b.folderId));
+  const connRef = connectionRef(p.db, p.connId);
+  for (let i = 0; i < changed.length; i += STATUS_CHUNK) {
+    const chunk = changed.slice(i, i + STATUS_CHUNK);
+    const kept = await p.db.runTransaction(async (tx) => {
+      const c = await tx.get(connRef);
+      if (!c.exists || !ours(p, c.data()?.lease)) return false;
+      const snaps: DocumentSnapshot[] = [];
+      for (const x of chunk) snaps.push(await tx.get(p.db.collection("folders").doc(x.folderId)));
+      chunk.forEach((x, j) => {
+        const data = snaps[j].data();
+        const marker = markerOf(data);
+        if (!data || marker?.conn !== p.connId || marker.root !== x.root) return;
+        if (x.want === undefined ? !Object.hasOwn(data, "readme") : data.readme === x.want) return;
+        tx.set(snaps[j].ref, { readme: x.want ?? DELETE }, { merge: true });
+      });
+      return true;
+    });
+    if (!kept) return false;
+  }
+  return true;
+}
+
+/**
  * One entry of a mapping's attention list: the document, how it stands, its path, and what its reason names, cut as its own
  * status's `detail` is, so the manage view names the file or folder at fault and never only the document's path, and where
  * GitHub has it (`attentionThere`). A page that doesn't come in has no document: its entry names its folder instead, and what its
@@ -2335,6 +2396,8 @@ async function settleLoop(s: Send, g: Gathered, plan: Plan, loop: Loop, commit: 
   // Each conflict goes in a pull request of its own, under the same lease and pacing, before its status says how it stands.
   const pulled = s.pulls ? await s.pulls(s, g, plan) : {};
   if (!(await writeStatuses(s, g, plan, [...loop.applied]))) return false;
+  // Each folder's README with its documents' statuses, from the same listing: one that arrived from GitHub this pass included.
+  if (!(await writeReadmes(s.p, g.readmes))) return false;
   const pages = await writeAttention(s, plan.items, g.parents, g.roots.keys());
   // A wait GitHub asked for in the pulls step, kept by the pass once Firestore says how each document stands.
   if (pulled.wait !== undefined) throw pulled.wait;
@@ -2761,6 +2824,8 @@ export async function sendOutbound(s: Send): Promise<SendOutcome> {
       // Nothing of these mappings to send or settle, so GitHub is not asked: only lists that went stale are emptied,
       // and a pause sending made has nothing left waiting behind it.
       if ((await clearSendPause(s.p, s.conn, s.hooks)) === "lost") return "lost";
+      // Nothing to send, but a README can still have gone: one never sent, put in the Trash, say.
+      if (!(await writeReadmes(s.p, g.readmes))) return "lost";
       const pages = await writeAttention(s, {}, g.parents, g.roots.keys());
       // Nothing to plan, but its pages are still news, at the head ingest read.
       if (s.read) s.p.settled = { head: s.read.head.sha, items: {}, pages };

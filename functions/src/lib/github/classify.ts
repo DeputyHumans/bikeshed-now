@@ -125,6 +125,8 @@ export const isPage = (name: string): boolean => PAGE.test(name);
 /** Whether a page is Markdown, by its name. */
 export const isMarkdown = (name: string): boolean => MARKDOWN.test(name);
 const README = /^readme\.(md|markdown)$/i;
+/** Whether a file is a README, by its name: `README.md` in any case, `.markdown` too (N4). */
+export const isReadme = (name: string): boolean => README.test(name);
 const LINK = "120000";
 /** A Markdown bundle's own Markdown pages, by their paths in it. */
 const BUNDLE_MARKDOWN = new Set(["index.md", "AGENTS.md", "VOICE.md"]);

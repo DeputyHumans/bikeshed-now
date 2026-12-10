@@ -273,6 +273,15 @@ test("a root whose attention, visibility or rollup changes, and nothing else, ma
   quiet(w);
 });
 
+test("a folder write that changes only its README pointer kicks nothing, so a pass writing one never starts another (ruling PF-R1)", async () => {
+  const w = world();
+  const root = { ...C1, isRoot: true, state: "connected", repo: "ana/notes", branch: "main", path: "docs" };
+  await w.folderWrite("f1", { name: "One", sync: root }, { name: "One", sync: root, readme: "d1" });
+  await w.folderWrite("sub", { name: "A", parentId: "f1", sync: C1, readme: "d1" }, { name: "A", parentId: "f1", sync: C1, readme: "d2" });
+  await w.folderWrite("sub", { name: "A", parentId: "f1", sync: C1, readme: "d2" }, { name: "A", parentId: "f1", sync: C1 });
+  quiet(w);
+});
+
 test("a marked folder that changes owner kicks, so a pass checks who owns it now, with no read", async () => {
   const w = world();
   const root = { ...C1, isRoot: true };
