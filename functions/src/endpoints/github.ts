@@ -5,7 +5,7 @@ import type { Response } from "express";
 import type { Request } from "firebase-functions/v2/https";
 import { onRequest } from "firebase-functions/v2/https";
 import { Timestamp } from "firebase-admin/firestore";
-import { GITHUB_FN, db } from "./runtime";
+import { GITHUB_FN, bucket, db } from "./runtime";
 import { managementFailure } from "./sharing";
 import { GITHUB_WEBHOOK_SECRET } from "../config";
 import { jsonBody, noStore, rejectMethod } from "../lib/http";
@@ -19,6 +19,7 @@ import { connectionId } from "../lib/github/ids";
 import { kick } from "../lib/github/kicks";
 import { linkTargets } from "../lib/github/links";
 import { verifySignature } from "../lib/github/webhook";
+import type { ListingBucket } from "../lib/storage";
 
 /** The largest delivery read. GitHub's own cap is 25 MB, but a push names files and never holds them. */
 const MAX_DELIVERY_BYTES = 2 * 1024 * 1024;
@@ -260,7 +261,7 @@ async function ops(req: Request, res: Response): Promise<void> {
       if (await nudge(ctx, body.docId)) res.status(204).end();
       else res.status(404).end();
     } else if (body.op === "links") {
-      res.status(200).json({ links: await linkTargets(ctx, body.docId, body.entry, body.hrefs) });
+      res.status(200).json({ links: await linkTargets(ctx, body.docId, body.entry, body.hrefs, () => bucket() as unknown as ListingBucket) });
     } else if (body.op === "disconnect") {
       res.status(200).json(await disconnect(ctx, body.folderId));
     } else {

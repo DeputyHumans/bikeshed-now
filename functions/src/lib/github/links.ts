@@ -1,16 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // Where a relative link between synced pages goes for the person reading it: the other page in Bikeshed, or the file on GitHub (SPEC §27).
 
-import * as admin from "firebase-admin";
 import type { DocumentData, DocumentSnapshot } from "firebase-admin/firestore";
-import { bucketName } from "../../config";
 import { canRead, canReadFolder, frozenForReader, isFrozen, isPurged, isUnpublished, type DocAclData, type FolderAclData } from "../acl";
 import { addressOf, asDocId, docRef } from "../address";
 import { safeBundleRelPath } from "../bundle";
 import { safeSegment } from "../http";
 import { linkProofFor } from "../linkgrant";
 import { load, ManagementError, type ManagementContext } from "../management";
-import { versionFiles, type ListingBucket } from "../storage";
+import { versionFiles, type ListingBucket, type VersionFile } from "../storage";
 import { webBase } from "./client";
 import { connectionRef } from "./lease";
 import { markerOf } from "./marker";
@@ -147,8 +145,8 @@ export function resolveHrefs(
 /**
  * Each of a version's files at the repository path its page's links name it by, as the record lays the version out: a directory
  * document's inside its directory, `at`; a loose page's beneath the directory its version's root sits at, `base`; and for any other
- * one-file document, whose version holds only its page until a pass lays it out as a directory, from the page's own directory, as
- * the page `entry` links to it. One its link would climb above the repository's root is none. Pure.
+ * one-file document, whose record holds only its page until a pass lays its version out as a directory, from the page's own
+ * directory, as the page `entry` links to it. One its link would climb above the repository's root is none. Pure.
  */
 export function ownFiles(page: { at: string; directory: boolean; base?: string; entry: string }, rels: readonly string[]): string[] {
   const split = (p: string) => p.split("/").filter((s) => s !== "");
@@ -218,9 +216,11 @@ async function opens(ctx: ManagementContext, snap: DocumentSnapshot, conn: strin
  * inside the repository is GitHub's blob link on the branch, for a caller who
  * can read the mapped folder. 404 for a document the caller can't read or one
  * with no marker, the same either way; 400 for hrefs or an entry out of
- * bounds. Reads only.
+ * bounds. Reads only. `bucket` lists a version stored before its files were
+ * stored once per document; a listing that fails leaves out that version's
+ * files, as a version with none would, rather than the whole answer.
  */
-export async function linkTargets(ctx: ManagementContext, docId: unknown, entry: unknown, hrefs: unknown): Promise<Record<string, string>> {
+export async function linkTargets(ctx: ManagementContext, docId: unknown, entry: unknown, hrefs: unknown, bucket: () => ListingBucket): Promise<Record<string, string>> {
   const asked = askedHrefs(hrefs);
   const page = typeof entry === "string" ? safeBundleRelPath(entry) : null;
   if (page === null) throw new ManagementError(400, "entry must be a page's path inside its version");
@@ -256,7 +256,15 @@ export async function linkTargets(ctx: ManagementContext, docId: unknown, entry:
   // may not have it yet, or ever, and which a reader of a private repository's folder may not be able to open. The page itself, and
   // its rendering, are its own path, which a link still resolves to.
   const version = current !== null && versionSnap?.exists ? versionSnap.data() : undefined;
-  const files = version ? await versionFiles(loaded.id, current!, version, { getFiles: (q) => admin.storage().bucket(bucketName()).getFiles(q) } as ListingBucket) : [];
+  let files: VersionFile[] = [];
+  if (version) {
+    try {
+      files = await versionFiles(loaded.id, current!, version, { getFiles: (q) => bucket().getFiles(q) });
+    } catch {
+      // Storage couldn't list them: its record's files still count, and a link to one only the version holds goes to GitHub.
+      console.warn(`[github] links: the current version's files can't be listed, ${loaded.id}`);
+    }
+  }
   const beside = files.map((f) => f.rel).filter((rel) => rel !== version?.entry && rel !== version?.sourceEntry);
   const held = [...Object.keys(record.paths), ...Object.keys(record.shown?.copies ?? {}), ...ownFiles({ at, directory: shape === "directory", base: record.shown?.base, entry: page }, beside)];
   const resolved = resolveHrefs({ path: at, directory: shape === "directory", entry: page, own: held }, asked);

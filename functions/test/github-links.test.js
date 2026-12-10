@@ -7,7 +7,7 @@ const { createHash } = require("node:crypto");
 const { Timestamp } = require("firebase-admin/firestore");
 const { fakeFirestore, withFakeAdmin, invoke } = require("./fakes.js");
 const http = require("../lib/index.js");
-const { resolveHrefs, LINKS_PER_REQUEST, HREF_MAX } = require("../lib/lib/github/links.js");
+const { resolveHrefs, linkTargets, LINKS_PER_REQUEST, HREF_MAX } = require("../lib/lib/github/links.js");
 
 const ENV = {
   BIKESHED_GITHUB_SYNC: "everyone",
@@ -88,7 +88,7 @@ function world(extra = {}) {
         headers: { "content-type": "application/json", "sec-fetch-site": "same-origin", authorization: `Bearer ${as}` },
       }),
     );
-  return { store, op, links: (docId, hrefs, { entry = "index.html", as } = {}) => op({ op: "links", docId, entry, hrefs }, { as }) };
+  return { db, store, op, links: (docId, hrefs, { entry = "index.html", as } = {}) => op({ op: "links", docId, entry, hrefs }, { as }) };
 }
 
 const BLOB = "https://github.com/acme/handbook/blob/main";
@@ -208,6 +208,51 @@ test("a link to a picture the current version holds but its record doesn't yet i
     "README.md#top": "/d/team-readme#top",
     "index.md": "/d/handbook-index",
   });
+});
+
+/** The op as the endpoint calls it, for Ana, with `bucket` standing in for Storage. */
+const anasLinks = (w, docId, hrefs, { entry = "index.html", bucket }) =>
+  withFakeAdmin({ db: w.db, idTokens }, () =>
+    linkTargets({ db: w.db, caller: { uid: ANA.uid, emailLower: ANA.email, channel: "web" }, actor: { uid: ANA.uid, email: ANA.email, channel: "web" } }, docId, entry, hrefs, () => bucket));
+
+test("a version stored before its files were stored once is listed through the bucket it is given, and a link to one of its files is left alone", async () => {
+  // A loose page whose current version keeps its files under a prefix of its own, one of them a picture no record names yet.
+  const loose = { ...item("docs/policies/travel.md", ["docs/policies/travel.md"]), shown: { base: "docs", copies: {} } };
+  const w = world({
+    [`githubConnections/${CONN}/items/travel`]: loose,
+    "docs/travel/versions/v1": { entry: "policies/travel.html", sourceEntry: "policies/travel.md", format: "markdown" },
+  });
+  const asked = [];
+  const bucket = {
+    getFiles: async (q) => {
+      asked.push(q.prefix);
+      return [["policies/travel.md", "policies/travel.html", "img/new.png"].map((rel) => ({ name: `${q.prefix}${rel}`, metadata: { size: 1 } }))];
+    },
+  };
+  const got = await anasLinks(w, "travel", ["../img/new.png", "../img/other.png", "travel.md#costs"], { entry: "policies/travel.html", bucket });
+  assert.deepEqual(asked, ["docs/travel/v1/"], "the version's own prefix, listed once");
+  assert.deepEqual(got, { "../img/other.png": `${BLOB}/docs/img/other.png`, "travel.md#costs": "/d/travel-policy#costs" });
+});
+
+test("a listing Storage refuses leaves out the version's files and still answers, the record's files left alone as ever", async () => {
+  const loose = { ...item("docs/policies/travel.md", ["docs/policies/travel.md", "docs/img/map.png"]), shown: { base: "docs", copies: {} } };
+  const w = world({
+    [`githubConnections/${CONN}/items/travel`]: loose,
+    "docs/travel/versions/v1": { entry: "policies/travel.html", sourceEntry: "policies/travel.md", format: "markdown" },
+  });
+  const bucket = { getFiles: async () => { throw Object.assign(new Error("Storage is down"), { code: 503 }); } };
+  const warned = [];
+  const warn = console.warn;
+  console.warn = (line) => warned.push(String(line));
+  let got;
+  try {
+    got = await anasLinks(w, "travel", ["../img/map.png", "../img/new.png", "travel.md#costs"], { entry: "policies/travel.html", bucket });
+  } finally {
+    console.warn = warn;
+  }
+  // The picture the record names stays Bikeshed's; the one only the version holds can't be known, so it goes to GitHub as before.
+  assert.deepEqual(got, { "../img/new.png": `${BLOB}/docs/img/new.png`, "travel.md#costs": "/d/travel-policy#costs" });
+  assert.deepEqual(warned, ["[github] links: the current version's files can't be listed, travel"]);
 });
 
 test("a relative link to a synced document the caller can read gives /d/<address>#costs", async () => {
