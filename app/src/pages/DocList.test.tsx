@@ -1081,9 +1081,25 @@ describe("GitHub sync from a folder", () => {
       expect(actionsOf()).toEqual(expect.arrayContaining(["View on GitHub ↗", "Edit on GitHub ↗", "History on GitHub ↗"]));
       fireEvent.click(screen.getByRole("menuitem", { name: "View on GitHub ↗" }));
       expect(opened).toHaveBeenCalledWith("https://github.com/acme/handbook/blob/main/docs/Q1/plan.md", "_blank", "noopener,noreferrer");
-      // Connecting stays the flag's: the folder's menu offers nothing of it.
-      fireEvent.click(screen.getByRole("button", { name: "Folder actions" }));
-      expect(screen.getAllByRole("menuitem").map((b) => b.textContent)).not.toContain("Connect to GitHub…");
+    });
+
+    it("shows them to an owner the flag leaves out, while connecting and managing stay the flag's", async () => {
+      // This person owns the mapped root and an unsynced folder beside it, and the server says sync isn't available to them: the
+      // links show by the marker, and neither GitHub… on the root nor Connect to GitHub… on the other folder is offered.
+      serve({ available: false });
+      const mine = folderMeta({ folderId: "mine", name: "Mine" });
+      const doc = docMeta({ docId: "d1", title: "Plan", ownerEmail: "me@example.com", folderId: "plans", sync: { root: "plans", conn: "c1", state: "synced", path: "docs/plan.md", sent: true } } as Partial<DocMeta>);
+      await openFolderAt("/folder/plans", [root(), mine], [doc]);
+      await waitFor(() => expect(link()).not.toBeNull());
+      expect(link()!.getAttribute("href")).toBe("https://github.com/acme/handbook/tree/main/docs");
+      expect(actionsOf()).toEqual(expect.arrayContaining(["View on GitHub ↗", "Edit on GitHub ↗", "History on GitHub ↗"]));
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+      expect(menuItems()).toEqual(["Rename…", "Move…", "Folder design…", "Move to Trash"]);
+      cleanup();
+      await openFolderAt("/folder/mine", [root(), mine], [doc]);
+      await waitFor(() => expect(asksForAvailability()).toBeGreaterThan(0));
+      await act(async () => {});
+      expect(menuItems()).toEqual(["Rename…", "Move…", "Folder design…", "Move to Trash"]);
     });
 
     it("sends a held loose page's View on GitHub to the page itself, not a picture that sorts before it in there", async () => {
