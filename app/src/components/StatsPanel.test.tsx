@@ -17,6 +17,7 @@ vi.mock("../firestore", async () => ({
   listDocViewers: async () => [],
 }));
 
+import { repoOf } from "../workspace/sync";
 import { StatsPanel } from "./StatsPanel";
 import { ToastProvider } from "./Toast";
 
@@ -163,19 +164,26 @@ describe("a dropped draft", () => {
     expect(link()?.getAttribute("href")).toBe("https://github.example/ana-gh/notes/pull/7");
   });
 
-  it("is text when the connection is another one", async () => {
+  const NAMED = /ana-gh|notes|github\.example|\/pull\//;
+  const page = () => document.body.innerHTML;
+
+  it("is text when the connection is another one, and the repository is named nowhere", async () => {
     feed([DROPPED]);
     await open(synced("c2"), true, { githubRepo: "ana-gh/notes", emailLower: "own@example.com" });
     expect(rows()[0]).toContain("pull request #7 was merged");
     expect(link()).toBeNull();
+    expect(page()).not.toMatch(NAMED);
   });
 
-  it("is text, and names no repository, when the repository is not known, and asks GitHub's address of nobody", async () => {
+  it("is text when the person's list lacks the root, so the viewer's own lookup finds no repository, and nobody is asked for GitHub's address", async () => {
     feed([DROPPED]);
-    await open(synced("c1"), true, { githubRepo: null, emailLower: "own@example.com" });
+    // The marker names the repository, as a document's can; the person's folders hold no such root, as for a shared document.
+    const meta = { ...META, sync: { state: "synced", conn: "c1", root: "hb", repo: "ana-gh/notes" } } as unknown as DocMeta;
+    await open(meta, true, { githubRepo: repoOf(meta.sync, []), emailLower: "own@example.com" });
+    expect(repoOf(meta.sync, [])).toBeNull();
     expect(rows()[0]).toContain("pull request #7 was merged");
     expect(link()).toBeNull();
-    expect(document.body.innerHTML).not.toMatch(/ana-gh|notes|github\.example/);
+    expect(page()).not.toMatch(NAMED);
     expect(github.available).not.toHaveBeenCalled();
   });
 

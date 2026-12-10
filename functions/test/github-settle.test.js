@@ -254,6 +254,32 @@ test("a deduped settle (dropDraftAlone) logs it too", async () => {
   assert.equal(e.audience, "editors");
 });
 
+test("a draft the person committed or discarded mid-pass is no draft dropped: the version is minted and nothing says one went", async () => {
+  const w = world();
+  await opened(w, { drafted: "# Plan, a draft\n" });
+  w.mergePull(1, { files: { "docs/plan.md": "# Plan, a draft\n" } });
+  let gone = false;
+  // After the pass's first read of GitHub's copy, the draft goes: the person discards it before the version is made.
+  w.tap({ after: (req, path) => { if (!gone && req.method === "GET" && path.includes("/git/blobs/")) { gone = true; w.doc("plan").draft = undefined; } } });
+  await w.kick();
+  assert.equal(gone, true, "the draft went mid-pass");
+  assert.deepEqual(versions(w, "plan"), ["v1", "v2", "v3"], "the settle's version is minted");
+  assert.deepEqual(droppedEntries(w, "plan"), [], "no draft was dropped, so nothing says so");
+});
+
+test("a settle nobody was seen to close or merge names no login, and the key is absent", async () => {
+  const w = world();
+  await opened(w, { drafted: "# Plan, a draft\n" });
+  // GitHub's own merge with no delivery of who did it: the settle has no closer to name.
+  w.mergePull(1, { files: { "docs/plan.md": "# Plan, a draft\n" }, delivered: false });
+  w.clock += 5 * MIN;
+  await w.kick();
+  const [e] = droppedEntries(w, "plan");
+  assert.deepEqual(e.data, { pr: 1, merged: true, conn: C });
+  assert.equal("login" in e.data, false, "the key is absent, not null");
+  assert.equal(e.actor.via.includes("by @"), false);
+});
+
 test("a settle that keeps the draft logs nothing", async () => {
   const w = world();
   w.publish("keep", "hb", { title: "Keep", ...md("# Keep\n") });

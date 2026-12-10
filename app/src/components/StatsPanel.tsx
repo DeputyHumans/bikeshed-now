@@ -70,7 +70,6 @@ function ViewerRows({ viewers }: { viewers: ViewerStat[] }) {
 
 function DroppedWords({ item, href }: { item: ActivityItem; href: string | null }) {
   const w = droppedWords(item);
-  if (w.pr === null) return <span>{describeActivity(item)}</span>;
   return (
     <span>
       {w.lead}
@@ -86,7 +85,7 @@ function DroppedWords({ item, href }: { item: ActivityItem; href: string | null 
   );
 }
 
-/** Where "#n" goes: the pull request, in the root's repository, only for a connection the document syncs through now (SPEC §27). */
+/** `href` is where "#n" goes: the pull request, in the root's repository, only for a connection the document syncs through now (SPEC §27). */
 function ActivityRow({ item, docId, href }: { item: ActivityItem; docId: string; href: string | null }) {
   // The date's own change says so in its subject; an "agent" badge would be wrong.
   const via = item.channel === "system" ? null : viaOf(item);

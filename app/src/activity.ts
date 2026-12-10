@@ -50,11 +50,10 @@ export interface ActivityItem {
  * What a dropped draft says, in the three runs its words fall into so a row can make "#n" a link: the pull request's number is the
  * middle. The repository is never named here; the link is the row's to make, and only where the reader may follow it.
  */
-export function droppedWords(item: ActivityItem): { lead: string; pr: number | null; tail: string } {
+export function droppedWords(item: ActivityItem): { lead: string; pr: number; tail: string } {
+  // The server always names the pull request (`draft.dropped` is written with it or not at all).
   const how = item.merged ? "merged" : "closed";
-  const by = item.login ? ` by @${item.login}` : "";
-  if (typeof item.pr !== "number") return { lead: "dropped the draft when a pull request", pr: null, tail: ` was ${how}${by}` };
-  return { lead: "dropped the draft when pull request ", pr: item.pr, tail: ` was ${how}${by}` };
+  return { lead: "dropped the draft when pull request ", pr: item.pr as number, tail: ` was ${how}${item.login ? ` by @${item.login}` : ""}` };
 }
 
 export interface ActivityPage {
@@ -125,7 +124,7 @@ export function describeActivity(item: ActivityItem): string {
       return `renamed its file to ${String(item.to ?? "")}`;
     case "draft.dropped": {
       const w = droppedWords(item);
-      return `${w.lead}${w.pr === null ? "" : `#${w.pr}`}${w.tail}`;
+      return `${w.lead}#${w.pr}${w.tail}`;
     }
     case "doc.moved":
       return `moved it from ${place(item.from)} to ${place(item.to)}`;

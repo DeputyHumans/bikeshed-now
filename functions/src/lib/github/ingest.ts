@@ -164,7 +164,7 @@ import { createFolderRecord, kindOf, resolveFolderTarget, type Kind } from "../f
 import { safeSegment } from "../http";
 import { load, ManagementError, moveDocument, ONLY_OWNER_MOVES, organizeFolder, refuseDocumentNamesake, refuseSyncedName, renameFile, untypedName, type ManagementContext } from "../management";
 import { fileDocument, type FileRequest, type Following } from "../placements";
-import { reviseDocument } from "../publish";
+import { reviseDocument, type DroppedDraft } from "../publish";
 import { isStageable } from "../staging";
 import { isStoredLayout, storedFiles, versionFiles, versionObjectKey, type VersionFile } from "../storage";
 import { trashDocument, trashFolder } from "../trash";
@@ -2379,10 +2379,19 @@ class Run {
     }
   }
 
-  /** What the document's history says of the draft this settle lets go: the pull request, how it ended, whose connection, who closed it. */
-  private droppedBy(rec: { pr?: { number?: number } }, docId: string): { pr: number; merged: boolean; conn: string; login: string | null } {
+  /**
+   * What the document's history says of the draft this settle lets go. A settle has its pull request and how it ended together
+   * (`seeSettling` sets both, and lets go of any pull request without a number), so a missing fact is a broken invariant: no entry is
+   * written then, and it is logged, never made up.
+   */
+  private droppedBy(docId: string): DroppedDraft | null {
+    const number = this.settling.get(docId)?.number;
     const by = this.settledBy.get(docId);
-    return { pr: rec.pr?.number ?? 0, merged: by?.act === "merged", conn: this.p.connId, login: by?.login ?? null };
+    if (typeof number !== "number" || !by) {
+      console.warn(`[github] a dropped draft has no pull request to name: ${this.p.connId} ${docId}`);
+      return null;
+    }
+    return { pr: number, merged: by.act === "merged", conn: this.p.connId, login: by.login };
   }
 
   private async revise(a: Extract<InboundAction, { kind: "revise" }>, ready: Ready | undefined, memory: Map<string, Outcome>): Promise<void> {
@@ -2399,6 +2408,7 @@ class Run {
       return;
     }
     await guard(this.p);
+    const dropped = a.settle?.draft !== undefined ? this.droppedBy(a.docId) : null;
     const threads = (await ref.collection("versions").doc(a.baseVersion).collection("annotations").where("resolved", "==", false).count().get()).data().count;
     const result = await reviseDocument({
       db: this.db,
@@ -2416,7 +2426,7 @@ class Run {
       ...(a.settle?.draft !== undefined ? { dropDraft: a.settle.draft } : { noDraft: true }),
       // The history says the draft went, in the transaction that drops it (`draft.dropped`, SPEC §27): how the pull request ended and
       // who closed it, as the settle saw them.
-      ...(a.settle?.draft !== undefined ? { dropped: this.droppedBy(rec, a.docId) } : {}),
+      ...(dropped ? { dropped } : {}),
       // What was agreed is written with the version, under the lease, so the import is never read as Bikeshed's own change; and so
       // are the open threads it leaves on its base, counted for this head on the connection, which its commit status says however
       // its posts fare (`leftBehind`, lib/github/status.ts). Another head's count starts again from these.
