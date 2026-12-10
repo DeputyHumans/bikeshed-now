@@ -52,10 +52,18 @@ const INERT_FAMILY = /^(image|audio|video|font)\//;
 
 /**
  * The lock: rendered, readable by the app on `contentDocument`, and inert.
- * `allow-same-origin` without `allow-scripts` is what the frame already sets,
- * so inside the app it changes nothing.
+ *
+ * A sandbox in a header applies on top of the frame's, and the stricter wins,
+ * so the lock has to carry everything the reading frame allows except script
+ * (`READING_SANDBOX` in `app/src/viewer/frameMode.ts`; a test holds the two
+ * together). Its popups are how a link leaves the document where WebKit gives
+ * the viewer no clicks (`viewer/outboundLinks.ts`): a lock of
+ * `allow-same-origin` alone took them away, and in Safari no such link opened
+ * anything. A popup opened from a locked page runs only what its own response
+ * allows, and every document response here is locked. Nothing more is
+ * allowed: no script, form, dialog, download or navigation of the top window.
  */
-export const SCRIPT_LOCK = "sandbox allow-same-origin";
+export const SCRIPT_LOCK = "sandbox allow-same-origin allow-popups allow-popups-to-escape-sandbox";
 
 /**
  * The run variant may only be framed by this origin's own pages. Its

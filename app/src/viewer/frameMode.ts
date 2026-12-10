@@ -103,7 +103,11 @@ export function frameSandbox(mode: FrameMode): string | undefined {
   return mode.sandboxed ? READING_SANDBOX : undefined;
 }
 
-/** The reading frame's sandbox: no `allow-scripts`, ever. */
+/**
+ * The reading frame's sandbox: no `allow-scripts`, ever. The server's script
+ * lock carries every other token, or its header would take it away; a test in
+ * functions/test/script-lock.test.js holds the two together.
+ */
 export const READING_SANDBOX = "allow-same-origin allow-popups allow-popups-to-escape-sandbox";
 
 /**

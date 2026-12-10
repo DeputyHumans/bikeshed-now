@@ -36,8 +36,9 @@
  *       anchored to that section; after a reload its highlight is redrawn
  *       with both of its <details> open and the other eight still closed
  *   5.8 the script lock (ADR 0021): the tour opened at its own /content
- *       address carries `sandbox allow-same-origin` for every reader and,
- *       opened top-level, renders with its script not run; its run address
+ *       address carries `sandbox allow-same-origin allow-popups
+ *       allow-popups-to-escape-sandbox` for every reader and, opened
+ *       top-level, renders with its script not run; its run address
  *       (`/content/!run/…`) is unlocked only for the reader who consented,
  *       never cacheable, and framed only by this origin; a service worker's
  *       script fetch is refused
@@ -1025,7 +1026,7 @@ scenario("A5.8 a scripted page opened at its own address runs nothing; its run a
   const plain = `/content/${encodeURIComponent(doc.docId)}/v1/index.html`;
   const run = `/content/!run/${encodeURIComponent(doc.docId)}/v1/index.html`;
   /** functions/src/lib/scriptlock.ts SCRIPT_LOCK and RUN_ANCESTORS. */
-  const LOCK = "sandbox allow-same-origin";
+  const LOCK = "sandbox allow-same-origin allow-popups allow-popups-to-escape-sandbox";
   const ANCESTORS = "frame-ancestors 'self'";
 
   ctx.step("the plain address is locked for everyone who may read it, the viewer who consented included");

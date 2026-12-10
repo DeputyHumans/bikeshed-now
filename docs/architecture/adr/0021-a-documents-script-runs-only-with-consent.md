@@ -1,6 +1,6 @@
 # 0021 — A document's script runs only with its reader's consent
 
-**Status** Accepted · Amended in 0.32.0 (the lock names harmless types; trust is for the current version and never carries; only the browser's session lifts the sandbox) · **Spec** §2, §6c · **Amends** [0002](0002-two-scope-trust.md)
+**Status** Accepted · Amended in 0.32.0 (the lock names harmless types; trust is for the current version and never carries; only the browser's session lifts the sandbox) · Amended in 0.52.1 (the lock keeps the reading frame's popups) · **Spec** §2, §6c · **Amends** [0002](0002-two-scope-trust.md)
 
 ## Context
 
@@ -11,7 +11,7 @@
 
 ## Decision
 
-- **Every response that could be a scripted document is locked.** `/content` and `/draft` responses carry `Content-Security-Policy: sandbox allow-same-origin`, whatever the document's trust, unless their type is on a short list of types a browser never renders as a scripted document (pictures, sound, video, fonts, CSS, JavaScript, JSON, text, PDF). Inside the app this is what the frame already does. *Amended in 0.32.0:* the rule first named the scriptable types (HTML, XHTML, SVG, XML), and WebKit renders `.atom` and `.rss` as XML too, so their XHTML-namespaced script ran unlocked in Safari and every browser on iOS. Naming the harmless types instead fails closed.
+- **Every response that could be a scripted document is locked.** `/content` and `/draft` responses carry `Content-Security-Policy: sandbox allow-same-origin`, whatever the document's trust, unless their type is on a short list of types a browser never renders as a scripted document (pictures, sound, video, fonts, CSS, JavaScript, JSON, text, PDF). Inside the app this is what the frame already does. *Amended in 0.32.0:* the rule first named the scriptable types (HTML, XHTML, SVG, XML), and WebKit renders `.atom` and `.rss` as XML too, so their XHTML-namespaced script ran unlocked in Safari and every browser on iOS. Naming the harmless types instead fails closed. *Amended in 0.52.1:* the lock is `sandbox allow-same-origin allow-popups allow-popups-to-escape-sandbox`. Since 0.26.2 the reading frame allows popups, so that a link out of a document can open its own tab where WebKit gives the viewer no clicks, but a sandbox in a header applies on top of the frame's: `allow-same-origin` alone took the popups away, and in Safari and every browser on iOS no such link opened. The lock now carries every token the reading frame allows except `allow-scripts`, and nothing else, and a test holds the two together.
 - **One way to run a document's script: the run variant.** A path segment, `/content/[~key/]!run/{docId}/{versionId}/…`, asks; the server unlocks it only when the document is globally trusted or the caller's own `docs/{docId}/trust/{uid}` exists. It is always `private, no-store` for a scriptable type and always `frame-ancestors 'self'`. The session cookie is `SameSite=Strict`, so a page elsewhere framing it has no caller.
 - **Global trust is a superadmin's.** `POST /trust {trusted: true}` takes an owner who is listed in `BIKESHED_SUPERADMINS`, deployment configuration that is never committed. Restoring the sandbox stays any owner's. Only `trusted === true` is trust; absent fails closed. Personal trust is unchanged.
 - **Drafts never run**, and no content path serves a service worker's script.

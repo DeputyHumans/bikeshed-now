@@ -141,6 +141,12 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 - **`saveDraft` now runs with 1 GiB of memory**, up from the 256 MiB default, so a Markdown save near a million characters can splice. It is not kept warm, so the memory is paid per request. After the deploy, check its log for memory-limit kills while someone edits a large Markdown document.
 - **The rules and indexes carry GitHub sync's groundwork.** The rules refuse every client `githubConnections` (with its mappings, items, blobs and hashes), `githubPaths`, `githubKicks` and `githubLinks`. The `firestore:indexes` step turns on TTL deletion on `expireAt` in `githubKicks`, `githubLinks`, `blobs` and `hashes`, keeps that field out of every index, and builds a `folders` index on `ancestors` and `sync.isRoot`. Nothing holds any of these yet, so nothing is deleted and the index builds empty.
 
+## 0.52.1 — 2026-12-09
+
+### Fixed
+
+- **In Safari, a link out of a document whose scripts are blocked opens.** Safari, and every browser on an iPhone, deliver the viewer no clicks from such a document, so since 0.26.2 each link that leaves it has been made to open its own tab, which the reading frame allows. But the document's own response carries a sandbox too, the script lock of 0.26.0, which allowed nothing but `allow-same-origin`, and a sandbox in a header applies on top of the frame's, the stricter winning. It refused every one of those tabs, so a link to another site, to another document or to the app opened nothing, in the viewer and in an embed. Chrome was unaffected, because there the viewer hears the click and opens the link itself. The lock is now `sandbox allow-same-origin allow-popups allow-popups-to-escape-sandbox`, everything the reading frame allows except script, and a test holds the two together, so a later change to either that takes a permission away fails. A document opened at its own address still runs no script, and a link in it that names a new tab now opens one (SPEC §2 "The script lock", §6; ADR 0021).
+
 ## 0.52.0 — 2026-12-09
 
 ### Fixed
