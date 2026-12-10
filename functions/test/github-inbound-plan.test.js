@@ -1892,7 +1892,7 @@ test("a move hold onto an unsent file's place names GitHub's file at the new pat
 // ── What a pull request let go of as stale leaves on GitHub (call 6) ─────────────────────────────────────
 
 /** A pull request merged or closed and waiting to settle, as ingest gives it: what it last carried, of `kind`, merged or not. */
-const settlingOf = (paths, { kind = "changed", merged = true, version = "v1", draft } = {}) => ({ version, paths, kind, ...(draft ? { draft } : {}), ...(merged ? { merged: true } : {}) });
+const settlingOf = (paths, { kind = "changed", merged = true, version = "v1", draft, stale = false } = {}) => ({ version, paths, kind, ...(draft ? { draft } : {}), ...(merged ? { merged: true } : {}), ...(stale ? { stale: true } : {}) });
 
 test("a merged pull request let go of as stale leaves its record naming what it left where it carried the document, agreeing nothing", () => {
   // Never sent, its taken pull request merged at docs/plan.md, then renamed in Bikeshed: the merged copy is its record's, and a claim
@@ -1918,7 +1918,8 @@ test("a merged pull request let go of as stale leaves its record naming what it 
   );
   assert.deepEqual(moved.left, { d1: { path: "docs/plan.md", paths: { "docs/plan.md": A }, moved: "docs/G/plan.md" } });
   assert.deepEqual([moved.holds.d1.reason, moved.holds.d1.moved, moved.holds.d1.pullable], ["changed-on-github", "docs/G/plan.md", true]);
-  // A person's close of a changed one keeps GitHub's copy, which its record agrees already: its record stays as it is.
+  // A person's close of a changed one leaves GitHub's copy at the place its record already names, so it reads as changed since what
+  // that record agrees: its record stays as it is.
   const closed = planInbound(
     input({
       docs: { d1: doc({ currentVersion: "v3" }) },
@@ -1942,4 +1943,55 @@ test("a place another record has is never what a let-go pull request left: its r
     }),
   );
   assert.deepEqual([row.letGo, row.left], [["d1"], undefined]);
+});
+
+test("a pull request carried past its close is let go of as stale whatever Bikeshed holds, what its merge left kept as its record's GitHub side", () => {
+  // Its pull request carried Bikeshed's rename to roadmap.md, then v3 after GitHub merged it: Bikeshed is at the version it carried
+  // last, but that was never in what GitHub merged. Let go of as stale, the merge's place is its record's GitHub place, and the
+  // document waits as changed on both sides, for a new pull request.
+  const row = (stale) =>
+    planInbound(
+      input({
+        docs: { d1: doc({ fileName: "roadmap.md", currentVersion: "v3" }) },
+        records: { d1: rec("docs/plan.md", { "docs/plan.md": A }, { settling: settlingOf({ "docs/roadmap.md": C }, { version: "v3", stale }), carries: ["docs/roadmap.md"] }) },
+        github: { "docs/roadmap.md": B },
+      }),
+    );
+  const past = row(true);
+  assert.deepEqual([past.letGo, past.left, past.actions], [["d1"], { d1: { path: "docs/plan.md", paths: { "docs/plan.md": A }, moved: "docs/roadmap.md" } }, []]);
+  assert.deepEqual([past.holds.d1.reason, past.holds.d1.moved, past.holds.d1.pullable], ["changed-on-github", "docs/roadmap.md", true]);
+  assert.ok(past.claims.includes("docs/roadmap.md"), "the merged copy is its record's");
+  // Without it, the same record settles: GitHub's copy is the next version.
+  const settles = row(false);
+  assert.deepEqual([settles.letGo, settles.actions.map((a) => a.kind)], [undefined, ["revise"]]);
+});
+
+test("a never-sent document's claim of what a let-go pull request left follows GitHub: renamed, its record names GitHub's place; removed, nothing", () => {
+  // Its record names the merged copy at docs/plan.md, agreeing nothing, and Bikeshed has a draft of it. GitHub renames the copy into
+  // Guides: its record names it there, so the copy is never new, open pull request or none.
+  const claimed = (extra = {}) => rec("docs/plan.md", { "docs/plan.md": UNAGREED }, { version: null, ...extra });
+  const renamed = { github: { "docs/Guides/plan.md": B }, renames: { R: [["docs/plan.md", "docs/Guides/plan.md"]] } };
+  for (const extra of [{}, { pr: true, carries: ["docs/plan.md"] }]) {
+    const moved = planInbound(input({ docs: { d1: doc({ draft: true }) }, records: { d1: claimed(extra) }, ...renamed }));
+    assert.deepEqual([moved.reclaimed, moved.letGo, moved.holds, moved.actions], [{ d1: { path: "docs/Guides/plan.md", paths: { "docs/Guides/plan.md": UNAGREED } } }, undefined, {}, []], `renamed${extra.pr ? ", its pull request open" : ""}`);
+    assert.ok(moved.claims.includes("docs/Guides/plan.md"), "GitHub's renamed copy is its record's");
+  }
+  // GitHub removes it, renamed nowhere: its record names nothing of GitHub's, so the document is sent as new.
+  const removed = planInbound(input({ docs: { d1: doc({ draft: true }) }, records: { d1: claimed() }, github: {} }));
+  assert.deepEqual([removed.reclaimed, removed.holds, removed.actions], [{ d1: { path: "docs/plan.md", paths: {} } }, {}, []]);
+  // Still where it was, edited or not: nothing changes, and the send weighs it as changed on both sides.
+  const kept = planInbound(input({ docs: { d1: doc({ draft: true }) }, records: { d1: claimed() }, github: { "docs/plan.md": C } }));
+  assert.deepEqual([kept.reclaimed, kept.holds, kept.actions], [undefined, {}, []]);
+  // Renamed into another mapping of the same owner: it waits, its record keeping GitHub's place, never a pull request's to carry.
+  const across = planInbound(
+    input({
+      docs: { d1: doc({ draft: true }) },
+      records: { d1: claimed() },
+      github: { "notes/plan.md": B },
+      renames: { R: [["docs/plan.md", "notes/plan.md"]], S: [] },
+      mappings: [mapping(), mapping({ folderId: "S", path: "notes" })],
+      folders: { S: { parentId: null, name: "notes", dir: "notes", ownerUid: DANA } },
+    }),
+  );
+  assert.deepEqual([across.reclaimed, across.holds.d1], [undefined, { reason: "changed-on-github", detail: ["docs/plan.md"], moved: "notes/plan.md", there: ["notes/plan.md"] }]);
 });

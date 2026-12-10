@@ -553,9 +553,19 @@ function leftRecord(rec: ItemRecord, left: NonNullable<InboundPlan["left"]>[stri
   return { ...rest, path: left.path, paths: left.paths, ...(left.moved !== undefined ? { moved: left.moved } : {}) };
 }
 
-/** What settling a pull request weighs (call 6): the working copy it last carried, its kind, and whether GitHub merged it. */
-function settlingOf(pr: PullRecord): NonNullable<InboundInput["records"][string]["settling"]> {
-  return { version: pr.carried!.version, paths: pr.paths ?? {}, kind: pr.kind, ...(pr.carried!.draft !== undefined ? { draft: pr.carried!.draft } : {}), ...(pr.closed?.merged ? { merged: true as const } : {}) };
+/**
+ * What settling a pull request weighs (call 6): the working copy it last carried, its kind, whether GitHub merged it, and whether it was
+ * carried past the close, so is let go of as stale (`stale`).
+ */
+function settlingOf(pr: PullRecord, stale: boolean): NonNullable<InboundInput["records"][string]["settling"]> {
+  return {
+    version: pr.carried!.version,
+    paths: pr.paths ?? {},
+    kind: pr.kind,
+    ...(pr.carried!.draft !== undefined ? { draft: pr.carried!.draft } : {}),
+    ...(pr.closed?.merged ? { merged: true as const } : {}),
+    ...(stale ? { stale: true as const } : {}),
+  };
 }
 
 /** One loop's ingest, from what was listed and read. */
@@ -635,6 +645,11 @@ class Run {
   private readonly settledBy = new Map<string, { act: "merged" | "closed"; login: string | null }>();
   /** Each one GitHub couldn't say of for now: it waits, its pull request read as open, GitHub's change to it not taken. */
   private readonly unsure = new Set<string>();
+  /**
+   * Of those in `settling`, each Bikeshed carried further after GitHub closed it, or that GitHub can't say for good it didn't: what
+   * it carried last may never have been in what was closed, so the plan lets go of it as stale, never settled (call 6).
+   */
+  private readonly past = new Set<string>();
   /** What the records claim as a settle reads them (`claimsAtSettle`), once a loop. */
   private settleClaims: ReturnType<typeof ownedByRecords> | null = null;
 
@@ -685,8 +700,9 @@ class Run {
    * - closed by a bot, by who the webhook keeps closed it now (`closerOf`, read afresh), it is let go of, nothing changed in Bikeshed;
    *   closed with no closer kept for it yet, its webhook possibly on its way, it waits;
    * - carried further after GitHub closed it, Bikeshed's commit on its branch past the head GitHub closed it at, what the record says it
-   *   carried was never in what was merged or closed: let go of, as stale; and so is one GitHub's compare can't place for good, whose
-   *   carry may have been (`descent`), so nothing is dropped on a guess;
+   *   carried was never in what was merged or closed: never settled, and the plan lets go of it as stale (`past`), what a merge left on
+   *   GitHub becoming its record's GitHub side as for any document changed since; and so is one GitHub's compare can't place for good,
+   *   whose carry may have been (`descent`), so nothing is dropped on a guess;
    * - otherwise still closed, this loop settles it, and the version it makes names who merged or closed it, as the webhook kept them
    *   for that close (ruling 5a-R60).
    * GitHub failing to say for now, it waits, read as open. One whose document left the trees this pass reads, that carried nothing, or
@@ -744,8 +760,11 @@ class Run {
           continue;
         }
       }
+      // Carried past the close, or GitHub unable to say for good: never settled, but let go of as stale by the plan, so what a merge
+      // left on GitHub where it has the document becomes its record's GitHub side, as for any document changed since (call 6).
       if (past !== "not") {
-        await this.letGo(docId);
+        this.settling.set(docId, pr);
+        this.past.add(docId);
         continue;
       }
       // Asked only once nothing else lets it go: a bot's close, or one still in its grace, reads nothing more.
@@ -883,6 +902,34 @@ class Run {
     if (listed && left) this.listed.records.set(docId, leftRecord(listed, left));
   }
 
+  /**
+   * A never-sent document's record naming what a pull request let go of left on GitHub, which GitHub moved or removed since
+   * (`InboundPlan.reclaimed`): its place and files from now on, and no `moved`, written under the lease only while it still names no
+   * version and the files this loop read (call 6).
+   */
+  private async reclaim(docId: string, claim: NonNullable<InboundPlan["reclaimed"]>[string]): Promise<void> {
+    const had = this.mine.get(docId);
+    if (!had) return;
+    const connRef = connectionRef(this.db, this.p.connId);
+    const itemRef = connRef.collection("items").doc(docId);
+    const same = (a: Record<string, string>, b: Record<string, string>) => Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([p, sha]) => b[p] === sha);
+    await guard(this.p);
+    const kept = await this.db.runTransaction(async (tx) => {
+      const c = await tx.get(connRef);
+      if (!c.exists || !ours(this.p, c.data()?.lease)) return "lost" as const;
+      const now = recordOf((await tx.get(itemRef)).data());
+      if (!now || now.version !== null || !same(now.paths, had.paths)) return "moved" as const;
+      tx.update(itemRef, { path: claim.path, paths: claim.paths, moved: DELETE });
+      return "kept" as const;
+    });
+    if (kept === "lost") throw new LeaseLost();
+    if (kept === "moved") return;
+    this.wrote = true;
+    this.mine.set(docId, leftRecord(had, claim));
+    const listed = this.listed.records.get(docId);
+    if (listed) this.listed.records.set(docId, leftRecord(listed, claim));
+  }
+
   /** Whether GitHub couldn't give `key` under an hour ago: it isn't asked for again yet. */
   private skips(key: string): boolean {
     return skipsUnreadable({ unreadable: this.unreadable }, key, this.p.now());
@@ -926,11 +973,15 @@ class Run {
     }
     const plan = planInbound(input);
     this.claimed = new Set(plan.claims);
-    // A pull request seen closed whose document Bikeshed changed since it was carried, or that no longer stands where it was carried:
-    // let go of, nothing dropped, and the send weighs the document as it would with none, its record as the plan leaves it (call 6).
-    // What a stale one left on GitHub where it has the document becomes its record's GitHub side in the same write, so none of it is
-    // ever new, in the document's way or written beside, and the document, changed on both sides, goes in a new pull request.
+    // A pull request seen closed whose document Bikeshed changed since it was carried, or carried past the close, or that no longer
+    // stands where it was carried: let go of, nothing dropped, and the send weighs the document as it would with none, its record as
+    // the plan leaves it (call 6). What a stale one left on GitHub where it has the document becomes its record's GitHub side in the
+    // same write, so none of it is ever new, in the document's way or written beside, and the document, changed on both sides, goes in
+    // a new pull request, or waits where such a document waits.
     for (const docId of plan.letGo ?? []) await this.letGo(docId, plan.left?.[docId]);
+    // A never-sent document's claim of what a pull request let go of left on GitHub, which GitHub moved or removed since: what its
+    // record names from now on, so the copy GitHub moved is never new, and one GitHub removed lets the document be sent as new.
+    for (const [docId, claim] of Object.entries(plan.reclaimed ?? {})) await this.reclaim(docId, claim);
     // What .bikeshedignore leaves alone is none of this loop's: its record stays as it is, `moved` and `followed` included, and it
     // counts for nothing the breaker weighs (lib/github/inbound.ts).
     for (const docId of plan.alone ?? []) this.mine.delete(docId);
@@ -1800,7 +1851,7 @@ class Run {
         ...(rec.followed !== undefined ? { followed: rec.followed } : {}),
         ...(rec.shown ? { shown: rec.shown } : {}),
         ...(pullIsOpen(rec.pr) || this.unsure.has(docId) ? { pr: true as const } : {}),
-        ...(this.settling.has(docId) ? { settling: settlingOf(this.settling.get(docId)!) } : {}),
+        ...(this.settling.has(docId) ? { settling: settlingOf(this.settling.get(docId)!, this.past.has(docId)) } : {}),
         // What its pull request carries, open or waiting to settle, is this record's: merged, none of it is new (call 6).
         ...((pullIsOpen(rec.pr) || closedPull(rec.pr)) && rec.pr.paths ? { carries: Object.keys(rec.pr.paths) } : {}),
       };
@@ -2581,7 +2632,10 @@ class Run {
       if (gone.has(rel) || isRendering(rel, v) || leftOut(rel, kindOf(this.docs.get(a.docId)?.data ?? {}))) continue;
       // A loose page's other files are where they are, each weighed below.
       if (shape === "file" && rel !== page) continue;
-      const at = shape === "file" ? place : join(place, rel);
+      // Settled where GitHub moved its page, a file the merge left where it was is where GitHub has it: its record names it there, so
+      // the send moves it to the rest, and nothing of GitHub's copy is left that no record names (call 6).
+      const behind = a.settle && shape === "directory" ? a.put.find((f) => f.rel === rel && f.repoPath !== join(place, rel))?.repoPath : undefined;
+      const at = behind ?? (shape === "file" ? place : join(place, rel));
       // A file .bikeshedignore leaves alone was never compared: what was agreed for it stands, whatever GitHub holds there now, and so
       // does what the cache says the version holds there, so a change Bikeshed made to it still reads as one once the line goes,
       // even when no send settles the document first: a pass that hands over, or a breaker that pauses the folder.

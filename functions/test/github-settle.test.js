@@ -541,6 +541,46 @@ test("a compare GitHub refuses for good never settles a pull request Bikeshed ma
   assert.deepEqual(w.item("plan").pr.carried, { version: "v2", draft: later });
 });
 
+test("a merged pull request carried past its merge, or that GitHub can't place, keeps what the merge left as its record's GitHub side", async () => {
+  // Its pull request carries Bikeshed's rename to roadmap.md; the person merges it, deleting plan.md, right after the pulls step lists
+  // it open, so v3 is carried onto a branch already merged. Nothing settles, as before, but what the merge left is the record's GitHub
+  // place, never a file in the document's way: changed on both sides, a new pull request carries v3, and merged, GitHub has the
+  // document once. The same when GitHub can't say for good whether v3 was in what it merged.
+  for (const variant of ["carried past", "unknown for good"]) {
+    const w = world();
+    await renamedInBikeshed(w);
+    w.publish("plan", "hb", md("# Roadmap, third\n"));
+    let listed = false;
+    w.tap({
+      after: (req, path) => {
+        if (!listed && req.method === "GET" && path === "/repositories/101/pulls") {
+          listed = true;
+          queueMicrotask(() => w.gh.mergePull(101, 1, { method: "merge", files: { "docs/plan.md": null } }));
+        }
+      },
+    });
+    await w.kick();
+    assert.deepEqual([pulls(w)[0].state, w.item("plan").pr.carried, w.files()["docs/roadmap.md"]], ["closed", { version: "v3" }, "# Roadmap\n"], `${variant}: v3 carried past the merge`);
+    const notFound = { status: 404, headers: { "content-type": "application/json" }, body: JSON.stringify({ message: "Not Found" }) };
+    w.tap(variant === "unknown for good" ? { before: (req, path) => (req.method === "GET" && path.includes("/compare/") ? notFound : undefined) } : {});
+    for (let i = 0; i < 2; i++) {
+      w.clock += 3 * MIN;
+      await w.kick();
+      assert.deepEqual([said(w, "plan").state, said(w, "plan").reason, said(w, "plan").pr], ["conflict", "changed-on-github", 2], `${variant}, pass ${i + 1}: never held taken-on-github by its own copy`);
+      const rec = w.item("plan");
+      assert.deepEqual([rec.path, rec.moved, rec.version, rec.pr.carried], ["docs/plan.md", "docs/roadmap.md", "v1", { version: "v3" }], "its record keeps the merge's place as GitHub's");
+      assert.deepEqual([pulls(w).map((p) => p.state), docIds(w), versions(w, "plan")], [["closed", "open"], ["plan"], ["v1", "v2", "v3"]], "a new pull request, nothing dropped");
+    }
+    w.tap({});
+    // #2 starts from the commit its record agrees, where roadmap.md was none, when GitHub could say that commit is behind the head:
+    // both sides added roadmap.md, which the person resolves. Otherwise it starts from the head, and merges as it stands.
+    w.mergePull(2, { method: "merge", ...(variant === "carried past" ? { files: { "docs/roadmap.md": "# Roadmap, third\n" } } : {}) });
+    await settles(w, 2);
+    assert.deepEqual([said(w, "plan").state, w.item("plan").path, versions(w, "plan"), docIds(w)], ["synced", "docs/roadmap.md", ["v1", "v2", "v3"], ["plan"]], `${variant}: settled`);
+    assert.deepEqual(Object.entries(w.files()).filter(([p]) => p.startsWith("docs/")), [["docs/roadmap.md", "# Roadmap, third\n"]], `${variant}: once, where Bikeshed has it`);
+  }
+});
+
 test("a person's commit on the branch after Bikeshed's last, then a close, still settles", async () => {
   // The other way round: the head GitHub closed it at descends from Bikeshed's commit, so what Bikeshed carried was in it.
   const w = world();
@@ -1325,6 +1365,8 @@ test("the version a settle makes names who merged or closed the pull request, by
 
 /** The documents Bikeshed has, by id. */
 const docIds = (w) => [...w.store.keys()].filter((k) => /^docs\/[^/]+$/.test(k)).map((k) => k.slice("docs/".length)).sort();
+/** What the branch holds in the mapped folder, path to text. */
+const mapped = (w) => Object.fromEntries(Object.entries(w.files()).filter(([p]) => p.startsWith("docs/")));
 
 test("a merged pull request let go of because Bikeshed changed since keeps GitHub's copy as the record's GitHub side, and the next pass opens a new pull request", async () => {
   // Never sent, its taken pull request merged; then a draft and a rename in Bikeshed before any pass settles it (seed 95000210). The
@@ -1455,9 +1497,11 @@ test("a merged pull request of a document in the Trash keeps its record, so the 
 /** A Markdown document with a second file, so it is a directory on GitHub. */
 const deck = (page, other) => ({ files: { "index.md": page, "index.html": `<p>${page}</p>`, ...other }, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
 
-test("a settle judges the page at the record's moved when it has one", async () => {
+test("a settle judges the page at the record's moved when it has one, and takes what the merge left where it was with it", async () => {
   // A directory's pull request open; GitHub moves its page into Guides, which its record keeps as `moved`; the merge puts the pull
-  // request's other file back where it was (seed 96000635). The page is where GitHub moved it: followed there, never held as gone.
+  // request's other file back where it was (seed 96000635). The page is where GitHub moved it: followed there, never held as gone. The
+  // settle takes GitHub's copy whole, the file the merge left behind included, so the next version holds it, its record names it
+  // where GitHub has it, and the send moves it to the rest: nothing is left on GitHub that no record names.
   const w = world();
   w.publish("deck", "hb", { title: "Deck", ...deck("# Deck\n", { "notes.txt": "notes\n" }) });
   await w.pass();
@@ -1471,11 +1515,19 @@ test("a settle judges the page at the record's moved when it has one", async () 
   await w.kick();
   assert.equal(w.item("deck").moved, "docs/Guides/deck");
   w.mergePull(1, { method: "merge", files: { "docs/deck/notes.txt": "notes, two\n" } });
+  assert.deepEqual(Object.keys(w.files()).filter((p) => p.includes("deck")).sort(), ["docs/Guides/deck/index.md", "docs/deck/notes.txt"], "the merge left the other file behind");
   w.clock += MIN;
   await w.kick();
-  assert.deepEqual(Object.keys(w.files()).filter((p) => p.includes("deck")).sort(), ["docs/Guides/deck/index.md", "docs/deck/notes.txt"]);
   assert.notEqual(said(w, "deck").reason, "page-gone-on-github", "its page is on GitHub");
   assert.deepEqual([w.doc("deck").folderId, w.item("deck").path, w.item("deck").pr], ["guides", "docs/Guides/deck", undefined], "followed where GitHub has it, settled");
+  assert.deepEqual([versions(w, "deck"), w.store.get("docs/deck/versions/v3")?.files.slice().sort()], [["v1", "v2", "v3"], ["index.html", "index.md", "notes.txt"]], "the next version is GitHub's copy whole");
+  assert.deepEqual([textOf(w, "deck", "v3"), textOf(w, "deck", "v3", "notes.txt")], ["# Deck\n", "notes, two\n"]);
+  w.clock += MIN;
+  await w.kick();
+  assert.deepEqual(mapped(w), { "docs/Guides/deck/index.md": "# Deck\n", "docs/Guides/deck/notes.txt": "notes, two\n" }, "once, where its page is");
+  const named = new Set(w.items().flatMap((k) => Object.keys(w.store.get(k).paths ?? {})));
+  assert.deepEqual(Object.keys(mapped(w)).filter((p) => !named.has(p)), [], "every file on GitHub is a record's");
+  assert.deepEqual([said(w, "deck").state, docIds(w)], ["synced", ["deck"]]);
 });
 
 test("GitHub's move of a taken file moves the claim, never a second document", async () => {
@@ -1503,4 +1555,77 @@ test("GitHub's move of a taken file moves the claim, never a second document", a
   const rec = w.item("plan");
   assert.deepEqual([rec.path, rec.paths, rec.moved, rec.version], ["docs/Guides/plan-github.md", { "docs/Guides/plan-github.md": UNAGREED }, undefined, null]);
   assert.deepEqual([rec.pr.number, Object.keys(rec.pr.paths)], [2, ["docs/roadmap.md"]]);
+});
+
+/**
+ * Never sent, its taken pull request merged with a person's resolution, then a draft before any pass settles it: let go of as stale,
+ * the merged copy is its record's, agreeing nothing, and pull request #2 carries the draft. The draft's prefix.
+ */
+async function claimedByMerge(w) {
+  await taken(w);
+  w.push({ "docs/plan.md": "# Plan, edited on GitHub\n" });
+  w.mergePull(1, { method: "merge", files: { "docs/plan.md": "# Plan, resolved\n" } });
+  const prefix = draft(w, "plan", "# Plan, a later draft\n");
+  await w.kick();
+  const rec = w.item("plan");
+  assert.deepEqual([rec.path, rec.paths, rec.version, rec.pr.number, said(w, "plan").state], ["docs/plan.md", { "docs/plan.md": UNAGREED }, null, 2, "conflict"]);
+  w.clock += MIN;
+  return prefix;
+}
+
+test("GitHub's removal of what a let-go pull request left a never-sent document lets its claim go, and the document is sent as new", async () => {
+  // GitHub removes the merged copy while #2 is open, and a bot closes #2. Nothing of the document is left on GitHub, so its record
+  // names nothing of GitHub's any more: the document is sent as new where Bikeshed has it, its draft kept or discarded, never held
+  // `changed-on-github` for good.
+  for (const discarded of [false, true]) {
+    const w = world();
+    const prefix = await claimedByMerge(w);
+    w.push({ "docs/plan.md": null });
+    await w.kick();
+    assert.deepEqual([w.item("plan").paths, w.item("plan").pr.number, said(w, "plan").state, said(w, "plan").pr], [{}, 2, "conflict", 2], "the claim goes; the open pull request still holds it");
+    w.closePull(2, { login: "stale[bot]", bot: true });
+    if (discarded) delete w.doc("plan").draft;
+    await settles(w);
+    assert.deepEqual([said(w, "plan").state, said(w, "plan").reason], ["synced", undefined], `converged (${discarded ? "draft discarded" : "draft kept"})`);
+    assert.deepEqual(mapped(w), { "docs/plan.md": BIKESHED }, "sent as new, once");
+    const rec = w.item("plan");
+    assert.deepEqual([rec.path, rec.paths, rec.version, rec.pr], ["docs/plan.md", { "docs/plan.md": gitSha(BIKESHED) }, "v1", undefined]);
+    assert.deepEqual([docIds(w), versions(w, "plan"), w.doc("plan").draft?.storagePrefix], [["plan"], ["v1"], discarded ? undefined : prefix], "one document, nothing dropped");
+  }
+});
+
+test("GitHub's rename of what a let-go pull request left a never-sent document moves its claim, never a second document", async () => {
+  // GitHub renames the merged copy into Guides while #2 is open. Its record names GitHub's place from then on, so the copy there never
+  // comes in beside the document. However #2 ends, GitHub ends with the document once, where Bikeshed has it, and nothing is lost:
+  // merged, the draft #2 carried is the next version; closed by a person, GitHub's copy is, the draft going with it as a settle drops
+  // the draft it carried; closed by a bot, a new pull request carries the draft, and merged, it is the next version.
+  for (const [ending, text] of [
+    ["merged", "# Plan, a later draft\n"],
+    ["closed", "# Plan, resolved\n"],
+    ["closed by a bot", "# Plan, a later draft\n"],
+  ]) {
+    const w = world();
+    const prefix = await claimedByMerge(w);
+    w.push({ "docs/plan.md": null, "docs/Guides/plan-github.md": "# Plan, resolved\n" }, { renames: { "docs/plan.md": "docs/Guides/plan-github.md" } });
+    for (let i = 0; i < 2; i++) {
+      await w.kick();
+      w.clock += MIN;
+      const rec = w.item("plan");
+      assert.deepEqual([docIds(w), rec.path, rec.paths, rec.moved, rec.version], [["plan"], "docs/Guides/plan-github.md", { "docs/Guides/plan-github.md": UNAGREED }, undefined, null], `${ending}, pass ${i + 1}: the claim moved, no second document`);
+      assert.deepEqual([said(w, "plan").state, said(w, "plan").reason, said(w, "plan").pr, Object.keys(mapped(w))], ["conflict", "changed-on-github", 2, ["docs/Guides/plan-github.md"]]);
+    }
+    if (ending === "merged") w.mergePull(2, { method: "merge" });
+    else if (ending === "closed") w.closePull(2);
+    else {
+      w.closePull(2, { login: "stale[bot]", bot: true });
+      await settles(w);
+      assert.deepEqual([pulls(w).map((p) => p.state), said(w, "plan").pr, drafted(w, prefix)], [["closed", "closed", "open"], 3, true], "a new pull request carries the draft");
+      w.mergePull(3, { method: "merge" });
+    }
+    await settles(w);
+    assert.deepEqual([said(w, "plan").state, mapped(w), docIds(w)], ["synced", { "docs/plan.md": text }, ["plan"]], `${ending}: once, where Bikeshed has it`);
+    assert.deepEqual([versions(w, "plan"), textOf(w, "plan", "v2"), w.doc("plan").draft], [["v1", "v2"], text, undefined], `${ending}: nothing lost`);
+    const rec = w.item("plan");
+    assert.deepEqual([rec.path, rec.paths, rec.version, rec.pr], ["docs/plan.md", { "docs/plan.md": gitSha(text) }, "v2", undefined]);
+  }
 });
