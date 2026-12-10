@@ -2257,13 +2257,18 @@ export function attentionEntry(
 /**
  * What of a document's `there` its attention entry carries (ruling 5a-R57). The manage view words an entry and never links it, so
  * it needs only the one path that decides its words (`decidingPath`), as the app decides them (app/src/workspace/sync.ts
- * `itemWords`): none when GitHub removed it whole. That one path, whole as GitHub has it, weighs about what the entry's own `path`
- * does, where all five of a status's would double what the list may weigh beside a walk's cursor on the same record
- * (lib/github/marker.ts `MAX_CURSOR_BYTES`).
+ * `itemWords`): none when GitHub removed it whole. Where that path lies outside the document's own place and other entries lie
+ * inside it, a directory GitHub moved, one of them goes beside it, the first: alone, the app can't tell a directory from a file in
+ * it, and names neither as where the document went (app/src/github.ts `placeOnGitHub`, ruling 5b-R32). One path, or two, whole as
+ * GitHub has them, weigh about what the entry's own `path` does, where all five of a status's would double what the list may weigh
+ * beside a walk's cursor on the same record (lib/github/marker.ts `MAX_CURSOR_BYTES`).
  */
 function attentionThere(path: string, there: string[] | undefined): string[] | undefined {
   if (there === undefined || there.length === 0) return there;
-  return [decidingPath(path, there)!];
+  const decides = decidingPath(path, there)!;
+  const moved = decides !== path && !decides.startsWith(`${path}/`);
+  const inside = moved ? there.find((p) => p.startsWith(`${decides}/`)) : undefined;
+  return inside === undefined ? [decides] : [decides, inside];
 }
 
 /** A mapping's page entries as it last wrote them, read back from its attention list, for a loop that planned none. */

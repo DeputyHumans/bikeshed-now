@@ -781,6 +781,10 @@ test("an attention entry says where GitHub has a held document by the one path t
   assert.deepEqual(entry("changed-on-github", "docs/guide", ["docs/guide/a.png", "docs/guide/index.md"], "conflict"), ["docs/guide/a.png"]);
   assert.deepEqual(entry("moved-on-github", "docs/plan.md", ["docs/x/plan.md"]), ["docs/x/plan.md"]);
   assert.deepEqual(entry("page-gone-on-github", "docs/guide", ["docs/guide/a.png"]), ["docs/guide/a.png"]);
+  // A directory GitHub moved, which its status names: the directory, and one file inside it, so the app can tell the directory from
+  // a file in it (app/src/github.ts placeOnGitHub). Moved on both sides in one pass, its status names only files there: one file.
+  assert.deepEqual(entry("changed-on-github", "docs/Guides/a", ["docs/Manuals/a", "docs/Manuals/a/README.md", "docs/Manuals/a/index.md"]), ["docs/Manuals/a", "docs/Manuals/a/README.md"]);
+  assert.deepEqual(entry("changed-on-github", "docs/Guides/a", ["docs/Manuals/a/README.md", "docs/Manuals/a/index.md"]), ["docs/Manuals/a/README.md"]);
   // The path that decides the words is kept whole, however long, as a status keeps it: shortened, it would be no path GitHub has.
   const long = `docs/${"x".repeat(400)}.md`;
   assert.deepEqual(entry("changed-on-github", "docs/plan.md", [long]), [long]);

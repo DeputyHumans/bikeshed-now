@@ -625,6 +625,10 @@ describe("the banner, for the people who can fix it", () => {
     expect(itemWords("changed-on-github", "held", { path: "docs/guide", detail: ["docs/guide/a.png"], there: ["docs/guide-old/a.png"] })).toEqual(somewhere("docs/guide"));
     // Where the path is already shown, it is "It".
     expect(attentionFact({ state: "held", reason: "changed-on-github", path: "docs/guide", detail: ["docs/guide/a.png"], there: ["docs/guide-old/a.png"] })).toBe(somewhere("It").fact);
+    // The manage view's entry carries the directory and one file inside it, and so names where it went (send.ts attentionThere).
+    expect(attentionFact({ state: "held", reason: "changed-on-github", path: "docs/guide", detail: ["docs/guide/a.png"], there: ["docs/manual", "docs/manual/a.png"] })).toBe(
+      "It was renamed on GitHub to docs/manual after Bikeshed last sent it, and this document has changed here since. Bikeshed never overwrites a change made there, so its newer versions stay here for now.",
+    );
   });
 
   it("the banner never links a path outside there", () => {
