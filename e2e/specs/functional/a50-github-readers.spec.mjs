@@ -36,8 +36,9 @@
  *        address it had; the next pass moves the file on GitHub in one
  *        commit, and its row says trips.md.
  *     4. GitHub removes visas.md, and Bikeshed publishes a new version of it
- *        before any pass reads the push: it waits, changed-on-github, with
- *        nothing of it left on GitHub, and nothing is put back there; its
+ *        before any pass reads the push: it waits, changed-on-github, its
+ *        status naming the path GitHub removed (`detail`) with nothing of it
+ *        left on GitHub (`there` is []), and nothing is put back there; its
  *        banner says it was removed, and its Open on GitHub ↗ is the tree
  *        link to the mapping's folder, never the path GitHub removed.
  *   A50.2  renaming a folder in place while connecting
@@ -128,7 +129,6 @@ function seedTree(tag) {
 
 const caseTag = () => `${runTag(target.runId)}-${rand4()}`;
 const squash = (text) => text.replace(/\s+/g, " ").trim();
-const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Until the connection holds still (lib/github-case.mjs settled), on this stack. */
 const settled = (ctx, fake, sid, repoId, conn, docIds, what) => settledOn(ctx, target, fake, sid, repoId, conn, docIds, what);
@@ -163,7 +163,36 @@ const pageOf = (d) => `/d/${encodeURIComponent(d.address ?? d.docId)}`;
 /** `{web}/{repo}/{form}/main/{path}`, as the app's githubUrl builds it for paths of plain segments. */
 const onGitHub = (fake, repo, form, path) => `${fake.origin}/${repo}/${form}/main/${path}`;
 
-/** A document's viewer, loaded afresh, its frame loaded: the page's POST /github op links, once the page asked it. */
+/**
+ * Where the document frame's click listener sends a link with `href` as written, now: a synthetic click on it, with the page's
+ * window.open held for the call, so nothing opens. A link the listener opens beside the viewer, which every link to GitHub is
+ * and every link leaving the version is, comes back as the address it would have opened; null for any other.
+ */
+const followedTo = (u, href) =>
+  u.page.evaluate((href) => {
+    const doc = document.querySelector("iframe.doc-frame")?.contentDocument;
+    const link = doc ? [...doc.querySelectorAll("a[href]")].find((a) => a.getAttribute("href") === href) : undefined;
+    if (!link) return null;
+    const opened = [];
+    const held = window.open;
+    window.open = (url) => {
+      opened.push(String(url));
+      return null;
+    };
+    try {
+      link.dispatchEvent(new doc.defaultView.MouseEvent("click", { bubbles: true, cancelable: true }));
+    } finally {
+      window.open = held;
+    }
+    return opened[0] ?? null;
+  }, href);
+
+/**
+ * A document's viewer, loaded afresh, its frame loaded: the page's POST /github op links, once the page asked it. The answer
+ * reaches the frame's click listener on a later render, and a click before it follows the raw relative href inside the frame:
+ * when the answer sends a link to GitHub, this waits until the listener sends that link there. The only links this spec
+ * clicks come after one to GitHub in the same answer, which the same listener follows.
+ */
 async function openAsking(u, docId) {
   const posts = u.capture({ paths: ["/github"] });
   try {
@@ -171,10 +200,10 @@ async function openAsking(u, docId) {
     await u.goto(`/d/${encodeURIComponent(docId)}`, { timeout: UI_MS });
     await u.waitForFrame({ timeout: UI_MS, match: new RegExp(`/content/${docId}/`) });
     const asked = await posts.waitFor({ path: "/github", op: "links" }, { timeout: UI_MS });
-    // The answer reaches the frame's click listener on the next render: let it.
-    await u.page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
-    await pause(250);
-    return { status: asked.status, links: asked.json?.links ?? null };
+    const links = asked.json?.links ?? null;
+    const web = Object.entries(links ?? {}).find(([, to]) => /^https?:\/\//.test(to));
+    if (web) await eventually(async () => (await followedTo(u, web[0])) === web[1], { timeout: 15 * SECOND, interval: 100, message: `the frame's click listener sends ${web[0]} where the server's answer says` });
+    return { status: asked.status, links };
   } finally {
     posts.stop();
   }
@@ -398,9 +427,9 @@ scenario("A50.1 a synced folder reads as its repository does: its README below i
     now = await settled(ctx, fake, sid, repo.id, conn, [readme.docId, travel.docId, visas.docId, x.docId], "visas.md's removal");
     const held = await readDoc(target, `docs/${visas.docId}`);
     assert.deepEqual(
-      { state: held?.sync?.state, reason: held?.sync?.reason, path: held?.sync?.path, there: held?.sync?.there ?? null, trashed: Boolean(held?.trashed), version: held?.currentVersion, head: now.hist.head },
-      { state: "held", reason: "changed-on-github", path: `${HANDBOOK}/visas.md`, there: [], trashed: false, version: "v2", head: gone.commit },
-      "visas.md waits, changed-on-github, GitHub holding none of it: never trashed, its new version kept, and nothing put back on GitHub",
+      { state: held?.sync?.state, reason: held?.sync?.reason, path: held?.sync?.path, detail: held?.sync?.detail ?? null, there: held?.sync?.there ?? null, trashed: Boolean(held?.trashed), version: held?.currentVersion, head: now.hist.head },
+      { state: "held", reason: "changed-on-github", path: `${HANDBOOK}/visas.md`, detail: [`${HANDBOOK}/visas.md`], there: [], trashed: false, version: "v2", head: gone.commit },
+      "visas.md waits, changed-on-github, its detail naming the path GitHub removed and GitHub holding none of it: never trashed, its new version kept, and nothing put back on GitHub",
     );
 
     ctx.step("its banner says it was removed, and Open on GitHub ↗ goes to the mapping's folder on GitHub");
