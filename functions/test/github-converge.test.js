@@ -5,7 +5,8 @@
  * Each seed builds the same world: one connection holding two mappings, Ana's
  * Handbook at `docs` and Ben's notes at `ben`, so a commit for one moves the
  * head under the other. Ana's folder also holds a document of Ben's that she
- * edits, so a removal or a rename GitHub makes of it waits for its owner. Sam
+ * edits, so GitHub's rename of it where it is comes in, and a removal or a
+ * move waits for its owner. Sam
  * keeps three documents outside every tree, shared with both, and Ben can
  * edit Ana's Guides, so Ana and Ben each list them in folders of their own or
  * in Guides, giving those folders' people a role or nobody anything
@@ -713,7 +714,8 @@ async function startWorld(seed = 0) {
   publishDoc(w, M, "c", "hb", "ana", true, "s0");
   publishDoc(w, M, "g", "guides", "ana", false, "s0");
   publishDoc(w, M, "bd", "hb", "ben", false, "s0");
-  // Ben's document in Ana's folder, which Ana edits: a content edit from GitHub comes in, a removal or a rename waits for Ben.
+  // Ben's document in Ana's folder, which Ana edits: a content edit or a rename where it is from GitHub comes in, a removal or a move
+  // to another directory waits for Ben.
   const bd = w.doc("bd");
   Object.assign(bd, {
     editors: ["ana@example.com"],
@@ -2147,7 +2149,12 @@ function holdStands(w, M, L, id, reason) {
       // Where it says GitHub moved it is where GitHub has it now, read from the branch's files, not merely a place with files.
       const e = L.gh.get(id);
       if (!e) return `GitHub has nothing of it, yet its record says it went to ${rec.moved}`;
-      return e.loc === rec.moved ? null : `its record says GitHub moved it to ${rec.moved}, but GitHub has it at ${e.loc}`;
+      if (e.loc !== rec.moved) return `its record says GitHub moved it to ${rec.moved}, but GitHub has it at ${e.loc}`;
+      // Somebody else's document at home, renamed on GitHub in the directory Bikeshed has it in, is renamed while the mapping's owner
+      // can edit it: only a move to another directory, a new name or not, waits for its owner.
+      const renamedThere = !place.placed && place.layout !== undefined && dirOf(rec.moved) === dirOf(place.layout);
+      if (renamedThere && d.editorMembers?.includes(PEOPLE[ROOTS[place.root].who].email)) return `GitHub renamed it where it is, to ${rec.moved}, which the mapping's owner can edit`;
+      return null;
     }
     case "move-refused-on-github":
       // Bikeshed refused to move it where GitHub did: a name taken there, or a folder its owner can't put it in.
@@ -3134,4 +3141,18 @@ test("README names come in every way in at least 10 seeds, a folder ends pointed
   for (const [name, n] of Object.entries(counts)) assert.ok(n >= 10, `${name} ran, done, in ${n} seeds`);
   assert.ok(pointed >= 10, `a folder ends with a README in ${pointed} seeds`);
   assert.ok(tied >= 5, `a folder ends with two READMEs to choose between in ${tied} seeds`);
+});
+
+/** Stage 6a's rename symmetry: GitHub renames Ben's document in Ana's folder where it is, which she can edit, so it comes in. */
+const RENAMED_THERE = (s) => s.k === "gh-rename" && s.id === "bd";
+
+test("GitHub renames Ben's document in Ana's folder where it is in at least 10 seeds", { skip: ONE_SEED !== undefined }, async (t) => {
+  let lists = results;
+  if (lists.length !== SEEDS) {
+    lists = [];
+    for (const seed of SEED_LIST) lists.push(await runQuietly(seed));
+  }
+  const seeds = lists.filter((r) => done(r, RENAMED_THERE)).length;
+  t.diagnostic(`GitHub renamed bd where it is: ${seeds} of ${SEEDS} seeds`);
+  assert.ok(seeds >= 10, `GitHub renamed bd where it is, done, in ${seeds} seeds`);
 });

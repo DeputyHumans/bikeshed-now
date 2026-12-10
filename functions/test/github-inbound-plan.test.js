@@ -611,6 +611,40 @@ test("someone else's document removed holds removed-on-github, and moved holds m
   );
 });
 
+test("a home document's rename in place is planned rename whoever owns it, and a move of somebody else's waits for them whole, renamed too or not", () => {
+  check(
+    "five of Lee's documents at home in Dana's folder: a page, a directory document and a page in a folder beneath, each renamed where it is; one moved; one moved and renamed",
+    input({
+      docs: {
+        d1: doc({ ownerUid: LEE, fileName: "a.md" }),
+        d2: dirDoc("deck.html", { ownerUid: LEE, page: "index.html" }),
+        d3: doc({ ownerUid: LEE, folder: "G", fileName: "c.md" }),
+        d4: doc({ ownerUid: LEE, fileName: "d.md" }),
+        d5: doc({ ownerUid: LEE, fileName: "e.md" }),
+      },
+      records: {
+        d1: rec("docs/a.md", { "docs/a.md": A }),
+        d2: rec("docs/deck", { "docs/deck/index.html": B }),
+        d3: rec("docs/Guides/c.md", { "docs/Guides/c.md": C }),
+        d4: rec("docs/d.md", { "docs/d.md": D }),
+        d5: rec("docs/e.md", { "docs/e.md": E }),
+      },
+      github: { "docs/a2.md": A, "docs/slides/index.html": B, "docs/Guides/c2.md": C, "docs/x/d.md": D, "docs/x/e2.md": E },
+      renames: { R: [["docs/a.md", "docs/a2.md"], ["docs/deck/index.html", "docs/slides/index.html"], ["docs/Guides/c.md", "docs/Guides/c2.md"], ["docs/d.md", "docs/x/d.md"], ["docs/e.md", "docs/x/e2.md"]] },
+      folders: { G: folder("R", "Guides", "docs/Guides") },
+    }),
+    plan({
+      // A name is renameFile's to judge, as the mapping's owner, who must be able to edit it; a home is its owner's alone to move,
+      // and a new name that comes with a move waits with it.
+      actions: [{ kind: "rename", docId: "d1", fileName: "a2.md" }, { kind: "rename", docId: "d2", fileName: "slides.html" }, { kind: "rename", docId: "d3", fileName: "c2.md" }],
+      holds: {
+        d4: { reason: "moved-on-github", detail: ["docs/x/d.md"], moved: "docs/x/d.md", there: ["docs/x/d.md"] },
+        d5: { reason: "moved-on-github", detail: ["docs/x/e2.md"], moved: "docs/x/e2.md", there: ["docs/x/e2.md"] },
+      },
+    }),
+  );
+});
+
 test("a directory document whose page is gone while other files remain holds page-gone-on-github", () => {
   const { "docs/plan/index.md": _, ...rest } = PLAN_DIR;
   check(

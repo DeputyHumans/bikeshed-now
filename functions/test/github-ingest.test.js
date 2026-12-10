@@ -1982,22 +1982,30 @@ test("someone else's document removed on GitHub is held, and its owner trashing 
 
 test("a held rename survives a pass whose compare no longer shows it", async () => {
   const w = world();
+  // Two of Ben's documents, which Ana reads and can't edit: one GitHub renames where it is, which her edit rights hold, and one it
+  // moves to another directory, which waits for Ben.
   w.publish("bens", "hb", { title: "Bens", ...md("# Ben's\n"), by: "ben" });
+  w.publish("bm", "hb", { title: "Bm", ...md("# Ben's memo\n"), by: "ben" });
+  for (const id of ["bens", "bm"]) w.doc(id).members.push("ana@example.com");
   w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
   await w.pass();
-  w.push({ "docs/bens.md": null, "docs/ben-notes.md": "# Ben's\n" }, { renames: { "docs/bens.md": "docs/ben-notes.md" } });
+  w.push({ "docs/bens.md": null, "docs/ben-notes.md": "# Ben's\n", "docs/bm.md": null, "docs/Ben/bm.md": "# Ben's memo\n" }, { renames: { "docs/bens.md": "docs/ben-notes.md", "docs/bm.md": "docs/Ben/bm.md" } });
   w.clock += MIN;
   await w.pass();
-  assert.deepEqual(stateOf(w, "bens"), ["held", "moved-on-github", "docs/bens.md"]);
+  assert.deepEqual(stateOf(w, "bens"), ["held", "no-access", "docs/bens.md"]);
   assert.deepEqual(w.doc("bens").sync.detail, ["docs/ben-notes.md"]);
   assert.equal(w.item("bens").moved, "docs/ben-notes.md");
+  assert.deepEqual(stateOf(w, "bm"), ["held", "moved-on-github", "docs/bm.md"]);
+  assert.equal(w.item("bm").moved, "docs/Ben/bm.md");
   w.push({ "docs/plan.md": "# Plan, edited\n" });
   w.clock += MIN;
   await w.pass();
   assert.equal(w.doc("plan").currentVersion, "v2", "the pass did read the new head");
-  assert.equal(w.doc("bens").trashed, undefined, "never read as a deletion");
-  assert.deepEqual(stateOf(w, "bens"), ["held", "moved-on-github", "docs/bens.md"]);
+  for (const id of ["bens", "bm"]) assert.equal(w.doc(id).trashed, undefined, `${id} never read as a deletion`);
+  assert.deepEqual(stateOf(w, "bens"), ["held", "no-access", "docs/bens.md"]);
   assert.equal(w.item("bens").moved, "docs/ben-notes.md");
+  assert.deepEqual(stateOf(w, "bm"), ["held", "moved-on-github", "docs/bm.md"]);
+  assert.equal(w.item("bm").moved, "docs/Ben/bm.md");
 });
 
 test("a rename GitHub makes of a file Bikeshed's own commit made is a rename", async () => {
@@ -2983,7 +2991,7 @@ test("a file GitHub adds to a directory document Bikeshed moved goes with it, an
   assert.deepEqual(Object.keys(w.item("d").paths).sort(), theirs);
 });
 
-test("someone else's document GitHub edited and then renamed waits moved-on-github, even when the edit's pass died once it was in", async () => {
+test("someone else's document GitHub edited and then renamed where it is comes in renamed, never changed on both sides, even when the edit's pass died once it was in", async () => {
   const w = world();
   w.publish("bens", "hb", { title: "Bens", ...md("# Ben's\n"), by: "ben" });
   const d = w.doc("bens");
@@ -2994,8 +3002,8 @@ test("someone else's document GitHub edited and then renamed waits moved-on-gith
   await passDyingAfter(w, "docs/bens/versions/v2");
   w.push({ "docs/bens.md": null, "docs/ben-notes.md": "# Ben's, edited on GitHub\n" }, { renames: { "docs/bens.md": "docs/ben-notes.md" } });
   await w.pass();
-  assert.deepEqual(stateOf(w, "bens"), ["held", "moved-on-github", "docs/bens.md"]);
-  assert.deepEqual(w.doc("bens").sync.detail, ["docs/ben-notes.md"]);
+  assert.deepEqual(stateOf(w, "bens"), ["synced", undefined, "docs/ben-notes.md"]);
+  assert.deepEqual([w.doc("bens").fileName, w.doc("bens").folderId, w.doc("bens").currentVersion], ["ben-notes.md", "hb", "v2"], "renamed where it is, and no version more");
   assert.equal(w.item("bens").version, "v2", "its edit is agreed");
 });
 
@@ -3743,6 +3751,82 @@ test("GitHub renaming a placed document renames its file when Dana can edit it, 
   assert.deepEqual(w.doc("visa").sync.detail, ["docs/Guides/visas.md"]);
   assert.equal(w.item("visa").moved, "docs/Guides/visas.md");
   assert.deepEqual(gitWrites(w), [], "GitHub keeps both where it put them");
+});
+
+/**
+ * Ben's document at home in Dana's Handbook, trusted, sent once. Its membership is worked out as any is, so Dana, whose folder it
+ * is in, can edit it; `reader` gives it a record whose membership lets her read it and no more, which is what `renameFile` judges.
+ */
+async function bensAtHome(w, { reader = false } = {}) {
+  w.publish("bens", "hb", { title: "Bens", by: "ben", ...md("# Ben's\n") });
+  if (reader) {
+    const d = w.doc("bens");
+    d.members = [...d.members, "dana@example.com"].sort();
+  } else {
+    await w.run(() => persistDocMembership(w.db, w.db.collection("docs").doc("bens")));
+  }
+  w.doc("bens").trusted = true;
+  await w.pass();
+  assert.deepEqual(stateOf(w, "bens"), ["synced", undefined, "docs/bens.md"]);
+  assert.equal(w.doc("bens").editorMembers.includes("dana@example.com"), !reader);
+  w.clock += MIN;
+  w.gh.requests.length = 0;
+}
+
+test("GitHub renaming Ben's document where it is renames its file when Dana can edit it, mints no version, and logs file.renamed as GitHub", async () => {
+  const w = danas();
+  await bensAtHome(w);
+  w.push({ "docs/bens.md": null, "docs/ben-notes.md": "# Ben's\n" }, { renames: { "docs/bens.md": "docs/ben-notes.md" } });
+  await w.pass();
+  const d = w.doc("bens");
+  assert.deepEqual([d.fileName, d.title, d.folderId, d.ownerUid, d.currentVersion, d.trusted], ["ben-notes.md", "Bens", "hb", "u-ben", "v1", true], "its file name alone changes");
+  assert.deepEqual(stateOf(w, "bens"), ["synced", undefined, "docs/ben-notes.md"]);
+  assert.deepEqual([w.item("bens").path, w.item("bens").moved], ["docs/ben-notes.md", undefined]);
+  const byGithub = eventsOf(w, "bens").filter((e) => e.actor?.channel === "github");
+  assert.deepEqual(byGithub.map((e) => [e.type, e.audience, e.actor.uid, e.data]), [["file.renamed", "editors", "u-dana", { from: "bens.md", to: "ben-notes.md" }]]);
+  assert.deepEqual(gitWrites(w), [], "GitHub keeps it where it put it");
+});
+
+test("GitHub renaming Ben's document where it is waits no-access, there naming GitHub's place, when Dana can't edit it", async () => {
+  const w = danas();
+  await bensAtHome(w, { reader: true });
+  w.push({ "docs/bens.md": null, "docs/ben-notes.md": "# Ben's\n" }, { renames: { "docs/bens.md": "docs/ben-notes.md" } });
+  await w.pass();
+  assert.equal(w.doc("bens").fileName, "bens.md", "Bikeshed's own check refused it");
+  assert.deepEqual(stateOf(w, "bens"), ["held", "no-access", "docs/bens.md"]);
+  assert.deepEqual([w.doc("bens").sync.detail, w.doc("bens").sync.there], [["docs/ben-notes.md"], ["docs/ben-notes.md"]], "its links go where GitHub has it");
+  assert.equal(w.item("bens").moved, "docs/ben-notes.md");
+  assert.deepEqual(eventsOf(w, "bens").filter((e) => e.type === "file.renamed"), []);
+  assert.deepEqual(gitWrites(w), [], "GitHub keeps it where it put it");
+});
+
+test("GitHub moving Ben's document to another directory still waits moved-on-github", async () => {
+  const w = danas();
+  await bensAtHome(w);
+  w.push({ "docs/bens.md": null, "docs/Archive/bens.md": "# Ben's\n" }, { renames: { "docs/bens.md": "docs/Archive/bens.md" } });
+  await w.pass();
+  const d = w.doc("bens");
+  assert.deepEqual([d.folderId, d.fileName], ["hb", "bens.md"], "only Ben moves its home");
+  assert.deepEqual(stateOf(w, "bens"), ["held", "moved-on-github", "docs/bens.md"]);
+  assert.deepEqual([d.sync.detail, d.sync.there], [["docs/Archive/bens.md"], ["docs/Archive/bens.md"]]);
+  assert.equal(w.item("bens").moved, "docs/Archive/bens.md");
+  assert.deepEqual(folders(w, "Archive"), [], "and no folder is made for it");
+  assert.deepEqual(gitWrites(w), []);
+});
+
+test("GitHub moving Ben's document and renaming it at once waits whole, its new name never taken alone", async () => {
+  const w = danas();
+  await bensAtHome(w);
+  w.push({ "docs/bens.md": null, "docs/Archive/ben-notes.md": "# Ben's\n" }, { renames: { "docs/bens.md": "docs/Archive/ben-notes.md" } });
+  await w.pass();
+  const d = w.doc("bens");
+  assert.deepEqual([d.folderId, d.fileName], ["hb", "bens.md"], "neither its home nor its name");
+  assert.deepEqual(stateOf(w, "bens"), ["held", "moved-on-github", "docs/bens.md"]);
+  assert.deepEqual([d.sync.detail, d.sync.there], [["docs/Archive/ben-notes.md"], ["docs/Archive/ben-notes.md"]]);
+  assert.equal(w.item("bens").moved, "docs/Archive/ben-notes.md");
+  assert.deepEqual(eventsOf(w, "bens").filter((e) => e.type === "file.renamed"), []);
+  assert.deepEqual(folders(w, "Archive"), [], "and no folder is made for it");
+  assert.deepEqual(gitWrites(w), []);
 });
 
 test("GitHub's edit of a template listing named notes.md comes in at its directory, notes.md/, and its removal names who added the listing there now (ruling R77)", async () => {

@@ -55,7 +55,11 @@ import { nameKey } from "./names";
  *   GitHub's place as `moved`, while there is a reason: `changed-on-github`
  *   while Bikeshed has changed it, or has moved it somewhere else since (one
  *   moved to the same place on both sides only takes GitHub's edit, if any),
- *   and `moved-on-github` while it is someone else's. One a pass already took
+ *   and `moved-on-github`, moved to another directory, unless it is the
+ *   mapping owner's own at home or a listing they made of somebody else's:
+ *   renamed where it is, its name is anybody's who can edit it, which the
+ *   rename judges as the mapping's owner, holding it `no-access` when they
+ *   can't. One a pass already took
  *   to the place its record keeps, `moved`, before its record caught up, is
  *   where GitHub had it, never moved by Bikeshed: GitHub's next rename is
  *   followed from there. When GitHub has it somewhere else again, its record
@@ -745,12 +749,16 @@ function scopeOf(input: InboundInput): Scope {
     rec.shown ? [...new Set([...(doc.differs ?? []), ...(doc.unsent ?? [])])].filter((p) => Object.hasOwn(rec.shown!.copies, p) && !ignored(p, false)) : [];
   /**
    * Whether the mapping's owner may follow GitHub's rename of a document from
-   * `from` to `to`: one of their own at home; or a listing, renamed where it
-   * is, as anybody who can edit it may, or moved when the listing is theirs
-   * and the document isn't, so that only the listing ever moves.
+   * `from` to `to`. Renamed where it is, any document, at home or listed, whoever
+   * owns it: a name is anybody's who can edit it, which `renameFile`, run as
+   * the mapping's owner, judges, holding it `no-access` when they can't. Moved
+   * to another directory, a new name or not: one of their own at home, or a
+   * listing that is theirs of a document that isn't, so that only the listing
+   * ever moves. A home is its owner's alone to move, and a new name that
+   * comes with a move waits with it.
    */
   const mayFollow = (doc: InboundDoc, ownerUid: string, from: string, to: string) =>
-    doc.placedBy === undefined ? doc.ownerUid === ownerUid : dirOf(to) === dirOf(from) || (doc.placedBy === ownerUid && doc.ownerUid !== ownerUid);
+    dirOf(to) === dirOf(from) || (doc.placedBy === undefined ? doc.ownerUid === ownerUid : doc.placedBy === ownerUid && doc.ownerUid !== ownerUid);
 
   // Each folder's ancestors, itself first, and what lies in each folder's subtree.
   const chain = (id: string): string[] => {
