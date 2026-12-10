@@ -714,6 +714,11 @@
   color: var(--color-ink-muted);
   font-size: var(--fs-small);
 }
+/* Under an empty folder's empty state, it is centred as the empty state is. */
+.empty-state + .folder-readme-none {
+  justify-content: center;
+  margin-top: 0;
+}
 
 /* `/templates`, `/designs` and Built in's folders signed out: the public
  * platform folders alone, a level at a time, on pages of their own. */

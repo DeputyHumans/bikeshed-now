@@ -86,9 +86,9 @@ export interface Granting {
  * when it goes to another; an `isRoot` that does not name it goes too, and a
  * `via` that no longer says where it syncs from. Each is deleted key by key,
  * which a merge needs said explicitly. With nothing marked, a marker it had is
- * deleted, and an item that had none and gets none is `{}`, so nothing is
- * written. Who can read it is not asked: a public repository is the send's
- * to hold (ruling R47).
+ * deleted, and so is a folder's README pointer, and an item that had neither
+ * and gets none is `{}`, so nothing is written. Who can read it is not asked:
+ * a public repository is the send's to hold (ruling R47).
  *
  * Only a merge write may carry the result, since it can hold
  * `FieldValue.delete()`. A record being created has no `existing`, and then
@@ -118,8 +118,19 @@ export function syncHome(selfId: string, home: unknown, granting: ReadonlyArray<
     else if (Object.hasOwn(own, "via")) sync.via = FieldValue.delete();
     return { sync: { ...sync, root: from.root, conn: from.conn } };
   }
-  if ((existing as { sync?: unknown } | null | undefined)?.sync !== undefined) return { sync: FieldValue.delete() };
-  return {};
+  // A README pointer is a pass's, on a folder inside a tree: outside every tree it goes, with the marker.
+  const gone = pointerGone(existing);
+  if ((existing as { sync?: unknown } | null | undefined)?.sync !== undefined) return { sync: FieldValue.delete(), ...gone };
+  return gone;
+}
+
+/**
+ * A folder's README pointer, as a merge's delete of it when the record holds
+ * one (lib/github/send.ts `writeReadmes`): nothing for every other record, so
+ * an item outside every tree still writes nothing more (O3).
+ */
+function pointerGone(existing: unknown): Record<string, unknown> {
+  return existing !== null && typeof existing === "object" && Object.hasOwn(existing, "readme") ? { readme: FieldValue.delete() } : {};
 }
 
 /**
@@ -484,7 +495,7 @@ export function clearTreeMarkers(db: Firestore, rootFolderId: string, conn: stri
   const ours: Patch = (data) => {
     const sync = syncOf(data);
     if (!sync || sync.root !== rootFolderId || sync.conn !== conn) return {};
-    return { sync: FieldValue.delete(), ...(Object.hasOwn(data, "readme") ? { readme: FieldValue.delete() } : {}) };
+    return { sync: FieldValue.delete(), ...pointerGone(data) };
   };
   return walkTree(db, rootFolderId, conn, ours, ours, { rootId: rootFolderId, conn }, opts);
 }

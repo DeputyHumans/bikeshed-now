@@ -1149,9 +1149,15 @@ describe("GitHub sync from a folder", () => {
       expect(screen.queryByText("This folder has no README.")).toBeNull();
     });
 
-    it("leaves the empty state and a search as they were", async () => {
+    it("offers Add a README on an empty synced folder's empty state to its editors, and hides the frame during a search", async () => {
       serve({ available: true });
       await openFolderAt("/folder/plans", [synced({ readme: undefined })], []);
+      await waitFor(() => expect(add()).not.toBeNull());
+      expect(screen.getByText(EMPTY)).toBeTruthy();
+      expect(screen.getByText("This folder has no README.")).toBeTruthy();
+      cleanup();
+      forgetGitHubAvailability();
+      await openFolderAt("/folder/plans", [synced({ readme: undefined, ownerEmail: "dana@example.com", members: ["dana@example.com", "me@example.com"], editorMembers: ["dana@example.com"] } as Partial<FolderMeta>)], []);
       await act(async () => {});
       expect(screen.getByText(EMPTY)).toBeTruthy();
       expect(add()).toBeNull();

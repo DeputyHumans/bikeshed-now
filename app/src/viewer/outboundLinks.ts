@@ -120,6 +120,18 @@ function resolvedFor(resolve: ((rawHref: string) => string | undefined) | undefi
 }
 
 /**
+ * Follow an address a reader's click was handed: the app's page of a
+ * document in the app, through `go`, the router's navigate, when there is
+ * one, and anything else beside it. What the viewer's reading frame and a
+ * synced folder's README frame both do with a click `attachOutboundLinks`
+ * takes (useAnnotationLayer.ts, components/ReadmeFrame.tsx).
+ */
+export function follow(url: string, go?: (path: string) => void): void {
+  if (go && followable(url) === "app") go(url);
+  else openBeside(url);
+}
+
+/**
  * Take every click on a link that leaves `doc` and hand its address to `open`.
  * A link `resolve` answers for, by its href as written, is handed the answer
  * instead, when `followable` accepts it. With `githubAnchors`, a click on a

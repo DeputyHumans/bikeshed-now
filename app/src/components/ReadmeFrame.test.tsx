@@ -2,7 +2,7 @@
 // A synced folder's README below its list: its current version framed with no script, and Add a README where it has none (SPEC §27).
 
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { DocMeta, FolderMeta } from "../types";
@@ -20,9 +20,15 @@ const { uploadDoc, renameFileOf } = vi.hoisted(() => ({
 }));
 vi.mock("../upload", () => ({ uploadDoc }));
 vi.mock("../folders", () => ({ renameFileOf }));
+// Where a synced page's links go, as the server answers `POST /github {op: "links"}` (viewer/useSyncedLinks.ts).
+const { syncedLinks } = vi.hoisted(() => ({ syncedLinks: vi.fn(async (_docId: string, _entry: string, _hrefs: string[]) => ({}) as Record<string, string>) }));
+vi.mock("../github", async (importOriginal) => ({ ...(await importOriginal<typeof import("../github")>()), syncedLinks }));
 
-import { getDoc } from "../firestore";
+import { LINK_ATTR } from "../brand/dom";
+import { getDoc, getVersion } from "../firestore";
 import { READING_SANDBOX } from "../viewer/frameMode";
+import { authorHref } from "../viewer/outboundLinks";
+import { forgetSyncedLinks } from "../viewer/useSyncedLinks";
 import { readmeOf } from "../workspace/sync";
 import { FolderReadme } from "./ReadmeFrame";
 import { ToastProvider } from "./Toast";
@@ -48,15 +54,26 @@ function doc(overrides: Partial<DocMeta> = {}): DocMeta {
   } as DocMeta;
 }
 
+/** Where the app is, as the router has it. */
+function Where() {
+  const at = useLocation();
+  return <p data-testid="where">{`${at.pathname}${at.hash}`}</p>;
+}
+
 function mount(f: FolderMeta, docs: DocMeta[], editor = false) {
   return render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={["/folder/plans"]}>
       <ToastProvider>
-        <FolderReadme folder={f} docs={docs} editor={editor} />
+        <Routes>
+          <Route path="/folder/:id" element={<FolderReadme folder={f} docs={docs} editor={editor} />} />
+          <Route path="*" element={null} />
+        </Routes>
+        <Where />
       </ToastProvider>
     </MemoryRouter>,
   );
 }
+const where = () => screen.getByTestId("where").textContent;
 
 const frame = () => document.querySelector("iframe");
 const add = () => screen.queryByRole("button", { name: "Add a README" });
@@ -76,12 +93,40 @@ const textOf = (file: File) =>
     reader.readAsText(file);
   });
 
+/** The README's page as the frame would load it: at its content address, so its links are asked about from there. */
+function loadPage(html: string, { deaf = false } = {}): Document {
+  const inner = fill(html);
+  Object.defineProperty(inner, "URL", { configurable: true, value: `${window.location.origin}/content/r1/v3/index.html` });
+  if (deaf) {
+    // WebKit, in a frame sandboxed without scripts: every listener the parent adds is accepted and never called (viewer/frameWatch.ts).
+    const never = () => {};
+    Object.defineProperty(inner, "addEventListener", { configurable: true, value: never });
+    Object.defineProperty(inner.defaultView!, "addEventListener", { configurable: true, value: never });
+  }
+  act(() => {
+    fireEvent.load(frame()!);
+  });
+  return inner;
+}
+const click = (el: Element) => act(() => {
+  el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+});
+
+const LINKED = `<h1>Plans</h1><p><a id="travel" href="./travel.md#costs">Travel</a> <a id="gh" href="../elsewhere/x.md">Elsewhere</a></p><h2 id="toc-target">Contents</h2><p><a id="toc" href="#whats-new">What's new</a></p><h2>What's new?</h2>`;
+const ANSWER = { "./travel.md#costs": "/d/travel#costs", "../elsewhere/x.md": "https://github.com/acme/handbook/blob/main/elsewhere/x.md" };
+
 beforeEach(() => {
   vi.mocked(getDoc).mockClear();
   uploadDoc.mockClear();
   renameFileOf.mockClear();
+  syncedLinks.mockReset();
+  syncedLinks.mockResolvedValue(ANSWER);
+  forgetSyncedLinks();
 });
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 describe("the README frame", () => {
   it("frames the README's current version under the reading sandbox, from the head's page", async () => {
@@ -95,7 +140,9 @@ describe("the README frame", () => {
     expect(add()).toBeNull();
   });
 
-  it("follows the page's height up to 80% of the viewport, and opens its links beside it", async () => {
+  it("follows the page's height up to 80% of the viewport, and opens a link out of it beside it", async () => {
+    const opened = vi.fn();
+    vi.stubGlobal("open", opened);
     mount(folder(), [doc()]);
     await waitFor(() => expect(frame()).not.toBeNull());
     const inner = fill(`<h1>Plans</h1><p><a id="out" href="https://example.com/guide">Guide</a></p>`);
@@ -105,8 +152,9 @@ describe("the README frame", () => {
     });
     expect(frame()!.style.height).toBe("640px");
     expect(frame()!.style.maxHeight).toBe("80vh");
-    const link = inner.getElementById("out")!;
-    expect([link.getAttribute("target"), link.getAttribute("rel"), link.getAttribute("href")]).toEqual(["_blank", "noopener noreferrer", "https://example.com/guide"]);
+    click(inner.getElementById("out")!);
+    expect(opened).toHaveBeenCalledWith("https://example.com/guide", "_blank", "noopener,noreferrer");
+    expect(where()).toBe("/folder/plans");
   });
 
   it("shows nothing for a stale pointer: another folder's document, one in the Trash, one renamed away, one not in the list", async () => {
@@ -130,6 +178,64 @@ describe("the README frame", () => {
     expect(frame()).toBeNull();
     expect(add()).toBeNull();
     expect(screen.queryByText("This folder has no README.")).toBeNull();
+  });
+});
+
+describe("the README's links, as the viewer's", () => {
+  it("asks where its relative links go, follows one to another synced page in the app, and opens a GitHub link beside it", async () => {
+    const opened = vi.fn();
+    vi.stubGlobal("open", opened);
+    mount(folder(), [doc()]);
+    await waitFor(() => expect(frame()).not.toBeNull());
+    const page = loadPage(LINKED);
+    await waitFor(() => expect(syncedLinks).toHaveBeenCalledWith("r1", "index.html", ["./travel.md#costs", "../elsewhere/x.md"]));
+    await act(async () => {});
+    click(page.getElementById("gh")!);
+    expect(opened).toHaveBeenCalledWith("https://github.com/acme/handbook/blob/main/elsewhere/x.md", "_blank", "noopener,noreferrer");
+    expect(where()).toBe("/folder/plans");
+    click(page.getElementById("travel")!);
+    expect(where()).toBe("/d/travel#costs");
+    expect(opened).toHaveBeenCalledTimes(1);
+  });
+
+  it("scrolls to a GitHub anchor inside the frame, leaving the app where it is", async () => {
+    mount(folder(), [doc()]);
+    await waitFor(() => expect(frame()).not.toBeNull());
+    const page = loadPage(LINKED);
+    const heading = [...page.querySelectorAll("h2")].find((h) => h.textContent === "What's new?")!;
+    const scrolled = vi.fn();
+    Object.defineProperty(heading, "scrollIntoView", { configurable: true, value: scrolled });
+    click(page.getElementById("toc")!);
+    expect(scrolled).toHaveBeenCalledTimes(1);
+    expect(where()).toBe("/folder/plans");
+  });
+
+  it("follows no GitHub anchor in a README that isn't Markdown", async () => {
+    vi.mocked(getVersion).mockResolvedValueOnce({ versionId: "v3", entry: "index.html", format: "html" } as never);
+    mount(folder(), [doc()]);
+    await waitFor(() => expect(frame()).not.toBeNull());
+    const page = loadPage(LINKED);
+    const heading = [...page.querySelectorAll("h2")].find((h) => h.textContent === "What's new?")!;
+    const scrolled = vi.fn();
+    Object.defineProperty(heading, "scrollIntoView", { configurable: true, value: scrolled });
+    click(page.getElementById("toc")!);
+    expect(scrolled).not.toHaveBeenCalled();
+  });
+
+  it("where the frame hears no clicks, gives each link where it goes and opens it beside, keeping the author's href to put back", async () => {
+    mount(folder(), [doc()]);
+    await waitFor(() => expect(frame()).not.toBeNull());
+    const page = loadPage(LINKED, { deaf: true });
+    const travel = page.getElementById("travel")!;
+    await waitFor(() => expect(travel.getAttribute("href")).toBe(`${window.location.origin}/d/travel#costs`));
+    expect([travel.getAttribute("target"), travel.getAttribute("rel")]).toEqual(["_blank", "noopener noreferrer"]);
+    const gh = page.getElementById("gh")!;
+    expect([gh.getAttribute("href"), gh.getAttribute("target")]).toEqual(["https://github.com/acme/handbook/blob/main/elsewhere/x.md", "_blank"]);
+    // Saved as the viewer saves it, so what the author wrote is what restoreLinks puts back.
+    for (const [el, href] of [[travel, "./travel.md#costs"], [gh, "../elsewhere/x.md"]] as const) {
+      expect(el.hasAttribute(LINK_ATTR)).toBe(true);
+      expect(authorHref(el)).toBe(href);
+    }
   });
 });
 
@@ -187,6 +293,15 @@ describe("Add a README", () => {
   it("is not offered in a Templates or Design systems folder", async () => {
     mount(folder({ readme: undefined, kind: "template" }), [], true);
     await act(async () => {});
+    expect(add()).toBeNull();
+  });
+
+  it("keeps the document when it can't be named README.md, and says so in the server's words", async () => {
+    renameFileOf.mockRejectedValueOnce(new Error("Another document here is named README.md."));
+    mount(folder({ readme: undefined }), [], true);
+    fireEvent.click(add()!);
+    expect(await screen.findByText("Added the README, but couldn't name it README.md: Another document here is named README.md.")).toBeTruthy();
+    expect(renameFileOf).toHaveBeenCalledWith("new-readme", "README.md");
     expect(add()).toBeNull();
   });
 

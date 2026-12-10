@@ -193,6 +193,31 @@ test("a folder moved into a synced tree marks everything in it; moved out, all o
   assert.equal(w.mark("docs/d2"), "absent");
 });
 
+test("a folder moved out of a synced tree loses its README pointer with its marker, everything beneath it too; within the tree it keeps it", async () => {
+  // A README pointer is the pass's, on a folder in a connected tree alone (SPEC §27, N4): the move that takes the marker takes it.
+  const w = world({
+    "folders/R": folder("R", "Policies", null, [], { sync: R_ROOT, readme: "d" }),
+    "folders/C": folder("C", "Contracts", "R", ["R"], { sync: IN_R, readme: "d2" }),
+    "folders/C1": folder("C1", "Clauses", "C", ["R", "C"], { sync: IN_R, readme: "c1" }),
+  });
+  const pointer = (path) => (Object.hasOwn(w.store.get(path), "readme") ? w.store.get(path).readme : "absent");
+  assert.equal((await w.web({ kind: "folder", id: "C1", op: "move", targetFolderId: "R" })).status, 200);
+  assert.equal(pointer("folders/C1"), "c1", "moved within the tree: its pointer stays, for the pass to judge");
+  assert.equal((await w.web({ kind: "folder", id: "C1", op: "move", targetFolderId: "C" })).status, 200);
+  assert.equal((await w.web({ kind: "folder", id: "C", op: "move", targetFolderId: "Q" })).status, 200);
+  for (const path of ["folders/C", "folders/C1"]) {
+    assert.equal(w.mark(path), "absent", path);
+    assert.equal(pointer(path), "absent", path);
+  }
+  assert.equal(pointer("folders/R"), "d", "the root's stays");
+  // A record that still held one outside every tree loses it on its next recompute, and one that never had one writes nothing for it.
+  const { inheritedMarker } = markerLib();
+  assert.deepEqual(Object.keys(inheritedMarker("x", null, { sync: IN_R, readme: "d" })).sort(), ["readme", "sync"]);
+  assert.deepEqual(Object.keys(inheritedMarker("x", null, { readme: "d" })), ["readme"]);
+  assert.deepEqual(inheritedMarker("x", null, { name: "Plain" }), {});
+  assert.equal(Object.hasOwn(inheritedMarker("x", { sync: IN_R }, { sync: IN_R, readme: "d" }), "readme"), false, "still in a tree: the pass's to judge");
+});
+
 test("an item keeps its sync status through a move within its connection and loses it on a move to another", async () => {
   const status = { state: "synced", path: "policies/d.md", at: STAMP };
   const w = world({ "docs/d": doc("d", "R", { sync: { ...IN_R, ...status } }) });

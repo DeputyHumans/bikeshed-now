@@ -18,7 +18,7 @@ import {
 import { usePrefersReducedMotion } from "../hooks/useMediaQuery";
 import type { Annotation } from "../types";
 import type { FrameMode } from "./frameMode";
-import { attachOutboundLinks, followable, openBeside } from "./outboundLinks";
+import { attachOutboundLinks, follow } from "./outboundLinks";
 
 /**
  * LEG 1 of the four that keep decoration out of saved bytes.
@@ -120,12 +120,7 @@ export function useAnnotationLayer(options: {
   // target and rel it changed, before the editor attaches (LEG 2).
   useEffect(() => {
     if (!enabled || !doc) return;
-    const open = (url: string) => {
-      const go = goRef.current;
-      if (go && followable(url) === "app") go(url);
-      else openBeside(url);
-    };
-    return attachOutboundLinks(doc, open, resolve, { githubAnchors });
+    return attachOutboundLinks(doc, (url) => follow(url, goRef.current), resolve, { githubAnchors });
   }, [enabled, doc, epoch, resolve, githubAnchors]);
 
   useEffect(() => {

@@ -1413,12 +1413,13 @@ export function DocList({
               </>
             )}
             <MoreItems list={batch} />
-            {/* Below the list, as GitHub shows a directory's README: a synced folder's own, never while a search spans every folder (SPEC §27). */}
-            {view === "folder" && current && !search ? (
-              <FolderReadme key={current.folderId} folder={current} docs={allDocs} editor={!locked && isDocEditor(current, me)} />
-            ) : null}
           </>
         )}
+        {/* Below the list, as GitHub shows a directory's README, or below the empty state, where its editors can add one: a synced
+            folder's own, once the lists have loaded, and never while a search spans every folder (SPEC §27). */}
+        {view === "folder" && current && !search && !loading && !foldersLoading ? (
+          <FolderReadme key={current.folderId} folder={current} docs={allDocs} editor={!locked && isDocEditor(current, me)} />
+        ) : null}
       </div>
 
       {workspaceDrop.over ? (

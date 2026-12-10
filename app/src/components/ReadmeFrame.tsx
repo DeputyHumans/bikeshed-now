@@ -2,17 +2,19 @@
 // A synced folder's README below its list, as GitHub shows a directory's, and Add a README where it has none (SPEC §27).
 
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 
+import { useAuth } from "../auth";
 import { renameFileOf } from "../folders";
 import { uploadDoc } from "../upload";
-import { contentBase, READING_SANDBOX } from "../viewer/frameMode";
-import { retargetOutboundLinks } from "../viewer/outboundLinks";
+import { contentBase, READING_SANDBOX, type FrameMode } from "../viewer/frameMode";
+import { attachOutboundLinks, follow } from "../viewer/outboundLinks";
+import { asksSyncedLinks, followsGitHubAnchors, useSyncedLinks } from "../viewer/useSyncedLinks";
 import { kindOf } from "../workspace/spaces";
 import { README_WORDS, readmeOf, readmeWaiting } from "../workspace/sync";
 import type { DocMeta, FolderMeta } from "../types";
 import { useToast } from "./Toast";
-import { headOf } from "./UsePanel";
+import { headOf, type Head } from "./UsePanel";
 
 /** How tall the frame may grow, its page scrolling inside it beyond that. */
 const MAX_HEIGHT = "80vh";
@@ -33,45 +35,65 @@ export function FolderReadme({ folder, docs, editor }: { folder: FolderMeta; doc
 
 /**
  * A README's current version as the viewer serves it (UsePanel.tsx `headOf`),
- * in the reading frame's sandbox: no script, ever, and its links opening
- * beside it (outboundLinks.ts `retargetOutboundLinks`), put back as the
- * author wrote them when it goes. Its height follows its page's on load, up
- * to `MAX_HEIGHT`.
+ * in the reading frame's sandbox: no script, ever. Its links work as the
+ * viewer's do, through the same functions (viewer/useSyncedLinks.ts,
+ * outboundLinks.ts): a relative link to another synced page, as the server
+ * answered for this signed-in reader, goes there in the app through the
+ * router; one to a file on GitHub, or anywhere else off the page, opens
+ * beside it; in a Markdown README a GitHub-style anchor scrolls the frame
+ * to its heading. Where the frame hears no clicks, each such link's href,
+ * target and rel are set while it is shown and put back as the author wrote
+ * them when the page reloads or the frame goes, as in the viewer, so nothing
+ * reaches the README's bytes. Its height follows its page's on load, up to
+ * `MAX_HEIGHT`.
  */
 export function ReadmeFrame({ doc }: { doc: DocMeta }) {
-  const [src, setSrc] = useState<string | null>(null);
+  const { user, gate } = useAuth();
+  const navigate = useNavigate();
+  // Read at click time, so a new navigate never re-attaches the links.
+  const go = useRef(navigate);
+  go.current = navigate;
+  const [head, setHead] = useState<Head | null>(null);
+  const [page, setPage] = useState<{ doc: Document; epoch: number } | null>(null);
   const [height, setHeight] = useState<number | null>(null);
   const frame = useRef<HTMLIFrameElement>(null);
-  const restore = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     let live = true;
-    void headOf(doc.docId).then((head) => {
-      if (live) setSrc(head ? `${contentBase(doc.docId, head.version)}${head.entry}` : null);
+    setPage(null);
+    void headOf(doc.docId).then((found) => {
+      if (live) setHead(found);
     });
     return () => {
       live = false;
     };
   }, [doc.docId, doc.currentVersion]);
 
-  useEffect(
-    () => () => {
-      restore.current?.();
-      restore.current = null;
-    },
-    [],
-  );
+  const mode: FrameMode | null = head ? { kind: "reading", versionId: head.version, draft: false, sandboxed: true } : null;
+  const resolve = useSyncedLinks({
+    enabled: mode !== null && asksSyncedLinks({ signedIn: gate === "ready" && Boolean(user), sync: doc.sync, mode }),
+    account: user?.uid ?? null,
+    docId: doc.docId,
+    version: head?.version ?? null,
+    doc: page?.doc ?? null,
+    epoch: page?.epoch ?? 0,
+  });
+  const githubAnchors = head?.format !== undefined && followsGitHubAnchors({ sync: doc.sync, format: head.format });
+
+  // Again whenever the server's answer arrives, as the viewer's layer does; its cleanup puts back whatever it set.
+  useEffect(() => {
+    if (!page) return;
+    return attachOutboundLinks(page.doc, (url) => follow(url, go.current), resolve, { githubAnchors });
+  }, [page, resolve, githubAnchors]);
 
   const loaded = () => {
-    restore.current?.();
-    restore.current = null;
-    const page = frame.current?.contentDocument;
-    if (!page?.documentElement) return;
-    restore.current = retargetOutboundLinks(page);
-    setHeight(page.documentElement.scrollHeight);
+    const shown = frame.current?.contentDocument;
+    if (!shown?.documentElement) return;
+    setPage((was) => ({ doc: shown, epoch: (was?.epoch ?? 0) + 1 }));
+    setHeight(shown.documentElement.scrollHeight);
   };
 
-  if (!src) return null;
+  if (!head) return null;
   return (
     <section className="folder-readme">
       <h2 className="folder-readme-name">
@@ -82,7 +104,7 @@ export function ReadmeFrame({ doc }: { doc: DocMeta }) {
         className="folder-readme-frame"
         title={doc.fileName}
         sandbox={READING_SANDBOX}
-        src={src}
+        src={`${contentBase(doc.docId, head.version)}${head.entry}`}
         onLoad={loaded}
         style={{ ...(height !== null ? { height: `${height}px` } : {}), maxHeight: MAX_HEIGHT }}
       />
@@ -90,11 +112,16 @@ export function ReadmeFrame({ doc }: { doc: DocMeta }) {
   );
 }
 
+/** What went wrong, as the server said it. */
+const wordsOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
 /**
  * Add a README: `README.md`, titled with the folder's name and starting
  * with it as a heading, uploaded into the folder, then given that file name,
  * which a title alone wouldn't give it. The next pass points the folder at
- * it; meanwhile nothing more is offered (`readmeWaiting`).
+ * it; meanwhile nothing more is offered (`readmeWaiting`). A document the
+ * server won't give the name stays as it was made, and the person is told
+ * why, in the server's words, to rename it from its menu.
  */
 function AddReadme({ folder }: { folder: FolderMeta }) {
   const toast = useToast();
@@ -106,10 +133,11 @@ function AddReadme({ folder }: { folder: FolderMeta }) {
     try {
       const file = new File([`# ${folder.name}\n`], "README.md", { type: "text/markdown" });
       const made = await uploadDoc(file, { title: folder.name, folderId: folder.folderId });
-      await renameFileOf(made.docId, "README.md");
+      // It is made: whatever the name, it stays, and it can be renamed from its menu.
       setAdded(true);
+      await renameFileOf(made.docId, "README.md").catch((error: unknown) => toast.error(README_WORDS.unnamed(wordsOf(error))));
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error));
+      toast.error(wordsOf(error));
     } finally {
       setBusy(false);
     }

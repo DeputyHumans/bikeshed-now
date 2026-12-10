@@ -1028,8 +1028,16 @@ export function shownFileName(doc: Pick<DocMeta, "sync" | "fileName">): string |
 /** A README's file name (N4): `README.md` in any case, `.markdown` too, as a sync pass reads it (lib/github/classify.ts `isReadme`). */
 export const README_NAME = /^readme\.(md|markdown)$/i;
 
-/** A synced folder's README area while it has none, for its editors: a sentence and a button. */
-export const README_WORDS = { none: "This folder has no README.", add: "Add a README" } as const;
+/**
+ * A synced folder's README area while it has none, for its editors: a
+ * sentence and a button, and what Add a README says when it made the
+ * document but the server wouldn't give it the name, in the server's words.
+ */
+export const README_WORDS = {
+  none: "This folder has no README.",
+  add: "Add a README",
+  unnamed: (why: string) => `Added the README, but couldn't name it README.md: ${why}`,
+} as const;
 
 /**
  * A Markdown document a folder could call its README: at home in that
