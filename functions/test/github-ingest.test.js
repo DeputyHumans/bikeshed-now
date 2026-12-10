@@ -3868,6 +3868,32 @@ for (const edit of [false, true]) {
   });
 }
 
+test("a listing GitHub moves back to its record's place while a draft is saved waits, pass after pass, keeping both places, and is followed back once the draft goes, never carried in a pull request (seed 94002684; rulings R87, R93)", async () => {
+  const w = await travelTakenUp();
+  w.doc("travel").draft = draftOf(w, "travel", "docs/travel/drafts/d1", "# Travel, drafted\n");
+  w.push({ "docs/travel.md": null, "docs/Guides/travel.md": "# Travel\n" }, { renames: { "docs/travel.md": "docs/Guides/travel.md" } });
+  for (let i = 0; i < 2; i++) {
+    await w.pass();
+    w.clock += MIN;
+    const r = w.item("travel");
+    assert.deepEqual(stateOf(w, "travel").slice(0, 2), ["held", "changed-on-github"], `changed on both sides, a move against a draft, pass ${i + 1}`);
+    assert.deepEqual([r.path, r.moved, r.followed], ["docs/Guides/travel.md", "docs/Guides/travel.md", "docs/travel.md"], `GitHub's place, its record's own, beside where the pass took it, pass ${i + 1}`);
+    assert.equal(r.pr, undefined, `no pull request of its own, pass ${i + 1}`);
+    assert.deepEqual(w.gh.state.pulls[101] ?? [], [], `a move is no change a pull request carries, pass ${i + 1}`);
+    assert.deepEqual(listedAt(w, "travel"), [["u-dana", "hb"]]);
+  }
+  // Dana discards the draft: GitHub's move home is followed, and nothing of it is left at the place the pass took it to.
+  delete w.doc("travel").draft;
+  await w.pass();
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(listedAt(w, "travel"), [["u-dana", "guides"]], "her listing followed back");
+  assert.deepEqual(stateOf(w, "travel"), ["synced", undefined, "docs/Guides/travel.md"]);
+  assert.deepEqual([w.item("travel").path, w.item("travel").moved, w.item("travel").followed, w.item("travel").by], ["docs/Guides/travel.md", undefined, undefined, "u-dana"]);
+  assert.deepEqual(Object.keys(w.files()).filter((p) => p.endsWith("travel.md")), ["docs/Guides/travel.md"], "once on GitHub, where GitHub put it");
+  assert.deepEqual(w.gh.state.pulls[101] ?? [], []);
+});
+
 test("GitHub renaming a placed document renames its file when Dana can edit it, and waits no-access when she can't", async () => {
   const w = danas();
   await sams(w, "travel", { editors: ["ben@example.com"] });
