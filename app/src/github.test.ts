@@ -27,6 +27,7 @@ import {
   nudge,
   onGitHubUrl,
   pauseMapping,
+  placeOnGitHub,
   preview,
   pullUrl,
   removeMapping,
@@ -427,14 +428,41 @@ describe("links to GitHub's pages (SPEC §27)", () => {
 
   it("gives nothing to a document never sent, one GitHub holds no file of, or one whose root can't be read", () => {
     expect(docOnGitHub(doc({ root: "r", conn: "c", path: "docs/a.md" }), all, W)).toBeNull();
-    expect(docOnGitHub(doc({ root: "r", conn: "c", path: "docs/a.md", sent: true, there: [] }), all, W)).toBeNull();
+    expect(docOnGitHub(doc({ root: "r", conn: "c", state: "held", reason: "changed-on-github", path: "docs/a.md", sent: true, there: [] }), all, W)).toBeNull();
     expect(docOnGitHub(doc({ root: "r", conn: "c", path: "docs/a.md", sent: true }), [mid, leaf], W)).toBeNull();
     expect(docOnGitHub(doc(undefined), all, W)).toBeNull();
   });
 
-  it("goes to where GitHub holds it now when it says so", () => {
-    const got = docOnGitHub(doc({ root: "r", conn: "c", state: "held", path: "docs/a.md", there: ["docs/b.md", "docs/c.md"] }), all, W);
+  it("goes to where GitHub moved it when it holds nothing at its own place", () => {
+    const got = docOnGitHub(doc({ root: "r", conn: "c", state: "held", reason: "changed-on-github", path: "docs/a.md", there: ["docs/b.md", "docs/c.md"] }), all, W);
     expect(got?.view).toBe(`${W}/acme/handbook/blob/main/docs/b.md`);
     expect(got?.history).toBe(`${W}/acme/handbook/commits/main/docs/b.md`);
+  });
+
+  it("stays on a held document's own place while GitHub still has it there, whatever sorts before it in there", () => {
+    // A loose page held for a picture GitHub changed: `there` holds the picture and the page, sorted, so the picture comes first.
+    const page = docOnGitHub(doc({ root: "r", conn: "c", state: "held", reason: "changed-on-github", path: "docs/plan.md", sent: true, detail: ["docs/a.png"], there: ["docs/a.png", "docs/plan.md"] }), all, W);
+    expect(page).toEqual({
+      view: `${W}/acme/handbook/blob/main/docs/plan.md`,
+      edit: `${W}/acme/handbook/edit/main/docs/plan.md`,
+      history: `${W}/acme/handbook/commits/main/docs/plan.md`,
+    });
+    // A directory document's own place is its directory, never a file in it, so it has no Edit, as when it isn't held.
+    const deck = docOnGitHub(doc({ root: "r", conn: "c", state: "held", reason: "changed-on-github", path: "docs/deck", sent: true, there: ["docs/deck/a.png", "docs/deck/index.md"] }), all, W);
+    expect(deck).toEqual({ view: `${W}/acme/handbook/blob/main/docs/deck`, history: `${W}/acme/handbook/commits/main/docs/deck` });
+  });
+
+  it("decides where GitHub has a document by the rule its words use: its own place, else where GitHub moved it, else none", () => {
+    const at = (reason: string | undefined, path: string, there?: string[]) => placeOnGitHub(reason as never, { path, ...(there ? { there } : {}) });
+    expect(at("changed-on-github", "docs/plan.md", ["docs/a.png", "docs/plan.md"])).toBe("docs/plan.md");
+    expect(at("changed-on-github", "docs/deck", ["docs/deck/a.png"])).toBe("docs/deck");
+    expect(at("moved-on-github", "docs/plan.md", ["docs/plans/plan.md"])).toBe("docs/plans/plan.md");
+    // A path that only starts the same is somewhere else.
+    expect(at("page-gone-on-github", "docs/deck", ["docs/deck-2/index.md"])).toBe("docs/deck-2/index.md");
+    expect(at("changed-on-github", "docs/plan.md", [])).toBeNull();
+    // A status that doesn't say, or a reason that never says, keeps what it always had.
+    expect(at("changed-on-github", "docs/plan.md")).toBeUndefined();
+    expect(at("editing", "docs/plan.md", ["docs/b.md"])).toBeUndefined();
+    expect(at(undefined, "docs/plan.md", ["docs/b.md"])).toBeUndefined();
   });
 });

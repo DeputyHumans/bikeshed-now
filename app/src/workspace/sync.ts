@@ -2,7 +2,7 @@
 // Every word GitHub sync says about an item, in one place: chips, reasons, pauses, audiences, filings, what connecting brings in, the comments banner, a file name and a folder's README (SPEC §27).
 
 import type { DocMeta, DocSync, FolderMeta, ItemReason, ItemState, PageReason, Role, SyncState } from "../types";
-import { syncRootOf as rootMarker, type GitHubRepo, type PreviewCounts, type PreviewRow } from "../github";
+import { gitHubHas, placeOnGitHub, syncRootOf as rootMarker, type GitHubRepo, type PreviewCounts, type PreviewRow } from "../github";
 import type { IconName } from "../components/Icon";
 import { isTrashed } from "../trash";
 import { isDocEditor, type RoleRecord } from "../roles";
@@ -343,21 +343,6 @@ const STATES: Record<ItemState, true> = { synced: true, held: true, refused: tru
 const isReason = (r: unknown): r is ItemReason => typeof r === "string" && Object.hasOwn(REASONS, r);
 const isState = (s: unknown): s is ItemState => typeof s === "string" && Object.hasOwn(STATES, s);
 
-/** The reasons whose status says where GitHub has the document now (`there`), as the server writes it (ruling 5a-R57). */
-const PLACED: ReadonlySet<ItemReason> = new Set<ItemReason>(["changed-on-github", "moved-on-github", "page-gone-on-github"]);
-
-/**
- * Where GitHub has a document now, by its status's `there`: only for a reason that says so, and undefined for a status written
- * before the server said it, which keeps the words and the link it always had until the next pass writes it again.
- */
-function gitHubHas(reason: ItemReason | undefined, sync: Pick<DocSync, "there">): string[] | undefined {
-  if (reason === undefined || !PLACED.has(reason) || !Array.isArray(sync.there)) return undefined;
-  return sync.there.filter((p): p is string => typeof p === "string" && p !== "");
-}
-
-/** A path at a document's own place on GitHub: the place itself, or a file inside it, never one that only starts the same. */
-const atOrIn = (path: string, place: string) => path === place || path.startsWith(`${place}/`);
-
 /**
  * Names a reason's words may need that the marker does not hold: the repository and who can read it there, the folder that lists
  * the document, and who added it. `pathShown`: the caller prints the document's path before the words (the manage view), so the
@@ -484,17 +469,18 @@ export function itemWords(
     case "changed-on-github": {
       // GitHub holds none of it, or holds it only somewhere other than where Bikeshed last sent it: removed, or renamed, while it
       // waited, which "changed" would misstate (ruling 5a-R57). A status that doesn't say where GitHub has it says what it always said.
-      const has = gitHubHas(reason, sync);
-      if (has?.length === 0) {
+      // Where GitHub has it is decided in one place (app/src/github.ts `placeOnGitHub`), which its links use too.
+      const place = placeOnGitHub(reason, sync);
+      if (place === null) {
         return {
           fact: `${(!ctx.pathShown && (sync.path || file)) || "It"} was removed on GitHub after Bikeshed last sent it, and this document has changed here since. Bikeshed doesn't put back what was removed there, so its newer versions stay here for now.`,
           fix: "To keep it, put the file back on GitHub. To let it go, move this document to the Trash.",
         };
       }
       const own = sync.path;
-      if (has !== undefined && own && !has.some((p) => atOrIn(p, own))) {
+      if (place !== undefined && own && place !== own) {
         return {
-          fact: `${ctx.pathShown ? "It" : own} was renamed on GitHub to ${has[0]} after Bikeshed last sent it, and this document has changed here since. Bikeshed never overwrites a change made there, so its newer versions stay here for now.`,
+          fact: `${ctx.pathShown ? "It" : own} was renamed on GitHub to ${place} after Bikeshed last sent it, and this document has changed here since. Bikeshed never overwrites a change made there, so its newer versions stay here for now.`,
           fix: "Open it on GitHub to see where it went.",
         };
       }

@@ -3,7 +3,7 @@
 
 import { ApiError, SIGN_IN_AGAIN, get, postWithIdToken, type IdTokenOptions } from "./api";
 import { auth } from "./firebase";
-import type { DocMeta, FolderMeta, SyncMarker, SyncState } from "./types";
+import type { DocMeta, DocSync, FolderMeta, ItemReason, SyncMarker, SyncState } from "./types";
 import { followable } from "./viewer/outboundLinks";
 
 /**
@@ -283,10 +283,39 @@ export function folderRepoPath(folder: FolderMeta, folders: readonly FolderMeta[
 
 const PAGE_FILE = /\.(md|markdown|html|htm)$/i;
 
+/** The reasons whose status says where GitHub has the document now (`there`), as the server writes it (ruling 5a-R57). */
+const PLACED: ReadonlySet<ItemReason> = new Set<ItemReason>(["changed-on-github", "moved-on-github", "page-gone-on-github"]);
+
 /**
- * A synced document's pages on GitHub, once it has reached there and where it can be found: its record's `there` names where GitHub
- * holds it now (none when it holds no file of it), otherwise its path once sent. Edit only for a page, which GitHub's editor opens.
- * Null when the person's list lacks the root, whose marker names the repository.
+ * Where GitHub has a document now, by its status's `there`: only for a reason that says so, and undefined for a status written
+ * before the server said it, which keeps the words and the link it always had until the next pass writes it again.
+ */
+export function gitHubHas(reason: ItemReason | undefined, sync: Pick<DocSync, "there">): string[] | undefined {
+  if (reason === undefined || !PLACED.has(reason) || !Array.isArray(sync.there)) return undefined;
+  return sync.there.filter((p): p is string => typeof p === "string" && p !== "");
+}
+
+/** A path at a document's own place on GitHub: the place itself, or a file inside it, never one that only starts the same. */
+const atOrIn = (path: string, place: string) => path === place || path.startsWith(`${place}/`);
+
+/**
+ * Where GitHub has a document now, by the rule that decides its words (app/src/workspace/sync.ts `itemWords`), which is the one
+ * the server keeps whole when it cuts `there` (functions/src/lib/github/send.ts `decidingPath`): its own place, `path`, while
+ * GitHub holds anything at it or inside it, whatever sorts before it; else the first of `there`, where GitHub moved it. Null when
+ * GitHub holds none of it, and undefined for a status that doesn't say (`gitHubHas`).
+ */
+export function placeOnGitHub(reason: ItemReason | undefined, sync: Pick<DocSync, "there" | "path">): string | null | undefined {
+  const has = gitHubHas(reason, sync);
+  if (has === undefined) return undefined;
+  if (has.length === 0) return null;
+  const own = sync.path;
+  return own && has.some((p) => atOrIn(p, own)) ? own : has[0];
+}
+
+/**
+ * A synced document's pages on GitHub, once it has reached there and where it can be found: where its status says GitHub holds it
+ * now (`placeOnGitHub`, none when it holds no file of it), otherwise its path once sent. Edit only for a page, which GitHub's
+ * editor opens. Null when the person's list lacks the root, whose marker names the repository.
  */
 export function docOnGitHub(
   doc: Pick<DocMeta, "sync">,
@@ -295,10 +324,10 @@ export function docOnGitHub(
 ): { view: string; edit?: string; history: string } | null {
   const sync = doc.sync;
   if (!sync || !filled(sync.root) || !filled(sync.conn)) return null;
-  const there = Array.isArray(sync.there) ? sync.there.filter(filled) : null;
-  if (there !== null && there.length === 0) return null;
-  if (there === null && sync.sent !== true) return null;
-  const path = there?.[0] ?? sync.path;
+  const place = placeOnGitHub(sync.reason, sync);
+  if (place === null) return null;
+  if (place === undefined && sync.sent !== true) return null;
+  const path = place ?? sync.path;
   if (!filled(path)) return null;
   const marker = syncRootOf(folders.find((f) => f.folderId === sync.root));
   if (!marker || !filled(marker.repo) || !filled(marker.branch)) return null;

@@ -47,11 +47,15 @@ describe("a synced document's entries in the viewer", () => {
     }
   });
 
-  it("lists nothing while the server says sync is off", async () => {
+  it("lists them, at the server's address for GitHub, for a reader the flag leaves out: the flag gates connecting, not disclosure", async () => {
     github.available.mockResolvedValue({ available: false, web: "https://git.test" });
     const { result } = renderHook(() => useDocGitHubEntries(doc(sent), [ROOT], "me@example.com"));
-    await act(async () => {});
-    expect(result.current).toEqual([]);
+    await waitFor(() => expect(result.current.map((e) => ("label" in e ? e.label : ""))).toEqual(["View on GitHub ↗", "Edit on GitHub ↗", "History on GitHub ↗"]));
+    const open = vi.fn();
+    vi.stubGlobal("open", open);
+    act(() => (result.current[0] as { onSelect: () => void }).onSelect());
+    expect(open).toHaveBeenCalledWith("https://git.test/acme/handbook/blob/main/docs/plan.md", "_blank", "noopener,noreferrer");
+    vi.unstubAllGlobals();
   });
 
   it("is what DocViewer puts under This document", () => {

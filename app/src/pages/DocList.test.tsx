@@ -1059,7 +1059,7 @@ describe("GitHub sync from a folder", () => {
       expect(link()!.getAttribute("href")).toBe("https://github.com/acme/handbook/tree/main/docs/Q1");
     });
 
-    it("shows none outside a connected tree, for a folder whose way up is out of the list, or while the server says off", async () => {
+    it("shows none outside a connected tree, or for a folder whose way up is out of the list", async () => {
       serve({ available: true });
       await openFolderAt("/folder/plans", [folderMeta()]);
       await act(async () => {});
@@ -1068,12 +1068,32 @@ describe("GitHub sync from a folder", () => {
       await openFolderAt("/folder/kid", [kid()]);
       await act(async () => {});
       expect(link()).toBeNull();
-      cleanup();
-      forgetGitHubAvailability();
+    });
+
+    it("shows them by the marker alone to a member the flag leaves out, who may not connect: the flag gates connecting, not disclosure", async () => {
+      // Dana owns the synced folder; this person reads it, and the server says sync isn't available to them.
       serve({ available: false });
-      await openFolderAt("/folder/plans", [root()]);
-      await act(async () => {});
-      expect(link()).toBeNull();
+      const theirs = { ownerEmail: "dana@example.com", members: ["dana@example.com", "me@example.com"] };
+      const doc = docMeta({ docId: "d1", title: "Plan", ownerEmail: "dana@example.com", folderId: "kid", sync: { root: "plans", conn: "c1", state: "synced", path: "docs/Q1/plan.md", sent: true } } as Partial<DocMeta>);
+      await openFolderAt("/folder/kid", [root(), kid()].map((f) => ({ ...f, ...theirs })), [doc]);
+      await waitFor(() => expect(link()).not.toBeNull());
+      expect(link()!.getAttribute("href")).toBe("https://github.com/acme/handbook/tree/main/docs/Q1");
+      expect(actionsOf()).toEqual(expect.arrayContaining(["View on GitHub ↗", "Edit on GitHub ↗", "History on GitHub ↗"]));
+      fireEvent.click(screen.getByRole("menuitem", { name: "View on GitHub ↗" }));
+      expect(opened).toHaveBeenCalledWith("https://github.com/acme/handbook/blob/main/docs/Q1/plan.md", "_blank", "noopener,noreferrer");
+      // Connecting stays the flag's: the folder's menu offers nothing of it.
+      fireEvent.click(screen.getByRole("button", { name: "Folder actions" }));
+      expect(screen.getAllByRole("menuitem").map((b) => b.textContent)).not.toContain("Connect to GitHub…");
+    });
+
+    it("sends a held loose page's View on GitHub to the page itself, not a picture that sorts before it in there", async () => {
+      serve({ available: true });
+      const held = sent({ state: "held", reason: "changed-on-github", detail: ["docs/Q1/a.png"], there: ["docs/Q1/a.png", "docs/Q1/plan.md"] });
+      await openFolderAt("/folder/kid", [root(), kid()], [held]);
+      await waitFor(() => expect(link()).not.toBeNull());
+      expect(actionsOf()).toEqual(expect.arrayContaining(["View on GitHub ↗", "Edit on GitHub ↗", "History on GitHub ↗"]));
+      fireEvent.click(screen.getByRole("menuitem", { name: "View on GitHub ↗" }));
+      expect(opened).toHaveBeenCalledWith("https://github.com/acme/handbook/blob/main/docs/Q1/plan.md", "_blank", "noopener,noreferrer");
     });
 
     const sent = (o: object = {}) => docMeta({ docId: "d1", title: "Plan", ownerEmail: "me@example.com", folderId: "kid", sync: { root: "plans", conn: "c1", state: "synced", path: "docs/Q1/plan.md", sent: true, ...o } } as Partial<DocMeta>);
@@ -1095,7 +1115,7 @@ describe("GitHub sync from a folder", () => {
       expect(actionsOf()).toEqual(expect.arrayContaining(["View on GitHub ↗", "History on GitHub ↗"]));
       expect(screen.queryByRole("menuitem", { name: "Edit on GitHub ↗" })).toBeNull();
       cleanup();
-      for (const never of [{ sent: undefined }, { there: [] }]) {
+      for (const never of [{ sent: undefined }, { state: "held", reason: "changed-on-github", there: [] }]) {
         forgetGitHubAvailability();
         await openFolderAt("/folder/kid", [root(), kid()], [sent(never)]);
         await waitFor(() => expect(link()).not.toBeNull());
