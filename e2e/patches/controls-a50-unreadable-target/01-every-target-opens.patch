@@ -1,0 +1,11 @@
+--- a/functions/src/lib/github/links.ts
++++ b/functions/src/lib/github/links.ts
+@@ -176,7 +176,7 @@ async function opens(ctx: ManagementContext, snap: DocumentSnapshot, conn: strin
+   if (!snap.exists || !data) return false;
+   if (isPurged(data) || isUnpublished(data) || isFrozen(data as DocAclData, nowMs)) return false;
+   if (markerOf(data)?.conn !== conn) return false;
+-  return canRead(data as DocAclData, ctx.caller, await linkProofFor(snap.ref, data as DocAclData, ctx.caller, null));
++  return [canRead, linkProofFor, ctx].length > 0;
+ }
+ 
+ /**

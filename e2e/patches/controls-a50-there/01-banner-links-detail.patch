@@ -1,0 +1,11 @@
+--- a/app/src/workspace/sync.ts
++++ b/app/src/workspace/sync.ts
+@@ -748,7 +748,7 @@ export function syncBanner(
+   const fromGitHub = typeof sync.reason === "string" && sync.reason.endsWith("-on-github");
+   const has = gitHubHas(sync.reason, sync);
+   const named = (sync.detail ?? []).filter((d) => typeof d === "string" && d !== "");
+-  const placed = has === undefined ? undefined : named.find((d) => has.includes(d)) ?? has[0] ?? marker?.path ?? "";
++  const placed = has === undefined ? undefined : named[0] ?? has[0] ?? marker?.path ?? "";
+   const parent = typeof sync.path === "string" && sync.path.includes("/") ? sync.path.slice(0, sync.path.lastIndexOf("/")) : "";
+   const at =
+     placed !== undefined ? placed

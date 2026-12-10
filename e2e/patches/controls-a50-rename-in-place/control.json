@@ -1,0 +1,14 @@
+{
+  "oracle": "A50.2 a folder renamed in the connect dialog's refusal has the preview asked again",
+  "what": "renaming a folder from the refusal never asks the preview again (app/src/components/GitHubDialog.tsx renamedFolder), so the refusal and its box stay after the folder has its new name",
+  "target": {
+    "spec": "e2e/specs/functional/a50-github-readers.spec.mjs",
+    "case": "A50.2 connecting a folder whose subfolder's name won't work on every computer: the preview refuses it by name with a box to rename it where it stands, asks again once it is renamed there, and the folder connects under the new name"
+  },
+  "stack": [
+    "--github-fake"
+  ],
+  "expect": {
+    "message": "the preview is asked again"
+  }
+}

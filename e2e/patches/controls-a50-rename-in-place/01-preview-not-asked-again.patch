@@ -1,0 +1,11 @@
+--- a/app/src/components/GitHubDialog.tsx
++++ b/app/src/components/GitHubDialog.tsx
+@@ -256,7 +256,7 @@ function ConnectFlow({ folder, folders, me, builtIn, start, onShare, onClose }:
+     setError(null);
+     setErrorNames([]);
+     setErrorFolders([]);
+-    setRenamed((n) => n + 1);
++    setRenamed((n) => n);
+   };
+ 
+   const connectNow = async () => {
