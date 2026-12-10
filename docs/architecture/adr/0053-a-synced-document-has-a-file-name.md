@@ -1,6 +1,6 @@
 # 0053 — A synced document has a file name, and nothing else renames it
 
-**Status** Accepted · Amended 2026-12-02, before release (the machinery exists from stage 3b; how a name is seeded, as built) · Amended 2026-12-04, before release (`file.renamed` is made, and a rename made on GitHub comes home) · Amended 2026-12-06, before release (names that arrive from GitHub are kept, and what a bundle's and a template's file names are) · Amended 2026-12-09, once readers could see it (a file renamed in Bikeshed, the extension rule, and the README pointer) · **Spec** §4, §27 · **Amends** [0048](0048-a-documents-address-can-change-its-id-cannot.md)'s account of what an address affects
+**Status** Accepted · Amended 2026-12-02, before release (the machinery exists from stage 3b; how a name is seeded, as built) · Amended 2026-12-04, before release (`file.renamed` is made, and a rename made on GitHub comes home) · Amended 2026-12-06, before release (names that arrive from GitHub are kept, and what a bundle's and a template's file names are) · Amended 2026-12-09, before release (a file renamed in Bikeshed, the extension rule, and the README pointer) · **Spec** §4, §27 · **Amends** [0048](0048-a-documents-address-can-change-its-id-cannot.md)'s account of what an address affects
 
 ## Context
 
