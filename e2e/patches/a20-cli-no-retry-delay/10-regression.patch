@@ -1,6 +1,6 @@
 --- a/functions/src/mcp/tools/shared.ts
 +++ b/functions/src/mcp/tools/shared.ts
-@@ -40,7 +40,7 @@
+@@ -41,7 +41,7 @@
  /** Events per get_changes page. */
  export const CHANGE_PAGE = 100;
  /** How often get_changes suggests asking, in seconds. */
@@ -8,4 +8,4 @@
 +export const RETRY_AFTER_SECONDS = 0;
  
  /**
-  * The folder tree comes back whole or not at all.
+  * Folders per `list_folders` page, so a big workspace cannot flood an agent's
