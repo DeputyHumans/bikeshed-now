@@ -1,11 +1,11 @@
 --- a/functions/src/lib/github/closes.ts
 +++ b/functions/src/lib/github/closes.ts
-@@ -298,7 +298,7 @@
+@@ -311,7 +311,7 @@
        return { seen, ...stopped(error) };
      }
-     if (pull?.state !== "closed") continue;
--    if (pull.baseRef !== gh.branch || (!pull.merged && closerOf(conn.closers, pull, p.now()) === "bot")) {
-+    if (pull.baseRef !== gh.branch || (!pull.merged && closerOf(conn.closers, pull, p.now()) !== "unknown")) {
+     if (pull !== "gone" && pull.state === "open") continue;
+-    if (pull === "gone" || pull.baseRef !== gh.branch || (!pull.merged && closerOf(conn.closers, pull, p.now()) === "bot")) {
++    if (pull === "gone" || pull.baseRef !== gh.branch || (!pull.merged && closerOf(conn.closers, pull, p.now()) !== "unknown")) {
        // A bot's close changes nothing in Bikeshed, and nor does a merge or a close into another branch, the pull request retargeted
-       // there: the connected branch never had that answer (ruling 5a-R56). The document, still changed on both sides, gets a new one.
-       try {
+       // there: the connected branch never had that answer (ruling 5a-R56); nor one GitHub has no more or won't ever show, closed by
+       // nobody (decision 6). The document, still changed on both sides, gets a new one.
