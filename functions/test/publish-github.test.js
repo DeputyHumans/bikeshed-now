@@ -147,15 +147,16 @@ function batches(db, { failOn } = {}) {
   return seen;
 }
 
-test("fileName, versionFields and the together writes land in the document's batch, and a failed commit leaves none of them", async () => {
+test("fileName, versionFields and the together writes land in the document's batch, and a failed commit leaves none of them; versionFields drops a field the literal doesn't overwrite", async () => {
   const reservation = { root: "hb", path: "docs/Plan.md", reserved: { at: 1 } };
   const record = (versionId) => ({ root: "hb", path: "docs/Plan.md", version: versionId, paths: { "docs/Plan.md": "b".repeat(40) } });
   const extra = (db, given) => ({
     docId: "plan",
     exact: true,
     fileName: "Plan.md",
-    // Only the fields a version owns for GitHub: nothing a caller passes stands in for the record's own.
-    versionFields: { github: { commit: HEAD }, origin: "fork" },
+    // Only the fields a version owns for GitHub: nothing a caller passes stands in for the record's own, neither one the record
+    // writes after them, `origin`, nor one it writes before them, `entry`, nor one it writes only when asked, `note`.
+    versionFields: { github: { commit: HEAD }, origin: "fork", entry: "planted.html", note: "planted" },
     together: (batch, versionId) => {
       given.push(versionId);
       batch.set(db.doc(ITEM), record(versionId));
@@ -170,7 +171,8 @@ test("fileName, versionFields and the together writes land in the document's bat
     assert.deepEqual(given, ["v1"], "together is handed the version it writes beside");
     assert.equal(store.get("docs/plan").fileName, "Plan.md");
     const v1 = store.get("docs/plan/versions/v1");
-    assert.deepEqual([v1.github, v1.origin], [{ commit: HEAD }, "upload"]);
+    assert.deepEqual([v1.github, v1.origin, v1.entry], [{ commit: HEAD }, "upload", "index.html"]);
+    assert.equal(Object.hasOwn(v1, "note"), false, "versionFields drops a field the literal doesn't overwrite");
     assert.deepEqual(store.get(ITEM), record("v1"), "the record replaced the reservation");
     assert.deepEqual(seen.filter((b) => b.committed).map((b) => b.writes), [["create docs/plan", "create docs/plan/versions/v1", `set ${ITEM}`]], "one batch: the document, its version and the record");
   }

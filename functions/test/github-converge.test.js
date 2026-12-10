@@ -114,7 +114,7 @@
  * hold that names a place reads the place its record keeps for GitHub's
  * rename, `moved`, when there is one, and that is where GitHub has it. Where
  * Bikeshed has a document differs from its record by Bikeshed's change only
- * when Bikeshed moved or filed it since its record last changed: a place a
+ * when Bikeshed moved or filed it since its record last placed it: a place a
  * pass reached following GitHub, its folder's or its own, is GitHub's
  * (ruling R93).
  */
