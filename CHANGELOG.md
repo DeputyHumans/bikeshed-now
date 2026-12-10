@@ -8,6 +8,12 @@ Notable changes, newest first. This project follows [semantic versioning](https:
 
 A Markdown renderer bump is **not** breaking, but it is a migration: the rendered bytes are part of the content hash, so every Markdown document's next save mints a new version. `docs/operations/overview.md` says how to plan one.
 
+## Unreleased
+
+### Fixed
+
+- **In Safari, a link out of a document whose scripts are blocked opens.** Safari, and every browser on an iPhone, deliver the viewer no clicks from such a document, so since 0.26.2 each link that leaves it has been made to open its own tab, which the reading frame allows. But the document's own response carries a sandbox too, the script lock of 0.26.0, which allowed nothing but `allow-same-origin`, and a sandbox in a header applies on top of the frame's, the stricter winning. It refused every one of those tabs, so a link to another site, to another document or to the app opened nothing, in the viewer and in an embed. Chrome was unaffected, because there the viewer hears the click and opens the link itself. The lock is now `sandbox allow-same-origin allow-popups allow-popups-to-escape-sandbox`, everything the reading frame allows except script, and a test holds the two together, so a later change to either that takes a permission away fails. A document opened at its own address still runs no script, and a link in it that names a new tab now opens one (SPEC §2 "The script lock", §6; ADR 0021).
+
 ## 0.52.0 — 2026-12-09
 
 ### Fixed

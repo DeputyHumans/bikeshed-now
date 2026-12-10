@@ -3,6 +3,8 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { readFileSync } = require("node:fs");
+const { join } = require("node:path");
 const admin = require("firebase-admin");
 const { Timestamp } = require("firebase-admin/firestore");
 
@@ -17,6 +19,7 @@ const {
   isScriptable,
   isServiceWorkerFetch,
 } = require("../lib/lib/scriptlock.js");
+const { EMBED_SANDBOX } = require("../lib/lib/embed.js");
 const { superadmins } = require("../lib/config.js");
 const { contentProxy, getDraft, trustDoc } = require("../lib/index.js");
 
@@ -24,6 +27,7 @@ const OWNER = { uid: "u-owner", emailLower: "owner@example.com" };
 const READER = { uid: "u-reader", emailLower: "reader@example.com" };
 const STRANGER = { uid: "u-stranger", emailLower: "stranger@example.com" };
 const NOW = Date.now();
+const ROOT = join(__dirname, "..", "..");
 
 // --- The decision, pure ------------------------------------------------------
 
@@ -41,8 +45,43 @@ test("every scriptable type is locked unless the run variant was asked for and g
     assert.equal(contentSecurityPolicy({ contentType: type, run: false, unlocked: false }), null, type);
     assert.equal(contentSecurityPolicy({ contentType: type, run: true, unlocked: false }), RUN_ANCESTORS, type);
   }
-  // The lock is the frame's own sandbox, so inside the app it changes nothing.
-  assert.equal(SCRIPT_LOCK, "sandbox allow-same-origin");
+  // Its words; what they have to be is the next test's.
+  assert.equal(SCRIPT_LOCK, "sandbox allow-same-origin allow-popups allow-popups-to-escape-sandbox");
+});
+
+/** The sandbox tokens that let a document's own script run: never in the lock. */
+const SCRIPT_RUNNING = new Set(["allow-scripts"]);
+/** Every token the lock may carry: what a scriptless reading frame needs, and no more. */
+const LOCK_MAY_ALLOW = new Set(["allow-same-origin", "allow-popups", "allow-popups-to-escape-sandbox"]);
+
+test("the lock keeps every permission the reading frame gives a document but script, and adds none", () => {
+  // A sandbox in a header applies on top of the frame's, and the stricter
+  // wins: a token the frame allows and the lock leaves out is one the
+  // document does not have. A lock of `allow-same-origin` alone took away the
+  // frame's popups, and in WebKit, where the viewer hears no clicks and a link
+  // out opens only as `target="_blank"` (outboundLinks.ts), none opened.
+  const [directive, ...tokens] = SCRIPT_LOCK.trim().split(/\s+/);
+  assert.equal(directive, "sandbox", "the lock is a sandbox");
+  assert.doesNotMatch(SCRIPT_LOCK, /[;,]/, "one directive");
+  const lock = new Set(tokens);
+  assert.equal(lock.size, tokens.length, "each token once");
+
+  const frameMode = readFileSync(join(ROOT, "app", "src", "viewer", "frameMode.ts"), "utf8");
+  const reading = /export const READING_SANDBOX = "([^"]+)"/.exec(frameMode)?.[1];
+  assert.ok(reading, "frameMode.ts declares READING_SANDBOX");
+  for (const [name, sandbox] of [["READING_SANDBOX", reading], ["EMBED_SANDBOX", EMBED_SANDBOX]]) {
+    for (const token of sandbox.trim().split(/\s+/)) {
+      if (SCRIPT_RUNNING.has(token)) continue;
+      assert.ok(lock.has(token), `${name}'s ${token} must survive the lock`);
+    }
+  }
+
+  // A page opened by itself gets the lock alone, so it allows nothing the
+  // frame would not: no script, form, dialog, download or top navigation.
+  for (const token of lock) assert.ok(LOCK_MAY_ALLOW.has(token), `the lock may not allow ${token}`);
+  for (const token of [...SCRIPT_RUNNING, "allow-forms", "allow-modals", "allow-downloads", "allow-top-navigation", "allow-top-navigation-by-user-activation", "allow-top-navigation-to-custom-protocols"]) {
+    assert.equal(LOCK_MAY_ALLOW.has(token), false, `${token} is never allowed`);
+  }
 });
 
 test("every type a file can be served as that a browser renders as HTML or XML is locked", () => {
