@@ -325,6 +325,11 @@ export interface Send {
    * ingest read it (`ownedByRecords`).
    */
   claimed?: readonly (readonly [string, string])[];
+  /**
+   * Each document whose pull request ingest saw closed but couldn't yet say how, its close in its grace say (lib/github/ingest.ts): read
+   * as open, so it holds the send as an open one does, never sent beside the copy its close may keep (call 6).
+   */
+  unsure?: readonly string[];
 }
 
 /**
@@ -955,14 +960,17 @@ async function gather(s: Send, reader: Reader, hashes: Hashes): Promise<Gathered
   await hashes.load(unknown);
   /**
    * What the plan weighs of a conflict (call 2): a saved draft of the current version, Bikeshed's change the send never carries; a
-   * pull request of Bikeshed's open for it; and GitHub's refusal of one within the hour.
+   * pull request of Bikeshed's open for it, or seen closed while GitHub can't yet say how (`unsure`), its close in its grace say, which
+   * holds it as an open one does, so a rename made meanwhile is never sent beside the copy its close keeps (call 6); and GitHub's
+   * refusal of one within the hour.
    */
+  const unsure = new Set(s.unsure ?? []);
   const pulling = (docId: string, data: DocumentData | undefined): Pick<PlanItem, "draft" | "pr" | "noPull"> => {
     const pr = records.get(docId)?.pr;
     const base = (data?.draft as { baseVersion?: unknown } | null | undefined)?.baseVersion;
     return {
       ...(typeof base === "string" && base !== "" && base === data?.currentVersion ? { draft: true as const } : {}),
-      ...(pullIsOpen(pr) ? { pr: pr.kind } : {}),
+      ...(pullIsOpen(pr) || (closedPull(pr) && unsure.has(docId)) ? { pr: pr.kind } : {}),
       ...(pullRefusedLately(s.conn, docId, p.now()) ? { noPull: true as const } : {}),
     };
   };

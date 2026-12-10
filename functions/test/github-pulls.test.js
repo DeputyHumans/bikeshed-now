@@ -5,6 +5,7 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { randomBytes } = require("node:crypto");
 const { useWorldEnv, world, md, gitSha, CONN, MIN, README } = require("./github-world.js");
+const { UNAGREED } = require("../lib/lib/github/inbound.js");
 
 useWorldEnv();
 
@@ -1536,4 +1537,31 @@ test("a loop in which GitHub can't say which pull requests are open carries none
   w.clock += MIN;
   await w.kick();
   assert.equal(above(w, "bikeshed/deck", agreed).length, 2, "carried once GitHub could say");
+});
+
+test("a taken pull request closed inside the grace holds the send, so a rename made meanwhile isn't sent beside GitHub's copy", async () => {
+  // Seeds 96000249 and 97000169: a person deletes the branch of a never-sent document's taken pull request, which closes it with no
+  // webhook, and the document is renamed in Bikeshed. Until GitHub can say who closed it, it is read as open (call 6, decision 5).
+  const w = world();
+  w.push({ "docs/plan.md": "# Plan, on GitHub\n" });
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan, in Bikeshed\n") });
+  await w.pass();
+  assert.deepEqual([w.item("plan").pr.kind, w.item("plan").pr.number], ["taken", 1]);
+  w.clock += MIN;
+  w.deleteBranch("bikeshed/plan", { delivered: false });
+  w.doc("plan").fileName = "roadmap.md";
+  await w.kick();
+  assert.equal(pulls(w)[0].state, "closed");
+  assert.deepEqual([w.item("plan").pr.closed?.merged, w.item("plan").pr.closing], [false, undefined], "seen closed, not yet settled");
+  assert.deepEqual([w.files()["docs/plan.md"], w.files()["docs/roadmap.md"]], ["# Plan, on GitHub\n", undefined], "nothing sent beside GitHub's copy");
+  assert.deepEqual([said(w, "plan").state, said(w, "plan").reason, said(w, "plan").pr], ["conflict", "taken-on-github", 1]);
+  // Past the grace, a person's close: let go of, the document renamed since, GitHub's file is its record's, and a new pull request
+  // carries the rename, so GitHub never has it twice (decision 4).
+  w.clock += 3 * MIN;
+  await w.kick();
+  assert.deepEqual([w.files()["docs/plan.md"], w.files()["docs/roadmap.md"]], ["# Plan, on GitHub\n", undefined]);
+  const rec = w.item("plan");
+  assert.deepEqual([rec.path, rec.paths, rec.version], ["docs/plan.md", { "docs/plan.md": UNAGREED }, null]);
+  assert.deepEqual(pulls(w).map((p) => [p.number, p.state]), [[1, "closed"], [2, "open"]]);
+  assert.deepEqual([rec.pr.number, rec.pr.kind, Object.keys(rec.pr.paths)], [2, "changed", ["docs/roadmap.md"]]);
 });

@@ -3,7 +3,7 @@
 
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { planInbound, trips, shapeOf } = require("../lib/lib/github/inbound.js");
+const { planInbound, trips, shapeOf, UNAGREED } = require("../lib/lib/github/inbound.js");
 const { layoutOf } = require("../lib/lib/github/layout.js");
 const { classify } = require("../lib/lib/github/classify.js");
 
@@ -1887,4 +1887,59 @@ test("a move hold onto an unsent file's place names GitHub's file at the new pat
     }),
     plan({ holds: { d1: { reason: "changed-on-github", detail: ["docs/guide/film.mp4"], moved: "docs/guide", there: ["docs/guide"], pullable: true } } }),
   );
+});
+
+// ── What a pull request let go of as stale leaves on GitHub (call 6) ─────────────────────────────────────
+
+/** A pull request merged or closed and waiting to settle, as ingest gives it: what it last carried, of `kind`, merged or not. */
+const settlingOf = (paths, { kind = "changed", merged = true, version = "v1", draft } = {}) => ({ version, paths, kind, ...(draft ? { draft } : {}), ...(merged ? { merged: true } : {}) });
+
+test("a merged pull request let go of as stale leaves its record naming what it left where it carried the document, agreeing nothing", () => {
+  // Never sent, its taken pull request merged at docs/plan.md, then renamed in Bikeshed: the merged copy is its record's, and a claim
+  // its record kept of GitHub's own file elsewhere goes with the pull request.
+  const taken = planInbound(
+    input({
+      docs: { d1: doc({ fileName: "roadmap.md" }) },
+      records: { d1: rec("docs/plan.md", {}, { version: null, moved: "docs/x.md", settling: settlingOf({ "docs/plan.md": B }, { kind: "taken" }), carries: ["docs/plan.md"] }) },
+      github: { "docs/plan.md": B, "docs/x.md": C },
+    }),
+  );
+  assert.deepEqual([taken.letGo, taken.left], [["d1"], { d1: { path: "docs/plan.md", paths: { "docs/plan.md": UNAGREED } } }]);
+  assert.ok(taken.claims.includes("docs/plan.md") && !taken.claims.includes("docs/x.md"), "it claims the merged copy, and GitHub's own file no more");
+  // Sent, its pull request carried Bikeshed's move into Guides and was merged, then a version: its record keeps its files and the
+  // place the merge put it as GitHub's, and the document, moved there in Bikeshed too, waits as changed on both sides.
+  const moved = planInbound(
+    input({
+      docs: { d1: doc({ folder: "G", currentVersion: "v3" }) },
+      records: { d1: rec("docs/plan.md", { "docs/plan.md": A }, { settling: settlingOf({ "docs/G/plan.md": B }, { version: "v2" }), carries: ["docs/G/plan.md"] }) },
+      github: { "docs/G/plan.md": B },
+      folders: { G: folder("R", "G", "docs/G") },
+    }),
+  );
+  assert.deepEqual(moved.left, { d1: { path: "docs/plan.md", paths: { "docs/plan.md": A }, moved: "docs/G/plan.md" } });
+  assert.deepEqual([moved.holds.d1.reason, moved.holds.d1.moved, moved.holds.d1.pullable], ["changed-on-github", "docs/G/plan.md", true]);
+  // A person's close of a changed one keeps GitHub's copy, which its record agrees already: its record stays as it is.
+  const closed = planInbound(
+    input({
+      docs: { d1: doc({ currentVersion: "v3" }) },
+      records: { d1: rec("docs/plan.md", { "docs/plan.md": A }, { settling: settlingOf({ "docs/plan.md": B }, { version: "v2", merged: false }), carries: ["docs/plan.md"] }) },
+      github: { "docs/plan.md": C },
+    }),
+  );
+  assert.deepEqual([closed.letGo, closed.left], [["d1"], undefined]);
+});
+
+test("a place another record has is never what a let-go pull request left: its record stays as it is", () => {
+  // The merged copy's place is another document's now: never taken as this one's.
+  const row = planInbound(
+    input({
+      docs: { d1: doc({ fileName: "roadmap.md" }), d2: doc({ fileName: "plan.md" }) },
+      records: {
+        d1: rec("docs/plan.md", {}, { version: null, settling: settlingOf({ "docs/plan.md": B }, { kind: "taken" }), carries: ["docs/plan.md"] }),
+        d2: rec("docs/plan.md", { "docs/plan.md": B }),
+      },
+      github: { "docs/plan.md": B },
+    }),
+  );
+  assert.deepEqual([row.letGo, row.left], [["d1"], undefined]);
 });

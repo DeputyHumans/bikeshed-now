@@ -178,7 +178,7 @@ import { classify, directoryReading } from "./classify";
 import { repoMayHold } from "./connect";
 import { GithubError, installationApi, type GithubApi } from "./client";
 import { gitBlobSha, isUtf8Text } from "./gitsha";
-import { IMPORTED_MODES, leftOut, planInbound, type InboundAction, type InboundDoc, type InboundHold, type InboundHoldEntry, type InboundInput, type InboundPlan } from "./inbound";
+import { IMPORTED_MODES, leftOut, planInbound, UNAGREED, type InboundAction, type InboundDoc, type InboundHold, type InboundHoldEntry, type InboundInput, type InboundPlan } from "./inbound";
 import { directoryOf } from "./layout";
 import { asUnit, layoutOfVersion } from "./laidout";
 import { assignWriters, eligibility, placedAt, rootOf, scanShown, shownAgain, shownDirectories, textKindOf, versionRoom, writesOf } from "./shown";
@@ -330,6 +330,11 @@ export interface Ingested {
   notSynced?: Record<string, PageEntry[]>;
   /** Each place this loop found a record at beside what its record keeps, which the send reads a never-sent directory beside too. */
   claimed?: [string, string][];
+  /**
+   * Each document whose pull request was seen closed but GitHub couldn't yet say how, its close in its grace say: read as open, it holds
+   * the send as an open one does, so nothing of it goes beside the copy its close may keep (call 6).
+   */
+  unsure?: string[];
 }
 
 /** Bring home what GitHub changed, for every connected mapping (see the top of this file). `lost` says another attempt holds the lease. */
@@ -542,9 +547,15 @@ interface Departed {
   listing: Listed["listings"][number]["listing"];
 }
 
-/** What settling a pull request weighs (call 6): the working copy it last carried, and its kind. */
+/** A record with the place, files and GitHub's place a pull request let go of left it (`InboundPlan.left`): no `moved` when it has none. */
+function leftRecord(rec: ItemRecord, left: NonNullable<InboundPlan["left"]>[string]): ItemRecord {
+  const { moved: _moved, ...rest } = rec;
+  return { ...rest, path: left.path, paths: left.paths, ...(left.moved !== undefined ? { moved: left.moved } : {}) };
+}
+
+/** What settling a pull request weighs (call 6): the working copy it last carried, its kind, and whether GitHub merged it. */
 function settlingOf(pr: PullRecord): NonNullable<InboundInput["records"][string]["settling"]> {
-  return { version: pr.carried!.version, paths: pr.paths ?? {}, kind: pr.kind, ...(pr.carried!.draft !== undefined ? { draft: pr.carried!.draft } : {}) };
+  return { version: pr.carried!.version, paths: pr.paths ?? {}, kind: pr.kind, ...(pr.carried!.draft !== undefined ? { draft: pr.carried!.draft } : {}), ...(pr.closed?.merged ? { merged: true as const } : {}) };
 }
 
 /** One loop's ingest, from what was listed and read. */
@@ -837,14 +848,20 @@ class Run {
     return !(await repoMayHold(this.s.conn.visibility, d.data, home, this.p.now()));
   }
 
-  /** Let go of a pull request seen closed, settled or not: `closing` beside `closed`, and the pulls step deletes its branch and lets `pr` go. */
-  private async letGo(docId: string): Promise<void> {
+  /**
+   * Let go of a pull request seen closed, settled or not: `closing` beside `closed`, and the pulls step deletes its branch and lets `pr`
+   * go. `left`, the record's place, files and GitHub's place from now on, as the plan found them (`InboundPlan.left`), in the same write.
+   */
+  private async letGo(docId: string, left?: NonNullable<InboundPlan["left"]>[string]): Promise<void> {
     const pr = this.mine.get(docId)?.pr;
-    if (pr) await this.writePr(docId, pr, { ...pr, closing: true });
+    if (pr) await this.writePr(docId, pr, { ...pr, closing: true }, left);
   }
 
-  /** A record's `pr` written under the lease, only while it still names `expect` as far as it has gone. */
-  private async writePr(docId: string, expect: PullRecord, next: PullRecord): Promise<void> {
+  /**
+   * A record's `pr` written under the lease, only while it still names `expect` as far as it has gone, and with it `left`'s place,
+   * files and `moved` (none when it has none).
+   */
+  private async writePr(docId: string, expect: PullRecord, next: PullRecord, left?: NonNullable<InboundPlan["left"]>[string]): Promise<void> {
     const connRef = connectionRef(this.db, this.p.connId);
     const itemRef = connRef.collection("items").doc(docId);
     await guard(this.p);
@@ -853,14 +870,17 @@ class Run {
       if (!c.exists || !ours(this.p, c.data()?.lease)) return "lost" as const;
       const had = recordOf((await tx.get(itemRef)).data());
       if (!had || !samePull(had.pr, expect)) return "moved" as const;
-      tx.update(itemRef, { pr: next });
+      tx.update(itemRef, { pr: next, ...(left ? { path: left.path, paths: left.paths, moved: left.moved ?? DELETE } : {}) });
       return "kept" as const;
     });
     if (kept === "lost") throw new LeaseLost();
     if (kept === "moved") return;
     this.wrote = true;
     const rec = this.mine.get(docId);
-    if (rec) this.mine.set(docId, { ...rec, pr: next });
+    if (rec) this.mine.set(docId, { ...(left ? leftRecord(rec, left) : rec), pr: next });
+    // The listing the send may take says the same of where the record has it.
+    const listed = left ? this.listed.records.get(docId) : undefined;
+    if (listed && left) this.listed.records.set(docId, leftRecord(listed, left));
   }
 
   /** Whether GitHub couldn't give `key` under an hour ago: it isn't asked for again yet. */
@@ -907,8 +927,10 @@ class Run {
     const plan = planInbound(input);
     this.claimed = new Set(plan.claims);
     // A pull request seen closed whose document Bikeshed changed since it was carried, or that no longer stands where it was carried:
-    // let go of, nothing dropped, and the send weighs the document as it would with none (call 6).
-    for (const docId of plan.letGo ?? []) await this.letGo(docId);
+    // let go of, nothing dropped, and the send weighs the document as it would with none, its record as the plan leaves it (call 6).
+    // What a stale one left on GitHub where it has the document becomes its record's GitHub side in the same write, so none of it is
+    // ever new, in the document's way or written beside, and the document, changed on both sides, goes in a new pull request.
+    for (const docId of plan.letGo ?? []) await this.letGo(docId, plan.left?.[docId]);
     // What .bikeshedignore leaves alone is none of this loop's: its record stays as it is, `moved` and `followed` included, and it
     // counts for nothing the breaker weighs (lib/github/inbound.ts).
     for (const docId of plan.alone ?? []) this.mine.delete(docId);
@@ -921,6 +943,12 @@ class Run {
     const departing = new Set([...(plan.departing ?? []), ...Object.keys(plan.rehome ?? {})]);
     for (const [docId, rec] of [...this.mine]) if (this.departed.some((d) => d.root === rec.root) && !departing.has(docId)) this.mine.delete(docId);
     for (const [docId, hold] of Object.entries(plan.holds)) this.hold(docId, hold);
+    // A record of an open pull request's alone, for a document never sent, names no file, so it is none of this loop's until the plan
+    // finds GitHub renamed the file it is taken by: then its record keeps GitHub's place, as any record whose rename waits (call 6).
+    for (const [docId, hold] of Object.entries(plan.holds)) {
+      const rec = this.listed.records.get(docId);
+      if (hold.moved !== undefined && rec && !this.mine.has(docId) && pullIsOpen(rec.pr) && rec.version === null && Object.keys(rec.paths).length === 0) this.mine.set(docId, rec);
+    }
     // Where a mapping remembered a record went, found again now that record's own mapping is served: written as its `moved` before the
     // memory is let go, so a loop that stops before the move, a wait GitHub asks for or the loop's budget, never loses the place
     // (ruling 5a-R16).
@@ -1077,7 +1105,16 @@ class Run {
     leaveOut(this.listed, this.tripped);
     const holds: Record<string, Hold> = {};
     for (const [docId, h] of [...this.holds].sort(([a], [b]) => byString(a, b))) holds[docId] = { reason: h.reason, ...(h.detail && h.detail.length > 0 ? { detail: cut(h.detail) } : {}), ...(h.pullable ? { pullable: true as const } : {}), ...(h.there ? { there: [...h.there] } : {}) };
-    return { holds, outcome: "done", ...(waits ? { waits: true as const } : {}), ...(this.wrote ? {} : { listed: this.listed }), read: this.read, notSynced: arrived.notSynced, claimed: this.claimedPlaces() };
+    return {
+      holds,
+      outcome: "done",
+      ...(waits ? { waits: true as const } : {}),
+      ...(this.wrote ? {} : { listed: this.listed }),
+      read: this.read,
+      notSynced: arrived.notSynced,
+      claimed: this.claimedPlaces(),
+      ...(this.unsure.size > 0 ? { unsure: [...this.unsure].sort(byString) } : {}),
+    };
   }
 
   /**
@@ -1650,6 +1687,8 @@ class Run {
       const rel = file ? (p === path ? pageOf(v) : loose?.get(p)) : p.startsWith(`${path}/`) ? p.slice(path.length + 1) : undefined;
       const key = rel === undefined ? undefined : keyOf(rel);
       const now = key !== undefined && Object.hasOwn(gitOf, key) ? gitOf[key].gitSha : undefined;
+      // A file nothing was agreed for, which a pull request let go of left on GitHub, is no file Bikeshed changed (call 6).
+      if (sha === UNAGREED) continue;
       if (now !== undefined ? now !== sha : rel !== undefined && tooLarge.has(rel) && this.read.github.get(p)?.sha !== sha) out.push(p);
     }
     // One the record never named, where the send lays it out in the directory: GitHub's file there is one the revise would take,

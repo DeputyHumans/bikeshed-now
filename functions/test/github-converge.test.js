@@ -157,7 +157,10 @@ const FIRST_SEED = 20261204;
  * pull requests answered at the end; and the 93000000 search's, each class it found fixed in the product or in these checks'
  * precision; the 94000000 search's move raced by a pass that sent it; the 95000000 search's merged branch made again for the next
  * pull request, and a pull request Bikeshed let go of that a person reopened and merged; and stage 6a's listing GitHub moves back,
- * before its record catches up, to a place a pass followed it to, or from there to its record's own place. Most were found on an
+ * before its record catches up, to a place a pass followed it to, or from there to its record's own place, and what a pull request
+ * merged or closed and let go of as stale leaves on GitHub, its record's from then on: never written beside, holding its own document
+ * taken-on-github, or new beside one in the Trash; a close in its grace holding the send; a settle that finds the page where GitHub
+ * moved it; and GitHub's move of a file a taken pull request is open for, its claim moving with it. Most were found on an
  * earlier generator, so their seed now draws another list: where the list that found a class was kept, it is a fixture (`FIXTURES`),
  * and its seed is no longer here; the unit tests named for each class hold its cause either way.
  */
@@ -166,7 +169,8 @@ const FOUND_SEEDS = [
   50002298, 50002342, 50002499, 60000247, 60001324, 60001618, 80000667, 70001489, 91000064, 91000115, 91000263, 91000292,
   91000561, 91000945, 93000058, 93000066, 93000082, 93000495, 93000559, 93000656, 93000842, 93000938, 93001249, 93001344,
   93001345, 93001475, 93001535, 93001744, 93001862, 93001900, 93001943, 93002014, 93002071, 93002227, 93002260, 93002383,
-  93002566, 93002598, 94000721, 95000193, 95000206, 94002684, 96001258,
+  93002566, 93002598, 94000721, 95000193, 95000206, 94002684, 96001258, 95000210, 96000249, 96000324, 96000131, 96000635, 96000678,
+  97000169, 97001185, 97001836,
 ];
 /**
  * Step lists searches found failing, kept as they were drawn, each with its seed (fixtures/converge): each is replayed through
