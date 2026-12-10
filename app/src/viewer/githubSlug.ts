@@ -1,0 +1,106 @@
+// SPDX-License-Identifier: Apache-2.0
+// GitHub's anchor for a heading, and the heading a GitHub-style link names in a synced document (SPEC §27).
+
+import { OWN_SELECTOR } from "../brand/dom";
+
+/**
+ * Markdown written for GitHub links to its own headings by GitHub's anchors:
+ * `#costs`, or `#user-content-costs` as GitHub's page spells the id. Bikeshed
+ * names a rendered section by a slug of its own, which an anchor GitHub made
+ * often is not, so such a link would land nowhere. In a synced document, a
+ * fragment that names no element is matched against GitHub's slug of each
+ * heading in turn instead. Bikeshed's own ids never change, and an element
+ * that has the id always wins, so every link that worked still lands where it
+ * did.
+ *
+ * It reads the document and writes nothing to it.
+ */
+
+/** What GitHub's slug drops: anything but a letter, a mark, a number, a connector punctuation such as `_`, a hyphen or a space. */
+const DROPPED = /[^\p{L}\p{M}\p{N}\p{Pc}\- ]/gu;
+
+/** The prefix GitHub's page puts on every id in what it renders, which a link may carry. */
+const USER_CONTENT = "user-content-";
+
+/**
+ * GitHub's anchor for a heading's text: lower-cased, with every character it
+ * drops removed and each space turned into a hyphen. A repeat of a slug
+ * `seen` already holds takes `-1`, `-2` and so on, so one `seen` is used for
+ * every heading of a page, in document order.
+ */
+export function githubSlug(text: string, seen: Map<string, number>): string {
+  const base = text.toLowerCase().replace(DROPPED, "").replace(/ /g, "-");
+  let slug = base;
+  while (seen.has(slug)) {
+    const n = (seen.get(base) ?? 0) + 1;
+    seen.set(base, n);
+    slug = `${base}-${n}`;
+  }
+  seen.set(slug, 0);
+  return slug;
+}
+
+/** A heading's text as its author wrote it: words of ours inside it, such as a peer's name, are not counted. */
+function authoredText(heading: Element): string {
+  let text = "";
+  const walker = heading.ownerDocument.createTreeWalker(heading, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (!node.parentElement?.closest(OWN_SELECTOR)) text += node.nodeValue ?? "";
+  }
+  return text;
+}
+
+/**
+ * The heading of `doc` whose GitHub slug is `id`, without any `user-content-`
+ * prefix, counting every heading `h1` to `h6` in document order as GitHub
+ * does; null when none has it. Only the document's own headings count: one in
+ * a layer of ours is neither matched nor counted.
+ */
+export function headingByGitHubSlug(doc: Document, id: string): Element | null {
+  const wanted = id.startsWith(USER_CONTENT) ? id.slice(USER_CONTENT.length) : id;
+  if (wanted === "") return null;
+  const seen = new Map<string, number>();
+  for (const heading of Array.from(doc.querySelectorAll("h1, h2, h3, h4, h5, h6"))) {
+    if (heading.closest(OWN_SELECTOR)) continue;
+    if (githubSlug(authoredText(heading), seen) === wanted) return heading;
+  }
+  return null;
+}
+
+function decoded(fragment: string): string | null {
+  try {
+    return decodeURIComponent(fragment);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The heading a link written as `#fragment` reaches by GitHub's anchors, or
+ * null where the browser finds a target of its own: an element with that id,
+ * or an `<a>` with that name, as written or decoded. Null for an empty
+ * fragment, which goes to the top of the page.
+ */
+export function headingForFragment(doc: Document, fragment: string): Element | null {
+  const id = decoded(fragment);
+  if (fragment === "" || id === null) return null;
+  for (const name of new Set([fragment, id])) {
+    if (doc.getElementById(name)) return null;
+    if (Array.from(doc.getElementsByName(name)).some((el) => el.localName === "a")) return null;
+  }
+  return headingByGitHubSlug(doc, id);
+}
+
+/**
+ * The id a link can name to reach `heading`: its own, or else that of the
+ * `<section>` around it, where Bikeshed puts a rendered heading's id. Null
+ * when neither has one, or when another element has it first and a link
+ * would land there instead.
+ */
+export function idReaching(heading: Element): string | null {
+  const doc = heading.ownerDocument;
+  for (const el of [heading, heading.closest("section")]) {
+    if (el?.id && doc.getElementById(el.id) === el) return el.id;
+  }
+  return null;
+}

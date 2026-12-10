@@ -26,10 +26,15 @@ import { authorHref, entryOf } from "./outboundLinks";
  * change; a draft's do, so a draft asks on every load. A failure is not kept.
  */
 
+/** Whether a document carries a marker: synced with GitHub, so its links and anchors are read as GitHub reads them. */
+export function carriesMarker(sync: Pick<DocSync, "conn"> | null | undefined): boolean {
+  const conn = sync?.conn;
+  return typeof conn === "string" && conn !== "";
+}
+
 /** Whether this opening asks where its links go: a signed-in reader, reading, a document with a marker. */
 export function asksSyncedLinks(input: { signedIn: boolean; sync: Pick<DocSync, "root" | "conn"> | null | undefined; mode: FrameMode }): boolean {
-  const conn = input.sync?.conn;
-  return input.signedIn && typeof conn === "string" && conn !== "" && input.mode.kind === "reading";
+  return input.signedIn && carriesMarker(input.sync) && input.mode.kind === "reading";
 }
 
 /** An href that names a page by a relative path: not empty, no fragment alone, no scheme, no path from the root, and not too long. */

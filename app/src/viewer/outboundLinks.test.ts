@@ -272,3 +272,102 @@ describe("a link between synced pages, where no click arrives", () => {
     detach();
   });
 });
+
+/**
+ * A synced Markdown page as the server renders it, with links GitHub's own
+ * pages would follow: by GitHub's slug of a heading, with or without its
+ * `user-content-` prefix. Bikeshed's ids are on the sections; a heading has
+ * none unless its author gave it one.
+ */
+const ANCHORED = `<nav><a id="toc" href="#costs">Costs</a> <a id="uc" href="#user-content-costs" rel="author">Costs</a>
+  <a id="half" href="#half-price" target="_self">Half</a> <a id="mine" href="#spending-money">Spending</a>
+  <a id="own" href="#notes">Notes</a> <a id="named" href="#old">Old</a> <a id="none" href="#nowhere">Nowhere</a></nav>
+  <a name="old"></a>
+  <section id="travel-costs"><h2>Costs</h2><p>Spend wisely.</p></section>
+  <section id="50%-off"><h2>Half price</h2><p>Sometimes.</p></section>
+  <section id="spend"><h2 id="spend-heading">Spending money</h2><p>Less.</p></section>
+  <section id="notes"><h2>Notes</h2><p>One.</p></section>`;
+
+describe("a GitHub-style anchor in a synced document", () => {
+  /** jsdom lays nothing out and has no `scrollIntoView`: what is asserted is the call, and on which element. */
+  function scrolling(doc: Document) {
+    const scroll = vi.fn();
+    doc.defaultView!.Element.prototype.scrollIntoView = scroll;
+    return scroll;
+  }
+
+  it("takes a click to the heading GitHub's slug names, and leaves every fragment the browser can follow alone", () => {
+    const doc = mountFrame(ANCHORED);
+    const scroll = scrolling(doc);
+    const open = vi.fn();
+    attachOutboundLinks(doc, open, undefined, { githubAnchors: true });
+    for (const id of ["toc", "uc"]) {
+      scroll.mockClear();
+      expect(click(doc, `#${id}`).defaultPrevented, id).toBe(true);
+      expect(scroll.mock.contexts, id).toEqual([doc.querySelector("#travel-costs h2")]);
+      expect(scroll).toHaveBeenCalledWith({ block: "start" });
+    }
+    scroll.mockClear();
+    // An element of that id, an <a> of that name, and a slug no heading has: the browser's, as before.
+    for (const id of ["own", "named", "none"]) expect(click(doc, `#${id}`).defaultPrevented, id).toBe(false);
+    expect(scroll).not.toHaveBeenCalled();
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it("does nothing new in a document that is not synced", () => {
+    const doc = mountFrame(ANCHORED);
+    const scroll = scrolling(doc);
+    attachOutboundLinks(doc, vi.fn());
+    attachOutboundLinks(doc, vi.fn(), undefined, { githubAnchors: false });
+    expect(click(doc, "#toc").defaultPrevented).toBe(false);
+    expect(click(doc, "#uc").defaultPrevented).toBe(false);
+    expect(scroll).not.toHaveBeenCalled();
+  });
+
+  describe("where no click arrives", () => {
+    function deafFrame(body: string): Document {
+      const doc = mountFrame(body);
+      const never = () => {};
+      Object.defineProperty(doc, "addEventListener", { configurable: true, value: never });
+      Object.defineProperty(doc.defaultView!, "addEventListener", { configurable: true, value: never });
+      return doc;
+    }
+    const tags = (html: string) => html.match(/<a\b[^>]*>/g) ?? [];
+
+    it("points the link at the id its heading is reached by, saved under this page's mark, and puts the author's href back", () => {
+      const doc = deafFrame(ANCHORED);
+      const authored = tags(doc.body.innerHTML);
+      const detach = attachOutboundLinks(doc, vi.fn(), undefined, { githubAnchors: true });
+      const href = (id: string) => doc.getElementById(id)!.getAttribute("href");
+      // The heading's section, which holds no id of its own; the heading's own id where it has one; encoded.
+      expect([href("toc"), href("uc"), href("mine"), href("half")]).toEqual(["#travel-costs", "#travel-costs", "#spend-heading", "#50%25-off"]);
+      // A fragment link stays in the document: no new tab, and the author's target and rel as they were.
+      const uc = doc.getElementById("uc")!;
+      expect([uc.getAttribute("rel"), uc.hasAttribute("target"), doc.getElementById("half")!.getAttribute("target")]).toEqual(["author", false, "_self"]);
+      const saved = JSON.parse(uc.getAttribute(LINK_ATTR)!) as Record<string, unknown>;
+      expect(saved).toMatchObject({ href: "#user-content-costs", target: null, rel: "author" });
+      expect(saved.by).toMatch(/^[0-9a-f]{32}$/);
+      expect(authorHref(uc)).toBe("#user-content-costs");
+      // Whatever the browser can follow itself is left exactly as it is.
+      for (const id of ["own", "named", "none"]) expect(doc.getElementById(id)!.hasAttribute(LINK_ATTR), id).toBe(false);
+      expect([href("own"), href("named"), href("none")]).toEqual(["#notes", "#old", "#nowhere"]);
+
+      expect(tags(serializeCleanHtml(doc))).toEqual(authored);
+      restoreLinks(doc);
+      expect(tags(doc.body.innerHTML)).toEqual(authored);
+      expect(hasRetargetedLinks(doc)).toBe(false);
+      detach();
+      expect(tags(doc.body.innerHTML)).toEqual(authored);
+    });
+
+    it("rewrites nothing in a document that is not synced", () => {
+      const doc = deafFrame(ANCHORED);
+      const authored = doc.body.innerHTML;
+      const detach = attachOutboundLinks(doc, vi.fn());
+      expect(doc.body.innerHTML).toBe(authored);
+      detach();
+      retargetOutboundLinks(doc, undefined, { githubAnchors: false })();
+      expect(doc.body.innerHTML).toBe(authored);
+    });
+  });
+});

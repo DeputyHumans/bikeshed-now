@@ -55,12 +55,15 @@ export function useAnnotationLayer(options: {
    */
   blinkSelected?: boolean;
   /**
-   * Where a relative link between synced pages goes for this reader, once the
-   * server has said (useSyncedLinks): `resolve` gives the answer for an href
-   * as written, an app page `go` follows in the app, and a GitHub file opens
-   * beside. Absent, every link behaves as before.
+   * How a synced document's links are followed. Where a relative link
+   * between synced pages goes for this reader, once the server has said
+   * (useSyncedLinks): `resolve` gives the answer for an href as written, an
+   * app page `go` follows in the app, and a GitHub file opens beside. With
+   * `githubAnchors`, a fragment that names no element goes to the heading
+   * GitHub's anchor names (githubSlug.ts). Absent, every link behaves as
+   * before.
    */
-  links?: { resolve: (rawHref: string) => string | undefined; go: (path: string) => void };
+  links?: { resolve?: (rawHref: string) => string | undefined; go: (path: string) => void; githubAnchors?: boolean };
 }): { orphaned: string[]; stale: string[] } {
   const { mode, doc, epoch, annotations, selectedId, onSelect, shown = true, blinkSelected = false, links } = options;
   const enabled = mode.kind === "reading";
@@ -83,6 +86,7 @@ export function useAnnotationLayer(options: {
   const goRef = useRef(links?.go);
   goRef.current = links?.go;
   const resolve = links?.resolve;
+  const githubAnchors = links?.githubAnchors === true;
 
   useEffect(() => {
     if (!enabled || !doc) return;
@@ -106,7 +110,8 @@ export function useAnnotationLayer(options: {
   }, [enabled, doc, epoch]);
 
   // A link out of the document opens beside it rather than replacing it in
-  // the frame, and a link between synced pages goes where the server said.
+  // the frame, a link between synced pages goes where the server said, and
+  // in a synced document a GitHub-style anchor goes to its heading.
   // Reading only, for the same reason as the clicks above: in the editor a
   // click on a link places the caret. An effect of its own, after theirs, so
   // an answer arriving re-attaches the links and nothing else: re-running the
@@ -120,8 +125,8 @@ export function useAnnotationLayer(options: {
       if (go && followable(url) === "app") go(url);
       else openBeside(url);
     };
-    return attachOutboundLinks(doc, open, resolve);
-  }, [enabled, doc, epoch, resolve]);
+    return attachOutboundLinks(doc, open, resolve, { githubAnchors });
+  }, [enabled, doc, epoch, resolve, githubAnchors]);
 
   useEffect(() => {
     if (!enabled || !doc) return;

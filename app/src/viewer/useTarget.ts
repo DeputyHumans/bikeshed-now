@@ -11,6 +11,7 @@ import { usePrefersReducedMotion } from "../hooks/useMediaQuery";
 import type { Peer } from "../presence";
 import type { Annotation } from "../types";
 import { slideOf, slideOfPeer } from "./deck";
+import { headingByGitHubSlug } from "./githubSlug";
 import { formatTarget, parseTarget, slideOfTarget, slideTarget } from "./target";
 import type { FrameMode } from "./frameMode";
 import type { DeckControls } from "./useDeck";
@@ -39,12 +40,15 @@ import type { DeckControls } from "./useDeck";
  * slide is shared for whoever follows them.
  *
  * A link lands where its address says, after `#` (`viewer/target.ts`): a
- * section or slide by id, a slide by number, a comment thread. Once per
- * arrival — a page load, or the router moving to an address this hook did not
- * write — and never again for a redraw, a peer or a reload of the frame. On a
- * paged deck the address then follows the reader from slide to slide, by
- * replacing it, so copying the address bar shares the slide and Back still
- * leaves the document; and a frame that reloads returns to the slide in it.
+ * section or slide by id, a slide by number, a comment thread; in a synced
+ * document, also a heading by GitHub's anchor for it when no element has the
+ * id (`viewer/githubSlug.ts`), as Markdown written for GitHub links to one.
+ * Once per arrival — a page load, or the router moving to an address this
+ * hook did not write — and never again for a redraw, a peer or a reload of
+ * the frame. On a paged deck the address then follows the reader from slide
+ * to slide, by replacing it, so copying the address bar shares the slide and
+ * Back still leaves the document; and a frame that reloads returns to the
+ * slide in it.
  */
 
 /** Why a comment a link names is not shown, for the viewer to say. */
@@ -81,10 +85,12 @@ export function useTarget(options: {
   /** Open a thread a link named: select it and show the comments. */
   onThread?: (threadId: string) => void;
   onNotice?: (notice: TargetNotice) => void;
+  /** A synced document: an id no element has may name a heading by GitHub's anchor for it. */
+  githubAnchors?: boolean;
 }): void {
   const {
     mode, doc, epoch, deck, annotations, selectedId, frameShown = true, follow = null, shareSlide,
-    hash = "", threads = { ready: false }, onThread, onNotice,
+    hash = "", threads = { ready: false }, onThread, onNotice, githubAnchors = false,
   } = options;
   const enabled = mode.kind === "reading";
   const reduceMotion = usePrefersReducedMotion();
@@ -242,7 +248,7 @@ export function useTarget(options: {
       landed();
       return;
     }
-    const el = doc.getElementById(target.id);
+    const el = doc.getElementById(target.id) ?? (githubAnchors ? headingByGitHubSlug(doc, target.id) : null);
     if (el) {
       const slide = paged ? slideOf(slides, el) : -1;
       if (slide >= 0) head(slide);
@@ -252,7 +258,7 @@ export function useTarget(options: {
       }
     }
     landed();
-  }, [arrival, doc, measured, threads.ready, threads.refused, annotations, paged, slides, head, onThread, onNotice, landed]);
+  }, [arrival, doc, measured, threads.ready, threads.refused, annotations, paged, slides, head, onThread, onNotice, landed, githubAnchors]);
 
   /**
    * A frame that loads again — a peer's draft, a trust change — shows a deck's

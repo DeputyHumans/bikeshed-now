@@ -3,6 +3,7 @@
 
 import { LINK_ATTR } from "../brand/dom";
 import { refusesListeners } from "./frameWatch";
+import { headingForFragment, idReaching } from "./githubSlug";
 
 /**
  * Why the viewer handles these clicks at all
@@ -24,7 +25,19 @@ import { refusesListeners } from "./frameWatch";
  * the author wrote it, the other document's address in the app or the file
  * on GitHub. Only those two kinds of address are ever followed (`followable`),
  * whatever a resolver says.
+ *
+ * Such a page also links its own headings as GitHub names them (`#costs`, or
+ * `#user-content-costs`), which no element here has as its id. In a synced
+ * document only, a fragment the browser would find nothing for goes to the
+ * heading GitHub's slug names (githubSlug.ts); every fragment it can follow
+ * is left to it, as before.
  */
+
+/** How a document's links are read beyond the browser's own rules. */
+export interface LinkOptions {
+  /** A synced document: a fragment that names no element goes to the heading GitHub's anchor names. */
+  githubAnchors?: boolean;
+}
 
 /** `/content/[~key/][!run/]{docId}/{versionId}/` or `/draft/{docId}/`: one version's files. */
 const VERSION_ROOT = /^\/content\/(?:~[^/]+\/)?(?:!run\/)?[^/]+\/[^/]+\/|^\/draft\/[^/]+\//;
@@ -107,7 +120,9 @@ function resolvedFor(resolve: ((rawHref: string) => string | undefined) | undefi
 /**
  * Take every click on a link that leaves `doc` and hand its address to `open`.
  * A link `resolve` answers for, by its href as written, is handed the answer
- * instead, when `followable` accepts it.
+ * instead, when `followable` accepts it. With `githubAnchors`, a click on a
+ * fragment the browser would find nothing for scrolls to the heading GitHub's
+ * anchor names, as following it on GitHub would.
  *
  * On the frame's window, in the capture phase, so it runs before anything the
  * document registered and a trusted document's own handlers cannot let the
@@ -118,8 +133,9 @@ export function attachOutboundLinks(
   doc: Document,
   open: (url: string) => void,
   resolve?: (rawHref: string) => string | undefined,
+  options: LinkOptions = {},
 ): () => void {
-  if (refusesListeners(doc)) return retargetOutboundLinks(doc, resolve);
+  if (refusesListeners(doc)) return retargetOutboundLinks(doc, resolve, options);
   const target: EventTarget = doc.defaultView ?? doc;
   const onClick = (e: Event) => {
     const el = e.target as Element | null;
@@ -128,7 +144,13 @@ export function attachOutboundLinks(
     const raw = link.getAttribute("href") ?? "";
     // Written as a fragment, it means this document whatever a <base> says its
     // address resolves to.
-    if (raw.startsWith("#")) return;
+    if (raw.startsWith("#")) {
+      const heading = options.githubAnchors ? headingForFragment(doc, raw.slice(1)) : null;
+      if (!heading) return;
+      e.preventDefault();
+      heading.scrollIntoView({ block: "start" });
+      return;
+    }
     const resolved = resolvedFor(resolve, raw);
     if (resolved !== undefined) {
       e.preventDefault();
@@ -149,24 +171,40 @@ export function attachOutboundLinks(
  * `target="_blank" rel="noopener noreferrer"`, which the reading frame's
  * `allow-popups-to-escape-sandbox` lets it act on (frameMode.ts), and a link
  * `resolve` answers for also gets the answer as its `href`, an app page made
- * absolute so no `<base>` in the document can send it elsewhere. The
- * author's own `href`, `target` and `rel` are saved in `LINK_ATTR` first,
- * under this page's `MARK`, and put back by the cleanup, by the strip legs
+ * absolute so no `<base>` in the document can send it elsewhere. With
+ * `githubAnchors`, a fragment the browser would find nothing for gets the
+ * `#<id>` that reaches the heading GitHub's anchor names (`idReaching`), and
+ * keeps its target and rel, since it stays in the document. The author's own
+ * `href`, `target` and `rel` are saved in `LINK_ATTR` first, under this
+ * page's `MARK`, and put back by the cleanup, by the strip legs
  * (`restoreLinks`) and so before any edit, seed or save, because they are the
  * author's markup, not ours. Reading only: the annotation layer, the one
  * caller in the viewer, runs it in reading mode alone.
  */
-export function retargetOutboundLinks(doc: Document, resolve?: (rawHref: string) => string | undefined): () => void {
+export function retargetOutboundLinks(
+  doc: Document,
+  resolve?: (rawHref: string) => string | undefined,
+  options: LinkOptions = {},
+): () => void {
+  const save = (link: Element, raw: string) =>
+    link.setAttribute(LINK_ATTR, JSON.stringify({ by: MARK, href: raw, target: link.getAttribute("target"), rel: link.getAttribute("rel") }));
   const apply = () => {
     for (const link of Array.from(doc.querySelectorAll("a[href], area[href]"))) {
       // Ours already, or the author's own attribute of that name, which is
       // theirs to keep: never overwritten, so such a link keeps its own target.
       if (link.hasAttribute(LINK_ATTR)) continue;
       const raw = link.getAttribute("href") ?? "";
-      if (raw.startsWith("#")) continue;
+      if (raw.startsWith("#")) {
+        const heading = options.githubAnchors ? headingForFragment(doc, raw.slice(1)) : null;
+        const id = heading ? idReaching(heading) : null;
+        if (id === null) continue;
+        save(link, raw);
+        link.setAttribute("href", `#${encodeURIComponent(id)}`);
+        continue;
+      }
       const resolved = resolvedFor(resolve, raw);
       if (resolved === undefined && !leavesDocument((link as HTMLAnchorElement).href, doc.URL)) continue;
-      link.setAttribute(LINK_ATTR, JSON.stringify({ by: MARK, href: raw, target: link.getAttribute("target"), rel: link.getAttribute("rel") }));
+      save(link, raw);
       if (resolved !== undefined) link.setAttribute("href", followable(resolved) === "app" ? new URL(resolved, window.location.origin).href : resolved);
       link.setAttribute("target", "_blank");
       link.setAttribute("rel", "noopener noreferrer");

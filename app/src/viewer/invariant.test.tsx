@@ -6,7 +6,7 @@ import { act, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useAnnotationLayer } from "./useAnnotationLayer";
-import { asksSyncedLinks, forgetSyncedLinks, useSyncedLinks } from "./useSyncedLinks";
+import { asksSyncedLinks, carriesMarker, forgetSyncedLinks, useSyncedLinks } from "./useSyncedLinks";
 import { serializeCleanHtml } from "../annotation/highlighter";
 import { useInlineEditor } from "./useInlineEditor";
 import { useSharedDocument } from "./useSharedDocument";
@@ -190,8 +190,9 @@ function Harness({
 
   // Reads the page's links and asks where they go; what it answers reaches
   // the document only through the annotation layer below, as in DocViewer.
+  const sync = { root: "r1", conn: "c1" };
   const syncedLinkTo = useSyncedLinks({
-    enabled: asksSyncedLinks({ signedIn: true, sync: { root: "r1", conn: "c1" }, mode }),
+    enabled: asksSyncedLinks({ signedIn: true, sync, mode }),
     account: "u1",
     docId: "d1",
     version: mode.kind === "reading" && !mode.draft ? mode.versionId : null,
@@ -206,7 +207,7 @@ function Harness({
     annotations: ANNOTATIONS,
     selectedId: selected,
     onSelect: () => {},
-    links: syncedLinkTo ? { resolve: syncedLinkTo, go: () => {} } : undefined,
+    links: carriesMarker(sync) ? { resolve: syncedLinkTo, go: () => {}, githubAnchors: true } : undefined,
   });
 
   usePeerPresence({
@@ -439,6 +440,58 @@ describe("the decoration invariant", () => {
       });
       expect(tags(doc.body.innerHTML), deaf ? "where no click arrives" : "where clicks arrive").toEqual(authored);
       expect(tags(serializeCleanHtml(doc))).toEqual(authored);
+      await act(async () => {
+        getByText("flush").click();
+        await vi.advanceTimersByTimeAsync(5000);
+      });
+      expect(saveDraft).toHaveBeenCalled();
+      expect(tags(saveDraft.mock.calls[0][2])).toEqual(authored);
+      unmount();
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps a GitHub-style anchor's href byte for byte once it was pointed at its heading, in edit mode and in what it saves", async () => {
+    // A synced page's table of contents links its headings by GitHub's slug,
+    // which no element here has as its id. Where clicks arrive the click is
+    // taken; where none does, the href itself is pointed at the heading's
+    // section, which is the case the strip must undo.
+    for (const deaf of [false, true]) {
+      forgetSyncedLinks();
+      saveDraft.mockClear();
+      vi.useFakeTimers();
+      const doc = makeDoc();
+      doc.body.insertAdjacentHTML(
+        "beforeend",
+        `<section id="travel-costs"><h2>Costs</h2><p>Spend wisely.</p></section>
+         <p><a id="toc" href="#costs" rel="author">costs</a>
+         <a id="uc" href="#user-content-costs" target="_self">costs</a>
+         <a id="own" href="#s2">down</a></p>`,
+      );
+      Object.defineProperty(doc, "URL", { configurable: true, value: "https://bikeshed.example/content/d1/v1/index.html" });
+      if (deaf) Object.defineProperty(doc, "addEventListener", { configurable: true, value: () => {} });
+      const tags = (html: string) => html.match(/<a\b[^>]*>/g) ?? [];
+      const authored = tags(doc.body.innerHTML);
+      expect(authored).toHaveLength(3);
+
+      const { rerender, getByText, unmount } = render(
+        <Harness doc={doc} mode={{ kind: "reading", versionId: "v1", draft: false, sandboxed: true }} />,
+      );
+      await act(async () => {
+        await Promise.resolve();
+      });
+      if (deaf) {
+        expect(doc.getElementById("toc")!.getAttribute("href")).toBe("#travel-costs");
+        expect(doc.getElementById("uc")!.getAttribute("href")).toBe("#travel-costs");
+      }
+
+      act(() => {
+        rerender(<Harness doc={doc} mode={{ kind: "editing", baseVersion: "v1" }} />);
+      });
+      expect(decorationIn(doc)).toEqual([]);
+      expect(tags(doc.body.innerHTML), deaf ? "where no click arrives" : "where clicks arrive").toEqual(authored);
+      expect(tags(serializeCleanHtml(doc))).toEqual(authored);
+
       await act(async () => {
         getByText("flush").click();
         await vi.advanceTimersByTimeAsync(5000);

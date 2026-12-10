@@ -305,7 +305,7 @@ describe("a link between synced pages", () => {
   const NONE: Annotation[] = [];
   const onSelect = vi.fn();
 
-  function layer(doc: Document, links?: { resolve: (raw: string) => string | undefined; go: (path: string) => void }) {
+  function layer(doc: Document, links?: { resolve?: (raw: string) => string | undefined; go: (path: string) => void; githubAnchors?: boolean }) {
     return renderHook(
       (p: { links?: typeof links }) =>
         useAnnotationLayer({ mode: READING, doc, epoch: 1, annotations: NONE, selectedId: null, onSelect, links: p.links }),
@@ -341,5 +341,19 @@ describe("a link between synced pages", () => {
     rerender({ links: { resolve, go } });
     clickOn(doc, "#app");
     expect(go.mock.calls).toEqual([["/d/travel-policy#costs"]]);
+  });
+
+  it("follows a GitHub-style anchor in a synced document before, and without, any answer from the server", () => {
+    const doc = makeDoc();
+    doc.body.insertAdjacentHTML("beforeend", `<section id="travel-costs"><h2>Costs</h2></section><a id="toc" href="#user-content-costs">c</a>`);
+    const go = vi.fn();
+    const { rerender } = layer(doc);
+    // Not synced: the browser's, as before.
+    expect(clickOn(doc, "#toc").defaultPrevented).toBe(false);
+    expect(scrollIntoView).not.toHaveBeenCalled();
+    rerender({ links: { go, githubAnchors: true } });
+    expect(clickOn(doc, "#toc").defaultPrevented).toBe(true);
+    expect(scrollIntoView.mock.contexts).toEqual([doc.querySelector("#travel-costs h2")]);
+    expect(go).not.toHaveBeenCalled();
   });
 });

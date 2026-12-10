@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const { syncedLinks } = vi.hoisted(() => ({ syncedLinks: vi.fn() }));
 vi.mock("../github", async (importOriginal) => ({ ...(await importOriginal<typeof import("../github")>()), syncedLinks }));
 
-import { asksSyncedLinks, forgetSyncedLinks, hrefsToAsk, useSyncedLinks } from "./useSyncedLinks";
+import { asksSyncedLinks, carriesMarker, forgetSyncedLinks, hrefsToAsk, useSyncedLinks } from "./useSyncedLinks";
 import type { FrameMode } from "./frameMode";
 
 const PAGE = "https://bikeshed.example/content/d1/v1/README.html";
@@ -181,13 +181,21 @@ describe("who asks", () => {
     expect(asksSyncedLinks({ signedIn: true, sync: { root: "r", conn: "" }, mode: READING })).toBe(false);
     expect(asksSyncedLinks({ signedIn: true, sync: MARKED, mode: EDITING })).toBe(false);
   });
+
+  it("reads a document as synced only while it carries a marker: a connection's id", () => {
+    expect(carriesMarker(MARKED)).toBe(true);
+    for (const sync of [undefined, null, { conn: "" }, { conn: 7 as unknown as string }]) expect(carriesMarker(sync), JSON.stringify(sync)).toBe(false);
+  });
 });
 
 describe("DocViewer's wiring", () => {
   it("asks only as asksSyncedLinks says, and hands the answer to the annotation layer, which comes before the editor", () => {
     const source = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), "../pages/DocViewer.tsx"), "utf8");
     expect(source).toMatch(/useSyncedLinks\(\{\s*enabled: asksSyncedLinks\(\{ signedIn, sync: doc\.meta\?\.sync, mode \}\),/);
-    expect(source).toMatch(/links: syncedLinkTo \? \{ resolve: syncedLinkTo, go: navigate \} : undefined,/);
+    // Only a document with a marker reads its links or its anchors as GitHub does (O2); the answer, when there is one, goes with them.
+    expect(source).toMatch(/const synced = carriesMarker\(doc\.meta\?\.sync\);/);
+    expect(source).toMatch(/links: synced \? \{ resolve: syncedLinkTo, go: navigate, githubAnchors: true \} : undefined,/);
+    expect(source).toMatch(/useTarget\(\{[^}]*githubAnchors: synced,\n {2}\}\);/);
     const order = ["const syncedLinkTo = useSyncedLinks(", "const annotationLayer = useAnnotationLayer(", "const editor = useInlineEditor("].map((s) => source.indexOf(s));
     expect(order.every((at) => at > 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
