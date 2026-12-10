@@ -435,7 +435,7 @@ export function DocList({
     space: Kind;
     /** A document shared with this account: filed in a folder of theirs, its home left alone (ADR 0055). */
     filing?: { ownerName: string; upTo: Role | null };
-    /** The document, for what filing it does on GitHub. */
+    /** The document, for what filing or moving it does on GitHub. */
     doc?: DocMeta;
   } | null>(null);
   /** The document a new version is being uploaded to, by id: read live from the list. */
@@ -938,7 +938,8 @@ export function DocList({
             title: doc.title,
             folderId: owns ? (doc.folderId ?? null) : (doc.placements?.find((p) => p.byUid === user?.uid)?.folderId ?? null),
             space: kindOf(doc),
-            ...(owns ? {} : { filing: { ownerName: nameOf(doc), upTo: cap === null || cap === "owner" ? null : cap }, doc }),
+            doc,
+            ...(owns ? {} : { filing: { ownerName: nameOf(doc), upTo: cap === null || cap === "owner" ? null : cap } }),
           });
         },
       },

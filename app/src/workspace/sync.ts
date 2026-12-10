@@ -159,17 +159,26 @@ export function visibilityWarning(folder: Pick<FolderMeta, "folderId" | "name" |
 /**
  * What moving an item from one folder to another does on GitHub, one sentence
  * for each thing it does; none when neither folder is in a synced tree, or in
- * one whose mapping is being disconnected, which sends nothing more.
+ * one whose mapping is being disconnected, which sends nothing more. A
+ * document's folder that the person's list doesn't hold (`from` unknown)
+ * speaks through the document's own marker, which names the repository only
+ * where its root is in the list.
  */
-export function moveWords(from: FolderMeta | null | undefined, to: FolderMeta | null | undefined, folders: readonly FolderMeta[]): string[] {
+export function moveWords(
+  from: FolderMeta | null | undefined,
+  to: FolderMeta | null | undefined,
+  folders: readonly FolderMeta[],
+  doc?: { sync?: { root: string; conn?: string } },
+): string[] {
   const sending = (f: FolderMeta | null | undefined) => (f?.sync?.conn && !disconnecting(rootOf(f.sync, folders)) ? f.sync : undefined);
-  const a = sending(from);
+  const own = doc?.sync?.conn && !disconnecting(rootOf(doc.sync, folders)) ? doc.sync : undefined;
+  const a = from ? sending(from) : own;
   const b = sending(to);
   if (a && b && a.root === b.root) return ["It moves on GitHub too."];
   const lines: string[] = [];
-  if (a && from) {
+  if (a) {
     const repo = rootMarker(rootOf(a, folders))?.repo;
-    lines.push(`Moving it out of ${from.name} removes it from ${repo ? `${repo} on GitHub` : "GitHub"}. Its history there stays.`);
+    lines.push(`Moving it out of ${from ? from.name : "its folder"} removes it from ${repo ? `${repo} on GitHub` : "GitHub"}. Its history there stays.`);
   }
   if (b && to) {
     const root = rootOf(b, folders);

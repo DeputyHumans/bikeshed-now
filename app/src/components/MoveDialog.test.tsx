@@ -178,6 +178,20 @@ describe("the Move dialog and GitHub", () => {
     pick("Plans");
     expect(hints()).toEqual([]);
   });
+
+  it("says what moving out does when the document's folder isn't in the person's list", () => {
+    cleanup();
+    // Its home is a folder this list doesn't hold: only the document's own marker knows it is synced.
+    open({
+      filing: false,
+      folders: SYNCED.filter((f) => f.folderId !== "plans"),
+      currentFolderId: "plans",
+      upTo: null,
+      doc: { folderId: "plans", sync: { root: "hb", conn: "c1" } },
+    });
+    pick("Free");
+    expect(hints()).toEqual(["Moving it out of its folder removes it from acme/handbook on GitHub. Its history there stays."]);
+  });
 });
 
 describe("filing a document into a synced folder", () => {

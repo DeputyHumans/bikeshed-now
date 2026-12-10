@@ -186,6 +186,8 @@ export interface NamedFolder {
 export interface NameProblem {
   entry: string;
   why: string;
+  /** The folders to rename to clear it, each with its own name, when they are known: a set lists every member. */
+  folders?: { id: string; name: string }[];
 }
 
 /**
@@ -214,30 +216,50 @@ export function folderNameProblems(root: { id: string; name: string }, beneath: 
     const path = pathOf(f.id);
     if (path === null) continue;
     const why = whyNotPortable(f.name);
-    if (why !== null) problems.push({ at: path, entry: path, why });
+    if (why !== null) problems.push({ at: path, entry: path, why, folders: [{ id: f.id, name: f.name }] });
     const key = `${f.parentId}\n${nameKey(f.name)}`;
     siblings.set(key, [...(siblings.get(key) ?? []), f]);
   }
   for (const group of siblings.values()) {
     if (group.length < 2) continue;
     const named = group.map((f) => pathOf(f.id) as string).sort();
-    problems.push({ at: named[0], entry: `${named.slice(0, -1).join(", ")} and ${named[named.length - 1]}`, why: "the same name, ignoring capital letters" });
+    const members = group.map((f) => ({ f, path: pathOf(f.id) as string })).sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+    problems.push({
+      at: named[0],
+      entry: `${named.slice(0, -1).join(", ")} and ${named[named.length - 1]}`,
+      why: "the same name, ignoring capital letters",
+      folders: members.map(({ f }) => ({ id: f.id, name: f.name })),
+    });
   }
   return problems
     .sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : a.entry < b.entry ? -1 : a.entry > b.entry ? 1 : 0))
-    .map(({ entry, why }) => ({ entry, why }));
+    .map(({ entry, why, folders }) => ({ entry, why, ...(folders ? { folders } : {}) }));
 }
 
 /** At most this many are listed in a refusal. */
 export const MAX_LISTED = 10;
 
+/** The folders a refusal's listed problems name, each with its id and why, at most `MAX_LISTED`, so a dialog can rename each where it stands. */
+function renamable(listed: NameProblem[]): { id: string; name: string; why: string }[] {
+  const seen = new Set<string>();
+  const out: { id: string; name: string; why: string }[] = [];
+  for (const p of listed) {
+    for (const f of p.folders ?? []) {
+      if (seen.has(f.id) || out.length >= MAX_LISTED) continue;
+      seen.add(f.id);
+      out.push({ id: f.id, name: f.name, why: p.why });
+    }
+  }
+  return out;
+}
+
 /**
  * The words a refusal over name problems says, each as `entry — why` with its
  * control characters shown, and the entries it lists, raw, at most ten.
  */
-export function renameFirst(problems: NameProblem[]): { error: string; names: string[] } {
+export function renameFirst(problems: NameProblem[]): { error: string; names: string[]; folders: { id: string; name: string; why: string }[] } {
   const listed = problems.slice(0, MAX_LISTED);
   const more = problems.length - listed.length;
   const list = `${listed.map((p) => `${shownName(p.entry)} — ${p.why}`).join("; ")}${more > 0 ? `; and ${more} more` : ""}`;
-  return { error: `Some folder names won't work on every computer that clones the repository. Rename these first: ${list}.`, names: listed.map((p) => p.entry) };
+  return { error: `Some folder names won't work on every computer that clones the repository. Rename these first: ${list}.`, names: listed.map((p) => p.entry), folders: renamable(listed) };
 }

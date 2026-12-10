@@ -138,7 +138,7 @@ export function MoveDialog({
         ? doc && preview
           ? filingWords({ target: to, role: preview.role, doc, current: from, folders, github: preview.github })
           : []
-        : moveWords(from, to, folders);
+        : moveWords(from, to, folders, doc);
   const shownRole: Role | "none" = role ?? preview?.role ?? "none";
   return (
     <Modal

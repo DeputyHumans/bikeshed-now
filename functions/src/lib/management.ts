@@ -584,8 +584,8 @@ export async function foldersBeneath(db: Firestore, id: string): Promise<NamedFo
 /** Refuse a tree holding names that won't work in a synced one, listing up to ten, which `names` carries too, raw (SPEC §27). */
 export function refuseNameProblems(problems: NameProblem[]): void {
   if (problems.length === 0) return;
-  const { error, names } = renameFirst(problems);
-  throw new ManagementError(409, error, { names });
+  const { error, names, folders } = renameFirst(problems);
+  throw new ManagementError(409, error, { names, folders });
 }
 
 /**
@@ -597,9 +597,9 @@ export function refuseNameProblems(problems: NameProblem[]): void {
 async function refuseIncoming(db: Firestore, id: string, name: string, parentId: string): Promise<void> {
   const problems: NameProblem[] = [];
   const why = whyNotPortable(name);
-  if (why !== null) problems.push({ entry: name, why });
+  if (why !== null) problems.push({ entry: name, why, folders: [{ id, name }] });
   const other = await namesakeIn(db, parentId, new Set([nameKey(name)]), { folder: id });
-  if (other) problems.push({ entry: name, why: already(other) });
+  if (other) problems.push({ entry: name, why: already(other), folders: [{ id, name }] });
   problems.push(...folderNameProblems({ id, name }, await foldersBeneath(db, id)));
   refuseNameProblems(problems);
 }

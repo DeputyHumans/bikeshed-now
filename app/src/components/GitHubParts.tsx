@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // What the connect flow and the manage view of a GitHub connection share beyond words: an error's text, a banner for it, a root's live state, and a mapping's preview (SPEC §27).
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
+import { renameItem } from "../folders";
 import { syncRootOf, type PreviewRow } from "../github";
 import type { FolderMeta, SyncState } from "../types";
 import { previewLines, previewPageLine } from "../workspace/sync";
@@ -16,11 +17,24 @@ export function liveState(folder: FolderMeta | undefined): { state: SyncState; r
 }
 
 
-export function ErrorBanner({ children, names = [] }: { children: ReactNode; names?: string[] }) {
+export function ErrorBanner({
+  children,
+  names = [],
+  folders = [],
+  onRenamed,
+}: {
+  children: ReactNode;
+  names?: string[];
+  /** The folders to rename in place, which stand in for the names that list them. */
+  folders?: UnportableFolder[];
+  onRenamed?: () => void;
+}) {
+  const renaming = folders.length > 0 && onRenamed !== undefined;
   return (
     <div className="banner banner-error" role="alert">
-      {names.length > 0 ? <p>{children}</p> : children}
-      {names.length > 0 ? (
+      {names.length > 0 || renaming ? <p>{children}</p> : children}
+      {renaming ? <RenameFolders folders={folders} onRenamed={onRenamed} /> : null}
+      {!renaming && names.length > 0 ? (
         <ul>
           {names.map((n) => (
             <li key={n}>{n}</li>
@@ -28,6 +42,63 @@ export function ErrorBanner({ children, names = [] }: { children: ReactNode; nam
         </ul>
       ) : null}
     </div>
+  );
+}
+
+/** A folder a refusal asks to have renamed: its id, its name now and what is wrong with it. */
+export interface UnportableFolder {
+  id: string;
+  name: string;
+  why: string;
+}
+
+/**
+ * The folders a refusal over names lists, each with its name in a box and a
+ * Rename beside it, which renames that folder where it stands and then calls
+ * `onRenamed`, for the caller to judge the names again. A folder outside a
+ * synced tree takes any name here, so nothing is judged until then; a rename
+ * the server refuses says why beside its folder and changes nothing.
+ */
+export function RenameFolders({ folders, onRenamed }: { folders: UnportableFolder[]; onRenamed: () => void }) {
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState<string | null>(null);
+  const [refused, setRefused] = useState<Record<string, string>>({});
+  const rename = async (f: UnportableFolder) => {
+    const name = (drafts[f.id] ?? f.name).trim();
+    if (busy !== null || name === "") return;
+    setBusy(f.id);
+    setRefused((r) => ({ ...r, [f.id]: "" }));
+    try {
+      await renameItem("folder", f.id, name);
+      onRenamed();
+    } catch (e) {
+      setRefused((r) => ({ ...r, [f.id]: messageOf(e) }));
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <ul className="rename-folders">
+      {folders.map((f) => (
+        <li key={f.id}>
+          <span className="share-name">{f.name}</span> <span className="share-sub">{f.why}</span>
+          <span className="rename-folder-row">
+            <input
+              type="text"
+              className="field-input"
+              aria-label={`New name for ${f.name}`}
+              value={drafts[f.id] ?? f.name}
+              disabled={busy !== null}
+              onChange={(e) => setDrafts((d) => ({ ...d, [f.id]: e.target.value }))}
+            />
+            <button type="button" className="btn btn-quiet" disabled={busy !== null} aria-busy={busy === f.id} onClick={() => void rename(f)}>
+              Rename
+            </button>
+          </span>
+          {refused[f.id] ? <span className="field-hint" role="status">{refused[f.id]}</span> : null}
+        </li>
+      ))}
+    </ul>
   );
 }
 

@@ -28,7 +28,7 @@ import { locationOf } from "../workspace/tree";
 import { Icon } from "./Icon";
 import { ManageConnection } from "./GitHubManage";
 import { NEW_FOLDER, NewFolderOptions, madeFolder, newFolderName, normalPath } from "./GitHubNewFolder";
-import { ErrorBanner, PreviewLines, liveState, messageOf } from "./GitHubParts";
+import { ErrorBanner, PreviewLines, RenameFolders, liveState, messageOf, type UnportableFolder } from "./GitHubParts";
 import { Modal } from "./Modal";
 
 /**
@@ -105,6 +105,9 @@ function listed(names: string[]): string {
 /** The names a refusal lists beside its sentence, when the server lists any. */
 const namesOf = (e: unknown): string[] => (e instanceof ApiError && e.names ? e.names : []);
 
+/** The folders a refusal asks to have renamed, when the server lists any. */
+const foldersOf = (e: unknown): UnportableFolder[] => (e instanceof ApiError && e.folders ? e.folders : []);
+
 
 export function GitHubDialog(props: GitHubDialogProps) {
   // Decided once: a root that a flow connects meanwhile stays in the flow.
@@ -132,6 +135,7 @@ function ConnectFlow({ folder, folders, me, builtIn, start, onShare, onClose }: 
   const [error, setError] = useState<string | null>(start.kind === "failed" ? RETURN_FAILED : null);
   // What a refusal lists beside its sentence: the names a synced tree would not take.
   const [errorNames, setErrorNames] = useState<string[]>([]);
+  const [errorFolders, setErrorFolders] = useState<UnportableFolder[]>([]);
   // Whether GitHub holds the chosen branch to rules, asked when Confirm opens; unknown stays quiet.
   const [rules, setRules] = useState<boolean | null>(null);
   const [proof, setProof] = useState<(Verified & { state: string }) | null>(null);
@@ -142,7 +146,9 @@ function ConnectFlow({ folder, folders, me, builtIn, start, onShare, onClose }: 
   );
   const [made, setMade] = useState<Connected | null>(null);
   // What each row would bring in: null while Confirm asks, then the rows, or why it failed, which is said and gates nothing.
-  const [previewed, setPreviewed] = useState<{ rows: PreviewRow[] } | { error: string } | null>(null);
+  const [previewed, setPreviewed] = useState<{ rows: PreviewRow[] } | { error: string; folders?: UnportableFolder[] } | null>(null);
+  // Counted up when a folder has been renamed, to have the preview judge the names again.
+  const [renamed, setRenamed] = useState(0);
   // Folders New folder made here, until the person's list holds them.
   const [madeHere, setMadeHere] = useState<FolderMeta[]>([]);
   // The row New folder is making a folder for, and the server's refusal of it.
@@ -219,7 +225,7 @@ function ConnectFlow({ folder, folders, me, builtIn, start, onShare, onClose }: 
       },
       (e: unknown) => {
         // Said, never a gate: the connect itself refuses what it must.
-        if (live) setPreviewed({ error: messageOf(e) });
+        if (live) setPreviewed({ error: messageOf(e), folders: foldersOf(e) });
       },
     );
     return () => {
@@ -227,7 +233,7 @@ function ConnectFlow({ folder, folders, me, builtIn, start, onShare, onClose }: 
     };
     // Asked for the rows Confirm shows, once for each time it opens: the dialog never mounts at Confirm, so even React's second
     // run of a mount in development never asks twice.
-  }, [confirming, proof?.state, repo?.id, confirmedBranch, choicesKey]);
+  }, [confirming, proof?.state, repo?.id, confirmedBranch, choicesKey, renamed]);
 
   const go = async (install: boolean) => {
     if (inFlight.current) return;
@@ -245,12 +251,21 @@ function ConnectFlow({ folder, folders, me, builtIn, start, onShare, onClose }: 
     }
   };
 
+  // A folder renamed: what was refused is judged again, from the preview.
+  const renamedFolder = () => {
+    setError(null);
+    setErrorNames([]);
+    setErrorFolders([]);
+    setRenamed((n) => n + 1);
+  };
+
   const connectNow = async () => {
     if (inFlight.current || !proof || !repo) return;
     inFlight.current = true;
     setBusy("connect");
     setError(null);
     setErrorNames([]);
+    setErrorFolders([]);
     try {
       const answer = await connect({ state: proof.state, repoId: repo.id, branch: draft.branch.trim(), mappings: choices });
       setMade(answer);
@@ -258,6 +273,7 @@ function ConnectFlow({ folder, folders, me, builtIn, start, onShare, onClose }: 
     } catch (e) {
       setError(messageOf(e));
       setErrorNames(namesOf(e));
+      setErrorFolders(foldersOf(e));
     } finally {
       inFlight.current = false;
       setBusy(null);
@@ -453,13 +469,18 @@ function ConnectFlow({ folder, folders, me, builtIn, start, onShare, onClose }: 
       >
         {error || refusals.length > 0 || (previewed && "error" in previewed) || rules ? (
           <div className="dialog-notices">
-            {error ? <ErrorBanner names={errorNames}>{error}</ErrorBanner> : null}
+            {error ? (
+              <ErrorBanner names={errorNames} folders={errorFolders} onRenamed={renamedFolder}>
+                {error}
+              </ErrorBanner>
+            ) : null}
             {refusals.map((words, i) => (
               <ErrorBanner key={i}>{words}</ErrorBanner>
             ))}
             {previewed && "error" in previewed ? (
               <div className="banner banner-warn" role="status">
-                {previewed.error}
+                {previewed.folders && previewed.folders.length > 0 ? <p>{previewed.error}</p> : previewed.error}
+                {previewed.folders && previewed.folders.length > 0 ? <RenameFolders folders={previewed.folders} onRenamed={renamedFolder} /> : null}
               </div>
             ) : null}
             {rules ? (

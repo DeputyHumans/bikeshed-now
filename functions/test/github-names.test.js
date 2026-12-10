@@ -206,7 +206,23 @@ test("a refusal's words show each control character and say what is wrong with e
       "Handbook/Draft. — can't end with “.”; Handbook/Notes  — can't end with a space; Handbook/PLAN and Handbook/Plan — the same name, ignoring capital letters; " +
       "Handbook/Tab\\u{9}here — can't contain control characters, such as a tab or a line break.",
     names: ["Handbook/Draft.", "Handbook/Notes ", "Handbook/PLAN and Handbook/Plan", "Handbook/Tab\there"],
+    folders: [
+      { id: "d", name: "Draft.", why: "can't end with “.”" },
+      { id: "s", name: "Notes ", why: "can't end with a space" },
+      { id: "b", name: "PLAN", why: "the same name, ignoring capital letters" },
+      { id: "a", name: "Plan", why: "the same name, ignoring capital letters" },
+      { id: "t", name: "Tab\there", why: "can't contain control characters, such as a tab or a line break" },
+    ],
   });
+});
+
+test("the names refusal carries each folder's id, at most ten, and none for a problem that names no folder", () => {
+  const beneath = Array.from({ length: 12 }, (_, i) => ({ id: `f${i}`, name: `Bad${String(i).padStart(2, "0")}:`, parentId: "r" }));
+  const out = renameFirst(folderNameProblems({ id: "r", name: "Handbook" }, beneath));
+  assert.equal(out.names.length, 10);
+  assert.equal(out.folders.length, 10);
+  assert.deepEqual(out.folders[0], { id: "f0", name: "Bad00:", why: out.folders[0].why });
+  assert.deepEqual(renameFirst([{ entry: "X", why: "w" }]).folders, []);
 });
 
 // --- Folder names inside a synced tree (N5, N6) -----------------------------
@@ -366,11 +382,11 @@ test("an agent renaming a folder inside a synced tree is refused in the same wor
 
 test("moving a folder into a synced tree is refused once, listing its own name, a name beside it and every name inside it", async () => {
   const rows = [
-    ["loose-bad", "hb", { error: RENAME_FIRST("Q1:Q2 — can't contain “:”"), names: ["Q1:Q2"] }],
-    ["plain-notes", "hb", { error: RENAME_FIRST("Notes — there's already a folder named “Notes” there"), names: ["Notes"] }],
-    ["guide-out", "hb", { error: RENAME_FIRST("Guide — there's already a document named “guide.md” there"), names: ["Guide"] }],
-    ["loose", "hb", { error: RENAME_FIRST("Loose/Q1:Q2 — can't contain “:”"), names: ["Loose/Q1:Q2"] }],
-    ["dup", "hb", { error: RENAME_FIRST("notes — there's already a folder named “Notes” there; notes/x*y — can't contain “*”"), names: ["notes", "notes/x*y"] }],
+    ["loose-bad", "hb", { error: RENAME_FIRST("Q1:Q2 — can't contain “:”"), names: ["Q1:Q2"], folders: [{ id: "loose-bad", name: "Q1:Q2", why: "can't contain “:”" }] }],
+    ["plain-notes", "hb", { error: RENAME_FIRST("Notes — there's already a folder named “Notes” there"), names: ["Notes"], folders: [{ id: "plain-notes", name: "Notes", why: "there's already a folder named “Notes” there" }] }],
+    ["guide-out", "hb", { error: RENAME_FIRST("Guide — there's already a document named “guide.md” there"), names: ["Guide"], folders: [{ id: "guide-out", name: "Guide", why: "there's already a document named “guide.md” there" }] }],
+    ["loose", "hb", { error: RENAME_FIRST("Loose/Q1:Q2 — can't contain “:”"), names: ["Loose/Q1:Q2"], folders: [{ id: "loose-bad", name: "Q1:Q2", why: "can't contain “:”" }] }],
+    ["dup", "hb", { error: RENAME_FIRST("notes — there's already a folder named “Notes” there; notes/x*y — can't contain “*”"), names: ["notes", "notes/x*y"], folders: [{ id: "dup", name: "notes", why: "there's already a folder named “Notes” there" }, { id: "dup-bad", name: "x*y", why: "can't contain “*”" }] }],
     // Within its own tree, the folder beside it still counts, in words that show its tab.
     ["reports", "notes", { error: CLASH("reports") }],
     ["notes-tab", "hb", { error: CLASH("Tab\\u{9}here") }],

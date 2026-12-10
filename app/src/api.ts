@@ -28,17 +28,21 @@ export class ApiError extends Error {
   readonly names?: string[];
   /** A code beside the sentence, for a refusal the app says in its own words: a pause the system made (SPEC §27). */
   readonly reason?: string;
+  /** The folders a refusal over names asks to have renamed, each with what is wrong with its name, so a dialog can rename each where it stands (SPEC §27). */
+  readonly folders?: { id: string; name: string; why: string }[];
 
   constructor(
     message: string,
     readonly status: number,
     names?: string[],
     reason?: string,
+    folders?: { id: string; name: string; why: string }[],
   ) {
     super(message);
     this.name = "ApiError";
     if (names && names.length > 0) this.names = names;
     if (reason) this.reason = reason;
+    if (folders && folders.length > 0) this.folders = folders;
   }
 }
 
@@ -135,16 +139,24 @@ export async function postWithIdToken<T>(
   let message = "";
   let names: string[] | undefined;
   let reason: string | undefined;
+  let folders: { id: string; name: string; why: string }[] | undefined;
   try {
-    const body = (await res.json()) as { error?: unknown; names?: unknown; reason?: unknown };
+    const body = (await res.json()) as { error?: unknown; names?: unknown; reason?: unknown; folders?: unknown };
     if (typeof body.reason === "string" && body.reason !== "") reason = body.reason;
     if (typeof body.error === "string") message = body.error;
     if (Array.isArray(body.names) && body.names.every((n) => typeof n === "string")) names = body.names as string[];
+    if (Array.isArray(body.folders)) {
+      const held = (body.folders as unknown[]).filter(
+        (f): f is { id: string; name: string; why: string } =>
+          typeof f === "object" && f !== null && typeof (f as { id?: unknown }).id === "string" && typeof (f as { name?: unknown }).name === "string" && typeof (f as { why?: unknown }).why === "string",
+      );
+      if (held.length > 0) folders = held;
+    }
   } catch {
     /* keep the fallback below */
   }
   const bare = res.status === 403 ? opts.forbidden : res.status === 404 ? opts.notFound : undefined;
-  throw new ApiError(message || bare || `That didn't work (${res.status}).`, res.status, names, reason);
+  throw new ApiError(message || bare || `That didn't work (${res.status}).`, res.status, names, reason, folders);
 }
 
 /** The JSON of a success, or the error a person can act on. */

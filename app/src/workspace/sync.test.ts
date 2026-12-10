@@ -719,6 +719,26 @@ describe("where an item is said to be read on GitHub", () => {
     expect(moveWords(null, f("free2", "Free2"), folders)).toEqual([]);
   });
 
+  it("moving a synced document out says so when its folder isn't in the person's list, from the document's own marker", () => {
+    const free = f("free", "Free");
+    const docIn = { sync: { root: "hb", conn: "c1" } };
+    // The root is readable: the repository is named. The folder itself is not, so its name is not either.
+    expect(moveWords(undefined, free, folders, docIn)).toEqual(["Moving it out of its folder removes it from acme/handbook on GitHub. Its history there stays."]);
+    // The root is not readable either: no repository is named.
+    expect(moveWords(null, free, [free], docIn)).toEqual(["Moving it out of its folder removes it from GitHub. Its history there stays."]);
+    // Into a folder of the same tree it moves on GitHub too; into another, out and in.
+    expect(moveWords(undefined, inside, folders, docIn)).toEqual(["It moves on GitHub too."]);
+    expect(moveWords(undefined, other, folders, docIn)).toEqual([
+      "Moving it out of its folder removes it from acme/handbook on GitHub. Its history there stays.",
+      "Moving it into Notes sends it to acme/other on GitHub. Public: anyone can read it.",
+    ]);
+    // A document with no marker, or whose tree is being disconnected, says nothing out of it.
+    expect(moveWords(undefined, free, folders, { sync: undefined })).toEqual([]);
+    expect(moveWords(undefined, free, [root({ state: "removing" }), inside], docIn)).toEqual([]);
+    // A folder the list does hold speaks for itself.
+    expect(moveWords(inside, free, folders, docIn)).toEqual(["Moving it out of Plans removes it from acme/handbook on GitHub. Its history there stays."]);
+  });
+
   it("promises nothing of a tree whose mapping is being disconnected, into it, out of it or within it", () => {
     const free = f("free", "Free");
     const going = [root({ state: "removing" }), inside, other, otherRoot];

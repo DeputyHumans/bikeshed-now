@@ -349,6 +349,56 @@ describe("connecting", () => {
     await waitFor(() => expect(within(screen.getByRole("alert")).queryAllByRole("listitem")).toHaveLength(0));
   });
 
+  const UNPORTABLE = {
+    error: "Some folder names won't work on every computer that clones the repository. Rename these first: Handbook/Q1:Q2 — can't contain “:”.",
+    names: ["Handbook/Q1:Q2"],
+    folders: [{ id: "q1", name: "Q1:Q2", why: "can't contain “:”" }],
+  };
+  const QUIET = { markdown: 0, markdownBundles: 0, html: 0, htmlBundles: 0, folders: 0, templates: 0, designs: 0, notSynced: 0, ifShown: 0, leftAlone: 0, matched: 0, sent: 0 };
+
+  it("renames each folder a refusal names in place, then asks the preview again", async () => {
+    replies.connect = () => json(UNPORTABLE, 409);
+    await toConfirm();
+    fireEvent.click(button("Connect"));
+    const alert = await screen.findByRole("alert");
+    expect(within(alert).getByText("Q1:Q2")).toBeTruthy();
+    expect(within(alert).getByText("can't contain “:”")).toBeTruthy();
+    const previews = posted.filter((p) => p.op === "preview").length;
+    const input = within(alert).getByLabelText("New name for Q1:Q2") as HTMLInputElement;
+    expect(input.value).toBe("Q1:Q2");
+    fireEvent.change(input, { target: { value: "Q1 and Q2" } });
+    fireEvent.click(within(alert).getByRole("button", { name: "Rename" }));
+    await waitFor(() => expect(posted.filter((p) => p.op === "preview")).toHaveLength(previews + 1));
+    expect(posted.filter((p) => p.op === "rename")).toEqual([{ kind: "folder", id: "q1", op: "rename", name: "Q1 and Q2" }]);
+    // The refusal is cleared with the rename, to be judged afresh.
+    await waitFor(() => expect(screen.queryByLabelText("New name for Q1:Q2")).toBeNull());
+  });
+
+  it("keeps the folders of a refusal at the preview, and renames them there too", async () => {
+    replies.preview = () => json(UNPORTABLE, 409);
+    await toConfirm();
+    const box = screen.getByLabelText("New name for Q1:Q2") as HTMLInputElement;
+    expect(box.closest(".banner")?.textContent).toContain("Some folder names won't work");
+    const previews = posted.filter((p) => p.op === "preview").length;
+    replies.preview = () => json({ rows: [{ folderId: "handbook", path: "docs/handbook", counts: QUIET, notSynced: [] }, { folderId: "policies", path: "docs/policies", counts: QUIET, notSynced: [] }] });
+    fireEvent.change(box, { target: { value: "Q1 and Q2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Rename" }));
+    await waitFor(() => expect(posted.filter((p) => p.op === "preview")).toHaveLength(previews + 1));
+    await waitFor(() => expect(screen.queryByLabelText("New name for Q1:Q2")).toBeNull());
+  });
+
+  it("says why a rename was refused and keeps the folder listed, without asking the preview again", async () => {
+    replies.preview = () => json(UNPORTABLE, 409);
+    replies.rename = () => json({ error: "There's already a folder named “Q1 and Q2” there." }, 409);
+    await toConfirm();
+    const previews = posted.filter((p) => p.op === "preview").length;
+    fireEvent.change(screen.getByLabelText("New name for Q1:Q2"), { target: { value: "Q1 and Q2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Rename" }));
+    expect(await screen.findByText("There's already a folder named “Q1 and Q2” there.")).toBeTruthy();
+    expect(posted.filter((p) => p.op === "preview")).toHaveLength(previews);
+    expect(screen.getByLabelText("New name for Q1:Q2")).toBeTruthy();
+  });
+
   it("follows the folder's live state to the end", async () => {
     const { rerender } = await chooseHandbookRepo();
     fireEvent.change(screen.getByLabelText("Path for Handbook"), { target: { value: "docs/handbook" } });
