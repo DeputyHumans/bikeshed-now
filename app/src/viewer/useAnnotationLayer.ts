@@ -59,9 +59,9 @@ export function useAnnotationLayer(options: {
    * between synced pages goes for this reader, once the server has said
    * (useSyncedLinks): `resolve` gives the answer for an href as written, an
    * app page `go` follows in the app, and a GitHub file opens beside. With
-   * `githubAnchors`, a fragment that names no element goes to the heading
-   * GitHub's anchor names (githubSlug.ts). Absent, every link behaves as
-   * before.
+   * `githubAnchors`, set for a synced Markdown document, a fragment that
+   * names no element goes where GitHub's anchor would (githubSlug.ts).
+   * Absent, every link behaves as before.
    */
   links?: { resolve?: (rawHref: string) => string | undefined; go: (path: string) => void; githubAnchors?: boolean };
 }): { orphaned: string[]; stale: string[] } {

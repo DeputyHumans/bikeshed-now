@@ -4,6 +4,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BLINK_MS, BLINK_STILL_MS, useAnnotationLayer } from "./useAnnotationLayer";
+import { followsGitHubAnchors } from "./useSyncedLinks";
 import { allPainted, installHighlightApi, paintedTexts } from "../test/highlights";
 import type { Annotation } from "../types";
 import type { FrameMode } from "./frameMode";
@@ -341,6 +342,20 @@ describe("a link between synced pages", () => {
     rerender({ links: { resolve, go } });
     clickOn(doc, "#app");
     expect(go.mock.calls).toEqual([["/d/travel-policy#costs"]]);
+  });
+
+  it("leaves a synced HTML page's own #tab links to the page, as GitHub slugs nothing in an HTML file", () => {
+    // A trusted page that routes its tabs on hashchange: no element has the id, and a heading in the panel slugs to it.
+    const doc = makeDoc();
+    doc.body.insertAdjacentHTML("beforeend", `<a id="tab" href="#settings">Settings</a><div class="panel"><h2>Settings</h2></div>`);
+    const go = vi.fn();
+    const sync = { root: "r", conn: "c" };
+    const { rerender } = layer(doc, { go, githubAnchors: followsGitHubAnchors({ sync, format: "html" }) });
+    expect(clickOn(doc, "#tab").defaultPrevented).toBe(false);
+    expect(scrollIntoView).not.toHaveBeenCalled();
+    // The same page as a synced Markdown document's would be followed.
+    rerender({ links: { go, githubAnchors: followsGitHubAnchors({ sync, format: "markdown" }) } });
+    expect(clickOn(doc, "#tab").defaultPrevented).toBe(true);
   });
 
   it("follows a GitHub-style anchor in a synced document before, and without, any answer from the server", () => {

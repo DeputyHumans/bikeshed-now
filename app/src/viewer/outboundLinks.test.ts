@@ -366,6 +366,27 @@ describe("a GitHub-style anchor in a synced document", () => {
       expect(tags(doc.body.innerHTML)).toEqual(authored);
     });
 
+    /** A long contents list: five headings, a link to each by GitHub's slug, one to nowhere and one to an id the page has. */
+    const LONG = `${[0, 1, 2, 3, 4].map((i) => `<a href="#part-${i}">${i}</a>`).join("")}<a href="#nowhere">x</a><a href="#s0">own</a>
+      ${[0, 1, 2, 3, 4].map((i) => `<section id="s${i}"><h2>Part ${i}</h2></section>`).join("")}`;
+
+    it("reads each heading's text once per pass, however many links it points", () => {
+      const doc = deafFrame(LONG);
+      // One walk of a heading's text is one slug of it.
+      const walks = vi.spyOn(doc, "createTreeWalker");
+      const detach = attachOutboundLinks(doc, vi.fn(), undefined, { githubAnchors: true });
+      expect(Array.from(doc.querySelectorAll("a")).map((a) => a.getAttribute("href"))).toEqual(["#s0", "#s1", "#s2", "#s3", "#s4", "#nowhere", "#s0"]);
+      expect(walks).toHaveBeenCalledTimes(5);
+      detach();
+    });
+
+    it("reads no heading in a pass whose fragments the browser can follow itself", () => {
+      const doc = deafFrame(`<a href="#s0">own</a><a href="#s1">own</a><section id="s0"><h2>A</h2></section><section id="s1"><h2>B</h2></section>`);
+      const walks = vi.spyOn(doc, "createTreeWalker");
+      attachOutboundLinks(doc, vi.fn(), undefined, { githubAnchors: true })();
+      expect(walks).not.toHaveBeenCalled();
+    });
+
     it("rewrites nothing in a document that is not synced", () => {
       const doc = deafFrame(ANCHORED);
       const authored = doc.body.innerHTML;

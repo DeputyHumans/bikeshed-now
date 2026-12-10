@@ -41,7 +41,7 @@ import type { DeckControls } from "./useDeck";
  *
  * A link lands where its address says, after `#` (`viewer/target.ts`): a
  * section or slide by id, a slide by number, a comment thread; in a synced
- * document, when no element has the id, also what GitHub's anchor names: an
+ * Markdown document, when no element has the id, also what GitHub's anchor names: an
  * author's own id under GitHub's `user-content-` prefix, or a heading by
  * GitHub's slug for it (`viewer/githubSlug.ts`), as Markdown written for
  * GitHub links to them.
@@ -87,7 +87,7 @@ export function useTarget(options: {
   /** Open a thread a link named: select it and show the comments. */
   onThread?: (threadId: string) => void;
   onNotice?: (notice: TargetNotice) => void;
-  /** A synced document: an id no element has may be GitHub's anchor for an author's id or a heading. */
+  /** A synced Markdown document: an id no element has may be GitHub's anchor for an author's id or a heading. */
   githubAnchors?: boolean;
 }): void {
   const {

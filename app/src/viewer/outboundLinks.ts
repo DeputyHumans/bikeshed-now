@@ -3,7 +3,7 @@
 
 import { LINK_ATTR } from "../brand/dom";
 import { refusesListeners } from "./frameWatch";
-import { anchorForFragment, idReaching } from "./githubSlug";
+import { anchorForFragment, anchorsOf, idReaching } from "./githubSlug";
 
 /**
  * Why the viewer handles these clicks at all
@@ -29,14 +29,15 @@ import { anchorForFragment, idReaching } from "./githubSlug";
  * Such a page also links its own headings as GitHub names them (`#costs`, or
  * `#user-content-costs`), which no element here has as its id, and an
  * author's own ids under GitHub's prefix (`#user-content-foo`). In a synced
- * document only, a fragment the browser would find nothing for goes where
- * GitHub's page would take it (githubSlug.ts, `githubAnchor`); every fragment
- * the browser can follow is left to it, as before.
+ * Markdown document only, a fragment the browser would find nothing for goes
+ * where GitHub's page would take it (githubSlug.ts, `githubAnchor`); every
+ * fragment the browser can follow is left to it, as before, and so is every
+ * fragment of an HTML page, which GitHub serves as source and never slugs.
  */
 
 /** How a document's links are read beyond the browser's own rules. */
 export interface LinkOptions {
-  /** A synced document: a fragment that names no element goes where GitHub's anchor would (`githubAnchor`). */
+  /** A synced Markdown document: a fragment that names no element goes where GitHub's anchor would (`githubAnchor`). */
   githubAnchors?: boolean;
 }
 
@@ -190,13 +191,15 @@ export function retargetOutboundLinks(
   const save = (link: Element, raw: string) =>
     link.setAttribute(LINK_ATTR, JSON.stringify({ by: MARK, href: raw, target: link.getAttribute("target"), rel: link.getAttribute("rel") }));
   const apply = () => {
+    // One pass: its headings slugged once, whatever the number of links.
+    const anchors = options.githubAnchors ? anchorsOf(doc) : null;
     for (const link of Array.from(doc.querySelectorAll("a[href], area[href]"))) {
       // Ours already, or the author's own attribute of that name, which is
       // theirs to keep: never overwritten, so such a link keeps its own target.
       if (link.hasAttribute(LINK_ATTR)) continue;
       const raw = link.getAttribute("href") ?? "";
       if (raw.startsWith("#")) {
-        const anchor = options.githubAnchors ? anchorForFragment(doc, raw.slice(1)) : null;
+        const anchor = anchors?.byFragment(raw.slice(1)) ?? null;
         const id = anchor ? idReaching(anchor) : null;
         if (id === null) continue;
         save(link, raw);

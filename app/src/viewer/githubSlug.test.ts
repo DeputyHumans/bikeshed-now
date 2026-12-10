@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // GitHub's anchor for a heading, and the heading a GitHub-style link names in a synced document (SPEC §27).
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { OWN_ATTR, SUG_LAYER_ID } from "../brand/dom";
-import { anchorForFragment, githubAnchor, githubSlug, headingByGitHubSlug, idReaching } from "./githubSlug";
+import { anchorForFragment, anchorsOf, githubAnchor, githubSlug, headingByGitHubSlug, idReaching } from "./githubSlug";
 
 function parse(body: string): Document {
   return new DOMParser().parseFromString(`<!DOCTYPE html><html><body>${body}</body></html>`, "text/html");
@@ -129,6 +129,22 @@ describe("githubAnchor", () => {
     const doc = parse(`${OWN}<span id="caf\u00e9"></span>`);
     expect(anchorForFragment(doc, "user-content-install")).toBe(doc.getElementById("install"));
     expect(anchorForFragment(doc, "user-content-caf%C3%A9")).toBe(doc.getElementById("caf\u00e9"));
+  });
+});
+
+describe("anchorsOf", () => {
+  it("slugs the page's headings once for every lookup made through it, and only when one needs them", () => {
+    const doc = parse(PAGE);
+    const walks = vi.spyOn(doc, "createTreeWalker");
+    const anchors = anchorsOf(doc);
+    // The browser's own targets need no slug at all.
+    expect(anchors.byFragment("travel-costs")).toBeNull();
+    expect(walks).not.toHaveBeenCalled();
+    expect(anchors.byFragment("costs")).toBe(doc.querySelector("#travel-costs h2"));
+    expect(anchors.byFragment("user-content-notes-1")).toBe(doc.querySelector("#notes-2 h3"));
+    expect(anchors.byId("a--b")).toBe(doc.querySelector("#a-b h2"));
+    expect(anchors.byFragment("nowhere")).toBeNull();
+    expect(walks).toHaveBeenCalledTimes(doc.querySelectorAll("h1, h2, h3, h4, h5, h6").length);
   });
 });
 

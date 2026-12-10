@@ -6,7 +6,7 @@ import { act, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useAnnotationLayer } from "./useAnnotationLayer";
-import { asksSyncedLinks, carriesMarker, forgetSyncedLinks, useSyncedLinks } from "./useSyncedLinks";
+import { asksSyncedLinks, carriesMarker, followsGitHubAnchors, forgetSyncedLinks, useSyncedLinks } from "./useSyncedLinks";
 import { serializeCleanHtml } from "../annotation/highlighter";
 import { useInlineEditor } from "./useInlineEditor";
 import { useSharedDocument } from "./useSharedDocument";
@@ -207,7 +207,8 @@ function Harness({
     annotations: ANNOTATIONS,
     selectedId: selected,
     onSelect: () => {},
-    links: carriesMarker(sync) ? { resolve: syncedLinkTo, go: () => {}, githubAnchors: true } : undefined,
+    // A rendered Markdown page, as the documents here stand for.
+    links: carriesMarker(sync) ? { resolve: syncedLinkTo, go: () => {}, githubAnchors: followsGitHubAnchors({ sync, format: "markdown" }) } : undefined,
   });
 
   usePeerPresence({

@@ -67,7 +67,7 @@ import { ViewerBanners } from "../components/ViewerBanners";
 import { useLeftBehindBanner } from "../viewer/useLeftBehind";
 import { useDocGitHubEntries } from "../viewer/githubEntries";
 import { useSyncNotice } from "../viewer/useSyncNotice";
-import { asksSyncedLinks, carriesMarker, useSyncedLinks } from "../viewer/useSyncedLinks";
+import { asksSyncedLinks, carriesMarker, followsGitHubAnchors, useSyncedLinks } from "../viewer/useSyncedLinks";
 import { SelectionFab } from "../components/SelectionFab";
 import { SuggestPopover, popoverPosition, type PopoverPosition } from "../components/SuggestPopover";
 import { acceptSuggestion, claimSuggestion, rejectSuggestion, releaseSuggestion, suggestEdit } from "../suggestions";
@@ -513,11 +513,13 @@ export function DocViewer({
 
   // Where a synced page's relative links go for this reader (SPEC §27): asked
   // once per load, by a signed-in reader of a document with a marker, while
-  // reading. Reads the document and writes nothing to it. A synced page's
-  // GitHub-style anchors reach their headings for every reader, whether or
-  // not the server has answered; a document with no marker reads its links as
-  // it always did.
+  // reading. Reads the document and writes nothing to it. A synced Markdown
+  // page's GitHub-style anchors reach their headings for every reader,
+  // whether or not the server has answered; a synced HTML page's fragments
+  // are its own, and a document with no marker reads its links as it always
+  // did.
   const synced = carriesMarker(doc.meta?.sync);
+  const githubAnchors = followsGitHubAnchors({ sync: doc.meta?.sync, format: doc.format });
   const syncedLinkTo = useSyncedLinks({
     enabled: asksSyncedLinks({ signedIn, sync: doc.meta?.sync, mode }),
     account: user?.uid ?? null,
@@ -541,7 +543,7 @@ export function DocViewer({
     },
     shown: othersDrawn,
     blinkSelected: !othersShown && !presenting,
-    links: synced ? { resolve: syncedLinkTo, go: navigate, githubAnchors: true } : undefined,
+    links: synced ? { resolve: syncedLinkTo, go: navigate, githubAnchors } : undefined,
   });
 
   const presence = usePeerPresence({
@@ -753,7 +755,7 @@ export function DocViewer({
     threads,
     onThread: openThread,
     onNotice: sayNotice,
-    githubAnchors: synced,
+    githubAnchors,
   });
 
   // A deck that scales itself by script renders at full size in the

@@ -3,7 +3,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { HREF_MAX, LINKS_PER_REQUEST, syncedLinks } from "../github";
-import type { DocSync } from "../types";
+import type { DocSync, SourceFormat } from "../types";
 import type { FrameMode } from "./frameMode";
 import { authorHref, entryOf } from "./outboundLinks";
 
@@ -30,6 +30,16 @@ import { authorHref, entryOf } from "./outboundLinks";
 export function carriesMarker(sync: Pick<DocSync, "conn"> | null | undefined): boolean {
   const conn = sync?.conn;
   return typeof conn === "string" && conn !== "";
+}
+
+/**
+ * Whether a document's fragments are also read as GitHub's anchors
+ * (viewer/githubSlug.ts): a synced Markdown document only. GitHub slugs the
+ * headings of the Markdown it renders, and serves an HTML file as its source,
+ * so an HTML page's own `#tab` links are the page's and are left to it.
+ */
+export function followsGitHubAnchors(input: { sync: Pick<DocSync, "conn"> | null | undefined; format: SourceFormat }): boolean {
+  return carriesMarker(input.sync) && input.format === "markdown";
 }
 
 /** Whether this opening asks where its links go: a signed-in reader, reading, a document with a marker. */

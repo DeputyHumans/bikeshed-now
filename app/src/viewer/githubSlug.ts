@@ -52,21 +52,35 @@ function authoredText(heading: Element): string {
   return text;
 }
 
+/** An anchor without GitHub's `user-content-` prefix: what a heading's slug is matched against. */
+function unprefixed(id: string): string {
+  return id.startsWith(USER_CONTENT) ? id.slice(USER_CONTENT.length) : id;
+}
+
 /**
- * The heading of `doc` whose GitHub slug is `id`, without any `user-content-`
- * prefix, counting every heading `h1` to `h6` in document order as GitHub
- * does; null when none has it. Only the document's own headings count: one in
- * a layer of ours is neither matched nor counted.
+ * GitHub's slug of every heading `h1` to `h6` of `doc`, counted in document
+ * order as GitHub does, to the heading that has it. Only the document's own
+ * headings count: one in a layer of ours is neither matched nor counted.
+ * Each heading's text is read once, so a pass makes this once (`anchorsOf`).
  */
-export function headingByGitHubSlug(doc: Document, id: string): Element | null {
-  const wanted = id.startsWith(USER_CONTENT) ? id.slice(USER_CONTENT.length) : id;
-  if (wanted === "") return null;
+function slugsOf(doc: Document): Map<string, Element> {
   const seen = new Map<string, number>();
+  const headings = new Map<string, Element>();
   for (const heading of Array.from(doc.querySelectorAll("h1, h2, h3, h4, h5, h6"))) {
     if (heading.closest(OWN_SELECTOR)) continue;
-    if (githubSlug(authoredText(heading), seen) === wanted) return heading;
+    // GitHub's numbering never gives two headings one slug.
+    headings.set(githubSlug(authoredText(heading), seen), heading);
   }
-  return null;
+  return headings;
+}
+
+/**
+ * The heading of `doc` whose GitHub slug is `id`, without any `user-content-`
+ * prefix; null when none has it (`slugsOf`).
+ */
+export function headingByGitHubSlug(doc: Document, id: string): Element | null {
+  const wanted = unprefixed(id);
+  return wanted === "" ? null : (slugsOf(doc).get(wanted) ?? null);
 }
 
 function decoded(fragment: string): string | null {
@@ -77,18 +91,55 @@ function decoded(fragment: string): string | null {
   }
 }
 
+/** GitHub's anchors in one document, for one pass: an arrival, a click, or one rewrite of its links. */
+export interface GitHubAnchors {
+  /** What a GitHub-style anchor `id`, decoded, names, where no element has that id itself (`githubAnchor`). */
+  byId(id: string): Element | null;
+  /** What a link written as `#fragment` reaches by GitHub's anchors, where the browser finds nothing (`anchorForFragment`). */
+  byFragment(fragment: string): Element | null;
+}
+
+/**
+ * GitHub's anchors in `doc` for one pass. Its headings are slugged the first
+ * time a lookup needs them and never again through it, so a pass over a long
+ * contents list reads each heading once rather than once per link, and a pass
+ * whose fragments all name elements reads none. A pass is short: the page may
+ * change after it, and the next pass slugs it again.
+ */
+export function anchorsOf(doc: Document): GitHubAnchors {
+  let slugs: Map<string, Element> | null = null;
+  const heading = (id: string) => {
+    const wanted = unprefixed(id);
+    if (wanted === "") return null;
+    slugs ??= slugsOf(doc);
+    return slugs.get(wanted) ?? null;
+  };
+  const byId = (id: string) => {
+    const own = id.startsWith(USER_CONTENT) ? id.slice(USER_CONTENT.length) : "";
+    return (own === "" ? null : doc.getElementById(own)) ?? heading(id);
+  };
+  const byFragment = (fragment: string) => {
+    const id = decoded(fragment);
+    if (fragment === "" || id === null) return null;
+    for (const name of new Set([fragment, id])) {
+      if (doc.getElementById(name)) return null;
+      if (Array.from(doc.getElementsByName(name)).some((el) => el.localName === "a")) return null;
+    }
+    return byId(id);
+  };
+  return { byId, byFragment };
+}
+
 /**
  * What a GitHub-style anchor `id`, decoded, names in `doc`, where no element
  * has that id itself (the caller's to look for first): for
  * `user-content-<rest>`, the author's own element with the id `<rest>`, since
  * GitHub's page prefixes every id it renders; otherwise, or when there is
- * none, the heading whose GitHub slug it is (`headingByGitHubSlug`). Null
- * when it names neither. The arrival, a click and the WebKit fallback all
- * come here.
+ * none, the heading whose GitHub slug it is. Null when it names neither. The
+ * arrival, a click and the WebKit fallback all come here, through `anchorsOf`.
  */
 export function githubAnchor(doc: Document, id: string): Element | null {
-  const own = id.startsWith(USER_CONTENT) ? id.slice(USER_CONTENT.length) : "";
-  return (own === "" ? null : doc.getElementById(own)) ?? headingByGitHubSlug(doc, id);
+  return anchorsOf(doc).byId(id);
 }
 
 /**
@@ -98,13 +149,7 @@ export function githubAnchor(doc: Document, id: string): Element | null {
  * Null for an empty fragment, which goes to the top of the page.
  */
 export function anchorForFragment(doc: Document, fragment: string): Element | null {
-  const id = decoded(fragment);
-  if (fragment === "" || id === null) return null;
-  for (const name of new Set([fragment, id])) {
-    if (doc.getElementById(name)) return null;
-    if (Array.from(doc.getElementsByName(name)).some((el) => el.localName === "a")) return null;
-  }
-  return githubAnchor(doc, id);
+  return anchorsOf(doc).byFragment(fragment);
 }
 
 /**
