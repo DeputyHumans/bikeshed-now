@@ -243,6 +243,66 @@ test("a link into a directory document goes to that document", async () => {
   assert.deepEqual(r2.body.links, { "../policies/travel.md/x.md": `${BLOB}/docs/policies/travel.md/x.md` });
 });
 
+test("a record the caller can't open inside a readable directory document changes nothing: the link still goes to that document", async () => {
+  const hrefs = ["../guide/x.md#a", "../guide/y.md", "../guide/z.md"];
+  const without = world();
+  const w = world({
+    // Ben's private document, and Ana's binned one, each with a record inside guide's directory.
+    "docs/hidden": doc("hidden", { address: "hidden-notes", title: "Hidden notes" }, "ben"),
+    [`githubConnections/${CONN}/items/hidden`]: item("docs/guide/x.md", ["docs/guide/x.md"]),
+    [`githubConnections/${CONN}/items/binned`]: item("docs/guide/y.md", ["docs/guide/y.md"]),
+  });
+  const r = await w.links("readme", hrefs);
+  assert.deepEqual(r.body.links, { "../guide/x.md#a": "/d/guide#a", "../guide/y.md": "/d/guide", "../guide/z.md": "/d/guide" });
+  // The same answer as where no such record is: nothing says one is there.
+  assert.deepEqual(r.body, (await without.links("readme", hrefs)).body);
+  assert.ok(!JSON.stringify(r.body).includes("hidden"));
+});
+
+test("an expired target goes to GitHub, even shared with the caller", async () => {
+  const w = world({
+    "docs/lapsed": doc("lapsed", { address: "lapsed-policy", expiresAt: Timestamp.fromMillis(1000), ...owned("ben", ["ana@example.com"]) }, "ben"),
+    [`githubConnections/${CONN}/items/lapsed`]: item("docs/policies/lapsed.md", ["docs/policies/lapsed.md"]),
+  });
+  const r = await w.links("readme", ["../policies/lapsed.md"]);
+  assert.deepEqual(r.body.links, { "../policies/lapsed.md": `${BLOB}/docs/policies/lapsed.md` });
+});
+
+test("a purged target goes to GitHub, whatever else its record still says", async () => {
+  const w = world({
+    // Marked purged while it still names its owner and its marker, as one part way through being deleted forever might.
+    "docs/gone": doc("gone", { address: "gone-policy", purgedAt: at }),
+    [`githubConnections/${CONN}/items/gone`]: item("docs/policies/gone.md", ["docs/policies/gone.md"]),
+  });
+  const r = await w.links("readme", ["../policies/gone.md"]);
+  assert.deepEqual(r.body.links, { "../policies/gone.md": `${BLOB}/docs/policies/gone.md` });
+});
+
+test("an unpublished copy of a template goes to GitHub, even for its owner", async () => {
+  const w = world({
+    "docs/copy": doc("copy", { address: "copy-policy", unpublished: { at } }),
+    [`githubConnections/${CONN}/items/copy`]: item("docs/policies/copy.md", ["docs/policies/copy.md"]),
+  });
+  const r = await w.links("readme", ["../policies/copy.md"]);
+  assert.deepEqual(r.body.links, { "../policies/copy.md": `${BLOB}/docs/policies/copy.md` });
+});
+
+test("a path over 1,500 bytes is looked up nowhere, as Firestore can't index it, and the page's other links still resolve", async () => {
+  const w = world();
+  // 510 three-byte characters: 1,530 bytes as UTF-8, within the 2,048 characters an href may have.
+  const long = "€".repeat(510);
+  const hrefs = ["../policies/travel.md#costs", `../elsewhere/${long}.md`, `../guide/${long}.md`];
+  const r = await w.links("readme", hrefs);
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body.links, {
+    "../policies/travel.md#costs": "/d/travel-policy#costs",
+    // As an unsynced path: GitHub's file, for a reader of the mapping's folder.
+    [`../elsewhere/${long}.md`]: `${BLOB}/docs/elsewhere/${encodeURIComponent(long)}.md`,
+    // Its directory, short enough, is still looked up.
+    [`../guide/${long}.md`]: "/d/guide",
+  });
+});
+
 test("hrefs that hold the names of an object's own properties are answered as any other", async () => {
   const w = world();
   const r = await w.links("readme", ["__proto__", "constructor", "toString"]);

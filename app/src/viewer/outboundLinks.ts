@@ -150,11 +150,11 @@ export function attachOutboundLinks(
  * `allow-popups-to-escape-sandbox` lets it act on (frameMode.ts), and a link
  * `resolve` answers for also gets the answer as its `href`, an app page made
  * absolute so no `<base>` in the document can send it elsewhere. The
- * author's own `href`, `target` and `rel` are saved in `LINK_ATTR` first and
- * put back by the cleanup, by the strip legs (`restoreLinks`) and so before
- * any edit, seed or save, because they are the author's markup, not ours.
- * Reading only: the annotation layer, the one caller in the viewer, runs it
- * in reading mode alone.
+ * author's own `href`, `target` and `rel` are saved in `LINK_ATTR` first,
+ * under this page's `MARK`, and put back by the cleanup, by the strip legs
+ * (`restoreLinks`) and so before any edit, seed or save, because they are the
+ * author's markup, not ours. Reading only: the annotation layer, the one
+ * caller in the viewer, runs it in reading mode alone.
  */
 export function retargetOutboundLinks(doc: Document, resolve?: (rawHref: string) => string | undefined): () => void {
   const apply = () => {
@@ -166,7 +166,7 @@ export function retargetOutboundLinks(doc: Document, resolve?: (rawHref: string)
       if (raw.startsWith("#")) continue;
       const resolved = resolvedFor(resolve, raw);
       if (resolved === undefined && !leavesDocument((link as HTMLAnchorElement).href, doc.URL)) continue;
-      link.setAttribute(LINK_ATTR, JSON.stringify({ href: raw, target: link.getAttribute("target"), rel: link.getAttribute("rel") }));
+      link.setAttribute(LINK_ATTR, JSON.stringify({ by: MARK, href: raw, target: link.getAttribute("target"), rel: link.getAttribute("rel") }));
       if (resolved !== undefined) link.setAttribute("href", followable(resolved) === "app" ? new URL(resolved, window.location.origin).href : resolved);
       link.setAttribute("target", "_blank");
       link.setAttribute("rel", "noopener noreferrer");
@@ -183,23 +183,26 @@ export function retargetOutboundLinks(doc: Document, resolve?: (rawHref: string)
 }
 
 /**
- * What `retargetOutboundLinks` saved on `link`, or null when the attribute is
- * absent or is not ours. It writes `href`, `target` and `rel`; an earlier
- * build wrote the last two alone, which is still ours, and has no `href`.
+ * This page's mark on every value `retargetOutboundLinks` saves: 128 random
+ * bits, made when the viewer loads and never written anywhere a document can
+ * read it first. A value is ours only when it carries this mark, so an
+ * author's own `LINK_ATTR`, whatever it holds and in whatever shape, is never
+ * taken for one: by VALUE, as every strip is, and a value no document can
+ * hold (CLAUDE.md, "Five things", item 4).
  */
-function savedLink(link: Element): { href?: string; target: string | null; rel: string | null } | null {
+const MARK = Array.from(globalThis.crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+
+/** What `retargetOutboundLinks` saved on `link`, or null when the attribute is absent or is not ours: not under this page's `MARK`. */
+function savedLink(link: Element): { href: string; target: string | null; rel: string | null } | null {
   const raw = link.getAttribute(LINK_ATTR);
   if (raw === null) return null;
   try {
     const v = JSON.parse(raw) as unknown;
     if (typeof v !== "object" || v === null || Array.isArray(v)) return null;
-    const keys = Object.keys(v).sort().join(",");
-    const { href, target, rel } = v as { href?: unknown; target?: unknown; rel?: unknown };
+    const { by, href, target, rel } = v as { by?: unknown; href?: unknown; target?: unknown; rel?: unknown };
     const ok = (x: unknown) => x === null || typeof x === "string";
-    if (!ok(target) || !ok(rel)) return null;
-    const kept = { target: target as string | null, rel: rel as string | null };
-    if (keys === "rel,target") return kept;
-    return keys === "href,rel,target" && typeof href === "string" ? { href, ...kept } : null;
+    if (Object.keys(v).sort().join(",") !== "by,href,rel,target" || by !== MARK) return null;
+    return typeof href === "string" && ok(target) && ok(rel) ? { href, target: target as string | null, rel: rel as string | null } : null;
   } catch {
     return null;
   }
@@ -213,14 +216,14 @@ export function authorHref(link: Element): string | null {
 /**
  * Put the author's own `href`, `target` and `rel` back wherever `LINK_ATTR`
  * saved them, under `root`. By VALUE, like every strip: an author's own
- * attribute of that name whose value is not what this module writes is left
- * exactly as it is.
+ * attribute of that name, which never carries this page's `MARK`, is left
+ * exactly as it is, and so is the link that holds it.
  */
 export function restoreLinks(root: ParentNode): void {
   for (const link of Array.from(root.querySelectorAll(`[${LINK_ATTR}]`))) {
     const saved = savedLink(link);
     if (saved === null) continue;
-    if (saved.href !== undefined && link.getAttribute("href") !== saved.href) link.setAttribute("href", saved.href);
+    if (link.getAttribute("href") !== saved.href) link.setAttribute("href", saved.href);
     for (const name of ["target", "rel"] as const) {
       const value = saved[name];
       if (value === null) link.removeAttribute(name);

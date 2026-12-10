@@ -236,6 +236,11 @@ function fakeFirestore(initial = {}, { FieldValue = DefaultFieldValue, trackQuer
         if (op === "in" && (!Array.isArray(value) || value.length === 0 || value.length > 30)) {
           throw new Error("fake: in takes 1 to 30 values, as Firestore does");
         }
+        // Firestore indexes at most 1,500 bytes of a string, and a filter on a longer one can fail the whole query.
+        const tooLong = (v) => typeof v === "string" && Buffer.byteLength(v, "utf8") > 1500;
+        if ((op === "==" || op === "in") && (op === "in" ? value.some(tooLong) : tooLong(value))) {
+          throw new Error("fake: a filter value over 1,500 bytes, which Firestore can't index");
+        }
         return query(path, [...filters, [field, op, value]], max, orders, after);
       },
       limit: (n) => query(path, filters, n, orders, after),

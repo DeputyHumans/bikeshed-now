@@ -43,6 +43,8 @@ const CANDIDATES_MAX = 1000;
 const IN_MAX = 30;
 /** The most target documents read in one `getAll`. */
 const READ_MAX = 100;
+/** The longest string Firestore indexes, in UTF-8 bytes: a record's path past it can't be found, and a filter on one can fail the query. */
+const INDEXED_MAX_BYTES = 1500;
 
 /** A scheme, as a browser reads one at the start of an href: an absolute link. */
 const SCHEME = /^[A-Za-z][A-Za-z0-9+.-]*:/;
@@ -211,11 +213,12 @@ export async function linkTargets(ctx: ManagementContext, docId: unknown, entry:
   const resolved = resolveHrefs({ path: record.path ?? mainPath(Object.keys(record.paths)), directory: shape === "directory", entry: page }, asked);
   if (resolved.size === 0) return {};
 
-  // Every path looked up, within the budget; a link whose paths don't all fit is not looked up, and goes to GitHub.
+  // Every path looked up, within the budget; a link whose paths don't all fit is not looked up, and goes to GitHub. A path longer
+  // than Firestore indexes is looked up nowhere, so it reads as one with nothing there, and can't fail the query for the rest.
   const lookups = new Set<string>();
   const searched = new Map<string, string[]>();
   for (const [href, target] of resolved) {
-    const candidates = candidatesOf(target.repoPath);
+    const candidates = candidatesOf(target.repoPath).filter((c) => Buffer.byteLength(c, "utf8") <= INDEXED_MAX_BYTES);
     const fresh = candidates.filter((c) => !lookups.has(c));
     if (lookups.size + fresh.length > CANDIDATES_MAX) continue;
     for (const c of fresh) lookups.add(c);
@@ -237,17 +240,16 @@ export async function linkTargets(ctx: ManagementContext, docId: unknown, entry:
     }
   }
 
-  // The deepest path with a record: the file itself, or a directory document it is inside.
-  const chosen = new Map<string, string[]>();
+  // Each path's records, deepest first: the file itself, then each directory document it is inside. The link goes to the deepest
+  // one the caller can open (below), so a record they can't is passed over as though it weren't there.
+  const levels = new Map<string, string[][]>();
   for (const [href, candidates] of searched) {
-    for (let i = 0; i < candidates.length; i++) {
-      const hits = (atPath.get(candidates[i]) ?? []).filter((h) => i === 0 || h.directory);
-      if (hits.length === 0) continue;
-      chosen.set(href, hits.map((h) => h.id).sort());
-      break;
-    }
+    levels.set(href, candidates.map((c) => {
+      const exact = c === resolved.get(href)!.repoPath;
+      return (atPath.get(c) ?? []).filter((h) => exact || h.directory).map((h) => h.id).sort();
+    }));
   }
-  const ids = [...new Set([...chosen.values()].flat())];
+  const ids = [...new Set([...levels.values()].flat(2))];
   const readable = new Map<string, DocumentData>();
   const nowMs = Date.now();
   for (let i = 0; i < ids.length; i += READ_MAX) {
@@ -270,7 +272,11 @@ export async function linkTargets(ctx: ManagementContext, docId: unknown, entry:
 
   const out = new Map<string, string>();
   for (const [href, target] of resolved) {
-    const id = (chosen.get(href) ?? []).find((c) => readable.has(c));
+    let id: string | undefined;
+    for (const level of levels.get(href) ?? []) {
+      id = level.find((c) => readable.has(c));
+      if (id !== undefined) break;
+    }
     if (id !== undefined) out.set(href, `/d/${encodeURIComponent(addressOf(asDocId(id), readable.get(id)))}${target.fragment}`);
     else if (github) out.set(href, `${blobUrl(github.web, github.repo, github.branch, target.repoPath)}${target.fragment}`);
   }

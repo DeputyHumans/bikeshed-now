@@ -407,6 +407,49 @@ describe("the decoration invariant", () => {
     }
   });
 
+  it("keeps an author's own data-bshd-link, and the link that carries it, byte for byte through resolving and editing", async () => {
+    // Somebody's document may hold an attribute of that name, in the very shape the viewer saves a link in. It is theirs.
+    for (const deaf of [false, true]) {
+      forgetSyncedLinks();
+      saveDraft.mockClear();
+      vi.useFakeTimers();
+      const doc = makeDoc();
+      doc.body.insertAdjacentHTML(
+        "beforeend",
+        `<p><a id="theirs" href="../policies/travel.md#costs" ${LINK_ATTR}='{"href":"elsewhere.md","target":"_self","rel":null}'>theirs</a>
+         <a id="shaped" href="https://example.com/x" target="_blank" rel="noopener noreferrer" ${LINK_ATTR}='{"target":null,"rel":"author"}'>shaped</a>
+         <a id="app" href="../policies/travel.md#costs">ours to resolve</a></p>`,
+      );
+      Object.defineProperty(doc, "URL", { configurable: true, value: "https://bikeshed.example/content/d1/v1/index.html" });
+      if (deaf) Object.defineProperty(doc, "addEventListener", { configurable: true, value: () => {} });
+      const tags = (html: string) => html.match(/<a\b[^>]*>/g) ?? [];
+      const authored = tags(doc.body.innerHTML);
+
+      const { rerender, getByText, unmount } = render(
+        <Harness doc={doc} mode={{ kind: "reading", versionId: "v1", draft: false, sandboxed: true }} />,
+      );
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      if (deaf) expect(doc.getElementById("app")!.getAttribute("href")).toBe(`${window.location.origin}/d/travel-policy#costs`);
+
+      act(() => {
+        rerender(<Harness doc={doc} mode={{ kind: "editing", baseVersion: "v1" }} />);
+      });
+      expect(tags(doc.body.innerHTML), deaf ? "where no click arrives" : "where clicks arrive").toEqual(authored);
+      expect(tags(serializeCleanHtml(doc))).toEqual(authored);
+      await act(async () => {
+        getByText("flush").click();
+        await vi.advanceTimersByTimeAsync(5000);
+      });
+      expect(saveDraft).toHaveBeenCalled();
+      expect(tags(saveDraft.mock.calls[0][2])).toEqual(authored);
+      unmount();
+      vi.useRealTimers();
+    }
+  });
+
   it("does not tear down the editing host when the parent re-renders", async () => {
     /**
      * The bug this pins reached production: typing in edit mode did nothing.

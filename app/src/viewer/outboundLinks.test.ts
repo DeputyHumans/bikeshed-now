@@ -2,7 +2,7 @@
 // A link out of the document opens beside it instead of replacing it (SPEC §6).
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { attachOutboundLinks, authorHref, entryOf, followable, leavesDocument, restoreLinks, retargetOutboundLinks } from "./outboundLinks";
+import { attachOutboundLinks, authorHref, entryOf, followable, hasRetargetedLinks, leavesDocument, restoreLinks, retargetOutboundLinks } from "./outboundLinks";
 import { serializeCleanHtml } from "../annotation/highlighter";
 import { LINK_ATTR } from "../brand/dom";
 
@@ -231,14 +231,44 @@ describe("a link between synced pages, where no click arrives", () => {
     expect(tags(doc.body.innerHTML)).toEqual(authored);
   });
 
-  it("restores what an earlier build saved, which held no href", () => {
-    const doc = mountFrame(`<a id="old" href="https://example.com/z" target="_blank" rel="noopener noreferrer" ${LINK_ATTR}='{"target":"_self","rel":null}'>z</a>
-      <a id="theirs" href="x.md" ${LINK_ATTR}='{"href":"y.md","target":null,"rel":null,"extra":1}'>x</a>`);
+  it("leaves an author's own attribute of that name exactly as it is, whatever it holds, through resolving, saving and detaching", () => {
+    // Look-alikes of every shape this module has written, on links it would otherwise retarget or resolve.
+    const theirs = `<a id="two" href="https://example.com/z" target="_blank" rel="noopener noreferrer" ${LINK_ATTR}='{"target":"_self","rel":null}'>z</a>
+      <a id="three" href="../policies/travel.md#costs" ${LINK_ATTR}='{"href":"y.md","target":null,"rel":null}'>y</a>
+      <a id="extra" href="x.md" ${LINK_ATTR}='{"href":"y.md","target":null,"rel":null,"extra":1}'>x</a>`;
+    const doc = deafFrame(`${theirs}<a id="app" href="../policies/travel.md#costs">travel</a>`);
+    const authored = tags(doc.body.innerHTML);
+    const detach = attachOutboundLinks(doc, vi.fn(), resolve);
+    // Ours is resolved; theirs never is.
+    expect(doc.getElementById("app")!.getAttribute("href")).toBe(`${window.location.origin}/d/travel-policy#costs`);
+    expect(doc.getElementById("three")!.getAttribute("href")).toBe("../policies/travel.md#costs");
+    expect(authorHref(doc.getElementById("three")!)).toBe("../policies/travel.md#costs");
+    expect(hasRetargetedLinks(doc)).toBe(true);
+    expect(tags(serializeCleanHtml(doc))).toEqual(authored);
     restoreLinks(doc);
-    const old = doc.getElementById("old")!;
-    expect([old.getAttribute("href"), old.getAttribute("target"), old.hasAttribute("rel"), old.hasAttribute(LINK_ATTR)]).toEqual(["https://example.com/z", "_self", false, false]);
-    // Not what this module writes: the author's own, untouched.
-    expect(doc.getElementById("theirs")!.getAttribute("href")).toBe("x.md");
-    expect(doc.getElementById("theirs")!.hasAttribute(LINK_ATTR)).toBe(true);
+    expect(tags(doc.body.innerHTML)).toEqual(authored);
+    expect(hasRetargetedLinks(doc)).toBe(false);
+    detach();
+    expect(tags(doc.body.innerHTML)).toEqual(authored);
+  });
+
+  it("knows its own saved values by a mark no document can hold, never by their shape", () => {
+    const doc = deafFrame(`<a id="app" href="../policies/travel.md#costs" rel="author">travel</a>`);
+    const detach = attachOutboundLinks(doc, vi.fn(), resolve);
+    const app = doc.getElementById("app")!;
+    const saved = JSON.parse(app.getAttribute(LINK_ATTR)!) as Record<string, unknown>;
+    expect(Object.keys(saved).sort()).toEqual(["by", "href", "rel", "target"]);
+    expect(saved).toMatchObject({ href: "../policies/travel.md#costs", target: null, rel: "author" });
+    expect(saved.by).toMatch(/^[0-9a-f]{32}$/);
+    // The same values under any other mark are somebody else's.
+    const copy = doc.createElement("a");
+    copy.setAttribute("href", "elsewhere.md");
+    copy.setAttribute(LINK_ATTR, JSON.stringify({ ...saved, by: "0".repeat(32) }));
+    doc.body.appendChild(copy);
+    restoreLinks(doc);
+    expect(app.getAttribute("href")).toBe("../policies/travel.md#costs");
+    expect(app.hasAttribute(LINK_ATTR)).toBe(false);
+    expect([copy.getAttribute("href"), JSON.parse(copy.getAttribute(LINK_ATTR)!).by]).toEqual(["elsewhere.md", "0".repeat(32)]);
+    detach();
   });
 });
