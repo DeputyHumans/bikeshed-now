@@ -17,6 +17,7 @@ import { githubAllowed, githubConfigured, secretValue } from "../lib/github/flag
 import { disconnect, manageMapping, mappingStatus, nudge } from "../lib/github/mappings";
 import { connectionId } from "../lib/github/ids";
 import { kick } from "../lib/github/kicks";
+import { linkTargets } from "../lib/github/links";
 import { verifySignature } from "../lib/github/webhook";
 
 /** The largest delivery read. GitHub's own cap is 25 MB, but a push names files and never holds them. */
@@ -225,9 +226,11 @@ async function ops(req: Request, res: Response): Promise<void> {
   }
   const raw = jsonBody(req);
   const body = (raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {}) as Record<string, unknown>;
-  // The flag gates connecting, not disclosure: any reader of a marked document may open it and ask for a pass, whether or not they
-  // may connect. The nudge answers 404 itself for what it cannot do, and the throttle bounds its cost.
-  const allowed = body.op === "nudge" ? githubConfigured() : githubAllowed(caller.emailLower) && githubConfigured();
+  // The flag gates connecting, not disclosure: any reader of a marked document may open it, ask for a pass and ask where its links
+  // go, whether or not they may connect. The nudge answers 404 itself for what it cannot do, and the throttle bounds its cost; the
+  // links op answers 404 itself too, and only of documents the caller can read.
+  const reading = body.op === "nudge" || body.op === "links";
+  const allowed = reading ? githubConfigured() : githubAllowed(caller.emailLower) && githubConfigured();
   if (!allowed) {
     res.status(404).end();
     return;
@@ -256,6 +259,8 @@ async function ops(req: Request, res: Response): Promise<void> {
       // Bare either way: a reader who cannot read it, a document with no marker and a connection that is gone all look alike.
       if (await nudge(ctx, body.docId)) res.status(204).end();
       else res.status(404).end();
+    } else if (body.op === "links") {
+      res.status(200).json({ links: await linkTargets(ctx, body.docId, body.entry, body.hrefs) });
     } else if (body.op === "disconnect") {
       res.status(200).json(await disconnect(ctx, body.folderId));
     } else {

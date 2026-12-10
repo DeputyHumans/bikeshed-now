@@ -67,6 +67,7 @@ import { ViewerBanners } from "../components/ViewerBanners";
 import { useLeftBehindBanner } from "../viewer/useLeftBehind";
 import { useDocGitHubEntries } from "../viewer/githubEntries";
 import { useSyncNotice } from "../viewer/useSyncNotice";
+import { asksSyncedLinks, useSyncedLinks } from "../viewer/useSyncedLinks";
 import { SelectionFab } from "../components/SelectionFab";
 import { SuggestPopover, popoverPosition, type PopoverPosition } from "../components/SuggestPopover";
 import { acceptSuggestion, claimSuggestion, rejectSuggestion, releaseSuggestion, suggestEdit } from "../suggestions";
@@ -170,6 +171,11 @@ import { canSuggestDoc, isApprover, isDocEditor as isDocEditorOf, offersRename, 
  * whichever slide holds it — by scrolling the frame and paging the deck. It is
  * declared after `useDeck` because it pages the deck, and writes nothing to the
  * document.
+ *
+ * Nor is `useSyncedLinks`, which reads a synced page's links and asks the
+ * server where they go. What it answers reaches the document only through
+ * `useAnnotationLayer`, which it is declared before, and whose cleanup puts
+ * every author's href, target and rel back.
  */
 
 type Dialog =
@@ -505,6 +511,18 @@ export function DocViewer({
     if (singleColumn && pane === "comments") frame.doc?.getSelection()?.removeAllRanges();
   }, [singleColumn, pane, frame.doc]);
 
+  // Where a synced page's relative links go for this reader (SPEC §27): asked
+  // once per load, by a signed-in reader of a document with a marker, while
+  // reading. Reads the document and writes nothing to it.
+  const syncedLinkTo = useSyncedLinks({
+    enabled: asksSyncedLinks({ signedIn, sync: doc.meta?.sync, mode }),
+    account: user?.uid ?? null,
+    docId,
+    version: mode.kind === "reading" && !mode.draft ? mode.versionId : null,
+    doc: frame.doc,
+    epoch: frame.epoch,
+  });
+
   // DECLARATION ORDER MATTERS. See the note at the top of this file.
   const annotationLayer = useAnnotationLayer({
     mode,
@@ -519,6 +537,7 @@ export function DocViewer({
     },
     shown: othersDrawn,
     blinkSelected: !othersShown && !presenting,
+    links: syncedLinkTo ? { resolve: syncedLinkTo, go: navigate } : undefined,
   });
 
   const presence = usePeerPresence({

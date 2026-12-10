@@ -285,3 +285,61 @@ describe("hiding comments, and presenting (SPEC §6)", () => {
     expect(paintedTexts(registry)).toEqual({ "bshd-hl-c-a1": ["first passage"], "bshd-hl-c-a2": ["second passage"], "bshd-hl-selected": ["second passage"] });
   });
 });
+
+describe("a link between synced pages", () => {
+  const RESOLVED: Record<string, string> = {
+    "../policies/travel.md#costs": "/d/travel-policy#costs",
+    "../elsewhere/x.md": "https://github.com/acme/handbook/blob/main/docs/elsewhere/x.md",
+  };
+  const resolve = (raw: string) => (Object.hasOwn(RESOLVED, raw) ? RESOLVED[raw] : undefined);
+
+  function clickOn(doc: Document, selector: string): MouseEvent {
+    const event = new (doc.defaultView!.MouseEvent)("click", { bubbles: true, cancelable: true });
+    act(() => {
+      doc.querySelector(selector)!.dispatchEvent(event);
+    });
+    return event;
+  }
+
+  // One array for every render: a new one each time would redraw, and set state, on every render.
+  const NONE: Annotation[] = [];
+  const onSelect = vi.fn();
+
+  function layer(doc: Document, links?: { resolve: (raw: string) => string | undefined; go: (path: string) => void }) {
+    return renderHook(
+      (p: { links?: typeof links }) =>
+        useAnnotationLayer({ mode: READING, doc, epoch: 1, annotations: NONE, selectedId: null, onSelect, links: p.links }),
+      { initialProps: { links } },
+    );
+  }
+
+  it("navigates the app to a document the reader can open, and opens GitHub beside", () => {
+    const doc = makeDoc();
+    doc.body.insertAdjacentHTML("beforeend", `<a id="app" href="../policies/travel.md#costs">t</a><a id="gh" href="../elsewhere/x.md">x</a>`);
+    const open = vi.spyOn(window, "open").mockImplementation(() => null);
+    const go = vi.fn();
+    try {
+      layer(doc, { resolve, go });
+      expect(clickOn(doc, "#app").defaultPrevented).toBe(true);
+      expect(go.mock.calls).toEqual([["/d/travel-policy#costs"]]);
+      expect(open).not.toHaveBeenCalled();
+      expect(clickOn(doc, "#gh").defaultPrevented).toBe(true);
+      expect(open).toHaveBeenCalledWith("https://github.com/acme/handbook/blob/main/docs/elsewhere/x.md", "_blank", "noopener,noreferrer");
+      expect(go).toHaveBeenCalledTimes(1);
+    } finally {
+      open.mockRestore();
+    }
+  });
+
+  it("takes the answer when it arrives, after the page has loaded", () => {
+    const doc = makeDoc();
+    doc.body.insertAdjacentHTML("beforeend", `<a id="app" href="../policies/travel.md#costs">t</a>`);
+    const go = vi.fn();
+    const { rerender } = layer(doc);
+    clickOn(doc, "#app");
+    expect(go).not.toHaveBeenCalled();
+    rerender({ links: { resolve, go } });
+    clickOn(doc, "#app");
+    expect(go.mock.calls).toEqual([["/d/travel-policy#costs"]]);
+  });
+});

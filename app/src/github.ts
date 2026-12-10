@@ -4,6 +4,7 @@
 import { ApiError, SIGN_IN_AGAIN, get, postWithIdToken, type IdTokenOptions } from "./api";
 import { auth } from "./firebase";
 import type { DocMeta, FolderMeta, SyncMarker, SyncState } from "./types";
+import { followable } from "./viewer/outboundLinks";
 
 /**
  * Asking is the session cookie's, as every read is. Every op is a decision,
@@ -332,6 +333,34 @@ export async function nudge(docId: string): Promise<void> {
   } catch {
     /* nothing to say: a 204 has no body to read, and a refusal changes nothing on screen */
   }
+}
+
+/** The most hrefs one request asks about, and the longest, as the server takes them (functions/src/lib/github/links.ts). */
+export const LINKS_PER_REQUEST = 200;
+export const HREF_MAX = 2048;
+
+/**
+ * Where each of a synced page's relative links goes for the account on
+ * screen (functions/src/lib/github/links.ts `linkTargets`): another
+ * document's page in the app, `/d/…`, or the file on GitHub. Only an answer
+ * for an href asked about, and only an address `followable` accepts, is kept,
+ * on an object with no prototype, so an href named `constructor` or
+ * `__proto__` is held as any other and nothing is inherited. Nothing is asked
+ * with no token or no href; a refusal or a failure rejects.
+ */
+export async function syncedLinks(docId: string, entry: string, hrefs: string[]): Promise<Record<string, string>> {
+  const kept = Object.create(null) as Record<string, string>;
+  const token = await auth.currentUser?.getIdToken();
+  if (!token || hrefs.length === 0) return kept;
+  const answer = await postWithIdToken<{ links?: unknown }>("/github", { op: "links", docId, entry, hrefs }, token, {});
+  const links = answer?.links;
+  if (!links || typeof links !== "object" || Array.isArray(links)) return kept;
+  for (const href of hrefs) {
+    if (!Object.hasOwn(links, href)) continue;
+    const to = (links as Record<string, unknown>)[href];
+    if (typeof to === "string" && followable(to) !== null) kept[href] = to;
+  }
+  return kept;
 }
 
 export function connectionStatus(folderId: string): Promise<ConnectionStatus> {

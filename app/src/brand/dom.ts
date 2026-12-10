@@ -165,9 +165,11 @@ export const REVEAL_ATTR = "data-bshd-reveal";
 
 /**
  * On a link that leaves the document, in an engine that delivers the viewer no
- * clicks from a sandboxed frame: the author's own `target` and `rel`, saved as
- * JSON (`{"target": …, "rel": …}`, null for an attribute that was absent)
- * while the viewer has set them to open the link beside the document. The
+ * clicks from a sandboxed frame: the author's own `href`, `target` and `rel`,
+ * saved as JSON (`{"href": …, "target": …, "rel": …}`, null for an attribute
+ * that was absent) while the viewer has set them to open the link beside the
+ * document, and, for a link between synced pages, its `href` to where the
+ * server said it goes. An earlier build saved `target` and `rel` alone. The
  * strip legs RESTORE them from it and remove it, so it is outside
  * `OWN_MARKERS` for the same reason as `SUG_ATTR`: it sits on the author's
  * element, which must never be deleted.

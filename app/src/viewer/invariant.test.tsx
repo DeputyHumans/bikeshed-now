@@ -6,6 +6,8 @@ import { act, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useAnnotationLayer } from "./useAnnotationLayer";
+import { asksSyncedLinks, forgetSyncedLinks, useSyncedLinks } from "./useSyncedLinks";
+import { serializeCleanHtml } from "../annotation/highlighter";
 import { useInlineEditor } from "./useInlineEditor";
 import { useSharedDocument } from "./useSharedDocument";
 import { usePeerPresence } from "./usePeerPresence";
@@ -62,6 +64,20 @@ vi.mock("../edit", async () => {
   const actual = await vi.importActual<typeof import("../edit")>("../edit");
   return { ...actual, saveDraft };
 });
+
+/**
+ * Where a synced page's links go, as the server would answer for a reader who
+ * can open the travel policy (functions/src/lib/github/links.ts). What the
+ * answer does to the document is the annotation layer's, and is under test.
+ */
+const { syncedLinks } = vi.hoisted(() => ({
+  syncedLinks: vi.fn(async (_docId: string, _entry: string, _hrefs: string[]) => ({
+    "../policies/travel.md#costs": "/d/travel-policy#costs",
+    "../elsewhere/x.md": "https://github.com/acme/handbook/blob/main/docs/elsewhere/x.md",
+  })),
+}));
+
+vi.mock("../github", async (importOriginal) => ({ ...(await importOriginal<typeof import("../github")>()), syncedLinks }));
 
 /**
  * Presence talks to the Realtime Database, which is not the subject here. The
@@ -172,6 +188,17 @@ function Harness({
   const [selected] = useState<string | null>(null);
   const authoredAssets = useRef<Map<string, number> | null>(null);
 
+  // Reads the page's links and asks where they go; what it answers reaches
+  // the document only through the annotation layer below, as in DocViewer.
+  const syncedLinkTo = useSyncedLinks({
+    enabled: asksSyncedLinks({ signedIn: true, sync: { root: "r1", conn: "c1" }, mode }),
+    account: "u1",
+    docId: "d1",
+    version: mode.kind === "reading" && !mode.draft ? mode.versionId : null,
+    doc,
+    epoch: 1,
+  });
+
   useAnnotationLayer({
     mode,
     doc,
@@ -179,6 +206,7 @@ function Harness({
     annotations: ANNOTATIONS,
     selectedId: selected,
     onSelect: () => {},
+    links: syncedLinkTo ? { resolve: syncedLinkTo, go: () => {} } : undefined,
   });
 
   usePeerPresence({
@@ -322,6 +350,61 @@ describe("the decoration invariant", () => {
 
     expect(decorationIn(doc)).toEqual([]);
     expect([out.getAttribute("rel"), out.hasAttribute("target")]).toEqual(["author", false]);
+  });
+
+  it("keeps every author href, target and rel byte for byte once a synced page's links were resolved, in edit mode and in what it saves", async () => {
+    // Both ways the reading frame follows a link: a click it hears, and,
+    // where the engine delivers none, the link's own href, target and rel.
+    for (const deaf of [false, true]) {
+      forgetSyncedLinks();
+      syncedLinks.mockClear();
+      saveDraft.mockClear();
+      vi.useFakeTimers();
+      const doc = makeDoc();
+      doc.body.insertAdjacentHTML(
+        "beforeend",
+        `<p><a id="app" href="../policies/travel.md#costs" target="_self" rel="author">travel</a>
+         <a id="gh" href="../elsewhere/x.md">elsewhere</a>
+         <a id="out" href="https://example.com/x" rel="external">out</a>
+         <a id="frag" href="#s2">down</a></p>`,
+      );
+      Object.defineProperty(doc, "URL", { configurable: true, value: "https://bikeshed.example/content/d1/v1/index.html" });
+      if (deaf) Object.defineProperty(doc, "addEventListener", { configurable: true, value: () => {} });
+      const tags = (html: string) => html.match(/<a\b[^>]*>/g) ?? [];
+      const authored = tags(doc.body.innerHTML);
+      expect(authored).toHaveLength(4);
+
+      const { rerender, getByText, unmount } = render(
+        <Harness doc={doc} mode={{ kind: "reading", versionId: "v1", draft: false, sandboxed: true }} />,
+      );
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(syncedLinks).toHaveBeenCalledTimes(1);
+      if (deaf) {
+        // Resolved into the link itself: the case the strip must undo.
+        expect(doc.getElementById("app")!.getAttribute("href")).toBe(`${window.location.origin}/d/travel-policy#costs`);
+        expect(doc.getElementById("gh")!.getAttribute("href")).toBe("https://github.com/acme/handbook/blob/main/docs/elsewhere/x.md");
+      }
+
+      act(() => {
+        rerender(<Harness doc={doc} mode={{ kind: "editing", baseVersion: "v1" }} />);
+      });
+      expect(decorationIn(doc)).toEqual([]);
+      expect(tags(serializeCleanHtml(doc)), deaf ? "where no click arrives" : "where clicks arrive").toEqual(authored);
+
+      // Where the frame delivers no events the editor samples it on a timer
+      // of its own, which never runs out, so time is moved on, not drained.
+      await act(async () => {
+        getByText("flush").click();
+        await vi.advanceTimersByTimeAsync(5000);
+      });
+      expect(saveDraft).toHaveBeenCalled();
+      expect(tags(saveDraft.mock.calls[0][2])).toEqual(authored);
+      unmount();
+      vi.useRealTimers();
+    }
   });
 
   it("does not tear down the editing host when the parent re-renders", async () => {

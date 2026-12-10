@@ -35,6 +35,7 @@ import {
   stripGitHubReturnFromAddress,
   syncNow,
   syncRootOf,
+  syncedLinks,
   verifiedRepos,
   withoutGitHubReturn,
 } from "./github";
@@ -333,6 +334,51 @@ describe("the nudge", () => {
     auth.currentUser = null;
     await nudge("d1");
     expect(sent).toEqual([]);
+  });
+});
+
+describe("where a synced page's links go", () => {
+  const HREFS = ["../policies/travel.md#costs", "../elsewhere/x.md", "../a.md", "../b.md", "../c.md", "../d.md", "../e.md"];
+
+  it("asks as the account on screen, and keeps only an app page or an http(s) address for an href it asked about", async () => {
+    answer = () =>
+      json({
+        links: {
+          "../policies/travel.md#costs": "/d/travel-policy#costs",
+          "../elsewhere/x.md": "https://github.com/acme/handbook/blob/main/docs/elsewhere/x.md",
+          "../a.md": "javascript:alert(1)",
+          "../b.md": "//evil.example/x",
+          "../c.md": "/content/d1/v1/index.html",
+          "../d.md": 7,
+          "../never-asked.md": "/d/somewhere",
+        },
+      });
+    const got = await syncedLinks("d1", "index.html", HREFS);
+    expect(sent.map((s) => [s.url, s.method, s.authorization, s.credentials, s.body])).toEqual([
+      ["/github", "POST", "Bearer id-token-u1", "omit", { op: "links", docId: "d1", entry: "index.html", hrefs: HREFS }],
+    ]);
+    expect({ ...got }).toEqual({
+      "../policies/travel.md#costs": "/d/travel-policy#costs",
+      "../elsewhere/x.md": "https://github.com/acme/handbook/blob/main/docs/elsewhere/x.md",
+    });
+  });
+
+  it("holds an href named like an object's own property as any other, and inherits nothing", async () => {
+    answer = () => new Response('{"links":{"__proto__":"/d/a","constructor":"/d/b"}}', { status: 200 });
+    const got = await syncedLinks("d1", "index.html", ["__proto__", "constructor", "toString"]);
+    expect(Object.keys(got)).toEqual(["__proto__", "constructor"]);
+    expect(got["__proto__"]).toBe("/d/a");
+    expect(got.toString).toBeUndefined();
+  });
+
+  it("asks nothing with no token or no href, and a refusal rejects", async () => {
+    expect(await syncedLinks("d1", "index.html", [])).toEqual({});
+    auth.currentUser = null;
+    expect(await syncedLinks("d1", "index.html", HREFS)).toEqual({});
+    expect(sent).toEqual([]);
+    auth.currentUser = { getIdToken: async () => "id-token-u1" };
+    answer = () => new Response(null, { status: 404 });
+    await expect(syncedLinks("d1", "index.html", HREFS)).rejects.toThrow();
   });
 });
 

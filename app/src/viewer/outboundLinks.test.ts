@@ -2,7 +2,9 @@
 // A link out of the document opens beside it instead of replacing it (SPEC §6).
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { attachOutboundLinks, leavesDocument } from "./outboundLinks";
+import { attachOutboundLinks, authorHref, entryOf, followable, leavesDocument, restoreLinks, retargetOutboundLinks } from "./outboundLinks";
+import { serializeCleanHtml } from "../annotation/highlighter";
+import { LINK_ATTR } from "../brand/dom";
 
 const DOC = "https://bikeshed.example/content/d1/v2/index.html";
 const KEYED = "https://bikeshed.example/content/~tok_123/d1/v2/index.html";
@@ -91,5 +93,152 @@ describe("attachOutboundLinks", () => {
     attachOutboundLinks(doc, open)();
     expect(click(doc, "#out").defaultPrevented).toBe(false);
     expect(open).not.toHaveBeenCalled();
+  });
+});
+
+describe("followable", () => {
+  it("is the app's own document page, or an http or https address, and nothing else", () => {
+    expect(followable("/d/travel-policy")).toBe("app");
+    expect(followable("/d/travel-policy#costs")).toBe("app");
+    expect(followable("/d/caf%C3%A9#Caf%C3%A9-cr%C3%A8me")).toBe("app");
+    expect(followable("https://github.com/acme/handbook/blob/main/docs/x.md#a")).toBe("web");
+    expect(followable("http://127.0.0.1:9999/acme/handbook/blob/main/x.md")).toBe("web");
+    for (const url of [
+      "javascript:alert(1)",
+      "JavaScript:alert(1)",
+      " javascript:alert(1)",
+      "data:text/html,x",
+      "//evil.example/d/x",
+      "/d//evil.example",
+      "/d/",
+      "/d/x/../../content/d1/v1/index.html",
+      "/d/..",
+      "/d/%2e%2E#x",
+      "/d/%zz",
+      "/content/d1/v1/index.html",
+      "/d/x?k=1",
+      "/d/x#a b",
+      "d/x",
+      "",
+      "mailto:ana@example.com",
+    ]) {
+      expect(followable(url), url).toBeNull();
+    }
+  });
+});
+
+describe("entryOf", () => {
+  it("is the frame's page inside its version, decoded, or null where the frame is no version's", () => {
+    expect(entryOf("https://bikeshed.example/content/d1/v2/index.html")).toBe("index.html");
+    expect(entryOf("https://bikeshed.example/content/~tok_1/!run/d1/v2/sub/my%20page.html#x")).toBe("sub/my page.html");
+    expect(entryOf("https://bikeshed.example/draft/d1/README.html?r=3")).toBe("README.html");
+    expect(entryOf("https://bikeshed.example/content/d1/v2/")).toBeNull();
+    expect(entryOf("https://bikeshed.example/d/travel")).toBeNull();
+    expect(entryOf("https://bikeshed.example/content/d1/v2/%zz.html")).toBeNull();
+    expect(entryOf("about:blank")).toBeNull();
+  });
+});
+
+/**
+ * A synced page's links, as Markdown wrote them: by their paths in the
+ * repository, which the server has resolved for this reader (functions/src/lib/github/links.ts).
+ */
+const SYNCED = `<a id="app" href="../policies/travel.md#costs" target="_self" rel="author">travel</a>
+  <a id="gh" href="../elsewhere/x.md">elsewhere</a>
+  <a id="bad" href="../worse.md" rel="next">worse</a>
+  <a id="out" href="https://example.com/y">out</a>
+  <a id="frag" href="#costs">costs</a>`;
+const RESOLVED: Record<string, string> = {
+  "../policies/travel.md#costs": "/d/travel-policy#costs",
+  "../elsewhere/x.md": "https://github.com/acme/handbook/blob/main/docs/elsewhere/x.md",
+  // Whatever a server says, nothing but an app page or an http(s) address is followed.
+  "../worse.md": "javascript:alert(1)",
+};
+const resolve = (raw: string) => (Object.hasOwn(RESOLVED, raw) ? RESOLVED[raw] : undefined);
+
+describe("a link between synced pages, resolved by the server", () => {
+  it("hands a resolved app page and a resolved GitHub file to open, and keeps the frame where it is", () => {
+    const doc = mountFrame(SYNCED);
+    const open = vi.fn();
+    attachOutboundLinks(doc, open, resolve);
+    expect(click(doc, "#app").defaultPrevented).toBe(true);
+    expect(click(doc, "#gh").defaultPrevented).toBe(true);
+    expect(click(doc, "#frag").defaultPrevented).toBe(false);
+    expect(open.mock.calls).toEqual([["/d/travel-policy#costs"], ["https://github.com/acme/handbook/blob/main/docs/elsewhere/x.md"]]);
+  });
+
+  it("follows no answer that is neither, and the link behaves as it did before", () => {
+    const doc = mountFrame(SYNCED);
+    const open = vi.fn();
+    attachOutboundLinks(doc, open, resolve);
+    click(doc, "#bad");
+    expect(open.mock.calls.flat().join(" ")).not.toContain("javascript");
+  });
+
+  it("without a resolver, opens nothing new", () => {
+    const doc = mountFrame(SYNCED);
+    const open = vi.fn();
+    attachOutboundLinks(doc, open);
+    click(doc, "#app");
+    expect(open.mock.calls.flat().join(" ")).not.toContain("/d/travel-policy");
+  });
+});
+
+describe("a link between synced pages, where no click arrives", () => {
+  /** WebKit, in a frame sandboxed without scripts: every listener the parent adds is accepted and never called (frameWatch.ts). */
+  function deafFrame(body: string): Document {
+    const doc = mountFrame(body);
+    const never = () => {};
+    Object.defineProperty(doc, "addEventListener", { configurable: true, value: never });
+    Object.defineProperty(doc.defaultView!, "addEventListener", { configurable: true, value: never });
+    return doc;
+  }
+  const tags = (html: string) => html.match(/<a\b[^>]*>/g) ?? [];
+
+  it("sets the resolved href with the target, and puts the author's href, target and rel back", () => {
+    const doc = deafFrame(SYNCED);
+    const authored = tags(doc.body.innerHTML);
+    const detach = attachOutboundLinks(doc, vi.fn(), resolve);
+    const app = doc.getElementById("app")!;
+    const gh = doc.getElementById("gh")!;
+    expect([app.getAttribute("href"), app.getAttribute("target"), app.getAttribute("rel")]).toEqual([
+      `${window.location.origin}/d/travel-policy#costs`,
+      "_blank",
+      "noopener noreferrer",
+    ]);
+    expect(gh.getAttribute("href")).toBe("https://github.com/acme/handbook/blob/main/docs/elsewhere/x.md");
+    // Never an answer that is neither an app page nor an http(s) address.
+    expect(doc.getElementById("bad")!.getAttribute("href")).toBe("../worse.md");
+    // A fragment alone scrolls as it always did.
+    expect(doc.getElementById("frag")!.hasAttribute(LINK_ATTR)).toBe(false);
+    // The page's own links are still asked about as the author wrote them.
+    expect(authorHref(app)).toBe("../policies/travel.md#costs");
+
+    // What a save writes is the author's markup, byte for byte.
+    expect(tags(serializeCleanHtml(doc))).toEqual(authored);
+    detach();
+    expect(tags(doc.body.innerHTML)).toEqual(authored);
+  });
+
+  it("re-applies to a link the page adds later, and restores by value", () => {
+    const doc = mountFrame(SYNCED);
+    const authored = tags(doc.body.innerHTML);
+    const undo = retargetOutboundLinks(doc, resolve);
+    expect(doc.getElementById("app")!.getAttribute("href")).toBe(`${window.location.origin}/d/travel-policy#costs`);
+    restoreLinks(doc);
+    expect(tags(doc.body.innerHTML)).toEqual(authored);
+    undo();
+    expect(tags(doc.body.innerHTML)).toEqual(authored);
+  });
+
+  it("restores what an earlier build saved, which held no href", () => {
+    const doc = mountFrame(`<a id="old" href="https://example.com/z" target="_blank" rel="noopener noreferrer" ${LINK_ATTR}='{"target":"_self","rel":null}'>z</a>
+      <a id="theirs" href="x.md" ${LINK_ATTR}='{"href":"y.md","target":null,"rel":null,"extra":1}'>x</a>`);
+    restoreLinks(doc);
+    const old = doc.getElementById("old")!;
+    expect([old.getAttribute("href"), old.getAttribute("target"), old.hasAttribute("rel"), old.hasAttribute(LINK_ATTR)]).toEqual(["https://example.com/z", "_self", false, false]);
+    // Not what this module writes: the author's own, untouched.
+    expect(doc.getElementById("theirs")!.getAttribute("href")).toBe("x.md");
+    expect(doc.getElementById("theirs")!.hasAttribute(LINK_ATTR)).toBe(true);
   });
 });
