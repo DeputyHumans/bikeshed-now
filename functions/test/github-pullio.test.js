@@ -72,6 +72,25 @@ test("openPull, findOpenPull, listOpenPulls and getPull read a pull request as t
   assert.equal((await io.getPull(api(), 101, 1)).headSha, w.gh.state.branches[101]["bikeshed/handbook"].sha);
 });
 
+test("readPull reads a pull request as seeing one closed needs it: gone when GitHub has no such number or refuses for good to show it, and a failure for now thrown (decision 6, ruling 6a-R9)", async () => {
+  const w = newWorld();
+  await branched(w);
+  const made = await io.openPull(api(), 101, { title: "t", head: "bikeshed/handbook", base: "main", body: "" });
+  assert.deepEqual(await io.readPull(api(), 101, 1), made);
+  assert.equal(await io.readPull(api(), 101, 99), "gone", "a number GitHub does not know");
+  for (const status of [403, 410, 422]) {
+    w.gh.state.fail["/repositories/101/pulls/1"] = status;
+    assert.equal(await io.readPull(api(), 101, 1), "gone", `refused for good, ${status}`);
+  }
+  const transient = (status) => (e) => e instanceof GithubError && !e.permanent && e.status === status;
+  for (const status of [500, 502]) {
+    w.gh.state.fail["/repositories/101/pulls/1"] = status;
+    await assert.rejects(io.readPull(api(), 101, 1), transient(status), `failing for now, ${status}`);
+  }
+  w.gh.state.fail["/repositories/101/pulls/1"] = { status: 429, headers: { "content-type": "application/json", "retry-after": "60" } };
+  await assert.rejects(io.readPull(api(), 101, 1), transient(429), "a wait GitHub asks for");
+});
+
 test("a pull request GitHub answers with no number to act on, or a state it never gives, is an answer to retry, never acted on", async () => {
   const good = { number: 4, state: "open", merged: false, head: { ref: "bikeshed/a", sha: "a".repeat(40) }, base: { ref: "main" }, html_url: "u" };
   assert.deepEqual(io.toPull(good), { number: 4, state: "open", merged: false, headRef: "bikeshed/a", headSha: "a".repeat(40), baseRef: "main", url: "u", closedAt: null });

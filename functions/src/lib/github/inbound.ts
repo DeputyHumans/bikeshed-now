@@ -85,8 +85,9 @@ import { nameKey } from "./names";
  *   GitHub moved to the place its record keeps (`moved`) decided there, what
  *   the merge left of it where it was coming with it, never held as a page
  *   gone where it was. One Bikeshed changed since it was carried, carried
- *   further after GitHub closed it or that GitHub can't say wasn't
- *   (`stale`), no longer live, or never sent whose file GitHub moved away, is
+ *   further after GitHub closed it or that GitHub can't say wasn't, or a
+ *   merged one GitHub has no more (`stale`), no longer live, or never sent
+ *   whose file GitHub moved away, is
  *   let go of instead (`letGo`), nothing in Bikeshed dropped. Let go of as
  *   stale, what the pull request left on GitHub where it has the document
  *   becomes its record's GitHub side (`left`): merged, the files it carried
@@ -286,8 +287,9 @@ export interface InboundRecord {
    * A pull request of Bikeshed's that GitHub merged or a person closed, which this plan settles (call 6): the working copy it last
    * carried, its version, each repository path with its git SHA, and the storage prefix of the draft laid over the page, if one was;
    * its kind; and `merged` when GitHub merged it. The document becomes exactly GitHub's copy at its place, weighed against that copy,
-   * never the record's. `stale`: Bikeshed carried it further after GitHub closed it, or GitHub can't say for good whether it did, so
-   * what it last carried may never have been in what was merged or closed: it is let go of as stale, whatever Bikeshed holds now.
+   * never the record's. `stale`: Bikeshed carried it further after GitHub closed it, or GitHub can't say for good whether it did, or
+   * what its head held at the close is not shown to be the copy it records, or GitHub has a merged one no more, so what it last
+   * carried may never have been in what was merged or closed: it is let go of as stale, whatever Bikeshed holds now.
    */
   settling?: { version: string; paths: Record<string, string>; draft?: string; kind: "changed" | "taken"; merged?: true; stale?: true };
   /**

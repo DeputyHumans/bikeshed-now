@@ -95,6 +95,20 @@ export async function getPull(api: GithubApi, repoId: number | string, n: number
 }
 
 /**
+ * One pull request of Bikeshed's as seeing it closed reads it (lib/github/closes.ts, lib/github/ingest.ts): `gone` when GitHub has no
+ * such number, or refuses for good to show it, since no later read will say more, and a pull request nobody can see closed is closed
+ * by nobody (call 6). A failure GitHub may recover from, a wait it asks for included, is thrown.
+ */
+export async function readPull(api: GithubApi, repoId: number | string, n: number): Promise<Pull | "gone"> {
+  try {
+    return (await getPull(api, repoId, n)) ?? "gone";
+  } catch (e) {
+    if (e instanceof GithubError && e.permanent) return "gone";
+    throw e;
+  }
+}
+
+/**
  * The files a pull request's own changes touch, as GitHub lists them: its head against where it left its base, each path with how it
  * changed (`added`, `modified`, `removed`, `renamed`…). `incomplete` when the list ran past what ten pages hold. None when GitHub has no
  * such pull request, or refuses to list it for good.

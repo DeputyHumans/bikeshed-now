@@ -170,7 +170,7 @@ const FOUND_SEEDS = [
   91000561, 91000945, 93000058, 93000066, 93000082, 93000495, 93000559, 93000656, 93000842, 93000938, 93001249, 93001344,
   93001345, 93001475, 93001535, 93001744, 93001862, 93001900, 93001943, 93002014, 93002071, 93002227, 93002260, 93002383,
   93002566, 93002598, 94000721, 95000193, 95000206, 94002684, 96001258, 95000210, 96000249, 96000324, 96000131, 96000635, 96000678,
-  97000169, 97001185, 97001836,
+  97000169, 97001185, 97001836, 96001132,
 ];
 /**
  * Step lists searches found failing, kept as they were drawn, each with its seed (fixtures/converge): each is replayed through
@@ -640,6 +640,8 @@ async function startWorld(seed = 0) {
     /** Each pull request's number to what it carried last, its document, version and draft, and how a step ended it. */
     carried: new Map(),
     prEnd: new Map(),
+    /** Each commit a record wrote ahead (`next`) to the working copy it carries, its document, version and draft, as the step found them. */
+    nexts: new Map(),
     /** Pull requests merged while a record named them: Bikeshed deletes each one's branch at the head GitHub merged (ruling 5a-R56). */
     mergedOwn: new Set(),
     /** Pull requests a person reopened, and what Bikeshed did with pull requests over the seed. */
@@ -2553,6 +2555,41 @@ function track(w, M, s, before, after) {
     const n = pr.number ?? openPulls(w).find((p) => p.head === pr.branch)?.number;
     if (n !== undefined) M.carried.set(n, { docId: id, version: pr.carried.version, draft: pr.carried.draft, paths: pr.paths ?? {} });
   }
+  // A commit written ahead (`next`) carries the working copy as the pass that wrote it found it, which a crash leaves its record behind
+  // on. While a record holds it and its pull request's head holds what it changed, the pull request carried that copy, as the pulls
+  // step reads it from the head GitHub closed it at (decision 7).
+  for (const [id, r] of after.records) {
+    const pr = r?.pr;
+    const n = pr?.number;
+    if (pr?.next === undefined || n === undefined) continue;
+    const d = w.doc(id);
+    if (pass && before.records.get(id)?.pr?.next !== pr.next && d) {
+      const draft = d.draft?.baseVersion === d.currentVersion && typeof d.draft?.storagePrefix === "string" ? d.draft.storagePrefix : undefined;
+      M.nexts.set(pr.next, { docId: id, version: d.currentVersion, draft });
+    }
+    const made = M.nexts.get(pr.next);
+    const p = pullsOf(w).find((x) => x.number === n);
+    const head = p && (p.state === "open" ? branchHead(w, p.head) ?? p.sha : p.sha);
+    const changes = changesOf(w, pr.next);
+    if (!made || !head || !changes) continue;
+    const there = filesIn(w, treeAt(w, head));
+    if (!lineageOf(w, head).includes(pr.next) && ![...changes].every(([path, sha]) => there.get(path) === sha)) continue;
+    const paths = { ...(pr.paths ?? {}) };
+    for (const [path, sha] of changes) {
+      if (sha === undefined) delete paths[path];
+      else paths[path] = sha;
+    }
+    M.carried.set(n, { ...made, paths });
+  }
+}
+
+/** What commit `sha` changed from its first parent, each path to what it holds there now, undefined for one it deleted; none for no commit. */
+function changesOf(w, sha) {
+  const c = w.gh.state.commits[`101:${sha}`];
+  if (!c) return undefined;
+  const made = filesIn(w, c.tree);
+  const before = filesIn(w, treeAt(w, c.parents[0]));
+  return new Map([...new Set([...made.keys(), ...before.keys()])].filter((p) => made.get(p) !== before.get(p)).map((p) => [p, made.get(p)]));
 }
 
 /** The end: every live document synced with the same files on both sides, or held for a reason that still holds. */

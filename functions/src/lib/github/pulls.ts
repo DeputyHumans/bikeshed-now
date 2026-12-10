@@ -43,9 +43,12 @@
  * didn't stays theirs. Only the commit is written ahead, as `next`, and
  * what it carries once the branch has moved to it, when it becomes `head`;
  * a move that doesn't happen forgets it. A later pass that finds `next`
- * reads the branch: landed, the copy there is what it carried, which the
- * next commit puts right; never moved, it goes on the branch only while
- * every path it changed is what Bikeshed's copy needs (`landing`). A draft carried or let go of since
+ * reads the branch, and what the branch holds decides what it carried,
+ * never its history (decision 7): each path the commit changed counts where
+ * the branch holds what it put there, a rebase's copy of it included, and
+ * every one counts while the branch descends from it, which the next commit
+ * puts right; never moved, it goes on the branch only while every path it
+ * changed is what Bikeshed's copy needs (`landing`). A draft carried or let go of since
  * asks for the body to be said again. GitHub refusing any of it for good
  * leaves the pull request as it is, its document's copy not carried further
  * for an hour (`pull:<docId>`), and a copy past one commit's budgets waits
@@ -60,8 +63,11 @@
  * **Merged or closed on GitHub** (call 6): before anything else, while any
  * is open, what GitHub made of each is read (lib/github/closes.ts
  * `seeClosed`): merged, or closed by a person, it says its number until the
- * next loop's ingest settles it (lib/github/ingest.ts); closed by a bot, it
- * is let go of, and the document gets a new one. One settled, or let go of,
+ * next loop's ingest settles it (lib/github/ingest.ts), and a record still
+ * holding `next` says it carried the working copy as it is now only when
+ * the head GitHub closed it at holds exactly that (`carriedAtClose`); closed
+ * by a bot, or answered 404 or refused for good, closed by nobody, it is let
+ * go of, and the document gets a new one. One settled, or let go of,
  * has its branch deleted while Bikeshed's commit is still its head, and its
  * `pr` let go.
  *
@@ -168,12 +174,25 @@ export async function runPulls(s: Send, g: Gathered, plan: Plan): Promise<{ wait
   const placeOf = (docId: string): Place => ({ root: g.records.get(docId)!.root, path: plan.items[docId]?.path ?? g.records.get(docId)!.path ?? "" });
   const api = installationApi(Number(conn.installationId), Number(conn.repoId));
   const gh: Gh = { p, api, repoId: conn.repoId, branch: String(conn.branch) };
-  // What GitHub made of each pull request open, while any is (call 6): merged or closed, it settles from the next loop on.
+  const run: Run = {
+    s,
+    g,
+    gh,
+    api,
+    repo: repoRoute(conn),
+    reader: new Reader(s.bucket),
+    head: where.commit ?? where.head,
+    where,
+    onGithub: new Set([...where.github.values()].map((e) => e.sha)),
+    taken: new Set([...g.records.values()].flatMap((r) => (r.pr ? [r.pr.branch] : []))),
+  };
+  // What GitHub made of each pull request open, while any is (call 6): merged or closed, it settles from the next loop on, what it
+  // carried read from the head GitHub closed it at when its record holds a commit written ahead.
   const watched = [...g.records]
     .filter(([docId, rec]) => served(docId) && pullIsOpen(rec.pr) && rec.pr.number !== undefined)
     .sort(([a], [b]) => byString(a, b))
     .map(([docId, rec]): [string, Place, PullRecord] => [docId, placeOf(docId), rec.pr!]);
-  const { seen, wait: early, blind } = await seeClosed(gh, conn, watched);
+  const { seen, wait: early, blind } = await seeClosed(gh, conn, watched, (docId, pr, head) => carriedAtClose(run, plan, docId, pr, head));
   if (early) return { wait: early };
   if (seen.size > 0 && !(await patchConnection(p, { dirty: true }))) throw new LeaseLost();
   const prOf = (docId: string) => (seen.has(docId) ? seen.get(docId) ?? undefined : g.records.get(docId)?.pr);
@@ -218,18 +237,6 @@ export async function runPulls(s: Send, g: Gathered, plan: Plan): Promise<{ wait
   }
   if (todo.length === 0) return {};
   todo.sort((x, y) => byString(x.planned.path, y.planned.path) || byString(x.docId, y.docId));
-  const run: Run = {
-    s,
-    g,
-    gh,
-    api,
-    repo: repoRoute(conn),
-    reader: new Reader(s.bucket),
-    head: where.commit ?? where.head,
-    where,
-    onGithub: new Set([...where.github.values()].map((e) => e.sha)),
-    taken: new Set([...g.records.values()].flatMap((r) => (r.pr ? [r.pr.branch] : []))),
-  };
   let made = 0;
   /** A wait GitHub asked for: nothing more is asked of it, and the send keeps the wait once its statuses are written. */
   let wait: GithubError | undefined;
@@ -653,9 +660,60 @@ async function givenBack(
 }
 
 /**
- * What a commit written ahead for an open pull request (`pr.next`) came to, read from the branch (`there`):
- * - on the branch, at its head or beneath a person's pushes since, a pass having stopped before its record caught up: Bikeshed's
- *   copy there is what the record says it carried with what that commit changed beneath the mapping;
+ * What of a commit written ahead for a pull request (`pr.next`) a branch whose head is `there` holds, by what it holds rather than by
+ * its history (decision 7):
+ * - `branch`: each path the commit changed beneath the mapping counts as carried where the branch holds what the commit put there,
+ *   whatever commits lie between, so a rebase or a force-push that kept its change keeps it counted; and every one counts while the
+ *   branch's head is that commit or descends from it, so a person's change on top of one of them stays theirs. Answers the record as
+ *   Bikeshed's copy on the branch then stands, without `next`, its `head` that commit once any of it counts, and what the branch holds
+ *   beneath the mapping;
+ * - `parent`: the branch is still at the commit's parent, so it never moved: the commit, what it holds and changed beneath the mapping,
+ *   and the record as it would stand were the branch moved to it;
+ * - `unknown`: GitHub can't show the commit or its parent, so nothing of it counts.
+ */
+async function onBranch(
+  run: Run,
+  pr: PullRecord,
+  there: { sha: string; tree: string },
+  mappingPath: string,
+): Promise<
+  | { at: "branch"; base: PullRecord; holds: ReadonlyMap<string, TreeEntry> }
+  | { at: "parent"; mine: { sha: string; tree: string }; made: ReadonlyMap<string, TreeEntry>; changed: string[]; after: PullRecord }
+  | { at: "unknown" }
+> {
+  const { api, s } = run;
+  const repoId = s.conn.repoId;
+  const { next, ...rest } = pr;
+  const mine = await readCommit(api, repoId, next!);
+  const parent = mine?.parents[0];
+  if (!mine || parent === undefined) return { at: "unknown" };
+  // What it changed beneath the mapping: each path whose entry differs from its parent's.
+  const made = await entriesAt(run, mine.tree, mappingPath);
+  const parentTree = parent === there.sha ? there.tree : (await readCommit(api, repoId, parent))?.tree;
+  if (parentTree === undefined) return { at: "unknown" };
+  const before = await entriesAt(run, parentTree, mappingPath);
+  const changed = [...new Set([...made.keys(), ...before.keys()])].filter((path) => made.get(path)?.sha !== before.get(path)?.sha);
+  const carriedThere = (counts: (path: string) => boolean) => {
+    const out = { ...(rest.paths ?? {}) };
+    for (const path of changed.filter(counts)) {
+      if (made.has(path)) out[path] = made.get(path)!.sha;
+      else delete out[path];
+    }
+    return sorted(Object.entries(out));
+  };
+  if (there.sha === parent) return { at: "parent", mine, made, changed, after: { ...rest, head: mine.sha, paths: carriedThere(() => true) } };
+  const holds = there.sha === mine.sha ? made : await entriesAt(run, there.tree, mappingPath);
+  const beneath = there.sha === mine.sha || (await descendsFrom(api, repoId, mine.sha, there.sha));
+  const counts = (path: string) => beneath || holds.get(path)?.sha === made.get(path)?.sha;
+  if (!beneath && !changed.some(counts)) return { at: "branch", base: rest, holds };
+  return { at: "branch", base: { ...rest, head: mine.sha, paths: carriedThere(counts) }, holds };
+}
+
+/**
+ * What a commit written ahead for an open pull request (`pr.next`) came to, read from the branch (`there`, `onBranch`):
+ * - on the branch, a pass having stopped before its record caught up: Bikeshed's copy there is what the record says it carried with
+ *   what the branch holds of that commit's changes beneath the mapping, so the next commit puts right whatever of it Bikeshed has
+ *   since let go of, a draft discarded say, rebased or not;
  * - never moved, the branch still at its parent: moved there now only while every path it changed is what Bikeshed's copy needs, a
  *   file at the copy's SHA or a path the copy gave up, so nothing Bikeshed no longer has reaches the branch;
  * - otherwise left aside, never on the branch.
@@ -671,34 +729,48 @@ async function landing(
   files: Record<string, string>,
   mappingPath: string,
 ): Promise<{ base: PullRecord; on: { sha: string; tree: string }; entries?: ReadonlyMap<string, TreeEntry> } | Carried> {
-  const { api, s } = run;
-  const repoId = s.conn.repoId;
-  const { next, ...rest } = pr;
+  const { next: _next, ...rest } = pr;
   const aside = { base: rest, on: there };
-  const mine = await readCommit(api, repoId, next!);
-  const parent = mine?.parents[0];
-  if (!mine || parent === undefined) return aside;
-  const landed = there.sha === mine.sha || (there.sha !== parent && (await descendsFrom(api, repoId, mine.sha, there.sha)));
-  if (!landed && there.sha !== parent) return aside;
-  // What it changed beneath the mapping: each path whose entry differs from its parent's.
-  const made = await entriesAt(run, mine.tree, mappingPath);
-  const parentTree = parent === there.sha ? there.tree : (await readCommit(api, repoId, parent))?.tree;
-  if (parentTree === undefined) return aside;
-  const before = await entriesAt(run, parentTree, mappingPath);
-  const changed = [...new Set([...made.keys(), ...before.keys()])].filter((path) => made.get(path)?.sha !== before.get(path)?.sha);
-  const carriedThere = { ...(rest.paths ?? {}) };
-  for (const path of changed) {
-    if (made.has(path)) carriedThere[path] = made.get(path)!.sha;
-    else delete carriedThere[path];
-  }
-  const after: PullRecord = { ...rest, head: mine.sha, paths: sorted(Object.entries(carriedThere)) };
-  if (landed) return { base: after, on: there, ...(there.sha === mine.sha ? { entries: made } : {}) };
+  const read = await onBranch(run, pr, there, mappingPath);
+  if (read.at === "unknown") return aside;
+  if (read.at === "branch") return { base: read.base, on: there, entries: read.holds };
   const was = rest.paths ?? {};
-  const exact = changed.every((path) => (made.has(path) ? files[path] === made.get(path)!.sha : Object.hasOwn(was, path) && !Object.hasOwn(files, path)));
+  const exact = read.changed.every((path) => (read.made.has(path) ? files[path] === read.made.get(path)!.sha : Object.hasOwn(was, path) && !Object.hasOwn(files, path)));
   if (!exact) return aside;
-  const moved = await moveOn(run, docId, planned, pr, there.sha, mine.sha);
+  const moved = await moveOn(run, docId, planned, pr, there.sha, read.mine.sha);
   if (moved !== "moved") return moved;
-  return { base: after, on: { sha: mine.sha, tree: mine.tree }, entries: made };
+  return { base: read.after, on: read.mine, entries: read.made };
+}
+
+/**
+ * A pull request seen merged or closed whose record holds a commit written ahead (`next`), its record never having caught up (call
+ * 6): what the head GitHub closed it at (`head`) holds decides what it carried, never its history (decision 7, `onBranch`). Only when
+ * what that head holds of Bikeshed's copy is exactly the document's working copy now does the record say it carried that copy, the
+ * draft laid over it included, `next` folded in, so a merge or a close of exactly it settles, and drops that draft. Otherwise, a
+ * draft discarded since say, or a head GitHub can't show, the record stays as it was, `next` and all, and ingest lets the pull
+ * request go as stale, never settled on what the record said before it (lib/github/ingest.ts).
+ */
+async function carriedAtClose(run: Run, plan: Plan, docId: string, pr: PullRecord, head: string): Promise<PullRecord> {
+  const planned = plan.items[docId];
+  const live = run.g.live.get(docId);
+  const data = run.g.listed.get(docId);
+  if (!planned?.pull || !live || !data || head === "") return pr;
+  try {
+    const at = await readCommit(run.api, run.s.conn.repoId, head);
+    if (!at) return pr;
+    const read = await onBranch(run, pr, at, run.g.roots.get(planned.root) ?? "");
+    if (read.at === "unknown") return pr;
+    const { next: _next, ...rest } = pr;
+    const base = read.at === "branch" ? read.base : rest;
+    const copy = await workingCopy(run, docId, live, data, planned.pull);
+    const files = sorted(copy.files);
+    if (!sameMap(files, base.paths ?? {})) return pr;
+    return { ...base, paths: files, carried: carriedOf(data, copy) };
+  } catch (error) {
+    // GitHub refusing for good what it needs can't say: the record stays as it was, which lets it go.
+    if (lasting(error)) return pr;
+    throw error;
+  }
 }
 
 /**

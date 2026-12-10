@@ -18,6 +18,8 @@
  * once, and reads each one the list leaves out (`seeClosed`). Merged, or
  * closed by a person, it is marked `closed`, for ingest to settle: the
  * document becomes exactly GitHub's copy at its place (lib/github/ingest.ts).
+ * What it carried is first read from what its head held at the close, when
+ * its record holds a commit written ahead (`next`, lib/github/pulls.ts).
  * Closed by a bot, by the `pull_request` webhook's sender at that close
  * (`closers`), it changes nothing in Bikeshed: it is let go of, its branch
  * deleted while still Bikeshed's own, and the document, still changed on
@@ -27,6 +29,8 @@
  *
  * A pull request retargeted to another branch and merged or closed there is
  * let go of as a bot's close is: the connected branch never had that answer.
+ * So is one GitHub has no more, answering 404, or refuses for good to show:
+ * closed by nobody, nothing of it is settled or dropped.
  *
  * **Let go of** (`settledPull`): settled, or found changed in Bikeshed since
  * it was carried, ingest writes `closing` beside `closed`, and the pulls step
@@ -43,7 +47,7 @@ import { Paused, readHead } from "./branch";
 import { closerOf, closingComment, pullRecordOf, samePull, type PullRecord } from "./conflicts";
 import { connectionRef, ours } from "./lease";
 import type { PlannedItem } from "./outbound";
-import { closePull, commentOn, deleteBranch, getPull, listOpenPulls, type Pull } from "./pullio";
+import { closePull, commentOn, deleteBranch, getPull, listOpenPulls, readPull, type Pull } from "./pullio";
 import { guard, HandOver, LeaseLost, pace } from "./commit";
 import { recordOf, type SendPass } from "./send";
 
@@ -269,12 +273,20 @@ export async function closeRemoved(p: SendPass, folderId: string): Promise<"done
 /**
  * What GitHub made of each open pull request of Bikeshed's in `open`, those whose records the pass serves, each numbered (call 6): one
  * paged list of those open into the connected branch, then each it leaves out read alone. Merged, or closed by a person, it is marked
- * `closed`, for ingest to settle; closed by a bot, it is let go of, its branch deleted while still Bikeshed's own, so its document gets
- * a new one. One closed with no closer kept for it is marked too, for ingest to ask again (`closerOf`). One still open, or that GitHub
- * has no more, is left as it is. Answers what each record it changed now holds, null for one let go of. A wait GitHub asks for stops
- * it, what was seen kept; GitHub failing otherwise leaves the rest for a later loop, `blind`: what it couldn't read may have closed.
+ * `closed`, for ingest to settle, with what it carried as `carried` reads it from the head GitHub closed it at, for a record holding a
+ * commit written ahead (`next`); closed by a bot, it is let go of, its branch deleted while still Bikeshed's own, so its document gets
+ * a new one. One closed with no closer kept for it is marked too, for ingest to ask again (`closerOf`). One GitHub has no more, or
+ * refuses for good to show, is closed by nobody, and let go of as a bot's close is: nothing settles and nothing is dropped, and a read
+ * that will never say more holds nothing for good (decision 6, ruling 6a-R9). One still open is left as it is. Answers what each record
+ * it changed now holds, null for one let go of. A wait GitHub asks for stops it, what was seen kept; GitHub failing otherwise leaves
+ * the rest for a later loop, `blind`: what it couldn't read may have closed.
  */
-export async function seeClosed(gh: Gh, conn: DocumentData, open: [string, Place, PullRecord][]): Promise<{ seen: Map<string, PullRecord | null>; wait?: GithubError; blind?: true }> {
+export async function seeClosed(
+  gh: Gh,
+  conn: DocumentData,
+  open: [string, Place, PullRecord][],
+  carried?: (docId: string, pr: PullRecord, head: string) => Promise<PullRecord>,
+): Promise<{ seen: Map<string, PullRecord | null>; wait?: GithubError; blind?: true }> {
   const seen = new Map<string, PullRecord | null>();
   if (open.length === 0) return { seen };
   const { p, api, repoId } = gh;
@@ -292,16 +304,17 @@ export async function seeClosed(gh: Gh, conn: DocumentData, open: [string, Place
   }
   for (const [docId, at, pr] of open) {
     if (listed.has(pr.number!)) continue;
-    let pull: Pull | null;
+    let pull: Pull | "gone";
     try {
-      pull = await getPull(api, repoId, pr.number!);
+      pull = await readPull(api, repoId, pr.number!);
     } catch (error) {
       return { seen, ...stopped(error) };
     }
-    if (pull?.state !== "closed") continue;
-    if (pull.baseRef !== gh.branch || (!pull.merged && closerOf(conn.closers, pull, p.now()) === "bot")) {
+    if (pull !== "gone" && pull.state === "open") continue;
+    if (pull === "gone" || pull.baseRef !== gh.branch || (!pull.merged && closerOf(conn.closers, pull, p.now()) === "bot")) {
       // A bot's close changes nothing in Bikeshed, and nor does a merge or a close into another branch, the pull request retargeted
-      // there: the connected branch never had that answer (ruling 5a-R56). The document, still changed on both sides, gets a new one.
+      // there: the connected branch never had that answer (ruling 5a-R56); nor one GitHub has no more or won't ever show, closed by
+      // nobody (decision 6). The document, still changed on both sides, gets a new one.
       try {
         await finishSettled(gh, docId, at, pr);
       } catch (error) {
@@ -312,7 +325,16 @@ export async function seeClosed(gh: Gh, conn: DocumentData, open: [string, Place
       seen.set(docId, null);
       continue;
     }
-    const marked: PullRecord = { ...pr, closed: { merged: pull.merged, at: pull.closedAt ?? p.now(), bot: false, ...(pull.merged && pull.headSha !== "" ? { head: pull.headSha } : {}) } };
+    // A commit written ahead whose record never caught up: what the head GitHub closed it at holds says what it carried (decision 7).
+    let now = pr;
+    if (pr.next !== undefined && carried) {
+      try {
+        now = await carried(docId, pr, pull.headSha);
+      } catch (error) {
+        return { seen, ...stopped(error) };
+      }
+    }
+    const marked: PullRecord = { ...now, closed: { merged: pull.merged, at: pull.closedAt ?? p.now(), bot: false, ...(pull.merged && pull.headSha !== "" ? { head: pull.headSha } : {}) } };
     if (await keepPr(p, docId, at, pr, marked)) seen.set(docId, marked);
   }
   return { seen };

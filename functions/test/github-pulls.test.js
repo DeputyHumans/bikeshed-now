@@ -1380,6 +1380,75 @@ test("a move that landed before its record caught up is read from the branch: a 
   assert.deepEqual([w.item("deck").pr.head, w.item("deck").pr.next, w.item("deck").pr.carried], [undone.sha, undefined, { version: "v2" }]);
 });
 
+test("after a crash that landed next, a person's rebase and a discarded draft, the next pass puts the version's bytes back on the branch", async () => {
+  // 5a F5: the commit written ahead for the draft landed before its record caught up, and a person then rebased the branch, the same
+  // tree under a commit that no longer descends from it. The draft is discarded before the next pass. What the branch holds decides
+  // what the pull request carried, never ancestry (decision 7): the draft's page is there, so the next pass puts the version's back.
+  const w = world();
+  const { agreed, first } = await opened(w);
+  draft(w, "deck", "# Deck, a draft\n");
+  dieAtMove(w, "after");
+  await assert.rejects(w.kick("open", "deck", "open"));
+  w.tap({});
+  const next = w.item("deck").pr.next;
+  assert.equal(w.gh.state.branches[101]["bikeshed/deck"].sha, next, "the draft's commit landed");
+  const landed = w.gh.state.commits[`101:${next}`];
+  const rebased = "f".repeat(40);
+  w.gh.state.commits[`101:${rebased}`] = { ...landed, parents: [w.gh.state.commits[`101:${first}`].parents[0]], message: "Rebased" };
+  w.gh.state.branches[101]["bikeshed/deck"] = { ...w.gh.state.branches[101]["bikeshed/deck"], sha: rebased, tree: landed.tree };
+  delete w.doc("deck").draft;
+  w.clock += MIN;
+  await w.kick();
+  const [put, ...rest] = above(w, "bikeshed/deck", agreed);
+  assert.deepEqual(rest.map((c) => c.sha), [rebased], "one commit on the person's rebase, never forced");
+  assert.equal(filesOf(w, put.sha)["docs/deck/index.md"], "# Deck, second\n", "the discarded draft is undone on the branch");
+  assert.deepEqual([w.item("deck").pr.head, w.item("deck").pr.next, w.item("deck").pr.carried], [put.sha, undefined, { version: "v2" }]);
+});
+
+test("a landed next a person changed on top of before its record caught up: the person's change stays, and nothing of it is written again", async () => {
+  // The branch descends from the commit written ahead, so every path it changed counts as carried, whatever a person put there since:
+  // Bikeshed's copy is what it carried, and the person's page on top is theirs (decision 7, call 5).
+  const w = world();
+  const { agreed, first } = await opened(w);
+  draft(w, "deck", "# Deck, a draft\n");
+  dieAtMove(w, "after");
+  await assert.rejects(w.kick("open", "deck", "open"));
+  w.tap({});
+  const next = w.item("deck").pr.next;
+  w.push({ "docs/deck/index.md": "# Deck, the person's\n" }, { branch: "bikeshed/deck" });
+  const theirs = w.gh.state.branches[101]["bikeshed/deck"].sha;
+  w.clock += MIN;
+  await w.kick();
+  assert.deepEqual(above(w, "bikeshed/deck", agreed).map((c) => c.sha), [theirs, next, first], "no commit over the person's");
+  assert.equal(filesOf(w, theirs)["docs/deck/index.md"], "# Deck, the person's\n");
+  const pr = w.item("deck").pr;
+  assert.deepEqual([pr.head, pr.next, pr.carried.draft !== undefined], [next, undefined, true], "its record caught up, the draft carried");
+});
+
+test("a draft whose page Storage lacks: the pull request carries the version, the document stays held editing, and nothing else in the pass waits", async () => {
+  // Decision 9: such a draft is carried by nothing, and recovering it is the editor's business. Deck has a version to carry, so its
+  // pull request carries that version alone; Plan has nothing but the draft against GitHub's edit, so it waits editing, as any draft
+  // with nothing to carry does, pass after pass; and Notes, changed in the same pass, goes to GitHub all the same.
+  const w = world();
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  w.publish("notes", "hb", { title: "Notes", ...md("# Notes\n") });
+  await bothSides(w);
+  w.push({ "docs/plan.md": "# Plan, on GitHub\n" });
+  for (const id of ["deck", "plan"]) {
+    const prefix = draft(w, id, `# ${id}, a draft\n`);
+    w.bucket.objects.delete(`${prefix}/index.md`);
+  }
+  w.publish("notes", "hb", md("# Notes, second\n"));
+  for (let i = 0; i < 2; i++) {
+    await w.pass();
+    assert.deepEqual([pulls(w).length, w.item("deck").pr.carried, said(w, "deck").state, said(w, "deck").pr], [1, { version: "v2" }, "conflict", 1], `pass ${i + 1}: the version alone carried`);
+    assert.equal(filesOf(w, w.item("deck").pr.head)["docs/deck/index.md"], "# Deck, second\n");
+    assert.deepEqual([said(w, "plan").state, said(w, "plan").reason, w.item("plan").pr], ["held", "editing", undefined], `pass ${i + 1}: plan waits editing`);
+    assert.equal(w.files()["docs/notes.md"], "# Notes, second\n", `pass ${i + 1}: nothing else waits`);
+    w.clock += MIN;
+  }
+});
+
 test("GitHub refusing for good to show a pull request Bikeshed is closing is no reason to stop: the close goes on, and every status is written", async () => {
   const w = world();
   await opened(w);

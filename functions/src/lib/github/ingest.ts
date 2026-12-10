@@ -171,7 +171,7 @@ import { trashDocument, trashFolder } from "../trash";
 import { bringIn, type ArriveContext, type Made, type PageEntry, type ReadFile, type WholeRead } from "./arrive";
 import { planArrivals, type ArrivalPlan } from "./arrivals";
 import { closedPull, closerOf, currentDraftOf, keptCloser, openPull as pullIsOpen, pullRefusedLately, samePull, type PullRecord } from "./conflicts";
-import { getPull, pullFiles, readCommit } from "./pullio";
+import { pullFiles, readCommit, readPull, type Pull } from "./pullio";
 import { compareCommits, descent, Paused, readMappingTrees, type TreeEntry } from "./branch";
 import { answers, leaveOut, letGo, letGoListed, putBackEvery, settleGone, spend, tripBreaker, verdict, type Verdict } from "./breaker";
 import { classify, directoryReading } from "./classify";
@@ -643,7 +643,7 @@ class Run {
   private readonly settling = new Map<string, PullRecord>();
   /** Who merged or closed each pull request this loop settles, as the `pull_request` webhook kept them for that close (ruling 5a-R60). */
   private readonly settledBy = new Map<string, { act: "merged" | "closed"; login: string | null }>();
-  /** Each one GitHub couldn't say of for now: it waits, its pull request read as open, GitHub's change to it not taken. */
+  /** Each one GitHub couldn't say of for now, never for good: it waits, its pull request read as open, GitHub's change to it not taken. */
   private readonly unsure = new Set<string>();
   /**
    * Of those in `settling`, each Bikeshed carried further after GitHub closed it, or that GitHub can't say for good it didn't: what
@@ -704,13 +704,19 @@ class Run {
    * - carried further after GitHub closed it, Bikeshed's commit on its branch past the head GitHub closed it at, what the record says it
    *   carried was never in what was merged or closed: never settled, and the plan lets go of it as stale (`past`), what a merge left on
    *   GitHub becoming its record's GitHub side as for any document changed since; and so is one GitHub's compare can't place for good,
-   *   whose carry may have been (`descent`), so nothing is dropped on a guess;
+   *   whose carry may have been (`descent`), so nothing is dropped on a guess, and one whose record still holds a commit written ahead
+   *   (`next`), which the pulls step, seeing it closed, couldn't show was the working copy as it is now (decision 7);
+   * - GitHub having it no more, answering 404, or refusing for good to show it, it is closed by nobody: nothing settles and nothing is
+   *   dropped, and it is let go of as a bot's close is, or, seen merged, as stale, so what that merge left is its record's GitHub side
+   *   (decisions 4 and 6, ruling 6a-R9);
    * - otherwise still closed, this loop settles it, and the version it makes names who merged or closed it, as the webhook kept them
    *   for that close (ruling 5a-R60).
-   * GitHub failing to say for now, it waits, read as open. One whose document left the trees this pass reads, that carried nothing, or
-   * whose document a public or internal repository may no longer hold, withheld, is let go of: a document no longer syncing has no
-   * copy on GitHub to become, and its copy there goes as any withheld document's does, which settling would read as GitHub's removal
-   * (ruling 5a-R45). A wait GitHub asks for is thrown, for the pass to keep.
+   * GitHub failing to say for now, it waits, read as open; a refusal for good is never waited on, since it never ends, and one in
+   * listing a taken pull request's files or showing where it started lets it go, as a list it can't give whole does. One whose
+   * document left the trees this pass reads, that carried nothing, or whose document a public or internal repository may no longer
+   * hold, withheld, is let go of: a document no longer syncing has no copy on GitHub to become, and its copy there goes as any withheld
+   * document's does, which settling would read as GitHub's removal (ruling 5a-R45). A wait GitHub asks for is thrown, for the pass to
+   * keep.
    */
   private async seeSettling(): Promise<void> {
     let closers: unknown;
@@ -722,36 +728,47 @@ class Run {
         await this.letGo(docId);
         continue;
       }
-      let seen: Awaited<ReturnType<typeof getPull>>;
+      let seen: Pull | "gone";
       // Bikeshed's head past the one GitHub closed it at, or GitHub unable to say for good: either way what it carried may never have
       // been in what was closed, so only a plain "not" settles.
       let past: Awaited<ReturnType<typeof descent>> = "not";
       try {
-        seen = await getPull(this.api, this.s.conn.repoId, pr.number);
-        if (seen?.state === "closed" && seen.headSha !== "" && pr.head !== undefined && seen.headSha !== pr.head) {
+        seen = await readPull(this.api, this.s.conn.repoId, pr.number);
+        if (seen !== "gone" && seen.state === "closed" && seen.headSha !== "" && pr.head !== undefined && seen.headSha !== pr.head) {
           past = await descent(this.api, this.s.conn.repoId, seen.headSha, pr.head);
         }
       } catch (error) {
+        // GitHub failing for now: it waits, read as open. A refusal for good never ends, so it is never waited on (`readPull`).
         if (!(error instanceof GithubError) || asksToWait(error)) throw error;
         console.warn(`[github] a closed pull request waits: ${this.p.connId} ${error.status}`);
         this.unsure.add(docId);
         continue;
       }
-      if (seen?.state === "open") {
+      // GitHub has it no more, or refuses for good to show it: closed by nobody, nothing settles and nothing is dropped (decision 6).
+      // Let go of as a bot's close is; one the pulls step saw merged as stale, so what that merge left on GitHub where it has the
+      // document becomes its record's GitHub side, never a copy no record names (decision 4).
+      if (seen === "gone") {
+        if (pr.closed?.merged) {
+          this.settling.set(docId, pr);
+          this.past.add(docId);
+        } else await this.letGo(docId);
+        continue;
+      }
+      if (seen.state === "open") {
         const { closed: _closed, ...open } = pr;
         await this.writePr(docId, pr, open);
         continue;
       }
-      if (seen && seen.baseRef !== String(this.s.conn.branch)) {
+      if (seen.baseRef !== String(this.s.conn.branch)) {
         await this.letGo(docId);
         continue;
       }
       // Who closed it, as the webhook keeps it now: a delivery that came after the pulls step looked counts.
-      if (seen && !fresh) {
+      if (!fresh) {
         closers = (await connectionRef(this.db, this.p.connId).get()).data()?.closers;
         fresh = true;
       }
-      if (seen && !seen.merged) {
+      if (!seen.merged) {
         const by = closerOf(closers, seen, this.p.now());
         if (by === "bot") {
           await this.letGo(docId);
@@ -763,8 +780,11 @@ class Run {
         }
       }
       // Carried past the close, or GitHub unable to say for good: never settled, but let go of as stale by the plan, so what a merge
-      // left on GitHub where it has the document becomes its record's GitHub side, as for any document changed since (call 6).
-      if (past !== "not") {
+      // left on GitHub where it has the document becomes its record's GitHub side, as for any document changed since (call 6). So is
+      // one whose record still holds a commit written ahead (`next`): the pulls step, seeing it closed, found what its head held of
+      // Bikeshed's copy is not the working copy now, a draft discarded since say, or couldn't read it, so what the record says it
+      // carried may not be what was closed (decision 7, lib/github/pulls.ts `carriedAtClose`).
+      if (past !== "not" || pr.next !== undefined) {
         this.settling.set(docId, pr);
         this.past.add(docId);
         continue;
@@ -772,19 +792,24 @@ class Run {
       // Asked only once nothing else lets it go: a bot's close, or one still in its grace, reads nothing more.
       let added: boolean;
       try {
-        added = seen?.state === "closed" && (await this.addedBeneath(docId, rec, pr, seen.merged));
+        added = await this.addedBeneath(docId, rec, pr, seen.merged);
       } catch (error) {
         if (!(error instanceof GithubError) || asksToWait(error)) throw error;
-        console.warn(`[github] a closed pull request waits: ${this.p.connId} ${error.status}`);
-        this.unsure.add(docId);
-        continue;
+        // GitHub refusing for good to list what it brought or show where it started can't say which files were the document's, as
+        // when it can't list them whole: let go of, never waited on for good (ruling 6a-R9). Failing for now, it waits, read as open.
+        if (error.permanent) added = true;
+        else {
+          console.warn(`[github] a closed pull request waits: ${this.p.connId} ${error.status}`);
+          this.unsure.add(docId);
+          continue;
+        }
       }
       if (added) {
         await this.letGo(docId);
         continue;
       }
       this.settling.set(docId, pr);
-      this.settledBy.set(docId, { act: seen?.merged ? "merged" : "closed", login: (seen ? keptCloser(closers, seen)?.login : undefined) || null });
+      this.settledBy.set(docId, { act: seen.merged ? "merged" : "closed", login: keptCloser(closers, seen)?.login || null });
     }
   }
 

@@ -1219,14 +1219,17 @@ test("a loose page's pull request merged as it carried it, nothing to bring, kee
 });
 
 test("a merged taken pull request whose files GitHub won't list can't say which files it brought: let go of, nothing taken in on a guess (ruling 5a-R43)", async () => {
-  const w = world();
-  await guideTaken(w);
-  w.push({ "docs/guide/diagram.png": Buffer.concat([PNG, Buffer.from([5])]) }, { branch: w.item("guide").pr.branch });
-  w.gh.mergePull(101, 1, { method: "merge" });
-  w.gh.state.fail["/repositories/101/pulls/1/files"] = 404;
-  await settles(w);
-  assert.equal(w.asked("GET", "/pulls/1/files").length > 0, true, "it asked");
-  assert.deepEqual([versions(w, "guide"), said(w, "guide").state, pulls(w).map((p) => [p.number, p.state])], [["v1"], "conflict", [[1, "closed"], [2, "open"]]], "let go of, and the difference in a pull request of its own");
+  // A 404, and any other refusal for good, a 403 say, which would otherwise keep it waiting, read as open, for good (ruling 6a-R9).
+  for (const status of [404, 403]) {
+    const w = world();
+    await guideTaken(w);
+    w.push({ "docs/guide/diagram.png": Buffer.concat([PNG, Buffer.from([5])]) }, { branch: w.item("guide").pr.branch });
+    w.gh.mergePull(101, 1, { method: "merge" });
+    w.gh.state.fail["/repositories/101/pulls/1/files"] = status;
+    await settles(w);
+    assert.equal(w.asked("GET", "/pulls/1/files").length > 0, true, `${status}: it asked`);
+    assert.deepEqual([versions(w, "guide"), said(w, "guide").state, pulls(w).map((p) => [p.number, p.state])], [["v1"], "conflict", [[1, "closed"], [2, "open"]]], `${status}: let go of, and the difference in a pull request of its own`);
+  }
 });
 
 // --- A pull request retargeted, a merged one's branch, and who a settle names (ruling 5a-R56, 5a-R60) ------------------
@@ -1698,4 +1701,159 @@ test("GitHub's move of what a let-go pull request left somebody else's never-sen
     assert.deepEqual([w.doc("plan").folderId, w.doc("plan").fileName, docIds(w), pulls(w).map((p) => p.state)], ["hb", "plan.md", ["keep", "plan"], ["closed", "closed"]], `${shape}: no second document, no pull request`);
     assert.deepEqual([since(w, renamed), mapped(w)], [[], { "docs/keep.md": "# Keep\n", [to]: "# Plan, resolved\n" }], `${shape}: nothing written`);
   }
+});
+
+// --- What a pull request's branch holds, and one GitHub has no more (decisions 6 and 7, ruling 6a-R9) -----------------
+
+/** GitHub's answer for a pull request it has no more. */
+const NOT_FOUND = { status: 404, headers: { "content-type": "application/json" }, body: JSON.stringify({ message: "Not Found" }) };
+/** A pass that dies just after the branch of a pull request of Bikeshed's moves, or just before. */
+function dieAtMove(w, when) {
+  let died = false;
+  w.tap({
+    [when]: (req, path) => {
+      if (!died && req.method === "PATCH" && path.includes("/git/refs/heads/bikeshed/")) {
+        died = true;
+        throw new Error("the pass died");
+      }
+    },
+  });
+}
+/** Each read of pull request `n` past the first `after` answered `answer`, as GitHub answers one it has no more or won't show. */
+function unreadable(w, n, { answer = NOT_FOUND, after = 0 } = {}) {
+  let reads = 0;
+  w.tap({
+    before: (req, path) => {
+      if (req.method !== "GET" || path !== `/repositories/101/pulls/${n}`) return undefined;
+      reads += 1;
+      return reads > after ? answer : undefined;
+    },
+  });
+  return () => reads;
+}
+
+for (const seen of ["open", "closed", "merged"]) {
+  test(`a pull request GitHub answers 404 for is let go: no settle, no drop, Bikeshed's branch deleted, a new one opened while still in conflict (${seen === "open" ? "its record open" : `its record marked ${seen}`})`, async () => {
+    // Closed by nobody (decision 6). Recorded open, GitHub's list of those open leaves it out and reading it answers 404. Marked closed
+    // or merged by the pulls step, GitHub answers 404 when ingest asks again before settling it. Either way nothing of Bikeshed's is
+    // dropped, nothing of GitHub's becomes a version, and the document, still changed on both sides, gets a new pull request. Merged
+    // by a squash, since the new one's commit carries what #1's did from the same start, and the fake names a commit by its tree,
+    // parents and message alone, where GitHub's carries the time too: a merge commit would hold it already.
+    const w = world();
+    const { prefix } = await opened(w, { drafted: "# Plan, a draft\n" });
+    let reads;
+    if (seen === "open") {
+      pulls(w)[0].state = "gone";
+      reads = unreadable(w, 1);
+    } else {
+      if (seen === "merged") w.mergePull(1, { method: "squash", files: { "docs/plan.md": "# Plan, resolved\n" } });
+      else w.closePull(1);
+      reads = unreadable(w, 1, { after: 1 });
+    }
+    await w.kick();
+    w.tap({});
+    assert.ok(reads() > (seen === "open" ? 0 : 1), "GitHub was asked and answered 404");
+    assert.deepEqual([versions(w, "plan"), w.doc("plan").draft?.storagePrefix, drafted(w, prefix)], [["v1", "v2"], prefix, true], "nothing settled, nothing dropped");
+    assert.equal(w.asked("DELETE", "/git/refs/heads/bikeshed/plan").length, 1, "Bikeshed's branch deleted");
+    assert.deepEqual(pulls(w).map((p) => [p.number, p.state]), [[1, seen === "open" ? "gone" : "closed"], [2, "open"]], "a new pull request");
+    assert.deepEqual([w.item("plan").pr.number, w.item("plan").pr.carried], [2, { version: "v2", draft: prefix }]);
+    assert.deepEqual(said(w, "plan"), { state: "conflict", reason: "changed-on-github", path: "docs/plan.md", pr: 2 });
+    if (seen === "merged") assert.equal(w.files()["docs/plan.md"], "# Plan, resolved\n", "what the merge left stays GitHub's");
+  });
+}
+
+test("a pull request GitHub answers 404 for after a merge that carried a rename, a version made since: what the merge left is the record's GitHub side, never a copy that holds the document taken-on-github", async () => {
+  // Seen merged, carrying Bikeshed's rename to roadmap.md, then gone: nothing settles, but the merge happened, so what it left where
+  // GitHub has the document is its record's (decisions 4 and 6). The document, changed since, goes in a new pull request.
+  const w = world();
+  await renamedInBikeshed(w);
+  w.mergePull(1, { method: "squash", files: { "docs/plan.md": null } });
+  w.publish("plan", "hb", md("# Roadmap, third\n"));
+  unreadable(w, 1, { after: 1 });
+  await settles(w, 4);
+  w.tap({});
+  assert.deepEqual([said(w, "plan").state, said(w, "plan").reason, said(w, "plan").pr], ["conflict", "changed-on-github", 2], "never held taken-on-github by its own copy");
+  const rec = w.item("plan");
+  assert.deepEqual([rec.path, rec.moved, rec.version], ["docs/plan.md", "docs/roadmap.md", "v1"], "its record keeps the merge's place as GitHub's");
+  assert.deepEqual([versions(w, "plan"), docIds(w), pulls(w).map((p) => p.state)], [["v1", "v2", "v3"], ["plan"], ["closed", "open"]], "nothing dropped, no second document");
+  assert.deepEqual(Object.entries(w.files()).filter(([p]) => p.startsWith("docs/")), [["docs/roadmap.md", "# Roadmap\n"]], "once on GitHub");
+});
+
+test("a pull request GitHub refuses for good to show is let go of as one it answers 404 for, and one it can't show for now waits, read as open (ruling 6a-R9)", async () => {
+  // A refusal for good never ends, so waiting on it would hold the document for good: it is closed by nobody, as a 404 is. A failure
+  // for now waits, its close not taken and nothing sent beside it, and settles once GitHub answers.
+  const forbidden = { status: 403, headers: { "content-type": "application/json" }, body: JSON.stringify({ message: "Resource not accessible by integration" }) };
+  const failing = { status: 502, headers: { "content-type": "application/json" }, body: JSON.stringify({ message: "Bad Gateway" }) };
+  for (const seen of ["open", "closed"]) {
+    const w = world();
+    const { prefix } = await opened(w, { drafted: "# Plan, a draft\n" });
+    if (seen === "open") pulls(w)[0].state = "gone";
+    else w.closePull(1);
+    unreadable(w, 1, { answer: forbidden, after: seen === "open" ? 0 : 1 });
+    await w.kick();
+    w.tap({});
+    assert.deepEqual([versions(w, "plan"), w.doc("plan").draft?.storagePrefix, drafted(w, prefix)], [["v1", "v2"], prefix, true], `${seen}, refused for good: nothing settled, nothing dropped`);
+    assert.deepEqual([pulls(w).length, w.item("plan").pr.number, said(w, "plan").pr], [2, 2, 2], `${seen}, refused for good: let go of, and a new one opens`);
+  }
+  const w = world();
+  const { prefix } = await opened(w, { drafted: "# Plan, a draft\n" });
+  w.closePull(1);
+  unreadable(w, 1, { answer: failing, after: 1 });
+  for (let i = 0; i < 2; i++) {
+    await w.kick();
+    assert.deepEqual([versions(w, "plan"), w.doc("plan").draft?.storagePrefix, pulls(w).length], [["v1", "v2"], prefix, 1], `failing for now, pass ${i + 1}: it waits`);
+    assert.deepEqual([w.item("plan").pr.closed?.merged, said(w, "plan").state, said(w, "plan").pr], [false, "conflict", 1], `failing for now, pass ${i + 1}: read as open`);
+    w.clock += MIN;
+  }
+  w.tap({});
+  await w.kick();
+  assert.deepEqual([versions(w, "plan"), textOf(w, "plan", "v3"), w.doc("plan").draft], [["v1", "v2", "v3"], GITHUB, undefined], "settled once GitHub answers");
+  agrees(w, GITHUB, "v3");
+});
+
+test("a landed next is counted as carried when the step reads the branch, so a merge of exactly it settles and drops the draft", async () => {
+  // Seed 96001132: the draft's commit, written ahead, landed before its record caught up, the pass dying there, and a person merged
+  // or closed exactly that branch before any pass carried it further. Seeing it closed, the pulls step reads what the head GitHub
+  // closed it at holds, which is the document's working copy with the draft, so the record says it carried that draft: the settle
+  // takes GitHub's copy and drops it (decision 7). Merged, the draft is the next version; closed, GitHub's copy is.
+  for (const end of ["merged", "closed"]) {
+    const w = world();
+    await opened(w);
+    const prefix = draft(w, "plan", "# Plan, a draft\n");
+    dieAtMove(w, "after");
+    await assert.rejects(w.kick());
+    w.tap({});
+    const pr = w.item("plan").pr;
+    assert.deepEqual([w.gh.state.branches[101]["bikeshed/plan"].sha, pr.carried], [pr.next, { version: "v2" }], `${end}: landed, its record behind`);
+    if (end === "merged") w.mergePull(1, { files: { "docs/plan.md": "# Plan, a draft\n" } });
+    else w.closePull(1);
+    w.clock += MIN;
+    await w.kick();
+    const text = end === "merged" ? "# Plan, a draft\n" : GITHUB;
+    assert.deepEqual(versions(w, "plan"), ["v1", "v2", "v3"], `${end}: settled`);
+    assert.equal(textOf(w, "plan", "v3"), text, `${end}: the next version is GitHub's copy`);
+    assert.deepEqual([w.doc("plan").draft, drafted(w, prefix)], [undefined, false], `${end}: the draft it carried is gone`);
+    agrees(w, text, "v3");
+    assert.deepEqual([ours(w), pulls(w).length, said(w, "plan").state], [[], 1, "synced"], `${end}: no new pull request`);
+  }
+});
+
+test("a landed next whose draft was discarded since, then merged: the discarded draft never comes back as a version, and a new pull request opens", async () => {
+  // What the head GitHub merged holds is the draft, and the working copy is the version without it: the record never says the pull
+  // request carried the copy as it is now, so the settle lets it go as stale, nothing dropped and nothing of the draft taken (decision 7).
+  // Squashed, since the new pull request's commit carries what #1's first did from the same start, and the fake names a commit by its
+  // tree, parents and message alone, where GitHub's carries the time too: a merge commit would hold it already.
+  const w = world();
+  await opened(w);
+  draft(w, "plan", "# Plan, a draft\n");
+  dieAtMove(w, "after");
+  await assert.rejects(w.kick());
+  w.tap({});
+  delete w.doc("plan").draft;
+  w.mergePull(1, { method: "squash", files: { "docs/plan.md": "# Plan, a draft\n" } });
+  w.clock += MIN;
+  await w.kick();
+  assert.deepEqual([versions(w, "plan"), w.doc("plan").currentVersion], [["v1", "v2"], "v2"], "the discarded draft never comes back as a version");
+  assert.deepEqual(pulls(w).map((p) => [p.number, p.state]), [[1, "closed"], [2, "open"]]);
+  assert.deepEqual([w.item("plan").pr.carried, said(w, "plan").state], [{ version: "v2" }, "conflict"]);
 });
