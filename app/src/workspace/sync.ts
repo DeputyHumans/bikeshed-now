@@ -366,7 +366,7 @@ export interface ItemContext {
 export function itemWords(
   reason: ItemReason | undefined,
   state: ItemState | undefined,
-  sync: Pick<DocSync, "path" | "detail" | "pr" | "there"> & { via?: string },
+  sync: Pick<DocSync, "path" | "detail" | "pr" | "there" | "shape"> & { via?: string },
   ctx: ItemContext = {},
 ): { fact: string; fix: string } {
   if (state === "conflict") return conflictWords(reason, sync);
@@ -470,7 +470,7 @@ export function itemWords(
       // GitHub holds none of it, or holds it only somewhere other than where Bikeshed last sent it: removed, or renamed, while it
       // waited, which "changed" would misstate (ruling 5a-R57). A status that doesn't say where GitHub has it says what it always said.
       // Where GitHub has it is decided in one place (app/src/github.ts `placeOnGitHub`), which its links use too.
-      const place = placeOnGitHub(reason, sync);
+      const place = placeOnGitHub(sync);
       if (place === null) {
         return {
           fact: `${(!ctx.pathShown && (sync.path || file)) || "It"} was removed on GitHub after Bikeshed last sent it, and this document has changed here since. Bikeshed doesn't put back what was removed there, so its newer versions stay here for now.`,
@@ -739,7 +739,7 @@ export function syncBanner(
   // directory, which they keep there, else the mapping's folder; any other to the file its hold names, else the mapping's folder.
   // A hold Bikeshed keeps for itself (someone editing, a suggestion, an expiry, no access) has nothing to do there.
   const fromGitHub = typeof sync.reason === "string" && sync.reason.endsWith("-on-github");
-  const has = gitHubHas(sync.reason, sync);
+  const has = gitHubHas(sync);
   const named = (sync.detail ?? []).filter((d) => typeof d === "string" && d !== "");
   const placed = has === undefined ? undefined : named.find((d) => has.includes(d)) ?? has[0] ?? marker?.path ?? "";
   const parent = typeof sync.path === "string" && sync.path.includes("/") ? sync.path.slice(0, sync.path.lastIndexOf("/")) : "";

@@ -283,47 +283,55 @@ export function folderRepoPath(folder: FolderMeta, folders: readonly FolderMeta[
 
 const PAGE_FILE = /\.(md|markdown|html|htm)$/i;
 
-/** The reasons whose status says where GitHub has the document now (`there`), as the server writes it (ruling 5a-R57). */
-const PLACED: ReadonlySet<ItemReason> = new Set<ItemReason>(["changed-on-github", "moved-on-github", "page-gone-on-github"]);
-
 /**
- * Where GitHub has a document now, by its status's `there`: only for a reason that says so, and undefined for a status written
- * before the server said it, which keeps the words and the link it always had until the next pass writes it again.
+ * Where GitHub has a document now, by its status's `there`, whatever its reason: the server writes one only where it knows, for a
+ * reason that says so or a hold whose record keeps GitHub's place (functions/src/lib/github/outbound.ts `THERE_REASONS`), and
+ * deletes it with the hold (ruling 5a-R57). Undefined for a status that doesn't say, one written before the server said it among
+ * them, which keeps the words and the link it always had until the next pass writes it again.
  */
-export function gitHubHas(reason: ItemReason | undefined, sync: Pick<DocSync, "there">): string[] | undefined {
-  if (reason === undefined || !PLACED.has(reason) || !Array.isArray(sync.there)) return undefined;
+export function gitHubHas(sync: Pick<DocSync, "there">): string[] | undefined {
+  if (!Array.isArray(sync.there)) return undefined;
   return sync.there.filter((p): p is string => typeof p === "string" && p !== "");
 }
 
 /** A path at a document's own place on GitHub: the place itself, or a file inside it, never one that only starts the same. */
 const atOrIn = (path: string, place: string) => path === place || path.startsWith(`${place}/`);
 
-/** A document whose own place is a directory rather than a page: what GitHub holds of it are files inside that place. */
-const isDirectory = (own: string | undefined): own is string => filled(own) && !PAGE_FILE.test(own);
+/**
+ * A document whose own place is a directory rather than a page: what GitHub holds of it are files inside that place. Its status says
+ * so (`shape`), a template or a design named `notes.md` included; a status written before it did is read by its path's name, as a
+ * page when it ends like one.
+ */
+export function isDirectory(sync: Pick<DocSync, "shape" | "path">): boolean {
+  if (sync.shape === "directory" || sync.shape === "file") return sync.shape === "directory";
+  return filled(sync.path) && !PAGE_FILE.test(sync.path);
+}
 
 /**
  * Where GitHub has a document now, by the rule that decides its words (app/src/workspace/sync.ts `itemWords`), which is the one
  * the server keeps whole when it cuts `there` (functions/src/lib/github/send.ts `decidingPath`): its own place, `path`, while
  * GitHub holds anything at it or inside it, whatever sorts before it; else where GitHub moved it. For a page that is the first of
- * `there`. For a directory document it is its directory, never a file in it: the entry of `there` that another entry lies inside,
- * which only GitHub's place for the document can be, since every other entry is a file. A status that names only files there, as
- * one written in the pass that sees a move on both sides does (ruling R87), doesn't say where the directory is: false, and its
- * links go to the mapping's folder. Null when GitHub holds none of it, and undefined for a status that doesn't say (`gitHubHas`).
+ * `there`. For a directory document (`isDirectory`) it is its directory, never a file in it: the entry of `there` that another
+ * entry lies inside, which only GitHub's place for the document can be, since every other entry is a file. A status with no such
+ * entry, one naming only files there as one written in the pass that sees a move on both sides does (ruling R87), or naming one
+ * path alone, which could be the directory or a file in it, doesn't say where the directory is: false, and its links go to the
+ * mapping's folder. Null when GitHub holds none of it, and undefined for a status that doesn't say (`gitHubHas`).
  */
-export function placeOnGitHub(reason: ItemReason | undefined, sync: Pick<DocSync, "there" | "path">): string | false | null | undefined {
-  const has = gitHubHas(reason, sync);
+export function placeOnGitHub(sync: Pick<DocSync, "there" | "path" | "shape">): string | false | null | undefined {
+  const has = gitHubHas(sync);
   if (has === undefined) return undefined;
   if (has.length === 0) return null;
   const own = sync.path;
   if (own && has.some((p) => atOrIn(p, own))) return own;
-  if (isDirectory(own)) return has.find((d) => has.some((p) => p.startsWith(`${d}/`))) ?? false;
+  if (isDirectory(sync)) return has.find((d) => has.some((p) => p.startsWith(`${d}/`))) ?? false;
   return has[0];
 }
 
 /**
  * The reasons whose status, saying nothing of `there`, means GitHub holds nothing at the document's own path: removed there, moved
  * there by somebody the pass may not follow or to a place it couldn't move it to here, and withheld from a public repository,
- * whose files the send takes off the branch. Its own path is then a page GitHub would 404.
+ * whose files the send takes off the branch. Its own path is then a page GitHub would 404. The server says `there` for every move
+ * it holds, so the two moves are read here only from a status written before it did.
  */
 const GONE_FROM_PATH: ReadonlySet<ItemReason> = new Set<ItemReason>(["removed-on-github", "moved-on-github", "move-refused-on-github", "public-repo"]);
 
@@ -337,14 +345,15 @@ const atOwnPath = (sync: Pick<DocSync, "reason" | "path" | "sent">): sync is typ
  */
 export function heldOnGitHub(sync: Pick<DocSync, "reason" | "there" | "path" | "sent"> | undefined): string[] {
   if (!sync) return [];
-  return gitHubHas(sync.reason, sync) ?? (atOwnPath(sync) ? [sync.path] : []);
+  return gitHubHas(sync) ?? (atOwnPath(sync) ? [sync.path] : []);
 }
 
 /**
  * A synced document's pages on GitHub, once it has reached there and where it can be found: where its status says GitHub holds it
  * now (`placeOnGitHub`, none when it holds no file of it, and the mapping's folder for a directory document GitHub moved to a place
  * its status doesn't name), otherwise its path once sent, unless its reason says GitHub holds nothing there. Edit only for a page,
- * which GitHub's editor opens, so never for a directory document. Null when the person's list lacks the root, whose marker names the
+ * which GitHub's editor opens, so never for a document its status says is a directory (`isDirectory`), whatever its name; one whose
+ * status predates `shape` is judged by its path's name. Null when the person's list lacks the root, whose marker names the
  * repository.
  */
 export function docOnGitHub(
@@ -354,7 +363,7 @@ export function docOnGitHub(
 ): { view: string; edit?: string; history: string } | null {
   const sync = doc.sync;
   if (!sync || !filled(sync.root) || !filled(sync.conn)) return null;
-  const place = placeOnGitHub(sync.reason, sync);
+  const place = placeOnGitHub(sync);
   if (place === null) return null;
   if (place === undefined && !atOwnPath(sync)) return null;
   const marker = syncRootOf(folders.find((f) => f.folderId === sync.root));
@@ -364,7 +373,7 @@ export function docOnGitHub(
   if (place === false) return { view: url(marker.path ?? "", "tree"), history: url(marker.path ?? "", "commits") };
   const path = place ?? sync.path;
   if (!filled(path)) return null;
-  const edits = PAGE_FILE.test(path) && !isDirectory(sync.path);
+  const edits = PAGE_FILE.test(path) && !isDirectory(sync);
   return { view: url(path, "blob"), ...(edits ? { edit: url(path, "edit") } : {}), history: url(path, "commits") };
 }
 

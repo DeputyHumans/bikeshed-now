@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 // Where a relative link between synced pages goes for the person reading it: the other page in Bikeshed, or the file on GitHub (SPEC §27).
 
+import * as admin from "firebase-admin";
 import type { DocumentData, DocumentSnapshot } from "firebase-admin/firestore";
+import { bucketName } from "../../config";
 import { canRead, canReadFolder, frozenForReader, isFrozen, isPurged, isUnpublished, type DocAclData, type FolderAclData } from "../acl";
 import { addressOf, asDocId, docRef } from "../address";
 import { safeBundleRelPath } from "../bundle";
+import { safeSegment } from "../http";
 import { linkProofFor } from "../linkgrant";
 import { load, ManagementError, type ManagementContext } from "../management";
+import { versionFiles, type ListingBucket } from "../storage";
 import { webBase } from "./client";
 import { connectionRef } from "./lease";
 import { markerOf } from "./marker";
@@ -140,6 +144,31 @@ export function resolveHrefs(
   return out;
 }
 
+/**
+ * Each of a version's files at the repository path its page's links name it by, as the record lays the version out: a directory
+ * document's inside its directory, `at`; a loose page's beneath the directory its version's root sits at, `base`; and for any other
+ * one-file document, whose version holds only its page until a pass lays it out as a directory, from the page's own directory, as
+ * the page `entry` links to it. One its link would climb above the repository's root is none. Pure.
+ */
+export function ownFiles(page: { at: string; directory: boolean; base?: string; entry: string }, rels: readonly string[]): string[] {
+  const split = (p: string) => p.split("/").filter((s) => s !== "");
+  if (page.directory) return rels.map((rel) => [...split(page.at), ...split(rel)].join("/"));
+  if (page.base !== undefined) return rels.map((rel) => [...split(page.base!), ...split(rel)].join("/"));
+  // The page's directory in its version stands at its file's directory on GitHub: a file elsewhere in the version is reached by the
+  // same steps from there, up out of the page's directory, then down to it.
+  const from = split(page.at).slice(0, -1);
+  const pageDir = split(page.entry).slice(0, -1);
+  const out: string[] = [];
+  for (const rel of rels) {
+    const parts = split(rel);
+    let common = 0;
+    while (common < pageDir.length && common < parts.length - 1 && pageDir[common] === parts[common]) common++;
+    const reached = walk(from, [...pageDir.slice(common).map(() => ".."), ...parts.slice(common)]);
+    if (reached && reached.length > 0) out.push(reached.join("/"));
+  }
+  return out;
+}
+
 /** The hrefs asked about, each a string of at most `HREF_MAX` characters, at most `LINKS_PER_REQUEST` of them; a 400 otherwise. */
 function askedHrefs(hrefs: unknown): string[] {
   if (!Array.isArray(hrefs)) throw new ManagementError(400, "hrefs must be a list of the page's links");
@@ -209,15 +238,27 @@ export async function linkTargets(ctx: ManagementContext, docId: unknown, entry:
 
   const connRef = connectionRef(ctx.db, marker.conn);
   const items = connRef.collection("items");
-  const [own, connSnap, rootSnap] = await ctx.db.getAll(items.doc(loaded.id), connRef, ctx.db.collection("folders").doc(marker.root));
+  // Its current version's record comes in the same read: its files are what the page's own links may name (`ownFiles`).
+  const current = typeof loaded.data.currentVersion === "string" && safeSegment(loaded.data.currentVersion) ? loaded.data.currentVersion : null;
+  const [own, connSnap, rootSnap, versionSnap] = await ctx.db.getAll(
+    items.doc(loaded.id),
+    connRef,
+    ctx.db.collection("folders").doc(marker.root),
+    ...(current !== null ? [docRef(ctx.db, loaded.id).collection("versions").doc(current)] : []),
+  );
   const record = recordOf(own.data());
   const shape = recordShape(record ?? undefined);
   if (!record || !shape) return {};
   const at = record.path ?? mainPath(Object.keys(record.paths));
-  // What its own version holds beside its page: a loose page's pictures, those it writes and the copies it keeps of others'
-  // (lib/github/shown.ts). A link to one opens Bikeshed's copy, as before links were resolved, never GitHub's, which a reader of a
-  // private repository's folder may not be able to open.
-  const held = [...Object.keys(record.paths), ...Object.keys(record.shown?.copies ?? {})];
+  // What its own version holds beside its page: what its record agreed, a loose page's pictures, those it writes and the copies it
+  // keeps of others' (lib/github/shown.ts), and every other file of its current version, one not sent yet, too large for GitHub or
+  // left alone by .bikeshedignore included. A link to one opens Bikeshed's copy, as before links were resolved, never GitHub's, which
+  // may not have it yet, or ever, and which a reader of a private repository's folder may not be able to open. The page itself, and
+  // its rendering, are its own path, which a link still resolves to.
+  const version = current !== null && versionSnap?.exists ? versionSnap.data() : undefined;
+  const files = version ? await versionFiles(loaded.id, current!, version, { getFiles: (q) => admin.storage().bucket(bucketName()).getFiles(q) } as ListingBucket) : [];
+  const beside = files.map((f) => f.rel).filter((rel) => rel !== version?.entry && rel !== version?.sourceEntry);
+  const held = [...Object.keys(record.paths), ...Object.keys(record.shown?.copies ?? {}), ...ownFiles({ at, directory: shape === "directory", base: record.shown?.base, entry: page }, beside)];
   const resolved = resolveHrefs({ path: at, directory: shape === "directory", entry: page, own: held }, asked);
   if (resolved.size === 0) return {};
 

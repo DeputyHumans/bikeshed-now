@@ -117,7 +117,7 @@ import { connectionRef, leaseOf, ours, type LeaseRun } from "./lease";
 import { markerOf } from "./marker";
 import { changesOf, commitMessage, displayName, SOMEONE, usesConventional, type DocLine } from "./message";
 import type { SeedFormat } from "./names";
-import { attentionOf, commitGroups, keepsRecord, planOutbound, rollupOf, ROLLUP_FOLDERS_CAP, THERE_REASONS, type Attention, type PageEntry, type Rollup, type Plan, type PlanFile, type PlanItem, type PlanRecord, type PlanWrite, type PlannedItem } from "./outbound";
+import { attentionOf, commitGroups, keepsRecord, planOutbound, rollupOf, ROLLUP_FOLDERS_CAP, type Attention, type PageEntry, type Rollup, type Plan, type PlanFile, type PlanItem, type PlanRecord, type PlanWrite, type PlannedItem } from "./outbound";
 import { copyStates, handOver, placedAt, rootOf, writesOf } from "./shown";
 import { folderNameRefusals, listTree, type ListedDoc, type TreeListing } from "./tree";
 
@@ -975,7 +975,7 @@ async function gather(s: Send, reader: Reader, hashes: Hashes): Promise<Gathered
     const leave = leaving(c.doc.id, c.root, c.doc.data);
     // Staying in its tree with its record keeping where GitHub moved it: whether it goes there too is the plan's to weigh (ruling R87).
     const movedTo = leave.leaves ? [] : movedFiles(records.get(c.doc.id));
-    items.push(withHold({ ...built.item, ...leave, ...(movedTo.length > 0 ? { movedTo } : {}), ...pulling(c.doc.id, c.doc.data) }, s.holds));
+    items.push(withHold({ ...built.item, ...leave, ...(movedTo.length > 0 ? { movedTo } : {}), ...movedOf(records.get(c.doc.id)), ...pulling(c.doc.id, c.doc.data) }, s.holds));
     gathered.set(c.doc.id, built.live);
   }
 
@@ -1000,7 +1000,7 @@ async function gather(s: Send, reader: Reader, hashes: Hashes): Promise<Gathered
     const keeps = keptBy(rec);
     items.push(
       withHold(
-        { docId, root: rec.root, state: "gone", ...(rec.path !== undefined ? { path: rec.path } : {}), version: null, ...leave, ...(conflict.length > 0 ? { movedTo: conflict } : {}), ...(forgotten ? { forgotten: true as const } : {}), ...(keeps.length > 0 ? { keeps } : {}), ...pulling(docId, data) },
+        { docId, root: rec.root, state: "gone", ...(rec.path !== undefined ? { path: rec.path } : {}), version: null, ...leave, ...(conflict.length > 0 ? { movedTo: conflict } : {}), ...movedOf(rec), ...(forgotten ? { forgotten: true as const } : {}), ...(keeps.length > 0 ? { keeps } : {}), ...pulling(docId, data) },
         s.holds,
       ),
     );
@@ -1014,7 +1014,7 @@ async function gather(s: Send, reader: Reader, hashes: Hashes): Promise<Gathered
       pausedPath.set(rec.root, typeof path === "string" ? path : undefined);
     }
     const path = pausedPath.get(rec.root);
-    items.push({ docId: d.id, root, folder: d.folderId, state: "gone", ...(rec.path !== undefined ? { path: rec.path } : {}), version: null, hold: { reason: "folder-paused", ...(path ? { detail: [path] } : {}) } });
+    items.push({ docId: d.id, root, folder: d.folderId, state: "gone", ...(rec.path !== undefined ? { path: rec.path } : {}), version: null, ...movedOf(rec), hold: { reason: "folder-paused", ...(path ? { detail: [path] } : {}) } });
   }
   for (const { doc: d, root } of withheld) {
     const fileName = d.data.fileName;
@@ -1111,6 +1111,9 @@ function publicDoc(s: Pick<Send, "p" | "conn">): (data: DocumentData) => Promise
   };
   return (data) => repoMayHold(s.conn.visibility, data, home, s.p.now());
 }
+
+/** GitHub's place its record keeps for a move Bikeshed hasn't followed: a hold names it as where GitHub has it (`PlanItem.moved`). */
+const movedOf = (record: ItemRecord | undefined): Pick<PlanItem, "moved"> => (record?.moved !== undefined ? { moved: record.moved } : {});
 
 /**
  * The files a record names at the place GitHub moved its document to, by its
@@ -2087,14 +2090,15 @@ const cutDetail = (detail: readonly string[]): string[] => detail.slice(0, DETAI
 const decidingPath = (path: string, there: readonly string[]): string | undefined => there.find((p) => p === path || p.startsWith(`${path}/`)) ?? there[0];
 
 /**
- * Where a planned item's status says GitHub has it (`there`): only for a reason that says so, `[]` when GitHub removed it whole,
- * and none for any other, so a status never keeps one its reason no longer has (ruling 5a-R57). At most as many entries as its
- * detail, but the one that decides its words (`decidingPath`) is always among them, and whole: cut away, or shortened, a document
- * changed in place would read as renamed, and one renamed as removed. Any other entry over 300 characters is left out rather than
- * shortened, since a shortened path is one GitHub doesn't have.
+ * Where a planned item's status says GitHub has it (`there`): only where the plan says, for a reason that says so or a hold whose
+ * record keeps GitHub's place (lib/github/outbound.ts `THERE_REASONS`), `[]` when GitHub removed it whole, and none for any other,
+ * so a status never keeps one its hold no longer has (ruling 5a-R57). At most as many entries as its detail, but the one that
+ * decides its words (`decidingPath`) is always among them, and whole: cut away, or shortened, a document changed in place would read
+ * as renamed, and one renamed as removed. Any other entry over 300 characters is left out rather than shortened, since a shortened
+ * path is one GitHub doesn't have.
  */
-export function thereOf(planned: Pick<PlannedItem, "reason" | "there" | "path">): string[] | undefined {
-  if (planned.reason === undefined || !THERE_REASONS.has(planned.reason) || !planned.there) return undefined;
+export function thereOf(planned: Pick<PlannedItem, "there" | "path">): string[] | undefined {
+  if (!planned.there) return undefined;
   const decides = decidingPath(planned.path, planned.there);
   if (decides === undefined) return [];
   const rest = planned.there.filter((p) => p !== decides && [...p].length <= DETAIL_LENGTH).slice(0, DETAIL_ENTRIES - 1);
@@ -2111,8 +2115,18 @@ export function sameJson(a: unknown, b: unknown): boolean {
   return keys.length === Object.keys(y).length && keys.every((k) => Object.hasOwn(y, k) && sameJson(x[k], y[k]));
 }
 
-/** Every field of a document's status: a conflict's pull request's number among them (`pr`), and where GitHub has it (`there`). */
-const STATUS_FIELDS = ["state", "reason", "path", "detail", "there", "version", "at", "pr"];
+/**
+ * Every field of a document's status: a conflict's pull request's number among them (`pr`), where GitHub has it (`there`), and how
+ * its record has it on GitHub (`shape`).
+ */
+const STATUS_FIELDS = ["state", "reason", "path", "detail", "there", "shape", "version", "at", "pr"];
+
+/**
+ * How a planned item's record has it on GitHub once this pass agrees it (`recordShape`), which its status says (`shape`), so the app
+ * never guesses a directory from its name: a template or a design named `notes.md` is a directory. Held or refused, its record is
+ * the one it had; otherwise the plan's. None with no record, or one that names no file.
+ */
+const shapeOfPlanned = (planned: PlannedItem, had: ItemRecord | undefined): "file" | "directory" | undefined => recordShape(keepsRecord(planned) ? had : planned);
 
 /**
  * Each document's status, written where it changed, in transactions that
@@ -2150,8 +2164,9 @@ async function writeStatuses(s: Send, g: Gathered, plan: Plan, ids: string[]): P
     // A loose page's marker keeps its record's base, set where the send first sets or moves it (ruling 4b-R47).
     const base = baseOf(id);
     const unbased = base !== undefined && had.base !== base;
-    // A status written before `there` was carried has none, and is written again once its reason says where GitHub has it.
-    const placed = sameJson(had.there, thereOf(planned));
+    // A status written before `there` was carried has none, and is written again once its reason says where GitHub has it; so is
+    // one written before `shape` was.
+    const placed = sameJson(had.there, thereOf(planned)) && had.shape === shapeOfPlanned(planned, g.records.get(id));
     return !unsaid && !unbased && placed && had.state === planned.state && had.reason === planned.reason && had.path === planned.path && had.version === (planned.version ?? undefined) && had.pr === planned.pr && sameJson(had.detail ?? [], detail) ? null : "set";
   };
   /** The base a loose page's record keeps once this pass agrees it, or none. */
@@ -2176,6 +2191,7 @@ async function writeStatuses(s: Send, g: Gathered, plan: Plan, ids: string[]): P
           const planned = plan.items[id];
           const detail = detailOf(planned);
           const there = thereOf(planned);
+          const shape = shapeOfPlanned(planned, g.records.get(id));
           const base = baseOf(id);
           tx.set(
             snaps[j].ref,
@@ -2186,6 +2202,7 @@ async function writeStatuses(s: Send, g: Gathered, plan: Plan, ids: string[]): P
                 path: planned.path,
                 detail: detail.length > 0 ? detail : DELETE,
                 there: there ?? DELETE,
+                shape: shape ?? DELETE,
                 version: planned.version ?? DELETE,
                 pr: planned.pr ?? DELETE,
                 at: now,
@@ -2745,7 +2762,8 @@ async function execute(s: Send, g: Gathered, reader: Reader): Promise<SendOutcom
  * repository, whose copy there stays until the folder syncs again; no commit
  * for that document then comes before its removal (ruling R76). Meanwhile
  * such a document says so, held `folder-paused`, naming the paused folder by
- * its path on the branch, its record as it was. Only for a public or internal
+ * its path on the branch, its record as it was, its shape, and GitHub's place
+ * when its record keeps one (`there`). Only for a public or internal
  * repository, but then on every pass, every record of each paused folder is
  * read, a page at a time, and the documents only of those naming a listing
  * (`by`): a document at home there is as public as its folder, whose own reach
@@ -2777,10 +2795,13 @@ export async function holdPausedWithheld(p: SendPass, conn: DocumentData, paused
       for (const [j, [docId, rec]] of listings.entries()) {
         const data = snaps[j].data();
         if (!data || markerOf(data)?.conn !== p.connId || isTrashed(data) || isPurged(data) || isUnpublished(data) || (await isPublic(data))) continue;
+        // Its record as it was, and where GitHub has it when that record keeps GitHub's place for a move it hasn't followed.
+        const shape = recordShape(rec);
+        const there = rec.moved !== undefined ? [rec.moved] : undefined;
         const want = { state: "held", reason: "folder-paused", path: rec.path ?? mainPath(Object.keys(rec.paths)), ...(path !== "" ? { detail: [path] } : {}), ...(rec.version !== null ? { version: rec.version } : {}) };
         const says = (now: DocumentData | undefined) => {
           const had = (now?.sync ?? {}) as Record<string, unknown>;
-          return had.state === want.state && had.reason === want.reason && had.path === want.path && had.version === want.version && sameJson(had.detail ?? [], want.detail ?? []) && had.there === undefined;
+          return had.state === want.state && had.reason === want.reason && had.path === want.path && had.version === want.version && sameJson(had.detail ?? [], want.detail ?? []) && sameJson(had.there, there) && had.shape === shape;
         };
         // Already so, as most passes find it: nothing to write, and no transaction.
         if (says(data)) continue;
@@ -2790,7 +2811,7 @@ export async function holdPausedWithheld(p: SendPass, conn: DocumentData, paused
           const snap = await tx.get(docRef(p.db, asDocId(docId)));
           const now = snap.data();
           if (markerOf(now)?.conn !== p.connId || says(now)) return true;
-          tx.set(snap.ref, { sync: { ...want, detail: want.detail ?? DELETE, there: DELETE, version: want.version ?? DELETE, at: Timestamp.fromMillis(p.now()) } }, { merge: true });
+          tx.set(snap.ref, { sync: { ...want, detail: want.detail ?? DELETE, there: there ?? DELETE, shape: shape ?? DELETE, version: want.version ?? DELETE, at: Timestamp.fromMillis(p.now()) } }, { merge: true });
           return true;
         });
         if (!kept) return "lost";

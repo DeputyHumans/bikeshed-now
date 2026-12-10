@@ -236,7 +236,7 @@ scenario("A43.1 a folder's owner connects it to GitHub through the fake round tr
       return typeof d?.state === "string" ? { state: d.state, reason: d.reason ?? null, path: d.path ?? null } : false;
     }, { timeout: RECONCILE_MS, interval: 1000, message: "the document's status once the pass has sent it" });
     assert.deepEqual(sent, { state: "synced", reason: null, path: `docs/handbook/welcome-${tag}.html` }, "sent, at the file name its title seeded");
-    assert.deepEqual(Object.keys((await readDoc(target, `docs/${doc.docId}`))?.sync ?? {}).sort(), ["at", "conn", "path", "root", "sent", "state", "version"], "an inside item's sync holds its marker, that it was sent, and its status with the version GitHub holds, and nothing of the root's (no repo, branch or isRoot)");
+    assert.deepEqual(Object.keys((await readDoc(target, `docs/${doc.docId}`))?.sync ?? {}).sort(), ["at", "conn", "path", "root", "sent", "shape", "state", "version"], "an inside item's sync holds its marker, that it was sent, and its status with the version GitHub holds and its record's shape, and nothing of the root's (no repo, branch or isRoot)");
     const root = await readDoc(target, `folders/${F.folderId}`);
     // `arriving` is the pass's own count of files still to come in, and says nothing of what this step asserts: left out of the comparison.
     const { arriving: _arriving, ...rootSync } = root?.sync ?? {};

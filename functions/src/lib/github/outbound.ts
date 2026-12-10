@@ -117,7 +117,10 @@ export const keepsRecord = (it: Pick<PlannedItem, "state" | "reason">): boolean 
 /** `conflict`: changed on both sides, its copy carried in a pull request rather than over GitHub's (call 2). */
 export type ItemState = "synced" | "held" | "refused" | "partial" | "conflict";
 
-/** The reasons that say where GitHub has an item now (`PlannedItem.there`): changed, moved, or its page gone there. */
+/**
+ * The reasons that say where GitHub has an item now (`PlannedItem.there`): changed, moved, or its page gone there. A hold of any
+ * other reason says it too when its record keeps GitHub's place for a move Bikeshed didn't follow (`PlanItem.moved`).
+ */
 export const THERE_REASONS: ReadonlySet<string> = new Set(["changed-on-github", "moved-on-github", "page-gone-on-github"]);
 
 /** One file Bikeshed would send. `size` and `text` are for sending it, and the plan never reads them. */
@@ -189,6 +192,8 @@ export interface PlanItem {
    * other gone item's hold it (ruling R72), and so do a live item's outside where it goes now (ruling R87).
    */
   movedTo?: string[];
+  /** The place itself, its record's `moved`: a hold names it as where GitHub has it (`PlannedItem.there`), whatever its reason. */
+  moved?: string;
 }
 
 /** What was last agreed for an item: its files on GitHub, by repository path, and the version they are. */
@@ -227,8 +232,8 @@ export interface PlannedItem {
   /** What the reason names: the files changed, taken or left out, the other document, or the refusal's own detail. */
   detail?: string[];
   /**
-   * For a reason in `THERE_REASONS`, where GitHub has it now, which Open on GitHub ↗ may go to: the paths of it GitHub still has,
-   * sorted, and none when GitHub removed it whole (ruling 5a-R57).
+   * For a reason in `THERE_REASONS`, or a hold whose record keeps GitHub's place (`PlanItem.moved`), where GitHub has it now, which
+   * Open on GitHub ↗ may go to: the paths of it GitHub still has, sorted, and none when GitHub removed it whole (ruling 5a-R57).
    */
   there?: string[];
   path: string;
@@ -377,7 +382,7 @@ interface Standing {
   state: "held" | "refused" | "conflict";
   reason: Reason;
   detail: string[];
-  /** For a reason in `THERE_REASONS`, where GitHub has it now (`PlannedItem.there`). */
+  /** For a reason in `THERE_REASONS`, or a hold whose record keeps GitHub's place, where GitHub has it now (`PlannedItem.there`). */
   there?: string[];
 }
 
@@ -607,10 +612,11 @@ export function planOutbound(input: PlanInput, options: PlanOptions = {}): Plan 
   /** What it would wait for, or, changed on both sides and carriable, a conflict for the same reason (call 2). */
   const stand = (reason: Reason, detail: string[], conflict: boolean, there?: string[]): Standing => ({ state: conflict ? "conflict" : "held", reason, detail, ...(there ? { there } : {}) });
   /**
-   * Where GitHub has it now, for a reason that says so (`THERE_REASONS`), which Open on GitHub ↗ may go to, never a page GitHub would
-   * 404 (ruling 5a-R57): each file of its record GitHub still has, but those it only keeps, so a loose page is its page alone (ruling
-   * 4b-R50); its files where GitHub moved it (`movedAway`); and what else its hold found GitHub has of it (`also`), GitHub's place
-   * for one ingest saw GitHub move, or a loose page's copies GitHub changed. Sorted, once each; none when GitHub removed it whole.
+   * Where GitHub has it now, for a reason that says so (`THERE_REASONS`) or a hold whose record keeps GitHub's place, which Open on
+   * GitHub ↗ may go to, never a page GitHub would 404 (ruling 5a-R57): each file of its record GitHub still has, but those it only
+   * keeps, so a loose page is its page alone (ruling 4b-R50); its files where GitHub moved it (`movedAway`); and what else its hold
+   * found GitHub has of it (`also`), GitHub's place for one ingest saw GitHub move or its record keeps, or a loose page's copies
+   * GitHub changed. Sorted, once each; none when GitHub removed it whole.
    */
   const thereOf = (e: Entry, movedAway: readonly string[], also: readonly string[] = []): string[] =>
     [...new Set([...[...e.recorded.keys()].filter((p) => github.has(p) && !e.keeps.has(p)), ...movedAway, ...also])].sort(byString);
@@ -628,7 +634,11 @@ export function planOutbound(input: PlanInput, options: PlanOptions = {}): Plan 
     // R87). Moved on GitHub alone, its pull request changes it where it was, which a merge carries to where GitHub moved it.
     const movedBoth = movedAway.length > 0 && going !== undefined && e.recorded.size > 0 && recordedPath(e, going) !== going;
     if (hold) {
-      const placed = THERE_REASONS.has(hold.reason) ? { ...hold, there: thereOf(e, movedAway, hold.there) } : hold;
+      // A hold whose record keeps GitHub's place for a move Bikeshed didn't follow (`moved`) names that place, whatever its reason:
+      // refused for an expiry, for edit rights or for the place itself, or waiting for a paused folder, its own path is one GitHub
+      // no longer has.
+      const moved = e.item!.moved !== undefined ? [e.item!.moved] : [];
+      const placed = THERE_REASONS.has(hold.reason) || moved.length > 0 ? { ...hold, there: thereOf(e, movedAway, [...(hold.there ?? []), ...moved]) } : hold;
       return hold.reason === "changed-on-github" && pullable.has(e.docId) && carriable(e) && ours(e) && !movedBoth ? { ...placed, state: "conflict" } : placed;
     }
     // What it leaves behind goes as it is now on GitHub, whatever GitHub made of it.
@@ -751,7 +761,8 @@ export function planOutbound(input: PlanInput, options: PlanOptions = {}): Plan 
       items[docId] = { root: item.root, ...folderOf(item), path: going, state: "held", reason: item.withheld.reason, paths: objectOf(e.target), version: null };
     } else if (stands) {
       const detail = stands.detail.length > 0 ? { detail: stands.detail } : {};
-      const there = stands.there !== undefined && THERE_REASONS.has(stands.reason) ? { there: stands.there } : {};
+      // Only a reason that says where GitHub has it, or a hold that names GitHub's place by its record's `moved`, carries one.
+      const there = stands.there !== undefined ? { there: stands.there } : {};
       const path = recordedPath(e, item.path) ?? going;
       // What its pull request carries: where it would go now, and what of its record it gave up, as a write would delete it.
       const pull =

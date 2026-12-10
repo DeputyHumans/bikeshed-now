@@ -788,10 +788,12 @@ test("an attention entry says where GitHub has a held document by the one path t
   // The path that decides the words is kept whole, however long, as a status keeps it: shortened, it would be no path GitHub has.
   const long = `docs/${"x".repeat(400)}.md`;
   assert.deepEqual(entry("changed-on-github", "docs/plan.md", [long]), [long]);
-  // Nothing for a status that doesn't say, nor for a reason that says nothing of where GitHub has it.
+  // Nothing where the plan says nothing of where GitHub has it, as it says nothing for a reason that doesn't.
   assert.equal(entry("changed-on-github", "docs/plan.md", undefined), undefined);
-  assert.equal(entry("editing", "docs/plan.md", ["docs/plan.md"]), undefined);
-  assert.equal(entry("taken-on-github", "docs/plan.md", ["docs/plan.md"], "conflict"), undefined);
+  assert.equal(entry("editing", "docs/plan.md", undefined), undefined);
+  assert.equal(entry("taken-on-github", "docs/plan.md", undefined, "conflict"), undefined);
+  // A hold of any reason whose record keeps GitHub's place, which the plan names: GitHub's place, as for a reason that says so.
+  assert.deepEqual(entry("expired", "docs/plan.md", ["docs/x/plan.md"]), ["docs/x/plan.md"]);
 });
 
 test("a document moved between two mappings of one connection is one git move, and its record and status follow it", async () => {
@@ -5937,6 +5939,40 @@ test("there is deleted when the hold clears", async () => {
   assert.deepEqual(t.doc("plan").sync, { ...IN("hb"), sent: true }, "in the Trash with nothing of it on GitHub: its status goes, there included, and that it was sent stays");
 });
 
+test("a synced document's status says its record's shape, and a document with no record has none", async () => {
+  const w = world();
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  w.publish("deck", "hb", { title: "Deck", files: { "index.md": "# Deck\n", "index.html": "<p>Deck</p>", "a.png": "pixels" }, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
+  // A template is a directory whatever it is named: one named notes.md is a folder of that name on GitHub, never a page.
+  w.publish("layout", "hb", { title: "Layout", kind: "template", ...md("# Layout\n") });
+  w.doc("layout").fileName = "notes.md";
+  // Refused before it ever reached GitHub: it has a status, and no record.
+  const token = ["gh", "p_", randomBytes(18).toString("hex")].join("");
+  w.publish("keys", "hb", { title: "Keys", files: { "index.md": "# Keys\n", "index.html": "<p>Keys</p>", "AGENTS.md": `Deploy with ${token}\n` }, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
+  await w.pass();
+  assert.equal(w.files()["docs/notes.md/index.md"], "# Layout\n");
+  const shapes = (ids) => ids.map((id) => [id, stateOf(w, id)[0], w.doc(id).sync.shape]);
+  assert.deepEqual(shapes(["plan", "deck", "layout"]), [["plan", "synced", "file"], ["deck", "synced", "directory"], ["layout", "synced", "directory"]]);
+  assert.deepEqual([stateOf(w, "keys"), w.item("keys")], [["refused", "credential", "docs/keys"], undefined]);
+  assert.equal(Object.hasOwn(w.doc("keys").sync, "shape"), false, "no record, so no shape");
+  // A status written before shape was carried gains it at the next pass.
+  delete w.doc("plan").sync.shape;
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.doc("plan").sync.shape, "file", "the next pass says it");
+  // Held, its record kept as it was: the shape that record has.
+  w.publish("deck", "hb", { title: "Deck", files: { "index.md": "# Deck, changed here\n", "index.html": "<p>Deck</p>", "a.png": "pixels" }, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
+  w.push({ "docs/deck/index.md": "# Deck, changed on GitHub\n" });
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual([stateOf(w, "deck")[1], w.doc("deck").sync.shape], ["changed-on-github", "directory"]);
+  // In the Trash, its files gone from GitHub: its record goes, and its status with it, shape included.
+  await w.run(() => trashDocument(ctxOf(w, "ana"), "plan"));
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(w.doc("plan").sync, { ...IN("hb"), sent: true });
+});
+
 test("a status written before there was carried is written again by the next pass, and one whose reason says nothing of GitHub's place loses it", async () => {
   const w = world();
   w.publish("notes", "hb", { title: "Notes", ...md("# Notes\n") });
@@ -5966,6 +6002,12 @@ test("a status written before there was carried is written again by the next pas
   await p.pass();
   assert.deepEqual(stateOf(p, "travel").slice(0, 2), ["held", "folder-paused"]);
   assert.equal(Object.hasOwn(p.doc("travel").sync, "there"), false, "folder-paused says nothing of where GitHub has it");
+  assert.equal(p.doc("travel").sync.shape, "file", "and says its record's shape, as every status with a record does");
+  // Its record keeping GitHub's place for a move it hasn't followed: the paused folder's hold names that place, as any hold does.
+  p.item("travel").moved = "docs/Guides/Archive/travel.md";
+  p.clock += MIN;
+  await p.pass();
+  assert.deepEqual([...stateOf(p, "travel").slice(0, 2), p.doc("travel").sync.there], ["held", "folder-paused", ["docs/Guides/Archive/travel.md"]]);
 });
 
 test("a loose page whose copy GitHub changed and whose page GitHub removed is held with there [], never naming the copy as where it went", async () => {
@@ -6020,10 +6062,12 @@ test("a status's there keeps the entry that decides its words first and whole, a
   assert.deepEqual(cut("docs/plan.md", [to]), [to]);
   // Any other entry over 300 characters is left out, never shortened to a path GitHub doesn't have.
   assert.deepEqual(cut("docs/guide", ["docs/guide/a.png", long("docs/guide"), "docs/guide/z.png"]), ["docs/guide/a.png", "docs/guide/z.png"]);
-  // Removed whole, and a reason that says nothing of where GitHub has it.
+  // Removed whole, and a plan that says nothing of where GitHub has it.
   assert.deepEqual(cut("docs/plan.md", []), []);
-  assert.equal(cut("docs/plan.md", ["docs/plan.md"], "editing"), undefined);
   assert.equal(cut("docs/plan.md", undefined), undefined);
+  assert.equal(cut("docs/plan.md", undefined, "editing"), undefined);
+  // A hold of any reason whose record keeps GitHub's place, which the plan names: kept, as for a reason that says so.
+  assert.deepEqual(cut("docs/plan.md", ["docs/archive/plan.md"], "expired"), ["docs/archive/plan.md"]);
 });
 
 // --- A folder's README (N4) -------------------------------------------------------------------

@@ -3896,6 +3896,57 @@ for (const [label, setUp, held] of [
   });
 }
 
+test("a move refused expired, no-access or folder-paused carries there naming GitHub's place, which its record keeps as moved", async () => {
+  const moved = (w) => w.push({ "docs/plan.md": null, "docs/Archive/plan.md": "# Plan\n" }, { renames: { "docs/plan.md": "docs/Archive/plan.md" } });
+  for (const [reason, change] of [
+    ["expired", (w) => { w.store.get("docs/plan").expiresAt = RECENTLY(); }],
+    // Bikeshed decides who may move it by the owner's address, which here is no longer the one the folder's mapping acts as.
+    ["no-access", (w) => { w.store.get("docs/plan").ownerEmail = "ana@elsewhere.example.com"; }],
+  ]) {
+    const w = await sentPlan();
+    change(w);
+    moved(w);
+    await w.pass();
+    assert.deepEqual(stateOf(w, "plan"), ["held", reason, "docs/plan.md"], reason);
+    assert.equal(w.item("plan").moved, "docs/Archive/plan.md", `${reason}: its record keeps GitHub's place`);
+    assert.deepEqual(w.doc("plan").sync.there, ["docs/Archive/plan.md"], `${reason}: and its status says GitHub has it there, never at its own path`);
+    assert.deepEqual(w.mapping("hb").attention.find((a) => a.docId === "plan").there, ["docs/Archive/plan.md"], `${reason}: as the manage view's entry does`);
+  }
+  // A directory document: its directory, where GitHub moved it, beside its files there, so the app finds the directory.
+  const d = world();
+  d.publish("deck", "hb", { title: "Deck", files: { "index.md": "# Deck\n", "index.html": "<p>Deck</p>", "a.png": "pixels" }, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
+  d.publish("other", "hb", { title: "Other", ...md("# Other\n") });
+  await d.pass();
+  assert.deepEqual(stateOf(d, "deck"), ["synced", undefined, "docs/deck"]);
+  d.store.get("docs/deck").expiresAt = RECENTLY();
+  d.clock += MIN;
+  d.push({ "docs/deck/index.md": null, "docs/deck/a.png": null, "docs/Archive/deck/index.md": "# Deck\n", "docs/Archive/deck/a.png": "pixels" }, { renames: { "docs/deck/index.md": "docs/Archive/deck/index.md", "docs/deck/a.png": "docs/Archive/deck/a.png" } });
+  await d.pass();
+  assert.deepEqual(stateOf(d, "deck"), ["held", "expired", "docs/deck"]);
+  assert.deepEqual(d.doc("deck").sync.there, ["docs/Archive/deck", "docs/Archive/deck/a.png", "docs/Archive/deck/index.md"]);
+  // Into another mapping of the same owner that is paused: it waits for that folder, naming where GitHub has it in it.
+  const p = anasTwo();
+  p.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  p.publish("other", "hb", { title: "Other", ...md("# Other\n") });
+  p.publish("note", "ben-notes", { title: "Note", ...md("# Note\n") });
+  await p.pass();
+  await manageAs(p, "pause", "ben-notes");
+  p.push({ "docs/plan.md": null, "ben/plan.md": "# Plan, moved\n" }, { renames: { "docs/plan.md": "ben/plan.md" } });
+  for (let i = 0; i < 2; i++) {
+    p.clock += MIN;
+    await p.pass();
+  }
+  assert.deepEqual([...stateOf(p, "plan"), p.item("plan").moved], ["held", "folder-paused", "docs/plan.md", "ben/plan.md"]);
+  assert.deepEqual(p.doc("plan").sync.there, ["ben/plan.md"], "folder-paused: GitHub's place in the paused folder");
+  // A hold whose record keeps no such place says nothing of where GitHub has it, as before: its own path is still GitHub's.
+  const e = await sentPlan();
+  e.store.get("docs/plan").expiresAt = RECENTLY();
+  e.push({ "docs/plan.md": "# Plan, changed on GitHub\n" });
+  await e.pass();
+  assert.deepEqual(stateOf(e, "plan"), ["held", "expired", "docs/plan.md"]);
+  assert.equal(Object.hasOwn(e.doc("plan").sync, "there"), false);
+});
+
 /** Dana's Plan, and Sam's Travel listed by `by` in `folder`, both sent; then GitHub removes Travel, alone, which never trips the breaker. */
 async function travelRemoved(w, { by = "dana", folder: into = "hb", shares = { editors: ["dana@example.com"] } } = {}) {
   w.publish("plan", "hb", { title: "Plan", by: "dana", ...md("# Plan\n") });

@@ -69,7 +69,7 @@ test("a page pushed to a connected folder becomes a document by the owner on cha
   assert.deepEqual(madeSince(w, before), ["travel-policy"]);
   const d = w.doc("travel-policy");
   assert.deepEqual([d.title, d.fileName, d.folderId, d.ownerUid, d.ownerEmail, d.trusted, d.currentVersion, d.kind], ["Travel policy", "travel.md", "hb", "u-ana", "ana@example.com", false, "v1", undefined]);
-  assert.deepEqual(d.sync, { ...IN("hb"), state: "synced", path: "docs/travel.md", version: "v1", at: d.sync.at, sent: true, base: "docs" }, "its marker keeps where its version's root sits, from its first batch (ruling 4b-R47)");
+  assert.deepEqual(d.sync, { ...IN("hb"), state: "synced", path: "docs/travel.md", shape: "file", version: "v1", at: d.sync.at, sent: true, base: "docs" }, "its marker keeps where its version's root sits, from its first batch (ruling 4b-R47)");
   const v1 = versionOf(w, "travel-policy", "v1");
   assert.deepEqual(v1.publishedBy, { uid: "u-ana", email: "ana@example.com", channel: "github", tokenId: "github:hb", via: `GitHub, pushed by @dana-gh (${head.slice(0, 7)})` });
   assert.deepEqual(v1.github, { commit: head, conn: C });

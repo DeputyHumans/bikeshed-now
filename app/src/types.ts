@@ -264,11 +264,17 @@ export interface DocSync {
   path?: string;
   detail?: string[];
   /**
-   * Where GitHub has it now, for a document changed, moved or with its page gone there: the paths of it GitHub still has, sorted, at
-   * most five, and none when GitHub removed it whole. Open on GitHub ↗ goes only to one of them. Absent from a status written before
-   * the server said it, which the next pass writes again.
+   * Where GitHub has it now, for a document changed, moved or with its page gone there, or held while its record keeps GitHub's
+   * place for a move Bikeshed didn't follow: the paths of it GitHub still has, sorted, at most five, and none when GitHub removed it
+   * whole. Open on GitHub ↗ goes only to one of them. Absent from a status written before the server said it, which the next pass
+   * writes again.
    */
   there?: string[];
+  /**
+   * How its record has it on GitHub: one file, or a directory of its files, which a template or a design always is, whatever its
+   * name. Absent with no record, and from a status written before the server said it, which the next pass writes again.
+   */
+  shape?: "file" | "directory";
   /** The folder somebody listed it in that carries it to GitHub, when its own home does not (ADR 0055). */
   via?: string;
   /** The version GitHub holds. */

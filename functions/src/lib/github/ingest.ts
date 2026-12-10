@@ -2105,7 +2105,9 @@ class Run {
    * A move or rename Bikeshed refused waits, naming GitHub's place: for its
    * expiry `expired`, for edit rights on the item itself `no-access`, and for
    * anything else, the folder GitHub moved it to one the owner can't put it
-   * in, or a name taken there, `move-refused-on-github`.
+   * in, or a name taken there, `move-refused-on-github`. Its record keeps
+   * that place as `moved`, so its status says GitHub has it there (`there`,
+   * lib/github/outbound.ts), whatever the reason, and its links go there.
    */
   private refusedPlace(docId: string, error: ManagementError, target: string): InboundHoldEntry {
     console.warn(`[github] ingest refused: ${this.p.connId} ${docId} ${error.status}`);

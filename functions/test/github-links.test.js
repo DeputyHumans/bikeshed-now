@@ -3,6 +3,7 @@
 
 const { test, beforeEach, afterEach } = require("node:test");
 const assert = require("node:assert/strict");
+const { createHash } = require("node:crypto");
 const { Timestamp } = require("firebase-admin/firestore");
 const { fakeFirestore, withFakeAdmin, invoke } = require("./fakes.js");
 const http = require("../lib/index.js");
@@ -171,6 +172,41 @@ test("a loose page's links to the files its own version holds stay as written, s
     "../img/other.png": `${BLOB}/docs/img/other.png`,
     "travel.md#costs": "/d/travel-policy#costs",
     "../handbook/README.md": "/d/team-readme",
+  });
+});
+
+/** A version stored once per document, as a publish writes it, holding `files` beside its page `entry` and its Markdown `source`. */
+const storedVersion = (entry, source, files) => ({
+  entry, sourceEntry: source, format: "markdown", layout: "blobs",
+  files, hashes: files.map((f) => createHash("sha256").update(f).digest("hex")), sizes: files.map(() => 1),
+});
+
+test("a link to a picture the current version holds but its record doesn't yet is left alone", async () => {
+  // A loose page whose current version shows a picture no pass has sent yet, and a film too large for GitHub, which never goes.
+  const loose = { ...item("docs/policies/travel.md", ["docs/policies/travel.md", "docs/img/map.png"]), shown: { base: "docs", copies: {} } };
+  const w = world({
+    [`githubConnections/${CONN}/items/travel`]: loose,
+    "docs/travel/versions/v1": storedVersion("policies/travel.html", "policies/travel.md", ["policies/travel.md", "policies/travel.html", "img/map.png", "img/new.png", "img/film.mp4"]),
+  });
+  const r = await w.links("travel", ["../img/new.png", "../img/film.mp4#t=3", "../img/map.png", "../img/other.png", "travel.md#costs", "../handbook/README.md"], { entry: "policies/travel.html" });
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body.links, {
+    "../img/other.png": `${BLOB}/docs/img/other.png`,
+    "travel.md#costs": "/d/travel-policy#costs",
+    "../handbook/README.md": "/d/team-readme",
+  });
+  // A one-file page made here, whose current version adds a picture beside it before a pass lays it out as a directory: the picture
+  // is its own too, read from the page's own directory, while a link by the page's own name, or to a sibling, still resolves.
+  const one = world({
+    "docs/readme/versions/v1": storedVersion("index.html", "index.md", ["index.md", "index.html", "img/x.png"]),
+    [`githubConnections/${CONN}/items/sibling`]: item("docs/handbook/index.md", ["docs/handbook/index.md"]),
+    "docs/sibling": doc("sibling", { address: "handbook-index" }),
+  });
+  const got = await one.links("readme", ["img/x.png", "./img/y.png", "README.md#top", "index.md"]);
+  assert.deepEqual(got.body.links, {
+    "./img/y.png": `${BLOB}/docs/handbook/img/y.png`,
+    "README.md#top": "/d/team-readme#top",
+    "index.md": "/d/handbook-index",
   });
 });
 

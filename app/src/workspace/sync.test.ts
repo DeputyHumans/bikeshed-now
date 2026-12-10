@@ -647,8 +647,10 @@ describe("the banner, for the people who can fix it", () => {
       expect(link?.path, JSON.stringify(sync)).toBe(want);
       expect([...(sync.there ?? []), "docs"], JSON.stringify(sync)).toContain(link?.path);
     }
-    // A reason that says nothing of where GitHub has it never reads `there`, should one linger: it links as it always did.
-    expect(syncBanner(doc(item({ state: "held", reason: "link-on-github", path: "docs/plan.md", detail: ["docs/plan.md"], there: ["docs/elsewhere.md"] })), root(), true)?.link?.path).toBe("docs/plan.md");
+    // Whatever its reason, a status that says where GitHub has it links only there: the server writes one for a hold of any reason
+    // whose record keeps GitHub's place, here a link where GitHub moved it, and never keeps one past its hold.
+    expect(syncBanner(doc(item({ state: "held", reason: "link-on-github", path: "docs/plan.md", detail: ["docs/x/plan.md"], there: ["docs/x/plan.md"] })), root(), true)?.link?.path).toBe("docs/x/plan.md");
+    expect(syncBanner(doc(item({ state: "held", reason: "link-on-github", path: "docs/plan.md", detail: ["docs/plan.md"], there: ["docs/elsewhere.md"] })), root(), true)?.link?.path).toBe("docs/elsewhere.md");
     expect(itemWords("link-on-github", "held", { path: "docs/plan.md", detail: ["docs/plan.md"], there: [] }).fact).toBe("docs/plan.md on GitHub is now a link or a submodule, which Bikeshed can't take, so this change waits.");
   });
 });
