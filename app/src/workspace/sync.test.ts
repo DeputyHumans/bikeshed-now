@@ -735,6 +735,9 @@ describe("where an item is said to be read on GitHub", () => {
     // A document with no marker, or whose tree is being disconnected, says nothing out of it.
     expect(moveWords(undefined, free, folders, { sync: undefined })).toEqual([]);
     expect(moveWords(undefined, free, [root({ state: "removing" }), inside], docIn)).toEqual([]);
+    // A marker that syncs it through a placement or grant is not the home's: moving the home leaves it there, as a known home says nothing.
+    expect(moveWords(undefined, free, folders, { sync: { root: "hb", conn: "c1", via: "somewhere" } })).toEqual([]);
+    expect(moveWords(f("home", "Home"), free, folders, { sync: { root: "hb", conn: "c1", via: "somewhere" } })).toEqual([]);
     // A folder the list does hold speaks for itself.
     expect(moveWords(inside, free, folders, docIn)).toEqual(["Moving it out of Plans removes it from acme/handbook on GitHub. Its history there stays."]);
   });

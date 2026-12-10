@@ -161,17 +161,17 @@ export function visibilityWarning(folder: Pick<FolderMeta, "folderId" | "name" |
  * for each thing it does; none when neither folder is in a synced tree, or in
  * one whose mapping is being disconnected, which sends nothing more. A
  * document's folder that the person's list doesn't hold (`from` unknown)
- * speaks through the document's own marker, which names the repository only
+ * speaks through the document's own marker unless that marker syncs it through a placement or grant, which moving its home leaves in place, and names the repository only
  * where its root is in the list.
  */
 export function moveWords(
   from: FolderMeta | null | undefined,
   to: FolderMeta | null | undefined,
   folders: readonly FolderMeta[],
-  doc?: { sync?: { root: string; conn?: string } },
+  doc?: { sync?: { root: string; conn?: string; via?: string } },
 ): string[] {
   const sending = (f: FolderMeta | null | undefined) => (f?.sync?.conn && !disconnecting(rootOf(f.sync, folders)) ? f.sync : undefined);
-  const own = doc?.sync?.conn && !disconnecting(rootOf(doc.sync, folders)) ? doc.sync : undefined;
+  const own = doc?.sync?.conn && !doc.sync.via && !disconnecting(rootOf(doc.sync, folders)) ? doc.sync : undefined;
   const a = from ? sending(from) : own;
   const b = sending(to);
   if (a && b && a.root === b.root) return ["It moves on GitHub too."];
