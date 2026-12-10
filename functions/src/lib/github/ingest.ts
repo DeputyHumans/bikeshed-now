@@ -650,6 +650,8 @@ class Run {
    * it carried last may never have been in what was closed, so the plan lets go of it as stale, never settled (call 6).
    */
   private readonly past = new Set<string>();
+  /** What each never-sent document's claim names from now on, as this loop's plan has it (`InboundPlan.reclaimed`). */
+  private reclaims: NonNullable<InboundPlan["reclaimed"]> = {};
   /** What the records claim as a settle reads them (`claimsAtSettle`), once a loop. */
   private settleClaims: ReturnType<typeof ownedByRecords> | null = null;
 
@@ -903,9 +905,9 @@ class Run {
   }
 
   /**
-   * A never-sent document's record naming what a pull request let go of left on GitHub, which GitHub moved or removed since
+   * A never-sent document's record naming what a pull request let go of left on GitHub, which GitHub renamed or moved since
    * (`InboundPlan.reclaimed`): its place and files from now on, and no `moved`, written under the lease only while it still names no
-   * version and the files this loop read (call 6).
+   * version and the files this loop read (call 6, ruling 6a-R12).
    */
   private async reclaim(docId: string, claim: NonNullable<InboundPlan["reclaimed"]>[string]): Promise<void> {
     const had = this.mine.get(docId);
@@ -926,6 +928,7 @@ class Run {
     if (kept === "moved") return;
     this.wrote = true;
     this.mine.set(docId, leftRecord(had, claim));
+    this.movedNow.set(docId, undefined);
     const listed = this.listed.records.get(docId);
     if (listed) this.listed.records.set(docId, leftRecord(listed, claim));
   }
@@ -979,9 +982,12 @@ class Run {
     // same write, so none of it is ever new, in the document's way or written beside, and the document, changed on both sides, goes in
     // a new pull request, or waits where such a document waits.
     for (const docId of plan.letGo ?? []) await this.letGo(docId, plan.left?.[docId]);
-    // A never-sent document's claim of what a pull request let go of left on GitHub, which GitHub moved or removed since: what its
-    // record names from now on, so the copy GitHub moved is never new, and one GitHub removed lets the document be sent as new.
-    for (const [docId, claim] of Object.entries(plan.reclaimed ?? {})) await this.reclaim(docId, claim);
+    // A never-sent document's claim of what a pull request let go of left on GitHub, which GitHub renamed or moved since: its record
+    // names GitHub's place from now on where Bikeshed has it there already, and once its move there is made where the plan follows
+    // GitHub (`relocate`), never before, so a move refused never reads as one of Bikeshed's (ruling 6a-R12).
+    this.reclaims = plan.reclaimed ?? {};
+    const moving = new Set(plan.actions.flatMap((a) => (a.kind === "move" || a.kind === "place" || a.kind === "rename" ? [a.docId] : [])));
+    for (const [docId, claim] of Object.entries(this.reclaims)) if (!moving.has(docId)) await this.reclaim(docId, claim);
     // What .bikeshedignore leaves alone is none of this loop's: its record stays as it is, `moved` and `followed` included, and it
     // counts for nothing the breaker weighs (lib/github/inbound.ts).
     for (const docId of plan.alone ?? []) this.mine.delete(docId);
@@ -2278,6 +2284,9 @@ class Run {
       }
       // Where GitHub has it now: the place it moved from is nothing its record needs.
       this.followedWant.delete(a.docId);
+      // A never-sent document's claim of GitHub's copy, which it follows there: its record names that place now (ruling 6a-R12).
+      const claim = this.reclaims[a.docId];
+      if (claim) await this.reclaim(a.docId, claim);
     } catch (error) {
       if (!(error instanceof ManagementError)) throw error;
       await this.unmake(made, ctx);

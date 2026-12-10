@@ -98,11 +98,13 @@ import { nameKey } from "./names";
  *   on both sides, is the send's to weigh as any such document is: in a new
  *   pull request, or waiting where such a document waits.
  * - **Never sent, its record naming what a pull request left**: agreeing
- *   nothing, a claim of GitHub's copy, which follows GitHub. Gone from its
- *   place, renamed within its mapping, its record names GitHub's place from
- *   then on (`reclaimed`), so the copy is never new there; renamed nowhere,
- *   it names nothing, so the document is sent as new. Renamed into another
- *   mapping, or one taking no changes, it waits, keeping GitHub's place.
+ *   nothing, GitHub's side of a document changed on both sides. Removed
+ *   whole, it waits as any document removed there while changed here does
+ *   (ruling 5a-R19), never sent again at its place (ruling 6a-R11). Renamed
+ *   or moved, it is the document's file renamed or moved on GitHub, followed
+ *   under the rename rules, its record naming GitHub's place once Bikeshed
+ *   has it there (`reclaimed`), and otherwise waiting, keeping GitHub's place
+ *   (ruling 6a-R12): Bikeshed never moves GitHub's file back.
  * - **Never sent, its pull request open**: a record of the pull request's
  *   alone names no file, but the file it is taken by is the document's claim
  *   while it is open. GitHub's rename of that file is followed as a claim
@@ -400,10 +402,10 @@ export interface InboundPlan {
   left?: Record<string, { path: string; paths: Record<string, string>; moved?: string }>;
   /**
    * Records of a document never sent that name what a pull request let go of left on GitHub, agreeing nothing (`UNAGREED`), whose
-   * files GitHub moved or removed since, none of them left where the record has them: what each names from now on, no `moved` with it
-   * (call 6). Renamed within its mapping, GitHub's place and its files there, so the copy there is never new; renamed nowhere, no file,
-   * so the document is sent as new. Each is written under the lease while its record still names what this plan read. Absent when
-   * there are none.
+   * files GitHub renamed or moved since within their mapping, which this plan follows (ruling 6a-R12): GitHub's place and its files
+   * there, which each names from now on, no `moved` with it. Written under the lease while its record still names what this plan
+   * read: at once where Bikeshed has the document there already, and otherwise once the move this plan makes is made, never before.
+   * Absent when there are none.
    */
   reclaimed?: Record<string, { path: string; paths: Record<string, string> }>;
   /**
@@ -1195,7 +1197,7 @@ function leftOnGitHub(s: Scope, docId: string, doc: InboundDoc, rec: InboundReco
  * Each decided document's decision, one in a folder GitHub moved whole going where the folder went (`folderTarget`). A record whose
  * pull request is let go of instead of settled goes in `letGo`, and is decided as any other record is, its document changed in
  * Bikeshed since. `left` gets each record whose place and files this plan changes: what a let-go leaves it, and what a never-sent
- * document's claim GitHub moved or removed names now. `movedFolders` are the folders this plan moves whole, by id, to their new
+ * document's claim GitHub renamed or moved names now. `movedFolders` are the folders this plan moves whole, by id, to their new
  * directory.
  */
 function decisionsOf(
@@ -1257,24 +1259,43 @@ function decisionsOf(
     // away from there following GitHub: GitHub moved it back, which is followed (ruling R93).
     const agreedHere = here.blocked.length === 0 && same(diff(here.files, recorded));
     if (!st && agreedHere && followedAway(s, doc, rec) === undefined) return { kind: "none" };
-    // Never sent, its record naming what a pull request let go of left on GitHub, agreeing nothing (`UNAGREED`, call 6): a claim of
-    // GitHub's copy, which the send weighs as changed on both sides. No version of the document's ever agreed it, so nothing of
-    // GitHub's comes in onto one; but the claim follows GitHub. Gone from its place, renamed within its own mapping, its record names
-    // GitHub's place from then on, so the copy there is never new, and a pull request carries Bikeshed's copy to where Bikeshed has it
-    // in its stead; renamed nowhere, the claim goes, so the document is sent as new, nothing of it left on GitHub. Renamed into
-    // another mapping, or one that takes no changes this pass, it waits, its record keeping GitHub's place.
+    // Never sent, its record naming what a pull request let go of left on GitHub, agreeing nothing (`UNAGREED`, call 6): GitHub's side
+    // of a document changed on both sides, which the send weighs. No version of the document's ever agreed it, so nothing of GitHub's
+    // comes in onto one, but GitHub's own changes to that copy stand as they would for any document. Removed whole, renamed nowhere, it
+    // is changed on both sides by a removal, which the send holds `changed-on-github` with nothing on GitHub (ruling 5a-R19): put back
+    // there, a pull request carries Bikeshed's side; moved to the Trash, the document leaves sync. Never sent again at its place, which
+    // would put back what a person removed (ruling 6a-R11). Renamed or moved, it is the document's file renamed or moved on GitHub,
+    // which travels under the rename rules (ruling 6a-R12): followed as far as the mapping's owner may follow it, its record naming
+    // GitHub's place once Bikeshed has it there, and otherwise waiting, its record keeping GitHub's place as `moved`, so the copy there
+    // is never new; Bikeshed never moves GitHub's file back. While a pull request is open for it, or it is in the Trash, the move waits
+    // too, for the settle to follow as it follows any document's, or for Restore.
     if (!st && rec.version === null) {
       const vanished = doc.shape === "file" ? !here.files.has(doc.page) && here.blocked.length === 0 : here.files.size === 0 && here.blocked.length === 0;
       if (!vanished) return { kind: "none" };
       const found = renamedTo(s, docId, doc, rec, recorded, true, folderTarget.get(docId));
-      if (found.target !== null && (found.waits !== undefined || landing(rec.root, found.target)?.folderId !== rec.root)) {
-        return { kind: "hold", hold: { reason: "changed-on-github", detail: [...recorded.values()].map((f) => f.repoPath).sort(byString), moved: found.target, there: [found.target] } };
-      }
+      if (found.target === null) return { kind: "none" };
+      const target = found.target;
+      const waits = (reason: "changed-on-github" | "moved-on-github"): Decision => ({
+        kind: "hold",
+        hold: { reason, detail: reason === "moved-on-github" ? [target] : [...recorded.values()].map((f) => f.repoPath).sort(byString), moved: target, there: [target] },
+      });
+      if (found.there === null || rec.pr === true || !doc.live || landing(rec.root, target)?.folderId !== rec.root) return waits("changed-on-github");
       const at = found.there;
-      const claim = at === null ? { path: rec.path, paths: {} } : { path: found.target!, paths: Object.fromEntries([...recorded.keys()].filter((rel) => at.files.has(rel)).map((rel) => [at.files.get(rel)!.repoPath, UNAGREED])) };
+      // What it claims at GitHub's place: each recorded file there, still agreeing nothing.
+      const claim = { path: target, paths: Object.fromEntries([...recorded.keys()].filter((rel) => at.files.has(rel)).map((rel) => [at.files.get(rel)!.repoPath, UNAGREED])) };
+      const current = currentPath(doc);
+      // Where Bikeshed has it already: its record names GitHub's place now.
+      if (current === target) {
+        left.set(docId, claim);
+        return { kind: "none" };
+      }
+      // Moved in Bikeshed too, elsewhere: a move on both sides, which waits (ruling R87).
+      if (current !== rec.path) return waits("changed-on-github");
+      if (folderTarget.get(docId) === undefined && !mayFollow(doc, m.ownerUid, rec.path, target)) return waits("moved-on-github");
+      // Its record names GitHub's place once the move is made there (lib/github/ingest.ts `relocate`), never before: a move refused
+      // leaves it naming where it was, and keeping GitHub's place, so nothing reads as a move of Bikeshed's.
       left.set(docId, claim);
-      const { moved: _moved, ...bare } = rec;
-      return decide(docId, doc, { ...bare, ...claim });
+      return { kind: "relocate", target, revise: null, from: rec.path };
     }
     const theirs = (p: string) => branch.get(p);
     // A newer version that differs from its record only in files never sent is no change of Bikeshed's against GitHub's change to

@@ -1966,32 +1966,48 @@ test("a pull request carried past its close is let go of as stale whatever Bikes
   assert.deepEqual([settles.letGo, settles.actions.map((a) => a.kind)], [undefined, ["revise"]]);
 });
 
-test("a never-sent document's claim of what a let-go pull request left follows GitHub: renamed, its record names GitHub's place; removed, nothing", () => {
-  // Its record names the merged copy at docs/plan.md, agreeing nothing, and Bikeshed has a draft of it. GitHub renames the copy into
-  // Guides: its record names it there, so the copy is never new, open pull request or none.
+test("a never-sent document's claim of what a let-go pull request left: GitHub's removal waits, and its rename travels under the rename rules", () => {
+  // Its record names the merged copy at docs/plan.md, agreeing nothing, and Bikeshed has a draft of it.
   const claimed = (extra = {}) => rec("docs/plan.md", { "docs/plan.md": UNAGREED }, { version: null, ...extra });
-  const renamed = { github: { "docs/Guides/plan.md": B }, renames: { R: [["docs/plan.md", "docs/Guides/plan.md"]] } };
-  for (const extra of [{}, { pr: true, carries: ["docs/plan.md"] }]) {
-    const moved = planInbound(input({ docs: { d1: doc({ draft: true }) }, records: { d1: claimed(extra) }, ...renamed }));
-    assert.deepEqual([moved.reclaimed, moved.letGo, moved.holds, moved.actions], [{ d1: { path: "docs/Guides/plan.md", paths: { "docs/Guides/plan.md": UNAGREED } } }, undefined, {}, []], `renamed${extra.pr ? ", its pull request open" : ""}`);
-    assert.ok(moved.claims.includes("docs/Guides/plan.md"), "GitHub's renamed copy is its record's");
-  }
-  // GitHub removes it, renamed nowhere: its record names nothing of GitHub's, so the document is sent as new.
-  const removed = planInbound(input({ docs: { d1: doc({ draft: true }) }, records: { d1: claimed() }, github: {} }));
-  assert.deepEqual([removed.reclaimed, removed.holds, removed.actions], [{ d1: { path: "docs/plan.md", paths: {} } }, {}, []]);
+  const row = ({ docs = { d1: doc({ draft: true }) }, extra = {}, ...rest }) => planInbound(input({ docs, records: { d1: claimed(extra) }, ...rest }));
+  const claimOf = (p) => ({ d1: { path: p, paths: { [p]: UNAGREED } } });
+  // Removed whole, renamed nowhere: no change of this plan's, so the send holds it as changed on both sides by a removal (ruling 6a-R11).
+  const removed = row({ github: {} });
+  assert.deepEqual([removed.reclaimed, removed.holds, removed.actions], [undefined, {}, []], "removed");
   // Still where it was, edited or not: nothing changes, and the send weighs it as changed on both sides.
-  const kept = planInbound(input({ docs: { d1: doc({ draft: true }) }, records: { d1: claimed() }, github: { "docs/plan.md": C } }));
-  assert.deepEqual([kept.reclaimed, kept.holds, kept.actions], [undefined, {}, []]);
-  // Renamed into another mapping of the same owner: it waits, its record keeping GitHub's place, never a pull request's to carry.
-  const across = planInbound(
-    input({
-      docs: { d1: doc({ draft: true }) },
-      records: { d1: claimed() },
-      github: { "notes/plan.md": B },
-      renames: { R: [["docs/plan.md", "notes/plan.md"]], S: [] },
-      mappings: [mapping(), mapping({ folderId: "S", path: "notes" })],
-      folders: { S: { parentId: null, name: "notes", dir: "notes", ownerUid: DANA } },
-    }),
-  );
-  assert.deepEqual([across.reclaimed, across.holds.d1], [undefined, { reason: "changed-on-github", detail: ["docs/plan.md"], moved: "notes/plan.md", there: ["notes/plan.md"] }]);
+  const kept = row({ github: { "docs/plan.md": C } });
+  assert.deepEqual([kept.reclaimed, kept.holds, kept.actions], [undefined, {}, []], "still there");
+  // Renamed in place: its file name follows, and its record names GitHub's place once the rename is made (ruling 6a-R12).
+  const inPlace = { github: { "docs/plan-gh.md": B }, renames: { R: [["docs/plan.md", "docs/plan-gh.md"]] } };
+  const renamed = row(inPlace);
+  assert.deepEqual([renamed.actions, renamed.reclaimed, renamed.holds], [[{ kind: "rename", docId: "d1", fileName: "plan-gh.md" }], claimOf("docs/plan-gh.md"), {}], "renamed in place");
+  assert.ok(renamed.claims.includes("docs/plan-gh.md"), "GitHub's renamed copy is its record's");
+  // Moved to another directory: the owner's own document at home follows; anybody else's waits for them.
+  const into = { github: { "docs/G/plan.md": B }, renames: { R: [["docs/plan.md", "docs/G/plan.md"]] }, folders: { G: folder("R", "G", "docs/G") } };
+  const own = row(into);
+  assert.deepEqual([own.actions, own.reclaimed], [[{ kind: "move", docId: "d1", toDir: "docs/G", fileName: "plan.md" }], claimOf("docs/G/plan.md")], "the owner's own, moved");
+  const lees = row({ ...into, docs: { d1: doc({ draft: true, ownerUid: LEE }) } });
+  assert.deepEqual([lees.actions, lees.reclaimed, lees.holds.d1], [[], undefined, { reason: "moved-on-github", detail: ["docs/G/plan.md"], moved: "docs/G/plan.md", there: ["docs/G/plan.md"] }], "somebody else's, moved");
+  assert.ok(lees.claims.includes("docs/G/plan.md"), "the copy is still its record's while it waits");
+  // Where Bikeshed has it already: its record names GitHub's place now, nothing moved.
+  const met = row({ ...inPlace, docs: { d1: doc({ draft: true, fileName: "plan-gh.md" }) } });
+  assert.deepEqual([met.actions, met.reclaimed, met.holds], [[], claimOf("docs/plan-gh.md"), {}], "where Bikeshed has it");
+  // While its pull request is open, or in the Trash: it waits, keeping GitHub's place, for the settle or Restore to follow it.
+  const waits = { reason: "changed-on-github", detail: ["docs/plan.md"], moved: "docs/plan-gh.md", there: ["docs/plan-gh.md"] };
+  for (const [label, args] of [
+    ["its pull request open", { ...inPlace, extra: { pr: true, carries: ["docs/plan.md"] } }],
+    ["in the Trash", { ...inPlace, docs: { d1: doc({ draft: true, live: false }) } }],
+  ]) {
+    const held = row(args);
+    assert.deepEqual([held.actions, held.reclaimed, held.holds.d1], [[], undefined, waits], label);
+    assert.ok(held.claims.includes("docs/plan-gh.md"), label);
+  }
+  // Into another mapping of the same owner: it waits, its record keeping GitHub's place.
+  const across = row({
+    github: { "notes/plan.md": B },
+    renames: { R: [["docs/plan.md", "notes/plan.md"]], S: [] },
+    mappings: [mapping(), mapping({ folderId: "S", path: "notes" })],
+    folders: { S: { parentId: null, name: "notes", dir: "notes", ownerUid: DANA } },
+  });
+  assert.deepEqual([across.reclaimed, across.actions, across.holds.d1], [undefined, [], { reason: "changed-on-github", detail: ["docs/plan.md"], moved: "notes/plan.md", there: ["notes/plan.md"] }], "into another mapping");
 });
