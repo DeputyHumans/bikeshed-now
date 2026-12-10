@@ -98,7 +98,7 @@ import { FolderReadme } from "../components/ReadmeFrame";
 import { MakeTemplateDialog } from "../components/MakeTemplateDialog";
 import { FolderDesignDialog } from "../components/FolderDesignDialog";
 import { GitHubDialog, type GitHubStart } from "../components/GitHubDialog";
-import { docOnGitHub, folderRepoPath, githubAvailability, githubUrl, insideSyncedTree, syncRootOf, type GitHubReturn } from "../github";
+import { docOnGitHub, folderOnGitHub, githubAvailability, insideSyncedTree, syncRootOf, type GitHubReturn } from "../github";
 import { useGitHubWeb } from "../hooks/useGitHubWeb";
 import { githubEntries } from "../viewer/githubEntries";
 import { catalogueItems, readership, USE_INTENT, type CatalogueItem, type Readership } from "../templates";
@@ -1082,13 +1082,8 @@ export function DocList({
   const ownsCurrent = current ? manages(current, current.folderId) : false;
   const headerOmits = ownsCurrent ? ["open", "share"] : ["open"];
   const headerEntries = current ? folderMenu(current).filter((e) => !headerOmits.includes(e.id)) : [];
-  // A synced folder's own page on GitHub: its root's path and the folders beneath the root, hidden where the list lacks one of them.
-  const headerRepoPath = current && linksWeb ? folderRepoPath(current, allFolders) : null;
-  const headerRoot = headerRepoPath !== null && current ? syncRootOf(allFolders.find((f) => f.folderId === current.sync?.root)) : null;
-  const headerGitHub =
-    headerRepoPath !== null && headerRoot?.repo && headerRoot.branch && linksWeb
-      ? { href: githubUrl(linksWeb, headerRoot.repo, headerRoot.branch, headerRepoPath, "tree"), name: `Open on GitHub: ${headerRepoPath || headerRoot.repo}` }
-      : null;
+  // A synced folder's own page on GitHub, only once GitHub holds something at or beneath it (`folderOnGitHub`).
+  const headerGitHub = current && linksWeb ? folderOnGitHub(current, allFolders, allDocs, linksWeb) : null;
 
   return (
     <div className="workspace">

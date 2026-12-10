@@ -1043,7 +1043,7 @@ describe("GitHub sync from a folder", () => {
 
     it("puts Open on GitHub in the header of a mapping's root and of a folder beneath it, each to its own path", async () => {
       serve({ available: true });
-      await openFolderAt("/folder/plans", [root(), kid()]);
+      await openFolderAt("/folder/plans", [root(), kid()], [sent()]);
       await waitFor(() => expect(link()).not.toBeNull());
       expect(link()!.textContent).toBe("Open on GitHub ↗");
       expect(link()!.getAttribute("aria-label")).toBe("Open on GitHub: docs");
@@ -1053,7 +1053,7 @@ describe("GitHub sync from a folder", () => {
       expect([link()!.target, link()!.rel]).toEqual(["_blank", "noopener noreferrer"]);
       cleanup();
       forgetGitHubAvailability();
-      await openFolderAt("/folder/kid", [root(), kid()]);
+      await openFolderAt("/folder/kid", [root(), kid()], [sent()]);
       await waitFor(() => expect(link()).not.toBeNull());
       expect(link()!.getAttribute("aria-label")).toBe("Open on GitHub: docs/Q1");
       expect(link()!.getAttribute("href")).toBe("https://github.com/acme/handbook/tree/main/docs/Q1");
@@ -1131,13 +1131,45 @@ describe("GitHub sync from a folder", () => {
       expect(actionsOf()).toEqual(expect.arrayContaining(["View on GitHub ↗", "History on GitHub ↗"]));
       expect(screen.queryByRole("menuitem", { name: "Edit on GitHub ↗" })).toBeNull();
       cleanup();
-      for (const never of [{ sent: undefined }, { state: "held", reason: "changed-on-github", there: [] }]) {
+      for (const never of [{ sent: undefined }, { state: "held", reason: "changed-on-github", there: [] }, { state: "held", reason: "removed-on-github" }]) {
+        // Ready once the header shows for a document GitHub has; then the one under test takes its place in the list.
         forgetGitHubAvailability();
-        await openFolderAt("/folder/kid", [root(), kid()], [sent(never)]);
+        await openFolderAt("/folder/kid", [root(), kid()], [sent()]);
         await waitFor(() => expect(link()).not.toBeNull());
+        act(() => listeners.docs?.([sent(never)]));
+        await act(async () => {});
         expect(actionsOf().filter((t) => /on GitHub/.test(t ?? ""))).toEqual([]);
+        // GitHub holds nothing beneath the folder either, so its header doesn't link there.
+        expect(link()).toBeNull();
         cleanup();
       }
+    });
+
+    it("links the header only while GitHub holds something beneath the folder: never an empty one, one never sent, or one renamed here before a pass sends it", async () => {
+      serve({ available: true });
+      // Ready once the header shows for a document GitHub has beneath the folder.
+      await openFolderAt("/folder/kid", [root(), kid()], [sent()]);
+      await waitFor(() => expect(link()).not.toBeNull());
+      // Empty: git keeps no empty directory, so GitHub has nothing at docs/Q1.
+      act(() => listeners.docs?.([]));
+      await act(async () => {});
+      expect(link()).toBeNull();
+      // Its only document not sent yet.
+      act(() => listeners.docs?.([sent({ sent: undefined })]));
+      await act(async () => {});
+      expect(link()).toBeNull();
+      // Its first document sent.
+      act(() => listeners.docs?.([sent()]));
+      await act(async () => {});
+      expect(link()?.getAttribute("href")).toBe("https://github.com/acme/handbook/tree/main/docs/Q1");
+      // Renamed here, while its document still names the directory GitHub has.
+      act(() => listeners.folders?.([root(), { ...kid(), name: "Q1 goals" }]));
+      await act(async () => {});
+      expect(link()).toBeNull();
+      // Sent again under its new name.
+      act(() => listeners.docs?.([sent({ path: "docs/Q1 goals/plan.md" })]));
+      await act(async () => {});
+      expect(link()?.getAttribute("href")).toBe("https://github.com/acme/handbook/tree/main/docs/Q1%20goals");
     });
   });
 

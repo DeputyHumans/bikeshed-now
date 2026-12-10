@@ -313,9 +313,30 @@ export function placeOnGitHub(reason: ItemReason | undefined, sync: Pick<DocSync
 }
 
 /**
+ * The reasons whose status, saying nothing of `there`, means GitHub holds nothing at the document's own path: removed there, moved
+ * there by somebody the pass may not follow or to a place it couldn't move it to here, and withheld from a public repository,
+ * whose files the send takes off the branch. Its own path is then a page GitHub would 404.
+ */
+const GONE_FROM_PATH: ReadonlySet<ItemReason> = new Set<ItemReason>(["removed-on-github", "moved-on-github", "move-refused-on-github", "public-repo"]);
+
+/** Reached GitHub, and still at its own path there as far as its status says: sent, and no reason that says it went. */
+const atOwnPath = (sync: Pick<DocSync, "reason" | "path" | "sent">): sync is typeof sync & { path: string } =>
+  sync.sent === true && filled(sync.path) && !(sync.reason !== undefined && GONE_FROM_PATH.has(sync.reason));
+
+/**
+ * The paths GitHub holds of a document now, by its status: what `there` names, for a status that says (`gitHubHas`), else its own
+ * path once it has reached GitHub, unless its reason says GitHub holds nothing there. None for a document never sent.
+ */
+export function heldOnGitHub(sync: Pick<DocSync, "reason" | "there" | "path" | "sent"> | undefined): string[] {
+  if (!sync) return [];
+  return gitHubHas(sync.reason, sync) ?? (atOwnPath(sync) ? [sync.path] : []);
+}
+
+/**
  * A synced document's pages on GitHub, once it has reached there and where it can be found: where its status says GitHub holds it
- * now (`placeOnGitHub`, none when it holds no file of it), otherwise its path once sent. Edit only for a page, which GitHub's
- * editor opens. Null when the person's list lacks the root, whose marker names the repository.
+ * now (`placeOnGitHub`, none when it holds no file of it), otherwise its path once sent, unless its reason says GitHub holds nothing
+ * there. Edit only for a page, which GitHub's editor opens. Null when the person's list lacks the root, whose marker names the
+ * repository.
  */
 export function docOnGitHub(
   doc: Pick<DocMeta, "sync">,
@@ -326,13 +347,36 @@ export function docOnGitHub(
   if (!sync || !filled(sync.root) || !filled(sync.conn)) return null;
   const place = placeOnGitHub(sync.reason, sync);
   if (place === null) return null;
-  if (place === undefined && sync.sent !== true) return null;
+  if (place === undefined && !atOwnPath(sync)) return null;
   const path = place ?? sync.path;
   if (!filled(path)) return null;
   const marker = syncRootOf(folders.find((f) => f.folderId === sync.root));
   if (!marker || !filled(marker.repo) || !filled(marker.branch)) return null;
   const at = (form: GitHubForm) => githubUrl(web, marker.repo!, marker.branch!, path, form);
   return { view: at("blob"), ...(PAGE_FILE.test(path) ? { edit: at("edit") } : {}), history: at("commits") };
+}
+
+/**
+ * A synced folder's own page on GitHub, `tree` at its path (`folderRepoPath`), named by that path, or at the repository's root by
+ * the repository. Only where GitHub holds something at or beneath the path, as the person's list shows it: a document of the same
+ * mapping that GitHub holds a file of there (`heldOnGitHub`), by the rule a document's own View on GitHub ↗ follows. Git keeps no
+ * empty directory, so a folder just made, one none of whose documents has reached GitHub, a root before its first send, and a
+ * folder renamed or moved here that no pass has sent yet, whose documents still name where GitHub has them, get none. Null too
+ * where the list lacks the root or a folder between, since a path guessed is a link to nothing.
+ */
+export function folderOnGitHub(
+  folder: FolderMeta,
+  folders: readonly FolderMeta[],
+  docs: readonly Pick<DocMeta, "sync">[],
+  web: string,
+): { href: string; name: string } | null {
+  const path = folderRepoPath(folder, folders);
+  if (path === null) return null;
+  const marker = syncRootOf(folders.find((f) => f.folderId === folder.sync?.root));
+  if (!marker || !filled(marker.repo) || !filled(marker.branch)) return null;
+  const beneath = (p: string) => path === "" || atOrIn(p, path);
+  if (!docs.some((d) => d.sync?.root === marker.root && d.sync.conn === marker.conn && heldOnGitHub(d.sync).some(beneath))) return null;
+  return { href: githubUrl(web, marker.repo, marker.branch, path, "tree"), name: `Open on GitHub: ${path || marker.repo}` };
 }
 
 /** A repository's `owner/name` as a path on GitHub's website, each part encoded. */

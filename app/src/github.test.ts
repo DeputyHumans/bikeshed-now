@@ -14,6 +14,7 @@ import {
   connect,
   commitUrl,
   docOnGitHub,
+  folderOnGitHub,
   folderRepoPath,
   githubUrl,
   connectionStatus,
@@ -450,6 +451,63 @@ describe("links to GitHub's pages (SPEC §27)", () => {
     // A directory document's own place is its directory, never a file in it, so it has no Edit, as when it isn't held.
     const deck = docOnGitHub(doc({ root: "r", conn: "c", state: "held", reason: "changed-on-github", path: "docs/deck", sent: true, there: ["docs/deck/a.png", "docs/deck/index.md"] }), all, W);
     expect(deck).toEqual({ view: `${W}/acme/handbook/blob/main/docs/deck`, history: `${W}/acme/handbook/commits/main/docs/deck` });
+  });
+
+  it("gives nothing to a document whose reason says GitHub holds nothing at its path, when its status doesn't say where", () => {
+    // Removed there, moved there without the pass following, or withheld from a public repository, whose files go: its own path
+    // is a page GitHub would 404.
+    for (const reason of ["removed-on-github", "moved-on-github", "move-refused-on-github", "public-repo"]) {
+      expect(docOnGitHub(doc({ root: "r", conn: "c", state: "held", reason, path: "docs/a.md", sent: true }), all, W), reason).toBeNull();
+    }
+    // A hold Bikeshed keeps for itself leaves GitHub's copy where it was.
+    expect(docOnGitHub(doc({ root: "r", conn: "c", state: "held", reason: "editing", path: "docs/a.md", sent: true }), all, W)?.view).toBe(`${W}/acme/handbook/blob/main/docs/a.md`);
+  });
+
+  describe("a synced folder's own page on GitHub", () => {
+    const sentAt = (path: string, o: object = {}) => ({ sync: { root: "r", conn: "c", state: "synced", path, sent: true, ...o } }) as Parameters<typeof folderOnGitHub>[2][number];
+    const tree = (path: string) => `${W}/acme/handbook/tree/main/${path}`;
+
+    it("links a folder only once GitHub holds a document's file at or beneath its path", () => {
+      // Just made, or holding only what was never sent: git keeps no empty directory, so GitHub has nothing there.
+      expect(folderOnGitHub(leaf, all, [], W)).toBeNull();
+      expect(folderOnGitHub(leaf, all, [sentAt("docs/Plans/Q1 plans/a.md", { sent: undefined })], W)).toBeNull();
+      // Its first document sent.
+      expect(folderOnGitHub(leaf, all, [sentAt("docs/Plans/Q1 plans/a.md")], W)).toEqual({ href: tree("docs/Plans/Q1%20plans"), name: "Open on GitHub: docs/Plans/Q1 plans" });
+      // One sent further down holds every folder above it, the root's included.
+      expect(folderOnGitHub(mid, all, [sentAt("docs/Plans/Q1 plans/a.md")], W)?.href).toBe(tree("docs/Plans"));
+      expect(folderOnGitHub(root, all, [sentAt("docs/Plans/Q1 plans/a.md")], W)?.href).toBe(tree("docs"));
+      // A directory document's own place is a directory GitHub holds.
+      expect(folderOnGitHub(leaf, all, [sentAt("docs/Plans/Q1 plans/deck")], W)?.href).toBe(tree("docs/Plans/Q1%20plans"));
+    });
+
+    it("links none for a folder renamed or moved here before a pass sends it, whose documents still name where GitHub has them", () => {
+      const renamed = { ...leaf, name: "Q1 goals" };
+      expect(folderOnGitHub(renamed, [root, mid, renamed], [sentAt("docs/Plans/Q1 plans/a.md")], W)).toBeNull();
+      // A path that only starts the same is another directory.
+      expect(folderOnGitHub(mid, all, [sentAt("docs/Plans-old/a.md"), sentAt("docs/Plansx")], W)).toBeNull();
+    });
+
+    it("counts only what GitHub holds now: where its status says GitHub moved it, and nothing removed there", () => {
+      const moved = sentAt("docs/Plans/a.md", { state: "held", reason: "changed-on-github", there: ["docs/Plans/Q1 plans/a.md"] });
+      expect(folderOnGitHub(leaf, all, [moved], W)?.href).toBe(tree("docs/Plans/Q1%20plans"));
+      expect(folderOnGitHub(leaf, all, [sentAt("docs/Plans/Q1 plans/a.md", { state: "held", reason: "changed-on-github", there: [] })], W)).toBeNull();
+      for (const reason of ["removed-on-github", "moved-on-github", "move-refused-on-github", "public-repo"]) {
+        expect(folderOnGitHub(leaf, all, [sentAt("docs/Plans/Q1 plans/a.md", { state: "held", reason })], W), reason).toBeNull();
+      }
+    });
+
+    it("counts only the folder's own mapping, and needs the root and every folder between in the list", () => {
+      expect(folderOnGitHub(leaf, all, [sentAt("docs/Plans/Q1 plans/a.md", { conn: "other" })], W)).toBeNull();
+      expect(folderOnGitHub(leaf, all, [sentAt("docs/Plans/Q1 plans/a.md", { root: "elsewhere" })], W)).toBeNull();
+      expect(folderOnGitHub(leaf, [root, leaf], [sentAt("docs/Plans/Q1 plans/a.md")], W)).toBeNull();
+      expect(folderOnGitHub(folder({ folderId: "x" }), [...all, folder({ folderId: "x" })], [sentAt("docs/a.md")], W)).toBeNull();
+    });
+
+    it("links a root mapped at the repository's root by the repository's name, once anything of it is there", () => {
+      const top = folder({ folderId: "r2", name: "Top", sync: { root: "r2", conn: "c2", isRoot: true, repo: "acme/site", branch: "main", path: "" } });
+      expect(folderOnGitHub(top, [top], [], W)).toBeNull();
+      expect(folderOnGitHub(top, [top], [{ sync: { root: "r2", conn: "c2", state: "synced", path: "a.md", sent: true } }] as Parameters<typeof folderOnGitHub>[2], W)).toEqual({ href: `${W}/acme/site/tree/main`, name: "Open on GitHub: acme/site" });
+    });
   });
 
   it("decides where GitHub has a document by the rule its words use: its own place, else where GitHub moved it, else none", () => {
