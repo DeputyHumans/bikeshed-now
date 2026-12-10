@@ -148,7 +148,31 @@ test("resolveHrefs: a one-file document's page links from its file's directory w
   });
 });
 
+test("resolveHrefs: the files a one-file document's record holds beside its page are its own, and its page is not", () => {
+  // A page that came from GitHub loose writes the map it shows, and holds a copy of a picture another page writes: both are in its
+  // own version, so a link to either stays as the author wrote it. A link to its own page, with a fragment, still resolves.
+  const page = { path: "docs/policies/travel.md", directory: false, entry: "policies/travel.html", own: ["docs/img/map.png", "docs/img/shared.png"] };
+  const got = resolveHrefs(page, ["../img/map.png", "./../img/shared.png", "../img/other.png", "travel.md#top"]);
+  assert.deepEqual(Object.fromEntries(got), {
+    "../img/other.png": { repoPath: "docs/img/other.png", fragment: "" },
+    "travel.md#top": { repoPath: "docs/policies/travel.md", fragment: "#top" },
+  });
+});
+
 // --- The op -------------------------------------------------------------------------------------------------------------------------
+
+test("a loose page's links to the files its own version holds stay as written, so a reader gets Bikeshed's copy, never GitHub's", async () => {
+  // Its record writes its page and the map it shows, and keeps a copy of a picture another page writes (lib/github/shown.ts).
+  const loose = { ...item("docs/policies/travel.md", ["docs/policies/travel.md", "docs/img/map.png"]), shown: { base: "docs", copies: { "docs/img/shared.png": "a".repeat(40) } } };
+  const w = world({ [`githubConnections/${CONN}/items/travel`]: loose });
+  const r = await w.links("travel", ["../img/map.png", "../img/shared.png", "../img/other.png", "travel.md#costs", "../handbook/README.md"], { entry: "policies/travel.html" });
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body.links, {
+    "../img/other.png": `${BLOB}/docs/img/other.png`,
+    "travel.md#costs": "/d/travel-policy#costs",
+    "../handbook/README.md": "/d/team-readme",
+  });
+});
 
 test("a relative link to a synced document the caller can read gives /d/<address>#costs", async () => {
   const w = world();

@@ -29,8 +29,9 @@ import { mainPath, recordOf, recordShape } from "./send";
  * nothing of a document they can't read, neither its address nor its title.
  * A GitHub link names the repository, which Bikeshed shows only to whoever
  * can read the mapped folder (its marker names it), so nobody else gets one.
- * A link that leaves the repository, an absolute one, a fragment alone and
- * one into the document's own directory are left as the author wrote them.
+ * A link that leaves the repository, an absolute one, a fragment alone, one
+ * into the document's own directory and one to a file its own version holds
+ * are left as the author wrote them, so it opens Bikeshed's copy.
  */
 
 /** The most hrefs one request asks about. */
@@ -113,11 +114,12 @@ function walk(from: readonly string[], segments: readonly string[]): string[] | 
  * keeps the page (a page that came from GitHub loose keeps it at its path
  * from the directory it shares with what it shows); a directory document's,
  * from its own place inside the directory. Absolute links, fragments alone,
- * queries, paths that leave the repository or name its root, and, for a
- * directory document, paths inside its own directory are left out. Pure.
+ * queries, paths that leave the repository or name its root, for a directory
+ * document paths inside its own directory, and the files `own` names beside
+ * its page, which its version holds too, are left out. Pure.
  */
 export function resolveHrefs(
-  page: { path: string; directory: boolean; entry: string },
+  page: { path: string; directory: boolean; entry: string; own?: readonly string[] },
   hrefs: readonly string[],
 ): Map<string, { repoPath: string; fragment: string }> {
   const out = new Map<string, { repoPath: string; fragment: string }>();
@@ -132,6 +134,7 @@ export function resolveHrefs(
     if (!target || target.length === 0) continue;
     const repoPath = target.join("/");
     if (page.directory && (repoPath === page.path || repoPath.startsWith(`${page.path}/`))) continue;
+    if (repoPath !== page.path && page.own?.includes(repoPath)) continue;
     out.set(href, { repoPath, fragment: parts.fragment });
   }
   return out;
@@ -210,7 +213,12 @@ export async function linkTargets(ctx: ManagementContext, docId: unknown, entry:
   const record = recordOf(own.data());
   const shape = recordShape(record ?? undefined);
   if (!record || !shape) return {};
-  const resolved = resolveHrefs({ path: record.path ?? mainPath(Object.keys(record.paths)), directory: shape === "directory", entry: page }, asked);
+  const at = record.path ?? mainPath(Object.keys(record.paths));
+  // What its own version holds beside its page: a loose page's pictures, those it writes and the copies it keeps of others'
+  // (lib/github/shown.ts). A link to one opens Bikeshed's copy, as before links were resolved, never GitHub's, which a reader of a
+  // private repository's folder may not be able to open.
+  const held = [...Object.keys(record.paths), ...Object.keys(record.shown?.copies ?? {})];
+  const resolved = resolveHrefs({ path: at, directory: shape === "directory", entry: page, own: held }, asked);
   if (resolved.size === 0) return {};
 
   // Every path looked up, within the budget; a link whose paths don't all fit is not looked up, and goes to GitHub. A path longer
