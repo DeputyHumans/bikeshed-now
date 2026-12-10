@@ -852,6 +852,30 @@ test("attention lists only items that aren't synced, at most 50 per mapping, in 
 
 // ── A hold ingest gives ─────────────────────────────────────────────────
 
+test("a hold names GitHub's place whatever its reason when its record keeps one, and a hold whose record keeps none says nothing of where GitHub has it", () => {
+  // An editing hold, GitHub's copy where the record has it: nothing says where GitHub has it, so the status says nothing.
+  const editing = planOutbound({ items: [live("d1", "docs/plan.md", { "docs/plan.md": B }, { hold: { reason: "editing", detail: ["docs/plan.md"] } })], records: { d1: rec({ "docs/plan.md": A }) }, github: { "docs/plan.md": A } });
+  assert.deepEqual([editing.items.d1.state, editing.items.d1.reason], ["held", "editing"]);
+  assert.equal(Object.hasOwn(editing.items.d1, "there"), false, "no there for a hold whose record keeps no place of GitHub's");
+  // The same hold, its record keeping the place GitHub moved it to: that place, and its file there, whatever held it.
+  for (const reason of ["editing", "expired", "no-access", "folder-paused", "move-refused-on-github"]) {
+    const plan = planOutbound({
+      items: [live("d1", "docs/plan.md", { "docs/plan.md": B }, { hold: { reason, detail: ["docs/x/plan.md"] }, moved: "docs/x/plan.md", movedTo: ["docs/x/plan.md"] })],
+      records: { d1: rec({ "docs/plan.md": A }) },
+      github: { "docs/x/plan.md": A },
+    });
+    assert.deepEqual([plan.items.d1.state, plan.items.d1.reason, plan.items.d1.there], ["held", reason, ["docs/x/plan.md"]], reason);
+    assert.deepEqual(plan.writes, [], `${reason}: a hold writes nothing`);
+  }
+  // A directory document: the directory GitHub moved it to and its files there, so the app can find the directory.
+  const dir = planOutbound({
+    items: [live("d1", "docs/deck", { "docs/deck/index.md": B, "docs/deck/a.png": C }, { hold: { reason: "expired", detail: ["docs/x/deck"] }, moved: "docs/x/deck", movedTo: ["docs/x/deck/a.png", "docs/x/deck/index.md"] })],
+    records: { d1: rec({ "docs/deck/index.md": A, "docs/deck/a.png": C }) },
+    github: { "docs/x/deck/index.md": A, "docs/x/deck/a.png": C },
+  });
+  assert.deepEqual(dir.items.d1.there, ["docs/x/deck", "docs/x/deck/a.png", "docs/x/deck/index.md"]);
+});
+
 test("outbound keeps a hold it is given", () => {
   const hold = { reason: "editing", detail: ["docs/plan.md"] };
   // GitHub changed the file, which on its own holds it changed-on-github; the hold it is given says why ingest couldn't take it.

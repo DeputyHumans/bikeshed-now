@@ -324,6 +324,20 @@ describe("every reason", () => {
     expect(attentionFact({ ...held, state: "conflict", pr: 4, there: ["docs/roadmap.md"] })).toBe("It changed in Bikeshed and on GitHub. Pull request #4 on GitHub has Bikeshed's copy.");
   });
 
+  it("a manager's attention entry of a directory named like a page names the directory, never a file in it, by the shape it carries", () => {
+    // A template named notes.md, which GitHub moved: its entry carries the directory and a file in it, or, in the pass that sees a move
+    // on both sides, only a file in it (ruling R87), and beside them the shape its record has it in.
+    const held = { state: "held", reason: "changed-on-github", path: "docs/Guides/notes.md", detail: ["docs/Guides/notes.md/index.md"] };
+    const unknown = "It was renamed on GitHub after Bikeshed last sent it, and this document has changed here since. Bikeshed never overwrites a change made there, so its newer versions stay here for now.";
+    const toDirectory = "It was renamed on GitHub to docs/Manuals/notes.md after Bikeshed last sent it, and this document has changed here since. Bikeshed never overwrites a change made there, so its newer versions stay here for now.";
+    expect(attentionFact({ ...held, shape: "directory", there: ["docs/Manuals/notes.md/index.md"] })).toBe(unknown);
+    expect(attentionFact({ ...held, shape: "directory", there: ["docs/Manuals/notes.md", "docs/Manuals/notes.md/index.md"] })).toBe(toDirectory);
+    // An entry written before `shape` was carried is read by its path's name, as a page.
+    expect(attentionFact({ ...held, there: ["docs/Manuals/notes.md/index.md"] })).toBe(unknown.replace("renamed on GitHub after", "renamed on GitHub to docs/Manuals/notes.md/index.md after"));
+    // A shape the app doesn't know is no shape.
+    expect(attentionFact({ ...held, shape: "folder", there: ["docs/Manuals/notes.md/index.md"] })).toBe(unknown.replace("renamed on GitHub after", "renamed on GitHub to docs/Manuals/notes.md/index.md after"));
+  });
+
   it("a chip explains with the fact alone", () => {
     const sync = item({ state: "held", reason: "changed-on-github", detail: ["docs/a.md"] });
     const got = docChip(doc(sync), root(), loud)!;

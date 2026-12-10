@@ -2255,20 +2255,30 @@ async function writeReadmes(p: SendPass, pointers: readonly ReadmePointer[]): Pr
 /**
  * One entry of a mapping's attention list: the document, how it stands, its path, and what its reason names, cut as its own
  * status's `detail` is, so the manage view names the file or folder at fault and never only the document's path, and where
- * GitHub has it (`attentionThere`). A page that doesn't come in has no document: its entry names its folder instead, and what its
- * own reason names.
+ * GitHub has it (`attentionThere`), with beside it the shape its record has it in (`shapeOfPlanned`), by which the app tells a
+ * directory named like a page, `notes.md`, from a page, as its status's `shape` does. A page that doesn't come in has no
+ * document: its entry names its folder instead, and what its own reason names.
  */
 export function attentionEntry(
   a: Attention,
   planned: Pick<PlannedItem, "reason" | "detail" | "pr" | "there"> | undefined,
-): { docId?: string; state: string; reason: string; path: string; detail?: string[]; there?: string[]; folder?: string; pr?: number } {
+  shape?: "file" | "directory",
+): { docId?: string; state: string; reason: string; path: string; detail?: string[]; there?: string[]; shape?: "file" | "directory"; folder?: string; pr?: number } {
   if (a.docId === undefined) {
     const detail = cutDetail(a.detail ?? []);
     return { state: a.state, reason: a.reason, path: a.path, ...(detail.length > 0 ? { detail } : {}), ...(a.folder !== undefined ? { folder: a.folder } : {}) };
   }
   const detail = planned ? detailOf(planned) : [];
   const there = planned ? attentionThere(a.path, thereOf({ ...planned, path: a.path })) : undefined;
-  return { docId: a.docId, state: a.state, reason: a.reason, path: a.path, ...(detail.length > 0 ? { detail } : {}), ...(there ? { there } : {}), ...(planned?.pr !== undefined ? { pr: planned.pr } : {}) };
+  return {
+    docId: a.docId,
+    state: a.state,
+    reason: a.reason,
+    path: a.path,
+    ...(detail.length > 0 ? { detail } : {}),
+    ...(there ? { there, ...(shape ? { shape } : {}) } : {}),
+    ...(planned?.pr !== undefined ? { pr: planned.pr } : {}),
+  };
 }
 
 /**
@@ -2324,7 +2334,13 @@ function addRollups(a: Rollup | undefined, b: Rollup | undefined): Rollup | unde
  * planned this loop (`Send.notSynced`); a mapping that planned none keeps the ones it last wrote, in its list and in its rollup,
  * whose `notSynced` is the part they make, so they never flicker out for a loop.
  */
-async function writeAttention(s: Send, items: Readonly<Record<string, PlannedItem>>, parents: ReadonlyMap<string, string>, roots: Iterable<string>): Promise<PageEntry[]> {
+async function writeAttention(
+  s: Send,
+  items: Readonly<Record<string, PlannedItem>>,
+  parents: ReadonlyMap<string, string>,
+  roots: Iterable<string>,
+  shapes: (docId: string) => "file" | "directory" | undefined = () => undefined,
+): Promise<PageEntry[]> {
   const rollups = rollupOf(items, parents);
   /** Each mapping's pages as its list now says them, which a transaction run again replaces. */
   const said = new Map<string, PageEntry[]>();
@@ -2336,7 +2352,7 @@ async function writeAttention(s: Send, items: Readonly<Record<string, PlannedIte
       const pages = fresh ?? pagesWritten(root, m);
       said.set(root, pages);
       const paged = fresh ? rollupOf({}, parents, fresh).get(root) : pagesRolledUp(m);
-      const list = attentionOf(mine, pages).map((a) => attentionEntry(a, a.docId === undefined ? undefined : items[a.docId]));
+      const list = attentionOf(mine, pages).map((a) => (a.docId === undefined ? attentionEntry(a, undefined) : attentionEntry(a, items[a.docId], shapes(a.docId))));
       const all = addRollups(rollups.get(root), paged);
       const rollup = all && paged ? { ...all, notSynced: paged } : all;
       const had = Array.isArray(m.attention) ? m.attention : [];
@@ -2420,7 +2436,7 @@ async function settleLoop(s: Send, g: Gathered, plan: Plan, loop: Loop, commit: 
   if (!(await writeStatuses(s, g, plan, [...loop.applied]))) return false;
   // Each folder's README with its documents' statuses, from the same listing: one that arrived from GitHub this pass included.
   if (!(await writeReadmes(s.p, g.readmes))) return false;
-  const pages = await writeAttention(s, plan.items, g.parents, g.roots.keys());
+  const pages = await writeAttention(s, plan.items, g.parents, g.roots.keys(), (id) => (plan.items[id] ? shapeOfPlanned(plan.items[id], g.records.get(id)) : undefined));
   // A wait GitHub asked for in the pulls step, kept by the pass once Firestore says how each document stands.
   if (pulled.wait !== undefined) throw pulled.wait;
   s.p.settled = { head, ...(commit !== head ? { commit } : {}), items: plan.items, pages };

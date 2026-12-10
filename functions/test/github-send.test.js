@@ -788,12 +788,23 @@ test("an attention entry says where GitHub has a held document by the one path t
   // The path that decides the words is kept whole, however long, as a status keeps it: shortened, it would be no path GitHub has.
   const long = `docs/${"x".repeat(400)}.md`;
   assert.deepEqual(entry("changed-on-github", "docs/plan.md", [long]), [long]);
-  // Nothing where the plan says nothing of where GitHub has it, as it says nothing for a reason that doesn't.
+  // Nothing where the plan says nothing of where GitHub has it.
   assert.equal(entry("changed-on-github", "docs/plan.md", undefined), undefined);
-  assert.equal(entry("editing", "docs/plan.md", undefined), undefined);
-  assert.equal(entry("taken-on-github", "docs/plan.md", undefined, "conflict"), undefined);
   // A hold of any reason whose record keeps GitHub's place, which the plan names: GitHub's place, as for a reason that says so.
   assert.deepEqual(entry("expired", "docs/plan.md", ["docs/x/plan.md"]), ["docs/x/plan.md"]);
+});
+
+test("an attention entry carries its record's shape beside there, so the manage view tells a directory named like a page from a page", () => {
+  const { attentionEntry } = require("../lib/lib/github/send.js");
+  const a = { root: "hb", docId: "d", state: "held", reason: "changed-on-github", path: "docs/Guides/notes.md" };
+  // Moved on both sides in one pass: its status names only a file inside the directory GitHub moved it to (ruling R87).
+  const moved = { reason: "changed-on-github", detail: ["docs/Guides/notes.md/index.md"], there: ["docs/Manuals/notes.md/index.md"] };
+  assert.deepEqual(attentionEntry(a, moved, "directory"), { docId: "d", state: "held", reason: "changed-on-github", path: "docs/Guides/notes.md", detail: ["docs/Guides/notes.md/index.md"], there: ["docs/Manuals/notes.md/index.md"], shape: "directory" });
+  // Only beside there, which is all the words read it with; and none where the record has none.
+  assert.equal(Object.hasOwn(attentionEntry(a, { reason: "changed-on-github", detail: ["docs/Guides/notes.md/index.md"] }, "directory"), "shape"), false);
+  assert.equal(Object.hasOwn(attentionEntry(a, moved, undefined), "shape"), false);
+  // A page that doesn't come in has no document, and no shape.
+  assert.equal(Object.hasOwn(attentionEntry({ root: "hb", state: "refused", reason: "taken-in-bikeshed", path: "docs/x.md" }, undefined, "file"), "shape"), false);
 });
 
 test("a document moved between two mappings of one connection is one git move, and its record and status follow it", async () => {
@@ -5903,7 +5914,7 @@ test("a document changed here that GitHub renamed holds with there naming GitHub
   await m.pass();
   const t = m.doc("plan").sync;
   assert.deepEqual([t.state, t.reason, t.path, t.there], ["held", "changed-on-github", "docs/plan.md", ["docs/roadmap.md"]], "held, naming where GitHub has it now");
-  assert.deepEqual(m.mapping("hb").attention, [{ docId: "plan", state: "held", reason: "changed-on-github", path: "docs/plan.md", detail: t.detail, there: ["docs/roadmap.md"] }], "and so does the manage view's list");
+  assert.deepEqual(m.mapping("hb").attention, [{ docId: "plan", state: "held", reason: "changed-on-github", path: "docs/plan.md", detail: t.detail, there: ["docs/roadmap.md"], shape: "file" }], "and so does the manage view's list");
 });
 
 test("there is deleted when the hold clears", async () => {
@@ -5966,6 +5977,8 @@ test("a synced document's status says its record's shape, and a document with no
   w.clock += MIN;
   await w.pass();
   assert.deepEqual([stateOf(w, "deck")[1], w.doc("deck").sync.shape], ["changed-on-github", "directory"]);
+  const entry = w.mapping("hb").attention.find((a) => a.docId === "deck");
+  assert.deepEqual([entry.there, entry.shape], [["docs/deck/a.png"], "directory"], "and the manage view's entry carries the shape beside there");
   // In the Trash, its files gone from GitHub: its record goes, and its status with it, shape included.
   await w.run(() => trashDocument(ctxOf(w, "ana"), "plan"));
   w.clock += MIN;
@@ -6065,7 +6078,6 @@ test("a status's there keeps the entry that decides its words first and whole, a
   // Removed whole, and a plan that says nothing of where GitHub has it.
   assert.deepEqual(cut("docs/plan.md", []), []);
   assert.equal(cut("docs/plan.md", undefined), undefined);
-  assert.equal(cut("docs/plan.md", undefined, "editing"), undefined);
   // A hold of any reason whose record keeps GitHub's place, which the plan names: kept, as for a reason that says so.
   assert.deepEqual(cut("docs/plan.md", ["docs/archive/plan.md"], "expired"), ["docs/archive/plan.md"]);
 });

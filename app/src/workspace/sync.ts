@@ -611,15 +611,18 @@ export function attentionPull(a: { state: string; pr?: unknown }): number | null
  * file (`conflictWords`), and so are the words of an entry that says where
  * GitHub has it (`there`, the one path that decides them), which say it was
  * removed or renamed there as the banner does, but as "It", since the view
- * prints its path before them; one written before `there` was carried says
- * what it always said.
+ * prints its path before them, and told the shape its record has it in
+ * (`shape`), so a directory named like a page is never said to have gone to a
+ * file inside it; one written before `there` was carried says what it always
+ * said, and one written before `shape` is read by its path's name.
  */
-export function attentionFact(a: { state: string; reason: string; path?: unknown; detail?: readonly unknown[]; there?: readonly unknown[]; pr?: unknown }): string {
+export function attentionFact(a: { state: string; reason: string; path?: unknown; detail?: readonly unknown[]; there?: readonly unknown[]; shape?: unknown; pr?: unknown }): string {
   const detail = (a.detail ?? []).filter((d): d is string => typeof d === "string");
   const pr = attentionPull(a);
   const there = Array.isArray(a.there) ? { there: a.there.filter((p): p is string => typeof p === "string") } : {};
   const path = (a.state === "conflict" || "there" in there) && typeof a.path === "string" && a.path !== "" ? { path: a.path } : {};
-  return itemWords(isReason(a.reason) ? a.reason : undefined, isState(a.state) ? a.state : undefined, { detail, ...path, ...there, ...(pr !== null ? { pr } : {}) }, { pathShown: true }).fact;
+  const shape: Pick<DocSync, "shape"> = a.shape === "file" || a.shape === "directory" ? { shape: a.shape } : {};
+  return itemWords(isReason(a.reason) ? a.reason : undefined, isState(a.state) ? a.state : undefined, { detail, ...path, ...there, ...shape, ...(pr !== null ? { pr } : {}) }, { pathShown: true }).fact;
 }
 
 /** Every reason a page GitHub has may not come in for, so a list from the server is narrowed rather than cast. */

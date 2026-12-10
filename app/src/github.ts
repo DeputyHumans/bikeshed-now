@@ -51,8 +51,8 @@ export interface MappingLine {
   path: string;
   state: SyncState;
   reason?: string;
-  /** For a manager: the documents of this mapping that are not on GitHub as they are here, and the pages there that did not come in (one has no `docId`, and names its Bikeshed `folder`), the first 50, each with what its reason names (SPEC §27), and a document changed, moved or with its page gone on GitHub the one path of where GitHub has it that decides its words (`there`, none when GitHub removed it whole). A list written before `detail` or `there` was carried has none. */
-  attention?: { docId?: string; state: string; reason: string; path?: string; detail?: string[]; there?: string[]; folder?: string; pr?: number }[];
+  /** For a manager: the documents of this mapping that are not on GitHub as they are here, and the pages there that did not come in (one has no `docId`, and names its Bikeshed `folder`), the first 50, each with what its reason names (SPEC §27), and a document changed, moved or with its page gone on GitHub, or held while its record keeps GitHub's place, the one path of where GitHub has it that decides its words (`there`, none when GitHub removed it whole), with the shape its record has it in beside it (`shape`). A list written before `detail`, `there` or `shape` was carried has none. */
+  attention?: { docId?: string; state: string; reason: string; path?: string; detail?: string[]; there?: string[]; shape?: "file" | "directory"; folder?: string; pr?: number }[];
   /** Units of new files from GitHub still to come in, in a later pass; absent when none. */
   arriving?: number;
   /** Exact, where `attention` holds at most 50. */

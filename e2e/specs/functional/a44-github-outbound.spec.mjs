@@ -341,8 +341,8 @@ scenario("A44.1 a connected folder goes to GitHub as one commit with no author, 
     assert.deepEqual(mapping?.attention, [
       { docId: agents.docId, state: "refused", reason: "credential", path: AGENTS, detail: [AGENTS] },
       { docId: keys.docId, state: "refused", reason: "credential", path: KEYS, detail: [`${KEYS}/AGENTS.md`] },
-      { docId: html.docId, state: "conflict", reason: "changed-on-github", path: GUIDE, detail: [`${GUIDE}/index.html`], there: [`${GUIDE}/img/logo.png`], pr: now.docs[1].sync.pr },
-    ], "the folder's attention list names, in path order, the three documents that aren't synced, each with the file its reason names, the conflict its pull request and a file GitHub still has of it where it was");
+      { docId: html.docId, state: "conflict", reason: "changed-on-github", path: GUIDE, detail: [`${GUIDE}/index.html`], there: [`${GUIDE}/img/logo.png`], shape: "directory", pr: now.docs[1].sync.pr },
+    ], "the folder's attention list names, in path order, the three documents that aren't synced, each with the file its reason names, the conflict its pull request and a file GitHub still has of it where it was, beside the shape its record has it in");
 
     ctx.step("nothing tried to reach the real GitHub, and every request the functions made says User-Agent: bikeshed");
     const stats = await fake.stats(sid);

@@ -100,7 +100,7 @@ test("a conflict opens one pull request from the record's commit, on bikeshed/<s
   );
   assert.deepEqual(said(w, "deck"), { state: "conflict", reason: "changed-on-github", path: "docs/deck", detail: ["docs/deck/index.md"], pr: 1 });
   // Where GitHub has it, by the one path that decides its words: a file it still has where it was.
-  assert.deepEqual(w.mapping("hb").attention, [{ docId: "deck", state: "conflict", reason: "changed-on-github", path: "docs/deck", detail: ["docs/deck/index.md"], there: ["docs/deck/a.txt"], pr: 1 }]);
+  assert.deepEqual(w.mapping("hb").attention, [{ docId: "deck", state: "conflict", reason: "changed-on-github", path: "docs/deck", detail: ["docs/deck/index.md"], there: ["docs/deck/a.txt"], shape: "directory", pr: 1 }]);
   // The commit status counts it in pull requests.
   assert.deepEqual(w.gh.state.statuses[101][githubHead].map((x) => [x.state, x.description]), [["failure", "Bikeshed: 1 in pull requests"]]);
 
