@@ -116,7 +116,10 @@ const LINKED = `<h1>Plans</h1><p><a id="travel" href="./travel.md#costs">Travel<
 const ANSWER = { "./travel.md#costs": "/d/travel#costs", "../elsewhere/x.md": "https://github.com/acme/handbook/blob/main/elsewhere/x.md" };
 
 beforeEach(() => {
-  vi.mocked(getDoc).mockClear();
+  vi.mocked(getDoc).mockReset();
+  vi.mocked(getDoc).mockImplementation(async () => ({ currentVersion: "v3" }) as never);
+  vi.mocked(getVersion).mockReset();
+  vi.mocked(getVersion).mockImplementation(async () => ({ versionId: "v3", entry: "index.html", format: "markdown" }) as never);
   uploadDoc.mockClear();
   renameFileOf.mockClear();
   syncedLinks.mockReset();
@@ -155,6 +158,65 @@ describe("the README frame", () => {
     click(inner.getElementById("out")!);
     expect(opened).toHaveBeenCalledWith("https://example.com/guide", "_blank", "noopener,noreferrer");
     expect(where()).toBe("/folder/plans");
+  });
+
+  it("follows its page's height on every load, getting shorter too, still capped at 80vh", async () => {
+    mount(folder(), [doc()]);
+    await waitFor(() => expect(frame()).not.toBeNull());
+    const inner = fill(`<h1>Plans</h1>`);
+    // As browsers measure a page in a frame: never less than the frame's own height (CSSOM `scrollHeight`).
+    let content = 640;
+    // The frame's own height is its inline one, or the stylesheet's 240px without one.
+    const own = () => (frame()!.style.height === "" ? 240 : parseFloat(frame()!.style.height));
+    Object.defineProperty(inner.documentElement, "scrollHeight", { configurable: true, get: () => Math.max(content, own()) });
+    act(() => {
+      fireEvent.load(frame()!);
+    });
+    expect(frame()!.style.height).toBe("640px");
+    content = 200;
+    act(() => {
+      fireEvent.load(frame()!);
+    });
+    expect(frame()!.style.height).toBe("200px");
+    expect(frame()!.style.maxHeight).toBe("80vh");
+  });
+
+  it("never frames a mixed address: a pointer that moves to another document shows nothing until that document's own head is read", async () => {
+    let release: (() => void) | null = null;
+    vi.mocked(getDoc).mockImplementation(async (id: string) => {
+      if (id === "r2") await new Promise<void>((resolve) => (release = resolve));
+      return { currentVersion: id === "r2" ? "v7" : "v3" } as never;
+    });
+    vi.mocked(getVersion).mockImplementation(async (_id: string, v: string) => ({ versionId: v, entry: v === "v7" ? "page.html" : "index.html", format: "markdown" }) as never);
+    const docs = [doc(), doc({ docId: "r2", currentVersion: "v7" })];
+    const seen: string[] = [];
+    const watch = new MutationObserver(() => {
+      const src = frame()?.getAttribute("src");
+      if (src && !seen.includes(src)) seen.push(src);
+    });
+    watch.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["src"] });
+    const view = render(
+      <MemoryRouter>
+        <ToastProvider>
+          <FolderReadme folder={folder()} docs={docs} editor={false} />
+        </ToastProvider>
+      </MemoryRouter>,
+    );
+    await waitFor(() => expect(frame()?.getAttribute("src")).toBe("/content/r1/v3/index.html"));
+    view.rerender(
+      <MemoryRouter>
+        <ToastProvider>
+          <FolderReadme folder={folder({ readme: "r2" })} docs={docs} editor={false} />
+        </ToastProvider>
+      </MemoryRouter>,
+    );
+    await act(async () => {});
+    expect(frame()).toBeNull();
+    await act(async () => release!());
+    await waitFor(() => expect(frame()?.getAttribute("src")).toBe("/content/r2/v7/page.html"));
+    await act(async () => {});
+    watch.disconnect();
+    expect(seen).toEqual(["/content/r1/v3/index.html", "/content/r2/v7/page.html"]);
   });
 
   it("shows nothing for a stale pointer: another folder's document, one in the Trash, one renamed away, one not in the list", async () => {

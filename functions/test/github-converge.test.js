@@ -75,6 +75,12 @@
  * there through its own listing, identical (ruling 4b-R57); and one more pass
  * writes nothing to either side.
  *
+ * Stage 5b's README pointer (decision 5): some steps take a README's name
+ * instead, on either side, a second beside a first among them
+ * (`readmeVariant`); at the end every folder of a live tree points at the
+ * README its documents name, and no folder outside every tree at any
+ * (`checkReadmes`), and the last pass writes no folder at all.
+ *
  * Stage 5a's conflicts (calls 2 to 10): a seed draws its world first, Ben's
  * notes Ana's in one of four, so GitHub's move between the two mappings is
  * followed (ruling R85), and in one of four the Handbook connected through
@@ -635,6 +641,11 @@ async function startWorld(seed = 0) {
     events: { opened: 0, updated: 0, closed: 0, settled: 0 },
     ids: new Set(),
     dirDocs: new Set(),
+    /**
+     * Where a step takes a README's name (N4): a generator of its own, so the steps every seed drew before README names came in are
+     * the ones it draws now, only some of their names changed.
+     */
+    readmeRnd: prng(seed ^ 0x2f6b9d1),
     /** Every place each document has had on GitHub, so a rename is declared from each, as GitHub's similarity finds it. */
     hist: new Map(),
     n: 0,
@@ -1417,9 +1428,47 @@ function generate(w, M, rnd) {
   let r = rnd() * open.reduce((n, [wt]) => n + wt, 0);
   for (const [wt, , make] of open) {
     r -= wt;
-    if (r < 0) return make();
+    if (r < 0) return readmeVariant(w, M, L, make());
   }
-  return open.at(-1)[2]();
+  return readmeVariant(w, M, L, open.at(-1)[2]());
+}
+
+/** A README's file names, in any case, `.markdown` too (N4). */
+const README_NAMES = ["README.md", "readme.markdown", "README.MD"];
+const README = /^readme\.(md|markdown)$/i;
+
+/** The live documents at home in a folder whose file name is a README's, by id, as records have them. */
+function readmesAt(w, folderId) {
+  const out = [];
+  for (const [k, d] of w.store) {
+    if (!/^docs\/[^/]+$/.test(k) || d.folderId !== folderId || d.trashed || d.purgedAt != null || d.unpublished || (d.kind ?? "document") !== "document") continue;
+    if (typeof d.fileName === "string" && README.test(d.fileName)) out.push(k.slice("docs/".length));
+  }
+  return out.sort();
+}
+
+/**
+ * Some of the steps a seed draws, a README's name instead (decision 5): a page new on GitHub named one, a page GitHub renames to
+ * one, a document renamed to one in Bikeshed, or published titled README, which seeds it `README.md`; and, where its folder has a
+ * README already, a second one named as a race past the name checks would name it, so a folder holds two and the tie-break decides.
+ * Their Trash, moves, renames away and removals are the steps every document meets. Drawn from the seed's own README generator, so
+ * no other step changes.
+ */
+function readmeVariant(w, M, L, s) {
+  const rr = M.readmeRnd;
+  if (s.k === "gh-add" && M.queue.length === 0 && rr() < 0.2) return { ...s, file: pick(rr, README_NAMES) };
+  if (s.k === "gh-rename" && L.gh.get(s.id) && !L.gh.get(s.id).dir && rr() < 0.2) return { ...s, name: pick(rr, README_NAMES) };
+  if (s.k === "bs-rename" && !M.dirDocs.has(s.id) && /\.(md|markdown)$/i.test(w.doc(s.id)?.fileName ?? "")) {
+    const others = readmesAt(w, w.doc(s.id).folderId).filter((d) => d !== s.id);
+    if (others.length > 0 && rr() < 0.8) return { ...s, name: pick(rr, README_NAMES), raced: true };
+    if (rr() < 0.3) return { ...s, name: pick(rr, README_NAMES) };
+  }
+  if (s.k === "bs-publish" && !s.dir) {
+    const holding = [...L.folders].filter(([fid, f]) => f.place && readmesAt(w, fid).length > 0).map(([fid]) => fid).sort();
+    if (holding.length > 0 && rr() < 0.9) return { ...s, folder: pick(rr, holding), raced: pick(rr, README_NAMES) };
+    if (rr() < 0.3) return { ...s, title: "README" };
+  }
+  return s;
 }
 
 /** A pass that dies after the `after`-th write, to Firestore or to GitHub: nothing written after it, the lease left as it was. */
@@ -1690,7 +1739,7 @@ async function exec(w, M, s) {
       return "done";
     }
     case "gh-add": {
-      const page = `${s.dir}/${s.name}.md`;
+      const page = `${s.dir}/${s.file ?? `${s.name}.md`}`;
       if (!rootOfPath(page) || occupied(w, page)) return "skip";
       const changes = {};
       if (s.img?.tag) {
@@ -1772,6 +1821,11 @@ async function exec(w, M, s) {
     case "bs-rename": {
       const d = w.doc(s.id);
       if (!d || d.trashed) return "skip";
+      // A second README beside the folder's, named past the name checks as a race between two renames would leave it.
+      if (s.raced) {
+        d.fileName = s.name;
+        return "done";
+      }
       const r = await asPerson(w, () => lib.management().renameFile(ctxOf(w, whoOf(d.ownerUid)), s.id, s.name, { typed: true }));
       return r?.refused ? "refused" : "done";
     }
@@ -1806,7 +1860,9 @@ async function exec(w, M, s) {
     }
     case "bs-publish": {
       if (M.ids.has(s.id) || !folderPlace(w, s.folder)) return "skip";
-      publishDoc(w, M, s.id, s.folder, ROOTS[folderPlace(w, s.folder).root].who, s.dir, s.tok);
+      publishDoc(w, M, s.id, s.folder, ROOTS[folderPlace(w, s.folder).root].who, s.dir, s.tok, s.title);
+      // A second README beside the folder's, named past the name checks as a race between two renames would leave it.
+      if (s.raced) w.doc(s.id).fileName = s.raced;
       return "done";
     }
     case "bs-draft": {
@@ -2595,6 +2651,35 @@ function checkEnd(w, M) {
  * Whether a name a page waits for is still in its way: a live document's file name or a live subfolder's name in `folderId`, or a
  * path a record holds in `dir`, by the keys a name meets another by (lib/github/arrivals.ts `inTheWay`).
  */
+/**
+ * Each folder's README pointer as decision 5 says it, worked out from the records alone (lib/github/send.ts `readmesOf` is the
+ * product's): in a folder of a live mapped tree, the live document at home there, a document and not a template or a design, whose
+ * file name is a README's, `README.md` in any case before `README.markdown`, then the lower id; none otherwise. A folder outside
+ * every tree, its record carrying no marker, has no `readme` at all. One in the Trash, or beneath one, no pass lists: its pointer
+ * is left as it was. Answers what is wrong, and the folders with a README and with two to choose between.
+ */
+function checkReadmes(w) {
+  const out = [];
+  let pointed = 0;
+  let tied = 0;
+  for (const [k, f] of w.store) {
+    if (!/^folders\/[^/]+$/.test(k)) continue;
+    const id = k.slice("folders/".length);
+    const has = Object.hasOwn(f, "readme") ? f.readme : undefined;
+    if (!folderPlace(w, id)) {
+      if (!f.sync && has !== undefined) out.push(`${id}, outside every tree, points at a README, ${has}`);
+      continue;
+    }
+    const candidates = readmesAt(w, id);
+    const md = candidates.filter((d) => /\.md$/i.test(w.doc(d).fileName));
+    const want = (md.length > 0 ? md : candidates)[0];
+    if (candidates.length > 1) tied++;
+    if (want !== undefined) pointed++;
+    if (has !== want) out.push(`${id}'s README is ${has ?? "none"}, but by its documents ${want ?? "none"} (${candidates.map((d) => `${d} ${w.doc(d).fileName}`).join(", ") || "none named so"})`);
+  }
+  return { out, pointed, tied };
+}
+
 function inTheWayStill(w, L, folderId, dir, name) {
   const { fileKeys, nameKey } = lib.names();
   const keys = fileKeys(name);
@@ -2810,19 +2895,43 @@ async function runSteps(seed, given, steps, fail) {
   }
   const end = checkEnd(w, M);
   if (end.length > 0) return fail(`at the end: ${end.join("; ")}`);
-  // A final pass, as any kick would run it once a check is due, writes nothing to either side.
+  const readmes = checkReadmes(w);
+  if (readmes.out.length > 0) return fail(`at the end: ${readmes.out.join("; ")}`);
+  // A final pass, as any kick would run it once a check is due, writes nothing to either side, and not even the same value again to
+  // a folder: a README pointer is written only where it changed (lib/github/send.ts `writeReadmes`).
   const was = snapshot(w);
   const head = w.head().sha;
   w.gh.requests.length = 0;
   w.clock += 2 * MIN;
+  const folderWrites = [];
+  const own = { set: w.store.set, delete: w.store.delete, clear: w.store.clear };
+  let restoring = false;
+  const watched = (fn) =>
+    function (key, ...rest) {
+      if (!restoring && typeof key === "string" && /^folders\/[^/]+$/.test(key)) folderWrites.push(key);
+      return fn.call(w.store, key, ...rest);
+    };
+  w.store.set = watched(own.set);
+  w.store.delete = watched(own.delete);
+  // A transaction refused part way puts the store back as it was: that is the fake's own bookkeeping, not a write.
+  w.store.clear = function () {
+    restoring = true;
+    queueMicrotask(() => {
+      restoring = false;
+    });
+    return own.clear.call(w.store);
+  };
   try {
     await w.pass({ kick: { source: "webhook", ref: "101", type: "push" } });
   } catch (error) {
     return fail(`the last pass threw: ${error?.stack ?? error}`);
+  } finally {
+    Object.assign(w.store, own);
   }
   if (gitWrites(w) > 0 || w.head().sha !== head) return fail("a final pass wrote to GitHub");
   if (snapshot(w) !== was) return fail("a final pass wrote to Bikeshed");
-  return { seed, steps, answered, cfg: M.cfg, events: M.events };
+  if (folderWrites.length > 0) return fail(`a final pass wrote folders: ${[...new Set(folderWrites)].join(", ")}`);
+  return { seed, steps, answered, cfg: M.cfg, events: M.events, readmes: { pointed: readmes.pointed, tied: readmes.tied } };
 }
 
 /** Run a seed with the product's console words kept, for a failure to show, and not printed. */
@@ -3001,4 +3110,28 @@ test("each configuration and pull request step runs in at least 10 seeds, and Bi
     if (seeds < 10) short.push(`${k} ran in ${seeds} seeds`);
   }
   assert.deepEqual(short, []);
+});
+
+/** Each way a step takes a README's name (`readmeVariant`), by what it did. */
+const README_STEPS = {
+  "gh-add README": (s) => s.k === "gh-add" && s.file !== undefined,
+  "gh-rename to README": (s) => s.k === "gh-rename" && README_NAMES.includes(s.name),
+  "bs-rename to README": (s) => s.k === "bs-rename" && README_NAMES.includes(s.name),
+  "bs-publish README": (s) => s.k === "bs-publish" && s.title === "README",
+  "a second README raced": (s) => (s.k === "bs-publish" && s.raced !== undefined) || (s.k === "bs-rename" && s.raced === true),
+};
+
+test("README names come in every way in at least 10 seeds, a folder ends pointed at one in at least 10, and with two to choose between in at least 5", { skip: ONE_SEED !== undefined }, async (t) => {
+  let lists = results;
+  if (lists.length !== SEEDS) {
+    lists = [];
+    for (const seed of SEED_LIST) lists.push(await runQuietly(seed));
+  }
+  const counts = Object.fromEntries(Object.entries(README_STEPS).map(([name, met]) => [name, lists.filter((r) => done(r, met)).length]));
+  const pointed = lists.filter((r) => r.readmes?.pointed > 0).length;
+  const tied = lists.filter((r) => r.readmes?.tied > 0).length;
+  t.diagnostic(JSON.stringify({ ...counts, pointed, tied }));
+  for (const [name, n] of Object.entries(counts)) assert.ok(n >= 10, `${name} ran, done, in ${n} seeds`);
+  assert.ok(pointed >= 10, `a folder ends with a README in ${pointed} seeds`);
+  assert.ok(tied >= 5, `a folder ends with two READMEs to choose between in ${tied} seeds`);
 });

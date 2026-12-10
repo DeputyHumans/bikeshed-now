@@ -28,7 +28,8 @@ const MAX_HEIGHT = "80vh";
 export function FolderReadme({ folder, docs, editor }: { folder: FolderMeta; docs: readonly DocMeta[]; editor: boolean }) {
   const pointed = folder.readme ? (docs.find((d) => d.docId === folder.readme) ?? null) : null;
   const readme = readmeOf(folder, pointed);
-  if (readme) return <ReadmeFrame doc={readme} />;
+  // One frame per document: a pointer that moves to another starts afresh, so no address ever mixes one's id with the other's version.
+  if (readme) return <ReadmeFrame key={readme.docId} doc={readme} />;
   if (!editor || !folder.sync?.root || !folder.sync.conn || kindOf(folder) !== "document" || readmeWaiting(folder, docs)) return null;
   return <AddReadme folder={folder} />;
 }
@@ -44,8 +45,8 @@ export function FolderReadme({ folder, docs, editor }: { folder: FolderMeta; doc
  * to its heading. Where the frame hears no clicks, each such link's href,
  * target and rel are set while it is shown and put back as the author wrote
  * them when the page reloads or the frame goes, as in the viewer, so nothing
- * reaches the README's bytes. Its height follows its page's on load, up to
- * `MAX_HEIGHT`.
+ * reaches the README's bytes. Its height follows its page's on every load,
+ * shorter or taller, up to `MAX_HEIGHT`.
  */
 export function ReadmeFrame({ doc }: { doc: DocMeta }) {
   const { user, gate } = useAuth();
@@ -55,7 +56,6 @@ export function ReadmeFrame({ doc }: { doc: DocMeta }) {
   go.current = navigate;
   const [head, setHead] = useState<Head | null>(null);
   const [page, setPage] = useState<{ doc: Document; epoch: number } | null>(null);
-  const [height, setHeight] = useState<number | null>(null);
   const frame = useRef<HTMLIFrameElement>(null);
 
   useEffect(() => {
@@ -86,11 +86,15 @@ export function ReadmeFrame({ doc }: { doc: DocMeta }) {
     return attachOutboundLinks(page.doc, (url) => follow(url, go.current), resolve, { githubAnchors });
   }, [page, resolve, githubAnchors]);
 
+  // Each load, its page's own height: a page never measures shorter than the frame showing it, so the frame is let down to nothing
+  // first, and set on the element alone, never through state React would leave stale. The cap stays in the style below.
   const loaded = () => {
-    const shown = frame.current?.contentDocument;
-    if (!shown?.documentElement) return;
+    const el = frame.current;
+    const shown = el?.contentDocument;
+    if (!el || !shown?.documentElement) return;
     setPage((was) => ({ doc: shown, epoch: (was?.epoch ?? 0) + 1 }));
-    setHeight(shown.documentElement.scrollHeight);
+    el.style.height = "0px";
+    el.style.height = `${shown.documentElement.scrollHeight}px`;
   };
 
   if (!head) return null;
@@ -106,7 +110,7 @@ export function ReadmeFrame({ doc }: { doc: DocMeta }) {
         sandbox={READING_SANDBOX}
         src={`${contentBase(doc.docId, head.version)}${head.entry}`}
         onLoad={loaded}
-        style={{ ...(height !== null ? { height: `${height}px` } : {}), maxHeight: MAX_HEIGHT }}
+        style={{ maxHeight: MAX_HEIGHT }}
       />
     </section>
   );

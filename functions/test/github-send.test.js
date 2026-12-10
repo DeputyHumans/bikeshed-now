@@ -6027,6 +6027,22 @@ test("a status's there keeps the entry that decides its words first and whole, a
 /** A folder's README pointer, or "absent" when its record has no `readme` field at all. */
 const readmeOf = (w, folderId) => (Object.hasOwn(w.store.get(`folders/${folderId}`), "readme") ? w.store.get(`folders/${folderId}`).readme : "absent");
 
+/** Every write to a folder while `run` runs, by path, a write of the value it already holds included: what a comparison by value misses. */
+async function folderWritesOf(w, run) {
+  const written = [];
+  const set = w.store.set;
+  w.store.set = function (key, ...rest) {
+    if (typeof key === "string" && /^folders\/[^/]+$/.test(key)) written.push(key);
+    return set.call(this, key, ...rest);
+  };
+  try {
+    await run();
+  } finally {
+    w.store.set = set;
+  }
+  return written;
+}
+
 test("a pass points a synced folder at its README.md", async () => {
   const w = world();
   w.publish("readme", "hb", { title: "README", ...md("# Handbook\n") });
@@ -6041,6 +6057,33 @@ test("a pass points a synced folder at its README.md", async () => {
   for (const id of ["hb", "guides"]) assert.ok(w.store.get(`folders/${id}`).updatedAt.isEqual(at), `${id} reads as updated`);
   assert.equal(readmeOf(w, "plain"), "absent");
   await sendsNothing(w, "a pass that finds the pointers as they are");
+  // Not even the same value again: a pointer is written only where it changed.
+  w.clock += MIN;
+  assert.deepEqual(await folderWritesOf(w, () => w.pass()), [], "a quiet pass writes no folder");
+  // One that changed is written once, and only that folder.
+  w.doc("greadme").fileName = "guide.md";
+  w.clock += MIN;
+  assert.deepEqual(await folderWritesOf(w, () => w.pass()), ["folders/guides"]);
+  assert.equal(readmeOf(w, "guides"), "absent");
+});
+
+test("a pass that loses its lease before the pointers are written writes none", async () => {
+  const w = world();
+  w.publish("readme", "hb", { title: "README", ...md("# Handbook\n") });
+  // The lease goes to another pass just as this one writes the README's status, the step before the pointers.
+  const set = w.store.set;
+  w.store.set = function (key, value, ...rest) {
+    const out = set.call(this, key, value, ...rest);
+    if (key === "docs/readme" && value?.sync?.state === "synced") w.store.get(CONN).lease = { holder: "someone-else", run: "r", until: Timestamp.fromMillis(w.clock + 10 * MIN) };
+    return out;
+  };
+  try {
+    assert.equal((await w.pass()).outcome, "lost");
+  } finally {
+    w.store.set = set;
+  }
+  assert.equal(w.doc("readme").sync.state, "synced", "its status was written under the lease");
+  assert.equal(readmeOf(w, "hb"), "absent", "the pointer was not");
 });
 
 test("a folder with no README gets no pointer, and its record is not written", async () => {
@@ -6135,18 +6178,23 @@ test("only a live Markdown document at home in the folder is its README: never o
 
 test("a paused mapping's README pointer waits until it resumes", async () => {
   const w = world({ maps: ["hb", "ben"] });
-  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
-  await w.pass();
-  await w.op({ op: "pause", folderId: "hb" });
   w.publish("readme", "hb", { title: "README", ...md("# Handbook\n") });
+  w.publish("guide", "guides", { title: "Guide", ...md("# Guide\n") });
+  await w.pass();
+  assert.deepEqual([readmeOf(w, "hb"), readmeOf(w, "guides")], ["readme", "absent"]);
+  await w.op({ op: "pause", folderId: "hb" });
+  // While Handbook is paused its README goes, and one is named in Guides, as a race past the checks would leave it; Ben's notes still send.
+  w.doc("readme").trashed = { at, by: "u-ana", batch: "b1" };
+  w.doc("guide").fileName = "README.md";
   w.publish("bn", "ben-notes", { by: "ben", ...md("# bn\n") });
   w.clock += MIN;
   await w.pass();
-  assert.equal(readmeOf(w, "hb"), "absent", "nothing of a paused folder is written");
+  assert.equal(w.files()["ben/bn.md"], "# bn\n", "the other mapping was sent and settled");
+  assert.deepEqual([readmeOf(w, "hb"), readmeOf(w, "guides")], ["readme", "absent"], "nothing of a paused folder is written");
   await w.op({ op: "resume", folderId: "hb" });
   w.clock += MIN;
   await w.pass();
-  assert.equal(readmeOf(w, "hb"), "readme");
+  assert.deepEqual([readmeOf(w, "hb"), readmeOf(w, "guides")], ["absent", "guide"]);
 });
 
 test("a folder outside a connected tree never gets one", async () => {
