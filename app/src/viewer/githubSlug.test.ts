@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from "vitest";
 import { OWN_ATTR, SUG_LAYER_ID } from "../brand/dom";
-import { githubSlug, headingByGitHubSlug, headingForFragment, idReaching } from "./githubSlug";
+import { anchorForFragment, githubAnchor, githubSlug, headingByGitHubSlug, idReaching } from "./githubSlug";
 
 function parse(body: string): Document {
   return new DOMParser().parseFromString(`<!DOCTYPE html><html><body>${body}</body></html>`, "text/html");
@@ -87,22 +87,48 @@ describe("headingByGitHubSlug", () => {
   });
 });
 
-describe("headingForFragment", () => {
+describe("anchorForFragment", () => {
   it("is the heading a fragment names by GitHub's anchor, decoded, where nothing in the page has that id or name", () => {
     const doc = parse(`${PAGE}<section id="cafe"><h2>Café crème</h2></section>`);
-    expect(headingForFragment(doc, "costs")).toBe(doc.querySelector("#travel-costs h2"));
-    expect(headingForFragment(doc, "user-content-costs")).toBe(doc.querySelector("#travel-costs h2"));
-    expect(headingForFragment(doc, "caf%C3%A9-cr%C3%A8me")).toBe(doc.querySelector("#cafe h2"));
+    expect(anchorForFragment(doc, "costs")).toBe(doc.querySelector("#travel-costs h2"));
+    expect(anchorForFragment(doc, "user-content-costs")).toBe(doc.querySelector("#travel-costs h2"));
+    expect(anchorForFragment(doc, "caf%C3%A9-cr%C3%A8me")).toBe(doc.querySelector("#cafe h2"));
   });
 
   it("is null where the browser finds its own target: an id or an <a name>, as written or decoded, and for an empty fragment", () => {
     const doc = parse(`${PAGE}<p id="café">x</p><a name="a--b"></a><h2>Elsewhere</h2>`);
     // Bikeshed's own id "notes" is the first Notes section, and keeps working as it always did.
-    expect(headingForFragment(doc, "notes")).toBeNull();
-    expect(headingForFragment(doc, "a--b")).toBeNull();
-    expect(headingForFragment(doc, "caf%C3%A9")).toBeNull();
-    expect(headingForFragment(doc, "")).toBeNull();
-    expect(headingForFragment(doc, "%E0%A4%A")).toBeNull();
+    expect(anchorForFragment(doc, "notes")).toBeNull();
+    expect(anchorForFragment(doc, "a--b")).toBeNull();
+    expect(anchorForFragment(doc, "caf%C3%A9")).toBeNull();
+    expect(anchorForFragment(doc, "")).toBeNull();
+    expect(anchorForFragment(doc, "%E0%A4%A")).toBeNull();
+  });
+});
+
+describe("githubAnchor", () => {
+  /** An author's own anchor, which GitHub's page names `user-content-install`, after a heading GitHub slugs `install` too. */
+  const OWN = `${PAGE}<section id="setup"><h2>Install</h2></section><p><a id="install"></a>Run the installer.</p>`;
+
+  it("takes user-content-<id> to the author's own element of that id first, as GitHub prefixes every id it renders", () => {
+    const doc = parse(OWN);
+    expect(githubAnchor(doc, "user-content-install")).toBe(doc.getElementById("install"));
+    // Bikeshed's own section ids are ids like any other.
+    expect(githubAnchor(doc, "user-content-travel-costs")).toBe(doc.getElementById("travel-costs"));
+  });
+
+  it("and only then to the heading GitHub's slug names", () => {
+    const doc = parse(OWN);
+    expect(githubAnchor(doc, "user-content-costs")).toBe(doc.querySelector("#travel-costs h2"));
+    // Without the prefix, an anchor is a heading's slug alone: the id itself was the caller's to find.
+    expect(githubAnchor(doc, "install")).toBe(doc.querySelector("#setup h2"));
+    expect(githubAnchor(doc, "user-content-nowhere")).toBeNull();
+  });
+
+  it("serves a link's fragment the same way, decoded", () => {
+    const doc = parse(`${OWN}<span id="caf\u00e9"></span>`);
+    expect(anchorForFragment(doc, "user-content-install")).toBe(doc.getElementById("install"));
+    expect(anchorForFragment(doc, "user-content-caf%C3%A9")).toBe(doc.getElementById("caf\u00e9"));
   });
 });
 

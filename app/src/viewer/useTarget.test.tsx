@@ -641,6 +641,13 @@ describe("arriving at a GitHub-style anchor", () => {
     expect(scrolledTo()).toBe(doc.querySelector("#notes-2 h2"));
   });
 
+  it("goes to the author's own element for user-content-<id>, before any heading GitHub's slug names", () => {
+    const doc = page();
+    doc.body.insertAdjacentHTML("beforeend", `<section id="setup"><h2>Install</h2></section><p><a id="install"></a>Run the installer.</p>`);
+    mount(doc, { selectedId: null, annotations: [], hash: "#user-content-install", githubAnchors: true });
+    expect(scrolledTo()).toBe(doc.getElementById("install"));
+  });
+
   it("goes to an element that has the id, as it always did", () => {
     const doc = page();
     doc.body.insertAdjacentHTML("beforeend", `<p id="costs">Costs, as the author named them.</p>`);
@@ -651,6 +658,7 @@ describe("arriving at a GitHub-style anchor", () => {
   it("does nothing in a document that is not synced, as before", () => {
     mount(page(), { selectedId: null, annotations: [], hash: "#costs" });
     mount(page(), { selectedId: null, annotations: [], hash: "#user-content-costs", githubAnchors: false });
+    mount(page(), { selectedId: null, annotations: [], hash: "#user-content-notes" });
     expect(scrollIntoView).not.toHaveBeenCalled();
   });
 });

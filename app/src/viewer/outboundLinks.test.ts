@@ -281,8 +281,10 @@ describe("a link between synced pages, where no click arrives", () => {
  */
 const ANCHORED = `<nav><a id="toc" href="#costs">Costs</a> <a id="uc" href="#user-content-costs" rel="author">Costs</a>
   <a id="half" href="#half-price" target="_self">Half</a> <a id="mine" href="#spending-money">Spending</a>
-  <a id="own" href="#notes">Notes</a> <a id="named" href="#old">Old</a> <a id="none" href="#nowhere">Nowhere</a></nav>
+  <a id="own" href="#notes">Notes</a> <a id="named" href="#old">Old</a> <a id="none" href="#nowhere">Nowhere</a>
+  <a id="inst" href="#user-content-install">Install</a></nav>
   <a name="old"></a>
+  <section id="setup"><h2>Install</h2></section><p><a id="install"></a>Run the installer.</p>
   <section id="travel-costs"><h2>Costs</h2><p>Spend wisely.</p></section>
   <section id="50%-off"><h2>Half price</h2><p>Sometimes.</p></section>
   <section id="spend"><h2 id="spend-heading">Spending money</h2><p>Less.</p></section>
@@ -307,6 +309,10 @@ describe("a GitHub-style anchor in a synced document", () => {
       expect(scroll.mock.contexts, id).toEqual([doc.querySelector("#travel-costs h2")]);
       expect(scroll).toHaveBeenCalledWith({ block: "start" });
     }
+    // GitHub's prefix on an author's own id goes to that element, before the heading it would also slug to.
+    scroll.mockClear();
+    expect(click(doc, "#inst").defaultPrevented).toBe(true);
+    expect(scroll.mock.contexts).toEqual([doc.getElementById("install")]);
     scroll.mockClear();
     // An element of that id, an <a> of that name, and a slug no heading has: the browser's, as before.
     for (const id of ["own", "named", "none"]) expect(click(doc, `#${id}`).defaultPrevented, id).toBe(false);
@@ -340,7 +346,7 @@ describe("a GitHub-style anchor in a synced document", () => {
       const detach = attachOutboundLinks(doc, vi.fn(), undefined, { githubAnchors: true });
       const href = (id: string) => doc.getElementById(id)!.getAttribute("href");
       // The heading's section, which holds no id of its own; the heading's own id where it has one; encoded.
-      expect([href("toc"), href("uc"), href("mine"), href("half")]).toEqual(["#travel-costs", "#travel-costs", "#spend-heading", "#50%25-off"]);
+      expect([href("toc"), href("uc"), href("mine"), href("half"), href("inst")]).toEqual(["#travel-costs", "#travel-costs", "#spend-heading", "#50%25-off", "#install"]);
       // A fragment link stays in the document: no new tab, and the author's target and rel as they were.
       const uc = doc.getElementById("uc")!;
       expect([uc.getAttribute("rel"), uc.hasAttribute("target"), doc.getElementById("half")!.getAttribute("target")]).toEqual(["author", false, "_self"]);

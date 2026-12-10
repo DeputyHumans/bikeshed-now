@@ -466,13 +466,14 @@ describe("the decoration invariant", () => {
         `<section id="travel-costs"><h2>Costs</h2><p>Spend wisely.</p></section>
          <p><a id="toc" href="#costs" rel="author">costs</a>
          <a id="uc" href="#user-content-costs" target="_self">costs</a>
-         <a id="own" href="#s2">down</a></p>`,
+         <a id="own" href="#s2">down</a>
+         <a id="prefixed" href="#user-content-s1" rel="bookmark">up</a></p>`,
       );
       Object.defineProperty(doc, "URL", { configurable: true, value: "https://bikeshed.example/content/d1/v1/index.html" });
       if (deaf) Object.defineProperty(doc, "addEventListener", { configurable: true, value: () => {} });
       const tags = (html: string) => html.match(/<a\b[^>]*>/g) ?? [];
       const authored = tags(doc.body.innerHTML);
-      expect(authored).toHaveLength(3);
+      expect(authored).toHaveLength(4);
 
       const { rerender, getByText, unmount } = render(
         <Harness doc={doc} mode={{ kind: "reading", versionId: "v1", draft: false, sandboxed: true }} />,
@@ -483,6 +484,8 @@ describe("the decoration invariant", () => {
       if (deaf) {
         expect(doc.getElementById("toc")!.getAttribute("href")).toBe("#travel-costs");
         expect(doc.getElementById("uc")!.getAttribute("href")).toBe("#travel-costs");
+        // An author's own id under GitHub's prefix.
+        expect(doc.getElementById("prefixed")!.getAttribute("href")).toBe("#s1");
       }
 
       act(() => {

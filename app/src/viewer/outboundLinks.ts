@@ -3,7 +3,7 @@
 
 import { LINK_ATTR } from "../brand/dom";
 import { refusesListeners } from "./frameWatch";
-import { headingForFragment, idReaching } from "./githubSlug";
+import { anchorForFragment, idReaching } from "./githubSlug";
 
 /**
  * Why the viewer handles these clicks at all
@@ -27,15 +27,16 @@ import { headingForFragment, idReaching } from "./githubSlug";
  * whatever a resolver says.
  *
  * Such a page also links its own headings as GitHub names them (`#costs`, or
- * `#user-content-costs`), which no element here has as its id. In a synced
- * document only, a fragment the browser would find nothing for goes to the
- * heading GitHub's slug names (githubSlug.ts); every fragment it can follow
- * is left to it, as before.
+ * `#user-content-costs`), which no element here has as its id, and an
+ * author's own ids under GitHub's prefix (`#user-content-foo`). In a synced
+ * document only, a fragment the browser would find nothing for goes where
+ * GitHub's page would take it (githubSlug.ts, `githubAnchor`); every fragment
+ * the browser can follow is left to it, as before.
  */
 
 /** How a document's links are read beyond the browser's own rules. */
 export interface LinkOptions {
-  /** A synced document: a fragment that names no element goes to the heading GitHub's anchor names. */
+  /** A synced document: a fragment that names no element goes where GitHub's anchor would (`githubAnchor`). */
   githubAnchors?: boolean;
 }
 
@@ -121,8 +122,8 @@ function resolvedFor(resolve: ((rawHref: string) => string | undefined) | undefi
  * Take every click on a link that leaves `doc` and hand its address to `open`.
  * A link `resolve` answers for, by its href as written, is handed the answer
  * instead, when `followable` accepts it. With `githubAnchors`, a click on a
- * fragment the browser would find nothing for scrolls to the heading GitHub's
- * anchor names, as following it on GitHub would.
+ * fragment the browser would find nothing for scrolls to what GitHub's anchor
+ * names, as following it on GitHub would.
  *
  * On the frame's window, in the capture phase, so it runs before anything the
  * document registered and a trusted document's own handlers cannot let the
@@ -145,10 +146,10 @@ export function attachOutboundLinks(
     // Written as a fragment, it means this document whatever a <base> says its
     // address resolves to.
     if (raw.startsWith("#")) {
-      const heading = options.githubAnchors ? headingForFragment(doc, raw.slice(1)) : null;
-      if (!heading) return;
+      const anchor = options.githubAnchors ? anchorForFragment(doc, raw.slice(1)) : null;
+      if (!anchor) return;
       e.preventDefault();
-      heading.scrollIntoView({ block: "start" });
+      anchor.scrollIntoView({ block: "start" });
       return;
     }
     const resolved = resolvedFor(resolve, raw);
@@ -173,7 +174,7 @@ export function attachOutboundLinks(
  * `resolve` answers for also gets the answer as its `href`, an app page made
  * absolute so no `<base>` in the document can send it elsewhere. With
  * `githubAnchors`, a fragment the browser would find nothing for gets the
- * `#<id>` that reaches the heading GitHub's anchor names (`idReaching`), and
+ * `#<id>` that reaches what GitHub's anchor names (`idReaching`), and
  * keeps its target and rel, since it stays in the document. The author's own
  * `href`, `target` and `rel` are saved in `LINK_ATTR` first, under this
  * page's `MARK`, and put back by the cleanup, by the strip legs
@@ -195,8 +196,8 @@ export function retargetOutboundLinks(
       if (link.hasAttribute(LINK_ATTR)) continue;
       const raw = link.getAttribute("href") ?? "";
       if (raw.startsWith("#")) {
-        const heading = options.githubAnchors ? headingForFragment(doc, raw.slice(1)) : null;
-        const id = heading ? idReaching(heading) : null;
+        const anchor = options.githubAnchors ? anchorForFragment(doc, raw.slice(1)) : null;
+        const id = anchor ? idReaching(anchor) : null;
         if (id === null) continue;
         save(link, raw);
         link.setAttribute("href", `#${encodeURIComponent(id)}`);

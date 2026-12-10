@@ -11,7 +11,7 @@ import { usePrefersReducedMotion } from "../hooks/useMediaQuery";
 import type { Peer } from "../presence";
 import type { Annotation } from "../types";
 import { slideOf, slideOfPeer } from "./deck";
-import { headingByGitHubSlug } from "./githubSlug";
+import { githubAnchor } from "./githubSlug";
 import { formatTarget, parseTarget, slideOfTarget, slideTarget } from "./target";
 import type { FrameMode } from "./frameMode";
 import type { DeckControls } from "./useDeck";
@@ -41,8 +41,10 @@ import type { DeckControls } from "./useDeck";
  *
  * A link lands where its address says, after `#` (`viewer/target.ts`): a
  * section or slide by id, a slide by number, a comment thread; in a synced
- * document, also a heading by GitHub's anchor for it when no element has the
- * id (`viewer/githubSlug.ts`), as Markdown written for GitHub links to one.
+ * document, when no element has the id, also what GitHub's anchor names: an
+ * author's own id under GitHub's `user-content-` prefix, or a heading by
+ * GitHub's slug for it (`viewer/githubSlug.ts`), as Markdown written for
+ * GitHub links to them.
  * Once per arrival — a page load, or the router moving to an address this
  * hook did not write — and never again for a redraw, a peer or a reload of
  * the frame. On a paged deck the address then follows the reader from slide
@@ -85,7 +87,7 @@ export function useTarget(options: {
   /** Open a thread a link named: select it and show the comments. */
   onThread?: (threadId: string) => void;
   onNotice?: (notice: TargetNotice) => void;
-  /** A synced document: an id no element has may name a heading by GitHub's anchor for it. */
+  /** A synced document: an id no element has may be GitHub's anchor for an author's id or a heading. */
   githubAnchors?: boolean;
 }): void {
   const {
@@ -248,7 +250,7 @@ export function useTarget(options: {
       landed();
       return;
     }
-    const el = doc.getElementById(target.id) ?? (githubAnchors ? headingByGitHubSlug(doc, target.id) : null);
+    const el = doc.getElementById(target.id) ?? (githubAnchors ? githubAnchor(doc, target.id) : null);
     if (el) {
       const slide = paged ? slideOf(slides, el) : -1;
       if (slide >= 0) head(slide);

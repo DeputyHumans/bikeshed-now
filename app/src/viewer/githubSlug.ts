@@ -8,10 +8,12 @@ import { OWN_SELECTOR } from "../brand/dom";
  * `#costs`, or `#user-content-costs` as GitHub's page spells the id. Bikeshed
  * names a rendered section by a slug of its own, which an anchor GitHub made
  * often is not, so such a link would land nowhere. In a synced document, a
- * fragment that names no element is matched against GitHub's slug of each
- * heading in turn instead. Bikeshed's own ids never change, and an element
- * that has the id always wins, so every link that worked still lands where it
- * did.
+ * fragment that names no element is read as GitHub reads it instead
+ * (`githubAnchor`): GitHub's page puts `user-content-` before every id an
+ * author writes, so `#user-content-foo` is first the author's own element
+ * `foo`, and only then, as any anchor is, the heading whose GitHub slug it
+ * is. Bikeshed's own ids never change, and an element that has the id always
+ * wins, so every link that worked still lands where it did.
  *
  * It reads the document and writes nothing to it.
  */
@@ -76,30 +78,44 @@ function decoded(fragment: string): string | null {
 }
 
 /**
- * The heading a link written as `#fragment` reaches by GitHub's anchors, or
- * null where the browser finds a target of its own: an element with that id,
- * or an `<a>` with that name, as written or decoded. Null for an empty
- * fragment, which goes to the top of the page.
+ * What a GitHub-style anchor `id`, decoded, names in `doc`, where no element
+ * has that id itself (the caller's to look for first): for
+ * `user-content-<rest>`, the author's own element with the id `<rest>`, since
+ * GitHub's page prefixes every id it renders; otherwise, or when there is
+ * none, the heading whose GitHub slug it is (`headingByGitHubSlug`). Null
+ * when it names neither. The arrival, a click and the WebKit fallback all
+ * come here.
  */
-export function headingForFragment(doc: Document, fragment: string): Element | null {
+export function githubAnchor(doc: Document, id: string): Element | null {
+  const own = id.startsWith(USER_CONTENT) ? id.slice(USER_CONTENT.length) : "";
+  return (own === "" ? null : doc.getElementById(own)) ?? headingByGitHubSlug(doc, id);
+}
+
+/**
+ * What a link written as `#fragment` reaches by GitHub's anchors
+ * (`githubAnchor`), or null where the browser finds a target of its own: an
+ * element with that id, or an `<a>` with that name, as written or decoded.
+ * Null for an empty fragment, which goes to the top of the page.
+ */
+export function anchorForFragment(doc: Document, fragment: string): Element | null {
   const id = decoded(fragment);
   if (fragment === "" || id === null) return null;
   for (const name of new Set([fragment, id])) {
     if (doc.getElementById(name)) return null;
     if (Array.from(doc.getElementsByName(name)).some((el) => el.localName === "a")) return null;
   }
-  return headingByGitHubSlug(doc, id);
+  return githubAnchor(doc, id);
 }
 
 /**
- * The id a link can name to reach `heading`: its own, or else that of the
- * `<section>` around it, where Bikeshed puts a rendered heading's id. Null
- * when neither has one, or when another element has it first and a link
- * would land there instead.
+ * The id a link can name to reach `target`, an anchor's element: its own, or
+ * else that of the `<section>` around it, where Bikeshed puts a rendered
+ * heading's id. Null when neither has one, or when another element has it
+ * first and a link would land there instead.
  */
-export function idReaching(heading: Element): string | null {
-  const doc = heading.ownerDocument;
-  for (const el of [heading, heading.closest("section")]) {
+export function idReaching(target: Element): string | null {
+  const doc = target.ownerDocument;
+  for (const el of [target, target.closest("section")]) {
     if (el?.id && doc.getElementById(el.id) === el) return el.id;
   }
   return null;
