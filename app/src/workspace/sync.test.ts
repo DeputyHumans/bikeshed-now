@@ -601,8 +601,9 @@ describe("the banner, for the people who can fix it", () => {
       fix: "Open it on GitHub to see where it went.",
     });
     expect(itemWords("changed-on-github", "held", { path: "docs/plan.md", detail: ["docs/plan.md"], there: ["docs/roadmap.md"] })).toEqual(renamed("docs/plan.md", "docs/roadmap.md"));
-    // A directory, GitHub's place for it; and one moved on both sides, whose detail names where GitHub moved it (ruling R87).
-    expect(itemWords("changed-on-github", "held", { path: "docs/guide", detail: ["docs/guide/film.mp4"], there: ["docs/manual"] })).toEqual(renamed("docs/guide", "docs/manual"));
+    // A directory, GitHub's place for it, which its status names beside the files in it; and one moved on both sides, whose detail
+    // names where GitHub moved it (ruling R87).
+    expect(itemWords("changed-on-github", "held", { path: "docs/guide", detail: ["docs/guide/film.mp4"], there: ["docs/manual", "docs/manual/film.mp4"] })).toEqual(renamed("docs/guide", "docs/manual"));
     expect(itemWords("changed-on-github", "held", { path: "docs/old/plan.md", detail: ["docs/x/plan.md"], there: ["docs/x/plan.md"] })).toEqual(renamed("docs/old/plan.md", "docs/x/plan.md"));
     expect(syncBanner(held({ detail: ["docs/plan.md"], there: ["docs/roadmap.md"] }), root(), true)?.link).toEqual({ repo: "acme/handbook", branch: "main", path: "docs/roadmap.md" });
     // Still where it was, it was changed: a file, a directory's file, a loose page with the copy GitHub changed beside it.
@@ -611,7 +612,19 @@ describe("the banner, for the people who can fix it", () => {
     expect(itemWords("changed-on-github", "held", { path: "docs/guide", detail: ["docs/guide/a.png"], there: ["docs/guide/index.md"] }).fact).toBe(changed("docs/guide/a.png"));
     expect(itemWords("changed-on-github", "held", { path: "docs/beta.md", detail: ["docs/img/map.png"], there: ["docs/beta.md", "docs/img/map.png"] }).fact).toBe(changed("docs/img/map.png"));
     // A path that only starts the same is no place of its own: docs/plan.md.bak is not docs/plan.md.
-    expect(itemWords("changed-on-github", "held", { path: "docs/guide", detail: ["docs/guide/a.png"], there: ["docs/guide-old/a.png"] })).toEqual(renamed("docs/guide", "docs/guide-old/a.png"));
+    expect(itemWords("changed-on-github", "held", { path: "docs/plan.md", detail: ["docs/plan.md"], there: ["docs/plan.md.bak"] })).toEqual(renamed("docs/plan.md", "docs/plan.md.bak"));
+  });
+
+  it("never names a file inside a directory as where GitHub moved the directory: it says it was renamed, and not where", () => {
+    // Moved on both sides in one pass (ruling R87): its status names the files where GitHub moved them, not the directory.
+    const somewhere = (from: string) => ({
+      fact: `${from} was renamed on GitHub after Bikeshed last sent it, and this document has changed here since. Bikeshed never overwrites a change made there, so its newer versions stay here for now.`,
+      fix: "Open it on GitHub to see where it went.",
+    });
+    expect(itemWords("changed-on-github", "held", { path: "docs/Guides/a", detail: ["docs/Manuals/a/README.md"], there: ["docs/Manuals/a/README.md", "docs/Manuals/a/img/a.png", "docs/Manuals/a/index.md"] })).toEqual(somewhere("docs/Guides/a"));
+    expect(itemWords("changed-on-github", "held", { path: "docs/guide", detail: ["docs/guide/a.png"], there: ["docs/guide-old/a.png"] })).toEqual(somewhere("docs/guide"));
+    // Where the path is already shown, it is "It".
+    expect(attentionFact({ state: "held", reason: "changed-on-github", path: "docs/guide", detail: ["docs/guide/a.png"], there: ["docs/guide-old/a.png"] })).toBe(somewhere("It").fact);
   });
 
   it("the banner never links a path outside there", () => {

@@ -478,6 +478,13 @@ export function itemWords(
         };
       }
       const own = sync.path;
+      // A directory GitHub moved to a place its status doesn't name yet: never a file inside it as where it went (ruling 5b-R32).
+      if (place === false) {
+        return {
+          fact: `${ctx.pathShown ? "It" : own || file || "It"} was renamed on GitHub after Bikeshed last sent it, and this document has changed here since. Bikeshed never overwrites a change made there, so its newer versions stay here for now.`,
+          fix: "Open it on GitHub to see where it went.",
+        };
+      }
       if (place !== undefined && own && place !== own) {
         return {
           fact: `${ctx.pathShown ? "It" : own} was renamed on GitHub to ${place} after Bikeshed last sent it, and this document has changed here since. Bikeshed never overwrites a change made there, so its newer versions stay here for now.`,

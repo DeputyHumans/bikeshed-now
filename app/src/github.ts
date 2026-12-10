@@ -298,18 +298,26 @@ export function gitHubHas(reason: ItemReason | undefined, sync: Pick<DocSync, "t
 /** A path at a document's own place on GitHub: the place itself, or a file inside it, never one that only starts the same. */
 const atOrIn = (path: string, place: string) => path === place || path.startsWith(`${place}/`);
 
+/** A document whose own place is a directory rather than a page: what GitHub holds of it are files inside that place. */
+const isDirectory = (own: string | undefined): own is string => filled(own) && !PAGE_FILE.test(own);
+
 /**
  * Where GitHub has a document now, by the rule that decides its words (app/src/workspace/sync.ts `itemWords`), which is the one
  * the server keeps whole when it cuts `there` (functions/src/lib/github/send.ts `decidingPath`): its own place, `path`, while
- * GitHub holds anything at it or inside it, whatever sorts before it; else the first of `there`, where GitHub moved it. Null when
- * GitHub holds none of it, and undefined for a status that doesn't say (`gitHubHas`).
+ * GitHub holds anything at it or inside it, whatever sorts before it; else where GitHub moved it. For a page that is the first of
+ * `there`. For a directory document it is its directory, never a file in it: the entry of `there` that another entry lies inside,
+ * which only GitHub's place for the document can be, since every other entry is a file. A status that names only files there, as
+ * one written in the pass that sees a move on both sides does (ruling R87), doesn't say where the directory is: false, and its
+ * links go to the mapping's folder. Null when GitHub holds none of it, and undefined for a status that doesn't say (`gitHubHas`).
  */
-export function placeOnGitHub(reason: ItemReason | undefined, sync: Pick<DocSync, "there" | "path">): string | null | undefined {
+export function placeOnGitHub(reason: ItemReason | undefined, sync: Pick<DocSync, "there" | "path">): string | false | null | undefined {
   const has = gitHubHas(reason, sync);
   if (has === undefined) return undefined;
   if (has.length === 0) return null;
   const own = sync.path;
-  return own && has.some((p) => atOrIn(p, own)) ? own : has[0];
+  if (own && has.some((p) => atOrIn(p, own))) return own;
+  if (isDirectory(own)) return has.find((d) => has.some((p) => p.startsWith(`${d}/`))) ?? false;
+  return has[0];
 }
 
 /**
@@ -334,8 +342,9 @@ export function heldOnGitHub(sync: Pick<DocSync, "reason" | "there" | "path" | "
 
 /**
  * A synced document's pages on GitHub, once it has reached there and where it can be found: where its status says GitHub holds it
- * now (`placeOnGitHub`, none when it holds no file of it), otherwise its path once sent, unless its reason says GitHub holds nothing
- * there. Edit only for a page, which GitHub's editor opens. Null when the person's list lacks the root, whose marker names the
+ * now (`placeOnGitHub`, none when it holds no file of it, and the mapping's folder for a directory document GitHub moved to a place
+ * its status doesn't name), otherwise its path once sent, unless its reason says GitHub holds nothing there. Edit only for a page,
+ * which GitHub's editor opens, so never for a directory document. Null when the person's list lacks the root, whose marker names the
  * repository.
  */
 export function docOnGitHub(
@@ -348,12 +357,15 @@ export function docOnGitHub(
   const place = placeOnGitHub(sync.reason, sync);
   if (place === null) return null;
   if (place === undefined && !atOwnPath(sync)) return null;
-  const path = place ?? sync.path;
-  if (!filled(path)) return null;
   const marker = syncRootOf(folders.find((f) => f.folderId === sync.root));
   if (!marker || !filled(marker.repo) || !filled(marker.branch)) return null;
-  const at = (form: GitHubForm) => githubUrl(web, marker.repo!, marker.branch!, path, form);
-  return { view: at("blob"), ...(PAGE_FILE.test(path) ? { edit: at("edit") } : {}), history: at("commits") };
+  const url = (path: string, form: GitHubForm) => githubUrl(web, marker.repo!, marker.branch!, path, form);
+  // Somewhere GitHub moved it that its status doesn't name: the mapping's folder, which holds it, the repository's root included.
+  if (place === false) return { view: url(marker.path ?? "", "tree"), history: url(marker.path ?? "", "commits") };
+  const path = place ?? sync.path;
+  if (!filled(path)) return null;
+  const edits = PAGE_FILE.test(path) && !isDirectory(sync.path);
+  return { view: url(path, "blob"), ...(edits ? { edit: url(path, "edit") } : {}), history: url(path, "commits") };
 }
 
 /**
