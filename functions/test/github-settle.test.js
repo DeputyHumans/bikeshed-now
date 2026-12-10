@@ -204,6 +204,75 @@ test("closed by a person: the next version is exactly GitHub's copy, and the car
   assert.deepEqual([ours(w), said(w, "plan").state], [[], "synced"]);
 });
 
+/** The `draft.dropped` entries a document's history holds. */
+const droppedEntries = (w, id) => [...w.store.entries()].filter(([k, v]) => k.startsWith(`docs/${id}/events/`) && v.type === "draft.dropped").map(([, v]) => v);
+
+test("a merged pull request's settle that drops the draft logs draft.dropped for editors, with pr, merged true, conn and login", async () => {
+  const w = world();
+  await opened(w, { drafted: "# Plan, a draft\n" });
+  w.mergePull(1, { files: { "docs/plan.md": "# Plan, a draft\n" }, login: "dana-k" });
+  await w.kick();
+  const [e, ...rest] = droppedEntries(w, "plan");
+  assert.deepEqual(rest, [], "one entry");
+  assert.equal(e.audience, "editors");
+  assert.deepEqual(e.data, { pr: 1, merged: true, conn: C, login: "dana-k" });
+  assert.equal(e.data.conn, w.store.get("docs/plan/versions/v3").github.conn, "the connection a version carries");
+  assert.equal(e.actor.channel, "github");
+  assert.match(e.actor.via, /merged by @dana-k/);
+  assert.equal(w.doc("plan").draft, undefined);
+});
+
+test("a closed one logs merged false", async () => {
+  const w = world();
+  await opened(w, { drafted: "# Plan, a draft\n" });
+  w.closePull(1, { login: "dana-k" });
+  await w.kick();
+  const [e] = droppedEntries(w, "plan");
+  assert.deepEqual([e.data.pr, e.data.merged, e.data.login], [1, false, "dana-k"]);
+});
+
+test("a deduped settle (dropDraftAlone) logs it too", async () => {
+  const w = world();
+  w.publish("plan", "hb", { title: "Plan", ...html("<p>Plan</p>") });
+  await w.pass();
+  w.push({ "docs/plan.html": "<p>Plan, on GitHub</p>" });
+  const page = Buffer.from("<p>Plan, in Bikeshed</p>");
+  w.publish("plan", "hb", { ...html(page.toString()), extra: { contentHash: listedHash([{ rel: "index.html", data: page }]), hashVersion: 2 } });
+  const prefix = `docs/plan/drafts/${randomBytes(8).toString("hex")}`;
+  w.bucket.objects.set(`${prefix}/index.html`, Buffer.from("<p>Plan, a draft</p>"));
+  w.doc("plan").draft = { baseVersion: "v2", storagePrefix: prefix, entry: "index.html", bytes: 20, updatedByEmail: "ana@example.com" };
+  w.clock += MIN;
+  await w.pass();
+  w.push({ "docs/plan.html": "<p>Plan, in Bikeshed</p>" });
+  w.closePull(1);
+  w.clock += MIN;
+  await w.kick();
+  assert.deepEqual(versions(w, "plan"), ["v1", "v2"], "no version");
+  const [e] = droppedEntries(w, "plan");
+  assert.deepEqual(e.data, { pr: 1, merged: false, conn: C, login: "dana-k" });
+  assert.match(e.actor.via, /closed by @dana-k/);
+  assert.equal(e.audience, "editors");
+});
+
+test("a settle that keeps the draft logs nothing", async () => {
+  const w = world();
+  w.publish("keep", "hb", { title: "Keep", ...md("# Keep\n") });
+  await opened(w, { drafted: "# Plan, a draft\n" });
+  w.push({ "docs/plan.md": null });
+  w.closePull(1);
+  await w.kick();
+  assert.equal(w.doc("plan").draft != null, true, "the draft stays");
+  assert.deepEqual(droppedEntries(w, "plan"), []);
+});
+
+test("a settle with no draft to drop logs nothing", async () => {
+  const w = world();
+  await opened(w);
+  w.closePull(1);
+  await w.kick();
+  assert.deepEqual(droppedEntries(w, "plan"), []);
+});
+
 test("closed with a carried draft when GitHub's copy equals the published version: no version, and the draft is gone", async () => {
   // An HTML page, so the version is its bytes alone, with no rendering of the test's own making beside it.
   const w = world();

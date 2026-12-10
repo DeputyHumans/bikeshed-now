@@ -10,6 +10,8 @@ import type { DocMeta } from "../types";
 const { fetchActivity } = vi.hoisted(() => ({ fetchActivity: vi.fn() }));
 vi.mock("../activity", async () => ({ ...(await vi.importActual<typeof import("../activity")>("../activity")), fetchActivity }));
 vi.mock("../firebase", () => ({ auth: {}, db: {}, rtdb: null }));
+const github = vi.hoisted(() => ({ available: vi.fn() }));
+vi.mock("../github", async (importOriginal) => ({ ...(await importOriginal<typeof import("../github")>()), githubAvailability: github.available }));
 vi.mock("../firestore", async () => ({
   ...(await vi.importActual<typeof import("../firestore")>("../firestore")),
   listDocViewers: async () => [],
@@ -29,11 +31,11 @@ const PAGE2: ActivityItem[] = [
   { id: "e1", type: "version.published", at: at(1), by: "own@example.com", channel: "cli", via: "CLI on mbp", automated: true, version: "v1", origin: "upload" },
 ];
 
-async function open(meta: DocMeta = META, canSeeDetail = true) {
+async function open(meta: DocMeta = META, canSeeDetail = true, repo: { githubRepo?: string | null; emailLower?: string } = {}) {
   render(
     <ToastProvider>
       <MemoryRouter>
-        <StatsPanel meta={meta} canSeeDetail={canSeeDetail} onClose={() => {}} />
+        <StatsPanel meta={meta} canSeeDetail={canSeeDetail} onClose={() => {}} {...repo} />
       </MemoryRouter>
     </ToastProvider>,
   );
@@ -51,6 +53,8 @@ const how = (row: number) =>
   [...document.querySelectorAll("ul.activity-feed")].at(-1)!.querySelectorAll("li")[row].querySelector(".badge-automated")?.getAttribute("title") ?? null;
 
 beforeEach(() => {
+  github.available.mockReset();
+  github.available.mockResolvedValue({ available: true, web: "https://github.example" });
   fetchActivity.mockReset();
   fetchActivity.mockImplementation(async (_doc: string, before?: string) => (before === "c1" ? { items: PAGE2, next: null } : { items: PAGE1, next: "c1" }));
 });
@@ -143,5 +147,40 @@ describe("the Activity feed", () => {
       if (zone === undefined) delete process.env.TZ;
       else process.env.TZ = zone;
     }
+  });
+});
+
+describe("a dropped draft", () => {
+  const DROPPED: ActivityItem = { id: "d1", type: "draft.dropped", at: at(7), by: "own@example.com", channel: "github", via: "GitHub, merged by @dana-k (1a2b3c4)", automated: true, pr: 7, merged: true, conn: "c1", login: "dana-k" };
+  const synced = (conn: string) => ({ ...META, sync: { state: "synced", conn } }) as unknown as DocMeta;
+  const feed = (items: ActivityItem[]) => fetchActivity.mockImplementation(async () => ({ items, next: null }));
+  const link = () => screen.queryByRole("link", { name: "#7" });
+
+  it("links its pull request when the repository is known and the connection is the one the document syncs through", async () => {
+    feed([DROPPED]);
+    await open(synced("c1"), true, { githubRepo: "ana-gh/notes", emailLower: "own@example.com" });
+    expect(rows()[0]).toContain("dropped the draft when pull request #7 was merged by @dana-k");
+    expect(link()?.getAttribute("href")).toBe("https://github.example/ana-gh/notes/pull/7");
+  });
+
+  it("is text when the connection is another one", async () => {
+    feed([DROPPED]);
+    await open(synced("c2"), true, { githubRepo: "ana-gh/notes", emailLower: "own@example.com" });
+    expect(rows()[0]).toContain("pull request #7 was merged");
+    expect(link()).toBeNull();
+  });
+
+  it("is text, and names no repository, when the repository is not known, and asks GitHub's address of nobody", async () => {
+    feed([DROPPED]);
+    await open(synced("c1"), true, { githubRepo: null, emailLower: "own@example.com" });
+    expect(rows()[0]).toContain("pull request #7 was merged");
+    expect(link()).toBeNull();
+    expect(document.body.innerHTML).not.toMatch(/ana-gh|notes|github\.example/);
+    expect(github.available).not.toHaveBeenCalled();
+  });
+
+  it("makes no request for GitHub on a document with no such row", async () => {
+    await open(synced("c1"), true, { githubRepo: "ana-gh/notes", emailLower: "own@example.com" });
+    expect(github.available).not.toHaveBeenCalled();
   });
 });

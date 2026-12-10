@@ -2006,6 +2006,8 @@ export function DocViewer({
         <StatsPanel
           meta={doc.meta}
           canSeeDetail={isDocEditor}
+          githubRepo={repoOf(doc.meta?.sync, trail.folders)}
+          emailLower={emailLower}
           onClose={() => setDialog(null)}
         />
       ) : null}

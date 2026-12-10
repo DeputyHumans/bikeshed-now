@@ -2379,6 +2379,12 @@ class Run {
     }
   }
 
+  /** What the document's history says of the draft this settle lets go: the pull request, how it ended, whose connection, who closed it. */
+  private droppedBy(rec: { pr?: { number?: number } }, docId: string): { pr: number; merged: boolean; conn: string; login: string | null } {
+    const by = this.settledBy.get(docId);
+    return { pr: rec.pr?.number ?? 0, merged: by?.act === "merged", conn: this.p.connId, login: by?.login ?? null };
+  }
+
   private async revise(a: Extract<InboundAction, { kind: "revise" }>, ready: Ready | undefined, memory: Map<string, Outcome>): Promise<void> {
     if (!ready) return;
     const rec = this.mine.get(a.docId)!;
@@ -2408,6 +2414,9 @@ class Run {
       // A draft saved since this pass read the document is Bikeshed's change: refused as stale, it is never replaced. Settling a pull
       // request, the draft it carried goes with it, accepted suggestions and all, and any other is refused so (call 6).
       ...(a.settle?.draft !== undefined ? { dropDraft: a.settle.draft } : { noDraft: true }),
+      // The history says the draft went, in the transaction that drops it (`draft.dropped`, SPEC §27): how the pull request ended and
+      // who closed it, as the settle saw them.
+      ...(a.settle?.draft !== undefined ? { dropped: this.droppedBy(rec, a.docId) } : {}),
       // What was agreed is written with the version, under the lease, so the import is never read as Bikeshed's own change; and so
       // are the open threads it leaves on its base, counted for this head on the connection, which its commit status says however
       // its posts fare (`leftBehind`, lib/github/status.ts). Another head's count starts again from these.

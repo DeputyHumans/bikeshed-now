@@ -15,6 +15,8 @@ const {
   versionEvents,
   encodeCursor,
   decodeCursor,
+  eventActor,
+  eventVisibleTo,
 } = require("../lib/lib/events.js");
 
 const { renameFile } = require("../lib/lib/management.js");
@@ -362,6 +364,20 @@ test("a file renamed on GitHub reads as GitHub's doing, from one name to the oth
   );
   const reader = await w.call("get_changes", VIEWER, { since: cursor }, "tv");
   assert.deepEqual(reader.events.filter((e) => e.type === "file.renamed"), [], "a file's name is its editors' business, as an address is");
+});
+
+test("a dropped draft is the editors' to read, for get_changes as for Activity, and a reader never gets it", async () => {
+  const w = world();
+  const { cursor } = await w.call("get_document", OWNER, {});
+  const via = "GitHub, merged by @dana-k (1a2b3c4)";
+  const actor = eventActor(githubActor({ ownerUid: OWNER.uid, ownerEmail: OWNER.emailLower }, "f1", via));
+  w.store.set("docs/d1/events/dd", { at: Timestamp.now(), type: "draft.dropped", audience: "editors", actor, data: { pr: 4, merged: true, conn: "c1", login: "dana-k" } });
+  const owner = await w.call("get_changes", OWNER, { since: cursor });
+  assert.deepEqual(owner.events.filter((e) => e.type === "draft.dropped").map((e) => [e.pr, e.merged, e.login, e.via]), [[4, true, "dana-k", via]]);
+  const reader = await w.call("get_changes", VIEWER, { since: cursor }, "tv");
+  assert.deepEqual(reader.events.filter((e) => e.type === "draft.dropped"), [], "a reader never gets it");
+  const rec = { audience: "editors" };
+  assert.deepEqual([eventVisibleTo(rec, { editor: true, owner: false }), eventVisibleTo(rec, { editor: false, owner: false })], [true, false]);
 });
 
 test("needsReply names a thread a person spoke last in, and not one an agent or a note ended", async () => {

@@ -52,6 +52,8 @@ test("with the flag off, nothing is read or written", async () => {
 for (const [name, e] of [
   ["a comment.added event", ev("comment.added")],
   ["a doc.renamed event", ev("doc.renamed")],
+  ["a draft.dropped event, which only GitHub's own settle writes", { type: "draft.dropped", actor: { channel: "github" }, data: { pr: 1, merged: true, conn: "c1" } }],
+  ["a draft.dropped event, even from the web", ev("draft.dropped")],
   ["an event GitHub itself caused", { type: "version.published", actor: { channel: "github" } }],
 ]) {
   test(`${name} makes zero reads`, async () => {

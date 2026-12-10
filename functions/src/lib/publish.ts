@@ -24,6 +24,7 @@ import { syncPublicProjection } from "./publicdoc";
 import { randomUUID } from "node:crypto";
 import { FieldValue, type WriteBatch } from "firebase-admin/firestore";
 import { removeDraftSnapshot, retireLiveSession } from "./draft";
+import { addEvent, eventActor } from "./events";
 import { assertWriteAuthority, WriteAuthorityError } from "./writeAuthority";
 import { MAX_BUNDLE_BYTES, MAX_BUNDLE_FILES, MAX_VERSION_BYTES, bucketName } from "../config";
 import { isStageable, storeStaged, type StagedFile, type StagingBucket } from "./staging";
@@ -380,6 +381,11 @@ export async function reviseDocument(args: {
    * deduplicated revise too; any other draft refuses as `noDraft` does. Only settling a pull request asks it (lib/github/ingest.ts).
    */
   dropDraft?: string;
+  /**
+   * What the history says when `dropDraft` lets a draft go (`draft.dropped`, SPEC §27): written in the transaction that deletes it, so
+   * the entry is there exactly when the draft went, and a settle that keeps the draft writes none. Only with `dropDraft`.
+   */
+  dropped?: DroppedDraft;
   /** Read and written in the transaction that makes the version current (SPEC §27); see `commitNewVersion`. */
   alongside?: Alongside;
 }): Promise<UpdateResult | PendingRefusal | AcceptedRefusal | StaleRefusal | EditingRefusal | AuthorityRefusal | SharedNameRefusal | Refused> {
@@ -465,12 +471,13 @@ export async function reviseDocument(args: {
     ...(args.versionFields ? { versionFields: args.versionFields } : {}),
     ...(args.noDraft ? { noDraft: true } : {}),
     ...(args.dropDraft !== undefined ? { dropDraft: args.dropDraft } : {}),
+    ...(args.dropped ? { dropped: args.dropped } : {}),
     ...(args.alongside ? { alongside: args.alongside } : {}),
   });
   if (!("versionId" in committed)) return committed;
   // Nothing to mint: the draft it was told to let go of goes all the same, as it would have with the version.
   if (committed.deduped && args.dropDraft !== undefined) {
-    const kept = await dropDraftAlone(args.db, docRef, baseVersion, args.dropDraft, { actor: args.actor, authorEmail: args.authorEmail, k: args.k, editorsOnly: args.editorsOnly });
+    const kept = await dropDraftAlone(args.db, docRef, baseVersion, args.dropDraft, { actor: args.actor, authorEmail: args.authorEmail, k: args.k, editorsOnly: args.editorsOnly, dropped: args.dropped });
     if (kept) return kept;
   }
   const warnings = await agentsWarnings(docRef, compiled.files);
@@ -853,6 +860,19 @@ export interface UpdateResult {
   instructions?: { path: string; version: string };
 }
 
+/** What a settle tells the history of the draft it let go (`draft.dropped`, SPEC §27): the pull request, how it ended, whose connection, and who closed it. */
+export type DroppedDraft = { pr: number; merged: boolean; conn: string; login: string | null };
+
+/** The editors' entry for a dropped draft, in the transaction that deletes it. It mints no version and emails nobody. */
+function addDroppedDraft(tx: admin.firestore.Transaction, docRef: admin.firestore.DocumentReference, actor: Actor, d: DroppedDraft): void {
+  addEvent(tx, docRef, {
+    type: "draft.dropped",
+    audience: "editors",
+    actor: eventActor(actor),
+    data: { pr: d.pr, merged: d.merged, conn: d.conn, ...(d.login ? { login: d.login } : {}) },
+  });
+}
+
 /** Whether the document's draft is the one a revise was told to let go of (`dropDraft`, SPEC §27). */
 function dropsDraft(prefix: string | undefined, doc: admin.firestore.DocumentData | undefined): boolean {
   const draft = doc?.draft as { storagePrefix?: unknown } | null | undefined;
@@ -870,7 +890,7 @@ async function dropDraftAlone(
   docRef: admin.firestore.DocumentReference,
   base: string,
   prefix: string,
-  who: { actor: Actor; authorEmail: string; k?: string | null; editorsOnly?: boolean },
+  who: { actor: Actor; authorEmail: string; k?: string | null; editorsOnly?: boolean; dropped?: DroppedDraft },
 ): Promise<StaleRefusal | EditingRefusal | AuthorityRefusal | null> {
   const docId = asDocId(docRef.id);
   if ((await docRef.get()).data()?.draft == null) return null;
@@ -890,6 +910,7 @@ async function dropDraftAlone(
       dropped = cur.draft;
       retiredEpoch = String(cur.liveEpoch ?? "initial");
       tx.update(docRef, { draft: FieldValue.delete(), liveEpoch: randomUUID(), updatedAt: now() });
+      if (who.dropped) addDroppedDraft(tx, docRef, who.actor, who.dropped);
       return "dropped" as const;
     });
   } catch (e) {
@@ -952,6 +973,8 @@ export async function commitNewVersion(args: {
    * pull request asks it, for the draft the pull request carried (SPEC §27).
    */
   dropDraft?: string;
+  /** The `draft.dropped` entry written with the drop; see `reviseDocument`. */
+  dropped?: DroppedDraft;
   /**
    * Read in the transaction that makes the version current, after its own
    * checks, and what it answers written there with the version: what GitHub
@@ -1032,6 +1055,8 @@ export async function commitNewVersion(args: {
       const along = args.alongside ? await args.alongside(tx, versionId) : null;
       await mintVersion(tx);
       along?.(tx);
+      // After every read, as a transaction's writes must be; only for the draft this revise was told to let go of.
+      if (args.dropped && dropsDraft(args.dropDraft, cur.data())) addDroppedDraft(tx, docRef, args.actor, args.dropped);
       candidateMayHaveCommitted = true;
     });
   } catch (e) {
