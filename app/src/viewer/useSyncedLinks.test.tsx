@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const { syncedLinks } = vi.hoisted(() => ({ syncedLinks: vi.fn() }));
 vi.mock("../github", async (importOriginal) => ({ ...(await importOriginal<typeof import("../github")>()), syncedLinks }));
 
-import { asksSyncedLinks, carriesMarker, followsGitHubAnchors, forgetSyncedLinks, hrefsToAsk, useSyncedLinks } from "./useSyncedLinks";
+import { asksSyncedLinks, carriesMarker, followsGitHubAnchors, forgetSyncedLinks, githubAnchorsOf, hrefsToAsk, useSyncedLinks } from "./useSyncedLinks";
 import type { FrameMode } from "./frameMode";
 
 const PAGE = "https://bikeshed.example/content/d1/v1/README.html";
@@ -189,6 +189,15 @@ describe("who asks", () => {
     expect(followsGitHubAnchors({ sync: { conn: "" }, format: "markdown" })).toBe(false);
   });
 
+  it("leaves it open while a synced document's format is still on its way, and decides at once for one that isn't synced", () => {
+    // Its format comes with its version, which may arrive after the frame is measured: until then nobody can say.
+    expect(githubAnchorsOf({ sync: MARKED, format: "html", formatSettled: false })).toBeNull();
+    expect(githubAnchorsOf({ sync: MARKED, format: "markdown", formatSettled: true })).toBe(true);
+    expect(githubAnchorsOf({ sync: MARKED, format: "html", formatSettled: true })).toBe(false);
+    expect(githubAnchorsOf({ sync: undefined, format: "html", formatSettled: false })).toBe(false);
+    expect(githubAnchorsOf({ sync: { conn: "" }, format: "markdown", formatSettled: false })).toBe(false);
+  });
+
   it("reads a document as synced only while it carries a marker: a connection's id", () => {
     expect(carriesMarker(MARKED)).toBe(true);
     for (const sync of [undefined, null, { conn: "" }, { conn: 7 as unknown as string }]) expect(carriesMarker(sync), JSON.stringify(sync)).toBe(false);
@@ -201,9 +210,9 @@ describe("DocViewer's wiring", () => {
     expect(source).toMatch(/useSyncedLinks\(\{\s*enabled: asksSyncedLinks\(\{ signedIn, sync: doc\.meta\?\.sync, mode \}\),/);
     // Only a document with a marker reads its links or its anchors as GitHub does (O2); the answer, when there is one, goes with them.
     expect(source).toMatch(/const synced = carriesMarker\(doc\.meta\?\.sync\);/);
-    // GitHub's anchors in a synced Markdown document only, by the version's format.
-    expect(source).toMatch(/const githubAnchors = followsGitHubAnchors\(\{ sync: doc\.meta\?\.sync, format: doc\.format \}\);/);
-    expect(source).toMatch(/links: synced \? \{ resolve: syncedLinkTo, go: navigate, githubAnchors \} : undefined,/);
+    // GitHub's anchors in a synced Markdown document only, by the version's format, left open until that format is settled.
+    expect(source).toMatch(/const githubAnchors = githubAnchorsOf\(\{ sync: doc\.meta\?\.sync, format: doc\.format, formatSettled: doc\.formatSettled \}\);/);
+    expect(source).toMatch(/links: synced \? \{ resolve: syncedLinkTo, go: navigate, githubAnchors: githubAnchors === true \} : undefined,/);
     expect(source).toMatch(/useTarget\(\{[^}]*\n {4}githubAnchors,\n {2}\}\);/);
     const order = ["const syncedLinkTo = useSyncedLinks(", "const annotationLayer = useAnnotationLayer(", "const editor = useInlineEditor("].map((s) => source.indexOf(s));
     expect(order.every((at) => at > 0)).toBe(true);

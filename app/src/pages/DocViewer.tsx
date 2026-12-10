@@ -67,7 +67,7 @@ import { ViewerBanners } from "../components/ViewerBanners";
 import { useLeftBehindBanner } from "../viewer/useLeftBehind";
 import { useDocGitHubEntries } from "../viewer/githubEntries";
 import { useSyncNotice } from "../viewer/useSyncNotice";
-import { asksSyncedLinks, carriesMarker, followsGitHubAnchors, useSyncedLinks } from "../viewer/useSyncedLinks";
+import { asksSyncedLinks, carriesMarker, githubAnchorsOf, useSyncedLinks } from "../viewer/useSyncedLinks";
 import { SelectionFab } from "../components/SelectionFab";
 import { SuggestPopover, popoverPosition, type PopoverPosition } from "../components/SuggestPopover";
 import { acceptSuggestion, claimSuggestion, rejectSuggestion, releaseSuggestion, suggestEdit } from "../suggestions";
@@ -517,9 +517,10 @@ export function DocViewer({
   // page's GitHub-style anchors reach their headings for every reader,
   // whether or not the server has answered; a synced HTML page's fragments
   // are its own, and a document with no marker reads its links as it always
-  // did.
+  // did. Whether it is Markdown comes with its version, which may arrive after
+  // the frame: until then an arrival at an anchor no element has waits.
   const synced = carriesMarker(doc.meta?.sync);
-  const githubAnchors = followsGitHubAnchors({ sync: doc.meta?.sync, format: doc.format });
+  const githubAnchors = githubAnchorsOf({ sync: doc.meta?.sync, format: doc.format, formatSettled: doc.formatSettled });
   const syncedLinkTo = useSyncedLinks({
     enabled: asksSyncedLinks({ signedIn, sync: doc.meta?.sync, mode }),
     account: user?.uid ?? null,
@@ -543,7 +544,7 @@ export function DocViewer({
     },
     shown: othersDrawn,
     blinkSelected: !othersShown && !presenting,
-    links: synced ? { resolve: syncedLinkTo, go: navigate, githubAnchors } : undefined,
+    links: synced ? { resolve: syncedLinkTo, go: navigate, githubAnchors: githubAnchors === true } : undefined,
   });
 
   const presence = usePeerPresence({

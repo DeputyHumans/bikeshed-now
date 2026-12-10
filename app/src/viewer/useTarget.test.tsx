@@ -82,7 +82,7 @@ interface Props {
   threads?: ThreadsState;
   onThread?: (threadId: string) => void;
   onNotice?: (notice: TargetNotice) => void;
-  githubAnchors?: boolean;
+  githubAnchors?: boolean | null;
 }
 
 function mount(doc: Document, initialProps: Props) {
@@ -653,6 +653,31 @@ describe("arriving at a GitHub-style anchor", () => {
     doc.body.insertAdjacentHTML("beforeend", `<p id="costs">Costs, as the author named them.</p>`);
     mount(doc, { selectedId: null, annotations: [], hash: "#costs", githubAnchors: true });
     expect(scrolledTo()).toBe(doc.getElementById("costs"));
+  });
+
+  it("waits for the document's format before an id no element has lands nowhere, then lands on the heading GitHub's slug names", () => {
+    // A synced document's format comes with its version, which can arrive after the frame is measured (an in-app click on a slow
+    // backend): the anchor waits for it instead of landing nowhere for good.
+    const doc = page();
+    const view = mount(doc, { selectedId: null, annotations: [], hash: "#costs", githubAnchors: null });
+    expect(scrollIntoView).not.toHaveBeenCalled();
+    view.rerender({ selectedId: null, annotations: [], hash: "#costs", githubAnchors: true });
+    expect(scrolledTo()).toBe(doc.querySelector("#travel-costs h2"));
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+  });
+
+  it("lands an id an element has without waiting for the format", () => {
+    const doc = page();
+    mount(doc, { selectedId: null, annotations: [], hash: "#travel-costs", githubAnchors: null });
+    expect(scrolledTo()).toBe(doc.getElementById("travel-costs"));
+  });
+
+  it("lands nowhere once the format says the document doesn't read GitHub's anchors, and never moves the reader later", () => {
+    const doc = page();
+    const view = mount(doc, { selectedId: null, annotations: [], hash: "#costs", githubAnchors: null });
+    view.rerender({ selectedId: null, annotations: [], hash: "#costs", githubAnchors: false });
+    view.rerender({ selectedId: null, annotations: [], hash: "#costs", githubAnchors: true });
+    expect(scrollIntoView).not.toHaveBeenCalled();
   });
 
   it("does nothing in a document that is not synced, as before", () => {

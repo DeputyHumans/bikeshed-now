@@ -42,6 +42,16 @@ export function followsGitHubAnchors(input: { sync: Pick<DocSync, "conn"> | null
   return carriesMarker(input.sync) && input.format === "markdown";
 }
 
+/**
+ * `followsGitHubAnchors` for a document whose version may not have answered yet: null while a synced document's format isn't
+ * settled, since it comes with the version, which can arrive after the frame is measured, and an arrival decided on the fallback
+ * format would land nowhere (viewer/useTarget.ts). A document with no marker never reads them, so it is decided at once.
+ */
+export function githubAnchorsOf(input: { sync: Pick<DocSync, "conn"> | null | undefined; format: SourceFormat; formatSettled: boolean }): boolean | null {
+  if (!carriesMarker(input.sync)) return false;
+  return input.formatSettled ? followsGitHubAnchors(input) : null;
+}
+
 /** Whether this opening asks where its links go: a signed-in reader, reading, a document with a marker. */
 export function asksSyncedLinks(input: { signedIn: boolean; sync: Pick<DocSync, "root" | "conn"> | null | undefined; mode: FrameMode }): boolean {
   return input.signedIn && carriesMarker(input.sync) && input.mode.kind === "reading";
