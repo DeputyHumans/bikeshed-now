@@ -144,7 +144,7 @@
 .share-role { margin-left: auto; }
 /* What needs attention under a mapping on the manage view (SPEC §27): a path, then why. */
 .sync-attention { margin: var(--s-1) 0 0; padding-left: var(--s-4); }
-.sync-attention-path { display: block; color: var(--color-ink); }
+.sync-attention-path { display: block; color: var(--color-ink); overflow-wrap: anywhere; }
 .sync-attention-fix { display: block; }
 /* A mapping's line wraps instead of being cut, a long repository name or path anywhere, and ⇄ with what it points to is one
    inline box, so it moves to a line of its own whole (SPEC §27). Only a name wider than the line wraps inside it. */

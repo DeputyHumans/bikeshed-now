@@ -91,7 +91,7 @@
  * commit body is ever logged.
  */
 
-import type { DocumentData, DocumentReference, DocumentSnapshot, Firestore } from "firebase-admin/firestore";
+import type { DocumentData, DocumentReference, DocumentSnapshot, Firestore, QueryDocumentSnapshot } from "firebase-admin/firestore";
 import { FieldPath, FieldValue, Timestamp } from "firebase-admin/firestore";
 import { createHash } from "node:crypto";
 import { isPurged, isTrashed, isUnpublished } from "../acl";
@@ -2812,6 +2812,12 @@ async function execute(s: Send, g: Gathered, reader: Reader): Promise<SendOutcom
  * written, under the lease, only where it doesn't read so already, so a quiet
  * pass writes nothing. `lost` when the pass no longer holds the lease.
  */
+/** Firestore refusing a query for an index it doesn't have yet: gRPC's FAILED_PRECONDITION. */
+const indexMissing = (error: unknown): boolean => {
+  const code = (error as { code?: unknown } | null)?.code;
+  return code === 9 || code === "failed-precondition";
+};
+
 export async function holdPausedWithheld(p: SendPass, conn: DocumentData, paused: [string, DocumentData][]): Promise<"done" | "deadline" | "lost"> {
   if (conn.visibility === "private" || paused.length === 0) return "done";
   const isPublic = publicDoc({ p, conn });
@@ -2820,12 +2826,29 @@ export async function holdPausedWithheld(p: SendPass, conn: DocumentData, paused
   for (const [root, m] of paused) {
     const path = typeof m.path === "string" ? m.path : "";
     let last: [string, string] | undefined;
+    // Every record of the folder, as before the index, while Firestore still builds it: a deploy ships functions before indexes.
+    let whole = false;
+    let lastId: string | undefined;
     for (;;) {
       if (due()) return "deadline";
-      // Only the records naming who listed them: a record at home in the folder names nobody (firestore.indexes.json, items: root, by).
-      let page = connRef.collection("items").where("root", "==", root).where("by", ">", "").orderBy("by").orderBy(FieldPath.documentId()).limit(RECORD_CHUNK);
-      if (last !== undefined) page = page.startAfter(...last);
-      const got = (await page.get()).docs;
+      let got: QueryDocumentSnapshot[];
+      if (whole) {
+        let all = connRef.collection("items").where("root", "==", root).orderBy(FieldPath.documentId()).limit(RECORD_CHUNK);
+        if (lastId !== undefined) all = all.startAfter(lastId);
+        got = (await all.get()).docs;
+      } else {
+        // Only the records naming who listed them: a record at home in the folder names nobody (firestore.indexes.json, items: root, by).
+        let page = connRef.collection("items").where("root", "==", root).where("by", ">", "").orderBy("by").orderBy(FieldPath.documentId()).limit(RECORD_CHUNK);
+        if (last !== undefined) page = page.startAfter(...last);
+        try {
+          got = (await page.get()).docs;
+        } catch (error) {
+          if (!indexMissing(error) || last !== undefined) throw error;
+          console.warn(`[github] paused read: the items index is not ready, every record read: ${p.connId}`);
+          whole = true;
+          continue;
+        }
+      }
       const listings = got.flatMap((d) => {
         const rec = recordOf(d.data());
         return rec?.by !== undefined ? [[d.id, rec] as const] : [];
@@ -2858,7 +2881,8 @@ export async function holdPausedWithheld(p: SendPass, conn: DocumentData, paused
       p.worked = true;
       if (got.length < RECORD_CHUNK) break;
       const end = got[got.length - 1];
-      last = [String(end.get("by")), end.id];
+      if (whole) lastId = end.id;
+      else last = [String(end.get("by")), end.id];
     }
   }
   return "done";

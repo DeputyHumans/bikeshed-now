@@ -4351,8 +4351,9 @@ test("the paused-folder status step stops at the pass's deadline once the pass h
 });
 
 /** `db`, counting the documents its queries answer and its `getAll` reads; a transaction's own reads are the lease's and the write's, not counted. */
-function counting(db) {
+function counting(db, { maxPages = Infinity } = {}) {
   const reads = { queried: 0, got: 0 };
+  let pages = 0;
   const wrap = (o) =>
     new Proxy(o, {
       get(t, k) {
@@ -4361,7 +4362,14 @@ function counting(db) {
         return (...args) => {
           if (k === "getAll") reads.got += args.length;
           const r = v.apply(t, args);
-          if (r && typeof r.then === "function") return r.then((res) => (Array.isArray(res?.docs) && (reads.queried += res.docs.length), res));
+          if (r && typeof r.then === "function")
+            return r.then((res) => {
+              if (!Array.isArray(res?.docs)) return res;
+              // A read that never stops paging fails here, rather than hanging the run.
+              if (++pages > maxPages) throw new Error(`more than ${maxPages} pages read`);
+              reads.queried += res.docs.length;
+              return res;
+            });
           return r && typeof r === "object" ? wrap(r) : r;
         };
       },
@@ -4399,10 +4407,47 @@ test("holdPausedWithheld pages through more listings than a page holds, by who l
   const who = ["u-ana", "u-zed", "u-dana"];
   for (let i = 0; i < 449; i++) w.store.set(`${CONN}/items/l${String(448 - i).padStart(3, "0")}`, { root: "hb", path: `docs/Guides/l${i}.md`, paths: { "index.md": `docs/Guides/l${i}.md` }, version: "v1", by: who[i % 3] });
   const { holdPausedWithheld } = require("../lib/lib/github/send.js");
-  const { db, reads } = counting(w.db);
+  const { db, reads } = counting(w.db, { maxPages: 10 });
   const p = { db, connId: C, holder: "h-test", run: "r-test", worked: false, deadline: w.clock + MIN, now: () => w.clock, restarts: 0, hardStop: w.clock + MIN, gatherStop: w.clock + MIN };
   assert.equal(await w.run(() => holdPausedWithheld(p, w.conn(), [["hb", w.mapping("hb")]])), "done");
   assert.deepEqual(reads, { queried: 450, got: 450 }, "three pages, every listing once");
+});
+
+/** `db`, refusing any query ranged on `by` as Firestore refuses one whose index is still building: FAILED_PRECONDITION. */
+function indexBuilding(db) {
+  const refused = { count: 0 };
+  const wrap = (o, ranged) =>
+    new Proxy(o, {
+      get(t, k) {
+        const v = t[k];
+        if (typeof v !== "function" || k === "runTransaction") return typeof v === "function" ? v.bind(t) : v;
+        return (...args) => {
+          if (k === "get" && ranged) {
+            refused.count++;
+            return Promise.reject(Object.assign(new Error("9 FAILED_PRECONDITION: The query requires an index."), { code: 9 }));
+          }
+          const r = v.apply(t, args);
+          return r && typeof r === "object" && typeof r.then !== "function" ? wrap(r, ranged || (k === "where" && args[0] === "by")) : r;
+        };
+      },
+    });
+  return { db: wrap(db, false), refused };
+}
+
+test("holdPausedWithheld reads every record of a paused folder while Firestore still builds the index, and still holds each listing", async () => {
+  const w = world();
+  await publicTravelInGuides(w);
+  await w.pass();
+  Object.assign(w.mapping("hb"), { state: "paused", reason: "by-owner" });
+  w.doc("travel").visibility = "private";
+  for (let i = 0; i < 3; i++) w.store.set(`${CONN}/items/home${i}`, { root: "hb", path: `docs/h${i}.md`, paths: { "index.md": `docs/h${i}.md` }, version: "v1", commit: w.head().sha });
+  const { holdPausedWithheld } = require("../lib/lib/github/send.js");
+  const { db, refused } = indexBuilding(w.db);
+  const p = { db, connId: C, holder: "h-test", run: "r-test", worked: false, deadline: w.clock + MIN, now: () => w.clock, restarts: 0, hardStop: w.clock + MIN, gatherStop: w.clock + MIN };
+  w.conn().lease = { holder: "h-test", run: "r-test", until: Timestamp.fromMillis(w.clock + MIN) };
+  assert.equal(await w.run(() => holdPausedWithheld(p, w.conn(), [["hb", w.mapping("hb")]])), "done", "the pass goes on");
+  assert.equal(refused.count, 1, "the narrow read is asked once, then every record is read");
+  assert.deepEqual(stateOf(w, "travel").slice(0, 2), ["held", "folder-paused"], "the listing is held all the same");
 });
 
 test("a listing's removal after GitHub's edit to it came in names who added it where its record says, not who lists it now", async () => {
