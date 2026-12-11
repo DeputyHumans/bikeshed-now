@@ -1906,18 +1906,14 @@ test("a landed next whose draft was discarded since, then merged: the discarded 
   assert.deepEqual([w.item("plan").pr.carried, said(w, "plan").state], [{ version: "v2" }, "conflict"]);
 });
 
-// --- A record .bikeshedignore leaves alone (decision 8) ------------------------------------------------------------------------
+// --- A record .bikeshedignore leaves alone (decision 8, rulings 6a-R20 and 6a-R21) ---------------------------------------------------
 
 const SHOWN = "# Plan\n\n![Map](img/map.png)\n";
+const DRAFT = "# Plan, a draft\n\n![Map](img/map.png)\n";
 const MAP_GITHUB = Buffer.concat([PNG, Buffer.from("on GitHub")]);
 const MAP_BIKESHED = Buffer.concat([PNG, Buffer.from("in Bikeshed")]);
 /** Plan as Bikeshed publishes it loose, its map beside it. */
 const shownPlan = (map) => ({ files: { "index.md": SHOWN, "index.html": "<p>Plan</p>", "img/map.png": map }, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
-/** The map a version of plan holds. */
-const mapOf = (w, v) => {
-  const rec = w.store.get(`docs/plan/versions/${v}`);
-  return w.bucket.objects.get(`docs/plan/blobs/${rec.hashes[rec.files.indexOf("img/map.png")]}`);
-};
 
 /**
  * Plan, a page GitHub brought loose with the map it shows, synced. GitHub edits the map, and Bikeshed publishes v2 with a map of its
@@ -1939,55 +1935,82 @@ async function movedOut(w, { drafted: text } = {}) {
 }
 
 /**
- * Pull request #1 finished as when its document leaves sync, nothing settled, and none opened again: Bikeshed's branch deleted, its
- * record's `pr` let go of, the document in no conflict, its versions and any draft as they were, no draft said dropped, and nothing
- * written to the connected branch since GitHub's head was `head`, so nothing of GitHub's where the line leaves it alone is touched;
- * the passes after change nothing.
+ * Pull request #1 of `id` finished as when its document leaves sync, nothing settled, and none opened again: Bikeshed's branch
+ * deleted, its record's `pr` let go of, the document in no conflict, its versions and any draft as they were, no draft said dropped,
+ * and nothing written to the connected branch since GitHub's head was `head`, so nothing of GitHub's where the line leaves it alone is
+ * touched; the passes after change nothing. Its record keeps its place and version: what else it keeps the caller says.
  */
-async function forgotten(w, prefix, comments, head) {
+async function forgotten(w, prefix, comments, head, id = "plan", place = "docs/plan.md") {
   for (let i = 0; i < 3; i++) {
     w.clock += 3 * MIN;
     await w.kick();
   }
-  assert.deepEqual([versions(w, "plan"), w.doc("plan").draft?.storagePrefix, prefix === undefined || drafted(w, prefix), droppedEntries(w, "plan")], [["v1", "v2"], prefix, true, []], "nothing settled, nothing dropped");
-  assert.deepEqual([w.item("plan").pr, said(w, "plan").pr, ours(w)], [undefined, undefined, []], "its pr let go of, Bikeshed's branch deleted");
-  assert.notEqual(said(w, "plan").state, "conflict", "the conflict gone");
+  assert.deepEqual([versions(w, id), w.doc(id).draft?.storagePrefix, prefix === undefined || drafted(w, prefix), droppedEntries(w, id)], [["v1", "v2"], prefix, true, []], "nothing settled, nothing dropped");
+  assert.deepEqual([w.item(id).pr, said(w, id).pr, ours(w)], [undefined, undefined, []], "its pr let go of, Bikeshed's branch deleted");
+  assert.notEqual(said(w, id).state, "conflict", "the conflict gone");
   assert.deepEqual([pulls(w).length, pulls(w)[0].comments], [1, comments], "none opened again");
-  assert.deepEqual([w.item("plan").path, w.item("plan").version, w.head().sha], ["docs/plan.md", "v1", head], "its record as it was, and nothing written on GitHub");
+  assert.deepEqual([w.item(id).path, w.item(id).version, w.head().sha], [place, "v1", head], "its record's place and version as they were, and nothing written on GitHub");
   w.clock += 3 * MIN;
   await w.kick();
-  assert.deepEqual([w.head().sha, pulls(w).length, versions(w, "plan")], [head, 1, ["v1", "v2"]], "the next pass changes nothing");
+  assert.deepEqual([w.head().sha, pulls(w).length, versions(w, id)], [head, 1, ["v1", "v2"]], "the next pass changes nothing");
 }
 
-for (const [ending, map, text] of [
-  ["kept GitHub's map", MAP_GITHUB, undefined],
-  ["took what it carried, the draft and Bikeshed's map", MAP_BIKESHED, "# Plan, a draft\n\n![Map](img/map.png)\n"],
+/** The line goes: the record of `id` is decided again, changed on both sides, and pull request #2 carries Bikeshed's copy. */
+async function lineGoes(w, id = "plan") {
+  w.push({ ".bikeshedignore": null });
+  for (let i = 0; i < 2; i++) {
+    w.clock += MIN;
+    await w.kick();
+  }
+  assert.deepEqual([pulls(w).map((p) => [p.number, p.state]), said(w, id).state, said(w, id).reason, said(w, id).pr], [[[1, "closed"], [2, "open"]], "conflict", "changed-on-github", 2], "changed on both sides: a new pull request");
+}
+
+for (const [ending, map, text, resolve, settled] of [
+  ["kept GitHub's map", MAP_GITHUB, undefined, { "docs/img/map.png": MAP_BIKESHED }, ["v1", "v2"]],
+  ["kept GitHub's map, a draft carried", MAP_GITHUB, DRAFT, { "docs/img/map.png": MAP_BIKESHED }, ["v1", "v2", "v3"]],
+  ["took what it carried, the draft and Bikeshed's map", MAP_BIKESHED, DRAFT, undefined, ["v1", "v2", "v3"]],
 ]) {
   test(`a merged pull request of a document whose path is now ignored is forgotten, its branch deleted, and the conflict gone: the merge ${ending} (decision 8, seeds 95000016 and 97001417)`, async () => {
-    // A settle would read GitHub's copy where the line leaves it alone, and nothing else settles it: it is forgotten, as a pull
-    // request is when its document leaves sync, and never waits for a settle that can't come, its branch and its conflict for good.
+    // Planned nothing while the line leaves its record alone, it is never settled: it is forgotten, as a pull request is when its
+    // document leaves sync, never left waiting for a settle that can't come, its branch and its conflict for good. What the merge
+    // left where Bikeshed has the document is its record's GitHub side, so it is never a copy no record names, nor one the document
+    // is held taken-on-github by, and once the line goes the document converges (ruling 6a-R20).
     const w = world();
     const prefix = await movedOut(w, { drafted: text });
     w.push({ ".bikeshedignore": "/docs/plan.md\n" });
-    const head = w.mergePull(1, { files: { "docs/img/map.png": map } });
+    // Squashed: the fake names a commit by its tree, parents and message alone, so a merge commit would hold already the commit the
+    // next pull request starts with, where GitHub's carries the time too.
+    const head = w.mergePull(1, { method: "squash", files: { "docs/img/map.png": map } });
     await forgotten(w, prefix, [], head);
     assert.equal(pulls(w)[0].merged, true);
-    if (!text) assert.deepEqual(said(w, "plan"), { state: "refused", reason: "ignored", path: "docs/plan.md" }, "left alone, as any document whose record's place the line leaves alone");
+    assert.deepEqual([w.item("plan").moved, said(w, "plan")], ["docs/Guides/plan.md", { state: "refused", reason: "ignored", path: "docs/plan.md" }], "the merge's place its record's GitHub side, and the document left alone");
+    assert.deepEqual([docIds(w), Object.keys(mapped(w)).sort()], [["plan"], ["docs/Guides/plan.md", "docs/img/map.png"]], "no document of its own, and nothing written beside");
+    await lineGoes(w);
+    w.mergePull(2, { method: "squash", ...(resolve ? { files: resolve } : {}) });
+    for (let i = 0; i < 2; i++) {
+      w.clock += MIN;
+      await w.kick();
+    }
+    assert.deepEqual([versions(w, "plan"), said(w, "plan"), ours(w), docIds(w)], [settled, { state: "synced", path: "docs/Guides/plan.md" }, [], ["plan"]]);
+    assert.deepEqual([w.item("plan").path, w.item("plan").moved, w.item("plan").pr, Object.keys(mapped(w)).sort()], ["docs/Guides/plan.md", undefined, undefined, ["docs/Guides/plan.md", "docs/img/map.png"]], "once, where Bikeshed has it");
+    if (text) assert.deepEqual([textOf(w, "plan", "v3"), w.doc("plan").draft], [DRAFT, undefined], "the draft the new pull request carried is its merge's");
   });
 }
 
 test("a pull request a person closed of a document whose path is now ignored is forgotten the same way, the draft it carried kept (decision 8, seed 97001417)", async () => {
   const w = world();
-  const prefix = await movedOut(w, { drafted: "# Plan, a draft\n\n![Map](img/map.png)\n" });
+  const prefix = await movedOut(w, { drafted: DRAFT });
   w.push({ ".bikeshedignore": "/docs/plan.md\n" });
   w.closePull(1);
   await forgotten(w, prefix, [], w.head().sha);
-  assert.deepEqual([pulls(w)[0].merged, said(w, "plan")], [false, { state: "refused", reason: "ignored", path: "docs/plan.md" }]);
+  assert.deepEqual([pulls(w)[0].merged, w.item("plan").moved, said(w, "plan")], [false, undefined, { state: "refused", reason: "ignored", path: "docs/plan.md" }]);
+  await lineGoes(w);
+  assert.equal(w.doc("plan").draft?.storagePrefix, prefix);
 });
 
 test("an open one is closed by Bikeshed with its comment, its branch deleted, and none opens again while the line stands (decision 8)", async () => {
   const w = world();
-  const prefix = await movedOut(w, { drafted: "# Plan, a draft\n\n![Map](img/map.png)\n" });
+  const prefix = await movedOut(w, { drafted: DRAFT });
   w.push({ ".bikeshedignore": "/docs/plan.md\n" });
   const head = w.head().sha;
   await w.kick();
@@ -1995,6 +2018,7 @@ test("an open one is closed by Bikeshed with its comment, its branch deleted, an
   assert.deepEqual([pr.state, pr.merged, pr.comments], ["closed", false, ["Bikeshed closed this: `plan.md` no longer syncs with `main`."]]);
   assert.deepEqual(said(w, "plan"), { state: "refused", reason: "ignored", path: "docs/plan.md" });
   await forgotten(w, prefix, ["Bikeshed closed this: `plan.md` no longer syncs with `main`."], head);
+  await lineGoes(w);
 });
 
 test("a document whose record's place .bikeshedignore leaves alone, moved out in Bikeshed and changed on both sides, opens no pull request: it is left alone until the line goes, then a pull request carries it and settles (decision 8, seeds 95000016 and 97001417)", async () => {
@@ -2028,26 +2052,73 @@ test("a document whose record's place .bikeshedignore leaves alone, moved out in
     w.clock += MIN;
     await w.kick();
   }
-  assert.deepEqual([versions(w, "plan"), mapOf(w, "v3"), said(w, "plan"), ours(w)], [["v1", "v2", "v3"], MAP_GITHUB, { state: "synced", path: "docs/Guides/plan.md" }, []]);
+  const v3 = w.store.get("docs/plan/versions/v3");
+  assert.deepEqual([versions(w, "plan"), w.bucket.objects.get(`docs/plan/blobs/${v3.hashes[v3.files.indexOf("img/map.png")]}`), said(w, "plan"), ours(w)], [["v1", "v2", "v3"], MAP_GITHUB, { state: "synced", path: "docs/Guides/plan.md" }, []]);
   assert.deepEqual([w.item("plan").path, w.item("plan").version, w.item("plan").pr], ["docs/Guides/plan.md", "v3", undefined]);
 });
 
-test("so does a directory document whose page the line leaves alone where its record has it: no pull request opens for it while the line stands (decision 8)", async () => {
-  // Without its page there, ingest reads its record as no document at all, and plans nothing for it (ruling 4b-R16).
-  const deck = (a) => ({ files: { "index.md": "# Deck\n", "index.html": "<p>Deck</p>", "a.txt": a }, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
-  const w = world();
-  w.publish("deck", "hb", deck("A\n"));
-  await w.pass();
-  w.push({ ".bikeshedignore": "/docs/deck/index.md\n" });
-  w.clock += MIN;
-  await w.pass();
-  w.push({ "docs/deck/a.txt": "A, on GitHub\n" });
-  w.publish("deck", "hb", deck("A, in Bikeshed\n"));
-  w.doc("deck").folderId = "guides";
-  const head = w.head().sha;
-  for (let i = 0; i < 2; i++) {
+/** Each directory deck a line leaves alone by its record's page: a Markdown one at index.md, and an HTML one whose page is not an index. */
+const DECKS = [
+  ["a Markdown deck, the line on its index.md", "/docs/deck/index.md", (a) => ({ files: { "index.md": "# Deck\n", "index.html": "<p>Deck</p>", "a.txt": a }, format: "markdown", entry: "index.html", sourceEntry: "index.md" })],
+  ["an HTML deck whose page is slides.html, the line on that page", "/docs/deck/slides.html", (a) => ({ files: { "slides.html": "<section>Deck</section>", "a.txt": a }, format: "html", entry: "slides.html" })],
+];
+
+for (const [kind, line, deck] of DECKS) {
+  test(`so does a directory document whose page the line leaves alone where its record has it, ${kind}: no pull request opens for it while the line stands, and once it goes one carries it and settles (decision 8, ruling 6a-R21)`, async () => {
+    // Without its page there, ingest reads its record as no document at all, and plans nothing for it (ruling 4b-R16); the send reads
+    // the record by the same test, the document's own page included, so it opens no pull request ingest could never settle.
+    const w = world();
+    w.publish("deck", "hb", deck("A\n"));
+    await w.pass();
+    w.push({ ".bikeshedignore": `${line}\n` });
+    w.clock += MIN;
+    await w.pass();
+    w.push({ "docs/deck/a.txt": "A, on GitHub\n" });
+    w.publish("deck", "hb", deck("A, in Bikeshed\n"));
+    w.doc("deck").folderId = "guides";
+    const head = w.head().sha;
+    for (let i = 0; i < 2; i++) {
+      w.clock += MIN;
+      await w.kick();
+    }
+    assert.deepEqual([pulls(w), ours(w), w.head().sha, said(w, "deck")], [[], [], head, { state: "refused", reason: "ignored", path: "docs/deck" }]);
+    // The line goes: changed on both sides, the move and Bikeshed's file carried in a pull request, whose merge settles it.
+    w.push({ ".bikeshedignore": null });
     w.clock += MIN;
     await w.kick();
-  }
-  assert.deepEqual([pulls(w), ours(w), w.head().sha, said(w, "deck")], [[], [], head, { state: "refused", reason: "ignored", path: "docs/deck" }]);
-});
+    assert.deepEqual([pulls(w).map((p) => [p.number, p.state]), said(w, "deck").state, said(w, "deck").pr], [[[1, "open"]], "conflict", 1]);
+    w.mergePull(1, { method: "squash", files: { "docs/deck/a.txt": null } });
+    for (let i = 0; i < 2; i++) {
+      w.clock += MIN;
+      await w.kick();
+    }
+    assert.deepEqual([said(w, "deck"), w.item("deck").path, w.item("deck").pr, ours(w), versions(w, "deck")], [{ state: "synced", path: "docs/Guides/deck" }, "docs/Guides/deck", undefined, [], ["v1", "v2"]]);
+  });
+
+  test(`a merged pull request of a directory document whose page is now ignored, ${kind}, is forgotten as a page's is, and converges once the line goes (decision 8, rulings 6a-R20 and 6a-R21)`, async () => {
+    const w = world();
+    w.publish("deck", "hb", deck("A\n"));
+    await w.pass();
+    w.push({ "docs/deck/a.txt": "A, on GitHub\n" });
+    w.publish("deck", "hb", deck("A, in Bikeshed\n"));
+    w.doc("deck").folderId = "guides";
+    w.clock += MIN;
+    await w.pass();
+    assert.deepEqual([pulls(w).map((p) => [p.number, p.state]), said(w, "deck").state], [[[1, "open"]], "conflict"]);
+    w.clock += MIN;
+    w.push({ ".bikeshedignore": `${line}\n` });
+    // The person keeps GitHub's file where it was, the move otherwise merged.
+    const head = w.mergePull(1, { method: "squash", files: { "docs/deck/a.txt": "A, on GitHub\n" } });
+    await forgotten(w, undefined, [], head, "deck", "docs/deck");
+    assert.deepEqual([w.item("deck").moved, said(w, "deck")], ["docs/Guides/deck", { state: "refused", reason: "ignored", path: "docs/deck" }], "the merge's place its record's GitHub side, and the document left alone");
+    assert.deepEqual(docIds(w).filter((id) => id !== "plan"), ["deck"], "no document of its own");
+    await lineGoes(w, "deck");
+    w.mergePull(2, { method: "squash", files: { "docs/deck/a.txt": null } });
+    for (let i = 0; i < 2; i++) {
+      w.clock += MIN;
+      await w.kick();
+    }
+    assert.deepEqual([said(w, "deck"), w.item("deck").path, w.item("deck").moved, w.item("deck").pr, ours(w), versions(w, "deck")], [{ state: "synced", path: "docs/Guides/deck" }, "docs/Guides/deck", undefined, undefined, [], ["v1", "v2"]]);
+    assert.deepEqual(Object.keys(mapped(w)).filter((p) => p.includes("deck")).sort(), [...Object.keys(deck("").files).filter((f) => f !== "index.html").map((f) => `docs/Guides/deck/${f}`)].sort(), "once, where Bikeshed has it");
+  });
+}

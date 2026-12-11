@@ -174,8 +174,11 @@ import { nameKey } from "./names";
  * the line goes, or once the send has taken a document moved out of such a
  * place to where it is now and its record names only that (ruling 4b-R14).
  * A pull request of its, merged or closed by a person, is let go of, never
- * settled, since a settle reads GitHub's copy where the line leaves it alone:
- * it is forgotten, as when its document leaves sync (decision 8).
+ * settled, since this plan plans nothing for such a record: it is forgotten,
+ * as when its document leaves sync, and what a merge left where Bikeshed has
+ * the document becomes its record's GitHub side, as for any pull request let
+ * go of (decisions 4 and 8, ruling 6a-R20). The record otherwise stays as it
+ * was, and the send refuses the document `ignored` while the line stands.
  * Once the line no longer matches a file its record agrees, the file counts
  * as changed in Bikeshed when its bytes there are something else (`differs`),
  * as a file sent while it was would be, so GitHub's change to it then waits
@@ -392,22 +395,24 @@ export interface InboundPlan {
   metAt: Record<string, string>;
   /**
    * The records .bikeshedignore leaves alone, which this plan planned nothing for: each stays exactly as it is, but for a pull request
-   * GitHub merged or a person closed, let go of (`letGo`, decision 8). Absent when there are none.
+   * GitHub merged or a person closed, let go of with what a merge left as its record's GitHub side (`letGo`, `left`, decision 8,
+   * ruling 6a-R20). Absent when there are none.
    */
   alone?: string[];
   /**
    * Records whose pull request GitHub merged or a person closed, never settled: Bikeshed changed the document since the pull request
    * last carried it, or carried it past the close (`stale`), it is no longer live, or, never sent, GitHub's file went from its place;
-   * or .bikeshedignore leaves the record alone (`alone`), so no settle could read GitHub's copy, and it is forgotten (decision 8).
+   * or .bikeshedignore leaves the record alone (`alone`), so this plan plans nothing for it, and it is forgotten (decision 8).
    * Each pull request is let go of, nothing in Bikeshed dropped, and the document stands as it would with none (call 6), its record as
    * `left` leaves it. Absent when there are none.
    */
   letGo?: string[];
   /**
    * Of those, each whose record changes with the let-go: its place, files and `moved` from now on, none when absent (call 6). Let go of
-   * as stale, Bikeshed having changed it since, what its pull request left on GitHub where it has the document becomes its record's
-   * GitHub side, a file it names that nothing was agreed for agreeing `UNAGREED`; a never-sent document's file gone from where its
-   * pull request carried it, the claim its record kept of GitHub's place for that file goes. Absent when there are none.
+   * as stale, Bikeshed having changed it since, or forgotten, its record left alone (ruling 6a-R20), what its pull request left on
+   * GitHub where it has the document becomes its record's GitHub side, a file it names that nothing was agreed for agreeing `UNAGREED`;
+   * a never-sent document's file gone from where its pull request carried it, the claim its record kept of GitHub's place for that file
+   * goes. Absent when there are none.
    */
   left?: Record<string, { path: string; paths: Record<string, string>; moved?: string }>;
   /**
@@ -566,6 +571,20 @@ export function pageOfRecord(rec: { path: string; paths: Record<string, string> 
   if (shapeOf(rec) === "file") return rec.path;
   if (page) return join(rec.path, page);
   return PAGE_NAMES.map((name) => join(rec.path, name)).find((p) => Object.hasOwn(rec.paths, p));
+}
+
+/**
+ * Whether .bikeshedignore leaves a record alone by what it names: one naming files or a version whose place the line matches, as a
+ * directory when it names one, or whose page does, the document's own `page` beneath a directory's place (`pageOfRecord`), since
+ * without its page a directory reads as no document at all (ruling 4b-R16). A pull request's record alone, for a document never sent,
+ * names no file, and nothing it names is the document's (ruling 5a-R42). The one test both this plan (`partition`) and the send
+ * (lib/github/send.ts `leftAlone`) read a record by, so no record this plan plans nothing for is one the send weighs (decision 8).
+ */
+export function recordLeftAlone(rec: { path: string; paths: Record<string, string>; version: string | null }, page: string | undefined, ignored: Ignored): boolean {
+  if (Object.keys(rec.paths).length === 0 && rec.version === null) return false;
+  if (rec.path !== "" && ignored(rec.path, shapeOf(rec) === "directory")) return true;
+  const at = pageOfRecord(rec, page || undefined);
+  return at !== undefined && ignored(at, false);
 }
 
 /** What a footprint reads of a document: its shape, its page, its kind, and a loose page's version paths. */
@@ -930,12 +949,13 @@ function partition(s: Scope): { decided: Decided[]; left: [string, InboundRecord
     const named = Object.keys(rec.paths ?? {}).length > 0 || rec.version !== null;
     const directory = named ? shapeOf(rec) === "directory" : doc?.shape === "directory";
     const now = doc?.live ? currentPath(doc) : undefined;
-    const pages = [named ? pageOfRecord(rec, doc?.page || undefined) : undefined, directory && now !== undefined && doc?.page ? join(now, doc.page) : undefined];
-    if ([named ? rec.path : undefined, now].some((p) => p !== undefined && p !== "" && ignored(p, directory)) || pages.some((p) => p !== undefined && ignored(p, false))) {
+    const nowAlone = now !== undefined && now !== "" && (ignored(now, directory) || (directory && !!doc?.page && ignored(join(now, doc.page), false)));
+    if (recordLeftAlone(rec, doc?.page, ignored) || nowAlone) {
       alone.add(docId);
-      // Its pull request merged or closed by a person can never settle while the line stands, since a settle reads GitHub's copy
-      // where the line leaves it alone: it is forgotten, as when its document leaves sync, nothing in Bikeshed dropped and nothing of
-      // GitHub's taken, and the document then stands as any the line leaves alone (decision 8).
+      // Planned nothing, its pull request merged or closed by a person is never settled: it is forgotten, as when its document leaves
+      // sync, nothing in Bikeshed dropped and nothing of GitHub's taken in. What a merge left where Bikeshed has the document becomes
+      // its record's GitHub side, as for any pull request let go of instead of settled, so it is never a copy no record names
+      // (decisions 4 and 8, ruling 6a-R20).
       if (rec.settling !== undefined) forgotten.add(docId);
       continue;
     }
@@ -1597,9 +1617,17 @@ export function planInbound(input: InboundInput): InboundPlan {
   const { chain } = s;
   const { decided, left, alone, forgotten, waiting, rehome } = partition(s);
   const { movedFolders, folderTarget } = wholeFolderMoves(s, decided, alone);
-  // A pull request .bikeshedignore leaves alone, merged or closed, is let go of as it stands, its record otherwise as it is (decision 8).
+  // A pull request .bikeshedignore leaves alone, merged or closed, is let go of, never settled: what a merge left where Bikeshed has the
+  // document becomes its record's GitHub side, as a stale let-go's does, its record otherwise as it is (decisions 4 and 8, ruling
+  // 6a-R20). While the line stands the send refuses it `ignored`; once it goes, the record is decided with that side.
   const letGoSet = new Set<string>(forgotten);
   const leftMap = new Map<string, NonNullable<InboundPlan["left"]>[string]>();
+  for (const docId of [...forgotten].sort(byString)) {
+    const doc = s.docs.get(docId);
+    const rec = s.records.get(docId)!;
+    const kept = doc ? leftOnGitHub(s, docId, doc, rec, rec.settling!) : undefined;
+    if (kept) leftMap.set(docId, kept);
+  }
   const decisions = decisionsOf(s, decided, folderTarget, letGoSet, movedFolders, leftMap);
   const leaving = departing(s, input, decided, decisions);
   const gone = new Set(input.mappings.filter((m) => m.gone).map((m) => m.folderId));

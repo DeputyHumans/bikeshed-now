@@ -84,7 +84,8 @@ import { nameKey } from "./names";
  * Why an item isn't synced: the send's own reasons, and the holds ingest gives it. `folder-paused` is a document waiting for the
  * paused folder its record is in, wherever it syncs from now (rulings R65, R70). `ignored` is one .bikeshedignore leaves alone,
  * refused like any refusal, so its record stays as it was until the line goes (lib/github/ignore.ts); so is a live one whose record
- * the line leaves alone, moved where it doesn't, that would stand in a conflict no pull request could settle (`alone`, decision 8).
+ * the line leaves alone, moved where it doesn't, that would stand in a conflict no pull request could settle, or be held only by its
+ * own copy where its record keeps GitHub's place (`alone`, decision 8, ruling 6a-R20).
  * `shared-file` is a loose page sent in part, its change to a copy of a file another page writes staying in Bikeshed
  * (lib/github/shown.ts).
  */
@@ -197,9 +198,11 @@ export interface PlanItem {
   /** The place itself, its record's `moved`: a hold names it as where GitHub has it (`PlannedItem.there`), whatever its reason. */
   moved?: string;
   /**
-   * Live, its record's place, given here, or its record's page one .bikeshedignore leaves alone, though it goes to a place the line
-   * doesn't (lib/github/send.ts `leftAlone`): ingest plans nothing for such a record, so no pull request carrying it could ever settle.
-   * Where it would stand in a conflict, it is refused `ignored` instead, at that place, as one there is (decision 8).
+   * Live, its record's place, given here, or its record's page one .bikeshedignore leaves alone (lib/github/inbound.ts
+   * `recordLeftAlone`), though it goes to a place the line doesn't (lib/github/send.ts `leftAlone`): ingest plans nothing for such a
+   * record, so no pull request carrying it could ever settle. Where it would stand in a conflict, or be held taken-on-github only by
+   * its own copy where its record keeps GitHub's place (`movedTo`), it is refused `ignored` instead, at that place, as one there is
+   * (decision 8, ruling 6a-R20).
    */
   alone?: string;
 }
@@ -709,8 +712,12 @@ export function planOutbound(input: PlanInput, options: PlanOptions = {}): Plan 
     if (!standing) continue;
     // Its record left alone by .bikeshedignore, nothing could ever settle a pull request for it: it is left alone, refused `ignored`,
     // writing nothing and keeping its record, and the pulls step closes one open, or lets go of one closed, as for any document that
-    // stops syncing (decision 8). It goes once nothing holds it, or picks up from its record once the line goes.
-    if (e.item.alone !== undefined && standing.state === "conflict") {
+    // stops syncing (decision 8). So is one only its own copy is in the way of, what a merge left where its record keeps GitHub's
+    // place (`movedTo`, ruling 6a-R20), never held taken-on-github by it. It goes once nothing holds it, or picks up from its record
+    // once the line goes.
+    const ownPlace = e.item.movedTo ?? [];
+    const byOwnCopy = standing.reason === "taken-on-github" && standing.detail.length > 0 && standing.detail.every((p) => ownPlace.includes(p));
+    if (e.item.alone !== undefined && (standing.state === "conflict" || byOwnCopy)) {
       refused.set(docId, { state: "refused", reason: "ignored", detail: [] });
       continue;
     }

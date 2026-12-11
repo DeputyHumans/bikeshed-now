@@ -898,9 +898,10 @@ function remember(w, M, s, before) {
       const r = w.item(id);
       const e = seenNow.get(id);
       if (r?.paths !== undefined && typeof r.path === "string" && ignoredBy(M.ignore, r.path) && e && e.loc !== r.path) M.renamedAlone.add(id);
-      // GitHub having it, away from its record's place, where the line leaves it alone: a move the pass reads as a removal.
+      // GitHub having it, away from its record's place, where the line leaves it alone, while that pass read its record's own place: a
+      // move the pass reads as a removal. One whose own place the line leaves alone keeps its record (rulings 4b-R13, R72).
       const alone = e && (ignoredBy(M.ignore, e.loc) || (e.page !== undefined && ignoredBy(M.ignore, e.page)));
-      if (r?.paths !== undefined && typeof r.path === "string" && alone && e.loc !== r.path) (M.movedAlone.get(id) ?? M.movedAlone.set(id, new Set()).get(id)).add(e.loc);
+      if (r?.paths !== undefined && typeof r.path === "string" && !ignoredBy(M.ignore, r.path) && alone && e.loc !== r.path) (M.movedAlone.get(id) ?? M.movedAlone.set(id, new Set()).get(id)).add(e.loc);
     }
   }
   const paths = Object.keys(w.files());
