@@ -26,24 +26,27 @@ export interface SyncPausedProps {
   url: string;
 }
 
-type Words = { folder: string; repo: string; branch: string };
+type Words = { folder: string; repo: string; branch: string; Branch: string };
 
 /**
  * Why, and what to put right, for each pause Bikeshed makes and mails: the
  * app's words for the same pause (app/src/workspace/sync.ts `pauseWhy`), told
- * to the folder's owner, who has Sync now beside them in GitHub…. `by-owner`,
- * `trashed` and `flag-off` are not here, because they are never mailed: a
- * person chose the first two, and the third is the deployment's.
+ * to the folder's owner, who has Sync now beside them in GitHub…. Each says
+ * what was left alone only where the app's does, and only of Bikeshed's side,
+ * since for a folder, a branch or a repository gone, or many files removed,
+ * GitHub's side did change. `by-owner`, `trashed` and `flag-off` are not here,
+ * because they are never mailed: a person chose the first two, and the third
+ * is the deployment's.
  */
 export const PAUSE_WHY: Readonly<Record<string, (w: Words) => string>> = {
-  deletes: () => "GitHub removed many of its documents at once. Choose Put them in the Trash to remove them here too, or Put them back on GitHub.",
-  "path-gone": (w) => `Its folder on GitHub is gone from ${w.branch}. Put it back on GitHub, choose Put them back on GitHub, or remove ${w.folder}'s sync.`,
+  deletes: () => "GitHub removed many of its documents at once, so nothing was removed here yet. Choose Put them in the Trash to remove them here too, or Put them back on GitHub.",
+  "path-gone": (w) => `Its folder on GitHub is gone from ${w.branch}. Nothing was removed here. Put it back on GitHub, choose Put them back on GitHub, or remove ${w.folder}'s sync.`,
   protected: (w) => `GitHub refused Bikeshed's push to ${w.branch}. Let Bikeshed's App bypass the branch's rules, or connect another branch.`,
   "write-refused": (w) => `GitHub refused Bikeshed's write to ${w.repo}. Check that Bikeshed's App can still write to it, then choose Sync now.`,
   "read-refused": (w) => `GitHub refused to let Bikeshed read ${w.branch} in ${w.repo}. Check that Bikeshed's App can still read it, then choose Sync now.`,
   "tree-too-large": (w) => `A folder synced with ${w.branch} holds more files on GitHub than Bikeshed can list at once. Keep fewer files in it, or sync a smaller folder, then choose Sync now.`,
-  "branch-gone": (w) => `${w.branch} is gone from ${w.repo}. Put the branch back, or connect another branch.`,
-  "ignore-too-large": (w) => `.bikeshedignore in ${w.repo} is over 1 MB, so Bikeshed can't tell what to leave alone. Make it smaller on GitHub.`,
+  "branch-gone": (w) => `${w.Branch} is gone from ${w.repo}. Nothing was removed here. Put the branch back, or connect another branch.`,
+  "ignore-too-large": (w) => `.bikeshedignore in ${w.repo} is over 1 MB, so Bikeshed can't tell what to leave alone. Nothing was changed. Make it smaller on GitHub.`,
   visibility: (w) => `${w.repo} can be read by more people on GitHub than ${w.folder} can here. Make ${w.folder} public, or the repository private, then choose Sync now.`,
   owner: (w) => `${w.folder} syncs as the account that connected it, which no longer owns it, or can't sign in or use GitHub sync. Put that right, then choose Sync now; or remove its sync and connect it again yourself.`,
   "app-removed": (w) => `Bikeshed's GitHub App can't reach ${w.repo} any more. Install the App on ${w.repo} again, then choose Sync now.`,
@@ -57,7 +60,7 @@ const GENERIC = "Open it to see why, and what to put right.";
 /** The sentence for a pause: its own, or the generic one. */
 export function pauseWhy(reason: string | undefined, p: { folder: string; repo?: string; branch?: string }): string {
   const say = reason !== undefined && Object.hasOwn(PAUSE_WHY, reason) ? PAUSE_WHY[reason] : null;
-  return say ? say({ folder: p.folder, repo: p.repo || "the repository", branch: p.branch || "the branch" }) : GENERIC;
+  return say ? say({ folder: p.folder, repo: p.repo || "the repository", branch: p.branch || "the branch", Branch: p.branch || "The branch" }) : GENERIC;
 }
 
 function where(p: SyncPausedProps): string {
@@ -65,7 +68,7 @@ function where(p: SyncPausedProps): string {
 }
 
 function opening(p: SyncPausedProps): string {
-  return `Bikeshed paused syncing ${p.folder} with ${where(p)}. ${pauseWhy(p.reason, p)} Nothing was deleted on either side.`;
+  return `Bikeshed paused syncing ${p.folder} with ${where(p)}. ${pauseWhy(p.reason, p)}`;
 }
 
 const subject = (p: Pick<SyncPausedProps, "folder">) => `Syncing ${p.folder} with GitHub is paused`;
@@ -77,7 +80,8 @@ export function syncPausedSubject(p: Pick<SyncPausedProps, "folder">): string {
 
 export function SyncPaused(p: SyncPausedProps) {
   return (
-    <Layout origin={p.origin} preview={subject(p)} footnote={footer(p)}>
+    // Not governed by email preferences: like an invitation, it is about something the person owns that has stopped.
+    <Layout origin={p.origin} preview={subject(p)} footnote={footer(p)} preferences={false}>
       <Text style={textStyles.heading}>{subject(p)}</Text>
       <Text style={textStyles.paragraph}>{opening(p)}</Text>
       <Button href={p.url} style={textStyles.button}>

@@ -9,7 +9,8 @@ const { fakeFirestore, withFakeAdmin } = require("./fakes.js");
 const { countOps } = require("./opcount.js");
 const { connectionId } = require("../lib/lib/github/ids.js");
 const send = require("../lib/email/send.js");
-const { claimPauseMail } = require("../lib/email/notify.js");
+const notify = require("../lib/email/notify.js");
+const { claimPauseMail } = notify;
 const { PAUSE_WHY, pauseWhy } = require("../lib/email/templates/SyncPaused.js");
 const { PAUSE_MAIL_WINDOW_MS } = require("../lib/config.js");
 const triggers = require("../lib/index.js");
@@ -79,7 +80,7 @@ test("a mapping root going from connected to paused deletes mails the folder's o
   assert.equal(m.subject, "Syncing Handbook with GitHub is paused");
   assert.match(m.text, /^Bikeshed paused syncing Handbook with acme\/handbook on main\. /);
   assert.ok(m.text.includes(PAUSE_WHY.deletes({ folder: "Handbook", repo: "acme/handbook", branch: "main" })), m.text);
-  assert.ok(m.text.includes("Nothing was deleted on either side."));
+  assert.ok(m.text.includes("so nothing was removed here yet."), "what was left alone, as the app says it of this pause");
   assert.ok(m.text.includes(`${ORIGIN}/folder/f1`));
   const all = await wholly(m);
   for (const secret of ["docs/policies", "policies", "secret-plan", "Secret acquisition plan", "connector@example.com", "u-ana", C1]) {
@@ -236,18 +237,68 @@ test("every reason the server can write has a sentence in PAUSE_WHY, or the gene
   }
 });
 
-test("a send that fails is swallowed, and the folder's kicks still go", async () => {
-  send.sendEmail = async () => { throw new Error("provider down"); };
-  const warn = console.warn;
-  console.warn = () => {};
-  try {
+for (const [what, fail] of [
+  ["a send", () => { send.sendEmail = async () => { throw new Error("provider down"); }; }],
+  ["a claim", () => { notify.claimPauseMail = async () => { throw new Error("contention"); }; }],
+]) {
+  test(`${what} that throws is logged, the trigger resolves, and the folder's kicks still go`, async () => {
+    const claim = notify.claimPauseMail;
+    const warn = console.warn;
+    const warned = [];
+    console.warn = (line) => warned.push(line);
+    fail();
+    try {
+      const w = world();
+      const moved = { ...paused("ana", C1, "f1", "repo-gone"), name: "Handbook 2" };
+      await w.write("f1", connected("ana", C1, "f1"), moved);
+      assert.ok([...w.store.keys()].some((k) => k.startsWith("githubKicks/")), "the rename's kick was written");
+      assert.deepEqual(warned, [`[email] sync paused notice failed: ${what === "a send" ? "provider down" : "contention"}`]);
+    } finally {
+      console.warn = warn;
+      notify.claimPauseMail = claim;
+    }
+  });
+}
+
+test("a folder newly connected to a connection already paused is mailed: it is its first pause", async () => {
+  const w = world();
+  // Connecting marks the root with no status; the pass's first status write says the connection's pause.
+  const marked = { ...connected("ana", C1, "f1") };
+  marked.sync = { root: "f1", conn: C1, isRoot: true };
+  await w.write("f1", marked, paused("ana", C1, "f1", "repo-gone"));
+  assert.equal(mailed.length, 1);
+});
+
+test("no mailed reason claims nothing was deleted on GitHub, and only the app's own clauses say what was left alone", async () => {
+  const p = { folder: "Handbook", repo: "acme/handbook", branch: "main" };
+  const SAID = { deletes: "so nothing was removed here yet.", "path-gone": "Nothing was removed here.", "branch-gone": "Nothing was removed here.", "ignore-too-large": "Nothing was changed." };
+  for (const reason of Object.keys(PAUSE_WHY)) {
+    mailed = [];
     const w = world();
-    const moved = { ...paused("ana", C1, "f1", "repo-gone"), name: "Handbook 2" };
-    await w.write("f1", connected("ana", C1, "f1"), moved);
-    assert.ok([...w.store.keys()].some((k) => k.startsWith("githubKicks/")), "the rename's kick was written");
-  } finally {
-    console.warn = warn;
+    await w.write("f1", connected("ana", C1, "f1"), paused("ana", C1, "f1", reason), `n-${reason}`);
+    const text = mailed[0].text;
+    assert.doesNotMatch(text, /either side|on GitHub was (deleted|removed)|nothing was (deleted|removed|changed) (on|in) GitHub/i, `${reason}: claims GitHub's side was left alone`);
+    assert.equal((text.match(/[Nn]othing was/g) ?? []).length, SAID[reason] ? 1 : 0, `${reason}: says what was left alone only where the app does`);
+    if (SAID[reason]) assert.ok(text.includes(SAID[reason]), `${reason}: ${SAID[reason]}`);
   }
+});
+
+test("the branch-gone sentence starts with a capital when the root names no branch", () => {
+  assert.match(pauseWhy("branch-gone", { folder: "Handbook", repo: "acme/handbook" }), /^The branch is gone from acme\/handbook\. /);
+  assert.match(pauseWhy("branch-gone", { folder: "Handbook", repo: "acme/handbook", branch: "main" }), /^main is gone from acme\/handbook\. /);
+});
+
+test("the sync paused email links no email preferences, which don't govern it; the others still do", async () => {
+  const { render } = await import("@react-email/render");
+  const React = require("react");
+  const { SyncPaused } = require("../lib/email/templates/SyncPaused.js");
+  const { Invite } = require("../lib/email/templates/Invite.js");
+  const paused = await render(React.createElement(SyncPaused, { origin: ORIGIN, folder: "Handbook", repo: "acme/handbook", branch: "main", reason: "archived", url: `${ORIGIN}/folder/f1` }));
+  assert.ok(!paused.includes("Manage email preferences"), "the sync paused email links preferences");
+  assert.ok(!paused.includes(`${ORIGIN}/account`));
+  assert.ok(paused.includes("Bikeshed sends at most one a day for each folder."));
+  const invite = await render(React.createElement(Invite, { origin: ORIGIN, inviterEmail: "bo@example.com", subjectTitle: "Plan", kind: "document", role: "viewer", url: `${ORIGIN}/d/plan` }));
+  assert.ok(invite.includes("Manage email preferences"), "the layout still links them by default");
 });
 
 test("githubFolderWrites binds the email key, or a deployed pause could never mail", () => {

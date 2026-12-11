@@ -61,9 +61,11 @@ export interface LayoutProps {
   children: React.ReactNode;
   /** One sentence explaining why this message arrived. */
   footnote: string;
+  /** Whether to link the account's email preferences; false for a message they don't govern. */
+  preferences?: boolean;
 }
 
-export function Layout({ preview, origin, children, footnote }: LayoutProps) {
+export function Layout({ preview, origin, children, footnote, preferences = true }: LayoutProps) {
   return (
     <Html lang="en">
       <Head />
@@ -76,11 +78,16 @@ export function Layout({ preview, origin, children, footnote }: LayoutProps) {
           <Section>{children}</Section>
           <Hr style={styles.rule} />
           <Text style={styles.footer}>
-            {footnote}{" "}
-            <Link href={`${origin}/account`} style={styles.link}>
-              Manage email preferences
-            </Link>
-            .
+            {footnote}
+            {preferences ? (
+              <>
+                {" "}
+                <Link href={`${origin}/account`} style={styles.link}>
+                  Manage email preferences
+                </Link>
+                .
+              </>
+            ) : null}
           </Text>
         </Container>
       </Body>

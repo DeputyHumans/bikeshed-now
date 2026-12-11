@@ -399,8 +399,9 @@ function pausedNow(folderId: string, before: Record<string, unknown> | undefined
  * Mail the folder's owner, at the address their account has now, once a day
  * at most for each folder (email/notify.ts `claimPauseMail`), and nobody else.
  * With email off nothing is claimed and the renderer is never loaded. The
- * claim is a transaction that throws for the platform to retry; the send
- * never throws, so a failed send costs the folder's kicks nothing.
+ * claim is spent before the send, so a send that fails costs that day's
+ * message; the caller catches whatever this throws, so it never retries the
+ * trigger or holds up the folder's kicks.
  */
 async function mailPause(folderId: string, folder: Record<string, unknown>): Promise<void> {
   if (!emailEnabled()) return;
@@ -411,17 +412,13 @@ async function mailPause(folderId: string, folder: Record<string, unknown>): Pro
   if (!to) return;
   const sync = (folder.sync ?? {}) as Record<string, unknown>;
   const text = (v: unknown) => (typeof v === "string" && v !== "" ? v : undefined);
-  try {
-    await sendSyncPaused(to, {
-      folderId,
-      folder: text(folder.name) ?? "A folder",
-      repo: text(sync.repo),
-      branch: text(sync.branch),
-      reason: text(sync.reason),
-    });
-  } catch (e) {
-    console.warn(`[email] send threw: ${(e as Error).message}`);
-  }
+  await sendSyncPaused(to, {
+    folderId,
+    folder: text(folder.name) ?? "A folder",
+    repo: text(sync.repo),
+    branch: text(sync.branch),
+    reason: text(sync.reason),
+  });
 }
 
 /**
@@ -447,7 +444,14 @@ export const githubFolderWrites = onDocumentWritten(
     const is = markerOf(after);
     if (!was && !is) return;
     const folderId = event.params.folderId;
-    if (pausedNow(folderId, before, after)) await mailPause(folderId, after ?? {});
+    if (pausedNow(folderId, before, after)) {
+      // The email never holds up sync: a claim, an import or a send that fails is logged and the kicks still go.
+      try {
+        await mailPause(folderId, after ?? {});
+      } catch (e) {
+        console.warn(`[email] sync paused notice failed: ${(e as Error).message}`);
+      }
+    }
     const same = (k: string) => JSON.stringify(before?.[k] ?? null) === JSON.stringify(after?.[k] ?? null);
     const moved = ["name", "parentId", "trashed", "reach", "ownerEmail"].some((k) => !same(k)) || JSON.stringify(was) !== JSON.stringify(is);
     if (!moved) return;
