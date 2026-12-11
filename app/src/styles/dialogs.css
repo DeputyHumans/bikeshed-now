@@ -200,9 +200,16 @@
 /* What the breaker stopped GitHub removing, a list of paths, goes under the
    row's words and its answers, across the whole row: beside four buttons, a
    laptop's dialog leaves the words' column too narrow for a path, which then
-   breaks mid-word. It starts where the words do, past the 16px icon. */
+   breaks mid-word. So does a row with the breaker's answers and no list: its
+   words take the row beside the 16px icon, and the buttons go beneath them.
+   The list comes before the buttons in the document, so a screen reader hears
+   the paths before the answers; `order` keeps it under them on screen. Both
+   start where the words do, past the icon. No button is in the list, so the
+   order of focus is the order on screen. */
 .member-row-full { flex-wrap: wrap; }
-.member-row-full > .sync-removed { flex: 1 0 100%; padding-left: calc(16px + var(--s-2) + var(--s-4)); }
+.member-row-full > .share-principal { flex: 1 0 calc(100% - 16px - var(--s-2)); }
+.member-row-full > .member-actions { order: 1; flex: 1 0 100%; padding-left: calc(16px + var(--s-2)); }
+.member-row-full > .sync-removed { order: 2; flex: 1 0 100%; padding-left: calc(16px + var(--s-2) + var(--s-4)); }
 
 /* Destructive actions sit below everything else, behind their own confirmation,
    and never share a row with an ordinary one. */
@@ -216,7 +223,8 @@
   /* The buttons wrap under the address rather than squeezing it to nothing. */
   .member-row { flex-wrap: wrap; }
   .member-row .share-principal { flex: 1 0 100%; }
-  /* The words start at the row's edge here, under the icon: so does the list. */
+  /* The words start at the row's edge here, under the icon: so do the buttons and the list. */
+  .member-row-full > .member-actions { padding-left: 0; }
   .member-row-full > .sync-removed { padding-left: var(--s-4); }
 }
 

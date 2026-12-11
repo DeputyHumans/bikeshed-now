@@ -207,6 +207,9 @@ describe("managing a connection", () => {
       expect(within(row).getAllByRole("button").map((b) => b.textContent)).toEqual(["Put them in the Trash", "Put them back on GitHub", "Remove…"]);
       // Wider than a phone in one line: the row of buttons is the one that wraps (dialogs.css .member-actions-wrap, held by e2e a47).
       expect(within(row).getByRole("button", { name: "Remove…" }).parentElement?.classList.contains("member-actions-wrap")).toBe(true);
+      // Its words go across the row and its buttons beneath them, though it lists no paths: beside four buttons, the words' column
+      // is too narrow at a laptop's width (dialogs.css .member-row-full).
+      expect(row.classList.contains("member-row-full")).toBe(true);
       fireEvent.click(rowButton("Handbook", "Put them in the Trash"));
       await waitFor(() => expect(ops()).toEqual(["status", "applyDeletes", "status"]));
       await waitFor(() => expect(rowButton("Handbook", "Put them back on GitHub").disabled).toBe(false));
@@ -225,6 +228,7 @@ describe("managing a connection", () => {
       );
       const row = rowOf(pausedWords("archived", "acme/handbook", "Handbook", true, "main"));
       expect(within(row).getByText("GitHub removed 6 documents from docs/handbook in abcdef0.")).toBeTruthy();
+      expect(row.classList.contains("member-row-full")).toBe(true);
       expect(within(row).getAllByRole("button").map((b) => b.textContent)).toEqual(["Put them in the Trash", "Put them back on GitHub", "Sync now", "Remove…"]);
     });
 
@@ -233,6 +237,8 @@ describe("managing a connection", () => {
       const row = rowOf(pausedWords("path-gone", "acme/handbook", "Handbook", true, "main"));
       expect(within(row).getAllByRole("button").map((b) => b.textContent)).toEqual(["Put them back on GitHub", "Sync now", "Remove…"]);
       expect(within(row).queryByText(/GitHub removed/)).toBeNull();
+      // No breaker, no full row: three buttons leave the words room.
+      expect(row.classList.contains("member-row-full")).toBe(false);
       // GitHub has nothing at its path: the path is said, never linked.
       expect([onGitHub(row).textContent, onGitHub(row).querySelector("a")]).toEqual(["On GitHub: docs/handbook", null]);
       fireEvent.click(rowButton("Handbook", "Put them back on GitHub"));
@@ -248,10 +254,22 @@ describe("managing a connection", () => {
       const list = row.querySelector(".sync-removed") as HTMLElement;
       expect(list.tagName).toBe("UL");
       expect(said.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-      // Across the whole row, under the words and the answers, never in the words' column beside four buttons (dialogs.css .member-row-full).
+      // Across the whole row, never in the words' column beside four buttons (dialogs.css .member-row-full).
       expect([list.parentElement, row.classList.contains("member-row-full")]).toEqual([row, true]);
       expect(row.querySelector(".share-principal")?.contains(list)).toBe(false);
-      expect(within(row).getByRole("button", { name: "Remove…" }).compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      // A screen reader hears how many, the paths, then the answers: the list comes before every button in the document.
+      const before = within(row)
+        .getAllByRole("button")
+        .map((b) => [b.textContent, Boolean(list.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)]);
+      expect(before).toEqual([
+        ["Put them in the Trash", true],
+        ["Put them back on GitHub", true],
+        ["Remove…", true],
+      ]);
+      // On screen it stays under the answers: `order` puts the buttons, then the list, after the words.
+      const css = readFileSync(resolve(__dirname, "../styles/dialogs.css"), "utf8");
+      const orderOf = (sel: string) => Number(new RegExp(`\\.member-row-full > \\.${sel}\\s*\\{[^}]*order:\\s*(\\d+)`).exec(css)?.[1]);
+      expect([orderOf("member-actions"), orderOf("sync-removed")]).toEqual([1, 2]);
       expect([...list.querySelectorAll("li")].map((li) => li.textContent)).toEqual([...items, andMore(7)]);
       expect(andMore(7)).toBe("and 7 more");
       // Every one listed: nothing more to say.
@@ -264,7 +282,8 @@ describe("managing a connection", () => {
       await manage({ ...STATUS, state: "paused", reason: "deletes", mappings: [pausedLine("deletes", { deletes: { count: 6, head: HEAD } })] }, root(HANDBOOK, "paused", "deletes"));
       expect(screen.queryByText("GitHub removed 6 documents from docs/handbook in abcdef0.")).toBeTruthy();
       expect(document.querySelector(".sync-removed")).toBeNull();
-      expect(rowOf(pausedWords("deletes", "acme/handbook", "Handbook", true, "main")).classList.contains("member-row-full")).toBe(false);
+      // Its words still go across the row, whether or not it lists paths.
+      expect(rowOf(pausedWords("deletes", "acme/handbook", "Handbook", true, "main")).classList.contains("member-row-full")).toBe(true);
     });
 
     it("keeps Put them back on GitHub for a folder gone from GitHub while its connection is paused, by the mapping's own gone", async () => {

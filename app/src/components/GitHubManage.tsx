@@ -255,11 +255,13 @@ export function ManageConnection({ folder, folders, web = GITHUB_WEB, onClose }:
             const gone = state === "paused" && (reason === "path-gone" || line.gone === true);
             // Sync now would act on this pause alone, which only its two answers end: they stand in its place.
             const answersOnly = state === "paused" && reason === "deletes";
-            // What GitHub removed is listed across the whole row, under its words and its answers: beside four buttons, the words'
-            // column is too narrow for a path at a laptop's width, which then breaks mid-word (dialogs.css .member-row-full).
+            // A row with the breaker's answers puts its words across the row and its buttons beneath them: beside four buttons, the
+            // words' column is too narrow at a laptop's width, and a path in it breaks mid-word. What GitHub removed is listed across
+            // the row too, under the answers on screen but before them in the document, so a screen reader hears how many, the paths,
+            // then the two answers (dialogs.css .member-row-full).
             const listed = removed !== undefined && (removed.items ?? []).length > 0;
             return (
-              <li key={line.folderId} className={listed ? "member-row member-row-full" : "member-row"}>
+              <li key={line.folderId} className={removed !== undefined ? "member-row member-row-full" : "member-row"}>
                 <Icon name="sync" size={16} />
                 <span className="share-principal">
                   <SyncLine parts={mappingParts(repo, status.branch, line.path, line.name)} id={described} />
@@ -281,6 +283,7 @@ export function ManageConnection({ folder, folders, web = GITHUB_WEB, onClose }:
                   {/* Once it no longer syncs, what it listed is no longer so; while it is being disconnected, it still is. */}
                   {state !== "disconnected" ? <Attention line={line} folders={folders} link={(path) => onGitHubUrl(web, repo, status.branch, path)} pull={(n) => pullUrl(web, repo, n)} /> : null}
                 </span>
+                {listed ? <Removed count={removed.count} items={removed.items ?? []} /> : null}
                 {/* Two answers and Remove… are wider than a phone: they wrap (dialogs.css). */}
                 <span className="member-actions member-actions-wrap">
                   {mine ? (
@@ -314,7 +317,6 @@ export function ManageConnection({ folder, folders, web = GITHUB_WEB, onClose }:
                     </button>
                   ) : null}
                 </span>
-                {listed ? <Removed count={removed.count} items={removed.items ?? []} /> : null}
               </li>
             );
           })}
