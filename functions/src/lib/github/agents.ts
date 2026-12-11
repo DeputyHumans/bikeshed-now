@@ -5,7 +5,8 @@ import type { DocumentData, DocumentSnapshot, Firestore } from "firebase-admin/f
 import { canReadFolder, type FolderAclData } from "../acl";
 import { connectionRef } from "./lease";
 import { githubUrl, httpWeb } from "./links";
-import { isMappingRoot, markerOf, type SyncMarker } from "./marker";
+import { isMappingRoot, markerOf, viaOf, type SyncMarker } from "./marker";
+import { githubSync } from "../../config";
 import { sendWouldHold } from "../placements";
 
 /**
@@ -188,7 +189,9 @@ export interface AccessGithub {
   /** The repository and who can read it there: only for a caller who can read the mapping's root folder. */
   repo?: string;
   visibility?: "public" | "internal" | "private";
-  /** The repository would withhold it, by the rule the send holds it by. */
+  /** Exactly when `repo` is absent: it goes to GitHub, and this caller isn't told where. */
+  unnamed?: true;
+  /** Filed here by somebody, it syncs through their listing, and the repository would withhold it, by the rule the send holds it by. */
   withheld?: true;
   /** The flag is off: nothing goes until it is on again. */
   paused?: true;
@@ -201,24 +204,30 @@ const VISIBILITIES: readonly string[] = ["public", "internal", "private"];
  * write: nothing at all for a document with no marker, which then costs no
  * read, nor for one whose mapping is being removed or whose connection is
  * gone, since nothing goes from there. Otherwise it is there, so its presence
- * says the document goes to GitHub, and an empty one says no more than that,
- * to a caller who can't read the mapping's root folder, as the first-publish
- * notice tells them "It also goes to GitHub." `repo` and `visibility` follow
- * `documentGithub`'s rule; `visibility` is the connection's, which the send
- * decides by, so it can't disagree with `withheld`, the send's own rule
+ * says the document goes to GitHub, and it is never empty: `repo` and
+ * `visibility` follow `documentGithub`'s rule, and a caller who can't read the
+ * mapping's root folder is told `unnamed: true` instead, as the first-publish
+ * notice tells them "It also goes to GitHub." `visibility` is the
+ * connection's, which the send decides by. `withheld` only for a document
+ * that syncs through somebody's listing (`via`), the one the send holds back
+ * from a repository that may not hold it (`d.placed`, `send.ts`), by its rule
  * (`sendWouldHold`, which reads the document's home folder only when that
- * decides). `paused` while the flag is off.
+ * decides); one stored in the synced folder is never withheld, since a
+ * folder that may not be in its repository pauses the whole mapping
+ * instead. `paused` while the flag is off.
  */
 export async function accessGithub(ctx: Reader, data: DocumentData): Promise<AccessGithub | null> {
   const marker = markerOf(data);
   if (!marker) return null;
   const { conn, still, named } = await mappingOf(ctx, marker);
   if (!still || !conn) return null;
-  const { withheld, paused } = await sendWouldHold(ctx.db, conn, data);
+  // The send holds back only a document somebody else filed here, which syncs through their listing: its marker's `via`.
+  const withheld = viaOf(data) !== null && (await sendWouldHold(ctx.db, conn, data)).withheld;
+  const paused = githubSync() === "off";
   const visibility = typeof conn.visibility === "string" && VISIBILITIES.includes(conn.visibility) ? (conn.visibility as AccessGithub["visibility"]) : undefined;
   return {
-    ...(named ? { repo: conn.repoFullName as string, ...(visibility ? { visibility } : {}) } : {}),
+    ...(named ? { repo: conn.repoFullName as string, ...(visibility ? { visibility } : {}) } : { unnamed: true as const }),
     ...(withheld ? { withheld: true as const } : {}),
-    ...(paused ? { paused } : {}),
+    ...(paused ? { paused: true as const } : {}),
   };
 }

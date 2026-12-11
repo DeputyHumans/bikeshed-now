@@ -454,7 +454,7 @@ test("a publish into a synced folder answers access.github with the repository a
     // Ana edits Contracts alone: she can't read the mapped folder, so she learns it goes to GitHub, never where.
     await call("set_folder_access", OWNER, { id: "C", add: [{ principal: ANA.emailLower, role: "editor" }] });
     const hers = await call("publish_document", ANA, { title: "Notes", id: "notes", content: "# Notes\n", folder: "C" });
-    assert.deepEqual(hers.access.github, {});
+    assert.deepEqual(hers.access.github, { unnamed: true }, "never an empty object");
     for (const secret of ["acme", "handbook", '"visibility":"private"', "github.com"]) assert.ok(!JSON.stringify(hers).includes(secret), secret);
 
     // Every writer that answers access says the same: a move, a fork and a template copy's first publish read it after the write.
@@ -476,14 +476,29 @@ test("a publish into a synced folder answers access.github with the repository a
   }));
 });
 
-test("a publish into a public repository's folder of a private document answers withheld", async () => {
+test("a private document filed into a public repository's folder by somebody else answers withheld", async () => {
+  await withFlag("everyone", () => withWorld(async ({ store, call }) => {
+    repoIs(store, "public");
+    // Ana's own private document, shared with the owner as an editor, who files it in Contracts, giving its people access:
+    // it syncs through that listing, and a public repository may not hold it.
+    await call("set_folder_access", OWNER, { id: "P", add: [{ principal: ANA.emailLower, role: "editor" }] });
+    await call("publish_document", ANA, { title: "Travel", id: "travel", content: "# Travel\n", folder: "P" });
+    await call("set_document_access", ANA, { id: "travel", add: [{ principal: OWNER.emailLower, role: "editor" }] });
+    const filed = await call("move_document", OWNER, { id: "travel", folder: "C", role: "viewer" });
+    assert.equal(store.get("docs/travel").sync.via, "C", "it syncs through the owner's listing");
+    assert.deepEqual(filed.access.github, { repo: REPO, visibility: "public", withheld: true });
+    // Public itself, it goes.
+    await call("set_document_visibility", ANA, { id: "travel", visibility: "public" });
+    assert.deepEqual((await call("move_document", OWNER, { id: "travel", folder: "C", role: "viewer" })).access.github, { repo: REPO, visibility: "public" });
+  }));
+});
+
+test("a private document stored in a public repository's folder is never withheld: the folder's own visibility pauses the mapping instead", async () => {
   await withFlag("everyone", () => withWorld(async ({ store, call }) => {
     repoIs(store, "public");
     const got = await call("publish_document", OWNER, { title: "Plan", id: "plan", content: "# Plan\n", folder: "R" });
-    assert.deepEqual(got.access.github, { repo: REPO, visibility: "public", withheld: true });
-    // Public itself, it goes.
-    await call("set_document_visibility", OWNER, { id: "plan", visibility: "public" });
-    assert.deepEqual((await call("move_document", OWNER, { id: "plan", folder: "C" })).access.github, { repo: REPO, visibility: "public" });
+    assert.equal(store.get("docs/plan").sync.via, undefined, "stored there, not filed");
+    assert.deepEqual(got.access.github, { repo: REPO, visibility: "public" });
   }));
 });
 
