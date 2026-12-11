@@ -63,6 +63,9 @@ export const EMAIL_ROUTES = Object.freeze([
   { id: "team-members", methods: "unsafe", path: /^\/team-members\/*$/, reason: "sends email: POST /team-members (invitations)" },
   { id: "verify", methods: "*", path: /^\/verify(\/.*)?$/, reason: "sends email: /verify/* (verification codes)" },
   { id: "purge", methods: "unsafe", path: /^\/purge\/*$/, reason: "sends email and deletes forever: POST /purge (a code to delete from the Trash)" },
+  // Connecting is the only way a folder becomes synced, and a synced folder's pause emails its owner (githubFolderWrites).
+  // GET /github, whether sync is available, stays allowed: the app and A22.2's consent page ask it.
+  { id: "github", methods: "unsafe", path: /^\/github\/*$/, reason: "refused on production: POST /github (connecting a folder to GitHub, whose pauses email the folder's owner)" },
 ]);
 
 /** Identity Toolkit methods that send mail or create unverified accounts, on any host. */
@@ -145,6 +148,9 @@ export const RTDB_REST = Object.freeze({
 /** Firestore triggers that send email, and how the guard covers each. */
 export const TRIGGER_COVERAGE = Object.freeze({
   "docs/{docId}/versions/{versionId}/annotations/{annId}/comments/{commentId}": "quiet-doc",
+  // githubFolderWrites mails a folder's owner when its sync pauses, and only a folder connected through POST /github is synced:
+  // covered while the email route "github" refuses that, which selftest/guard.test.mjs parity holds it to.
+  "folders/{folderId}": "github-refused",
 });
 
 /** CLI commands by what they do. The CLI reaches the deployment through /mcp. */
