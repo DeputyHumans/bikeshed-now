@@ -3551,15 +3551,15 @@ async function dryRunAs(w, channel, folderId, who = "dana") {
   return { answer, read };
 }
 
-// The answer is the app's: an agent's channel gets what it got before GitHub sync, so no agent-facing answer reads a marker (O4).
+// The answer is the app's, on every channel: an agent tells its person who gains access before anyone does, a repository's readers among them.
 for (const channel of ["mcp", "cli", "api", "app"]) {
-  test(`a filing's dry run through an agent's channel says nothing of GitHub and reads no connection: ${channel}`, async () => {
+  test(`a filing's dry run through an agent's channel says what the browser is told: ${channel}`, async () => {
     const w = world();
     await bens(w, "travel");
     const { answer, read } = await dryRunAs(w, channel, "guides");
     assert.equal(answer.dryRun, true);
-    assert.equal("github" in answer, false, "no answer about GitHub for an agent");
-    assert.equal(read.includes("githubConnections"), false, "no connection read");
+    assert.deepEqual(answer.github, { withheld: false }, "the browser's answer, for an agent too");
+    assert.equal(read.includes("githubConnections"), true, "the connection read, as the browser's dry run reads it");
     // The browser's own dry run of the same filing has it.
     assert.deepEqual((await dryRunAs(w, "web", "guides")).answer.github, { withheld: false });
   });
@@ -3574,8 +3574,8 @@ test("a filing's dry run in the browser while the flag is off reads as paused, a
   // What the flag doesn't change is said as ever: a public repository still withholds a private document.
   Object.assign(w.store.get(CONN), { visibility: "public", private: false });
   assert.deepEqual((await dryRunAs(w, "web", "guides")).answer.github, { withheld: true, paused: true });
-  // And an agent still gets nothing of GitHub.
-  assert.equal("github" in (await dryRunAs(w, "mcp", "guides")).answer, false);
+  // And an agent is told the same.
+  assert.deepEqual((await dryRunAs(w, "mcp", "guides")).answer.github, { withheld: true, paused: true });
 });
 
 test("a filing's dry run outside every synced tree says nothing of GitHub and reads no connection", async () => {

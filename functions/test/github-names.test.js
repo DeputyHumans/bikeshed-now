@@ -812,13 +812,15 @@ test("a document moving outside every tree, or never sent, costs exactly what it
   };
   const HTTP = { reads: 8, writes: 5, transactions: 2, batches: 0 };
   const MCP = { reads: 11, writes: 5, transactions: 2, batches: 0 };
+  // Marked by the move, its answer's access.github reads its mapping's root and connection: the two reads a marked item costs.
+  const MCP_SYNCED = { ...MCP, reads: MCP.reads + 2 };
   const rows = [
     ["a document never sent, into an unsynced folder", (w) => w.post(organize, { kind: "doc", id: "m", op: "move", targetFolderId: "b" }), HTTP],
     ["a named document, into an unsynced folder holding its namesakes", (w) => w.post(organize, { kind: "doc", id: "f", op: "move", targetFolderId: "b" }), HTTP],
     ["a document never sent, into a synced folder", (w) => w.post(organize, { kind: "doc", id: "m", op: "move", targetFolderId: "hb" }), HTTP],
     ["an agent moves a document never sent, into an unsynced folder", (w) => w.tool("move_document", { id: "m", folder: "b" }), MCP],
     ["an agent moves a named document, into an unsynced folder holding its namesakes", (w) => w.tool("move_document", { id: "f", folder: "b" }), MCP],
-    ["an agent moves a document never sent, into a synced folder", (w) => w.tool("move_document", { id: "m", folder: "hb" }), MCP],
+    ["an agent moves a document never sent, into a synced folder", (w) => w.tool("move_document", { id: "m", folder: "hb" }), MCP_SYNCED],
   ];
   for (const [label, act, cost] of rows) {
     const w = world(measured);

@@ -17,7 +17,9 @@ import { fileDocument } from "../../lib/placements";
 import { folderGithub } from "../../lib/github/agents";
 import { ROLES } from "../../lib/access";
 import { renameDocument, TITLE_LIMIT } from "../../lib/rename";
-import { refuseSyncedName } from "../../lib/management";
+import { refuseSyncedName, renameFile } from "../../lib/management";
+import { markerOf } from "../../lib/github/marker";
+import { FILE_NAME_EDITORS, NO_FILE_NAME } from "../../lib/github/names";
 import * as admin from "firebase-admin";
 import { bucketName } from "../../config";
 import { changeAddress, isAddressRefusal, TAKEN, type AddressState, type ClaimBucket } from "../../lib/address";
@@ -257,8 +259,8 @@ export const FOLDER_TOOLS: ToolDefinition[] = [
       "File a document in a folder. Its owner moves it there (OMIT `folder` for the root), which changes who can read it: that folder's people, link and public level. " +
       "Anyone else it is shared with files it in a folder of their own that they can edit: it stays where its owner keeps it and is listed there too (`placed: true`); OMIT `folder` to take your listing out. " +
       "Its link and public level never reach a listing, and nobody is emailed. `removeFrom` takes it out of a folder you can edit. " +
-      AGENTS_RULE_ACCESS + " Run `dryRun` first: it says who would gain and lose access (`gains`, `loses`) and changes nothing; tell your person before anyone gains it. " +
-      "The result says where it is and who can read it (`access`).",
+      AGENTS_RULE_ACCESS + " Run `dryRun` first: it says who would gain and lose access (`gains`, `loses`), and for a folder synced with GitHub whether its repository would take it (`github`), and changes nothing; tell your person before anyone gains it. " +
+      "The result says where it is and who can read it (`access`); in a folder synced with GitHub, `access.github` says it goes to the repository, and names it when you can read the folder that syncs.",
     inputSchema: {
       type: "object",
       required: ["id"],
@@ -296,7 +298,8 @@ export const FOLDER_TOOLS: ToolDefinition[] = [
       "Change a document's title, its address, or both. The title is the name the workspace lists it under, and whoever may edit may change it. " +
       "The address is the part of its link after /d/: only its owner may change it, to one no other document holds, and a document has up to 10 in its life. " +
       "Its id never changes, and every address it has had still reaches it unless its owner retires that one, so links already sent keep working. " +
-      "An HTML document's own <title> is part of its content and stays as written; link previews still show that one.",
+      "An HTML document's own <title> is part of its content and stays as written; link previews still show that one. " +
+      "In a folder synced with GitHub, its editors may also rename its file, `fileName`, its name in its folder here and on GitHub, on its own: a title or an address never renames it.",
     inputSchema: {
       type: "object",
       required: ["id"],
@@ -308,15 +311,33 @@ export const FOLDER_TOOLS: ToolDefinition[] = [
           description:
             "The new address, its owner's alone: lowercase letters, digits and hyphens between them, up to 60 characters. Its own id moves it back there. Optional.",
         },
+        fileName: {
+          type: "string",
+          description:
+            "The new file name of a document in a folder synced with GitHub, its editors' alone: one name that works on every computer, ending in its format's extension (.md for Markdown, .html for HTML). Sent on its own, without title or address. Optional.",
+        },
       },
     },
     async run(ctx, args) {
       const asksTitle = args.title !== undefined;
       const asksAddress = args.address !== undefined;
-      if (!asksTitle && !asksAddress) throw new Error("send title, address or both");
+      const asksFile = args.fileName !== undefined;
+      // A file name is renamed by renameFile, which checks inside itself, so it can't join "both are checked before either
+      // changes" below: it goes on its own, refused with anything else before anything is read.
+      if (asksFile && (asksTitle || asksAddress)) throw new Error("rename the file on its own: a file name changes apart from a title or an address");
+      if (!asksTitle && !asksAddress && !asksFile) throw new Error("send title, address or both, or fileName on its own");
       // Whoever may edit may retitle, as in the workspace list, which takes no
       // link key either (POST /organize); the address is the owner's alone.
       const { id, ref, snap, data, proof } = await loadDoc(ctx, str(args, "id"));
+      if (asksFile) {
+        // As POST /organize's fileName op: whoever may not edit it is told whose it is, a frozen document refused as every
+        // write is, then the marker on the record just read, so outside every tree it reads nothing more (SPEC §2, §27).
+        if (!canEdit(data, ctx.caller, proof)) throw new Error(FILE_NAME_EDITORS);
+        refuseIfFrozen(data);
+        if (!markerOf(data)) throw new Error(NO_FILE_NAME);
+        const fileName = await renameFile(ctx, id, typeof args.fileName === "string" ? args.fileName : "", { typed: true });
+        return withReaderAddress({ id, fileName }, { id, data });
+      }
       if (asksTitle && !canEdit(data, ctx.caller, proof)) throw new Error("you cannot rename that document");
       refuseIfFrozen(data);
       // Both are checked before either changes, so a refusal changes nothing.

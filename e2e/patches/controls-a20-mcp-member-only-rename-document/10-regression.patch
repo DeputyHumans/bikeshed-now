@@ -1,11 +1,11 @@
 --- a/functions/src/mcp/tools/folders.ts
 +++ b/functions/src/mcp/tools/folders.ts
-@@ -282,7 +282,7 @@
-       if (!asksTitle && !asksAddress) throw new Error("send title, address or both");
+@@ -328,7 +328,7 @@
+       if (!asksTitle && !asksAddress && !asksFile) throw new Error("send title, address or both, or fileName on its own");
        // Whoever may edit may retitle, as in the workspace list, which takes no
        // link key either (POST /organize); the address is the owner's alone.
 -      const { id, ref, snap, data, proof } = await loadDoc(ctx, str(args, "id"));
 +      const { id, ref, snap, data, proof } = await loadDoc(ctx, str(args, "id"), str(args, "k"));
-       if (asksTitle && !canEdit(data, ctx.caller, proof)) throw new Error("you cannot rename that document");
-       refuseIfFrozen(data);
-       // Both are checked before either changes, so a refusal changes nothing.
+       if (asksFile) {
+         // As POST /organize's fileName op: whoever may not edit it is told whose it is, a frozen document refused as every
+         // write is, then the marker on the record just read, so outside every tree it reads nothing more (SPEC §2, §27).

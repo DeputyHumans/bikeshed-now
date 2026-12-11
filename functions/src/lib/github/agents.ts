@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-// What an agent reads of GitHub sync: a synced document's file name and where it stands, and a synced folder's repository, path, state and attention (SPEC §27).
+// What an agent reads of GitHub sync: a synced document's file name and where it stands, a synced folder's repository, path, state and attention, and which repository a write sends a document to (SPEC §27).
 
 import type { DocumentData, DocumentSnapshot, Firestore } from "firebase-admin/firestore";
 import { canReadFolder, type FolderAclData } from "../acl";
 import { connectionRef } from "./lease";
 import { githubUrl, httpWeb } from "./links";
-import { isMappingRoot, markerOf } from "./marker";
+import { isMappingRoot, markerOf, type SyncMarker } from "./marker";
+import { sendWouldHold } from "../placements";
 
 /**
  * Agents read sync as readers
@@ -72,6 +73,24 @@ function heldAtOwnPath(sync: Record<string, unknown>, path: string, directory: b
 }
 
 /**
+ * A marked document's mapping, as both its answers read it: its root folder
+ * and its connection, two reads. `still` while that folder is still the
+ * mapping's root on the document's connection, so a marker a removal hasn't
+ * reached yet sends nothing and names nothing; `named` when, besides, the
+ * caller can read that folder (`canReadFolder`) and the connection says its
+ * repository and branch, the one rule that names a repository to an agent,
+ * as the links op and the app name it to a person.
+ */
+async function mappingOf(ctx: Reader, marker: SyncMarker): Promise<{ conn: DocumentData | undefined; still: boolean; named: boolean }> {
+  const [rootSnap, connSnap] = await ctx.db.getAll(ctx.db.collection("folders").doc(marker.root), connectionRef(ctx.db, marker.conn));
+  const root = rootSnap.data();
+  const conn = connSnap.data();
+  const still = root !== undefined && isMappingRoot(marker.root, root) && markerOf(root)?.conn === marker.conn;
+  const named = still && canReadFolder(root as FolderAclData, ctx.caller.uid, ctx.caller.emailLower) && filled(conn?.repoFullName) && filled(conn?.branch);
+  return { conn, still, named };
+}
+
+/**
  * `fileName` and `github` for `get_document`: nothing at all for a document
  * with no marker, which then costs no read. A marked one reads its mapping's
  * root folder and its connection, two reads, to name the repository to a
@@ -90,11 +109,8 @@ export async function documentGithub(ctx: Reader, data: DocumentData): Promise<{
   if (filled(sync.reason)) github.reason = sync.reason;
   if (typeof sync.pr === "number" && Number.isInteger(sync.pr) && sync.pr > 0) github.pr = sync.pr;
 
-  const [rootSnap, connSnap] = await ctx.db.getAll(ctx.db.collection("folders").doc(marker.root), connectionRef(ctx.db, marker.conn));
-  const root = rootSnap.data();
-  const conn = connSnap.data();
-  const stillRoot = root !== undefined && isMappingRoot(marker.root, root) && markerOf(root)?.conn === marker.conn;
-  if (stillRoot && canReadFolder(root as FolderAclData, ctx.caller.uid, ctx.caller.emailLower) && filled(conn?.repoFullName) && filled(conn?.branch)) {
+  const { conn, named } = await mappingOf(ctx, marker);
+  if (named && conn) {
     github.repo = conn.repoFullName;
     github.branch = conn.branch;
     if (filled(sync.path)) {
@@ -164,5 +180,45 @@ export function folderGithub(ctx: Reader, id: string, data: DocumentData, above:
     state: rootSync.state,
     ...(filled(rootSync.reason) ? { reason: rootSync.reason } : {}),
     attention: typeof counted === "number" && Number.isFinite(counted) && counted > 0 ? counted : 0,
+  };
+}
+
+/** Which repository a write sends a document to, as `access.github` says it. */
+export interface AccessGithub {
+  /** The repository and who can read it there: only for a caller who can read the mapping's root folder. */
+  repo?: string;
+  visibility?: "public" | "internal" | "private";
+  /** The repository would withhold it, by the rule the send holds it by. */
+  withheld?: true;
+  /** The flag is off: nothing goes until it is on again. */
+  paused?: true;
+}
+
+const VISIBILITIES: readonly string[] = ["public", "internal", "private"];
+
+/**
+ * `access.github` for every write that answers `access`, read after the
+ * write: nothing at all for a document with no marker, which then costs no
+ * read, nor for one whose mapping is being removed or whose connection is
+ * gone, since nothing goes from there. Otherwise it is there, so its presence
+ * says the document goes to GitHub, and an empty one says no more than that,
+ * to a caller who can't read the mapping's root folder, as the first-publish
+ * notice tells them "It also goes to GitHub." `repo` and `visibility` follow
+ * `documentGithub`'s rule; `visibility` is the connection's, which the send
+ * decides by, so it can't disagree with `withheld`, the send's own rule
+ * (`sendWouldHold`, which reads the document's home folder only when that
+ * decides). `paused` while the flag is off.
+ */
+export async function accessGithub(ctx: Reader, data: DocumentData): Promise<AccessGithub | null> {
+  const marker = markerOf(data);
+  if (!marker) return null;
+  const { conn, still, named } = await mappingOf(ctx, marker);
+  if (!still || !conn) return null;
+  const { withheld, paused } = await sendWouldHold(ctx.db, conn, data);
+  const visibility = typeof conn.visibility === "string" && VISIBILITIES.includes(conn.visibility) ? (conn.visibility as AccessGithub["visibility"]) : undefined;
+  return {
+    ...(named ? { repo: conn.repoFullName as string, ...(visibility ? { visibility } : {}) } : {}),
+    ...(withheld ? { withheld: true as const } : {}),
+    ...(paused ? { paused } : {}),
   };
 }

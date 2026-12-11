@@ -116,10 +116,10 @@ export interface FileOutcome {
   loses: AccessShift[];
   dryRun: boolean;
   /**
-   * Only for the browser's dry run filing somebody else's document in a
-   * synced folder while giving that folder's people access, never an agent's
-   * (O4): `through`, the folder it would sync through instead, its home or an
-   * older listing (ruling R45), or else whether that folder's repository
+   * Only for a dry run, on any channel, filing somebody else's document in
+   * a synced folder while giving that folder's people access: `through`,
+   * the folder it would sync through instead, its home or an older listing
+   * (ruling R45), or else whether that folder's repository
    * would withhold it (`public-repo`), as the send decides it, `paused` while
    * the flag is off (SPEC §27).
    */
@@ -338,10 +338,10 @@ export async function fileDocument(
     dryRun,
     (sync) => { next = sync; },
   );
-  // What the Move dialog says of GitHub is the server's own decision, asked only of a folder in a synced tree (O3), and only
-  // for the browser: an agent's channel gets what it did before, so no agent-facing answer reads a marker (O4).
-  const browser = ctx.actor.channel === "web";
-  const github = dryRun && browser && target.id !== null && gave !== null && target.marker ? await githubThere(ctx, target.id, target.marker.conn, next, data) : undefined;
+  // What the Move dialog says of GitHub is the server's own decision, asked only of a folder in a synced tree (O3), and said
+  // on every channel: a dry run is how an agent tells its person who gains access first, and a repository's readers are
+  // among them. Outside every tree it reads and answers nothing, so an unsynced filing answers as it always did (O4).
+  const github = dryRun && target.id !== null && gave !== null && target.marker ? await githubThere(ctx, target.id, target.marker.conn, next, data) : undefined;
   return { kind: target.id === null ? "unplaced" : "placed", folder: target.id, role: gave, ...shifts, dryRun, ...(github ? { github } : {}) };
 }
 
@@ -376,9 +376,20 @@ async function githubThere(
   if (!safeSegment(conn)) return undefined;
   const found = (await ctx.db.collection("githubConnections").doc(conn).get()).data();
   if (!found) return undefined;
-  const home = async (folderId: string) => (await ctx.db.collection("folders").doc(folderId).get()).data();
-  const withheld = !(await repoMayHold(found.visibility, data, home, Date.now()));
-  // Turning the flag off pauses and deletes nothing: nothing goes until it is on again, and then this does.
+  return sendWouldHold(ctx.db, found, data);
+}
+
+/**
+ * Whether a connection's repository would withhold a document, by the rule
+ * the send holds it by (`repoMayHold`, rulings R47, R55), reading its home
+ * folder only when that decides; and `paused` while the flag is off, since
+ * turning it off pauses and deletes nothing and the tree waits. The filing
+ * dry run's answer, and an agent's `access.github` after a write
+ * (`lib/github/agents.ts`), so the two can't disagree.
+ */
+export async function sendWouldHold(db: admin.firestore.Firestore, connection: Data, data: Data): Promise<{ withheld: boolean; paused?: true }> {
+  const home = async (folderId: string) => (await db.collection("folders").doc(folderId).get()).data();
+  const withheld = !(await repoMayHold(connection.visibility, data, home, Date.now()));
   return githubSync() === "off" ? { withheld, paused: true } : { withheld };
 }
 

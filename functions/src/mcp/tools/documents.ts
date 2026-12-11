@@ -514,6 +514,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
       SLIDES_CONVENTION_SHORT + " " +
       AGENTS_RULE_CREATE + " " +
       "Tell your person the `url`, where it is filed and who can read it there (`filedIn`, `access`); its `cursor` is where get_changes starts. " +
+      "Filed in a folder synced with GitHub it goes to that repository too: `access.github` says so, and names the repository when you can read the folder that syncs. " +
       WATCH_CONVENTION_SHORT,
     inputSchema: {
       type: "object",

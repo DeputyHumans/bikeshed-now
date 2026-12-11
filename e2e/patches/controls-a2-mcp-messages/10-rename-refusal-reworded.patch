@@ -1,9 +1,9 @@
 --- a/functions/src/mcp/tools/folders.ts
 +++ b/functions/src/mcp/tools/folders.ts
-@@ -283,7 +283,7 @@
-       // Whoever may edit may retitle, as in the workspace list, which takes no
-       // link key either (POST /organize); the address is the owner's alone.
-       const { id, ref, snap, data, proof } = await loadDoc(ctx, str(args, "id"));
+@@ -338,7 +338,7 @@
+         const fileName = await renameFile(ctx, id, typeof args.fileName === "string" ? args.fileName : "", { typed: true });
+         return withReaderAddress({ id, fileName }, { id, data });
+       }
 -      if (asksTitle && !canEdit(data, ctx.caller, proof)) throw new Error("you cannot rename that document");
 +      if (asksTitle && !canEdit(data, ctx.caller, proof)) throw new Error("you cannot rename this document");
        refuseIfFrozen(data);

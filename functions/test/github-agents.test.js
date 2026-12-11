@@ -67,6 +67,10 @@ function bucketOf(objects) {
       objects.set(name, Buffer.from(data));
     },
     exists: async () => [objects.has(name)],
+    copy: async (to, opts) => {
+      if (opts?.preconditionOpts?.ifGenerationMatch === 0 && objects.has(to)) throw Object.assign(new Error("exists"), { code: 412 });
+      objects.set(to, objects.get(name));
+    },
   });
   return { file: object, getFiles: async ({ prefix }) => [[...objects.keys()].filter((k) => k.startsWith(prefix)).map(object)] };
 }
@@ -327,4 +331,193 @@ test("an unmarked document or folder makes no read beyond today's, and a marked 
     const syncedFolder = await readsOf(w, "get_folder", OWNER, { id: "C" });
     assert.equal(syncedFolder.reads, plainFolder.reads, syncedFolder.log.join("\n"));
   });
+});
+
+// --- What agents change: a file's name, and who reads it on GitHub (Task 2) ------------------------------
+
+/** Run `fn` with the flag at `value`, put back as it was after. */
+async function withFlag(value, fn) {
+  const was = process.env.BIKESHED_GITHUB_SYNC;
+  if (value === undefined) delete process.env.BIKESHED_GITHUB_SYNC;
+  else process.env.BIKESHED_GITHUB_SYNC = value;
+  try {
+    return await fn();
+  } finally {
+    if (was === undefined) delete process.env.BIKESHED_GITHUB_SYNC;
+    else process.env.BIKESHED_GITHUB_SYNC = was;
+  }
+}
+
+/** The repository's visibility, as a pass writes it on the connection and on the root's marker. */
+function repoIs(store, visibility) {
+  store.set(`githubConnections/${C1}`, { ...store.get(`githubConnections/${C1}`), visibility, private: visibility === "private" });
+  store.set("folders/R", { ...store.get("folders/R"), sync: { ...store.get("folders/R").sync, visibility } });
+}
+
+/** The events a document's log holds, oldest first as written. */
+const eventsOf = (store, id) => [...store.entries()].filter(([k]) => k.startsWith(`docs/${id}/events/`)).map(([, v]) => v);
+
+const message = async (promise) => {
+  try {
+    await promise;
+  } catch (e) {
+    return e.message;
+  }
+  return "it was not refused";
+};
+
+test("rename_document fileName renames a synced document's file for its editor, mints no version and logs file.renamed on the agent's channel", async () => {
+  await withWorld(async ({ store, call, publish, patch }) => {
+    await publish("plan", "R");
+    patch("plan", { fileName: "plan.md" });
+    const before = store.get("docs/plan");
+    const versions = [...store.keys()].filter((k) => k.startsWith("docs/plan/versions/")).length;
+    const got = await call("rename_document", OWNER, { id: "plan", fileName: "  the-plan.md " });
+    assert.deepEqual(got, { id: "plan", fileName: "the-plan.md", address: "plan", url: "https://example.test/d/plan" });
+    const after = store.get("docs/plan");
+    assert.equal(after.fileName, "the-plan.md");
+    assert.equal(after.currentVersion, before.currentVersion, "no version");
+    assert.equal(after.title, before.title, "its title as it was");
+    assert.equal([...store.keys()].filter((k) => k.startsWith("docs/plan/versions/")).length, versions, "no version minted");
+    const renamed = eventsOf(store, "plan").filter((e) => e.type === "file.renamed");
+    assert.equal(renamed.length, 1);
+    assert.deepEqual(renamed[0].data, { from: "plan.md", to: "the-plan.md" });
+    assert.equal(renamed[0].actor.channel, "mcp", "on the agent's own channel");
+    // The name it already has changes nothing, and logs nothing.
+    assert.equal((await call("rename_document", OWNER, { id: "plan", fileName: "the-plan.md" })).fileName, "the-plan.md");
+    assert.equal(eventsOf(store, "plan").filter((e) => e.type === "file.renamed").length, 1);
+    // renameFile's own rules hold: a Markdown document's name ends in .md.
+    assert.equal(await message(call("rename_document", OWNER, { id: "plan", fileName: "plan.txt" })), "A Markdown document's file name ends in .md or .markdown.");
+    assert.equal(store.get("docs/plan").fileName, "the-plan.md");
+  });
+});
+
+test("rename_document fileName is refused for an open editor and for a reader, in renameFile's words", async () => {
+  await withWorld(async ({ store, call, publish, patch }) => {
+    await publish("plan", "R");
+    patch("plan", { fileName: "plan.md" });
+    await call("set_document_access", OWNER, { id: "plan", add: [{ principal: ANA.emailLower, role: "viewer" }] });
+    const EDITORS = "Only the document's editors can change its file name.";
+    assert.equal(await message(call("rename_document", ANA, { id: "plan", fileName: "ana.md" })), EDITORS, "a reader");
+    // Open editing lets a stranger retitle it, never rename its file.
+    patch("plan", { visibility: "public", publicEdit: true });
+    assert.equal(await message(call("rename_document", STRANGER, { id: "plan", fileName: "stranger.md" })), EDITORS, "an open editor");
+    assert.equal(store.get("docs/plan").fileName, "plan.md");
+    assert.equal(eventsOf(store, "plan").filter((e) => e.type === "file.renamed").length, 0);
+  });
+});
+
+test("rename_document fileName outside a tree is refused with NO_FILE_NAME and reads nothing more", async (t) => {
+  await withWorld(async (w) => {
+    await w.publish("plain", "P");
+    w.patch("plain", { fileName: "plain.md" });
+    const NO_FILE_NAME = "Only a document in a folder synced with GitHub has a file name.";
+    assert.equal(await message(w.call("rename_document", OWNER, { id: "plain", fileName: "other.md" })), NO_FILE_NAME);
+    assert.equal(w.store.get("docs/plain").fileName, "plain.md");
+    // What it reads is what a refused title reads, refused after the document is read: nothing more.
+    const count = async (args) => {
+      const ops = countOps(w.db);
+      await message(w.call("rename_document", OWNER, args, ops.db));
+      return { reads: ops.counts().reads, log: ops.log().filter((l) => l.startsWith("read")) };
+    };
+    const refusedTitle = await count({ id: "plain", title: "t".repeat(201) });
+    const refusedFile = await count({ id: "plain", fileName: "other.md" });
+    assert.equal(refusedFile.reads, refusedTitle.reads, refusedFile.log.join("\n"));
+    assert.ok(!refusedFile.log.some((l) => l.includes("githubConnections") || l.includes("folders/")), refusedFile.log.join("\n"));
+  });
+});
+
+test("rename_document fileName with title or address is refused before anything changes", async () => {
+  await withWorld(async (w) => {
+    await w.publish("plan", "R");
+    w.patch("plan", { fileName: "plan.md" });
+    const before = JSON.stringify(w.store.get("docs/plan"));
+    const ON_ITS_OWN = "rename the file on its own: a file name changes apart from a title or an address";
+    for (const args of [{ title: "New" }, { address: "new-plan" }, { title: "New", address: "new-plan" }]) {
+      const ops = countOps(w.db);
+      assert.equal(await message(w.call("rename_document", OWNER, { id: "plan", fileName: "new.md", ...args }, ops.db)), ON_ITS_OWN, JSON.stringify(args));
+      assert.equal(ops.counts().reads, 0, "refused before anything is read");
+    }
+    assert.equal(JSON.stringify(w.store.get("docs/plan")), before);
+    // Nothing at all to change is refused as before, naming the file too.
+    assert.match(await message(w.call("rename_document", OWNER, { id: "plan" })), /send title, address or both/);
+  });
+});
+
+test("a publish into a synced folder answers access.github with the repository and its visibility for a reader of the mapped folder, and without them otherwise", async () => {
+  await withFlag("everyone", () => withWorld(async ({ store, call }) => {
+    repoIs(store, "private");
+    const mine = await call("publish_document", OWNER, { title: "Plan", id: "plan", content: "# Plan\n", folder: "R" });
+    assert.deepEqual(mine.access.github, { repo: REPO, visibility: "private" });
+    assert.equal(keysOf(mine.access).at(-1), "github", "after who can read it here");
+
+    // Ana edits Contracts alone: she can't read the mapped folder, so she learns it goes to GitHub, never where.
+    await call("set_folder_access", OWNER, { id: "C", add: [{ principal: ANA.emailLower, role: "editor" }] });
+    const hers = await call("publish_document", ANA, { title: "Notes", id: "notes", content: "# Notes\n", folder: "C" });
+    assert.deepEqual(hers.access.github, {});
+    for (const secret of ["acme", "handbook", '"visibility":"private"', "github.com"]) assert.ok(!JSON.stringify(hers).includes(secret), secret);
+
+    // Every writer that answers access says the same: a move, a fork and a template copy's first publish read it after the write.
+    const moved = await call("publish_document", OWNER, { title: "Loose", id: "loose", content: "# Loose\n" });
+    assert.ok(!("github" in moved.access), "at the root: nothing of GitHub");
+    assert.deepEqual((await call("move_document", OWNER, { id: "loose", folder: "C" })).access.github, { repo: REPO, visibility: "private" });
+    assert.deepEqual((await call("fork_document", OWNER, { id: "loose", folder: "D" })).access.github, { repo: REPO, visibility: "private" });
+    assert.ok(!("github" in (await call("fork_document", OWNER, { id: "loose", folder: "P" })).access), "forked outside the tree");
+
+    // A mapping being removed sends nothing, so says nothing: its root's marker gone ahead of the document's, or the connection gone.
+    const root = store.get("folders/R");
+    store.set("folders/R", { ...root, sync: { root: "R", conn: C1 } });
+    assert.ok(!("github" in (await call("move_document", OWNER, { id: "loose", folder: "D" })).access), "no longer the mapping's root");
+    store.set("folders/R", root);
+    const conn = store.get(`githubConnections/${C1}`);
+    store.delete(`githubConnections/${C1}`);
+    assert.ok(!("github" in (await call("move_document", OWNER, { id: "loose", folder: "C" })).access), "its connection gone");
+    store.set(`githubConnections/${C1}`, conn);
+  }));
+});
+
+test("a publish into a public repository's folder of a private document answers withheld", async () => {
+  await withFlag("everyone", () => withWorld(async ({ store, call }) => {
+    repoIs(store, "public");
+    const got = await call("publish_document", OWNER, { title: "Plan", id: "plan", content: "# Plan\n", folder: "R" });
+    assert.deepEqual(got.access.github, { repo: REPO, visibility: "public", withheld: true });
+    // Public itself, it goes.
+    await call("set_document_visibility", OWNER, { id: "plan", visibility: "public" });
+    assert.deepEqual((await call("move_document", OWNER, { id: "plan", folder: "C" })).access.github, { repo: REPO, visibility: "public" });
+  }));
+});
+
+test("with the flag off, access.github says paused", async () => {
+  await withFlag(undefined, () => withWorld(async ({ store, call }) => {
+    repoIs(store, "private");
+    const got = await call("publish_document", OWNER, { title: "Plan", id: "plan", content: "# Plan\n", folder: "R" });
+    assert.deepEqual(got.access.github, { repo: REPO, visibility: "private", paused: true });
+  }));
+});
+
+test("an unmarked document's access has no github and reads no connection", async () => {
+  await withFlag("everyone", () => withWorld(async (w) => {
+    const ops = countOps(w.db);
+    const got = await w.call("publish_document", OWNER, { title: "Plain", id: "plain", content: "# Plain\n", folder: "P" }, ops.db);
+    assert.ok(!("github" in got.access));
+    assert.ok(!ops.log().some((l) => l.includes("githubConnections")), ops.log().join("\n"));
+  }));
+});
+
+test("move_document's dry run through MCP answers github for a synced folder", async () => {
+  await withFlag("everyone", () => withWorld(async ({ store, call }) => {
+    repoIs(store, "private");
+    // Ana's own document, shared with the owner as an editor, who files it in Contracts, giving its people access.
+    await call("set_folder_access", OWNER, { id: "P", add: [{ principal: ANA.emailLower, role: "editor" }] });
+    await call("publish_document", ANA, { title: "Travel", id: "travel", content: "# Travel\n", folder: "P" });
+    await call("set_document_access", ANA, { id: "travel", add: [{ principal: OWNER.emailLower, role: "editor" }] });
+    const dry = await call("move_document", OWNER, { id: "travel", folder: "C", role: "viewer", dryRun: true });
+    assert.equal(dry.dryRun, true);
+    assert.deepEqual(dry.github, { withheld: false });
+    // A public repository withholds it, private as it is.
+    repoIs(store, "public");
+    assert.deepEqual((await call("move_document", OWNER, { id: "travel", folder: "C", role: "viewer", dryRun: true })).github, { withheld: true });
+    // Outside every tree it says nothing of GitHub.
+    assert.ok(!("github" in (await call("move_document", OWNER, { id: "travel", folder: "P1", role: "viewer", dryRun: true }))));
+  }));
 });
