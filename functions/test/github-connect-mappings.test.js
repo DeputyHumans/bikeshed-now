@@ -1776,6 +1776,135 @@ test("more than 100 documents or 50 MiB to compare is refused with the too-many 
   assert.deepEqual([capRow.refusal, capRow.counts.matched], [undefined, 1]);
 });
 
+/** The docs queries `w` runs, each with the number of records it read, by the field it filters on. */
+function countReads(w) {
+  const reads = [];
+  const counting = (q, field) => ({
+    ...q,
+    where: (f, ...rest) => counting(q.where(f, ...rest), field ?? f),
+    limit: (n) => counting(q.limit(n), field),
+    orderBy: (...a) => counting(q.orderBy(...a), field),
+    get: async () => {
+      const got = await q.get();
+      reads.push({ field, size: got.size });
+      return got;
+    },
+  });
+  const collection = w.db.collection.bind(w.db);
+  w.db.collection = (name) => (name === "docs" ? counting(collection(name)) : collection(name));
+  return reads;
+}
+
+test("a document filed in many folders counts once per query towards the cap, so reads stay bounded", async () => {
+  const { w, body } = bothSides();
+  w.publish("readme", "plain", { title: "README", ...sync.md("# Notes\n") });
+  w.push({ "notes/README.md": "# Notes\n" });
+  w.store.set("folders/elsewhere", sync.folder("elsewhere", "Elsewhere", null, []));
+  const shelves = Array.from({ length: 40 }, (_, i) => `shelf${String(i).padStart(2, "0")}`);
+  for (const id of shelves) inPlain(w, id, id);
+  // 300 documents, each filed in all 40 subfolders: 300 documents, but 12,000 records for a listing that reads each folder's.
+  const listing = { placedIn: shelves, placements: shelves.map((folderId) => ({ folderId, byUid: "u-ana", at: sync.at })) };
+  for (let i = 0; i < 300; i++) w.store.set(`docs/filed${String(i).padStart(3, "0")}`, { title: `Filed ${i}`, folderId: "elsewhere", ownerUid: "u-ana", ownerEmail: "ana@example.com", ...listing });
+  const reads = countReads(w);
+  const words = "Plain holds too many documents to compare with notes on main while connecting. Connect an empty folder, or move some documents out first.";
+  assert.equal((await w.op({ op: "preview", ...body })).body.rows[0].refusal, words);
+  const filedReads = reads.filter((r) => r.field === "placedIn").reduce((n, r) => n + r.size, 0);
+  assert.ok(filedReads <= 10 * 300, `the listing stops at the first ten folders' queries, which pass the cap together: ${filedReads} read`);
+  assert.deepEqual(answer(await w.op({ op: "connect", ...body })), { status: 409, body: { error: words } });
+  assert.equal(w.mapping("plain"), undefined, "nothing connected");
+});
+
+test("the compare cap refuses before any version's files are listed", async () => {
+  const TOO_MANY = "Plain and notes on main share too many pages to compare while connecting. Connect an empty folder, or move some documents out first.";
+  const { w, body } = bothSides();
+  const files = {};
+  // Versions stored under a prefix of their own, as before ADR 0036: listing one is a Storage call.
+  for (let i = 0; i < 101; i++) {
+    w.publish(`p${String(i).padStart(3, "0")}`, "plain", { title: `P${i}`, ...sync.md(`# P${i}\n`), legacy: true });
+    files[`notes/p${i}.md`] = `# P${i}\n`;
+  }
+  w.push(files);
+  const listed = [];
+  const getFiles = w.bucket.getFiles;
+  w.bucket.getFiles = (q) => (listed.push(q.prefix), getFiles(q));
+  assert.equal((await w.op({ op: "preview", ...body })).body.rows[0].refusal, TOO_MANY);
+  assert.deepEqual(answer(await w.op({ op: "connect", ...body })), { status: 409, body: { error: TOO_MANY } });
+  assert.deepEqual(listed, [], "no version's files listed");
+  assert.deepEqual(w.bucket.downloads, []);
+});
+
+/**
+ * Plain, Second and Third connected to notes, more and other on main, each holding one document GitHub has the same, its version
+ * under a prefix of its own; and a clock for connecting that stands still until `jump` moves it.
+ */
+function threeMappings(t) {
+  const { setConnectClock } = require("../lib/lib/github/compare.js");
+  const { w, body } = bothSides();
+  w.store.set("folders/second", sync.folder("second", "Second", null, []));
+  w.store.set("folders/third", sync.folder("third", "Third", null, []));
+  w.publish("one", "plain", { title: "One", ...sync.md("# One\n"), legacy: true });
+  w.publish("two", "second", { title: "Two", ...sync.md("# Two\n"), legacy: true });
+  w.publish("three", "third", { title: "Three", ...sync.md("# Three\n"), legacy: true });
+  w.push({ "notes/one.md": "# One\n", "more/two.md": "# Two\n", "other/three.md": "# Three\n" });
+  const clock = { now: 0 };
+  setConnectClock(() => clock.now);
+  t.after(() => setConnectClock(null));
+  /** Before `op`, the clock at 0; at the first of `on`, it moves to `to`. */
+  const jump = (on, to) => {
+    clock.now = 0;
+    const was = { getFiles: w.bucket.getFiles, file: w.bucket.file };
+    w.bucket.getFiles = (q) => (on === "listing" && (clock.now = Math.max(clock.now, to)), was.getFiles(q));
+    w.bucket.file = (name) => {
+      const f = was.file(name);
+      return { ...f, download: () => (on === "read" && (clock.now = Math.max(clock.now, to)), f.download()) };
+    };
+  };
+  const three = { ...body, mappings: [{ folderId: "plain", path: "notes" }, { folderId: "second", path: "more" }, { folderId: "third", path: "other" }] };
+  return { w, body: three, jump };
+}
+
+test("a request past the deadline refuses connect with the deadline words, and preview gives those words to every row it didn't reach", async (t) => {
+  const { CONNECT_DEADLINE_MS } = require("../lib/lib/github/compare.js");
+  assert.equal(CONNECT_DEADLINE_MS, 40_000);
+  const WORDS = "Connecting these folders together takes longer than one request may. Connect fewer at once.";
+  const unreached = (folderId, path) => ({ folderId, path, counts: NONE, notSynced: [], refusal: WORDS });
+
+  // Between mappings: Plain is judged in time, its bytes read as the deadline passes, and the two after it are not reached.
+  const between = threeMappings(t);
+  between.jump("read", CONNECT_DEADLINE_MS + 1);
+  const rows = (await between.w.op({ op: "preview", ...between.body })).body.rows;
+  assert.deepEqual([rows[0].refusal, rows[0].counts.matched], [undefined, 1], "the row reached keeps its own answer");
+  assert.deepEqual(rows.slice(1), [unreached("second", "more"), unreached("third", "other")]);
+  assert.deepEqual(between.w.bucket.downloads, ["docs/one/v1/index.md"], "nothing of Second or Third is read");
+  between.jump("read", CONNECT_DEADLINE_MS + 1);
+  assert.deepEqual(answer(await between.w.op({ op: "connect", ...between.body })), { status: 409, body: { error: WORDS } });
+  assert.deepEqual(["plain", "second", "third"].map((id) => between.w.mapping(id)), [undefined, undefined, undefined], "nothing connected");
+
+  // Inside the listing: the deadline passes while Plain's versions are listed, so even Plain isn't reached, and no byte is read.
+  const inside = threeMappings(t);
+  inside.jump("listing", CONNECT_DEADLINE_MS + 1);
+  assert.deepEqual((await inside.w.op({ op: "preview", ...inside.body })).body.rows, [unreached("plain", "notes"), unreached("second", "more"), unreached("third", "other")]);
+  assert.deepEqual(inside.w.bucket.downloads, []);
+  inside.jump("listing", CONNECT_DEADLINE_MS + 1);
+  assert.deepEqual(answer(await inside.w.op({ op: "connect", ...inside.body })), { status: 409, body: { error: WORDS } });
+  assert.equal(inside.w.mapping("plain"), undefined);
+});
+
+test("a request inside the deadline connects as before", async (t) => {
+  const { CONNECT_DEADLINE_MS } = require("../lib/lib/github/compare.js");
+  // Not moving at all, and moving to the deadline itself while bytes are read: the same answers.
+  const still = threeMappings(t);
+  still.jump("never", 0);
+  const before = (await still.w.op({ op: "preview", ...still.body })).body.rows;
+  assert.deepEqual(before.map((r) => [r.refusal, r.counts.matched]), [[undefined, 1], [undefined, 1], [undefined, 1]]);
+  const { w, body, jump } = threeMappings(t);
+  jump("read", CONNECT_DEADLINE_MS);
+  assert.deepEqual((await w.op({ op: "preview", ...body })).body.rows, before);
+  jump("read", CONNECT_DEADLINE_MS);
+  assert.equal((await w.op({ op: "connect", ...body })).status, 200);
+  assert.deepEqual(["plain", "second", "third"].map((id) => w.mapping(id) !== undefined), [true, true, true]);
+});
+
 test("the names judge uses are the names seeding then gives: a subfolder's name, a name already given, and id order", async () => {
   const { w, body } = bothSides();
   // plan.md would be plan/ as a directory, which the subfolder holds; plan-3.md is Keep's already.

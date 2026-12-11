@@ -34,7 +34,7 @@ import { folderName, foldersBeneath, load, ManagementError, mappingRootBeneath, 
 import { platformRootAmong, platformRootOf, spaceRootId } from "../platform";
 import { classify } from "./classify";
 import { exchangeCode, GithubError, installationApi, installationToken, userApi, webBase } from "./client";
-import { compared, countsOf, newBudget, type CompareBudget, type Judged, type PreviewCounts } from "./compare";
+import { compared, CONNECT_DEADLINE_MS, CONNECT_TOO_LONG, connectNow, countsOf, newBudget, pastDeadline, type CompareBudget, type Judged, type PreviewCounts } from "./compare";
 import { connectionId, pathId } from "./ids";
 import { IGNORE_FILE, IGNORE_MAX_BYTES, ignoring, parseIgnore } from "./ignore";
 import { IMPORTED_MODES, type InboundEntry } from "./inbound";
@@ -522,8 +522,20 @@ const firstPass = (view: BranchView, root: string, space: Kind) =>
  * put in the folder or on the branch after it is read is what anything put
  * there a moment after connecting is, which sync takes as it takes any
  * change, a conflict included.
+ *
+ * `deadline` is the request's, an absolute time by connecting's clock
+ * (compare.ts `connectNow`): the comparing refuses in `CONNECT_TOO_LONG`'s
+ * words when it passes before the tree is listed and read.
  */
-async function judge(db: Firestore, repo: VerifiedRepo, branch: string, view: BranchView, f: { id: string; data: DocumentData; path: string }, budget: CompareBudget): Promise<Judged> {
+async function judge(
+  db: Firestore,
+  repo: VerifiedRepo,
+  branch: string,
+  view: BranchView,
+  f: { id: string; data: DocumentData; path: string },
+  budget: CompareBudget,
+  deadline: number,
+): Promise<Judged> {
   const space = kindOf(f.data);
   const classified = firstPass(view, f.path, space);
   const directories = shownDirectories(classified, [], (d) => view.directories.has(d));
@@ -544,7 +556,7 @@ async function judge(db: Firestore, repo: VerifiedRepo, branch: string, view: Br
     return refused(`${named(other, repo.fullName, true)} on ${branch} has pages too, and a Mac or Windows clone sees it as the same folder as ${named(f.path, repo.fullName)}. Rename one of them on GitHub, or connect ${named(other, repo.fullName)} instead.`);
   }
   if (await folderIsEmpty(db, f.id)) return empty;
-  const both = await compared(db, repo, branch, view, { ...f, space, name: folderName(f.data) }, budget);
+  const both = await compared(db, repo, branch, view, { ...f, space, name: folderName(f.data) }, budget, deadline);
   return typeof both === "string" ? refused(both) : both;
 }
 
@@ -755,11 +767,13 @@ async function readied(ctx: ManagementContext, body: Record<string, unknown>): P
  * reconciler's, which the kick after the transaction asks for.
  */
 export async function connectFolders(ctx: ManagementContext, body: Record<string, unknown>): Promise<Connected> {
+  const deadline = connectNow() + CONNECT_DEADLINE_MS;
   const { want, loaded, repo, paths, view } = await readied(ctx, body);
-  // One budget for the request, across every mapping it holds (ruling 5a-R32).
+  // One budget for the request, across every mapping it holds (ruling 5a-R32), and one deadline, checked before each.
   const budget = newBudget();
   for (const [i, f] of loaded.entries()) {
-    const { refusal } = await judge(ctx.db, repo, want.branch, view, { id: f.id, data: f.data, path: paths[i] }, budget);
+    if (pastDeadline(deadline)) throw new ManagementError(409, CONNECT_TOO_LONG);
+    const { refusal } = await judge(ctx.db, repo, want.branch, view, { id: f.id, data: f.data, path: paths[i] }, budget, deadline);
     if (refusal !== null) throw new ManagementError(409, refusal);
   }
 
@@ -900,17 +914,29 @@ async function ignoredBy(repo: VerifiedRepo, tree: WholeTree): Promise<(path: st
  * first five pages that won't sync, and connect's words as `refusal` for a
  * file in the way or pages in a folder that isn't empty, then for a folder
  * that isn't public for a public or internal repository. Nesting and overlap
- * are connect's own to decide, in its transaction.
+ * are connect's own to decide, in its transaction. It keeps connect's
+ * deadline: each row not reached by it carries `CONNECT_TOO_LONG`'s words,
+ * and no counts.
  */
 export async function previewMappings(ctx: ManagementContext, body: Record<string, unknown>): Promise<{ rows: PreviewRow[] }> {
+  const deadline = connectNow() + CONNECT_DEADLINE_MS;
   const { want, loaded, repo, paths, view } = await readied(ctx, body);
   const nowMs = Date.now();
   const rows: PreviewRow[] = [];
-  // One budget for the request, across every row, as connect counts it (ruling 5a-R32).
+  // One budget for the request, across every row, as connect counts it (ruling 5a-R32), and one deadline, as connect keeps it.
   const budget = newBudget();
+  const none = countsOf({ units: [], folders: [], leftAlone: [], notSynced: [] }, () => false);
   for (const [i, f] of loaded.entries()) {
     const path = paths[i];
-    const judged = await judge(ctx.db, repo, want.branch, view, { id: f.id, data: f.data, path }, budget);
+    if (pastDeadline(deadline)) {
+      rows.push({ folderId: f.id, path, counts: none, notSynced: [], refusal: CONNECT_TOO_LONG });
+      continue;
+    }
+    const judged = await judge(ctx.db, repo, want.branch, view, { id: f.id, data: f.data, path }, budget, deadline);
+    if (judged.refusal === CONNECT_TOO_LONG) {
+      rows.push({ folderId: f.id, path, counts: none, notSynced: [], refusal: CONNECT_TOO_LONG });
+      continue;
+    }
     const refusal = judged.refusal ?? (repo.visibility !== "private" && !publicNow(f.data, nowMs) ? notPublic(repo, folderName(f.data)) : null);
     const notSynced = judged.notSynced.slice(0, PREVIEW_NAMED);
     rows.push({ folderId: f.id, path, counts: judged.counts, notSynced, ...(refusal !== null ? { refusal } : {}) });
