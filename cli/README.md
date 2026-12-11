@@ -83,6 +83,12 @@ bikeshed rename 01-platform Platform review, second pass
 bikeshed rename 01-platform --address platform-review
 ```
 
+In a folder synced with GitHub, a document also has a file name, its name in its folder and on GitHub. `--file` renames it, if you are one of the document's editors, and on its own: with a title or `--address` it is refused, and a title or an address never renames the file. GitHub follows at the next sync. Outside a synced folder it is refused, as in the app:
+
+```bash
+bikeshed rename 01-platform --file platform-review.md
+```
+
 Wherever a command takes an id, it also takes the link you were sent. An unlisted document you are not a member of needs the link, because its key is in it; without the key the document answers as an id that does not exist.
 
 ```bash

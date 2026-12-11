@@ -1479,6 +1479,61 @@ test("rename refuses a title given twice, an empty --address, and nothing to cha
   assert.throws(() => run(["rename", "plan", "--title", ""], env), (e) => e.status !== 0 && /usage: bikeshed rename/.test(e.stderr));
 });
 
+test("rename --file sends rename_document with fileName alone, and says the file's new name", async () => {
+  const answer = { id: "plan", fileName: "q3-plan.md", address: "plan", url: "https://bikeshed.example/d/plan" };
+  await withServer(rpcOk(answer), async (origin, seen) => {
+    const env = { BIKESHED_ORIGIN: origin, BIKESHED_TOKEN: "bsk_a.b" };
+    const { stdout } = await runAsync(["rename", "https://bikeshed.example/d/plan?k=tok_0123456789abcdefghijk", "--file", "q3-plan.md"], env);
+    assert.equal(seen[0].body.params.name, "rename_document");
+    assert.deepEqual(seen[0].body.params.arguments, { id: "plan", fileName: "q3-plan.md" });
+    assert.equal(stdout, "plan's file is q3-plan.md now; GitHub follows at the next sync\n");
+  });
+});
+
+test("rename --file --json prints the server's answer", async () => {
+  const answer = { id: "plan", fileName: "q3-plan.md", address: "plan", url: "https://bikeshed.example/d/plan" };
+  await withServer(rpcOk(answer), async (origin, seen) => {
+    const env = { BIKESHED_ORIGIN: origin, BIKESHED_TOKEN: "bsk_a.b" };
+    const { stdout } = await runAsync(["rename", "plan", "--file", "q3-plan.md", "--json"], env);
+    assert.deepEqual(seen[0].body.params.arguments, { id: "plan", fileName: "q3-plan.md" });
+    assert.deepEqual(JSON.parse(stdout), answer);
+  });
+});
+
+test("rename --file with a title or --address is refused before any request", async () => {
+  const words = /rename the file on its own: a file name changes apart from a title or an address/;
+  await withServer(rpcOk({ id: "plan", fileName: "q3-plan.md" }), async (origin, seen) => {
+    const env = { BIKESHED_ORIGIN: origin, BIKESHED_TOKEN: "bsk_a.b" };
+    for (const args of [
+      ["rename", "plan", "Q3", "plan", "--file", "q3-plan.md"],
+      ["rename", "plan", "--title", "Q3 plan", "--file", "q3-plan.md"],
+      ["rename", "plan", "--address", "q3-plan", "--file", "q3-plan.md"],
+    ]) {
+      await assert.rejects(runAsync(args, env), (e) => words.test(e.stderr), args.join(" "));
+    }
+    assert.equal(seen.length, 0, "nothing reached the server");
+  });
+});
+
+test("rename --file with no name is refused with the usage", () => {
+  const offline = { BIKESHED_TOKEN: "bsk_a.b", BIKESHED_ORIGIN: "http://127.0.0.1:9" };
+  const usage = /usage: bikeshed rename <id> <title>, or bikeshed rename <id> \[--title <title>\] \[--address <address>\], or bikeshed rename <id> --file <name>/;
+  for (const args of [["rename", "plan", "--file"], ["rename", "plan", "--file", ""], ["rename", "--file", "q3-plan.md"]]) {
+    assert.throws(() => run(args, offline), (e) => e.status === 1 && usage.test(e.stderr), args.join(" "));
+  }
+});
+
+test("--file belongs to get and rename alone", () => {
+  const offline = { BIKESHED_TOKEN: "bsk_a.b", BIKESHED_ORIGIN: "http://127.0.0.1:9" };
+  for (const name of ["publish", "update", "fork", "mv", "comments", "rename-folder"]) {
+    assert.throws(() => run([name, "plan", "x", "--file", "a.md"], offline), (e) => e.status === 1 && new RegExp(`--file is not supported by ${name}`).test(e.stderr), name);
+  }
+  const help = run(["--help"]);
+  const words = (text) => text.replace(/\s+/g, " ");
+  assert.match(words(help), /bikeshed rename <id> --file <name> rename a synced document's file, its name in its folder and on GitHub; its editors' alone/);
+  assert.match(words(help), /--file <path> with get: one file of the version; a binary one prints its size and SHA-256 instead; with rename: a synced document's new file name/);
+});
+
 test("--address belongs to rename alone", () => {
   assert.throws(
     () => run(["publish", "x.md", "--address", "q3-plan"], { BIKESHED_TOKEN: "bsk_a.b", BIKESHED_ORIGIN: "http://127.0.0.1:9" }),
