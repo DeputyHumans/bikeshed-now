@@ -255,21 +255,28 @@ export function ManageConnection({ folder, folders, web = GITHUB_WEB, onClose }:
             const gone = state === "paused" && (reason === "path-gone" || line.gone === true);
             // Sync now would act on this pause alone, which only its two answers end: they stand in its place.
             const answersOnly = state === "paused" && reason === "deletes";
+            // What GitHub removed is listed across the whole row, under its words and its answers: beside four buttons, the words'
+            // column is too narrow for a path at a laptop's width, which then breaks mid-word (dialogs.css .member-row-full).
+            const listed = removed !== undefined && (removed.items ?? []).length > 0;
             return (
-              <li key={line.folderId} className="member-row">
+              <li key={line.folderId} className={listed ? "member-row member-row-full" : "member-row"}>
                 <Icon name="sync" size={16} />
                 <span className="share-principal">
                   <SyncLine parts={mappingParts(repo, status.branch, line.path, line.name)} id={described} />
                   <span className="share-sub">{stateWords(state, reason, repo, line.name, true, status.branch)}</span>
                   {removed ? <span className="share-sub">{removedLine(removed.count, line.path, removed.head)}</span> : null}
-                  {removed ? <Removed count={removed.count} items={removed.items ?? []} /> : null}
                   {/* Still to come in, while the mapping is syncing: its count stays stored through a pause, and the line is back with it (4b-R43). */}
                   {isArriving(state) && (line.arriving ?? 0) > 0 ? <span className="share-sub">{arrivingWords(line.arriving as number)}</span> : null}
+                  {/* A folder gone from GitHub has nothing there to link to: its path is said, and Put them back on GitHub answers it. */}
                   <span className="share-sub">
                     {"On GitHub: "}
-                    <a href={onGitHubUrl(web, repo, status.branch, line.path)} target="_blank" rel="noopener noreferrer">
-                      {pathWords(line.path)}
-                    </a>
+                    {gone ? (
+                      pathWords(line.path)
+                    ) : (
+                      <a href={onGitHubUrl(web, repo, status.branch, line.path)} target="_blank" rel="noopener noreferrer">
+                        {pathWords(line.path)}
+                      </a>
+                    )}
                   </span>
                   {/* Once it no longer syncs, what it listed is no longer so; while it is being disconnected, it still is. */}
                   {state !== "disconnected" ? <Attention line={line} folders={folders} link={(path) => onGitHubUrl(web, repo, status.branch, path)} pull={(n) => pullUrl(web, repo, n)} /> : null}
@@ -307,6 +314,7 @@ export function ManageConnection({ folder, folders, web = GITHUB_WEB, onClose }:
                     </button>
                   ) : null}
                 </span>
+                {listed ? <Removed count={removed.count} items={removed.items ?? []} /> : null}
               </li>
             );
           })}

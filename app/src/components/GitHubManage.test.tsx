@@ -195,6 +195,8 @@ describe("managing a connection", () => {
     const HEAD = "abcdef0123456789abcdef0123456789abcdef01";
     const pausedLine = (reason: string, extra: Record<string, unknown> = {}) => ({ folderId: "handbook", name: "Handbook", path: "docs/handbook", state: "paused", reason, ...extra });
     const rowOf = (words: string) => screen.getByText(words).closest("li") as HTMLElement;
+    /** The row's "On GitHub:" line. */
+    const onGitHub = (row: HTMLElement) => [...row.querySelectorAll(".share-sub")].find((e) => e.textContent?.startsWith("On GitHub: ")) as HTMLElement;
 
     it("says what GitHub removed, and offers its two answers in place of Sync now, each sending its own op", async () => {
       await manage({ ...STATUS, state: "paused", reason: "deletes", mappings: [pausedLine("deletes", { deletes: { count: 6, head: HEAD } })] }, root(HANDBOOK, "paused", "deletes"));
@@ -231,6 +233,8 @@ describe("managing a connection", () => {
       const row = rowOf(pausedWords("path-gone", "acme/handbook", "Handbook", true, "main"));
       expect(within(row).getAllByRole("button").map((b) => b.textContent)).toEqual(["Put them back on GitHub", "Sync now", "Remove…"]);
       expect(within(row).queryByText(/GitHub removed/)).toBeNull();
+      // GitHub has nothing at its path: the path is said, never linked.
+      expect([onGitHub(row).textContent, onGitHub(row).querySelector("a")]).toEqual(["On GitHub: docs/handbook", null]);
       fireEvent.click(rowButton("Handbook", "Put them back on GitHub"));
       await waitFor(() => expect(ops()).toEqual(["status", "putBack", "status"]));
       expect(posted[1]).toEqual({ op: "putBack", folderId: "handbook" });
@@ -244,6 +248,10 @@ describe("managing a connection", () => {
       const list = row.querySelector(".sync-removed") as HTMLElement;
       expect(list.tagName).toBe("UL");
       expect(said.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      // Across the whole row, under the words and the answers, never in the words' column beside four buttons (dialogs.css .member-row-full).
+      expect([list.parentElement, row.classList.contains("member-row-full")]).toEqual([row, true]);
+      expect(row.querySelector(".share-principal")?.contains(list)).toBe(false);
+      expect(within(row).getByRole("button", { name: "Remove…" }).compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       expect([...list.querySelectorAll("li")].map((li) => li.textContent)).toEqual([...items, andMore(7)]);
       expect(andMore(7)).toBe("and 7 more");
       // Every one listed: nothing more to say.
@@ -256,6 +264,7 @@ describe("managing a connection", () => {
       await manage({ ...STATUS, state: "paused", reason: "deletes", mappings: [pausedLine("deletes", { deletes: { count: 6, head: HEAD } })] }, root(HANDBOOK, "paused", "deletes"));
       expect(screen.queryByText("GitHub removed 6 documents from docs/handbook in abcdef0.")).toBeTruthy();
       expect(document.querySelector(".sync-removed")).toBeNull();
+      expect(rowOf(pausedWords("deletes", "acme/handbook", "Handbook", true, "main")).classList.contains("member-row-full")).toBe(false);
     });
 
     it("keeps Put them back on GitHub for a folder gone from GitHub while its connection is paused, by the mapping's own gone", async () => {
@@ -263,6 +272,7 @@ describe("managing a connection", () => {
       await manage({ ...STATUS, state: "paused", reason: "archived", mappings: [pausedLine("archived", { gone: true })] }, root(HANDBOOK, "paused", "archived"));
       const row = rowOf(pausedWords("archived", "acme/handbook", "Handbook", true, "main"));
       expect(within(row).getAllByRole("button").map((b) => b.textContent)).toEqual(["Put them back on GitHub", "Sync now", "Remove…"]);
+      expect([onGitHub(row).textContent, onGitHub(row).querySelector("a")]).toEqual(["On GitHub: docs/handbook", null]);
       fireEvent.click(rowButton("Handbook", "Put them back on GitHub"));
       await waitFor(() => expect(ops()).toEqual(["status", "putBack", "status"]));
       expect(posted[1]).toEqual({ op: "putBack", folderId: "handbook" });
@@ -271,6 +281,8 @@ describe("managing a connection", () => {
       await manage({ ...STATUS, state: "paused", reason: "archived", mappings: [pausedLine("archived")] }, root(HANDBOOK, "paused", "archived"));
       const plain = rowOf(pausedWords("archived", "acme/handbook", "Handbook", true, "main"));
       expect(within(plain).getAllByRole("button").map((b) => b.textContent)).toEqual(["Sync now", "Remove…"]);
+      // Its folder still on GitHub, the path links to it.
+      expect(onGitHub(plain).querySelector("a")?.textContent).toBe("docs/handbook");
     });
   });
 

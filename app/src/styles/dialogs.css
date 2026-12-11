@@ -197,6 +197,12 @@
    base.css's coarse-pointer floor and spill its label instead. */
 .member-actions-wrap { flex-wrap: wrap; }
 .member-actions-wrap > .btn { flex: none; }
+/* What the breaker stopped GitHub removing, a list of paths, goes under the
+   row's words and its answers, across the whole row: beside four buttons, a
+   laptop's dialog leaves the words' column too narrow for a path, which then
+   breaks mid-word. It starts where the words do, past the 16px icon. */
+.member-row-full { flex-wrap: wrap; }
+.member-row-full > .sync-removed { flex: 1 0 100%; padding-left: calc(16px + var(--s-2) + var(--s-4)); }
 
 /* Destructive actions sit below everything else, behind their own confirmation,
    and never share a row with an ordinary one. */
@@ -210,6 +216,8 @@
   /* The buttons wrap under the address rather than squeezing it to nothing. */
   .member-row { flex-wrap: wrap; }
   .member-row .share-principal { flex: 1 0 100%; }
+  /* The words start at the row's edge here, under the icon: so does the list. */
+  .member-row-full > .sync-removed { padding-left: var(--s-4); }
 }
 
 /* --- Visibility (SPEC §17) -----------------------------------------------

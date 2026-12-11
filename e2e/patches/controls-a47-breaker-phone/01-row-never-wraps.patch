@@ -1,6 +1,6 @@
 --- a/app/src/styles/dialogs.css
 +++ b/app/src/styles/dialogs.css
-@@ -180,13 +180,6 @@
+@@ -190,13 +190,6 @@
  .member-row:last-child { border-bottom: 0; }
  .member-row .share-principal { flex: 1; }
  .member-actions { display: flex; align-items: center; gap: var(--s-1); }
@@ -11,6 +11,6 @@
 -   base.css's coarse-pointer floor and spill its label instead. */
 -.member-actions-wrap { flex-wrap: wrap; }
 -.member-actions-wrap > .btn { flex: none; }
- 
- /* Destructive actions sit below everything else, behind their own confirmation,
-    and never share a row with an ordinary one. */
+ /* What the breaker stopped GitHub removing, a list of paths, goes under the
+    row's words and its answers, across the whole row: beside four buttons, a
+    laptop's dialog leaves the words' column too narrow for a path, which then
