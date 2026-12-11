@@ -96,6 +96,9 @@ export function pauseWhy(reason: string | undefined, repo: string, name: string,
 /** What a `deletes` pause names in the manage view: how many documents GitHub removed, from where, and in which commit. */
 export const removedLine = (count: number, path: string, head: string) => `GitHub removed ${count} documents from ${pathWords(path)} in ${head.slice(0, 7)}.`;
 
+/** After a list that holds fewer than there are: how many more it would have held. */
+export const andMore = (k: number) => `and ${k} more`;
+
 /** A paused mapping's state line: the pause, and what to fix; with `act`, then Sync now, which sits beside it. */
 export function pausedWords(reason: string | undefined, repo: string, name: string, act = true, branch?: string): string {
   if (reason === "by-owner") return "Paused. Resume it to carry on.";
@@ -991,8 +994,20 @@ export function previewLines(row: Pick<PreviewRow, "path" | "counts">): string[]
 /** One of the pages a preview names that won't sync: its path, then its reason's fact, as the manage view says it once connected. */
 export const previewPageLine = (page: { path: string; reason: string }) => `${page.path}: ${pageWords(isPageReason(page.reason) ? page.reason : undefined, {}).fact}`;
 
+/**
+ * A line in two parts, the second starting at ⇄: shown with the second as one piece that wraps whole, so ⇄ never ends a line
+ * without what it points to (`SyncLine`, dialogs.css .sync-pair). Joined, the line reads as it always has.
+ */
+export type LineParts = readonly [string, string];
+
+/** One mapping as a line, in its two parts: the repository, its branch and path, then ⇄ and the folder it syncs with. */
+export const mappingParts = (repo: string, branch: string, path: string, name: string): LineParts => [`${repo} · ${branch} · ${pathWords(path)} `, `⇄ ${name}`];
+
 /** One mapping as a line: the repository, its branch and path, and the folder it syncs with. */
-export const mappingLine = (repo: string, branch: string, path: string, name: string) => `${repo} · ${branch} · ${pathWords(path)} ⇄ ${name}`;
+export const mappingLine = (repo: string, branch: string, path: string, name: string) => mappingParts(repo, branch, path, name).join("");
+
+/** A folder about to connect, as Who can read it lists it: its name, then ⇄ and where it syncs on GitHub. */
+export const folderParts = (name: string, path: string): LineParts => [`${name} `, `⇄ ${pathWords(path)}`];
 
 /** A mapping's state as a row shows it: the marker's, or `disconnected` once its root's marker no longer names the connection. */
 export type Shown = SyncState | "disconnected";

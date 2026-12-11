@@ -57,8 +57,10 @@ export interface MappingLine {
   arriving?: number;
   /** Exact, where `attention` holds at most 50. */
   attentionCount?: number;
-  /** While it is paused `deletes`: how many documents GitHub removed at once, and the head that removed them. */
-  deletes?: { count: number; head: string };
+  /** While it is paused `deletes`: how many documents GitHub removed at once, the head that removed them, and the paths of the first 50 (none from a server before they were sent). */
+  deletes?: { count: number; head: string; items?: string[] };
+  /** Its own folder is gone from GitHub (`path-gone`), which the connection's pause, when it has one, says nothing of: Put them back on GitHub answers it. */
+  gone?: true;
 }
 
 /**

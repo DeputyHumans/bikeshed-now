@@ -23,10 +23,10 @@ import {
 } from "../github";
 import { ApiError } from "../api";
 import type { FolderMeta } from "../types";
-import { arrivingWords, attentionFact, attentionPull, isArriving, mappingLine, pageFact, pageFix, pathWords, pausedWords, pauseWhy, pullButton, removedLine, stateWords, type Shown } from "../workspace/sync";
+import { andMore, arrivingWords, attentionFact, attentionPull, isArriving, mappingParts, pageFact, pageFix, pathWords, pausedWords, pauseWhy, pullButton, removedLine, stateWords, type Shown } from "../workspace/sync";
 import { Icon } from "./Icon";
 import { Modal } from "./Modal";
-import { ErrorBanner, liveState, messageOf } from "./GitHubParts";
+import { ErrorBanner, liveState, messageOf, SyncLine } from "./GitHubParts";
 
 /** What the manage view needs of the dialog's props. */
 export interface ManageProps {
@@ -101,7 +101,27 @@ function Attention({ line, folders, link, pull }: { line: MappingLine; folders: 
           </li>
         ),
       )}
-      {more > 0 ? <li>{`and ${more} more`}</li> : null}
+      {more > 0 ? <li>{andMore(more)}</li> : null}
+    </ul>
+  );
+}
+
+/**
+ * What GitHub removed that the breaker stopped, under the words that say how many: each path as GitHub had it, the first 50, then
+ * how many more. Paths, not titles: a listing's title may be a document the manager can't open, and GitHub's paths are shown here
+ * already. A line from a server that sent none says the count alone.
+ */
+function Removed({ count, items }: { count: number; items: readonly string[] }) {
+  if (items.length === 0) return null;
+  const more = count - items.length;
+  return (
+    <ul className="sync-attention sync-removed share-sub">
+      {items.map((path, i) => (
+        <li key={`${i}:${path}`}>
+          <span className="sync-attention-path">{path}</span>
+        </li>
+      ))}
+      {more > 0 ? <li>{andMore(more)}</li> : null}
     </ul>
   );
 }
@@ -229,20 +249,20 @@ export function ManageConnection({ folder, folders, web = GITHUB_WEB, onClose }:
             const one = busy !== null;
             // A pause of the person's own is Resume's; one the system made, Sync now's, once its cause is put right.
             const mine = state === "paused" && reason === "by-owner";
-            // The breaker's answers, while GitHub's removals wait on them; Put them back on GitHub also answers a folder gone from GitHub.
+            // The breaker's answers, while GitHub's removals wait on them; Put them back on GitHub also answers a folder gone from GitHub,
+            // the mapping's own pause, which the connection's says nothing of while it is paused too (`gone`).
             const removed = state === "paused" ? line.deletes : undefined;
-            const gone = state === "paused" && reason === "path-gone";
+            const gone = state === "paused" && (reason === "path-gone" || line.gone === true);
             // Sync now would act on this pause alone, which only its two answers end: they stand in its place.
             const answersOnly = state === "paused" && reason === "deletes";
             return (
               <li key={line.folderId} className="member-row">
                 <Icon name="sync" size={16} />
                 <span className="share-principal">
-                  <span className="share-name" id={described}>
-                    {mappingLine(repo, status.branch, line.path, line.name)}
-                  </span>
+                  <SyncLine parts={mappingParts(repo, status.branch, line.path, line.name)} id={described} />
                   <span className="share-sub">{stateWords(state, reason, repo, line.name, true, status.branch)}</span>
                   {removed ? <span className="share-sub">{removedLine(removed.count, line.path, removed.head)}</span> : null}
+                  {removed ? <Removed count={removed.count} items={removed.items ?? []} /> : null}
                   {/* Still to come in, while the mapping is syncing: its count stays stored through a pause, and the line is back with it (4b-R43). */}
                   {isArriving(state) && (line.arriving ?? 0) > 0 ? <span className="share-sub">{arrivingWords(line.arriving as number)}</span> : null}
                   <span className="share-sub">

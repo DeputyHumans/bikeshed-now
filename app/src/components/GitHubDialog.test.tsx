@@ -101,6 +101,8 @@ async function confirmed() {
 }
 const button = (name: string | RegExp) => screen.getByRole("button", { name }) as HTMLButtonElement;
 const ops = () => posted.map((p) => p.op);
+/** A mapping's line, by its whole text: the part after ⇄ is a span of its own (dialogs.css .sync-pair). */
+const isLine = (text: string) => (_: string, el: Element | null) => el?.classList.contains("share-name") === true && el.textContent === text;
 
 /** Back from GitHub, on Choose, with the private repository chosen. */
 async function chooseHandbookRepo(start: GitHubStart = { kind: "finish", state: STATE, code: "CODE" }) {
@@ -222,6 +224,10 @@ describe("who can read it", () => {
     expect(screen.getByText(/Private: acme\/handbook\./)).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
     expect(button("Next").disabled).toBe(false);
+    // The row's line reads as it always has, and ⇄ and the path wrap as one piece (dialogs.css .sync-pair).
+    const line = screen.getByText(isLine("Handbook ⇄ handbook"));
+    expect(line.classList.contains("sync-line")).toBe(true);
+    expect([...line.querySelectorAll(".sync-pair")].map((p) => p.textContent)).toEqual(["⇄ handbook"]);
   });
 
   it("refuses a public repository while a folder isn't public, offers Share, and won't go on", async () => {
@@ -272,7 +278,7 @@ describe("connecting", () => {
 
   it("connects exactly what was chosen, and only on the button", async () => {
     await toConfirm();
-    expect(screen.getByText("acme/handbook · main · docs/handbook ⇄ Handbook")).toBeTruthy();
+    expect(screen.getByText(isLine("acme/handbook · main · docs/handbook ⇄ Handbook"))).toBeTruthy();
     // Confirm asks about the branch's rules, and what each row brings in, before anything is connected.
     await waitFor(() => expect(ops()).toEqual(["finish", "branch", "preview"]));
     fireEvent.click(button("Connect"));
@@ -452,7 +458,7 @@ describe("connecting", () => {
     ]);
     // Each row's lines sit under its own mapping, which keeps its own line.
     const [handbook, policies] = screen.getAllByRole("listitem");
-    expect(within(handbook).getByText("acme/handbook · main · docs/handbook ⇄ Handbook")).toBeTruthy();
+    expect(within(handbook).getByText(isLine("acme/handbook · main · docs/handbook ⇄ Handbook"))).toBeTruthy();
     expect([...handbook.querySelectorAll(".share-sub")].map((e) => e.textContent)).toEqual([
       "Brings in 12 Markdown documents, 2 HTML bundles and 3 folders from docs/handbook.",
       "4 documents are the same on both sides.",

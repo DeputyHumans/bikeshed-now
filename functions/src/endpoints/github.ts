@@ -27,8 +27,11 @@ const MAX_DELIVERY_BYTES = 2 * 1024 * 1024;
 const IN_MAX = 30;
 /** A push's head, as git names a commit. */
 const FULL_SHA = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
-/** A login as GitHub gives one: letters, digits and hyphens, at most 39, and a bot's `[bot]` after them. */
-const LOGIN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}(?:\[bot\])?$/;
+/**
+ * A login as GitHub gives one: a letter or digit, then letters, digits, hyphens and underscores, at most 39 in all, and a bot's
+ * `[bot]` after them. The underscore is an Enterprise Managed User's, whose login is `handle_shortcode`.
+ */
+const LOGIN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,38}(?:\[bot\])?$/;
 /** The branches Bikeshed opens a conflict's pull request from; a pull request from any other is not its business. */
 const PULL_BRANCH_PREFIX = "bikeshed/";
 /** How many pull requests' closers a connection keeps, newest first. */

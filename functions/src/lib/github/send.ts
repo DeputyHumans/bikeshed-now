@@ -2801,15 +2801,16 @@ async function execute(s: Send, g: Gathered, reader: Reader): Promise<SendOutcom
  * such a document says so, held `folder-paused`, naming the paused folder by
  * its path on the branch, its record as it was, its shape, and GitHub's place
  * when its record keeps one (`there`). Only for a public or internal
- * repository, but then on every pass, every record of each paused folder is
- * read, a page at a time, and the documents only of those naming a listing
- * (`by`): a document at home there is as public as its folder, whose own reach
- * pauses it `visibility`. So a paused folder of many records costs as many
- * reads each pass. The documents are read a chunk at a time and each home
- * folder once, stopping at the pass's deadline once something is done, as
- * every walk of a pass does; a status is written,
- * under the lease, only where it doesn't read so already, so a quiet pass
- * writes nothing. `lost` when the pass no longer holds the lease.
+ * repository, but then on every pass, the records of each paused folder that
+ * name a listing (`by`) are read, a page at a time, through the index on
+ * `items` (`root`, `by`), and their documents: a document at home there is as
+ * public as its folder, whose own reach pauses it `visibility`, and its record
+ * is never read. So a paused folder costs as many reads each pass as it holds
+ * listings, however many documents are at home in it. The documents are read
+ * a chunk at a time and each home folder once, stopping at the pass's
+ * deadline once something is done, as every walk of a pass does; a status is
+ * written, under the lease, only where it doesn't read so already, so a quiet
+ * pass writes nothing. `lost` when the pass no longer holds the lease.
  */
 export async function holdPausedWithheld(p: SendPass, conn: DocumentData, paused: [string, DocumentData][]): Promise<"done" | "deadline" | "lost"> {
   if (conn.visibility === "private" || paused.length === 0) return "done";
@@ -2818,11 +2819,12 @@ export async function holdPausedWithheld(p: SendPass, conn: DocumentData, paused
   const due = () => p.worked && p.now() >= p.deadline;
   for (const [root, m] of paused) {
     const path = typeof m.path === "string" ? m.path : "";
-    let last: string | undefined;
+    let last: [string, string] | undefined;
     for (;;) {
       if (due()) return "deadline";
-      let page = connRef.collection("items").where("root", "==", root).orderBy(FieldPath.documentId()).limit(RECORD_CHUNK);
-      if (last !== undefined) page = page.startAfter(last);
+      // Only the records naming who listed them: a record at home in the folder names nobody (firestore.indexes.json, items: root, by).
+      let page = connRef.collection("items").where("root", "==", root).where("by", ">", "").orderBy("by").orderBy(FieldPath.documentId()).limit(RECORD_CHUNK);
+      if (last !== undefined) page = page.startAfter(...last);
       const got = (await page.get()).docs;
       const listings = got.flatMap((d) => {
         const rec = recordOf(d.data());
@@ -2855,7 +2857,8 @@ export async function holdPausedWithheld(p: SendPass, conn: DocumentData, paused
       }
       p.worked = true;
       if (got.length < RECORD_CHUNK) break;
-      last = got[got.length - 1].id;
+      const end = got[got.length - 1];
+      last = [String(end.get("by")), end.id];
     }
   }
   return "done";

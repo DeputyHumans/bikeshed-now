@@ -146,6 +146,10 @@
 .sync-attention { margin: var(--s-1) 0 0; padding-left: var(--s-4); }
 .sync-attention-path { display: block; color: var(--color-ink); }
 .sync-attention-fix { display: block; }
+/* A mapping's line wraps instead of being cut, a long repository name or path anywhere, and ⇄ with what it points to is one
+   inline box, so it moves to a line of its own whole (SPEC §27). Only a name wider than the line wraps inside it. */
+.share-name.sync-line { overflow: visible; white-space: normal; overflow-wrap: anywhere; }
+.sync-pair { display: inline-block; max-width: 100%; }
 
 .team-expansion {
   margin: 0 0 var(--s-2) var(--s-4);

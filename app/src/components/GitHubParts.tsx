@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-// What the connect flow and the manage view of a GitHub connection share beyond words: an error's text, a banner for it, a root's live state, and a mapping's preview (SPEC §27).
+// What the connect flow and the manage view of a GitHub connection share beyond words: an error's text, a banner for it, a root's live state, a mapping's line and its preview (SPEC §27).
 
 import { useState, type ReactNode } from "react";
 
 import { renameItem } from "../folders";
 import { syncRootOf, type PreviewRow } from "../github";
 import type { FolderMeta, SyncState } from "../types";
-import { previewLines, previewPageLine } from "../workspace/sync";
+import { previewLines, previewPageLine, type LineParts } from "../workspace/sync";
 
 export const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -14,6 +14,19 @@ export const messageOf = (e: unknown) => (e instanceof Error ? e.message : Strin
 export function liveState(folder: FolderMeta | undefined): { state: SyncState; reason?: string } | null {
   const marker = syncRootOf(folder);
   return marker?.state ? { state: marker.state, ...(marker.reason ? { reason: marker.reason } : {}) } : null;
+}
+
+/**
+ * A mapping's line, which wraps on a phone instead of being cut: its second part, from ⇄, is one inline box (dialogs.css
+ * .sync-pair), so it moves to a line of its own whole. Its text is the two parts joined, as the line has always read.
+ */
+export function SyncLine({ parts, id }: { parts: LineParts; id?: string }) {
+  return (
+    <span className="share-name sync-line" id={id}>
+      {parts[0]}
+      <span className="sync-pair">{parts[1]}</span>
+    </span>
+  );
 }
 
 

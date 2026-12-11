@@ -2457,6 +2457,48 @@ for (const [label, gone, back] of [
   });
 }
 
+test("a path-gone mapping keeps Put back while its connection is paused: status says it is gone, and Put back takes effect when the connection resumes", async () => {
+  const w = await sentPlan();
+  w.push({ "docs/plan.md": null, "docs/other.md": null });
+  await w.pass();
+  assert.deepEqual([w.mapping("hb").state, w.mapping("hb").reason], ["paused", "path-gone"]);
+  // The repository is archived: the connection's pause is the one the row says, over the mapping's own.
+  w.gh.state.repos[7][0].archived = true;
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual([w.conn().state, w.conn().reason], ["paused", "archived"]);
+  const line = () => w.op({ op: "status", folderId: "hb" }).then((r) => r.body.mappings[0]);
+  const shown = await line();
+  assert.deepEqual([shown.state, shown.reason, shown.gone], ["paused", "archived", true], "the connection's pause, and that the mapping's own folder is gone from GitHub");
+  assert.deepEqual(answer(await w.op({ op: "putBack", folderId: "hb" })), { status: 200, body: { state: "paused", reason: "archived" } });
+  assert.deepEqual([w.mapping("hb").state, w.mapping("hb").reason, w.mapping("hb").putBack?.every], ["connected", undefined, true]);
+  assert.equal(Object.hasOwn(await line(), "gone"), false, "answered: no longer gone");
+  // Nothing moves while the connection is paused.
+  w.clock += MIN;
+  w.gh.requests.length = 0;
+  await w.drain();
+  assert.deepEqual(gitWrites(w), []);
+  assert.equal(w.mapping("hb").putBack?.every, true, "the answer waits for the connection");
+  // Unarchived: the next pass puts both back, and spends the answer.
+  w.gh.state.repos[7][0].archived = false;
+  w.clock += MIN;
+  await w.pass();
+  await w.drain();
+  assert.deepEqual([w.conn().state, w.mapping("hb").state, w.mapping("hb").putBack], ["active", "connected", undefined]);
+  assert.deepEqual([w.files()["docs/plan.md"], w.files()["docs/other.md"]], ["# Plan\n", "# Other\n"]);
+});
+
+test("status lists the paths GitHub removed beside the count, the first 50 of them, only while the mapping is paused deletes", async () => {
+  const w = await sentMany(60);
+  w.push(removing(ids(55)));
+  const head = w.head().sha;
+  await w.pass();
+  const line = (await w.op({ op: "status", folderId: "hb" })).body.mappings[0];
+  assert.deepEqual(line.deletes, { count: 55, head, items: ids(50).map((d) => `docs/${d}.md`) }, "paths, not titles or ids: a listing's title may be a document the manager can't open");
+  await w.op({ op: "applyDeletes", folderId: "hb" });
+  assert.equal(Object.hasOwn((await w.op({ op: "status", folderId: "hb" })).body.mappings[0], "deletes"), false);
+});
+
 test("Put them back on GitHub for a gone folder that is back on GitHub before the pass lets nothing go, and GitHub's edit comes in", async () => {
   const w = await sentPlan();
   w.push({ "docs/plan.md": null, "docs/other.md": null });

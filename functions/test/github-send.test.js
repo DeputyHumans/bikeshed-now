@@ -4350,6 +4350,61 @@ test("the paused-folder status step stops at the pass's deadline once the pass h
   assert.equal(w.doc("travel").sync.state, "synced", "nothing read or written past it");
 });
 
+/** `db`, counting the documents its queries answer and its `getAll` reads; a transaction's own reads are the lease's and the write's, not counted. */
+function counting(db) {
+  const reads = { queried: 0, got: 0 };
+  const wrap = (o) =>
+    new Proxy(o, {
+      get(t, k) {
+        const v = t[k];
+        if (typeof v !== "function" || k === "runTransaction") return typeof v === "function" ? v.bind(t) : v;
+        return (...args) => {
+          if (k === "getAll") reads.got += args.length;
+          const r = v.apply(t, args);
+          if (r && typeof r.then === "function") return r.then((res) => (Array.isArray(res?.docs) && (reads.queried += res.docs.length), res));
+          return r && typeof r === "object" ? wrap(r) : r;
+        };
+      },
+    });
+  return { db: wrap(db), reads };
+}
+
+test("holdPausedWithheld reads only listing records: 200 records at home in the paused folder and 2 listings cost 2 record reads and 2 documents", async () => {
+  const w = world();
+  await publicTravelInGuides(w);
+  await w.pass();
+  Object.assign(w.mapping("hb"), { state: "paused", reason: "by-owner" });
+  w.doc("travel").visibility = "private";
+  // 200 documents at home in the folder, each with its record, and a second listing whose document is gone.
+  for (let i = 0; i < 200; i++) w.store.set(`${CONN}/items/home${String(i).padStart(3, "0")}`, { root: "hb", path: `docs/h${i}.md`, paths: { "index.md": `docs/h${i}.md` }, version: "v1", commit: w.head().sha });
+  w.store.set(`${CONN}/items/zz-listed`, { root: "hb", path: "docs/Guides/zz.md", paths: { "index.md": "docs/Guides/zz.md" }, version: "v1", by: "u-dana" });
+  assert.equal(w.store.get(`${CONN}/items/travel`).by, "u-dana", "Travel's record names who listed it");
+  const { holdPausedWithheld } = require("../lib/lib/github/send.js");
+  const { db, reads } = counting(w.db);
+  const p = { db, connId: C, holder: "h-test", run: "r-test", worked: false, deadline: w.clock + MIN, now: () => w.clock, restarts: 0, hardStop: w.clock + MIN, gatherStop: w.clock + MIN };
+  // The pass's lease, as a pass holding it has it.
+  w.conn().lease = { holder: "h-test", run: "r-test", until: Timestamp.fromMillis(w.clock + MIN) };
+  const out = await w.run(() => holdPausedWithheld(p, w.conn(), [["hb", w.mapping("hb")]]));
+  assert.equal(out, "done");
+  assert.deepEqual(reads, { queried: 2, got: 2 }, "the two listings' records, then their two documents: never a record at home there");
+  assert.deepEqual(stateOf(w, "travel").slice(0, 2), ["held", "folder-paused"]);
+});
+
+test("holdPausedWithheld pages through more listings than a page holds, by who listed each and then its id, reading each once", async () => {
+  const w = world();
+  await publicTravelInGuides(w);
+  await w.pass();
+  Object.assign(w.mapping("hb"), { state: "paused", reason: "by-owner" });
+  // 449 more listings by three people, their ids out of step with who listed them, beside Travel's by Dana.
+  const who = ["u-ana", "u-zed", "u-dana"];
+  for (let i = 0; i < 449; i++) w.store.set(`${CONN}/items/l${String(448 - i).padStart(3, "0")}`, { root: "hb", path: `docs/Guides/l${i}.md`, paths: { "index.md": `docs/Guides/l${i}.md` }, version: "v1", by: who[i % 3] });
+  const { holdPausedWithheld } = require("../lib/lib/github/send.js");
+  const { db, reads } = counting(w.db);
+  const p = { db, connId: C, holder: "h-test", run: "r-test", worked: false, deadline: w.clock + MIN, now: () => w.clock, restarts: 0, hardStop: w.clock + MIN, gatherStop: w.clock + MIN };
+  assert.equal(await w.run(() => holdPausedWithheld(p, w.conn(), [["hb", w.mapping("hb")]])), "done");
+  assert.deepEqual(reads, { queried: 450, got: 450 }, "three pages, every listing once");
+});
+
 test("a listing's removal after GitHub's edit to it came in names who added it where its record says, not who lists it now", async () => {
   // Dana adds Travel to Guides; Ana lists it in Handbook; Dana takes hers out, so it syncs from Ana's listing while its record and
   // GitHub's copy are still in Guides. GitHub edits that copy, which comes in, and Travel turns private, so the copy goes.

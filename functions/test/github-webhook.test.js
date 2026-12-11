@@ -268,6 +268,21 @@ test("a bot's close is recorded as a bot's", async () => {
   assert.deepEqual([v.store.get(`githubConnections/${CONN}`).closers["7"].login, v.store.get(`githubConnections/${CONN}`).closers["7"].bot], ["", false], "a login that is not one names nobody");
 });
 
+test("a login is kept as GitHub gives one, an Enterprise Managed User's underscore and 39 characters included, by a push and by a close alike", async () => {
+  // GitHub's Enterprise Managed User logins are `handle_shortcode`; a login starts with a letter or digit and has at most 39 characters.
+  const head = "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d";
+  const kept = ["dana-k", "mona-cat_octo", "github-actions[bot]", `a${"b".repeat(37)}c`];
+  const refused = ["_x", "-x", `a${"b".repeat(38)}c`, "bad login\n"];
+  assert.deepEqual([kept[3].length, refused[2].length], [39, 40]);
+  for (const [login, want] of [...kept.map((l) => [l, l]), ...refused.map((l) => [l, null])]) {
+    const w = world();
+    await w.send("push", { ...push(101, "refs/heads/main"), after: head, sender: { login } });
+    assert.equal(conn(w).lastPush.login, want, `a push by ${JSON.stringify(login)}`);
+    await w.send("pull_request", pull("closed", { sender: { login, type: "User" } }), { delivery: "d-close" });
+    assert.equal(conn(w).closers["7"].login, want ?? "", `a close by ${JSON.stringify(login)}`);
+  }
+});
+
 test("a pull request on another branch, or not Bikeshed's, makes no kick", async () => {
   const w = world();
   const into = (base) => pull("closed", { pull_request: { number: 7, merged: false, head: { ref: "bikeshed/handbook", sha: "a".repeat(40), repo: OWN }, base: { ref: base } } });

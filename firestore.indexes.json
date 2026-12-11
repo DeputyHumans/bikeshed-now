@@ -71,6 +71,14 @@
         { "fieldPath": "resolved", "order": "ASCENDING" },
         { "fieldPath": "createdAt", "order": "ASCENDING" }
       ]
+    },
+    {
+      "collectionGroup": "items",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "root", "order": "ASCENDING" },
+        { "fieldPath": "by", "order": "ASCENDING" }
+      ]
     }
   ],
   "fieldOverrides": [

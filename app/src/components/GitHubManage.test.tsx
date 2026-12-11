@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // The manage view lists where each folder syncs, its state in words and what needs attention, and makes only the changes it is asked to (SPEC §27).
 
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -16,7 +18,7 @@ vi.mock("../github", async (importOriginal) => ({
 import { goToGitHub } from "../github";
 import type { FolderMeta } from "../types";
 import { GitHubDialog } from "./GitHubDialog";
-import { pausedWords } from "../workspace/sync";
+import { andMore, mappingLine, pausedWords } from "../workspace/sync";
 
 const ME = "me@example.com";
 const folder = (over: Partial<FolderMeta>): FolderMeta =>
@@ -75,6 +77,11 @@ function mount(start: { kind: "open" }, origin: FolderMeta = HANDBOOK, folders: 
   return { onClose, rerender: (fs, o = origin) => view.rerender(ui(o, fs)) };
 }
 
+/** A mapping's line, by its whole text: the "⇄ {name}" part of it is a span of its own (dialogs.css .sync-pair). */
+const isLine = (text: string) => (_: string, el: Element | null) => el?.classList.contains("share-name") === true && el.textContent === text;
+const lineOf = (text: string) => screen.getByText(isLine(text));
+const findLine = (text: string) => screen.findByText(isLine(text));
+
 /** A button on one folder's row of the manage view. */
 const rowButton = (folderName: string, name: string) => {
   const row = screen.getByText(new RegExp(`⇄ ${folderName}$`)).closest("li") as HTMLElement;
@@ -101,7 +108,7 @@ describe("managing a connection", () => {
     replies.status = () => json(status);
     // Policies is a root of the same connection, as its marker says while its mapping lasts.
     const view = mount({ kind: "open" }, origin, [origin, root(POLICIES, "paused", "by-owner")], web);
-    await screen.findByText(/^acme\/handbook · .+ ⇄ Handbook$/);
+    await screen.findByText((_, el) => el?.classList.contains("share-name") === true && /^acme\/handbook · .+ ⇄ Handbook$/.test(el.textContent ?? ""));
     return view;
   }
 
@@ -109,7 +116,7 @@ describe("managing a connection", () => {
     await manage();
     expect(screen.getByRole("dialog", { name: "“Handbook” on GitHub" })).toBeTruthy();
     expect(posted).toEqual([{ op: "status", folderId: "handbook" }]);
-    expect(screen.getByText("acme/handbook · main · docs/policies ⇄ Policies")).toBeTruthy();
+    expect(lineOf("acme/handbook · main · docs/policies ⇄ Policies")).toBeTruthy();
     expect(screen.getByText("Connected")).toBeTruthy();
     expect(screen.getByText("Paused. Resume it to carry on.")).toBeTruthy();
     // A pause of the person's own is undone by Resume, and only by it.
@@ -228,6 +235,57 @@ describe("managing a connection", () => {
       await waitFor(() => expect(ops()).toEqual(["status", "putBack", "status"]));
       expect(posted[1]).toEqual({ op: "putBack", folderId: "handbook" });
     });
+
+    it("lists the paths GitHub removed under what it says, and how many more past the 50 listed", async () => {
+      const items = Array.from({ length: 50 }, (_, i) => `docs/handbook/f${String(i).padStart(2, "0")}.md`);
+      await manage({ ...STATUS, state: "paused", reason: "deletes", mappings: [pausedLine("deletes", { deletes: { count: 57, head: HEAD, items } })] }, root(HANDBOOK, "paused", "deletes"));
+      const row = rowOf(pausedWords("deletes", "acme/handbook", "Handbook", true, "main"));
+      const said = within(row).getByText("GitHub removed 57 documents from docs/handbook in abcdef0.");
+      const list = row.querySelector(".sync-removed") as HTMLElement;
+      expect(list.tagName).toBe("UL");
+      expect(said.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect([...list.querySelectorAll("li")].map((li) => li.textContent)).toEqual([...items, andMore(7)]);
+      expect(andMore(7)).toBe("and 7 more");
+      // Every one listed: nothing more to say.
+      cleanup();
+      await manage({ ...STATUS, state: "paused", reason: "deletes", mappings: [pausedLine("deletes", { deletes: { count: 2, head: HEAD, items: items.slice(0, 2) } })] }, root(HANDBOOK, "paused", "deletes"));
+      const two = rowOf(pausedWords("deletes", "acme/handbook", "Handbook", true, "main"));
+      expect([...two.querySelectorAll(".sync-removed li")].map((li) => li.textContent)).toEqual(items.slice(0, 2));
+      // A line from a server that sent no paths says the count alone.
+      cleanup();
+      await manage({ ...STATUS, state: "paused", reason: "deletes", mappings: [pausedLine("deletes", { deletes: { count: 6, head: HEAD } })] }, root(HANDBOOK, "paused", "deletes"));
+      expect(screen.queryByText("GitHub removed 6 documents from docs/handbook in abcdef0.")).toBeTruthy();
+      expect(document.querySelector(".sync-removed")).toBeNull();
+    });
+
+    it("keeps Put them back on GitHub for a folder gone from GitHub while its connection is paused, by the mapping's own gone", async () => {
+      // The connection's pause is what the row says, from the server and from the root's marker alike.
+      await manage({ ...STATUS, state: "paused", reason: "archived", mappings: [pausedLine("archived", { gone: true })] }, root(HANDBOOK, "paused", "archived"));
+      const row = rowOf(pausedWords("archived", "acme/handbook", "Handbook", true, "main"));
+      expect(within(row).getAllByRole("button").map((b) => b.textContent)).toEqual(["Put them back on GitHub", "Sync now", "Remove…"]);
+      fireEvent.click(rowButton("Handbook", "Put them back on GitHub"));
+      await waitFor(() => expect(ops()).toEqual(["status", "putBack", "status"]));
+      expect(posted[1]).toEqual({ op: "putBack", folderId: "handbook" });
+      // Without it, the same pause offers no answer it doesn't ask.
+      cleanup();
+      await manage({ ...STATUS, state: "paused", reason: "archived", mappings: [pausedLine("archived")] }, root(HANDBOOK, "paused", "archived"));
+      const plain = rowOf(pausedWords("archived", "acme/handbook", "Handbook", true, "main"));
+      expect(within(plain).getAllByRole("button").map((b) => b.textContent)).toEqual(["Sync now", "Remove…"]);
+    });
+  });
+
+  it("says the mapping line's text as it always has, with ⇄ and the folder's name kept together in one span that wraps as one piece", async () => {
+    await manage();
+    const line = lineOf("acme/handbook · main · docs/handbook ⇄ Handbook");
+    expect(line.textContent).toBe(mappingLine("acme/handbook", "main", "docs/handbook", "Handbook"));
+    const pair = line.querySelectorAll(".sync-pair");
+    expect([...pair].map((p) => p.textContent)).toEqual(["⇄ Handbook"]);
+    expect(line.classList.contains("sync-line")).toBe(true);
+    // dialogs.css: the line wraps instead of cutting, and the pair is one inline box, so it moves to a line of its own whole; only a
+    // name wider than the line itself wraps inside it, after ⇄ and its first word.
+    const css = readFileSync(resolve(__dirname, "../styles/dialogs.css"), "utf8");
+    expect(css).toMatch(/\.share-name\.sync-line\s*\{[^}]*white-space:\s*normal;[^}]*\}/);
+    expect(css).toMatch(/\.sync-pair\s*\{[^}]*display:\s*inline-block;[^}]*\}/);
   });
 
   it("says a 409's reason in the app's words, naming the row that was acted on, not the folder the dialog opened on", async () => {
@@ -308,7 +366,7 @@ describe("managing a connection", () => {
 
   /** The lines the manage view lists under the Handbook row. */
   const listed = () => {
-    const row = screen.getByText("acme/handbook · main · docs/handbook ⇄ Handbook").closest("li") as HTMLElement;
+    const row = lineOf("acme/handbook · main · docs/handbook ⇄ Handbook").closest("li") as HTMLElement;
     return within(row).queryAllByRole("listitem").map((li) => li.textContent);
   };
 
@@ -345,7 +403,7 @@ describe("managing a connection", () => {
     ]);
     expect(screen.queryByText(/and \d+ more/)).toBeNull();
     // The other mapping has nothing to list.
-    const other = screen.getByText("acme/handbook · main · docs/policies ⇄ Policies").closest("li") as HTMLElement;
+    const other = lineOf("acme/handbook · main · docs/policies ⇄ Policies").closest("li") as HTMLElement;
     expect(within(other).queryAllByRole("listitem")).toEqual([]);
   });
 
@@ -368,7 +426,7 @@ describe("managing a connection", () => {
       // No path: no empty span before the fact.
       "There's already a file at that path on GitHub that Bikeshed didn't put there, and Bikeshed won't overwrite it.",
     ]);
-    const row = screen.getByText("acme/handbook · main · docs/handbook ⇄ Handbook").closest("li") as HTMLElement;
+    const row = lineOf("acme/handbook · main · docs/handbook ⇄ Handbook").closest("li") as HTMLElement;
     const spans = Array.from(row.querySelectorAll(".sync-attention-path")).map((e) => e.textContent);
     expect(spans).toHaveLength(5);
     expect(spans.every((t) => t !== "" && t!.endsWith(": "))).toBe(true);
@@ -385,7 +443,7 @@ describe("managing a connection", () => {
       { state: "refused", reason: "something-new", path: "docs/handbook/new" },
     ];
     await manage({ ...STATUS, mappings: [{ ...STATUS.mappings[0], attention, attentionCount: attention.length }, STATUS.mappings[1]] }, ORIGIN, "https://ghe.example.com");
-    const row = screen.getByText("acme/handbook · main · docs/handbook ⇄ Handbook").closest("li") as HTMLElement;
+    const row = lineOf("acme/handbook · main · docs/handbook ⇄ Handbook").closest("li") as HTMLElement;
     const shown = within(row).queryAllByRole("listitem").map((li) => li.textContent);
     expect(shown).toEqual([
       "docs/handbook/README.md: A Templates folder holds only templates, so this doesn't sync.Map its folder to a Documents folder, or add it to .bikeshedignore.",
@@ -419,7 +477,7 @@ describe("managing a connection", () => {
       "docs/handbook/new.md: It changed in Bikeshed and on GitHub. Bikeshed is opening a pull request with its copy.",
       "docs/handbook/a.md: docs/handbook/a.md was changed on GitHub after Bikeshed last sent it. Bikeshed never overwrites a change made there, so this document's newer versions stay here for now.",
     ]);
-    const row = screen.getByText("acme/handbook · main · docs/handbook ⇄ Handbook").closest("li") as HTMLElement;
+    const row = lineOf("acme/handbook · main · docs/handbook ⇄ Handbook").closest("li") as HTMLElement;
     const pulls = within(row).getAllByRole("link", { name: /^Open pull request/ }) as HTMLAnchorElement[];
     expect(pulls.map((a) => a.getAttribute("href"))).toEqual(["https://ghe.example.com/acme/handbook/pull/12", "https://ghe.example.com/acme/handbook/pull/13"]);
     for (const a of pulls) {
@@ -434,7 +492,7 @@ describe("managing a connection", () => {
     const LINE = "Bringing in 3 more from GitHub.";
     const lines = (over: object, shown = STATUS.mappings[1]) => ({ ...STATUS, mappings: [{ ...STATUS.mappings[0], arriving: 3, ...over }, shown] });
     await manage(lines({}));
-    const row = () => screen.getByText("acme/handbook · main · docs/handbook ⇄ Handbook").closest("li") as HTMLElement;
+    const row = () => lineOf("acme/handbook · main · docs/handbook ⇄ Handbook").closest("li") as HTMLElement;
     expect(within(row()).getByText(LINE)).toBeTruthy();
     // Nothing is said of the mapping that has none.
     expect(screen.getAllByText(LINE)).toHaveLength(1);
@@ -463,8 +521,8 @@ describe("managing a connection", () => {
     // Policies, in the person's list, carries no marker of this connection's any more: its row reads Disconnected.
     replies.status = () => json({ ...STATUS, mappings: [STATUS.mappings[0], { ...STATUS.mappings[1], state: "connected", reason: undefined, attention, attentionCount: 1 }] });
     mount({ kind: "open" }, ORIGIN, [ORIGIN, POLICIES]);
-    await screen.findByText(/^acme\/handbook · .+ ⇄ Handbook$/);
-    const policies = screen.getByText("acme/handbook · main · docs/policies ⇄ Policies").closest("li") as HTMLElement;
+    await screen.findByText((_, el) => el?.classList.contains("share-name") === true && /^acme\/handbook · .+ ⇄ Handbook$/.test(el.textContent ?? ""));
+    const policies = lineOf("acme/handbook · main · docs/policies ⇄ Policies").closest("li") as HTMLElement;
     expect(within(policies).getByText("Disconnected. It no longer syncs with GitHub.")).toBeTruthy();
     expect(within(policies).queryAllByRole("listitem")).toEqual([]);
     cleanup();
@@ -476,7 +534,7 @@ describe("managing a connection", () => {
   it("says how many more there are when the count passes the list: 60 documents, 50 listed", async () => {
     const attention = Array.from({ length: 50 }, (_, i) => ({ docId: `d${i}`, state: "held", reason: "credential", path: `docs/handbook/f${i}.md` }));
     await manage({ ...STATUS, mappings: [{ ...STATUS.mappings[0], attention, attentionCount: 60 }, STATUS.mappings[1]] });
-    const row = screen.getByText("acme/handbook · main · docs/handbook ⇄ Handbook").closest("li") as HTMLElement;
+    const row = lineOf("acme/handbook · main · docs/handbook ⇄ Handbook").closest("li") as HTMLElement;
     expect(within(row).getAllByText(/looks like it holds a password or key/)).toHaveLength(50);
     expect(within(row).getByText("and 10 more")).toBeTruthy();
   });
@@ -515,8 +573,8 @@ describe("managing a connection", () => {
     };
     replies.status = () => json(status);
     const { rerender } = mount({ kind: "open" }, ORIGIN, [ORIGIN, going]);
-    await screen.findByText("acme/handbook · main · docs/policies ⇄ Policies");
-    const row = () => screen.getByText("acme/handbook · main · docs/policies ⇄ Policies").closest("li") as HTMLElement;
+    await findLine("acme/handbook · main · docs/policies ⇄ Policies");
+    const row = () => lineOf("acme/handbook · main · docs/policies ⇄ Policies").closest("li") as HTMLElement;
     expect(within(row()).getByText("Disconnecting")).toBeTruthy();
     expect(within(row()).queryAllByRole("button")).toEqual([]);
     // The reconciler has cleared its marker and deleted the mapping: the server's last answer is all that is left.
@@ -537,7 +595,7 @@ describe("managing a connection", () => {
     replies.status = () =>
       json({ ...STATUS, mappings: [STATUS.mappings[0], { folderId: "policies", name: "Policies", path: "docs/policies", state: "connected" }, others] });
     const { rerender } = mount({ kind: "open" }, ORIGIN, [ORIGIN, policies]);
-    await screen.findByText("acme/handbook · main · docs/policies ⇄ Policies");
+    await findLine("acme/handbook · main · docs/policies ⇄ Policies");
     const row = (name: string) => screen.getByText(new RegExp(`⇄ ${name}$`)).closest("li") as HTMLElement;
     expect(within(row("Policies")).getByText("Connected")).toBeTruthy();
     // Removed from another tab: the reconciler cleared its marker, and the answer this view holds still says connected.

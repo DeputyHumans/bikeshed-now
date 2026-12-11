@@ -23,7 +23,7 @@ import type { DocumentData } from "firebase-admin/firestore";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { canManageFolder, canReadFolder, type FolderAclData } from "../acl";
 import { folderName, load, ManagementError, type ManagementContext } from "../management";
-import { resumed } from "./breaker";
+import { DELETES_LISTED, resumed } from "./breaker";
 import { kick, kickRecord, type Kick } from "./kicks";
 import { markerOf } from "./marker";
 import { ANSWERED, connectionRef, effectiveState, mappingRef, settleMapping, type MappingState } from "./reconcile";
@@ -88,7 +88,9 @@ async function managedOn(ctx: ManagementContext, connId: string): Promise<{ id: 
  * removal first, then the connection's pause, with the reason. Whoever
  * manages it also gets `owner` and every mapping of the connection they
  * manage, each with its capped `attention` list and the exact `attentionCount`, and while one is paused `deletes`, how many documents GitHub
- * removed and the head that removed them; a mapping they neither connected nor own the folder of is never
+ * removed, the head that removed them and the paths of the first 50 (`items`): paths, never titles, since a listing's title may be
+ * a document the manager can't open. One whose own folder is gone from GitHub says so with `gone`, whatever the connection's pause
+ * says over it, so its answer, Put them back on GitHub, is still offered. A mapping they neither connected nor own the folder of is never
  * listed, since that folder may be private to someone else.
  */
 export async function mappingStatus(ctx: ManagementContext, folderId: unknown): Promise<Record<string, unknown>> {
@@ -101,6 +103,7 @@ export async function mappingStatus(ctx: ManagementContext, folderId: unknown): 
     attentionCount: typeof m.data.rollup?.count === "number" ? m.data.rollup.count : 0,
     ...arrivingOf(m.data),
     ...removedOf(m.data),
+    ...goneOf(m.data),
   }));
   return { ...out, owner: true, mappings };
 }
@@ -110,11 +113,20 @@ function arrivingOf(m: DocumentData): { arriving?: number } {
   return typeof m.arriving === "number" && m.arriving > 0 ? { arriving: m.arriving } : {};
 }
 
-/** While a mapping is paused `deletes`: how many documents GitHub removed, and the head that removed them. */
-function removedOf(m: DocumentData): { deletes?: { count: number; head: string } } {
-  const d = m.deletes as { count?: unknown; head?: unknown } | undefined;
+/**
+ * While a mapping is paused `deletes`: how many documents GitHub removed, the head that removed them, and the paths of the first
+ * `DELETES_LISTED` of them, as the breaker stored them (lib/github/breaker.ts).
+ */
+function removedOf(m: DocumentData): { deletes?: { count: number; head: string; items: string[] } } {
+  const d = m.deletes as { count?: unknown; head?: unknown; items?: unknown } | undefined;
   if (m.state !== "paused" || m.reason !== "deletes" || typeof d?.count !== "number" || typeof d.head !== "string") return {};
-  return { deletes: { count: d.count, head: d.head } };
+  const items = (Array.isArray(d.items) ? d.items : []).flatMap((i) => (typeof (i as { path?: unknown })?.path === "string" ? [(i as { path: string }).path] : [])).slice(0, DELETES_LISTED);
+  return { deletes: { count: d.count, head: d.head, items } };
+}
+
+/** A mapping whose own folder is gone from GitHub, which a paused connection's state says nothing of: Put back answers it. */
+function goneOf(m: DocumentData): { gone?: true } {
+  return m.state === "paused" && m.reason === "path-gone" ? { gone: true } : {};
 }
 
 /** What each op writes on the mapping, read in its transaction; a refusal is a 409 whose `reason` is the code the app words. */

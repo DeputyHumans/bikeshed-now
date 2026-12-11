@@ -22,13 +22,13 @@ import { createFolder } from "../folders";
 import { readership } from "../templates";
 import type { FolderMeta, SyncMarker } from "../types";
 import { liveReach } from "../visibility";
-import { mappingLine, onGitHub, pathWords, pauseWhy, stateWords } from "../workspace/sync";
+import { folderParts, mappingParts, onGitHub, pauseWhy, stateWords } from "../workspace/sync";
 import { SPACE, kindOf, type Kind } from "../workspace/spaces";
 import { locationOf } from "../workspace/tree";
 import { Icon } from "./Icon";
 import { ManageConnection } from "./GitHubManage";
 import { NEW_FOLDER, NewFolderOptions, madeFolder, newFolderName, normalPath } from "./GitHubNewFolder";
-import { ErrorBanner, PreviewLines, RenameFolders, liveState, messageOf, type UnportableFolder } from "./GitHubParts";
+import { ErrorBanner, PreviewLines, RenameFolders, SyncLine, liveState, messageOf, type UnportableFolder } from "./GitHubParts";
 import { Modal } from "./Modal";
 
 /**
@@ -360,7 +360,7 @@ function ConnectFlow({ folder, folders, me, builtIn, start, onShare, onClose }: 
             <li key={r.folderId} className="member-row">
               <Icon name="sync" size={16} />
               <span className="share-principal">
-                <span className="share-name">{mappingLine(made.repo, made.branch, r.path, r.name)}</span>
+                <SyncLine parts={mappingParts(made.repo, made.branch, r.path, r.name)} />
                 <span className="share-sub">{stateWords(r.state, r.reason, made.repo, r.name, false)}</span>
               </span>
             </li>
@@ -418,7 +418,7 @@ function ConnectFlow({ folder, folders, me, builtIn, start, onShare, onClose }: 
               <li key={row.folderId} className="member-row">
                 <Icon name="sync" size={16} />
                 <span className="share-principal">
-                  <span className="share-name">{`${f?.name ?? ""} ⇄ ${pathWords(normalPath(row.path))}`}</span>
+                  <SyncLine parts={folderParts(f?.name ?? "", normalPath(row.path))} />
                   <span className="share-sub">
                     <span className="field-label">Here</span> {`${here.label}. ${capital(here.words)} can read it.`}
                   </span>
@@ -503,7 +503,7 @@ function ConnectFlow({ folder, folders, me, builtIn, start, onShare, onClose }: 
               <li key={r.folderId} className="member-row">
                 <Icon name="sync" size={16} />
                 <span className="share-principal">
-                  <span className="share-name">{mappingLine(repo.fullName, branch, normalPath(r.path), nameOf(r.folderId))}</span>
+                  <SyncLine parts={mappingParts(repo.fullName, branch, normalPath(r.path), nameOf(r.folderId))} />
                   {/* A refused row says its refusal alone, above: never counts beside it. */}
                   {row && !row.refusal ? <PreviewLines row={row} /> : null}
                 </span>
