@@ -9,6 +9,7 @@ const { inviteText } = require("../lib/email/templates/Invite.js");
 const { verifyText } = require("../lib/email/templates/Verify.js");
 const { purgeCodeText } = require("../lib/email/templates/PurgeCode.js");
 const { commentNoticeText } = require("../lib/email/templates/CommentNotice.js");
+const { syncPausedText, pauseWhy } = require("../lib/email/templates/SyncPaused.js");
 
 /**
  * The unconfigured path is the one CI exercises, deliberately. A configured
@@ -229,6 +230,34 @@ test("a hostile title or body stays inert in the plain-text alternative", () => 
   assert.ok(text.includes("<script>alert(3)</script>"), "kept verbatim as text");
   assert.ok(!text.includes("<html"), "no markup wrapper is produced");
   assert.equal(typeof text, "string");
+});
+
+test("the sync paused text names the folder, the repository and the branch, says why, and links the folder", () => {
+  const p = { origin: "https://example.test", folder: "Handbook", repo: "acme/handbook", branch: "main", reason: "archived", url: "https://example.test/folder/f1" };
+  const text = syncPausedText(p);
+  assert.equal(text, [
+    `Bikeshed paused syncing Handbook with acme/handbook on main. ${pauseWhy("archived", p)} Nothing was deleted on either side.`,
+    ``,
+    `Open Handbook: https://example.test/folder/f1`,
+    ``,
+    `You get this because you own Handbook. Bikeshed sends at most one a day for each folder.`,
+  ].join("\n"));
+});
+
+test("the sync paused text names no file, whatever the reason", () => {
+  // Its props hold no path, title or count to name; this holds the words to that too.
+  const p = { origin: "https://example.test", folder: "Handbook", repo: "acme/handbook", branch: "main", url: "https://example.test/folder/f1" };
+  for (const reason of ["deletes", "path-gone", "tree-too-large", "visibility", "owner", undefined]) {
+    const text = syncPausedText({ ...p, reason });
+    assert.doesNotMatch(text, /\b[\w-]+\/[\w./-]*\.(md|html?|json|png)\b/, `${reason}: no file path`);
+    assert.ok(text.includes("https://example.test/folder/f1"), `${reason}: the folder's link`);
+  }
+});
+
+test("a hostile folder name stays inert in the sync paused text", () => {
+  const text = syncPausedText({ origin: "https://example.test", folder: "<script>alert(1)</script>", repo: "acme/handbook", branch: "main", reason: "archived", url: "https://example.test/folder/f1" });
+  assert.ok(text.includes("<script>alert(1)</script>"), "kept verbatim as text");
+  assert.ok(!text.includes("<html"));
 });
 
 // --- Who the mail comes FROM -----------------------------------------------

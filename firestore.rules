@@ -430,7 +430,7 @@ service cloud.firestore {
         && request.resource.data.uid == resource.data.uid
         && request.resource.data.email == resource.data.email
         && !request.resource.data.diff(resource.data).affectedKeys()
-             .hasAny(['uid', 'email', 'verification', 'emailCooldowns', 'addressChecks', 'createdAt']);
+             .hasAny(['uid', 'email', 'verification', 'emailCooldowns', 'githubPauseMailedAt', 'addressChecks', 'createdAt']);
       allow delete: if false;
 
       // Personal access tokens (SPEC §19). Metadata is readable by the owner so

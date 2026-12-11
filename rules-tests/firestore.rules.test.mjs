@@ -1467,6 +1467,9 @@ describe("firestore rules", () => {
     const db = verified(env, OWNER).firestore();
     await assertFails(updateDoc(doc(db, "users/u-owner"), { verification: null }));
     await assertFails(updateDoc(doc(db, "users/u-owner"), { emailCooldowns: {} }));
+    // Nor the day's claim on a "sync paused" email, which only the server writes (SPEC §14).
+    await assertFails(updateDoc(doc(db, "users/u-owner"), { githubPauseMailedAt: {} }));
+    await assertFails(updateDoc(doc(db, "users/u-owner"), { githubPauseMailedAt: { f1: 0 } }));
     await assertFails(updateDoc(doc(db, "users/u-owner"), { email: "other@example.com" }));
     // Nor reset the day's address checks, which would lift the budget (SPEC §4):
     // as the server leaves them after a day's checks, then cleared or rewritten.

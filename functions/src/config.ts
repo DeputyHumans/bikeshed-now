@@ -63,6 +63,9 @@ export const PURGE_CODE_TTL_MS = 10 * 60 * 1000;
 /** Minimum gap between two comment notifications to the same person about the same doc. */
 export const COMMENT_EMAIL_COOLDOWN_MS = 30 * 60 * 1000;
 
+/** At most one "sync paused" email a day to a folder's owner for each folder (SPEC §14). */
+export const PAUSE_MAIL_WINDOW_MS = 24 * 60 * 60 * 1000;
+
 /** Cache lifetime for non-private content. Also the revocation latency (SPEC §17). */
 export const PUBLIC_CACHE_SECONDS = 300;
 

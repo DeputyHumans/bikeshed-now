@@ -4,12 +4,13 @@
 import * as admin from "firebase-admin";
 import { randomUUID } from "node:crypto";
 import * as React from "react";
-import { COMMENT_EMAIL_COOLDOWN_MS, publicOrigin } from "../config";
+import { COMMENT_EMAIL_COOLDOWN_MS, PAUSE_MAIL_WINDOW_MS, publicOrigin } from "../config";
 import type { Role } from "../lib/access";
 import { canRead, canManageSharing, isFrozen, isMember, visibilityOf } from "../lib/acl";
 import { grantTokenOf, linkGrantRef } from "../lib/linkgrant";
 import { docRef as docRefOf, type DocId, type DocRecord } from "../lib/address";
 import { documentUrl, sendEmail } from "./send";
+import { SyncPaused, syncPausedSubject, syncPausedText, type SyncPausedProps } from "./templates/SyncPaused";
 import { Invite, inviteText, type InviteProps } from "./templates/Invite";
 import { Verify, verifyText } from "./templates/Verify";
 import { PurgeCode, purgeCodeText } from "./templates/PurgeCode";
@@ -98,6 +99,58 @@ export async function claimCommentCooldown(
     // only ever grow. The record exists; `snap.exists` was checked above.
     tx.update(ref, { emailCooldowns: pruned, emailCooldownClaims: retainedClaims });
     return true;
+  });
+}
+
+/**
+ * Claim the day's "sync paused" email about one folder for its owner, and
+ * answer the address their account has now, or null for none: no account, no
+ * address, or one sent about this folder within the day. The claim is what
+ * makes a retried trigger send once, and a pause that clears and comes back
+ * every ten minutes mail once a day.
+ *
+ * Kept on the owner's record as the comment cooldown is, a map of folder id to
+ * when, which only the Admin SDK writes (firestore.rules), pruned of whatever
+ * the window has passed. Not governed by `emailNotifications`: like an
+ * invitation, it is about something the person owns that has stopped.
+ */
+export async function claimPauseMail(db: Db, uid: string, folderId: string, now = Date.now()): Promise<string | null> {
+  const ref = db.collection("users").doc(uid);
+  return db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) return null;
+    const data = snap.data() || {};
+    const email = typeof data.email === "string" ? data.email : "";
+    if (!email) return null;
+    const had = (data.githubPauseMailedAt as Record<string, number> | undefined) || {};
+    const last = had[folderId];
+    if (typeof last === "number" && now - last < PAUSE_MAIL_WINDOW_MS) return null;
+    const kept: Record<string, number> = { [folderId]: now };
+    for (const [id, at] of Object.entries(had)) {
+      if (id !== folderId && now - Number(at) < PAUSE_MAIL_WINDOW_MS) kept[id] = Number(at);
+    }
+    // `update`, so the pruned keys go: a merge would keep them (claimCommentCooldown).
+    tx.update(ref, { githubPauseMailedAt: kept });
+    return email;
+  });
+}
+
+/** Tell a folder's owner that Bikeshed paused its sync with GitHub. */
+export async function sendSyncPaused(to: string, props: Omit<SyncPausedProps, "origin" | "url"> & { folderId: string }): Promise<void> {
+  const origin = publicOrigin();
+  const full: SyncPausedProps = {
+    origin,
+    url: `${origin}/folder/${encodeURIComponent(props.folderId)}`,
+    folder: props.folder,
+    repo: props.repo,
+    branch: props.branch,
+    reason: props.reason,
+  };
+  await sendEmail({
+    to,
+    subject: syncPausedSubject(full),
+    body: React.createElement(SyncPaused, full),
+    text: syncPausedText(full),
   });
 }
 

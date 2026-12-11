@@ -6,7 +6,8 @@ import { onSchedule } from "firebase-functions/v2/scheduler";
 import { logger } from "firebase-functions/v2";
 import { GITHUB_APP_PRIVATE_KEY, REGION, RESEND_API_KEY, githubSync } from "../config";
 import { Timestamp, type DocumentReference, type Firestore } from "firebase-admin/firestore";
-import { inheritedMarker, markerOf } from "../lib/github/marker";
+import { inheritedMarker, isMappingRoot, markerOf } from "../lib/github/marker";
+import { emailEnabled } from "../email/send";
 import { kick } from "../lib/github/kicks";
 import { runPass } from "../lib/github/reconcile";
 import { runMove, type MoveJob } from "../lib/accountmove";
@@ -380,14 +381,64 @@ export const githubDocEvents = onDocumentCreated(
 );
 
 /**
+ * The pauses nobody is mailed about: a person chose `by-owner`, its owner put
+ * the folder in the Trash for `trashed`, and `flag-off` is the deployment's,
+ * which the trigger never sees anyway, returning while the flag is off.
+ */
+const UNMAILED_PAUSES: readonly string[] = ["by-owner", "trashed", "flag-off"];
+
+/** A mapping's root that has just gone to `paused` from anything else, for a pause its owner is told of. A new reason while it stays paused is not a new pause. */
+function pausedNow(folderId: string, before: Record<string, unknown> | undefined, after: Record<string, unknown> | undefined): boolean {
+  if (!isMappingRoot(folderId, after)) return false;
+  const now = (after?.sync ?? {}) as Record<string, unknown>;
+  const had = (before?.sync ?? {}) as Record<string, unknown>;
+  return now.state === "paused" && had.state !== "paused" && !UNMAILED_PAUSES.includes(String(now.reason));
+}
+
+/**
+ * Mail the folder's owner, at the address their account has now, once a day
+ * at most for each folder (email/notify.ts `claimPauseMail`), and nobody else.
+ * With email off nothing is claimed and the renderer is never loaded. The
+ * claim is a transaction that throws for the platform to retry; the send
+ * never throws, so a failed send costs the folder's kicks nothing.
+ */
+async function mailPause(folderId: string, folder: Record<string, unknown>): Promise<void> {
+  if (!emailEnabled()) return;
+  const ownerUid = typeof folder.ownerUid === "string" ? folder.ownerUid : "";
+  if (!ownerUid) return;
+  const { claimPauseMail, sendSyncPaused } = await import("../email/notify");
+  const to = await claimPauseMail(db(), ownerUid, folderId);
+  if (!to) return;
+  const sync = (folder.sync ?? {}) as Record<string, unknown>;
+  const text = (v: unknown) => (typeof v === "string" && v !== "" ? v : undefined);
+  try {
+    await sendSyncPaused(to, {
+      folderId,
+      folder: text(folder.name) ?? "A folder",
+      repo: text(sync.repo),
+      branch: text(sync.branch),
+      reason: text(sync.reason),
+    });
+  } catch (e) {
+    console.warn(`[email] send threw: ${(e as Error).message}`);
+  }
+}
+
+/**
  * A folder inside a tree changes name, place, Trash state, reach or owner, or
  * gains or loses the tree's marker: its tree needs another look, and so does
  * the tree it left. A new owner is a mapping's owner check to make again, as
  * when an account moves to a new address. Compared on the two sides of the
  * write with no read, and a folder in no tree, before or after, costs nothing.
+ *
+ * It is also where every pause Bikeshed makes becomes visible, the
+ * connection's or the mapping's, since each is written to the mapping's root
+ * (lib/github/reconcile.ts `rootStatus`): a root that goes to `paused` from
+ * anything else mails its owner (`mailPause`). It binds the email key for that
+ * alone, and reads nothing more for any other write.
  */
 export const githubFolderWrites = onDocumentWritten(
-  { document: "folders/{folderId}", region: REGION, retry: true },
+  { document: "folders/{folderId}", region: REGION, retry: true, secrets: [RESEND_API_KEY] },
   async (event) => {
     if (githubSync() === "off") return;
     const before = event.data?.before?.data();
@@ -395,11 +446,12 @@ export const githubFolderWrites = onDocumentWritten(
     const was = markerOf(before);
     const is = markerOf(after);
     if (!was && !is) return;
+    const folderId = event.params.folderId;
+    if (pausedNow(folderId, before, after)) await mailPause(folderId, after ?? {});
     const same = (k: string) => JSON.stringify(before?.[k] ?? null) === JSON.stringify(after?.[k] ?? null);
     const moved = ["name", "parentId", "trashed", "reach", "ownerEmail"].some((k) => !same(k)) || JSON.stringify(was) !== JSON.stringify(is);
     if (!moved) return;
     const firestore = db();
-    const folderId = event.params.folderId;
     for (const conn of new Set([was?.conn, is?.conn])) {
       if (conn) await kick(firestore, event.id, { conn, source: "folder", ref: folderId, type: "folder.write", at: Timestamp.now() });
     }
