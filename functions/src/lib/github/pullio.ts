@@ -97,13 +97,14 @@ export async function getPull(api: GithubApi, repoId: number | string, n: number
 /**
  * One pull request of Bikeshed's as seeing it closed reads it (lib/github/closes.ts, lib/github/ingest.ts): `gone` when GitHub has no
  * such number, or refuses for good to show it, since no later read will say more, and a pull request nobody can see closed is closed
- * by nobody (call 6). A failure GitHub may recover from, a wait it asks for included, is thrown.
+ * by nobody (call 6). A failure GitHub may recover from, a wait it asks for included, is thrown; and so is a 401, a credential GitHub
+ * no longer takes, which says nothing of the pull request: the next pass's reach of the repository pauses the connection for it.
  */
 export async function readPull(api: GithubApi, repoId: number | string, n: number): Promise<Pull | "gone"> {
   try {
     return (await getPull(api, repoId, n)) ?? "gone";
   } catch (e) {
-    if (e instanceof GithubError && e.permanent) return "gone";
+    if (e instanceof GithubError && e.permanent && e.status !== 401) return "gone";
     throw e;
   }
 }

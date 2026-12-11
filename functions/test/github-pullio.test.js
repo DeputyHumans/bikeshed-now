@@ -82,6 +82,9 @@ test("readPull reads a pull request as seeing one closed needs it: gone when Git
     w.gh.state.fail["/repositories/101/pulls/1"] = status;
     assert.equal(await io.readPull(api(), 101, 1), "gone", `refused for good, ${status}`);
   }
+  // A credential GitHub no longer takes says nothing of the pull request: thrown, for the pass's reach to pause the connection.
+  w.gh.state.fail["/repositories/101/pulls/1"] = 401;
+  await assert.rejects(io.readPull(api(), 101, 1), lasting(401), "a 401 is no pull request gone");
   const transient = (status) => (e) => e instanceof GithubError && !e.permanent && e.status === status;
   for (const status of [500, 502]) {
     w.gh.state.fail["/repositories/101/pulls/1"] = status;
