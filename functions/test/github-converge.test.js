@@ -169,7 +169,8 @@ const FIRST_SEED = 20261204;
  * move into a place the line leaves alone, read as a removal as it stands; a pull request reopened and merged after a pass marked it
  * closed, weighed as the merge it is; and these checks' own precision for a settle judged by a later send of the same bytes, a
  * name refused beside a record kept in the Trash or refused, a second copy a person's merge resolution kept, GitHub's move back
- * from where a pass followed it, and a copy left where .bikeshedignore matched when Bikeshed moved its document away. Most were found
+ * from where a pass followed it, a copy left where .bikeshedignore matched when Bikeshed moved its document away, and a document
+ * leaving for another tree whose status a crash left saying conflict after its pull request was let go of (ruling R64). Most were found
  * on an earlier generator, so their seed now draws another list: where the list that found a class was kept, it is a fixture
  * (`FIXTURES`), and its seed is no longer here; the unit tests named for each class hold its cause either way.
  */
@@ -180,7 +181,7 @@ const FOUND_SEEDS = [
   93001345, 93001475, 93001535, 93001744, 93001862, 93001900, 93001943, 93002014, 93002071, 93002227, 93002260, 93002383,
   93002566, 93002598, 94000721, 95000193, 95000206, 94002684, 96001258, 95000210, 96000249, 96000324, 96000131, 96000635, 96000678,
   97000169, 97001185, 97001836, 96001132, 95000016, 97001417, 96000141, 95000053, 95000391, 96000801, 97001235, 97001497, 97000625,
-  97000310, 98000286, 98000315, 98001201, 98001343, 99000491,
+  97000310, 98000286, 98000315, 98001201, 98001343, 99000491, 99300024,
 ];
 /**
  * Step lists searches found failing, kept as they were drawn, each with its seed (fixtures/converge): each is replayed through
@@ -2570,7 +2571,9 @@ function checkStep(w, M, s, before, after) {
     // goes as new where GitHub has nothing (call 6).
     // In the Trash, or with nowhere to sync from, one stands as it would with none: its pull request is Bikeshed's to close (call 7).
     const stands = (id) => !!after.docs.get(id) && !after.docs.get(id).trashed && !!after.docs.get(id).place;
-    const now = new Set([...after.records].filter(([id, r]) => r?.pr !== undefined && r.pr.closed === undefined && stands(id)).map(([id]) => id));
+    /** Held by its record: a pull request open on it after the pass. */
+    const held = new Set([...after.records].filter(([id, r]) => r?.pr !== undefined && r.pr.closed === undefined && stands(id)).map(([id]) => id));
+    const now = new Set(held);
     // Its status says conflict until a pass writes it again: one dead after its pull request was let go of says it a while longer.
     for (const [id, a] of after.docs) if (a.sync.startsWith('["conflict"') && stands(id) && after.records.get(id)?.pr?.closed === undefined) now.add(id);
     const was = new Set([...before.records].filter(([, r]) => r?.pr !== undefined).map(([id]) => id));
@@ -2583,12 +2586,16 @@ function checkStep(w, M, s, before, after) {
       // One with nowhere to sync from now, or syncing from another tree, is taken off GitHub where its record had it, whatever GitHub did
       // to it (ruling R64), and one in the Trash as any is, what GitHub changed of it kept (ruling R69, checked above): its pull request
       // is closed or let go of, and stands for nothing.
+      // Where it syncs from is its place, never its status: one whose record holds no pull request open now, its status still saying
+      // conflict because the pass died before writing it again, is as free to leave as any (seed 99300024).
       const a = after.docs.get(id);
-      const left = c.to === null && !now.has(id) && !!a && (a.trashed || !a.place || a.place.root !== before.records.get(id)?.root);
+      const away = !held.has(id) && !!a && (a.trashed || !a.place || a.place.root !== before.records.get(id)?.root);
+      const left = c.to === null && away;
       if (id === undefined || !(now.has(id) || was.has(id)) || left) continue;
-      // Settled or let go of in the pass, it may be sent as any is, over nothing of GitHub's: bytes its record agreed, or none.
+      // Settled or let go of in the pass, it may be sent as any is, over nothing of GitHub's: bytes its record agreed, or none. So may
+      // one that left for another tree, at its new place.
       const agreed = before.records.get(id)?.paths?.[c.path];
-      if (!now.has(id) && (c.from === null || c.from === agreed)) continue;
+      if ((!now.has(id) || away) && (c.from === null || c.from === agreed)) continue;
       if (c.to !== null ? !had.has(c.to) : !has.has(c.from)) out.push(`${id} was sent to the connected branch at ${c.path} while changed on both sides`);
     }
     // A branch of Bikeshed's a person's commit heads is never deleted, nor moved anywhere but on from there (call 4), but at the head

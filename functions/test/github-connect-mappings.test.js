@@ -1985,6 +1985,79 @@ test("a request inside the deadline connects as before", async (t) => {
   assert.deepEqual(["plain", "second", "third"].map((id) => w.mapping(id) !== undefined), [true, true, true]);
 });
 
+test("the deadline passing while one folder's bytes are read stops the reading: that folder isn't reached, though bytes were read", async (t) => {
+  const { CONNECT_DEADLINE_MS } = require("../lib/lib/github/compare.js");
+  const WORDS = "Connecting these folders together takes longer than one request may. Connect fewer at once.";
+  const { w, body, jump } = threeMappings(t);
+  // Plain holds a second document GitHub has the same: two files to read, and the clock passes the deadline at the first download.
+  w.publish("one-more", "plain", { title: "One more", ...sync.md("# One more\n"), legacy: true });
+  w.push({ "notes/one-more.md": "# One more\n" });
+  jump("read", CONNECT_DEADLINE_MS + 1);
+  const rows = (await w.op({ op: "preview", ...body })).body.rows;
+  assert.deepEqual(rows.map((r) => r.refusal), [WORDS, WORDS, WORDS], "Plain's answer isn't given from half its bytes");
+  assert.equal(w.bucket.downloads.length, 1, "no read starts once the deadline has passed");
+  jump("read", CONNECT_DEADLINE_MS + 1);
+  assert.deepEqual(answer(await w.op({ op: "connect", ...body })), { status: 409, body: { error: WORDS } });
+  assert.equal(w.mapping("plain"), undefined);
+});
+
+test("the deadline passing while one folder's versions are listed stops the listing, and refuses before anything is judged", async (t) => {
+  const { CONNECT_DEADLINE_MS } = require("../lib/lib/github/compare.js");
+  const WORDS = "Connecting these folders together takes longer than one request may. Connect fewer at once.";
+  const { w, body, jump } = threeMappings(t);
+  // Plain's second document is on GitHub only in another letter case: listed, it would refuse by name, and needs no byte read.
+  w.publish("case", "plain", { title: "Case", ...sync.md("# Case\n"), legacy: true });
+  w.push({ "notes/CASE.md": "# Case\n" });
+  const listed = [];
+  const getFiles = w.bucket.getFiles;
+  w.bucket.getFiles = (q) => (listed.push(q.prefix), getFiles(q));
+  jump("listing", CONNECT_DEADLINE_MS + 1);
+  const rows = (await w.op({ op: "preview", ...body })).body.rows;
+  assert.deepEqual(rows.map((r) => r.refusal), [WORDS, WORDS, WORDS], "not the letter-case words: the tree was never wholly listed");
+  assert.equal(listed.length, 1, "no listing starts once the deadline has passed");
+  assert.deepEqual(w.bucket.downloads, []);
+
+  // A folder whose one listing passes the deadline as it is made: listed whole, but late, so it refuses all the same.
+  w.store.set("folders/cased", sync.folder("cased", "Cased", null, []));
+  w.publish("cased-one", "cased", { title: "Cased", ...sync.md("# Cased\n"), legacy: true });
+  w.push({ "cased/CASED.md": "# Cased\n" });
+  jump("listing", CONNECT_DEADLINE_MS + 1);
+  const alone = (await w.op({ op: "preview", ...body, mappings: [{ folderId: "cased", path: "cased" }] })).body.rows;
+  assert.deepEqual(alone.map((r) => r.refusal), [WORDS], "not the letter-case words");
+});
+
+test("the deadline passing while a tree's documents at home are listed stops that listing", async (t) => {
+  const { CONNECT_DEADLINE_MS, setConnectClock } = require("../lib/lib/github/compare.js");
+  const WORDS = "Connecting these folders together takes longer than one request may. Connect fewer at once.";
+  const { w, body } = threeMappings(t);
+  // 31 subfolders of Plain: its documents at home are asked for 30 folders at a time, in two queries.
+  for (let i = 0; i < 31; i++) inPlain(w, `sub${String(i).padStart(2, "0")}`, `Sub ${i}`);
+  const clock = { now: 0 };
+  setConnectClock(() => clock.now);
+  // The clock passes the deadline at the first query for the tree's documents at home, by `in`.
+  const homeQueries = [];
+  const watching = (q, op) => ({
+    ...q,
+    where: (f, o, v) => watching(q.where(f, o, v), f === "folderId" && o === "in" ? "home" : op),
+    limit: (n) => watching(q.limit(n), op),
+    orderBy: (...a) => watching(q.orderBy(...a), op),
+    startAfter: (...a) => watching(q.startAfter(...a), op),
+    get: () => {
+      if (op === "home") {
+        homeQueries.push(1);
+        clock.now = CONNECT_DEADLINE_MS + 1;
+      }
+      return q.get();
+    },
+  });
+  const collection = w.db.collection.bind(w.db);
+  w.db.collection = (name) => (name === "docs" ? watching(collection(name)) : collection(name));
+  const rows = (await w.op({ op: "preview", ...body })).body.rows;
+  assert.deepEqual(rows.map((r) => r.refusal), [WORDS, WORDS, WORDS]);
+  assert.equal(homeQueries.length, 1, "the second 30 folders aren't asked for once the deadline has passed");
+  assert.deepEqual(w.bucket.downloads, []);
+});
+
 test("the names judge uses are the names seeding then gives: a subfolder's name, a name already given, and id order", async () => {
   const { w, body } = bothSides();
   // plan.md would be plan/ as a directory, which the subfolder holds; plan-3.md is Keep's already.
