@@ -1230,6 +1230,20 @@ test("a merged taken pull request whose files GitHub won't list can't say which 
     assert.equal(w.asked("GET", "/pulls/1/files").length > 0, true, `${status}: it asked`);
     assert.deepEqual([versions(w, "guide"), said(w, "guide").state, pulls(w).map((p) => [p.number, p.state])], [["v1"], "conflict", [[1, "closed"], [2, "open"]]], `${status}: let go of, and the difference in a pull request of its own`);
   }
+  // A 401, a credential GitHub no longer takes, says nothing of the pull request: it waits, read as open, for the pass's reach to pause
+  // the connection, and the merge is still answered once GitHub reads it again (ruling 6a-R15).
+  const w = world();
+  await guideTaken(w);
+  w.push({ "docs/guide/diagram.png": Buffer.concat([PNG, Buffer.from([5])]) }, { branch: w.item("guide").pr.branch });
+  w.gh.mergePull(101, 1, { method: "merge" });
+  w.gh.state.fail["/repositories/101/pulls/1/files"] = 401;
+  await settles(w);
+  assert.equal(w.asked("GET", "/pulls/1/files").length > 0, true, "401: it asked");
+  assert.deepEqual([versions(w, "guide"), said(w, "guide").state, said(w, "guide").pr, pulls(w).map((p) => [p.number, p.state])], [["v1"], "conflict", 1, [[1, "closed"]]], "401: it waits, never let go of");
+  assert.deepEqual([w.item("guide").pr.closed?.merged, w.item("guide").pr.closing], [true, undefined], "401: still to settle");
+  delete w.gh.state.fail["/repositories/101/pulls/1/files"];
+  await settles(w);
+  assert.deepEqual([w.item("guide").pr, pulls(w).length, said(w, "guide").state], [undefined, 1, "synced"], "401: settled once GitHub answers, no second pull request");
 });
 
 // --- A pull request retargeted, a merged one's branch, and who a settle names (ruling 5a-R56, 5a-R60) ------------------
@@ -1836,6 +1850,40 @@ test("a landed next is counted as carried when the step reads the branch, so a m
     agrees(w, text, "v3");
     assert.deepEqual([ours(w), pulls(w).length, said(w, "plan").state], [[], 1, "synced"], `${end}: no new pull request`);
   }
+});
+
+test("a 401 while reading what the head GitHub closed a pull request at holds marks nothing that loop, and once GitHub answers, a merge of exactly the landed next settles (ruling 6a-R15)", async () => {
+  // A credential GitHub no longer takes says nothing of what the pull request carried, so the record is never left holding `next`
+  // for ingest to let go of as stale: the loop can't say what closed, and the next one that can settles it.
+  const w = world();
+  await opened(w);
+  const prefix = draft(w, "plan", "# Plan, a draft\n");
+  dieAtMove(w, "after");
+  await assert.rejects(w.kick());
+  w.tap({});
+  const next = w.item("plan").pr.next;
+  w.mergePull(1, { files: { "docs/plan.md": "# Plan, a draft\n" } });
+  const unauthorised = { status: 401, headers: { "content-type": "application/json" }, body: JSON.stringify({ message: "Bad credentials" }) };
+  let refused = 0;
+  w.tap({
+    before: (req, path) => {
+      if (req.method !== "GET" || path !== `/repositories/101/git/commits/${next}`) return undefined;
+      refused += 1;
+      return unauthorised;
+    },
+  });
+  w.clock += MIN;
+  await w.kick();
+  w.tap({});
+  assert.ok(refused > 0, "the head was read and refused");
+  const pr = w.item("plan").pr;
+  assert.deepEqual([pr.closed, pr.next, pr.carried, versions(w, "plan"), w.doc("plan").draft?.storagePrefix], [undefined, next, { version: "v2" }, ["v1", "v2"], prefix], "nothing marked, nothing settled, nothing dropped");
+  w.clock += MIN;
+  await w.kick();
+  assert.deepEqual(versions(w, "plan"), ["v1", "v2", "v3"], "settled once GitHub answers");
+  assert.equal(textOf(w, "plan", "v3"), "# Plan, a draft\n");
+  assert.deepEqual([w.doc("plan").draft, drafted(w, prefix), pulls(w).length], [undefined, false, 1], "the draft it carried dropped, no new pull request");
+  agrees(w, "# Plan, a draft\n", "v3");
 });
 
 test("a landed next whose draft was discarded since, then merged: the discarded draft never comes back as a version, and a new pull request opens", async () => {

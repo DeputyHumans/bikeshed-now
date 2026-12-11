@@ -744,11 +744,14 @@ async function landing(
 
 /**
  * A pull request seen merged or closed whose record holds a commit written ahead (`next`), its record never having caught up (call
- * 6): what the head GitHub closed it at (`head`) holds decides what it carried, never its history (decision 7, `onBranch`). Only when
- * what that head holds of Bikeshed's copy is exactly the document's working copy now does the record say it carried that copy, the
- * draft laid over it included, `next` folded in, so a merge or a close of exactly it settles, and drops that draft. Otherwise, a
- * draft discarded since say, or a head GitHub can't show, the record stays as it was, `next` and all, and ingest lets the pull
- * request go as stale, never settled on what the record said before it (lib/github/ingest.ts).
+ * 6): the head GitHub closed it at (`head`) decides what it carried, as `onBranch` reckons Bikeshed's copy on a branch (decision 7).
+ * That copy is the record's `paths`, with each path `next` changed taken as `next` put it where the head holds exactly that, or every
+ * such path while the head is `next` or descends from it, its history standing in for its content there; with the head still at
+ * `next`'s parent, it is the record's `paths` alone. Paths `next` didn't change are the record's, never read from the head. Only when
+ * that copy is exactly the document's working copy now does the record say it carried the working copy, the draft laid over it
+ * included, `next` folded in, so a merge or a close of exactly it settles, and drops that draft. Otherwise, a draft discarded since
+ * say, or a head GitHub can't show, the record stays as it was, `next` and all, and ingest lets the pull request go as stale, never
+ * settled on what the record said before it (lib/github/ingest.ts).
  */
 async function carriedAtClose(run: Run, plan: Plan, docId: string, pr: PullRecord, head: string): Promise<PullRecord> {
   const planned = plan.items[docId];
@@ -767,8 +770,10 @@ async function carriedAtClose(run: Run, plan: Plan, docId: string, pr: PullRecor
     if (!sameMap(files, base.paths ?? {})) return pr;
     return { ...base, paths: files, carried: carriedOf(data, copy) };
   } catch (error) {
-    // GitHub refusing for good what it needs can't say: the record stays as it was, which lets it go.
-    if (lasting(error)) return pr;
+    // GitHub refusing for good what it needs can't say: the record stays as it was, which lets it go. A 401, a credential GitHub no
+    // longer takes, says nothing of the pull request, and is thrown: that loop can't say what any closed, and the next pass's reach of
+    // the repository pauses the connection for it (ruling 6a-R15).
+    if (lasting(error) && !(error instanceof GithubError && error.status === 401)) return pr;
     throw error;
   }
 }

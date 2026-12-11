@@ -643,7 +643,11 @@ class Run {
   private readonly settling = new Map<string, PullRecord>();
   /** Who merged or closed each pull request this loop settles, as the `pull_request` webhook kept them for that close (ruling 5a-R60). */
   private readonly settledBy = new Map<string, { act: "merged" | "closed"; login: string | null }>();
-  /** Each one GitHub couldn't say of for now, never for good: it waits, its pull request read as open, GitHub's change to it not taken. */
+  /**
+   * Each one GitHub couldn't say of for now, or whose read met a 401, a credential GitHub no longer takes, which the next pass's reach
+   * of the repository turns into a pause (ruling 6a-R15); never one GitHub refuses for good to show, so it never waits for good: it
+   * waits, its pull request read as open, GitHub's change to it not taken.
+   */
   private readonly unsure = new Set<string>();
   /**
    * Of those in `settling`, each Bikeshed carried further after GitHub closed it, or that GitHub can't say for good it didn't: what
@@ -796,8 +800,10 @@ class Run {
       } catch (error) {
         if (!(error instanceof GithubError) || asksToWait(error)) throw error;
         // GitHub refusing for good to list what it brought or show where it started can't say which files were the document's, as
-        // when it can't list them whole: let go of, never waited on for good (ruling 6a-R9). Failing for now, it waits, read as open.
-        if (error.permanent) added = true;
+        // when it can't list them whole: let go of, never waited on for good (ruling 6a-R9). Failing for now, it waits, read as open,
+        // and so does a 401, a credential GitHub no longer takes, which says nothing of the pull request: the next pass's reach of
+        // the repository pauses the connection for it (ruling 6a-R15).
+        if (error.permanent && error.status !== 401) added = true;
         else {
           console.warn(`[github] a closed pull request waits: ${this.p.connId} ${error.status}`);
           this.unsure.add(docId);
