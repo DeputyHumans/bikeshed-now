@@ -1,0 +1,14 @@
+{
+  "oracle": "A52.3 a folder's owner is mailed at most once a day for each folder that Bikeshed pauses",
+  "what": "claimPauseMail no longer checks the day's window (functions/src/email/notify.ts), so a second pause of the same folder inside the day mails its owner again",
+  "target": {
+    "spec": "e2e/specs/functional/a52-github-agents.spec.mjs",
+    "case": "A52.3 when Bikeshed pauses a synced folder its owner gets one email naming the folder, the repository and why, linking the folder and no file, and nothing for a pause by hand or a second pause inside the day"
+  },
+  "stack": [
+    "--github-fake"
+  ],
+  "expect": {
+    "message": "a second pause inside the day mails nothing"
+  }
+}
