@@ -736,6 +736,59 @@ test("reopened before the settle ran: nothing settles", async () => {
   assert.deepEqual(said(w, "plan"), { state: "conflict", reason: "changed-on-github", path: "docs/plan.md", pr: 1 });
 });
 
+test("seen closed in its grace, then reopened and merged before a pass saw it open: weighed as the merge it is, its branch deleted at the head GitHub merged, and what it left the record's (seeds 98000315, 98000695; ruling 5a-R56)", async () => {
+  // A bot's close whose webhook is missed, marked closed unmerged by the pulls step while its grace runs; then a person reopens it and
+  // merges it, a commit of theirs on the branch's head.
+  const closedThenMerged = async (w) => {
+    w.push({ "docs/plan.md": "# Plan, theirs on the branch\n" }, { branch: "bikeshed/plan" });
+    const theirs = w.gh.state.branches[101]["bikeshed/plan"].sha;
+    w.closePull(1, { login: "stale[bot]", bot: true, delivered: false });
+    await w.kick();
+    assert.deepEqual([w.item("plan").pr.closed?.merged, said(w, "plan").state], [false, "conflict"], "in its grace, marked closed");
+    w.gh.reopenPull(101, 1);
+    w.mergePull(1, { method: "merge", files: { "docs/plan.md": "# Plan, theirs on the branch\n" } });
+    assert.equal(pulls(w)[0].sha, theirs, "GitHub merged their head");
+    w.clock += MIN;
+    return theirs;
+  };
+  // Bikeshed's side as it carried it: the merge settles, and its branch goes at the head GitHub merged.
+  {
+    const w = world();
+    await opened(w);
+    await closedThenMerged(w);
+    await w.kick();
+    assert.deepEqual([versions(w, "plan"), textOf(w, "plan", "v3")], [["v1", "v2", "v3"], "# Plan, theirs on the branch\n"]);
+    agrees(w, "# Plan, theirs on the branch\n", "v3");
+    assert.deepEqual([ours(w), pulls(w).length], [[], 1], "the branch deleted, no new pull request");
+  }
+  // Moved in Bikeshed into Guides while it was open, which it carried; a version after the merge lets it go as stale. What the merge
+  // left where GitHub has it is the record's GitHub side, never a copy no record names, and its branch still goes at the merged head.
+  {
+    const w = world();
+    await opened(w);
+    w.doc("plan").folderId = "guides";
+    await w.kick();
+    assert.deepEqual(Object.keys(w.item("plan").pr.paths), ["docs/Guides/plan.md"], "the move carried");
+    w.push({ "docs/Guides/plan.md": "# Plan, theirs on the branch\n" }, { branch: "bikeshed/plan" });
+    w.closePull(1, { login: "stale[bot]", bot: true, delivered: false });
+    w.clock += MIN;
+    await w.kick();
+    assert.equal(w.item("plan").pr.closed?.merged, false, "in its grace, marked closed");
+    w.gh.reopenPull(101, 1);
+    w.mergePull(1, { method: "merge", files: { "docs/plan.md": null } });
+    w.publish("plan", "hb", md("# Plan, third\n"));
+    w.doc("plan").folderId = "guides";
+    w.clock += MIN;
+    await w.kick();
+    assert.deepEqual([w.files()["docs/plan.md"], w.files()["docs/Guides/plan.md"]], [undefined, "# Plan, theirs on the branch\n"], "GitHub has it once, where the merge put it");
+    const rec = w.item("plan");
+    assert.deepEqual([rec.path, rec.moved, rec.version], ["docs/plan.md", "docs/Guides/plan.md", "v1"], "its record keeps the merge's place as GitHub's");
+    assert.deepEqual([said(w, "plan").state, said(w, "plan").reason, said(w, "plan").pr], ["conflict", "changed-on-github", 2], "a new pull request carries the version");
+    assert.deepEqual([ours(w), pulls(w)[1].head, w.gh.state.branches[101]["bikeshed/plan"].sha === pulls(w)[0].sha], [["bikeshed/plan"], "bikeshed/plan", false], "the merged branch deleted, its name the new pull request's");
+    assert.deepEqual([versions(w, "plan"), docIds(w)], [["v1", "v2", "v3"], ["plan"]], "nothing dropped, and no second document");
+  }
+});
+
 /** A document never sent whose exact path GitHub has: pull request #1 of kind taken, carrying its copy. */
 async function taken(w) {
   w.push({ "docs/plan.md": GITHUB });

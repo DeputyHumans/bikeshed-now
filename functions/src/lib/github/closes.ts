@@ -47,7 +47,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { asDocId, docRef } from "../address";
 import { GithubError, installationApi, type GithubApi } from "./client";
 import { Paused, readHead } from "./branch";
-import { closerOf, closingComment, pullRecordOf, samePull, type PullRecord } from "./conflicts";
+import { closedMark, closerOf, closingComment, pullRecordOf, samePull, type PullRecord } from "./conflicts";
 import { connectionRef, ours } from "./lease";
 import type { PlannedItem } from "./outbound";
 import { closePull, commentOn, deleteBranch, getPull, listOpenPulls, readPull, type Pull } from "./pullio";
@@ -337,7 +337,7 @@ export async function seeClosed(
         return { seen, ...stopped(error) };
       }
     }
-    const marked: PullRecord = { ...now, closed: { merged: pull.merged, at: pull.closedAt ?? p.now(), bot: false, ...(pull.merged && pull.headSha !== "" ? { head: pull.headSha } : {}) } };
+    const marked: PullRecord = { ...now, closed: closedMark(pull, p.now()) };
     if (await keepPr(p, docId, at, pr, marked)) seen.set(docId, marked);
   }
   return { seen };

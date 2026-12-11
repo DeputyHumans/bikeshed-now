@@ -100,6 +100,26 @@ export function pullRecordOf(v: unknown): PullRecord | undefined {
   return out;
 }
 
+/**
+ * The mark a record's pull request takes once GitHub merged it or a person closed it (`PullRecord.closed`), as `pull`, read now, says:
+ * merged or not, when GitHub closed it, and, merged, the head GitHub merged, whatever commit that is. `now` stands for the time of a
+ * close GitHub gives none for.
+ */
+export function closedMark(pull: { merged: boolean; headSha: string; closedAt: number | null }, now: number): NonNullable<PullRecord["closed"]> {
+  return { merged: pull.merged, at: pull.closedAt ?? now, bot: false, ...(pull.merged && pull.headSha !== "" ? { head: pull.headSha } : {}) };
+}
+
+/**
+ * Whether a record's mark (`PullRecord.closed`) is for the close `pull` reads now. A pull request a person reopened since the pulls
+ * step marked it, and GitHub merged or closed again before a pass saw it open, says another: merged where the mark says closed, or
+ * closed at another time or another head.
+ */
+export function markedFor(mark: PullRecord["closed"], pull: { merged: boolean; headSha: string; closedAt: number | null }): boolean {
+  if (mark === undefined || mark.merged !== pull.merged) return false;
+  if (pull.closedAt !== null && mark.at !== pull.closedAt) return false;
+  return !pull.merged || pull.headSha === "" || mark.head === pull.headSha;
+}
+
 /** Whether a pull request a record names is still Bikeshed's to carry: not seen closed, and not being closed by Bikeshed. */
 export const openPull = (pr: PullRecord | undefined): pr is PullRecord => pr !== undefined && pr.closed === undefined && pr.closing === undefined;
 

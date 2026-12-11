@@ -220,3 +220,21 @@ test("closerOf: a bot only by a closer kept for this close; none kept is a perso
   assert.equal(closerOf({ 7: { login: "stale[bot]", bot: true, at: 1 } }, { number: 7, closedAt: null }, now), "bot");
   assert.equal(closerOf(undefined, { number: 7, closedAt: null }, now), "person");
 });
+
+test("a record's close mark is for the close GitHub reports now only when merged, time and merged head all agree; a mark made from it always is", () => {
+  const { closedMark, markedFor } = lib();
+  const H1 = "a".repeat(40);
+  const H2 = "b".repeat(40);
+  const merged = { merged: true, headSha: H1, closedAt: 2000 };
+  const mark = closedMark(merged, 9999);
+  assert.deepEqual(mark, { merged: true, at: 2000, bot: false, head: H1 });
+  assert.equal(markedFor(mark, merged), true);
+  assert.equal(markedFor(undefined, merged), false, "no mark");
+  assert.equal(markedFor({ merged: false, at: 2000, bot: false }, merged), false, "marked closed, now merged");
+  assert.equal(markedFor({ ...mark, at: 1000 }, merged), false, "closed again at another time");
+  assert.equal(markedFor({ ...mark, head: H2 }, merged), false, "merged at another head");
+  // GitHub giving no time or no head: the mark is judged by what it does give, and a mark made then stands for now.
+  assert.equal(markedFor({ ...mark, at: 1000 }, { ...merged, closedAt: null }), true);
+  assert.equal(markedFor({ merged: true, at: 2000, bot: false }, { ...merged, headSha: "" }), true);
+  assert.deepEqual(closedMark({ merged: false, headSha: H1, closedAt: null }, 9999), { merged: false, at: 9999, bot: false });
+});

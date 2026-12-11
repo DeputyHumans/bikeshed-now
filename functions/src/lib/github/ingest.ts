@@ -170,7 +170,7 @@ import { isStoredLayout, storedFiles, versionFiles, versionObjectKey, type Versi
 import { trashDocument, trashFolder } from "../trash";
 import { bringIn, type ArriveContext, type Made, type PageEntry, type ReadFile, type WholeRead } from "./arrive";
 import { planArrivals, type ArrivalPlan } from "./arrivals";
-import { closedPull, closerOf, currentDraftOf, keptCloser, openPull as pullIsOpen, pullRefusedLately, samePull, type PullRecord } from "./conflicts";
+import { closedMark, closedPull, closerOf, currentDraftOf, keptCloser, markedFor, openPull as pullIsOpen, pullRefusedLately, samePull, type PullRecord } from "./conflicts";
 import { pullFiles, readCommit, readPull, type Pull } from "./pullio";
 import { compareCommits, descent, Paused, readMappingTrees, type TreeEntry } from "./branch";
 import { answers, leaveOut, letGo, letGoListed, putBackEvery, settleGone, spend, tripBreaker, verdict, type Verdict } from "./breaker";
@@ -701,6 +701,8 @@ class Run {
    * Each record whose pull request the pulls step saw merged or closed by a person (lib/github/closes.ts), asked about again before it
    * is settled (call 6):
    * - reopened since, it is open again and nothing settles;
+   * - reopened since and merged or closed again before a pass saw it open, its record is marked first for the close this read finds,
+   *   so a merge is weighed as one, whatever the first close was (ruling 5a-R56);
    * - merged or closed into a branch other than the connected one, retargeted there, it is let go of as a bot's close is: the
    *   connected branch never had that answer (ruling 5a-R56);
    * - closed by a bot, by who the webhook keeps closed it now (`closerOf`, read afresh), it is let go of, nothing changed in Bikeshed;
@@ -767,6 +769,20 @@ class Run {
         await this.letGo(docId);
         continue;
       }
+      // Reopened since the pulls step marked it, and merged or closed again before a pass saw it open: the mark says the close this read
+      // finds before anything is decided by it, so a merge settles or is let go of as a merge, what it left becoming its record's GitHub
+      // side, and its branch is deleted at the head GitHub merged (decision 4, ruling 5a-R56; seeds 98000315, 98000695).
+      let marked: PullRecord = pr;
+      if (!markedFor(pr.closed, seen)) {
+        await this.writePr(docId, pr, { ...pr, closed: closedMark(seen, this.p.now()) });
+        const now = this.mine.get(docId)?.pr;
+        if (!closedPull(now) || !markedFor(now.closed, seen)) {
+          // Its record changed under the pass: the send holds it as one not yet settled until a pass reads it again (decision 5).
+          this.unsure.add(docId);
+          continue;
+        }
+        marked = now;
+      }
       // Who closed it, as the webhook keeps it now: a delivery that came after the pulls step looked counts.
       if (!fresh) {
         closers = (await connectionRef(this.db, this.p.connId).get()).data()?.closers;
@@ -788,15 +804,15 @@ class Run {
       // one whose record still holds a commit written ahead (`next`): the pulls step, seeing it closed, found what its head held of
       // Bikeshed's copy is not the working copy now, a draft discarded since say, or couldn't read it, so what the record says it
       // carried may not be what was closed (decision 7, lib/github/pulls.ts `carriedAtClose`).
-      if (past !== "not" || pr.next !== undefined) {
-        this.settling.set(docId, pr);
+      if (past !== "not" || marked.next !== undefined) {
+        this.settling.set(docId, marked);
         this.past.add(docId);
         continue;
       }
       // Asked only once nothing else lets it go: a bot's close, or one still in its grace, reads nothing more.
       let added: boolean;
       try {
-        added = await this.addedBeneath(docId, rec, pr, seen.merged);
+        added = await this.addedBeneath(docId, rec, marked, seen.merged);
       } catch (error) {
         if (!(error instanceof GithubError) || asksToWait(error)) throw error;
         // GitHub refusing for good to list what it brought or show where it started can't say which files were the document's, as
@@ -814,7 +830,7 @@ class Run {
         await this.letGo(docId);
         continue;
       }
-      this.settling.set(docId, pr);
+      this.settling.set(docId, marked);
       this.settledBy.set(docId, { act: seen.merged ? "merged" : "closed", login: keptCloser(closers, seen)?.login || null });
     }
   }
