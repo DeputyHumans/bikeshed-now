@@ -1,0 +1,14 @@
+{
+  "oracle": "A51.3 the breaker's row in the manage view lists the paths GitHub removed",
+  "what": "the manage view's line for a mapping paused deletes sends no paths (functions/src/lib/github/mappings.ts removedOf), so the breaker says how many GitHub removed and lists none of them",
+  "target": {
+    "spec": "e2e/specs/functional/a51-github-hardening.spec.mjs",
+    "case": "A51.3 a connection paused over a tripped breaker and a folder gone from GitHub keeps both their answers, the breaker listing the paths GitHub removed, and Put back pressed while it is paused restores the folder once the connection resumes"
+  },
+  "stack": [
+    "--github-fake"
+  ],
+  "expect": {
+    "message": "lists the six paths GitHub removed"
+  }
+}

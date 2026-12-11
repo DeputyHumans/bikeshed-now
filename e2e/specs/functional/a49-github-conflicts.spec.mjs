@@ -28,10 +28,13 @@
  *        manage view lists it with the same link.
  *     4. A new version while it is open is one more commit on its branch,
  *        and the pull request stays the same.
- *     5. Someone merges it on GitHub, resolving the file, and GitHub's
- *        event comes: the merged file is Bikeshed's next version, made on the
- *        version the pull request carried; the branch is deleted, the
- *        status on the merge turns success, and the chip goes quiet.
+ *     5. Someone presses Update branch on GitHub, resolving the file there
+ *        as a person does, then merges it, and GitHub's event comes: the
+ *        merged file is Bikeshed's next version, made on the version the
+ *        pull request carried; the branch, whose head is GitHub's merge of
+ *        main and no longer Bikeshed's commit, is deleted at the head GitHub
+ *        merged, the status on the merge turns success, and the chip goes
+ *        quiet.
  *   A49.2  closed
  *     1. A folder holding a Markdown document is connected.
  *     2. The owner edits it, and the editor saves a draft; then GitHub edits
@@ -354,8 +357,14 @@ scenario("A49.1 a document changed on both sides goes in a pull request of Bikes
     assert.deepEqual({ pulls: (await pullsOf(fake, sid, repo.id)).map((p) => [p.number, p.state]), main: now.hist.head, pr: now.docs[0]?.sync?.pr ?? null }, { pulls: [[n, "open"]], main: pushed.commit, pr: n }, "the same pull request, still open, main untouched, and the document still in it");
 
     // --- 5 ---
-    ctx.step("someone merges it on GitHub, resolving the file, and GitHub's event comes: the merged file is Bikeshed's next version");
-    const merged = await fake.mergePull(sid, repo.id, n, { method: "merge", files: { [PATH]: RESOLVED } });
+    ctx.step("someone presses Update branch on GitHub, resolving the file on the pull request's branch, then merges it, and GitHub's event comes: the merged file is Bikeshed's next version");
+    // As a person does on GitHub: the branch's conflict with main is resolved on the branch, in Update branch's merge of main into it,
+    // and the pull request is then merged with nothing left to resolve.
+    const branchBefore = (await history(BRANCH)).head;
+    const updated = await fake.updateBranch(sid, repo.id, n, { files: { [PATH]: RESOLVED } });
+    const onUpdated = await history(BRANCH);
+    precondition(onUpdated.head === updated.commit && onUpdated.commits[0]?.parents?.join() === [branchBefore, pushed.commit].join() && historyFile(onUpdated, PATH)?.equals(RESOLVED), `Update branch merged main into the branch, resolving the file: ${JSON.stringify(onUpdated.commits[0] ?? null)}`);
+    const merged = await fake.mergePull(sid, repo.id, n, { method: "merge" });
     const closedAt = (await pullsOf(fake, sid, repo.id)).find((p) => p.number === n)?.closedAt;
     await deliverPullRequest(ctx, fake, { repoId: repo.id, installationId: repo.installationId, fullName: REPO, number: n, merged: true, head: BRANCH, login, closedAt });
     await eventually(async () => {
@@ -368,7 +377,8 @@ scenario("A49.1 a document changed on both sides goes in a pull request of Bikes
     assert.deepEqual([statusOf(now.docs[0]), now.docs[0]?.sync?.version], [{ state: "synced", reason: null, path: PATH, detail: null, pr: null }, "v4"], "and the document is synced at it, in no pull request");
     assert.equal(now.hist.head, merged.commit, `nothing is written back to GitHub for its own merge: ${JSON.stringify(commitsSince(now.hist, merged.commit).map((c) => c.message))}`);
     const deleted = await eventually(async () => !(await branchThere(fake, sid, repo.id, BRANCH)), { timeout: RECONCILE_MS, interval: 1000, message: "its branch is deleted" }).catch(() => false);
-    assert.deepEqual({ deleted, pulls: (await pullsOf(fake, sid, repo.id)).map((p) => [p.number, p.state, p.merged]) }, { deleted: true, pulls: [[n, "closed", true]] }, "its branch is deleted, and its pull request stays merged");
+    assert.deepEqual({ deleted, pulls: (await fake.pulls(sid, repo.id)).pulls.map((p) => [p.number, p.state, p.merged, p.sha]) }, { deleted: true, pulls: [[n, "closed", true, updated.commit]] }, "its branch is deleted at the head GitHub merged, Update branch's, and its pull request stays merged");
+    assert.equal((await readDoc(target, `githubConnections/${conn}/items/${A.docId}`))?.pr ?? null, null, "and the record lets the pull request go");
     const done = await statusOn(fake, sid, repo.id, merged.commit, { state: "success", description: SYNCED }, "the status on the merge");
     assert.deepEqual(done && { state: done.state, description: done.description, context: done.context }, { state: "success", description: SYNCED, context: STATUS_CONTEXT }, "the commit status on the merge is success, Synced with Bikeshed");
 

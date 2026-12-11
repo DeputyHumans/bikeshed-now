@@ -1,0 +1,12 @@
+diff --git a/functions/src/lib/publish.ts b/functions/src/lib/publish.ts
+index ac1cf30c..8ecdb95f 100644
+--- a/functions/src/lib/publish.ts
++++ b/functions/src/lib/publish.ts
+@@ -865,6 +865,7 @@ export type DroppedDraft = { pr: number; merged: boolean; conn: string; login: s
+ 
+ /** The editors' entry for a dropped draft, in the transaction that deletes it. It mints no version and emails nobody. */
+ function addDroppedDraft(tx: admin.firestore.Transaction, docRef: admin.firestore.DocumentReference, actor: Actor, d: DroppedDraft): void {
++  if (d.pr > 0) return;
+   addEvent(tx, docRef, {
+     type: "draft.dropped",
+     audience: "editors",
