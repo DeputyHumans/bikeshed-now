@@ -1904,7 +1904,7 @@ test("every document whose files the compare lists is charged to the request, wh
 
 /**
  * Plain, Second and Third connected to notes, more and other on main, each holding one document GitHub has the same, its version
- * under a prefix of its own; and a clock for connecting that stands still until `jump` moves it.
+ * under a prefix of its own; and a clock for connecting that stands still until `jump` moves it, or a test sets `clock.now`.
  */
 function threeMappings(t) {
   const { setConnectClock } = require("../lib/lib/github/compare.js");
@@ -1929,7 +1929,7 @@ function threeMappings(t) {
     };
   };
   const three = { ...body, mappings: [{ folderId: "plain", path: "notes" }, { folderId: "second", path: "more" }, { folderId: "third", path: "other" }] };
-  return { w, body: three, jump };
+  return { w, body: three, jump, clock };
 }
 
 test("a request past the deadline refuses connect with the deadline words, and preview gives those words to every row it didn't reach", async (t) => {
@@ -1982,6 +1982,61 @@ test("a request inside the deadline connects as before", async (t) => {
   assert.deepEqual((await w.op({ op: "preview", ...body })).body.rows, before);
   jump("read", CONNECT_DEADLINE_MS);
   assert.equal((await w.op({ op: "connect", ...body })).status, 200);
+  assert.deepEqual(["plain", "second", "third"].map((id) => w.mapping(id) !== undefined), [true, true, true]);
+});
+
+test("the folder reads before the first mapping is judged aren't cut short by the deadline: one that passes it is refused at the first check, before anything is listed or read (as ruled)", async (t) => {
+  const { CONNECT_DEADLINE_MS } = require("../lib/lib/github/compare.js");
+  const WORDS = "Connecting these folders together takes longer than one request may. Connect fewer at once.";
+  for (const op of ["connect", "preview"]) {
+    const { w, body, jump, clock } = threeMappings(t);
+    jump("never", 0);
+    // The clock passes the deadline as the last folder's subfolders are read for their names, a step every request takes first.
+    const beneath = [];
+    const collection = w.db.collection.bind(w.db);
+    w.db.collection = (name) => {
+      const c = collection(name);
+      if (name !== "folders") return c;
+      return new Proxy(c, {
+        get: (target, key) =>
+          key === "where"
+            ? (f, o, v) => {
+                const q = target.where(f, o, v);
+                if (f !== "ancestors") return q;
+                return new Proxy(q, { get: (qt, k) => (k === "get" ? () => (beneath.push(v), v === "third" && (clock.now = CONNECT_DEADLINE_MS + 1), qt.get()) : typeof qt[k] === "function" ? qt[k].bind(qt) : qt[k]) });
+              }
+            : typeof target[key] === "function"
+              ? target[key].bind(target)
+              : target[key],
+      });
+    };
+    const listed = [];
+    const getFiles = w.bucket.getFiles;
+    w.bucket.getFiles = (q) => (listed.push(q.prefix), getFiles(q));
+    const res = await w.op({ op, ...body });
+    // Every read of those steps ran, GitHub's tree among them; the first check, before Plain is judged, refuses.
+    assert.deepEqual(beneath, ["plain", "second", "third"], op);
+    assert.ok(w.gh.requests.some((r) => r.path.includes("/git/trees/")), `${op}: the branch's tree is read all the same`);
+    assert.deepEqual([listed, w.bucket.downloads], [[], []], `${op}: nothing of any folder is listed or read`);
+    if (op === "connect") assert.deepEqual(answer(res), { status: 409, body: { error: WORDS } });
+    else assert.deepEqual(res.body.rows.map((r) => r.refusal), [WORDS, WORDS, WORDS]);
+    assert.deepEqual(["plain", "second", "third"].map((id) => w.mapping(id)), [undefined, undefined, undefined], `${op}: nothing connected`);
+  }
+});
+
+test("a last mapping whose judging ends past the deadline still connects: the deadline is checked before each mapping, and the transaction and the kick have Hosting's last 20 s (as ruled)", async (t) => {
+  const { CONNECT_DEADLINE_MS } = require("../lib/lib/github/compare.js");
+  const { w, body, jump, clock } = threeMappings(t);
+  jump("never", 0);
+  // Third's one file is the last read of the request, and the clock passes the deadline as it is read: nothing is checked after it.
+  const file = w.bucket.file;
+  w.bucket.file = (name) => {
+    const f = file(name);
+    return { ...f, download: () => (name.startsWith("docs/three/") && (clock.now = CONNECT_DEADLINE_MS + 1), f.download()) };
+  };
+  const res = await w.op({ op: "connect", ...body });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.deepEqual(w.bucket.downloads, ["docs/one/v1/index.md", "docs/two/v1/index.md", "docs/three/v1/index.md"]);
   assert.deepEqual(["plain", "second", "third"].map((id) => w.mapping(id) !== undefined), [true, true, true]);
 });
 
