@@ -51,6 +51,23 @@ vi.mock("../oauth", async (importOriginal) => ({
   leave: vi.fn(),
 }));
 
+/**
+ * Whether GitHub sync is on for the account, stubbed: Vitest loads
+ * app/.env.local, so nothing here may depend on what a real `GET /github`
+ * would say. `answer` null asks the real function, through `fetch` below.
+ */
+const gh = vi.hoisted(() => ({ answer: false as boolean | null, asked: [] as string[] }));
+vi.mock("../github", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../github")>();
+  return {
+    ...real,
+    githubAvailability: (account: string) => {
+      gh.asked.push(account);
+      return gh.answer === null ? real.githubAvailability(account) : Promise.resolve({ available: gh.answer, web: "https://github.com" });
+    },
+  };
+});
+
 vi.mock("./DocList", () => ({ DocList: () => <p>WORKSPACE</p> }));
 vi.mock("./SignUp", () => ({ SignUp: () => <p>SIGN-IN SCREEN</p> }));
 
@@ -134,6 +151,8 @@ beforeEach(() => {
   server.deny = { redirect: DENIED };
   server.calls = [];
   seen.hrefs = [];
+  gh.answer = false;
+  gh.asked = [];
   signedIn();
   auth.signOut = vi.fn(async () => {
     auth.gate = "signed_out";
@@ -492,5 +511,46 @@ describe("the sequences a real visitor performs", () => {
     expect(actions()).toEqual(["describe", "describe"]);
     expect(server.calls[1].params).toEqual(server.calls[0].params);
     expect(server.calls[1].authorization).toBe("Bearer id-token-u2");
+  });
+});
+
+describe("what it won't be able to do, and GitHub sync", () => {
+  const TODAY = ["Delete anything permanently, or manage teams", "Trust document scripts or act with permissions you do not have"];
+  const GITHUB = "Connect a folder to GitHub, or pause or disconnect its sync";
+  const wont = () => Array.from(document.querySelectorAll(".connect-list-not li"), (el) => el.textContent);
+  /** The card, once the page has had its answer about GitHub and drawn it. */
+  async function answered() {
+    renderConnect();
+    await heading(/Connect Claude to Bikeshed\?/);
+    await waitFor(() => expect(gh.asked).toEqual(["ana@example.com"]));
+    await act(async () => {});
+  }
+
+  it("says nothing of GitHub where sync isn't on for the account", async () => {
+    gh.answer = false;
+    await answered();
+    expect(wont()).toEqual(TODAY);
+    expect(document.body.textContent).not.toMatch(/GitHub/);
+  });
+
+  it("says an app can't connect, pause or disconnect a sync where sync is on for the account", async () => {
+    gh.answer = true;
+    await answered();
+    await waitFor(() => expect(wont()).toEqual([...TODAY, GITHUB]));
+  });
+
+  it("takes a failed request for sync's availability as off", async () => {
+    gh.answer = null;
+    const consent = fetchMock.getMockImplementation()!;
+    const isGithub = (input: RequestInfo | URL) => /^\/github(\?|$)/.test(String(input));
+    fetchMock.mockImplementation(async (input, init) => (isGithub(input) ? new Response("{}", { status: 500 }) : consent(input, init)));
+    try {
+      await answered();
+      await waitFor(() => expect(fetchMock.mock.calls.some(([input]) => isGithub(input))).toBe(true));
+      await act(async () => {});
+      expect(wont()).toEqual(TODAY);
+    } finally {
+      fetchMock.mockImplementation(consent);
+    }
   });
 });

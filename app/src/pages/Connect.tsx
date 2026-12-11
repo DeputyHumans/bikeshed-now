@@ -6,6 +6,7 @@ import { Link } from "react-router-dom";
 
 import { useAuth } from "../auth";
 import { Loading } from "../components/Spinner";
+import { githubAvailability } from "../github";
 import {
   approveRequest,
   clearAuthorizeRequest,
@@ -129,11 +130,14 @@ function Ready({
   redirectUri,
   armed,
   busy,
+  github,
   onApprove,
   onCancel,
   onSwitch,
 }: {
   info: DescribeValid;
+  /** Whether GitHub sync is on for this account: only then does the page say anything of it (SPEC §27, O1). */
+  github: boolean;
   redirectUri: string | undefined;
   armed: boolean;
   busy: "approve" | "deny" | null;
@@ -231,6 +235,7 @@ function Ready({
           <ul className="connect-list connect-list-not">
             <li>Delete anything permanently, or manage teams</li>
             <li>Trust document scripts or act with permissions you do not have</li>
+            {github ? <li>Connect a folder to GitHub, or pause or disconnect its sync</li> : null}
           </ul>
         </div>
 
@@ -272,9 +277,10 @@ function Ready({
 }
 
 export function Connect({ request }: { request: AuthorizeRequest | null }) {
-  const { user, signOut } = useAuth();
+  const { user, emailLower, signOut } = useAuth();
   const [framed] = useState(isFramed);
   const [view, setView] = useState<View>({ kind: "loading" });
+  const [github, setGithub] = useState(false);
   const [busy, setBusy] = useState<"approve" | "deny" | null>(null);
   // The state above disables the buttons on the next render. This stops a
   // second click that arrives before that render does.
@@ -320,6 +326,21 @@ export function Connect({ request }: { request: AuthorizeRequest | null }) {
     };
     // `idToken` reads a ref, and a refreshed token is not a reason to ask again.
   }, [request, framed, uid]);
+
+  // Asked only once there is a card to draw it on. No answer, or any answer
+  // but a plain yes, says nothing of GitHub (`githubAvailability`).
+  const ready = view.kind === "ready";
+  useEffect(() => {
+    setGithub(false);
+    if (!ready || !emailLower) return;
+    let live = true;
+    void githubAvailability(emailLower).then((answer) => {
+      if (live) setGithub(answer.available);
+    });
+    return () => {
+      live = false;
+    };
+  }, [ready, emailLower]);
 
   const decide = async (action: "approve" | "deny", info: DescribeValid) => {
     if (inFlight.current || !request) return;
@@ -427,6 +448,7 @@ export function Connect({ request }: { request: AuthorizeRequest | null }) {
           redirectUri={request.redirect_uri}
           armed={armed}
           busy={busy}
+          github={github}
           onApprove={() => void decide("approve", info)}
           onCancel={() => void decide("deny", info)}
           onSwitch={() => void signOut()}

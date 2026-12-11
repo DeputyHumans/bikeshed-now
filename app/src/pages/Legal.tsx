@@ -19,7 +19,7 @@ import { readConsent, writeConsent } from "../consent";
  * most likely way for them to go stale is somebody adding a third party.
  */
 
-const UPDATED = "23 November 2026";
+const UPDATED = "11 December 2026";
 
 function Contact() {
   if (!LEGAL_CONTACT) {
@@ -281,11 +281,45 @@ export function Privacy() {
           <strong>Google Analytics</strong> receives route patterns and event
           counts, if this deployment configured it and you allowed cookies.
         </li>
+        {/* The four below are shown on every deployment, worded for one that
+            turned GitHub sync on: this page is static and anonymous, so it
+            cannot ask whether sync is on for anyone (SPEC §27, O1). */}
+        <li>
+          <strong>Your GitHub account</strong> — If this deployment turned on
+          GitHub sync and you connect a folder, it stores your GitHub login and
+          account id for as long as the connection lasts. If you start
+          connecting and don't finish, they are kept, with the list of
+          repositories you can push to, until the attempt expires and is
+          deleted, usually within a day. Your GitHub token is used only to make
+          that list, and never stored.
+        </li>
+        <li>
+          <strong>GitHub commits</strong> — A commit to a synced repository
+          names the people behind each change by the name they use here, never
+          by their address: whoever published a document's version or put it in
+          the Trash, and for a document somebody filed in a synced folder they
+          don't own, whoever filed it rather than its owner. In a public
+          repository those names are public, and git keeps them for good.
+        </li>
+        <li>
+          <strong>GitHub pull requests</strong> — When a document is changed
+          both here and on GitHub, the pull request Bikeshed opens carries its
+          copy from here, edits saved in a draft and not yet published
+          included. In a public repository they are public, and GitHub keeps
+          them with the pull request after it closes.
+        </li>
+        <li>
+          <strong>GitHub logins</strong> — When a change comes from GitHub, the
+          GitHub login of whoever pushed, merged or closed it is shown in the
+          document's history to its readers, and, when closing a pull request
+          drops a draft, in the document's activity to its editors.
+        </li>
       </ul>
       <p>
         Your documents are shared with the people you share them with, and with
         anyone at all if you make a document public. Nobody else is given access
-        to them.
+        to them, except the people who can read a GitHub repository that a
+        folder they are in is synced with.
       </p>
 
       <h2>How long it is kept</h2>
@@ -301,7 +335,9 @@ export function Privacy() {
         <li>Allow or decline analytics cookies, above, at any time.</li>
         <li>
           Turn off email notifications in your account settings. Email tied to
-          verifying your address still sends.
+          verifying your address still sends, as do invitations and, if this
+          deployment turned on GitHub sync, the message saying Bikeshed paused
+          syncing a folder you own.
         </li>
         <li>Revoke any access token you have created.</li>
         <li>
