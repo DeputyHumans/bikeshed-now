@@ -173,6 +173,9 @@ import { nameKey } from "./names";
  * GitHub did (`alone`): it keeps its record, and is decided from there once
  * the line goes, or once the send has taken a document moved out of such a
  * place to where it is now and its record names only that (ruling 4b-R14).
+ * A pull request of its, merged or closed by a person, is let go of, never
+ * settled, since a settle reads GitHub's copy where the line leaves it alone:
+ * it is forgotten, as when its document leaves sync (decision 8).
  * Once the line no longer matches a file its record agrees, the file counts
  * as changed in Bikeshed when its bytes there are something else (`differs`),
  * as a file sent while it was would be, so GitHub's change to it then waits
@@ -387,11 +390,15 @@ export interface InboundPlan {
    * it there, so no later compare must find the rename again.
    */
   metAt: Record<string, string>;
-  /** The records .bikeshedignore leaves alone, which this plan planned nothing for: each stays exactly as it is. Absent when there are none. */
+  /**
+   * The records .bikeshedignore leaves alone, which this plan planned nothing for: each stays exactly as it is, but for a pull request
+   * GitHub merged or a person closed, let go of (`letGo`, decision 8). Absent when there are none.
+   */
   alone?: string[];
   /**
    * Records whose pull request GitHub merged or a person closed, never settled: Bikeshed changed the document since the pull request
-   * last carried it, or carried it past the close (`stale`), it is no longer live, or, never sent, GitHub's file went from its place.
+   * last carried it, or carried it past the close (`stale`), it is no longer live, or, never sent, GitHub's file went from its place;
+   * or .bikeshedignore leaves the record alone (`alone`), so no settle could read GitHub's copy, and it is forgotten (decision 8).
    * Each pull request is let go of, nothing in Bikeshed dropped, and the document stands as it would with none (call 6), its record as
    * `left` leaves it. Absent when there are none.
    */
@@ -896,7 +903,7 @@ function scopeOf(input: InboundInput): Scope {
  * that mapping's tree, or in the Trash wherever it is listed. One whose record is here but which is listed in no folder of it
  * any more has left it.
  */
-function partition(s: Scope): { decided: Decided[]; left: [string, InboundRecord][]; alone: Set<string>; waiting: Map<string, string>; rehome: Record<string, string> } {
+function partition(s: Scope): { decided: Decided[]; left: [string, InboundRecord][]; alone: Set<string>; forgotten: Set<string>; waiting: Map<string, string>; rehome: Record<string, string> } {
   const { mappings, docs, records, ignored, currentPath, landing, restingAt } = s;
   const decided: Decided[] = [];
   const left: [string, InboundRecord][] = [];
@@ -906,6 +913,8 @@ function partition(s: Scope): { decided: Decided[]; left: [string, InboundRecord
   const rehome: Record<string, string> = {};
   /** Records .bikeshedignore leaves alone: planned nothing, and kept as they are. */
   const alone = new Set<string>();
+  /** Of those, each whose pull request GitHub merged or a person closed, which nothing can settle while the line stands (decision 8). */
+  const forgotten = new Set<string>();
   for (const [docId, rec] of records) {
     if (!mappings.has(rec.root)) continue;
     // A pull request being settled is decided, one never sent naming no file included (call 6), and so is one an open pull request
@@ -924,6 +933,10 @@ function partition(s: Scope): { decided: Decided[]; left: [string, InboundRecord
     const pages = [named ? pageOfRecord(rec, doc?.page || undefined) : undefined, directory && now !== undefined && doc?.page ? join(now, doc.page) : undefined];
     if ([named ? rec.path : undefined, now].some((p) => p !== undefined && p !== "" && ignored(p, directory)) || pages.some((p) => p !== undefined && ignored(p, false))) {
       alone.add(docId);
+      // Its pull request merged or closed by a person can never settle while the line stands, since a settle reads GitHub's copy
+      // where the line leaves it alone: it is forgotten, as when its document leaves sync, nothing in Bikeshed dropped and nothing of
+      // GitHub's taken, and the document then stands as any the line leaves alone (decision 8).
+      if (rec.settling !== undefined) forgotten.add(docId);
       continue;
     }
     // One a pass took into another mapping of the same owner, following GitHub, that stopped before its record became that mapping's:
@@ -947,7 +960,7 @@ function partition(s: Scope): { decided: Decided[]; left: [string, InboundRecord
   }
   decided.sort(([a], [b]) => byString(a, b));
   left.sort(([a], [b]) => byString(a, b));
-  return { decided, left, alone, waiting, rehome };
+  return { decided, left, alone, forgotten, waiting, rehome };
 }
 
 /** The folders GitHub moved whole, each with its new directory, and where each document in one goes with it. */
@@ -1582,9 +1595,10 @@ function parkedOf(s: Scope, input: InboundInput): { parked: NonNullable<InboundP
 export function planInbound(input: InboundInput): InboundPlan {
   const s = scopeOf(input);
   const { chain } = s;
-  const { decided, left, alone, waiting, rehome } = partition(s);
+  const { decided, left, alone, forgotten, waiting, rehome } = partition(s);
   const { movedFolders, folderTarget } = wholeFolderMoves(s, decided, alone);
-  const letGoSet = new Set<string>();
+  // A pull request .bikeshedignore leaves alone, merged or closed, is let go of as it stands, its record otherwise as it is (decision 8).
+  const letGoSet = new Set<string>(forgotten);
   const leftMap = new Map<string, NonNullable<InboundPlan["left"]>[string]>();
   const decisions = decisionsOf(s, decided, folderTarget, letGoSet, movedFolders, leftMap);
   const leaving = departing(s, input, decided, decisions);

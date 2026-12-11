@@ -27,7 +27,9 @@
  *    by ingest when it read the same paths, each document ingest couldn't
  *    bring home held for its reason, and each one the root's .bikeshedignore
  *    leaves alone refused `ignored`, or let go of what it leaves alone
- *    (`leftAlone`), a loose page held `changed-on-github` for a copy GitHub
+ *    (`leftAlone`), one whose record it leaves alone refused `ignored`
+ *    rather than stand in a conflict no pull request could settle
+ *    (decision 8), a loose page held `changed-on-github` for a copy GitHub
  *    changed to something else, or sent in part, `shared-file`, for one
  *    changed only in Bikeshed (`withCopies`), and take whole groups into
  *    this loop's commit within its budgets (`pack`); the rest wait for the
@@ -1166,6 +1168,11 @@ function movedFiles(record: ItemRecord | undefined): string[] {
  *   agreed, one it sends or one too large or misnamed to send, is `carried`:
  *   its record keeps what both sides last agreed there, so the line's removal
  *   resumes it from that record (ruling 4b-R52).
+ * - A live item going where the line doesn't, whose record's place or page it
+ *   matches, is marked `alone` with that place: ingest plans nothing for such
+ *   a record, so where it would stand in a conflict, the plan refuses it
+ *   `ignored` there instead, and no pull request is opened or kept for it
+ *   (decision 8).
  *
  * Not one that may not be on GitHub at all, whose files go whatever else
  * would keep them (ruling R56), nor one waiting for a paused folder, which
@@ -1204,7 +1211,15 @@ export function leftAlone(
       const { refuse: _refused, partial: _partial, ...rest } = it;
       return { ...rest, refuse: { reason: "ignored" } };
     }
-    let next: PlanItem = it;
+    // Live where the line doesn't reach, its record's place or page one it leaves alone, as ingest reads that record: no pull request
+    // carrying it could ever settle, so it stands in no conflict (decision 8, lib/github/outbound.ts `alone`).
+    const alone =
+      it.state === "live" &&
+      rec !== undefined &&
+      recordedAt !== "" &&
+      (Object.keys(rec.paths).length > 0 || rec.version !== null) &&
+      (ignored(recordedAt, !Object.hasOwn(rec.paths, recordedAt)) || ((page) => page !== undefined && ignored(page, false))(pageOfRecord({ path: recordedAt, paths: rec.paths })));
+    let next: PlanItem = alone ? { ...it, alone: recordedAt } : it;
     if (rec && Object.keys(rec.paths).some((p) => ignored(p, false))) {
       weighed[it.docId] = { paths: Object.fromEntries(Object.entries(rec.paths).filter(([p]) => !ignored(p, false))), version: rec.version, ...pageOf(rec) };
       // One it holds there but can't send, too large or by its name, is held all the same: its record keeps what was agreed of it

@@ -1905,3 +1905,149 @@ test("a landed next whose draft was discarded since, then merged: the discarded 
   assert.deepEqual(pulls(w).map((p) => [p.number, p.state]), [[1, "closed"], [2, "open"]]);
   assert.deepEqual([w.item("plan").pr.carried, said(w, "plan").state], [{ version: "v2" }, "conflict"]);
 });
+
+// --- A record .bikeshedignore leaves alone (decision 8) ------------------------------------------------------------------------
+
+const SHOWN = "# Plan\n\n![Map](img/map.png)\n";
+const MAP_GITHUB = Buffer.concat([PNG, Buffer.from("on GitHub")]);
+const MAP_BIKESHED = Buffer.concat([PNG, Buffer.from("in Bikeshed")]);
+/** Plan as Bikeshed publishes it loose, its map beside it. */
+const shownPlan = (map) => ({ files: { "index.md": SHOWN, "index.html": "<p>Plan</p>", "img/map.png": map }, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
+/** The map a version of plan holds. */
+const mapOf = (w, v) => {
+  const rec = w.store.get(`docs/plan/versions/${v}`);
+  return w.bucket.objects.get(`docs/plan/blobs/${rec.hashes[rec.files.indexOf("img/map.png")]}`);
+};
+
+/**
+ * Plan, a page GitHub brought loose with the map it shows, synced. GitHub edits the map, and Bikeshed publishes v2 with a map of its
+ * own and moves plan into Guides, with `drafted` a draft of v2 too: the next pass opens pull request #1, carrying the page to
+ * docs/Guides/plan.md and Bikeshed's map, as seeds 95000016 and 97001417 had it. The draft's prefix.
+ */
+async function movedOut(w, { drafted: text } = {}) {
+  w.push({ "docs/plan.md": SHOWN, "docs/img/map.png": PNG });
+  await w.pass();
+  w.push({ "docs/img/map.png": MAP_GITHUB });
+  w.publish("plan", "hb", shownPlan(MAP_BIKESHED));
+  w.doc("plan").folderId = "guides";
+  const prefix = text ? draft(w, "plan", text) : undefined;
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual([pulls(w).map((p) => [p.number, p.state]), said(w, "plan").state, Object.keys(w.item("plan").pr.paths).sort()], [[[1, "open"]], "conflict", ["docs/Guides/plan.md", "docs/img/map.png"]]);
+  w.clock += MIN;
+  return prefix;
+}
+
+/**
+ * Pull request #1 finished as when its document leaves sync, nothing settled, and none opened again: Bikeshed's branch deleted, its
+ * record's `pr` let go of, the document in no conflict, its versions and any draft as they were, no draft said dropped, and nothing
+ * written to the connected branch since GitHub's head was `head`, so nothing of GitHub's where the line leaves it alone is touched;
+ * the passes after change nothing.
+ */
+async function forgotten(w, prefix, comments, head) {
+  for (let i = 0; i < 3; i++) {
+    w.clock += 3 * MIN;
+    await w.kick();
+  }
+  assert.deepEqual([versions(w, "plan"), w.doc("plan").draft?.storagePrefix, prefix === undefined || drafted(w, prefix), droppedEntries(w, "plan")], [["v1", "v2"], prefix, true, []], "nothing settled, nothing dropped");
+  assert.deepEqual([w.item("plan").pr, said(w, "plan").pr, ours(w)], [undefined, undefined, []], "its pr let go of, Bikeshed's branch deleted");
+  assert.notEqual(said(w, "plan").state, "conflict", "the conflict gone");
+  assert.deepEqual([pulls(w).length, pulls(w)[0].comments], [1, comments], "none opened again");
+  assert.deepEqual([w.item("plan").path, w.item("plan").version, w.head().sha], ["docs/plan.md", "v1", head], "its record as it was, and nothing written on GitHub");
+  w.clock += 3 * MIN;
+  await w.kick();
+  assert.deepEqual([w.head().sha, pulls(w).length, versions(w, "plan")], [head, 1, ["v1", "v2"]], "the next pass changes nothing");
+}
+
+for (const [ending, map, text] of [
+  ["kept GitHub's map", MAP_GITHUB, undefined],
+  ["took what it carried, the draft and Bikeshed's map", MAP_BIKESHED, "# Plan, a draft\n\n![Map](img/map.png)\n"],
+]) {
+  test(`a merged pull request of a document whose path is now ignored is forgotten, its branch deleted, and the conflict gone: the merge ${ending} (decision 8, seeds 95000016 and 97001417)`, async () => {
+    // A settle would read GitHub's copy where the line leaves it alone, and nothing else settles it: it is forgotten, as a pull
+    // request is when its document leaves sync, and never waits for a settle that can't come, its branch and its conflict for good.
+    const w = world();
+    const prefix = await movedOut(w, { drafted: text });
+    w.push({ ".bikeshedignore": "/docs/plan.md\n" });
+    const head = w.mergePull(1, { files: { "docs/img/map.png": map } });
+    await forgotten(w, prefix, [], head);
+    assert.equal(pulls(w)[0].merged, true);
+    if (!text) assert.deepEqual(said(w, "plan"), { state: "refused", reason: "ignored", path: "docs/plan.md" }, "left alone, as any document whose record's place the line leaves alone");
+  });
+}
+
+test("a pull request a person closed of a document whose path is now ignored is forgotten the same way, the draft it carried kept (decision 8, seed 97001417)", async () => {
+  const w = world();
+  const prefix = await movedOut(w, { drafted: "# Plan, a draft\n\n![Map](img/map.png)\n" });
+  w.push({ ".bikeshedignore": "/docs/plan.md\n" });
+  w.closePull(1);
+  await forgotten(w, prefix, [], w.head().sha);
+  assert.deepEqual([pulls(w)[0].merged, said(w, "plan")], [false, { state: "refused", reason: "ignored", path: "docs/plan.md" }]);
+});
+
+test("an open one is closed by Bikeshed with its comment, its branch deleted, and none opens again while the line stands (decision 8)", async () => {
+  const w = world();
+  const prefix = await movedOut(w, { drafted: "# Plan, a draft\n\n![Map](img/map.png)\n" });
+  w.push({ ".bikeshedignore": "/docs/plan.md\n" });
+  const head = w.head().sha;
+  await w.kick();
+  const [pr] = pulls(w);
+  assert.deepEqual([pr.state, pr.merged, pr.comments], ["closed", false, ["Bikeshed closed this: `plan.md` no longer syncs with `main`."]]);
+  assert.deepEqual(said(w, "plan"), { state: "refused", reason: "ignored", path: "docs/plan.md" });
+  await forgotten(w, prefix, ["Bikeshed closed this: `plan.md` no longer syncs with `main`."], head);
+});
+
+test("a document whose record's place .bikeshedignore leaves alone, moved out in Bikeshed and changed on both sides, opens no pull request: it is left alone until the line goes, then a pull request carries it and settles (decision 8, seeds 95000016 and 97001417)", async () => {
+  // A pull request opened for such a record could never settle: ingest plans nothing for it while the line stands. So the document
+  // stands refused `ignored`, as one at that place does, nothing of it written, and is picked up from its record once the line goes.
+  const w = world();
+  w.push({ "docs/plan.md": SHOWN, "docs/img/map.png": PNG });
+  await w.pass();
+  w.push({ ".bikeshedignore": "/docs/plan.md\n" });
+  w.clock += MIN;
+  await w.pass();
+  w.push({ "docs/img/map.png": MAP_GITHUB });
+  w.publish("plan", "hb", shownPlan(MAP_BIKESHED));
+  w.doc("plan").folderId = "guides";
+  const head = w.head().sha;
+  for (let i = 0; i < 2; i++) {
+    w.clock += MIN;
+    await w.kick();
+  }
+  assert.deepEqual([pulls(w), ours(w), w.head().sha], [[], [], head], "no pull request, no branch, nothing written");
+  assert.deepEqual(said(w, "plan"), { state: "refused", reason: "ignored", path: "docs/plan.md" });
+  assert.deepEqual([w.item("plan").path, w.item("plan").version, versions(w, "plan")], ["docs/plan.md", "v1", ["v1", "v2"]]);
+  // The line goes: picked up from its record, changed on both sides, the move and Bikeshed's map carried in a pull request, which a
+  // merge keeping GitHub's map settles.
+  w.push({ ".bikeshedignore": null });
+  w.clock += MIN;
+  await w.kick();
+  assert.deepEqual([pulls(w).map((p) => [p.number, p.state]), said(w, "plan").state], [[[1, "open"]], "conflict"]);
+  w.mergePull(1, { files: { "docs/img/map.png": MAP_GITHUB } });
+  for (let i = 0; i < 2; i++) {
+    w.clock += MIN;
+    await w.kick();
+  }
+  assert.deepEqual([versions(w, "plan"), mapOf(w, "v3"), said(w, "plan"), ours(w)], [["v1", "v2", "v3"], MAP_GITHUB, { state: "synced", path: "docs/Guides/plan.md" }, []]);
+  assert.deepEqual([w.item("plan").path, w.item("plan").version, w.item("plan").pr], ["docs/Guides/plan.md", "v3", undefined]);
+});
+
+test("so does a directory document whose page the line leaves alone where its record has it: no pull request opens for it while the line stands (decision 8)", async () => {
+  // Without its page there, ingest reads its record as no document at all, and plans nothing for it (ruling 4b-R16).
+  const deck = (a) => ({ files: { "index.md": "# Deck\n", "index.html": "<p>Deck</p>", "a.txt": a }, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
+  const w = world();
+  w.publish("deck", "hb", deck("A\n"));
+  await w.pass();
+  w.push({ ".bikeshedignore": "/docs/deck/index.md\n" });
+  w.clock += MIN;
+  await w.pass();
+  w.push({ "docs/deck/a.txt": "A, on GitHub\n" });
+  w.publish("deck", "hb", deck("A, in Bikeshed\n"));
+  w.doc("deck").folderId = "guides";
+  const head = w.head().sha;
+  for (let i = 0; i < 2; i++) {
+    w.clock += MIN;
+    await w.kick();
+  }
+  assert.deepEqual([pulls(w), ours(w), w.head().sha, said(w, "deck")], [[], [], head, { state: "refused", reason: "ignored", path: "docs/deck" }]);
+});

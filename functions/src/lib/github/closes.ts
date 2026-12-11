@@ -33,10 +33,11 @@
  * closed by nobody, nothing of it is settled or dropped.
  *
  * **Let go of** (`settledPull`): settled, or found changed in Bikeshed since
- * it was carried, ingest writes `closing` beside `closed`, and the pulls step
- * deletes its branch while Bikeshed's commit is still its head, or, merged,
- * the head GitHub merged, so a branch a person pushed to after closing stays,
- * and lets `pr` go (`finishSettled`).
+ * it was carried, or its record left alone by .bikeshedignore, so that no
+ * settle could read it (decision 8), ingest writes `closing` beside `closed`,
+ * and the pulls step deletes its branch while Bikeshed's commit is still its
+ * head, or, merged, the head GitHub merged, so a branch a person pushed to
+ * after closing stays, and lets `pr` go (`finishSettled`).
  */
 
 import type { DocumentData } from "firebase-admin/firestore";

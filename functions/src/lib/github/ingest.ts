@@ -1008,10 +1008,11 @@ class Run {
     const plan = planInbound(input);
     this.claimed = new Set(plan.claims);
     // A pull request seen closed whose document Bikeshed changed since it was carried, or carried past the close, or that no longer
-    // stands where it was carried: let go of, nothing dropped, and the send weighs the document as it would with none, its record as
-    // the plan leaves it (call 6). What a stale one left on GitHub where it has the document becomes its record's GitHub side in the
-    // same write, so none of it is ever new, in the document's way or written beside, and the document, changed on both sides, goes in
-    // a new pull request, or waits where such a document waits.
+    // stands where it was carried, or whose record .bikeshedignore leaves alone, which no settle could read (decision 8): let go of,
+    // nothing dropped, and the send weighs the document as it would with none, its record as the plan leaves it (call 6). What a stale
+    // one left on GitHub where it has the document becomes its record's GitHub side in the same write, so none of it is ever new, in
+    // the document's way or written beside, and the document, changed on both sides, goes in a new pull request, or waits where such a
+    // document waits.
     for (const docId of plan.letGo ?? []) await this.letGo(docId, plan.left?.[docId]);
     // A never-sent document's claim of what a pull request let go of left on GitHub, which GitHub renamed or moved since: its record
     // names GitHub's place from now on where Bikeshed has it there already, and once its move there is made where the plan follows

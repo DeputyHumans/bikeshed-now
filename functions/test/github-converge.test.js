@@ -160,9 +160,11 @@ const FIRST_SEED = 20261204;
  * before its record catches up, to a place a pass followed it to, or from there to its record's own place, and what a pull request
  * merged or closed and let go of as stale leaves on GitHub, its record's from then on: never written beside, holding its own document
  * taken-on-github, or new beside one in the Trash; a close in its grace holding the send; a settle that finds the page where GitHub
- * moved it; and GitHub's move of a file a taken pull request is open for, its claim moving with it. Most were found on an
- * earlier generator, so their seed now draws another list: where the list that found a class was kept, it is a fixture (`FIXTURES`),
- * and its seed is no longer here; the unit tests named for each class hold its cause either way.
+ * moved it; GitHub's move of a file a taken pull request is open for, its claim moving with it; a pull request whose record
+ * .bikeshedignore leaves alone, finished as when its document leaves sync, never left for a settle that can't come; and GitHub's
+ * move into a place the line leaves alone, read as a removal as it stands. Most were found on an earlier generator, so their seed
+ * now draws another list: where the list that found a class was kept, it is a fixture (`FIXTURES`), and its seed is no longer here;
+ * the unit tests named for each class hold its cause either way.
  */
 const FOUND_SEEDS = [
   40000034, 40002244, 40000062, 40000865, 40001439, 40001872, 40004071, 40000583, 40002037, 40003649, 40002490, 50002015,
@@ -170,7 +172,7 @@ const FOUND_SEEDS = [
   91000561, 91000945, 93000058, 93000066, 93000082, 93000495, 93000559, 93000656, 93000842, 93000938, 93001249, 93001344,
   93001345, 93001475, 93001535, 93001744, 93001862, 93001900, 93001943, 93002014, 93002071, 93002227, 93002260, 93002383,
   93002566, 93002598, 94000721, 95000193, 95000206, 94002684, 96001258, 95000210, 96000249, 96000324, 96000131, 96000635, 96000678,
-  97000169, 97001185, 97001836, 96001132,
+  97000169, 97001185, 97001836, 96001132, 95000016, 97001417, 96000141,
 ];
 /**
  * Step lists searches found failing, kept as they were drawn, each with its seed (fixtures/converge): each is replayed through
@@ -698,6 +700,8 @@ async function startWorld(seed = 0) {
     violations: [],
     /** Documents a pass found GitHub had renamed or moved while .bikeshedignore left their record's place alone. */
     renamedAlone: new Set(),
+    /** Documents a pass found GitHub had moved into a place .bikeshedignore left alone, each with every such place. */
+    movedAlone: new Map(),
     /** Drafts saved, each under a prefix of its own. */
     drafts: 0,
     /** Copies a taken pull request let go of left on GitHub, which its own document may still take as any identical file (`observe`). */
@@ -894,6 +898,9 @@ function remember(w, M, s, before) {
       const r = w.item(id);
       const e = seenNow.get(id);
       if (r?.paths !== undefined && typeof r.path === "string" && ignoredBy(M.ignore, r.path) && e && e.loc !== r.path) M.renamedAlone.add(id);
+      // GitHub having it, away from its record's place, where the line leaves it alone: a move the pass reads as a removal.
+      const alone = e && (ignoredBy(M.ignore, e.loc) || (e.page !== undefined && ignoredBy(M.ignore, e.page)));
+      if (r?.paths !== undefined && typeof r.path === "string" && alone && e.loc !== r.path) (M.movedAlone.get(id) ?? M.movedAlone.set(id, new Set()).get(id)).add(e.loc);
     }
   }
   const paths = Object.keys(w.files());
@@ -2291,7 +2298,10 @@ function checkStep(w, M, s, before, after) {
     // A record of a pull request's alone agrees nothing of GitHub's: what GitHub has of its document's words is GitHub's own (call 2).
     const agreesFiles = rb && Object.keys(rb.paths ?? {}).length > 0;
     if (pass && b.trashed && a.trashed && agreesFiles && gbt && gbt.places.size > 0 && !gbt.places.has(placedAt)) {
-      if (!after.records.get(id)) out.push(`${id} is in the Trash and GitHub had moved it to ${[...gbt.places].join(", ")}, yet its record went`);
+      // But a move a pass met where .bikeshedignore left the place alone, read as a removal: once the line goes, the record of one in
+      // the Trash goes, and its file there comes in as a new document, the limit SPEC §27 "As it stands" states (decision 9).
+      const readAsRemoved = [...gbt.places].every((x) => M.movedAlone.get(id)?.has(x));
+      if (!after.records.get(id) && !readAsRemoved) out.push(`${id} is in the Trash and GitHub had moved it to ${[...gbt.places].join(", ")}, yet its record went`);
       if (![...gbt.places].some((x) => after.shas[x] !== undefined || after.paths.some((q) => q.startsWith(`${x}/`)))) out.push(`${id} is in the Trash and GitHub had moved it to ${[...gbt.places].join(", ")}, yet that went`);
     }
     // Bikeshed moves a document's files on GitHub only where Bikeshed had moved it.
