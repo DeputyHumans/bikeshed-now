@@ -618,6 +618,11 @@ test("pull requests as the unit fake serves them: a branch made and deleted by r
   const mergedThere = (await call("GET", `${byId}/pulls/5`)).json;
   assert.deepEqual([mergedThere.state, mergedThere.merged, mergedThere.base.ref], ["closed", true, "release"]);
   assert.equal((await call("PATCH", `${byId}/pulls/5`, { base: "main" })).status, 422, "a closed one keeps its base");
+  // GitHub dates every commit it makes: the commit #1's merge commit holds, asked for again, is another, so a pull request opens from it.
+  const again = (await call("POST", `${byId}/git/commits`, { message: "Bikeshed's copy", tree, parents: [head.sha] })).json.sha;
+  assert.notEqual(again, commit, "the same tree, parents and message asked again is another commit");
+  assert.equal((await ref("bikeshed/again", again)).status, 201);
+  assert.equal((await call("POST", `${byId}/pulls`, { title: "again", head: "bikeshed/again", base: "main", body: "" })).status, 201, "a pull request opens from it though main holds the first");
 });
 
 async function tokenOf(f, repo) {

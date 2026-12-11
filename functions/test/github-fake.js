@@ -34,7 +34,9 @@
 // The Git Data API writes, served at the same two kinds of address:
 //   POST  git/blobs   {content, encoding: utf-8|base64}                       -> 201 {sha}, named by git's formula
 //   POST  git/trees   {base_tree?, tree: [{path, mode, type, sha?|content?}]}  -> 201 {sha}; `sha: null` deletes and a missing path is 422, so is both sha and content
-//   POST  git/commits {message, tree, parents, author?, committer?}            -> 201 {sha}
+//   POST  git/commits {message, tree, parents, author?, committer?}            -> 201 {sha}; each one a commit of its own, as GitHub dates every
+//                                                                                 commit it makes, so the same tree, parents and message asked again
+//                                                                                 is another commit
 //   PATCH git/refs/heads/{branch} {sha, force}                                 -> 200, or 422 when the commit does not descend from the head (force off) or the branch is protected
 //   POST  statuses/{sha} {state, description?, context?, target_url?}         -> 201, kept in `statuses`; 422 for a sha that is no commit, a state GitHub
 //                                                                                 doesn't know, or a description over 140 characters, as GitHub refuses each
@@ -675,7 +677,11 @@ function fakeGithub(options = {}) {
       const all = Object.keys(state.commits).filter((k) => k.startsWith(`${repoId}:`)).map((k) => k.slice(repoId.length + 1));
       for (const br of Object.keys(state.branches[repoId] || {})) all.push(headOf(repoId, br).sha);
       if (!parents.every((p) => all.includes(p))) return invalid("a parent does not exist");
-      const sha = crypto.createHash("sha1").update(`commit\n${b.tree}\n${parents.join(",")}\n${b.message}`).digest("hex");
+      // GitHub dates each commit it makes, with no author or committer sent: a counter stands in for that time, so a commit asked for
+      // again, the same tree on the same parents with the same message, is a new one, as a pull request opened again after a merge
+      // commit took the first needs it to be.
+      state.made = (state.made ?? 0) + 1;
+      const sha = crypto.createHash("sha1").update(`commit\n${b.tree}\n${parents.join(",")}\n${b.message}\n${state.made}`).digest("hex");
       state.commits[`${repoId}:${sha}`] = { message: b.message, tree: b.tree, parents, authorSent: "author" in b, committerSent: "committer" in b };
       return json(201, { sha, tree: { sha: b.tree }, parents: parents.map((p) => ({ sha: p })), message: b.message });
     }

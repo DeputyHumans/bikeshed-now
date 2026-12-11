@@ -67,7 +67,10 @@
  *        `sha` and `content` together are 422, and so is a sha the
  *        repository doesn't hold
  *   POST git/commits {message, tree, parents, author?, committer?}
- *        201 {sha}; whether an author or a committer was sent is recorded
+ *        201 {sha}; whether an author or a committer was sent is recorded;
+ *        each one a commit of its own, as GitHub dates every commit it
+ *        makes, so the same tree, parents and message asked again is
+ *        another commit
  *   PATCH git/refs/heads/{b} {sha, force}          200, the branch moved;
  *        422 for a commit that does not descend from the head (force off),
  *        or while the case has the branch refusing updates, and the head
@@ -287,7 +290,7 @@ export function withDirs(entries) {
 const filesOf = (tree) => Object.fromEntries((tree?.tree ?? []).filter((e) => e.type !== "tree").map((e) => [e.path, e.sha]));
 
 const treeSha = (entries) => createHash("sha1").update(`tree\n${entries.map((e) => `${e.mode} ${e.path} ${e.sha}`).join("\n")}`).digest("hex");
-const commitSha = (tree, parents, message) => createHash("sha1").update(`commit\n${tree}\n${parents.join(",")}\n${message}`).digest("hex");
+const commitSha = (tree, parents, message, stamp) => createHash("sha1").update(`commit\n${tree}\n${parents.join(",")}\n${message}${stamp === undefined ? "" : `\n${stamp}`}`).digest("hex");
 
 // --- Configuration ------------------------------------------------------------------
 
@@ -659,8 +662,8 @@ export async function startGithubFake({ listenPort = 0, host = "127.0.0.1", conf
   }
 
   /** A commit, kept with how it came, and the renames a case's push declared in it. */
-  function keepCommit(r, { message, tree, parents, by, authorSent, committerSent, renames = null }) {
-    const sha = commitSha(tree, parents, message);
+  function keepCommit(r, { message, tree, parents, by, authorSent, committerSent, renames = null, stamp }) {
+    const sha = commitSha(tree, parents, message, stamp);
     r.git.commits.set(sha, { message, tree, parents: [...parents], by, authorSent, committerSent, at: new Date(now()).toISOString(), renames: renames && Object.keys(renames).length > 0 ? { ...renames } : null });
     return sha;
   }
@@ -1106,7 +1109,11 @@ export async function startGithubFake({ listenPort = 0, host = "127.0.0.1", conf
     if (method === "POST" && rest === "git/commits") {
       if (typeof b.message !== "string" || !Array.isArray(b.parents) || typeof b.tree !== "string" || !r.repo.trees[b.tree]) return invalid("a commit needs a message, a tree and parents");
       if (!b.parents.every((p) => typeof p === "string" && r.git.commits.has(p))) return invalid("a parent does not exist");
-      const sha = keepCommit(r, { message: b.message, tree: b.tree, parents: b.parents, by: "app", authorSent: "author" in b, committerSent: "committer" in b });
+      // GitHub dates each commit it makes, with no author or committer sent: a count stands in for that time, so a commit asked for
+      // again, the same tree on the same parents with the same message, is a new one, as a pull request opened again after a merge
+      // commit took the first needs it to be.
+      r.git.made = (r.git.made ?? 0) + 1;
+      const sha = keepCommit(r, { message: b.message, tree: b.tree, parents: b.parents, by: "app", authorSent: "author" in b, committerSent: "committer" in b, stamp: r.git.made });
       return [201, { sha, tree: { sha: b.tree }, parents: b.parents.map((p) => ({ sha: p })), message: b.message }];
     }
     if (method === "POST" && (m = /^statuses\/([^/]+)$/.exec(rest))) {

@@ -97,6 +97,22 @@ test("a commit records whether an author or committer was sent", async () => {
   assert.deepEqual(made.map((c) => [c.message, c.authorSent, c.committerSent]), [["plain", false, false], ["with author", true, false]]);
 });
 
+test("a commit asked for again is another commit, as GitHub dates each, so a pull request opens again after a merge commit took the first", async () => {
+  const t = await api.post(`${R}/git/trees`, { base_tree: "t0", tree: [entry({ path: "a.md", content: "z" })] });
+  const ask = () => api.post(`${R}/git/commits`, { message: "Bikeshed's copy of a.md", tree: t.sha, parents: ["c0"] });
+  const first = await ask();
+  await api.post(`${R}/git/refs`, { ref: "refs/heads/bikeshed/a", sha: first.sha });
+  const one = await api.post(`${R}/pulls`, { title: "Bikeshed's copy of a.md", head: "bikeshed/a", base: "main", body: "" });
+  fake.mergePull(99, one.number, { method: "merge" });
+  fake.deleteBranch("99", "bikeshed/a");
+  // The same tree on the same parents with the same message: GitHub stamps it another time, so the base doesn't hold it yet.
+  const again = await ask();
+  assert.notEqual(again.sha, first.sha);
+  await api.post(`${R}/git/refs`, { ref: "refs/heads/bikeshed/a", sha: again.sha });
+  const two = await api.post(`${R}/pulls`, { title: "Bikeshed's copy of a.md", head: "bikeshed/a", base: "main", body: "" });
+  assert.equal(two.number, one.number + 1);
+});
+
 test("moving the ref to a commit that does not descend from the head is 422, and the head stays", async () => {
   const first = await commit([entry({ path: "a.md", content: "1" })], "first");
   const sibling = await commit([entry({ path: "a.md", content: "2" })], "sibling");
