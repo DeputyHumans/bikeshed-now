@@ -2374,7 +2374,7 @@ Six guarantees hold for every deployment, and the code is held to them:
 
 | | Guarantee |
 |---|---|
-| O1 | With the flag off, or no App registered, nothing about GitHub exists in the app, MCP, CLI, email or copy |
+| O1 | With the flag off, or no App registered, nothing about GitHub exists in the app, MCP, CLI, email or copy, except on the privacy page (see below) |
 | O2 | Outside a connected tree the interface is today's; the only addition is the owner's "Connect to GitHub…", under the flag |
 | O3 | The request path for an item outside every synced tree makes the same Firestore operations it made before this section, and no write of it carries a `sync` key. The background triggers return at once while the flag is off, and with it on make at most one read per event, or two for `doc.moved`, `doc.placed` and a document's first version |
 | O4 | Agents and the CLI get today's results for unconnected items: new fields are absent, never null |

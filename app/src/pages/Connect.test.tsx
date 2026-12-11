@@ -235,6 +235,7 @@ describe("asking", () => {
     renderConnect(null);
     await heading(/Nothing to connect/);
     expect(fetchMock).not.toHaveBeenCalled();
+    expect(gh.asked).toEqual([]);
     expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
   });
 
@@ -250,6 +251,7 @@ describe("asking", () => {
       await heading(/Open this page in its own tab/);
       expect(screen.queryAllByRole("button")).toHaveLength(0);
       expect(fetchMock).not.toHaveBeenCalled();
+      expect(gh.asked).toEqual([]);
     } finally {
       Object.defineProperty(window, "self", { value: self, configurable: true, writable: true });
     }

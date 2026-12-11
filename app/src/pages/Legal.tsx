@@ -281,17 +281,29 @@ export function Privacy() {
           <strong>Google Analytics</strong> receives route patterns and event
           counts, if this deployment configured it and you allowed cookies.
         </li>
-        {/* The four below are shown on every deployment, worded for one that
+        {/* The five below are shown on every deployment, worded for one that
             turned GitHub sync on: this page is static and anonymous, so it
             cannot ask whether sync is on for anyone (SPEC §27, O1). */}
         <li>
+          <strong>GitHub</strong> — If this deployment turned on GitHub sync, a
+          folder synced with a repository sends GitHub the published documents
+          in it, each under its file name, in directories named after its
+          folders. Each commit lists the files it changes and names the folder
+          a document was filed in, and when a commit carries one document's new
+          version, the note published with it is the commit's subject. GitHub
+          stores them, and anyone who can read the repository can read them.
+        </li>
+        <li>
           <strong>Your GitHub account</strong> — If this deployment turned on
           GitHub sync and you connect a folder, it stores your GitHub login and
-          account id for as long as the connection lasts. If you start
-          connecting and don't finish, they are kept, with the list of
-          repositories you can push to, until the attempt expires and is
-          deleted, usually within a day. Your GitHub token is used only to make
-          that list, and never stored.
+          account id for as long as the connection lasts, and asks that login
+          to review each pull request it opens for a conflict there, so in a
+          public repository anyone can see your login beside the folder's
+          documents. Your GitHub token is used only to learn your login and
+          list the repositories the App is installed on that you can push to,
+          and is never stored. If you start connecting and don't finish, your
+          login, account id and that list are kept until the attempt expires
+          and is deleted, usually within a day.
         </li>
         <li>
           <strong>GitHub commits</strong> — A commit to a synced repository
@@ -309,17 +321,21 @@ export function Privacy() {
           them with the pull request after it closes.
         </li>
         <li>
-          <strong>GitHub logins</strong> — When a change comes from GitHub, the
-          GitHub login of whoever pushed, merged or closed it is shown in the
-          document's history to its readers, and, when closing a pull request
-          drops a draft, in the document's activity to its editors.
+          <strong>GitHub logins</strong> — A change that comes from GitHub is
+          made here as the synced folder's owner, and the GitHub login of
+          whoever pushed, merged or closed it is kept with the change and with
+          the folder's connection to GitHub, including the logins of people
+          with no account here. It is shown in the document's history to its
+          readers, and, when closing a pull request drops a draft, in the
+          document's activity to its editors.
         </li>
       </ul>
       <p>
         Your documents are shared with the people you share them with, and with
         anyone at all if you make a document public. Nobody else is given access
-        to them, except the people who can read a GitHub repository that a
-        folder they are in is synced with.
+        to them, except that, if this deployment turned on GitHub sync, a
+        document in a folder synced with a GitHub repository can be read by
+        anyone who can read that repository.
       </p>
 
       <h2>How long it is kept</h2>
@@ -334,10 +350,11 @@ export function Privacy() {
       <ul>
         <li>Allow or decline analytics cookies, above, at any time.</li>
         <li>
-          Turn off email notifications in your account settings. Email tied to
-          verifying your address still sends, as do invitations and, if this
-          deployment turned on GitHub sync, the message saying Bikeshed paused
-          syncing a folder you own.
+          Turn off email notifications in your account settings. Email you ask
+          for, such as a verification code or the code confirming a permanent
+          deletion, still sends, as do invitations and, if this deployment
+          turned on GitHub sync, the message saying Bikeshed paused syncing a
+          folder you own.
         </li>
         <li>Revoke any access token you have created.</li>
         <li>
