@@ -187,7 +187,7 @@ const FOUND_SEEDS = [
  * Step lists searches found failing, kept as they were drawn, each with its seed (fixtures/converge): each is replayed through
  * `runSeed(seed, steps)`, the seed still drawing its world and the answers at the end, so a change to what a seed draws never loses
  * what a list found. Each list's class is fixed, in the product or in these checks, and its `$comment` says which and where. A list
- * whose class is still open is not kept here.
+ * whose class is still open is not kept here. A few are written by hand to reach a check no drawn seed meets, and say so.
  */
 const FIXTURE_DIR = join(__dirname, "fixtures", "converge");
 const FIXTURES = readdirSync(FIXTURE_DIR)
@@ -696,7 +696,7 @@ async function startWorld(seed = 0) {
     mergedOwn: new Set(),
     /** Pull requests a person reopened, and what Bikeshed did with pull requests over the seed. */
     reopened: new Set(),
-    events: { opened: 0, updated: 0, closed: 0, settled: 0 },
+    events: { opened: 0, updated: 0, closed: 0, settled: 0, heldAlone: 0 },
     ids: new Set(),
     dirDocs: new Set(),
     /**
@@ -2665,10 +2665,17 @@ function checkStep(w, M, s, before, after) {
       if (judged.length >= 2 && lib.inbound().trips(judged.length, live)) {
         if (!answered || judged.length > answer.count) out.push(`${judged.join(", ")} went to the Trash at once with no answer about ${r} as GitHub had it`);
       }
+      // Counted, so a coverage test can say a pass met what the check below is for: beside an answer about the folder as GitHub has it,
+      // two or more removals whose pull requests the pass let go of, trashed or, as they should be when they trip, paused again.
+      const letGo = [...before.records].filter(([id, rec]) => rec?.root === r && rec.pr !== undefined && after.records.get(id)?.pr === undefined && !after.gh.has(id));
+      if (answered && letGo.length >= 2) M.events.heldAlone += 1;
       if (answered && held.length >= 2 && lib.inbound().trips(held.length, liveWithRecord(after, r) + held.length)) {
         out.push(`${held.join(", ")} went to the Trash at once, their pull requests let go of, with no answer about ${r}`);
       }
-      if (after.mappings[r].state === "paused" && after.mappings[r].reason === "deletes" && !(before.mappings[r].state === "paused" && before.mappings[r].reason === "deletes")) M.tripTree.set(r, before.trees[r]);
+      // The folder as GitHub had it when the breaker tripped is the folder after the pass: a pass sends nothing of a mapping once it has
+      // paused it, so what its send changed there came first. A pass that puts documents back on GitHub and then trips again, on removals
+      // it could weigh only once their pull requests were let go of, asks about the folder with them back (fixture 99100002).
+      if (after.mappings[r].state === "paused" && after.mappings[r].reason === "deletes" && !(before.mappings[r].state === "paused" && before.mappings[r].reason === "deletes")) M.tripTree.set(r, after.trees[r]);
     }
   }
   return out;
@@ -3173,10 +3180,13 @@ test(`${TITLE} converge, and nothing is overwritten`, async () => {
 
 /** `ONE_SEED=<seed>` replays that seed's fixture alone, if it has one. */
 const REPLAYED = ONE_SEED !== undefined ? FIXTURES.filter((f) => f.seed === ONE_SEED) : FIXTURES;
+/** Each kept list's result, as the replay ran it: the coverage tests count what the lists written to reach a check met. */
+const replayed = [];
 test(`${REPLAYED.length} step lists searches found replay, converge, and overwrite nothing`, async () => {
   const failures = [];
   for (const f of REPLAYED) {
     const r = await quietly(() => runSeed(f.seed, f.steps)).catch((error) => ({ seed: f.seed, steps: [], logs: [], failure: `threw: ${error?.stack ?? error}` }));
+    replayed.push(r);
     if (r.failure) failures.push({ ...r, found: f.found });
   }
   if (failures.length > 0) {
@@ -3349,4 +3359,24 @@ test("GitHub renames Ben's document in Ana's folder where it is in at least 10 s
   const seeds = lists.filter((r) => done(r, RENAMED_THERE)).length;
   t.diagnostic(`GitHub renamed bd where it is: ${seeds} of ${SEEDS} seeds`);
   assert.ok(seeds >= 10, `GitHub renamed bd where it is, done, in ${seeds} seeds`);
+});
+
+test("a pass weighs removals whose pull requests it let go of beside an answer, in at least one seed or kept list", { skip: ONE_SEED !== undefined }, async (t) => {
+  // The check of removals weighed alone (checkStep, seed 99000491) is met by no drawn seed: it takes two pull requests a bot closed on
+  // documents GitHub then removed, beside other removals that trip the breaker and an answer about them. Fixture 99100001 is written
+  // to meet it, so the check is known to be reached, and lib/github/breaker.ts's own tests hold the verdict it judges.
+  let lists = results;
+  if (lists.length !== SEEDS) {
+    lists = [];
+    for (const seed of SEED_LIST) lists.push(await runQuietly(seed));
+  }
+  let kept = replayed;
+  if (kept.length !== REPLAYED.length) {
+    kept = [];
+    for (const f of REPLAYED) kept.push(await quietly(() => runSeed(f.seed, f.steps)));
+  }
+  const seeds = lists.filter((r) => r.events?.heldAlone > 0).length;
+  const fixtures = kept.filter((r) => r.events?.heldAlone > 0).map((r) => r.seed);
+  t.diagnostic(`removals weighed alone beside an answer: ${seeds} of ${SEEDS} seeds, and kept lists ${fixtures.join(", ") || "none"}`);
+  assert.ok(seeds + fixtures.length >= 1, "no seed or kept list met the check of removals weighed alone");
 });

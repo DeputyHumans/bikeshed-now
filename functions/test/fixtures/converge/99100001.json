@@ -1,0 +1,17 @@
+{
+  "$comment": "A step list written by hand, not found by a search, replayed through the convergence fuzz's runSeed(seed, steps) as the found ones are: no drawn seed reaches the check of removals weighed alone. GitHub removes a and b, whose conflicts' pull requests a bot closed, and c, bd and g beside them; the breaker trips on c and g, the two it can weigh while a and b's pull requests are open. Put them in the Trash answers about them; the pass that acts on it lets the two pull requests go, weighs a and b's removals alone in a later loop, the answer spent, and trips again rather than putting them in the Trash (lib/github/breaker.ts `verdict`). The coverage test counts it.",
+  "seed": 99100001,
+  "found": "nothing: written to reach the check of removals weighed alone, which it passes",
+  "steps": [
+    {"k": "both-edit", "id": "a", "tok": "t1", "draft": true, "hook": true},
+    {"k": "both-edit", "id": "b", "tok": "t2", "draft": true, "hook": true},
+    {"k": "pass", "dt": 5000},
+    {"k": "gh-bot-close-pr", "n": 1, "how": "now"},
+    {"k": "gh-bot-close-pr", "n": 2, "how": "now"},
+    {"k": "gh-delete", "ids": ["a", "b"], "hook": false},
+    {"k": "gh-delete", "ids": ["c", "bd", "g"], "hook": false},
+    {"k": "bs-draft-discard", "id": "a"},
+    {"k": "bs-draft-discard", "id": "b"},
+    {"k": "kick", "source": "doc", "ref": "c", "dt": 180000}
+  ]
+}
