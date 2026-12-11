@@ -2793,6 +2793,12 @@ async function execute(s: Send, g: Gathered, reader: Reader): Promise<SendOutcom
   }
 }
 
+/** Firestore refusing a query for an index it doesn't have yet: gRPC's FAILED_PRECONDITION. */
+const indexMissing = (error: unknown): boolean => {
+  const code = (error as { code?: unknown } | null)?.code;
+  return code === 9 || code === "failed-precondition";
+};
+
 /**
  * A pause freezes its folder on GitHub: nothing a pass commits touches it,
  * not even a document that may no longer be in this public or internal
@@ -2812,12 +2818,6 @@ async function execute(s: Send, g: Gathered, reader: Reader): Promise<SendOutcom
  * written, under the lease, only where it doesn't read so already, so a quiet
  * pass writes nothing. `lost` when the pass no longer holds the lease.
  */
-/** Firestore refusing a query for an index it doesn't have yet: gRPC's FAILED_PRECONDITION. */
-const indexMissing = (error: unknown): boolean => {
-  const code = (error as { code?: unknown } | null)?.code;
-  return code === 9 || code === "failed-precondition";
-};
-
 export async function holdPausedWithheld(p: SendPass, conn: DocumentData, paused: [string, DocumentData][]): Promise<"done" | "deadline" | "lost"> {
   if (conn.visibility === "private" || paused.length === 0) return "done";
   const isPublic = publicDoc({ p, conn });
