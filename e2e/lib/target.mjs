@@ -26,7 +26,8 @@
  *                  export-mark-default with those options, and patch:<set> for
  *                  every patch set applied to the tree
  *   options        {emailOff, appEnv, rtdbProxy, gates, storageShim, githubFake} as the stack
- *                  was built (lib/options.mjs); with gates, rtdbProxy, storageShim or
+ *                  was built (lib/options.mjs), and with githubFake its App's flag
+ *                  githubSync (superadmins, or everyone: --github-sync); with gates, rtdbProxy, storageShim or
  *                  githubFake, stack.ports has `gate` (and `rtdbProxy`, `storageShim`,
  *                  `githubFake`) in place of spare8 (and spare9, spare7, spare6): the aux
  *                  process's (lib/stackaux.mjs). storageUrl stays the Storage emulator's
@@ -83,7 +84,7 @@ export function localTarget(stack) {
     hubUrl: u(p.hub),
     bucket: stack.bucket,
     capabilities: capabilitiesFor(stack),
-    options: { emailOff: !!stack.options?.emailOff, appEnv: { ...(stack.options?.appEnv ?? {}) }, rtdbProxy: !!stack.options?.rtdbProxy, gates: !!stack.options?.gates, storageShim: !!stack.options?.storageShim, githubFake: !!stack.options?.githubFake },
+    options: { emailOff: !!stack.options?.emailOff, appEnv: { ...(stack.options?.appEnv ?? {}) }, rtdbProxy: !!stack.options?.rtdbProxy, gates: !!stack.options?.gates, storageShim: !!stack.options?.storageShim, githubFake: !!stack.options?.githubFake, ...(stack.options?.githubFake ? { githubSync: stack.options.githubSync ?? "superadmins" } : {}) },
     patches: patchSetsOf(stack),
     mail: { mailpitUrl: u(p.mailpit), shimUrl: u(p.shim) },
     stack: {

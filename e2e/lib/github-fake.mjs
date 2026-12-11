@@ -216,8 +216,10 @@ export const GITHUB_FAKE_CONFIG_IN_TREE = ".e2e/github-fake.json";
 export const GITHUB_FAKE_COOKIE = "bshd_e2e_github";
 /** The control routes' prefix on the aux control port. */
 export const GITHUB_FAKE_CONTROL = "/github-fake";
-/** What every stack's flag says: only the stack's superadmins may use sync. */
+/** What a stack's flag says by default: only the stack's superadmins may use sync. */
 export const GITHUB_FAKE_SYNC = "superadmins";
+/** The flags a stack may be built with (--github-sync): the default, and sync open to every folder owner. Never off: a stack with the fake is for using sync. */
+export const GITHUB_FAKE_SYNCS = Object.freeze(["superadmins", "everyone"]);
 /** A code lives ten minutes, as GitHub's does; an installation token an hour. */
 export const CODE_LIFE_MS = 10 * 60 * 1000;
 export const TOKEN_LIFE_MS = 60 * 60 * 1000;
@@ -297,11 +299,13 @@ const commitSha = (tree, parents, message, stamp) => createHash("sha1").update(`
 /**
  * A fresh App for one stack: {fake, env, secrets}. `fake` is what the fake
  * reads (no private key), `env` the functions' BIKESHED_GITHUB_* values (the
- * flag, the App's id, client id and slug, both bases at the fake), `secrets`
- * the three the github function binds.
+ * flag `sync`, superadmins unless --github-sync says everyone, the App's id,
+ * client id and slug, both bases at the fake), `secrets` the three the github
+ * function binds.
  */
-export function githubFakeConfig({ hostingPort, fakePort }) {
+export function githubFakeConfig({ hostingPort, fakePort, sync = GITHUB_FAKE_SYNC }) {
   for (const [k, v] of Object.entries({ hostingPort, fakePort })) if (!Number.isInteger(v) || v < 1 || v > 65535) throw new TypeError(`githubFakeConfig: ${k} is a port, got ${JSON.stringify(v)}`);
+  if (!GITHUB_FAKE_SYNCS.includes(sync)) throw new TypeError(`githubFakeConfig: the flag is superadmins or everyone, got ${JSON.stringify(sync)}`);
   const { privateKey, publicKey } = generateKeyPairSync("rsa", {
     modulusLength: 2048,
     privateKeyEncoding: { type: "pkcs1", format: "pem" },
@@ -316,7 +320,7 @@ export function githubFakeConfig({ hostingPort, fakePort }) {
   return {
     fake: { appId, clientId, clientSecret, slug, callbackUrl: `http://127.0.0.1:${hostingPort}/github/callback`, publicKey, webhookSecret },
     env: {
-      BIKESHED_GITHUB_SYNC: GITHUB_FAKE_SYNC,
+      BIKESHED_GITHUB_SYNC: sync,
       BIKESHED_GITHUB_APP_ID: appId,
       BIKESHED_GITHUB_CLIENT_ID: clientId,
       BIKESHED_GITHUB_APP_SLUG: slug,

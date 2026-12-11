@@ -773,8 +773,8 @@ test("stackaux.mjs as a process with --storage-shim: answers /health with the sh
 
 test("stack.mjs: --storage-shim reaches the ports, the aux, the emulator's env and readiness, which probes the preconditions THROUGH the shim after proving the workers dial it", () => {
   const src = readFileSync(join(LIB, "stack.mjs"), "utf8");
-  // `githubFake` follows `storageShim` in each of these on a stack that can also run the fake GitHub (lib/github-fake.mjs).
-  assert.match(src, /const options = normalizeStackOptions\(\{ emailOff, appEnv, rtdbProxy, gates, storageShim(?:, githubFake)? \}\);/);
+  // `githubFake` (and its flag, `githubSync`) follows `storageShim` in each of these on a stack that can also run the fake GitHub (lib/github-fake.mjs).
+  assert.match(src, /const options = normalizeStackOptions\(\{ emailOff, appEnv, rtdbProxy, gates, storageShim(?:, githubFake(?:, githubSync)?)? \}\);/);
   assert.match(src, /withAuxPorts\(block\.named, \{ gates: options\.gates, rtdbProxy: options\.rtdbProxy, storageShim: options\.storageShim(?:, githubFake: options\.githubFake)? \}\)/);
   assert.match(src, /storageShim: options\.storageShim \? ports\.storageShim : null(?:, githubFake: options\.githubFake \? ports\.githubFake : null)? \}/, "rec.aux names the shim's port");
   assert.match(src, /\.\.\.\(rec\.aux\.storageShim \? \["--storage-shim", String\(ports\.storageShim\), "--storage-upstream", String\(ports\.storage\)\] : \[\]\)/, "the aux is told where the emulator is");
@@ -791,8 +791,8 @@ test("stack.mjs: --storage-shim reaches the ports, the aux, the emulator's env a
   assert.match(ready, /if \(r\.refused\.length > 0\) throw new Error/, "a worker left on the emulator fails the start at once");
   const run = readFileSync(join(LIB, "..", "run.mjs"), "utf8");
   assert.equal((run.match(/"storage-shim": \{ type: "boolean", default: false \}/g) ?? []).length, 2, "run and stack up take it");
-  assert.match(run, /storageShim: values\["storage-shim"\], (?:githubFake: values\["github-fake"\], )?jvmHeap/);
-  assert.match(run, /\n {8}storageShim: values\["storage-shim"\],\n {8}(?:githubFake: values\["github-fake"\],\n {8})?jvmHeap,/);
+  assert.match(run, /storageShim: values\["storage-shim"\], (?:githubFake: values\["github-fake"\], (?:githubSync: values\["github-sync"\], )?)?jvmHeap/);
+  assert.match(run, /\n {8}storageShim: values\["storage-shim"\],\n {8}(?:githubFake: values\["github-fake"\],\n {8}(?:githubSync: values\["github-sync"\],\n {8})?)?jvmHeap,/);
   assert.match(run, /if \(values\.attach && values\["storage-shim"\]\) fail\(/);
 });
 

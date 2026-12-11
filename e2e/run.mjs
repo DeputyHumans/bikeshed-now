@@ -9,11 +9,13 @@
  *                        [--spec-file <absolute path>]...   (with --attach; lib/specfile.mjs)
  *                        [--keep] [--attach <runId>] [--install] [--patches <set>]...
  *                        [--email-off] [--app-env KEY=VALUE]... [--rtdb-proxy] [--gates] [--storage-shim]
- *                        [--github-fake] [--jvm-heap <role>=<size>]... [--ttl <hours>]
+ *                        [--github-fake [--github-sync superadmins|everyone]]
+ *                        [--jvm-heap <role>=<size>]... [--ttl <hours>]
  *                        [--concurrency <k>] [--timeout <ms>] [--max-load <x>] [--report-json <file>]
  *   node e2e/run.mjs stack up [--tree …] [--install] [--keep-ui] [--patches <set>]...
  *                             [--email-off] [--app-env KEY=VALUE]... [--rtdb-proxy] [--gates] [--storage-shim]
- *                             [--github-fake] [--jvm-heap <role>=<size>]... [--ttl <hours>]
+ *                             [--github-fake [--github-sync superadmins|everyone]]
+ *                             [--jvm-heap <role>=<size>]... [--ttl <hours>]
  *                             [--landing-media <dir>] [--review]
  *   node e2e/run.mjs stack down <runId> [--keep-tree]
  *   node e2e/run.mjs stack logins <runId>
@@ -33,7 +35,10 @@
  * --storage-shim (the functions reach Storage through the aux process's shim,
  * which refuses a second create-only write or copy: lib/storage-shim.mjs) and
  * --github-fake (the aux process runs a fake GitHub, and the functions hold a
- * generated App pointed at it: lib/github-fake.mjs).
+ * generated App pointed at it: lib/github-fake.mjs), with --github-sync
+ * everyone giving that App's flag as everyone instead of superadmins, so any
+ * signed-in account may connect a folder it owns (capability
+ * github-everyone; refused without --github-fake).
  * They are recorded in stack.json and target.json as capabilities.
  *
  * --trials <k> runs every scenario k times per N, whatever it declares (for
@@ -109,7 +114,7 @@ import { groupAlive } from "./lib/proc.mjs";
 import { MERGED_MD, classify, classifyMerged, compareMarkdown, compareRuns, countsLine, mergeInvocations, mergeRun, rateLine, tierLocksLine } from "./lib/report.mjs";
 import { INVOCATIONS_DIR, SCRATCH_INVOCATIONS_DIR, createInvocation, nodeTestArgs, updateInvocationMeta } from "./lib/invocation.mjs";
 import { assertTargetDeclared, controlVerdict, findTarget, greenGroups, greenRunArgs, listControlSets, makeControlsDir, readControl, redRunArgs } from "./lib/controls.mjs";
-import { normalizeStackOptions, parseAppEnvArgs } from "./lib/options.mjs";
+import { githubSyncOf, normalizeStackOptions, parseAppEnvArgs } from "./lib/options.mjs";
 import { REVIEW_FILE, readReview, reviewTable, stageReviewSeed } from "./lib/review.mjs";
 import { CASE_TIMEOUT_ENV, tierTimeouts } from "./lib/budget.mjs";
 import { assertSpecsParse, specFilePlan } from "./lib/specfile.mjs";
@@ -309,6 +314,7 @@ async function cmdRun(argv) {
       gates: { type: "boolean", default: false },
       "storage-shim": { type: "boolean", default: false },
       "github-fake": { type: "boolean", default: false },
+      "github-sync": { type: "string" },
       trials: { type: "string" },
     },
   });
@@ -324,6 +330,14 @@ async function cmdRun(argv) {
   if (values.attach && (values["rtdb-proxy"] || values.gates)) fail("--rtdb-proxy and --gates build a stack; they cannot apply to an attached one (its target.json says how it was built)");
   if (values.attach && values["storage-shim"]) fail("--storage-shim builds a stack; it cannot apply to an attached one (its target.json says how it was built)");
   if (values.attach && values["github-fake"]) fail("--github-fake builds a stack; it cannot apply to an attached one (its target.json says how it was built)");
+  if (values.attach && values["github-sync"] !== undefined) fail("--github-sync builds a stack; it cannot apply to an attached one (its target.json says how it was built)");
+  if (!values.attach) {
+    try {
+      githubSyncOf({ githubFake: values["github-fake"], githubSync: values["github-sync"] });
+    } catch (err) {
+      fail(err.message);
+    }
+  }
   if (values.attach && (values["jvm-heap"].length || values.ttl !== undefined)) fail("--jvm-heap and --ttl build a stack; they cannot apply to an attached one (an attach extends its lease by itself)");
   let appEnv;
   let jvmHeap;
@@ -464,7 +478,7 @@ async function cmdRun(argv) {
     targetFile = join(runDirFor(values.attach), "target.json");
     target = loadTarget(targetFile);
   } else {
-    startPromise = startStack({ tree: values.tree, install: values.install, keep: values.keep, patchSets: values.patches, emailOff: values["email-off"], appEnv, rtdbProxy: values["rtdb-proxy"], gates: values.gates, storageShim: values["storage-shim"], githubFake: values["github-fake"], jvmHeap, ttlHours, log, signal: ac.signal, onRecord: (r) => (stackRec = r) });
+    startPromise = startStack({ tree: values.tree, install: values.install, keep: values.keep, patchSets: values.patches, emailOff: values["email-off"], appEnv, rtdbProxy: values["rtdb-proxy"], gates: values.gates, storageShim: values["storage-shim"], githubFake: values["github-fake"], githubSync: values["github-sync"], jvmHeap, ttlHours, log, signal: ac.signal, onRecord: (r) => (stackRec = r) });
     try {
       const started = await startPromise;
       target = started.target;
@@ -523,7 +537,7 @@ async function cmdRun(argv) {
       tree: values.attach ? null : values.tree,
       patches: values.patches,
       attach: values.attach ?? null,
-      stackOptions: values.attach ? null : { emailOff: values["email-off"], appEnv: Object.keys(appEnv), rtdbProxy: values["rtdb-proxy"], gates: values.gates, storageShim: values["storage-shim"], githubFake: values["github-fake"] },
+      stackOptions: values.attach ? null : { emailOff: values["email-off"], appEnv: Object.keys(appEnv), rtdbProxy: values["rtdb-proxy"], gates: values.gates, storageShim: values["storage-shim"], githubFake: values["github-fake"], githubSync: githubSyncOf({ githubFake: values["github-fake"], githubSync: values["github-sync"] }) },
       capabilities: [...target.capabilities].sort(),
       rtdbEngine: target.rtdbEngine ?? null,
       parallelism: Object.fromEntries(plan.map(({ tier }) => [tier, Number(values.concurrency ?? DEFAULT_CONCURRENCY[tier])])),
@@ -635,6 +649,7 @@ async function cmdStack(argv) {
         gates: { type: "boolean", default: false },
         "storage-shim": { type: "boolean", default: false },
         "github-fake": { type: "boolean", default: false },
+        "github-sync": { type: "string" },
         "landing-media": { type: "string" },
         review: { type: "boolean", default: false },
       },
@@ -646,6 +661,7 @@ async function cmdStack(argv) {
     try {
       appEnv = parseAppEnvArgs(values["app-env"]);
       jvmHeap = jvmHeapConfig(values["jvm-heap"]);
+      githubSyncOf({ githubFake: values["github-fake"], githubSync: values["github-sync"] });
       if (values["landing-media"] !== undefined) {
         landingMedia = resolve(values["landing-media"]);
         if (!("VITE_LANDING_MEDIA_BASE_URL" in appEnv)) appEnv.VITE_LANDING_MEDIA_BASE_URL = "";
@@ -677,6 +693,7 @@ async function cmdStack(argv) {
         gates: values.gates,
         storageShim: values["storage-shim"],
         githubFake: values["github-fake"],
+        githubSync: values["github-sync"],
         jvmHeap,
         ttlHours,
         landingMedia,

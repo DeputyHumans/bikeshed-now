@@ -117,8 +117,9 @@
  * FAKE GITHUB (lib/github-fake.mjs, `--github-fake`): the aux also runs a
  * fake GitHub on `githubFake` (spare6). The start makes the stack an App
  * (githubFakeConfig: an RSA key pair, an App id, client id, slug, client and
- * webhook secrets); the functions get the flag `superadmins`, a second
- * superadmin, the App's values and both bases at the fake in .env.local and
+ * webhook secrets); the functions get the flag `superadmins` (or, with
+ * `--github-sync everyone`, `everyone`, capability `github-everyone`), a
+ * second superadmin, the App's values and both bases at the fake in .env.local and
  * its three secrets in .secret.local; the fake reads
  * <tree>/.e2e/github-fake.json. Readiness requires the aux to name the fake,
  * then (after /config) a ping to <hosting>/github/webhook signed with the
@@ -670,6 +671,7 @@ export function landingMediaFiles(dir, appEnv = {}) {
  * @param {boolean} [o.gates]        run the gate service (implied by an amplify-* patch set; lib/gates.mjs)
  * @param {boolean} [o.storageShim]  the functions reach Storage through the aux process's Storage shim (lib/storage-shim.mjs)
  * @param {boolean} [o.githubFake]   the aux process runs a fake GitHub, and the functions hold an App pointed at it (lib/github-fake.mjs)
+ * @param {string} [o.githubSync]    with githubFake, the App's flag: superadmins (the default) or everyone (lib/options.mjs githubSyncOf)
  * @param {object} [o.jvmHeap]       {firestore, database, other} MiB, each at most its ceiling (jvm.mjs)
  * @param {number} [o.ttlHours]      a kept stack's first lease, in hours (lifetime.mjs; default 4)
  * @param {(msg:string)=>void} [o.log]
@@ -679,9 +681,9 @@ export function landingMediaFiles(dir, appEnv = {}) {
  * @returns {Promise<{record:object, target:object, targetFile:string}>}
  *   Rejects with code E2E_ADMISSION when memory or a stack slot never came (admission.mjs).
  */
-export async function startStack({ runId = newRunId(), tree = "HEAD", install = false, keep = false, keepUi = false, patchSets = [], emailOff = false, appEnv = {}, rtdbProxy = false, gates = false, storageShim = false, githubFake = false, jvmHeap = null, ttlHours = null, landingMedia = null, log, signal = null, onRecord = null } = {}) {
+export async function startStack({ runId = newRunId(), tree = "HEAD", install = false, keep = false, keepUi = false, patchSets = [], emailOff = false, appEnv = {}, rtdbProxy = false, gates = false, storageShim = false, githubFake = false, githubSync = undefined, jvmHeap = null, ttlHours = null, landingMedia = null, log, signal = null, onRecord = null } = {}) {
   signal?.throwIfAborted();
-  const options = normalizeStackOptions({ emailOff, appEnv, rtdbProxy, gates, storageShim, githubFake });
+  const options = normalizeStackOptions({ emailOff, appEnv, rtdbProxy, gates, storageShim, githubFake, githubSync });
   const media = landingMediaFiles(landingMedia, options.appEnv);
   // What the stack runs: the gate service is asked for, or an amplify set needs it.
   options.gates = stackGates({ gates: options.gates, patchSets });
@@ -813,7 +815,7 @@ export async function startStack({ runId = newRunId(), tree = "HEAD", install = 
     // With --rtdb-proxy the web SDK's database port is the proxy's (the emulator stays where firebase.json pins it).
     patchAppConfig(rec.treeDir, options.rtdbProxy ? { ...ports, database: ports.rtdbProxy } : ports, fb.defaults);
     // A fresh App for the fake GitHub: its secrets go to the tree's functions/.secret.local and nowhere else.
-    const github = options.githubFake ? githubFakeConfig({ hostingPort: ports.hosting, fakePort: ports.githubFake }) : null;
+    const github = options.githubFake ? githubFakeConfig({ hostingPort: ports.hosting, fakePort: ports.githubFake, sync: options.githubSync }) : null;
     const env = writeFunctionsEnv(rec.treeDir, ports, { emailOff: options.emailOff, gateUrl: options.gates ? rec.aux.url : null, github });
     ensureDir(join(rec.treeDir, ".e2e"), "tree state dir");
     // What the fake reads (no private key); readiness adds `ready`.

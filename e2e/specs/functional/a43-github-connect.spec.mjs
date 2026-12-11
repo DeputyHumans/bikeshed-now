@@ -21,8 +21,12 @@
  *          redirect_uri, an installation token for that one repository with
  *          the four permissions, every request as `bikeshed`; and nothing
  *          tried to reach the real GitHub
- *   A43.2  an account that isn't a superadmin is told sync is off and is
- *          offered no Connect to GitHub… on a folder it owns
+ *   A43.2  an account that isn't a superadmin, on a folder it owns: on a
+ *          stack whose flag is superadmins (the default), it is told sync is
+ *          off and is offered no Connect to GitHub…; on one built with
+ *          --github-sync everyone (capability `github-everyone`), it is told
+ *          sync is on and is offered Connect to GitHub…. Each half needs its
+ *          stack, and the other is skipped
  *   A43.3  account A starts a flow and stops at GitHub's sign-in; account B,
  *          a superadmin too, in another browser, signs in to GitHub with A's
  *          link and lands on A's folder (shared with B): B's finish is
@@ -310,7 +314,7 @@ scenario("A43.1 a folder's owner connects it to GitHub through the fake round tr
 
 // --- A43.2 ----------------------------------------------------------------------
 
-scenario("A43.2 an account that isn't a superadmin is told sync is off and is offered no Connect to GitHub… on a folder it owns", { tiers: ["local"], needs: ["github-fake"], timeoutMs: OFFERED_MS, inconclusiveOnCaseTimeout: true, inconclusiveOnRequestStall: true }, async (ctx) => {
+scenario("A43.2 an account that isn't a superadmin is told sync is off and is offered no Connect to GitHub… on a folder it owns", { tiers: ["local"], needs: ["github-fake", "!github-everyone"], timeoutMs: OFFERED_MS, inconclusiveOnCaseTimeout: true, inconclusiveOnRequestStall: true }, async (ctx) => {
   const tag = caseTag();
   const name = `Notes ${tag}`;
   const [owner] = await cast(target, ["owner"], { notifications: false });
@@ -322,6 +326,20 @@ scenario("A43.2 an account that isn't a superadmin is told sync is off and is of
   const { labels } = await folderMenu(u, name);
   assert.ok(labels.includes("Rename…"), `the menu is the owner's: ${JSON.stringify(labels)}`);
   assert.deepEqual(labels.filter((l) => /GitHub/.test(l)), [], `no GitHub item: ${JSON.stringify(labels)}`);
+});
+
+scenario("A43.2 with sync open to every folder owner, an account that isn't a superadmin is told sync is on and is offered Connect to GitHub… on a folder it owns", { tiers: ["local"], needs: ["github-fake", "github-everyone"], timeoutMs: OFFERED_MS, inconclusiveOnCaseTimeout: true, inconclusiveOnRequestStall: true }, async (ctx) => {
+  const tag = caseTag();
+  const name = `Notes ${tag}`;
+  const [owner] = await cast(target, ["owner"], { notifications: false });
+  const { u, s } = await person(ctx, owner, "owner");
+  const F = await createFolder(s.http, { name, ownerEmail: owner.email, timeoutMs: 150 * SECOND });
+  precondition(F.status === 200 && F.folderId, `create the folder: ${F.status}`);
+  ctx.step("GET /github answers yes for this account, and the folder's menu offers Connect to GitHub…");
+  assert.deepEqual(await openFolder(u, s, F.folderId), { available: true, web: githubFake(target).origin }, "sync is on for every signed-in account when the flag is everyone, and GitHub's address is the fake's");
+  const { labels } = await folderMenu(u, name);
+  assert.ok(labels.includes("Rename…"), `the menu is the owner's: ${JSON.stringify(labels)}`);
+  assert.deepEqual(labels.filter((l) => /GitHub/.test(l)), [CONNECT_ITEM], `the one GitHub item is Connect: ${JSON.stringify(labels)}`);
 });
 
 // --- A43.3 ----------------------------------------------------------------------

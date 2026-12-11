@@ -226,7 +226,7 @@ const GITHUB_SECRET_KEYS = ["GITHUB_APP_PRIVATE_KEY", "GITHUB_WEBHOOK_SECRET", "
 
 /**
  * Check `github` ({env, secrets}) as writeFunctionsEnv writes it: every key,
- * the flag `superadmins`, both bases at the fake's own port `fakePort` (the
+ * the flag `superadmins` or `everyone` (--github-sync), both bases at the fake's own port `fakePort` (the
  * block role `githubFake`), every secret set.
  */
 function githubLines(github, fakePort) {
@@ -235,7 +235,7 @@ function githubLines(github, fakePort) {
   assertStackPort(fakePort);
   if (JSON.stringify(Object.keys(env).sort()) !== JSON.stringify([...GITHUB_ENV_KEYS].sort())) throw new Error(`github env must be exactly ${GITHUB_ENV_KEYS.join(", ")}`);
   if (JSON.stringify(Object.keys(secrets).sort()) !== JSON.stringify([...GITHUB_SECRET_KEYS].sort())) throw new Error(`github secrets must be exactly ${GITHUB_SECRET_KEYS.join(", ")}`);
-  if (env.BIKESHED_GITHUB_SYNC !== "superadmins") throw new Error(`BIKESHED_GITHUB_SYNC on a stack is superadmins, got ${JSON.stringify(env.BIKESHED_GITHUB_SYNC)}`);
+  if (env.BIKESHED_GITHUB_SYNC !== "superadmins" && env.BIKESHED_GITHUB_SYNC !== "everyone") throw new Error(`BIKESHED_GITHUB_SYNC on a stack is superadmins or everyone, got ${JSON.stringify(env.BIKESHED_GITHUB_SYNC)}`);
   for (const k of ["BIKESHED_GITHUB_API_BASE", "BIKESHED_GITHUB_WEB_BASE"]) {
     const m = /^http:\/\/127\.0\.0\.1:(\d+)$/.exec(String(env[k]));
     if (!m) throw new Error(`${k} must be http://127.0.0.1:<port>, got ${JSON.stringify(env[k])}`);
@@ -264,7 +264,7 @@ function githubLines(github, fakePort) {
  *
  * `github` (a `--github-fake` stack only: lib/github-fake.mjs
  * githubFakeConfig's {env, secrets}, both bases at `ports.githubFake` and the
- * flag `superadmins`, or a throw) adds the six BIKESHED_GITHUB_* values to
+ * flag `superadmins` or `everyone`, or a throw) adds the six BIKESHED_GITHUB_* values to
  * .env.local, a second superadmin (E2E_SECOND_SUPERADMIN) to
  * BIKESHED_SUPERADMINS, and the App's three secrets to .secret.local, each
  * double-quoted with its newlines escaped, which firebase-tools' parser undoes.

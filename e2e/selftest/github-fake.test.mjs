@@ -12,12 +12,12 @@ import { sparePorts } from "../lib/spare.mjs";
 import { writeFunctionsEnv } from "../lib/patch.mjs";
 import { which } from "../lib/proc.mjs";
 import { GITHUB_FAKE_ROLES, withAuxPorts } from "../lib/stack.mjs";
-import { capabilitiesFor, normalizeStackOptions, parseStackOptionArgs, stackOptionArgs } from "../lib/options.mjs";
+import { GITHUB_EVERYONE, capabilitiesFor, normalizeStackOptions, parseStackOptionArgs, stackOptionArgs } from "../lib/options.mjs";
 import { localTarget } from "../lib/target.mjs";
 import { startAux } from "../lib/stackaux.mjs";
 import { E2E_SECOND_SUPERADMIN, E2E_SUPERADMIN } from "../lib/accounts.mjs";
 import {
-  GITHUB_FAKE, GITHUB_FAKE_CONFIG_IN_TREE, GITHUB_FAKE_COOKIE, GITHUB_FAKE_ROLE, ROOT_MESSAGE, SEED_MESSAGE, commitsSince, connectionIdOf, gitBlobSha, githubFake, githubFakeConfig,
+  GITHUB_FAKE, GITHUB_FAKE_CONFIG_IN_TREE, GITHUB_FAKE_COOKIE, GITHUB_FAKE_ROLE, GITHUB_FAKE_SYNC, GITHUB_FAKE_SYNCS, ROOT_MESSAGE, SEED_MESSAGE, commitsSince, connectionIdOf, gitBlobSha, githubFake, githubFakeConfig,
   githubScenario, historyFile, jwtProblem, readGithubFakeConfig, scenarioRepo, startGithubFake, withDirs, writeGithubFakeConfig,
 } from "../lib/github-fake.mjs";
 import { tempDir } from "./helpers/tmp.mjs";
@@ -113,7 +113,8 @@ test("writeFunctionsEnv with github: the six values, a second superadmin, and th
   assert.throws(() => writeFunctionsEnv(tree, ports, { github: { ...APP, env: { ...APP.env, BIKESHED_GITHUB_WEB_BASE: "http://127.0.0.1:5050" } } }), /outside the e2e range|deny list/, "never a default port");
   assert.throws(() => writeFunctionsEnv(tree, ports, { github: { ...APP, env: { ...APP.env, BIKESHED_GITHUB_API_BASE: `http://127.0.0.1:${ports.hosting}` } } }), new RegExp(`fake GitHub's port ${ports.githubFake}, got ${ports.hosting}`), "another stack port is not the fake's");
   assert.throws(() => writeFunctionsEnv(tree, PORTS, { github: APP }), /outside the e2e range/, "a block with no githubFake role has no fake to point at");
-  assert.throws(() => writeFunctionsEnv(tree, ports, { github: { ...APP, env: { ...APP.env, BIKESHED_GITHUB_SYNC: "everyone" } } }), /BIKESHED_GITHUB_SYNC on a stack is superadmins, got "everyone"/, "never a wider flag");
+  assert.throws(() => writeFunctionsEnv(tree, ports, { github: { ...APP, env: { ...APP.env, BIKESHED_GITHUB_SYNC: "off" } } }), /BIKESHED_GITHUB_SYNC on a stack is superadmins or everyone, got "off"/, "never a flag the option cannot give");
+  assert.throws(() => writeFunctionsEnv(tree, ports, { github: { ...APP, env: { ...APP.env, BIKESHED_GITHUB_SYNC: "Everyone" } } }), /superadmins or everyone, got "Everyone"/, "spelled as the product reads it");
   assert.throws(() => writeFunctionsEnv(tree, ports, { github: { ...APP, env: { ...APP.env, EXTRA: "x" } } }), /exactly/);
   assert.throws(() => writeFunctionsEnv(tree, ports, { github: { ...APP, secrets: { ...APP.secrets, GITHUB_CLIENT_SECRET: " " } } }), /holds a value/, "a blank secret is not written: it would read as not configured");
 });
@@ -265,6 +266,66 @@ test("--github-fake: parses and round-trips, takes spare6 for the fake (and spar
   assert.equal(localTarget(rec()).options.githubFake, true);
   const target = { kind: "local", runId: "r", capabilities: new Set(), stack: { ports } };
   assert.throws(() => githubFake(target), (e) => e.code === "E2E_CAPABILITY");
+});
+
+test("--github-sync: superadmins by default, everyone only with --github-fake, written into the functions' env and recorded, and capability github-everyone only at everyone", () => {
+  // The config: the default is the flag every stack had, and everyone is the one other value.
+  assert.equal(GITHUB_FAKE_SYNC, "superadmins");
+  assert.deepEqual(GITHUB_FAKE_SYNCS, ["superadmins", "everyone"]);
+  assert.equal(APP.env.BIKESHED_GITHUB_SYNC, "superadmins", "the default stays superadmins");
+  const everyone = githubFakeConfig({ hostingPort: PORTS.hosting, fakePort: PORTS.spare6, sync: "everyone" });
+  assert.equal(everyone.env.BIKESHED_GITHUB_SYNC, "everyone");
+  for (const bad of ["off", "all", "", "Everyone", null]) assert.throws(() => githubFakeConfig({ hostingPort: PORTS.hosting, fakePort: PORTS.spare6, sync: bad }), /superadmins or everyone/, `refused: ${JSON.stringify(bad)}`);
+
+  // The functions' env: BIKESHED_GITHUB_SYNC=everyone, through firebase-tools' own parser.
+  const tree = join(work, "fn-tree-everyone");
+  mkdirSync(join(tree, "functions"), { recursive: true });
+  writeFileSync(join(tree, "functions", "package.json"), "{}");
+  const ports = withAuxPorts(PORTS, { githubFake: true });
+  writeFunctionsEnv(tree, ports, { github: everyone });
+  const bin = process.env.E2E_FIREBASE_BIN || which("firebase");
+  const { parseStrict } = createRequire(import.meta.url)(join(dirname(realpathSync(bin)), "..", "functions", "env.js"));
+  assert.equal(parseStrict(readFileSync(join(tree, "functions", ".env.local"), "utf8")).BIKESHED_GITHUB_SYNC, "everyone");
+
+  // The option: parsed, round-tripped, refused without the fake and for any other value.
+  assert.deepEqual(parseStackOptionArgs(["--github-fake", "--github-sync", "everyone"]), { emailOff: false, appEnv: {}, githubFake: true, githubSync: "everyone" });
+  assert.deepEqual(parseStackOptionArgs(["--github-fake", "--github-sync=everyone"]), { emailOff: false, appEnv: {}, githubFake: true, githubSync: "everyone" });
+  assert.deepEqual(parseStackOptionArgs(["--github-fake", "--github-sync", "superadmins"]), { emailOff: false, appEnv: {}, githubFake: true }, "the default is no option at all, so a list without it parses as it always did");
+  const parsed = parseStackOptionArgs(["--github-sync", "everyone", "--github-fake"]);
+  assert.deepEqual(parseStackOptionArgs(stackOptionArgs(parsed)), parsed);
+  assert.deepEqual(stackOptionArgs({ githubFake: true, githubSync: "everyone" }), ["--github-fake", "--github-sync", "everyone"]);
+  assert.deepEqual(stackOptionArgs({ githubFake: true, githubSync: "superadmins" }), ["--github-fake"]);
+  assert.throws(() => parseStackOptionArgs(["--github-sync", "everyone"]), /--github-sync needs --github-fake/);
+  assert.throws(() => parseStackOptionArgs(["--github-fake", "--github-sync", "all"]), /--github-sync is superadmins or everyone, got "all"/);
+  assert.throws(() => parseStackOptionArgs(["--github-fake", "--github-sync"]), /--github-sync is superadmins or everyone/);
+  assert.equal(normalizeStackOptions({ githubFake: true }).githubSync, "superadmins", "recorded on every --github-fake stack");
+  assert.equal(normalizeStackOptions({ githubFake: true, githubSync: "everyone" }).githubSync, "everyone");
+  assert.equal("githubSync" in normalizeStackOptions({}), false, "a stack without the fake records no flag");
+  assert.throws(() => normalizeStackOptions({ githubSync: "everyone" }), /--github-sync needs --github-fake/);
+  assert.throws(() => normalizeStackOptions({ githubFake: true, githubSync: "off" }), /superadmins or everyone/);
+
+  // The capability: github-everyone only at everyone, and only where github-fake is.
+  const rec = (options, over = {}) => ({
+    runId: "2612021200-ghfk", runDir: join(work, "run"), ports, projectId: "demo-bikeshed", webApiKey: "demo-api-key", bucket: "b", treeDir: join(work, "t"), stackDir: work,
+    options: { emailOff: false, appEnv: {}, githubFake: true, ...options }, processes: [{ name: "aux" }], aux: { gates: false, githubFake: ports.githubFake }, githubFake: { port: ports.githubFake, ready: true }, ...over,
+  });
+  assert.equal(GITHUB_EVERYONE, "github-everyone", "the name lib/options.mjs spells out");
+  assert.ok(capabilitiesFor(rec({ githubSync: "everyone" })).has(GITHUB_EVERYONE));
+  assert.ok(capabilitiesFor(rec({ githubSync: "everyone" })).has(GITHUB_FAKE));
+  assert.ok(!capabilitiesFor(rec({ githubSync: "superadmins" })).has(GITHUB_EVERYONE));
+  assert.ok(!capabilitiesFor(rec({})).has(GITHUB_EVERYONE), "a record from before the option is superadmins");
+  assert.ok(!capabilitiesFor(rec({ githubSync: "everyone" }, { githubFake: { port: ports.githubFake, ready: false } })).has(GITHUB_EVERYONE), "not before the ping");
+  assert.equal(localTarget(rec({ githubSync: "everyone" })).options.githubSync, "everyone");
+
+  // run.mjs: both parsers take it, an attach refuses it, startStack is given it, and the run records it.
+  const run = readFileSync(join(dirname(new URL(import.meta.url).pathname), "..", "run.mjs"), "utf8");
+  assert.equal((run.match(/"github-sync": \{ type: "string" \}/g) ?? []).length, 2, "run and stack up take it");
+  assert.match(run, /if \(values\.attach && values\["github-sync"\] !== undefined\) fail\(/);
+  assert.match(run, /githubFake: values\["github-fake"\], githubSync: values\["github-sync"\], jvmHeap/, "run's startStack");
+  assert.match(run, /\n {8}githubFake: values\["github-fake"\],\n {8}githubSync: values\["github-sync"\],\n {8}jvmHeap,/, "stack up's startStack");
+  assert.match(run, /stackOptions: values\.attach \? null : \{[^}]*githubFake: values\["github-fake"\], githubSync: [^}]*\}/, "the run records it");
+  const stack = readFileSync(join(dirname(new URL(import.meta.url).pathname), "..", "lib", "stack.mjs"), "utf8");
+  assert.match(stack, /githubFakeConfig\(\{ hostingPort: ports\.hosting, fakePort: ports\.githubFake, sync: options\.githubSync \}\)/, "the stack's App carries the recorded flag");
 });
 
 /** Git's own names for two blobs, from `git hash-object`: a line of text, and bytes that are no text at all. */
