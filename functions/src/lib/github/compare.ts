@@ -23,7 +23,7 @@
  */
 
 import * as admin from "firebase-admin";
-import type { DocumentData, Firestore } from "firebase-admin/firestore";
+import { FieldPath, type DocumentData, type Firestore } from "firebase-admin/firestore";
 import { bucketName } from "../../config";
 import { isPurged, isTrashed, isUnpublished } from "../acl";
 import { asDocId, docRef } from "../address";
@@ -98,7 +98,7 @@ export interface Judged {
   refusal: string | null;
 }
 
-/** What one connect, or one preview, has compared so far, across its mappings: documents, their bytes as their versions say, and the bytes read. */
+/** What one connect, or one preview, has compared so far, across its mappings: the documents whose files it listed, their bytes as their versions say, and the bytes read. */
 export interface CompareBudget {
   docs: number;
   bytes: number;
@@ -216,8 +216,6 @@ interface LaidDoc {
 type Listed = { id: string; data: DocumentData };
 /** What `treeOf` answers for a tree holding more than `CONNECT_LIST_DOCS` documents: connecting refuses it. */
 const TOO_MANY_LISTED = "too-many-listed" as const;
-/** More documents GitHub has something at than the request has left to compare, before any is listed. */
-const TOO_MANY_COMPARED = "too-many-compared" as const;
 /** The request's deadline passed before the tree was listed. */
 const PAST_DEADLINE = "past-deadline" as const;
 
@@ -246,7 +244,8 @@ const PAST_DEADLINE = "past-deadline" as const;
  * query reads counted, so a document filed in many folders counts once for
  * each, is listed no further (`TOO_MANY_LISTED`). More documents GitHub has
  * something at than `budget` has room to compare refuses before any is
- * listed (`TOO_MANY_COMPARED`), and so does the request's `deadline`
+ * listed (`over`, with the folders, which can still refuse by name), and
+ * every one that is listed is charged to it; so does the request's `deadline`
  * passing, checked between its steps and its listings (`PAST_DEADLINE`).
  */
 async function treeOf(
@@ -297,14 +296,25 @@ async function treeOf(
   for (let i = 0; i < folders.length; i += 10) {
     if (pastDeadline(deadline)) return PAST_DEADLINE;
     const chunk = folders.slice(i, i + 10);
-    const room = CONNECT_LIST_DOCS + 1 - listed;
-    const got = await Promise.all(chunk.map((x) => db.collection("docs").where("placedIn", "array-contains", x.id).limit(room).get()));
-    // Every record read counts, once for each folder it is filed in and beside its home's count, so what is read stays within the
-    // cap's reach: one chunk past it is the most a tree reads before it refuses.
+    // Every record read counts, once for each folder it is filed in and beside its home's count. The chunk's queries share what is
+    // left of the cap and one more between them, and a folder that fills its share is then asked, one at a time, for the rest of it,
+    // so a tree reads at most the cap, one more, and a record more for each folder of a chunk before it refuses.
+    const filedIn = (x: TreeFolder) => db.collection("docs").where("placedIn", "array-contains", x.id).orderBy(FieldPath.documentId());
+    const share = Math.ceil((CONNECT_LIST_DOCS + 1 - listed) / chunk.length);
+    const got = await Promise.all(chunk.map((x) => filedIn(x).limit(share).get()));
     for (const g of got) listed += g.size;
     if (listed > CONNECT_LIST_DOCS) return TOO_MANY_LISTED;
+    const read = got.map((g) => g.docs);
+    for (const [j, g] of got.entries()) {
+      if (g.size < share) continue;
+      if (pastDeadline(deadline)) return PAST_DEADLINE;
+      const rest = await filedIn(chunk[j]).startAfter(g.docs[g.size - 1].id).limit(CONNECT_LIST_DOCS + 1 - listed).get();
+      listed += rest.size;
+      if (listed > CONNECT_LIST_DOCS) return TOO_MANY_LISTED;
+      read[j] = [...read[j], ...rest.docs];
+    }
     chunk.forEach((x, j) => {
-      const here = got[j].docs.map((d) => ({ id: d.id, data: d.data() })).filter((d) => !atHome.has(d.id) && !counted.has(d.id)).sort(byId);
+      const here = read[j].map((d) => ({ id: d.id, data: d.data() })).filter((d) => !atHome.has(d.id) && !counted.has(d.id)).sort(byId);
       for (const d of here) counted.add(d.id);
       if (here.length > 0) (filed.get(x.id) ?? filed.set(x.id, []).get(x.id)!).push(...here);
     });
@@ -387,7 +397,8 @@ async function treeOf(
 
   // Every one GitHub has something at may be compared, so more than the request has room for refuses before any is listed; one that
   // turns out not to be compared, refused by name or left alone, counts all the same, erring towards refusing (call 10).
-  if (budget.docs + toLay.length > CONNECT_COMPARE_DOCS) return TOO_MANY_COMPARED;
+  if (budget.docs + toLay.length > CONNECT_COMPARE_DOCS) return { over: true as const, folders };
+  budget.docs += toLay.length;
   // Only what GitHub has something at is listed and laid out, a few at a time.
   const laid: LaidDoc[] = [];
   const listedAll = await inTurns(toLay, async ({ d, x, fileName, version }) => {
@@ -434,10 +445,10 @@ async function treeOf(
  *   anything is compared;
  * - one GitHub has is compared, its bytes read for each file both sides have
  *   at one path; more than `CONNECT_COMPARE_DOCS` documents GitHub has
- *   something at refuse before any version's files are listed, and more
- *   than `CONNECT_COMPARE_DOCS` such documents, or more than
- *   `CONNECT_COMPARE_BYTES` of their bytes, in the whole request (`budget`),
- *   refuse before any is read;
+ *   something at, in the whole request (`budget`), each charged as it is
+ *   listed whatever comes of it, refuse before any version's files are
+ *   listed, unless a folder refuses by name first; and more than
+ *   `CONNECT_COMPARE_BYTES` of their bytes refuse before any is read;
  * - the request's `deadline` passing before the tree is listed, or before
  *   its bytes are all read, refuses in `CONNECT_TOO_LONG`'s words;
  * - one whose file GitHub has with other bytes, or as a link or a submodule,
@@ -470,21 +481,23 @@ export async function compared(
   const tooMany = `${name} and ${named(f.path, repo.fullName)} on ${branch} share too many pages to compare while connecting. Connect an empty folder, or move some documents out first.`;
   const tree = await treeOf(db, f, gh, view.ignored, bucket, budget, deadline);
   if (tree === TOO_MANY_LISTED) return `${name} holds too many documents to compare with ${named(f.path, repo.fullName)} on ${branch} while connecting. Connect an empty folder, or move some documents out first.`;
-  if (tree === TOO_MANY_COMPARED) return tooMany;
   if (tree === PAST_DEADLINE) return CONNECT_TOO_LONG;
-  const { folders, names, laid, unlisted } = tree;
 
   /** What refuses by name, by Bikeshed's path: the first in path order is said. */
   const byName: { at: string; words: string }[] = [];
   const letterCase = (mine: string, theirs: string) => byName.push({ at: mine, words: `${mine} in ${name} and ${theirs} on ${branch} differ only in letter case. Rename one of them.` });
   const kindAt = (path: string) => byName.push({ at: path, words: `${path} is a folder on one side and a document on the other. Rename one of them.` });
-  // The mapping's own path is judged in connect.ts.
-  for (const x of folders.slice(1)) {
+  const first = () => byName.sort((a, b) => byString(a.at, b.at))[0].words;
+  // Folders first, which need no listing: a tree with more to compare than the request has room for still names one. The mapping's
+  // own path is judged in connect.ts.
+  for (const x of tree.folders.slice(1)) {
     const k = pathKey(x.dir);
     const spelt = gh.dirs.get(k);
     if (gh.files.has(k)) kindAt(x.dir);
     else if (spelt && !spelt.includes(x.dir)) letterCase(x.dir, spelt[0]);
   }
+  if ("over" in tree && tree.over) return byName.length > 0 ? first() : tooMany;
+  const { folders, names, laid, unlisted } = tree;
   const known = new Set(folders.map((x) => x.dir));
   type Pair = { path: string; entry: InboundEntry & { size?: number } };
   const both: { doc: LaidDoc; pairs: Pair[]; differs: boolean; partial: boolean }[] = [];
@@ -539,12 +552,12 @@ export async function compared(
     }
     both.push({ doc: d, pairs, differs, partial: [...d.files.keys()].some((p) => !met.has(p)) });
   }
-  if (byName.length > 0) return byName.sort((a, b) => byString(a.at, b.at))[0].words;
+  if (byName.length > 0) return first();
 
   const weight = both.reduce((n, c) => n + c.pairs.reduce((m, x) => m + (c.doc.files.get(x.path)!.size ?? 0), 0), 0);
-  // Counted over the whole request, every mapping it holds, before anything is read (ruling 5a-R32).
-  if (budget.docs + both.length > CONNECT_COMPARE_DOCS || budget.bytes + weight > CONNECT_COMPARE_BYTES) return tooMany;
-  budget.docs += both.length;
+  // Counted over the whole request, every mapping it holds, before anything is read (ruling 5a-R32). Its documents were charged when
+  // they were listed (`treeOf`).
+  if (budget.bytes + weight > CONNECT_COMPARE_BYTES) return tooMany;
   budget.bytes += weight;
   for (const c of both) {
     for (const { path, entry } of c.pairs) {

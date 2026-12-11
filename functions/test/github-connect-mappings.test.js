@@ -1809,9 +1809,47 @@ test("a document filed in many folders counts once per query towards the cap, so
   const words = "Plain holds too many documents to compare with notes on main while connecting. Connect an empty folder, or move some documents out first.";
   assert.equal((await w.op({ op: "preview", ...body })).body.rows[0].refusal, words);
   const filedReads = reads.filter((r) => r.field === "placedIn").reduce((n, r) => n + r.size, 0);
-  assert.ok(filedReads <= 10 * 300, `the listing stops at the first ten folders' queries, which pass the cap together: ${filedReads} read`);
+  const { CONNECT_LIST_DOCS } = require("../lib/lib/github/compare.js");
+  assert.ok(filedReads <= CONNECT_LIST_DOCS + 11, `a chunk's queries share the cap between them: ${filedReads} read`);
   assert.deepEqual(answer(await w.op({ op: "connect", ...body })), { status: 409, body: { error: words } });
   assert.equal(w.mapping("plain"), undefined, "nothing connected");
+
+  // 2,000 documents each filed in nine folders: 18,000 records, of which no more than the cap and a chunk's worth are read.
+  const nine = bothSides();
+  nine.w.publish("readme", "plain", { title: "README", ...sync.md("# Notes\n") });
+  nine.w.push({ "notes/README.md": "# Notes\n" });
+  nine.w.store.set("folders/elsewhere", sync.folder("elsewhere", "Elsewhere", null, []));
+  const rows9 = shelves.slice(0, 9);
+  for (const id of rows9) inPlain(nine.w, id, id);
+  const in9 = { placedIn: rows9, placements: rows9.map((folderId) => ({ folderId, byUid: "u-ana", at: sync.at })) };
+  for (let i = 0; i < 2000; i++) nine.w.store.set(`docs/filed${String(i).padStart(4, "0")}`, { title: `Filed ${i}`, folderId: "elsewhere", ownerUid: "u-ana", ownerEmail: "ana@example.com", ...in9 });
+  const reads9 = countReads(nine.w);
+  assert.equal((await nine.w.op({ op: "preview", ...nine.body })).body.rows[0].refusal, words);
+  const filed9 = reads9.filter((r) => r.field === "placedIn").reduce((n, r) => n + r.size, 0);
+  assert.ok(filed9 <= CONNECT_LIST_DOCS + 11, `nine folders of 2,000 each: ${filed9} read`);
+});
+
+test("a folder filed with more than its share of a chunk's room is still listed whole, and the tree connects", async () => {
+  const { CONNECT_LIST_DOCS } = require("../lib/lib/github/compare.js");
+  const { w, body } = bothSides();
+  w.publish("readme", "plain", { title: "README", ...sync.md("# Notes\n") });
+  w.push({ "notes/README.md": "# Notes\n" });
+  w.store.set("folders/elsewhere", sync.folder("elsewhere", "Elsewhere", null, []));
+  const shelves = Array.from({ length: 10 }, (_, i) => `shelf${String(i).padStart(2, "0")}`);
+  for (const id of shelves) inPlain(w, id, id);
+  const filedIn = (id) => ({ placedIn: [id], placements: [{ folderId: id, byUid: "u-ana", at: sync.at }] });
+  // 1,500 records filed in the first shelf, one in each other: well within the cap, but far past a tenth of it.
+  for (let i = 0; i < 1500; i++) w.store.set(`docs/bulk${String(i).padStart(4, "0")}`, { title: `Bulk ${i}`, folderId: "elsewhere", ownerUid: "u-ana", ownerEmail: "ana@example.com", ...filedIn("shelf00") });
+  for (const id of shelves.slice(1)) w.store.set(`docs/one-${id}`, { title: id, folderId: "elsewhere", ownerUid: "u-ana", ownerEmail: "ana@example.com", ...filedIn(id) });
+  // The last of the first shelf's, by id: a page GitHub has nothing of, which is sent only if it was listed.
+  w.publish("zlast", "elsewhere", { title: "Last", ...sync.md("# Last\n") });
+  Object.assign(w.doc("zlast"), filedIn("shelf00"));
+  const reads = countReads(w);
+  const row = (await w.op({ op: "preview", ...body })).body.rows[0];
+  assert.deepEqual([row.refusal, row.counts.matched, row.counts.sent], [undefined, 1, 1], "the first shelf's last document is listed, and sent");
+  assert.ok(reads.filter((r) => r.field === "placedIn").reduce((n, r) => n + r.size, 0) <= CONNECT_LIST_DOCS + 11);
+  assert.equal((await w.op({ op: "connect", ...body })).status, 200);
+  assert.notEqual(w.mapping("plain"), undefined);
 });
 
 test("the compare cap refuses before any version's files are listed", async () => {
@@ -1831,6 +1869,37 @@ test("the compare cap refuses before any version's files are listed", async () =
   assert.deepEqual(answer(await w.op({ op: "connect", ...body })), { status: 409, body: { error: TOO_MANY } });
   assert.deepEqual(listed, [], "no version's files listed");
   assert.deepEqual(w.bucket.downloads, []);
+
+  // A folder of the tree in another letter case on GitHub is named first, since naming it needs no listing.
+  inPlain(w, "team", "Team");
+  w.push({ "notes/TEAM/x.md": "# X\n" });
+  const folderWords = "notes/Team in Plain and notes/TEAM on main differ only in letter case. Rename one of them.";
+  assert.equal((await w.op({ op: "preview", ...body })).body.rows[0].refusal, folderWords);
+  assert.deepEqual(listed, []);
+});
+
+test("every document whose files the compare lists is charged to the request, whatever comes of it, so a request lists no more than the cap", async () => {
+  const { w, body } = bothSides();
+  w.store.set("folders/second", sync.folder("second", "Second", null, []));
+  w.store.set("folders/third", sync.folder("third", "Third", null, []));
+  const files = {};
+  // 90 documents in each, every one on GitHub only in another letter case: each is listed, then refused by name, never compared.
+  for (const [folder, dir] of [["plain", "notes"], ["second", "more"], ["third", "other"]]) {
+    for (let i = 0; i < 90; i++) {
+      w.publish(`${folder}-${String(i).padStart(2, "0")}`, folder, { title: `P${i}`, ...sync.md(`# P${i}\n`), legacy: true });
+      files[`${dir}/P${i}.md`] = `# P${i}\n`;
+    }
+  }
+  w.push(files);
+  const listed = [];
+  const getFiles = w.bucket.getFiles;
+  w.bucket.getFiles = (q) => (listed.push(q.prefix), getFiles(q));
+  const three = { ...body, mappings: [{ folderId: "plain", path: "notes" }, { folderId: "second", path: "more" }, { folderId: "third", path: "other" }] };
+  const rows = (await w.op({ op: "preview", ...three })).body.rows;
+  const tooMany = (name, dir) => `${name} and ${dir} on main share too many pages to compare while connecting. Connect an empty folder, or move some documents out first.`;
+  assert.match(rows[0].refusal, /differ only in letter case/);
+  assert.deepEqual(rows.slice(1).map((r) => r.refusal), [tooMany("Second", "more"), tooMany("Third", "other")]);
+  assert.equal(listed.length, 90, "Plain's 90 are listed, and charged; Second's and Third's would pass the cap, so none is");
 });
 
 /**
@@ -1888,6 +1957,17 @@ test("a request past the deadline refuses connect with the deadline words, and p
   inside.jump("listing", CONNECT_DEADLINE_MS + 1);
   assert.deepEqual(answer(await inside.w.op({ op: "connect", ...inside.body })), { status: 409, body: { error: WORDS } });
   assert.equal(inside.w.mapping("plain"), undefined);
+
+  // An empty folder after it, judged with no listing at all: only the check between mappings refuses it.
+  const empty = threeMappings(t);
+  empty.w.store.set("folders/blank", sync.folder("blank", "Blank", null, []));
+  const two = { ...empty.body, mappings: [{ folderId: "plain", path: "notes" }, { folderId: "blank", path: "blank" }] };
+  empty.jump("read", CONNECT_DEADLINE_MS + 1);
+  const late = (await empty.w.op({ op: "preview", ...two })).body.rows;
+  assert.deepEqual([late[0].refusal, late[1]], [undefined, unreached("blank", "blank")]);
+  empty.jump("read", CONNECT_DEADLINE_MS + 1);
+  assert.deepEqual(answer(await empty.w.op({ op: "connect", ...two })), { status: 409, body: { error: WORDS } });
+  assert.deepEqual([empty.w.mapping("plain"), empty.w.mapping("blank")], [undefined, undefined]);
 });
 
 test("a request inside the deadline connects as before", async (t) => {
