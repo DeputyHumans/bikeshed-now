@@ -177,7 +177,7 @@ export const FOLDER_TOOLS: ToolDefinition[] = [
       ]);
       const editors = firstPeople(v.editorMembers);
       // Only inside a synced tree, from records its audience already read (SPEC §27).
-      const github = folderGithub(id, v, above);
+      const github = folderGithub(ctx, id, v, above);
       return {
         id,
         name: String(v.name ?? id),

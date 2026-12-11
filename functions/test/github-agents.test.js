@@ -170,6 +170,23 @@ test("get_document of a synced document names no repository, branch, path or url
   });
 });
 
+test("get_document names no repository through a root that is no longer the mapping's on its connection", async () => {
+  await withWorld(async ({ store, call, publish, status }) => {
+    await publish("plan", "R");
+    status("plan", { state: "synced", path: "docs/plan.md", shape: "file", sent: true });
+    const root = store.get("folders/R");
+    // Being removed: the root's marker gone ahead of the document's, or moved to another connection.
+    for (const sync of [{ root: "R", conn: C1 }, { ...ROOT_SYNC, conn: connectionId(202, "main") }, undefined]) {
+      store.set("folders/R", { ...root, sync });
+      const got = await call("get_document", OWNER, { id: "plan" });
+      assert.deepEqual(got.github, { state: "synced" }, JSON.stringify(sync));
+      assert.ok(!JSON.stringify(got).includes("acme"));
+    }
+    store.set("folders/R", root);
+    assert.equal((await call("get_document", OWNER, { id: "plan" })).github.repo, REPO);
+  });
+});
+
 test("url is a blob link while synced, a tree link for a directory, and absent while GitHub doesn't hold it at its path", async () => {
   await withWorld(async ({ call, publish, status }) => {
     await publish("deck", "C");
@@ -232,6 +249,24 @@ test("get_folder of a synced folder gives its repository, branch, own path, stat
     store.set("folders/R", { ...store.get("folders/R"), sync: { root: "R", conn: C1, isRoot: true, state: "paused", reason: "repo-gone", repo: REPO, branch: "main", path: "" } });
     assert.deepEqual((await call("get_folder", OWNER, { id: "R" })).github, { repo: REPO, branch: "main", path: "", state: "paused", reason: "repo-gone", attention: 0 });
     assert.deepEqual((await call("get_folder", OWNER, { id: "C" })).github, { repo: REPO, branch: "main", path: "Contracts", state: "paused", reason: "repo-gone", attention: 0 });
+  });
+});
+
+test("get_folder names a synced folder's path only through folders the caller can read, and its repository to any member", async () => {
+  await withWorld(async ({ call }) => {
+    // Ana is a member of Drafts alone: Contracts above it is `…` to her everywhere, so its name is in no path she is told.
+    await call("set_folder_access", OWNER, { id: "D", add: [{ principal: ANA.emailLower, role: "viewer" }] });
+    const drafts = await call("get_folder", ANA, { id: "D" });
+    assert.deepEqual(drafts.github, { repo: REPO, branch: "main", state: "connected", attention: 0 });
+    assert.ok(!JSON.stringify(drafts).includes("Contracts"), JSON.stringify(drafts));
+    assert.equal(drafts.path, "…/…/Drafts", "as filedIn masks them");
+    // The owner reads the same folder through every level.
+    assert.equal((await call("get_folder", OWNER, { id: "D" })).github.path, "docs/Contracts/Drafts");
+
+    // A member of Contracts reads Drafts through it: the root's own name is never in the path, so the root need not be readable.
+    await call("set_folder_access", OWNER, { id: "C", add: [{ principal: STRANGER.emailLower, role: "viewer" }] });
+    assert.equal((await call("get_folder", STRANGER, { id: "D" })).github.path, "docs/Contracts/Drafts");
+    assert.equal((await call("get_folder", STRANGER, { id: "C" })).github.path, "docs/Contracts");
   });
 });
 

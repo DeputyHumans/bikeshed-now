@@ -75,9 +75,11 @@ function heldAtOwnPath(sync: Record<string, unknown>, path: string, directory: b
  * `fileName` and `github` for `get_document`: nothing at all for a document
  * with no marker, which then costs no read. A marked one reads its mapping's
  * root folder and its connection, two reads, to name the repository to a
- * caller who can read the root. Each key only when it has something to say,
- * so a document filed before its first pass, read by somebody who can't read
- * the root, has no `github`.
+ * caller who can read the root, while that root is still the mapping's root
+ * on the document's connection: a marker a removal hasn't reached yet names
+ * no repository the folder no longer syncs with. Each key only when it has
+ * something to say, so a document filed before its first pass, read by
+ * somebody who can't read the root, has no `github`.
  */
 export async function documentGithub(ctx: Reader, data: DocumentData): Promise<{ fileName?: string; github?: DocumentGithub }> {
   const marker = markerOf(data);
@@ -91,7 +93,8 @@ export async function documentGithub(ctx: Reader, data: DocumentData): Promise<{
   const [rootSnap, connSnap] = await ctx.db.getAll(ctx.db.collection("folders").doc(marker.root), connectionRef(ctx.db, marker.conn));
   const root = rootSnap.data();
   const conn = connSnap.data();
-  if (root !== undefined && canReadFolder(root as FolderAclData, ctx.caller.uid, ctx.caller.emailLower) && filled(conn?.repoFullName) && filled(conn?.branch)) {
+  const stillRoot = root !== undefined && isMappingRoot(marker.root, root) && markerOf(root)?.conn === marker.conn;
+  if (stillRoot && canReadFolder(root as FolderAclData, ctx.caller.uid, ctx.caller.emailLower) && filled(conn?.repoFullName) && filled(conn?.branch)) {
     github.repo = conn.repoFullName;
     github.branch = conn.branch;
     if (filled(sync.path)) {
@@ -111,11 +114,18 @@ export async function documentGithub(ctx: Reader, data: DocumentData): Promise<{
  * `github` for `get_folder`, to a member reader, from the folder's record and
  * the records of the folders above it (`above`), which its audience has
  * already read: no read of its own. Null for a folder with no marker, or one
- * whose root says nothing of its repository yet. A path is left out when a
- * folder between the root and it is missing, since a path guessed names
- * nothing.
+ * whose root says nothing of its repository yet.
+ *
+ * The path names the folders beneath the root down to this one, and `above`
+ * was read with no access check, so it is said only to a caller who can read
+ * every folder between: membership cascades downward alone, and a member of a
+ * subfolder only is shown `…` for those levels everywhere else (`filedIn`).
+ * The root's own name is never in it, only its mapping's path.
+ * The repository and branch are still named to them, as the `status` op names
+ * them to any member. A path is left out too when a folder between is
+ * missing, since a path guessed names nothing.
  */
-export function folderGithub(id: string, data: DocumentData, above: readonly DocumentSnapshot[]): FolderGithub | null {
+export function folderGithub(ctx: Reader, id: string, data: DocumentData, above: readonly DocumentSnapshot[]): FolderGithub | null {
   const marker = markerOf(data);
   if (!marker) return null;
   const rootId = marker.root;
@@ -126,6 +136,7 @@ export function folderGithub(id: string, data: DocumentData, above: readonly Doc
   if (!filled(rootSync.repo) || !filled(rootSync.branch) || !filled(rootSync.state)) return null;
 
   // The names of the folders beneath the root down to this one: each a directory's name in the repository.
+  const readable = (folder: DocumentData) => canReadFolder(folder as FolderAclData, ctx.caller.uid, ctx.caller.emailLower);
   let names: string[] | null = [];
   if (!isRoot) {
     const ancestors = Array.isArray(data.ancestors) ? (data.ancestors as unknown[]) : [];
@@ -134,7 +145,7 @@ export function folderGithub(id: string, data: DocumentData, above: readonly Doc
     else {
       for (const between of ancestors.slice(from + 1)) {
         const folder = above.find((s) => s.id === between)?.data();
-        if (!folder || markerOf(folder)?.root !== rootId || !filled(folder.name)) {
+        if (!folder || markerOf(folder)?.root !== rootId || !filled(folder.name) || !readable(folder)) {
           names = null;
           break;
         }
