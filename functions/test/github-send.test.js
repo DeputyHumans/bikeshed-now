@@ -3535,7 +3535,13 @@ test("a filing's dry run says a home in a synced tree comes first, held or not, 
   assert.equal(w.files()["docs/Guides/travel.md"], undefined, "nothing went through Dana's listing");
 });
 
-/** A dry run as `who` through `channel`, counting the collections it reads. */
+/** Every channel a request can come through: the browser's, and the four an agent or a script uses (lib/auth.ts). */
+const CHANNELS = ["web", "mcp", "cli", "api", "app"];
+
+/**
+ * A dry run as `who` through `channel`, counting the collections it reads. The channel is set on the caller and the actor
+ * both, so a gate on either sees it, and a test can't pass on `ctxOf`'s default `web`.
+ */
 async function dryRunAs(w, channel, folderId, who = "dana") {
   const read = [];
   const db = w.db;
@@ -3551,54 +3557,50 @@ async function dryRunAs(w, channel, folderId, who = "dana") {
   return { answer, read };
 }
 
-// The answer is the app's, on every channel: an agent tells its person who gains access before anyone does, a repository's readers among them.
-for (const channel of ["mcp", "cli", "api", "app"]) {
-  test(`a filing's dry run through an agent's channel says what the browser is told: ${channel}`, async () => {
+// The answer is the browser's, on every channel (decided in stage 6b, reversing ruling R82): an agent tells its person who
+// gains access before anyone does, a repository's readers among them.
+for (const channel of CHANNELS) {
+  test(`a filing's dry run into a synced folder says what the browser is told, through ${channel}`, async () => {
     const w = world();
     await bens(w, "travel");
+    const browser = await dryRunAs(w, "web", "guides");
+    // The browser's own answer, pinned, so two answers that both say nothing can't agree.
+    assert.deepEqual(browser.answer.github, { withheld: false });
     const { answer, read } = await dryRunAs(w, channel, "guides");
     assert.equal(answer.dryRun, true);
-    assert.deepEqual(answer.github, { withheld: false }, "the browser's answer, for an agent too");
-    assert.equal(read.includes("githubConnections"), true, "the connection read, as the browser's dry run reads it");
-    // The browser's own dry run of the same filing has it.
-    assert.deepEqual((await dryRunAs(w, "web", "guides")).answer.github, { withheld: false });
+    assert.deepEqual(answer.github, browser.answer.github, "the browser's answer, word for word");
+    assert.deepEqual(read, browser.read, "the same reads as the browser's, the connection among them");
+    assert.equal(read.includes("githubConnections"), true);
+  });
+
+  test(`a filing's dry run while the flag is off reads as paused, and still says what the send would decide, through ${channel}`, async () => {
+    const w = world();
+    await bens(w, "travel");
+    process.env.BIKESHED_GITHUB_SYNC = "off";
+    // Nothing goes while it is off, and once it is on again it does: a tree connected before keeps saying where it stands.
+    const open = await dryRunAs(w, "web", "guides");
+    assert.deepEqual(open.answer.github, { withheld: false, paused: true });
+    assert.deepEqual((await dryRunAs(w, channel, "guides")).answer.github, open.answer.github);
+    // What the flag doesn't change is said as ever: a public repository still withholds a private document.
+    Object.assign(w.store.get(CONN), { visibility: "public", private: false });
+    const held = await dryRunAs(w, "web", "guides");
+    assert.deepEqual(held.answer.github, { withheld: true, paused: true });
+    assert.deepEqual((await dryRunAs(w, channel, "guides")).answer.github, held.answer.github);
+  });
+
+  test(`a filing's dry run outside every synced tree says nothing of GitHub and reads no connection, through ${channel}`, async () => {
+    const w = world();
+    await bens(w, "travel");
+    w.store.set("folders/danas", folder("danas", "Dana's", null, [], "dana"));
+    const { answer: dry, read } = await dryRunAs(w, channel, "danas");
+    assert.equal(dry.dryRun, true);
+    assert.equal("github" in dry, false, "no answer about GitHub for a folder in no tree");
+    assert.equal(read.includes("githubConnections"), false, "no connection read");
+    // Nor for a filing that is no dry run, into a synced folder: only the preview asks.
+    const made = await w.run(() => fileDocument({ db: w.db, caller: { ...ctxOf(w, "dana").caller, channel }, actor: { ...ctxOf(w, "dana").actor, channel } }, { id: "travel", ref: w.db.collection("docs").doc("travel"), data: w.doc("travel") }, { folder: "guides", role: "editor" }));
+    assert.equal("github" in made, false);
   });
 }
-
-test("a filing's dry run in the browser while the flag is off reads as paused, and still says what the send would decide", async () => {
-  const w = world();
-  await bens(w, "travel");
-  process.env.BIKESHED_GITHUB_SYNC = "off";
-  // Nothing goes while it is off, and once it is on again it does: a tree connected before keeps saying where it stands.
-  assert.deepEqual((await dryRunAs(w, "web", "guides")).answer.github, { withheld: false, paused: true });
-  // What the flag doesn't change is said as ever: a public repository still withholds a private document.
-  Object.assign(w.store.get(CONN), { visibility: "public", private: false });
-  assert.deepEqual((await dryRunAs(w, "web", "guides")).answer.github, { withheld: true, paused: true });
-  // And an agent is told the same.
-  assert.deepEqual((await dryRunAs(w, "mcp", "guides")).answer.github, { withheld: true, paused: true });
-});
-
-test("a filing's dry run outside every synced tree says nothing of GitHub and reads no connection", async () => {
-  const w = world();
-  await bens(w, "travel");
-  w.store.set("folders/danas", folder("danas", "Dana's", null, [], "dana"));
-  const read = [];
-  const db = w.db;
-  const seen = new Proxy(db, {
-    get(t, p) {
-      if (p === "collection") return (name) => { read.push(name); return t.collection(name); };
-      const v = Reflect.get(t, p);
-      return typeof v === "function" ? v.bind(t) : v;
-    },
-  });
-  const dry = await w.run(() => fileDocument({ ...ctxOf(w, "dana"), db: seen }, { id: "travel", ref: db.collection("docs").doc("travel"), data: w.doc("travel") }, { folder: "danas", role: "editor", dryRun: true }));
-  assert.equal(dry.dryRun, true);
-  assert.equal("github" in dry, false, "no answer about GitHub for a folder in no tree");
-  assert.equal(read.includes("githubConnections"), false, "no connection read");
-  // Nor for a filing that is no dry run, into a synced folder: only the preview asks.
-  const made = await file(w, "travel", { folder: "guides", role: "editor" });
-  assert.equal("github" in made, false);
-});
 
 test("an expired document is never previewed into a synced folder: its filing is refused like every write", async () => {
   const w = world();
