@@ -724,5 +724,5 @@ export async function organizeFolder(ctx: ManagementContext, id: string, op: "re
   }
   const fresh = await ref.get();
   const paths = await filedIn(ctx.db, ctx.caller, [id]);
-  return { id, name: fresh.data()?.name, parent: fresh.data()?.parentId ?? null, path: paths.get(id)?.path ?? "…", access: await folderAudience(ctx.db, ctx.caller, fresh) };
+  return { id, name: fresh.data()?.name, parent: fresh.data()?.parentId ?? null, path: paths.get(id)?.path ?? "…", access: (await folderAudience(ctx.db, ctx.caller, fresh)).audience };
 }

@@ -1,0 +1,157 @@
+// SPDX-License-Identifier: Apache-2.0
+// What an agent reads of GitHub sync: a synced document's file name and where it stands, and a synced folder's repository, path, state and attention (SPEC §27).
+
+import type { DocumentData, DocumentSnapshot, Firestore } from "firebase-admin/firestore";
+import { canReadFolder, type FolderAclData } from "../acl";
+import { connectionRef } from "./lease";
+import { githubUrl, httpWeb } from "./links";
+import { isMappingRoot, markerOf } from "./marker";
+
+/**
+ * Agents read sync as readers
+ * ---------------------------
+ * Every field here is derived from what a read already holds, or from records
+ * only a marked item costs, and is absent, never null, for an item with no
+ * marker: an item outside every synced tree answers exactly as it did before
+ * agents learnt of sync (O4), and reads nothing more.
+ *
+ * The repository is named to an agent where it is named to a person. A
+ * document's, only to a caller who can read the mapping's root folder, as the
+ * links op and the app name it; anyone else learns how the document stands,
+ * and that it is GitHub, never which repository. A folder's, to its member
+ * readers, as the `status` op names it; a folder read through its link gains
+ * nothing.
+ */
+
+type Reader = { db: Firestore; caller: { uid: string; emailLower: string } };
+
+/** Where a synced document stands with GitHub, as `get_document` says it. */
+export interface DocumentGithub {
+  /** Its status's state and reason, once a pass has written one (ItemState, ItemReason). */
+  state?: string;
+  reason?: string;
+  /** A conflict's pull request, by its number. */
+  pr?: number;
+  /** The repository, branch and its own path there: only for a caller who can read the mapping's root folder. */
+  repo?: string;
+  branch?: string;
+  path?: string;
+  /** Its page on GitHub, only while GitHub holds it at its own path. */
+  url?: string;
+}
+
+/** Where a synced folder stands with GitHub, as `get_folder` says it to a member. */
+export interface FolderGithub {
+  repo: string;
+  branch: string;
+  /** The folder's own path in the repository: its mapping's path, then the folders' names from the root down to it. */
+  path?: string;
+  /** The mapping's state as a person sees it (`effectiveState`, as the reconciler writes it on the root). */
+  state: string;
+  reason?: string;
+  /** How many documents beneath it need attention: the whole mapping's for the root, its own subtree's for a folder beneath it. */
+  attention: number;
+}
+
+const filled = (v: unknown): v is string => typeof v === "string" && v !== "";
+const syncOf = (data: DocumentData): Record<string, unknown> => data.sync as Record<string, unknown>;
+
+/** A path at a document's own place: the place itself, or, for a directory, a file inside it, never one that only starts the same. */
+const atOrIn = (path: string, place: string, directory: boolean) => path === place || (directory && path.startsWith(`${place}/`));
+
+/**
+ * Does GitHub hold the document at its own path: synced, or a status whose
+ * `there` names the path, or a file inside it for a directory. A held
+ * document GitHub moved or removed gets no link rather than one to wherever
+ * it went, and its reason says why.
+ */
+function heldAtOwnPath(sync: Record<string, unknown>, path: string, directory: boolean): boolean {
+  if (sync.state === "synced") return true;
+  const there = Array.isArray(sync.there) ? sync.there.filter(filled) : [];
+  return there.some((p) => atOrIn(p, path, directory));
+}
+
+/**
+ * `fileName` and `github` for `get_document`: nothing at all for a document
+ * with no marker, which then costs no read. A marked one reads its mapping's
+ * root folder and its connection, two reads, to name the repository to a
+ * caller who can read the root. Each key only when it has something to say,
+ * so a document filed before its first pass, read by somebody who can't read
+ * the root, has no `github`.
+ */
+export async function documentGithub(ctx: Reader, data: DocumentData): Promise<{ fileName?: string; github?: DocumentGithub }> {
+  const marker = markerOf(data);
+  if (!marker) return {};
+  const sync = syncOf(data);
+  const github: DocumentGithub = {};
+  if (filled(sync.state)) github.state = sync.state;
+  if (filled(sync.reason)) github.reason = sync.reason;
+  if (typeof sync.pr === "number" && Number.isInteger(sync.pr) && sync.pr > 0) github.pr = sync.pr;
+
+  const [rootSnap, connSnap] = await ctx.db.getAll(ctx.db.collection("folders").doc(marker.root), connectionRef(ctx.db, marker.conn));
+  const root = rootSnap.data();
+  const conn = connSnap.data();
+  if (root !== undefined && canReadFolder(root as FolderAclData, ctx.caller.uid, ctx.caller.emailLower) && filled(conn?.repoFullName) && filled(conn?.branch)) {
+    github.repo = conn.repoFullName;
+    github.branch = conn.branch;
+    if (filled(sync.path)) {
+      github.path = sync.path;
+      const web = httpWeb();
+      const directory = sync.shape === "directory";
+      if (web !== null && heldAtOwnPath(sync, sync.path, directory)) github.url = githubUrl(web, conn.repoFullName, conn.branch, sync.path, directory ? "tree" : "blob");
+    }
+  }
+  return {
+    ...(filled(data.fileName) ? { fileName: data.fileName } : {}),
+    ...(Object.keys(github).length > 0 ? { github } : {}),
+  };
+}
+
+/**
+ * `github` for `get_folder`, to a member reader, from the folder's record and
+ * the records of the folders above it (`above`), which its audience has
+ * already read: no read of its own. Null for a folder with no marker, or one
+ * whose root says nothing of its repository yet. A path is left out when a
+ * folder between the root and it is missing, since a path guessed names
+ * nothing.
+ */
+export function folderGithub(id: string, data: DocumentData, above: readonly DocumentSnapshot[]): FolderGithub | null {
+  const marker = markerOf(data);
+  if (!marker) return null;
+  const rootId = marker.root;
+  const isRoot = isMappingRoot(id, data);
+  const root = isRoot ? data : above.find((s) => s.id === rootId)?.data();
+  if (!root || !isMappingRoot(rootId, root) || markerOf(root)?.conn !== marker.conn) return null;
+  const rootSync = syncOf(root);
+  if (!filled(rootSync.repo) || !filled(rootSync.branch) || !filled(rootSync.state)) return null;
+
+  // The names of the folders beneath the root down to this one: each a directory's name in the repository.
+  let names: string[] | null = [];
+  if (!isRoot) {
+    const ancestors = Array.isArray(data.ancestors) ? (data.ancestors as unknown[]) : [];
+    const from = ancestors.indexOf(rootId);
+    if (from < 0) names = null;
+    else {
+      for (const between of ancestors.slice(from + 1)) {
+        const folder = above.find((s) => s.id === between)?.data();
+        if (!folder || markerOf(folder)?.root !== rootId || !filled(folder.name)) {
+          names = null;
+          break;
+        }
+        names.push(folder.name);
+      }
+      if (names !== null && filled(data.name)) names.push(data.name);
+      else names = null;
+    }
+  }
+  const attention = rootSync.attention as { count?: unknown; folders?: Record<string, unknown> } | undefined;
+  const counted = isRoot ? attention?.count : attention?.folders?.[id];
+  return {
+    repo: rootSync.repo,
+    branch: rootSync.branch,
+    ...(names !== null ? { path: [filled(rootSync.path) ? rootSync.path : "", ...names].filter((p) => p !== "").join("/") } : {}),
+    state: rootSync.state,
+    ...(filled(rootSync.reason) ? { reason: rootSync.reason } : {}),
+    attention: typeof counted === "number" && Number.isFinite(counted) && counted > 0 ? counted : 0,
+  };
+}

@@ -50,6 +50,7 @@ import { editorsRefusal } from "../../lib/presence";
 import { MAX_BUNDLE_BYTES } from "../../config";
 import { safeRelPath, safeSegment } from "../../lib/http";
 import { addressOf, asDocId, bornRecord, docRef, recordAddress, resolveDocById } from "../../lib/address";
+import { documentGithub } from "../../lib/github/agents";
 import {
   LIST_LIMIT,
   SOURCE_LIMIT,
@@ -308,7 +309,8 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
       "A Markdown-authored document always returns its Markdown source under `source`, and a design system its DESIGN.md. " +
       `Content comes in pages of ${SOURCE_LIMIT.toLocaleString("en-US")} characters: \`truncated\` says there is more, ` +
       "and you read the rest by calling again with `offset` set to `nextOffset` and the same `version`. " +
-      "Never send a cut source back through update_document: the new version would lose everything after the cut.",
+      "Never send a cut source back through update_document: the new version would lose everything after the cut. " +
+      "In a folder synced with GitHub it also says its file name and where it stands there (`github`), and names the repository when you can read the folder that syncs.",
     inputSchema: {
       type: "object",
       required: ["id"],
@@ -457,6 +459,8 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
       const folderId = typeof data.folderId === "string" ? data.folderId : null;
       const paths = await filedIn(ctx.db, ctx.caller, [folderId]);
       const alsoIn = await listedIn(ctx.db, ctx.caller, Array.isArray(data.placedIn) ? data.placedIn : []);
+      // Only inside a synced tree: nothing, and no read, for any other document (SPEC §27, O4).
+      const synced = await documentGithub(ctx, data);
 
       return {
         id: id,
@@ -480,6 +484,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
         forked: data.forked === true,
         filedIn: (folderId && paths.get(folderId)) || null,
         ...(alsoIn.length > 0 ? { alsoIn } : {}),
+        ...synced,
         // Where get_changes starts, for watching a document you did not
         // publish. Saved as "last" only if this credential has none for it.
         // Not for a folder's reader: get_changes reads threads, which are not theirs.

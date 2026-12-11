@@ -14,6 +14,7 @@ import { isPlatformRoot } from "../../lib/platform";
 import { filedIn, firstPeople, folderAudience } from "../../lib/audience";
 import { createFolderRecord, kindOf, kindOfSpace, resolveFolderTarget, SPACE_NAME } from "../../lib/folders";
 import { fileDocument } from "../../lib/placements";
+import { folderGithub } from "../../lib/github/agents";
 import { ROLES } from "../../lib/access";
 import { renameDocument, TITLE_LIMIT } from "../../lib/rename";
 import { refuseSyncedName } from "../../lib/management";
@@ -136,7 +137,8 @@ export const FOLDER_TOOLS: ToolDefinition[] = [
       "Who can read one folder, and so who can read anything filed in it: everyone by email (the first 25, then a count), " +
       "who can edit, the teams it is shared with, named only for teams you are in, and `throughFolders` when a link or a public level opens it to people beyond them. " +
       "Nobody is emailed when a document is filed, so tell the person who will be able to read it before you file it here. " +
-      "With `k`, a folder shared with you by link instead lists one level of what it holds, to read: its subfolders and documents.",
+      "With `k`, a folder shared with you by link instead lists one level of what it holds, to read: its subfolders and documents. " +
+      "A folder synced with GitHub says its repository, branch, path and how many documents beneath it need attention (`github`).",
     inputSchema: {
       type: "object",
       required: ["id"],
@@ -169,11 +171,13 @@ export const FOLDER_TOOLS: ToolDefinition[] = [
         throw new Error(`no folder with id "${id}"`);
       }
       const v = snap.data() ?? {};
-      const [paths, audience] = await Promise.all([
+      const [paths, { audience, above }] = await Promise.all([
         filedIn(ctx.db, ctx.caller, [id]),
         folderAudience(ctx.db, ctx.caller, snap),
       ]);
       const editors = firstPeople(v.editorMembers);
+      // Only inside a synced tree, from records its audience already read (SPEC §27).
+      const github = folderGithub(id, v, above);
       return {
         id,
         name: String(v.name ?? id),
@@ -183,6 +187,7 @@ export const FOLDER_TOOLS: ToolDefinition[] = [
         editors: editors.people,
         moreEditors: editors.more,
         canWrite: canEditFolder(v as FolderAclData, ctx.caller.uid, ctx.caller.emailLower),
+        ...(github ? { github } : {}),
       };
     },
   },

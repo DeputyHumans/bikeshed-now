@@ -178,7 +178,7 @@ function askedHrefs(hrefs: unknown): string[] {
 }
 
 /** The server's GitHub website when it is an http or https address, without a trailing slash; null for anything else. */
-function httpWeb(): string | null {
+export function httpWeb(): string | null {
   const web = webBase();
   try {
     const url = new URL(web);
@@ -188,11 +188,14 @@ function httpWeb(): string | null {
   }
 }
 
-/** `{web}/{repo}/blob/{branch}/{path}`, each segment encoded and the branch's slashes kept, as the app's `githubUrl` builds it. */
-const blobUrl = (web: string, repo: string, branch: string, path: string) => {
+/** `{web}/{repo}/{form}/{branch}/{path}`, each segment encoded and the branch's slashes kept, as the app's `githubUrl` builds it. */
+export const githubUrl = (web: string, repo: string, branch: string, path: string, form: "blob" | "tree") => {
   const parts = (s: string) => s.split("/").filter((p) => p !== "").map(encodeURIComponent).join("/");
-  return `${web}/${parts(repo)}/blob/${parts(branch)}/${parts(path)}`;
+  return `${web}/${parts(repo)}/${form}/${parts(branch)}/${parts(path)}`;
 };
+
+/** A file's page on GitHub: `{web}/{repo}/blob/{branch}/{path}`. */
+const blobUrl = (web: string, repo: string, branch: string, path: string) => githubUrl(web, repo, branch, path, "blob");
 
 /** Every path a link to `repoPath` could be a document at, deepest first: the path, then each directory above it. */
 function candidatesOf(repoPath: string): string[] {

@@ -205,8 +205,11 @@ export async function documentAudience(
   };
 }
 
-/** Who can read a folder, the same way, for `get_folder`. */
-export async function folderAudience(db: Db, caller: Principal, folder: Snap): Promise<Audience> {
+/**
+ * Who can read a folder, the same way, for `get_folder`, and the records of
+ * the folders above it that it read for that, so nothing reads them twice.
+ */
+export async function folderAudience(db: Db, caller: Principal, folder: Snap): Promise<{ audience: Audience; above: Snap[] }> {
   const ancestors = strings(folder.data()?.ancestors);
   const above = ancestors.length
     ? (await db.getAll(...ancestors.map((id) => db.collection("folders").doc(id)))).filter((s) => s.exists)
@@ -218,7 +221,7 @@ export async function folderAudience(db: Db, caller: Principal, folder: Snap): P
   );
   // A folder's own level is in its reach, so a folder never adds itself twice.
   const reach = await reachAudience(db, caller, folder.data() as FolderAclData | undefined);
-  return { ...people(strings(folder.data()?.members)), teams, ...widest("private", reach), ...reach };
+  return { audience: { ...people(strings(folder.data()?.members)), teams, ...widest("private", reach), ...reach }, above };
 }
 
 /** One grant a record inherits, and the folder it is made on. */
