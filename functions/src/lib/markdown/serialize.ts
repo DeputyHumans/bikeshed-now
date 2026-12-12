@@ -200,6 +200,18 @@ function contentBefore(node: MinimalNode, known: Map<MinimalNode, boolean>): boo
   return false;
 }
 
+/** Whether what a node shows begins (`first`) or ends (`last`) with a block of its own. */
+function edgeIsBlock(node: MinimalNode | undefined, edge: "first" | "last"): boolean {
+  if (!node || node.nodeType !== 1) return false;
+  if (LINE_ENDERS.has(tagOf(node)) || RAW_TEXT.has(tagOf(node)) || node.getAttribute?.(COMMENT_ATTR) != null) return true;
+  return GENERATED_ELEMENTS.has(tagOf(node)) && edgeIsBlock(shownAt(node, edge), edge);
+}
+
+function shownAt(node: MinimalNode, edge: "first" | "last"): MinimalNode | undefined {
+  const shown = Array.from(node.childNodes ?? []).filter(shows);
+  return edge === "first" ? shown[0] : shown[shown.length - 1];
+}
+
 /** A cell's Markdown as a row holds it: on one line, each `|` escaped, in parked raw text too. */
 function inCell(content: string): string {
   return escapePipes(content)
@@ -231,8 +243,16 @@ function verbatim(node: MinimalNode): string {
   });
 }
 
+type Replacement = (content: string, node: unknown, options: unknown) => string;
+
+/** The rule that writes an element: one added here for its tag, else turndown's own. */
+function ruleFor(service: TurndownService, name: string, tag: string): Replacement {
+  const { rules, options } = service as unknown as { rules: { array: Array<{ filter: unknown; replacement: Replacement }> }; options: { rules: Record<string, { replacement: Replacement }> } };
+  return (rules.array.find((rule) => rule.filter === tag) ?? options.rules[name]).replacement;
+}
+
 function createService(): TurndownService {
-  const service = new TurndownService({
+  const service: TurndownService = new TurndownService({
     headingStyle: "atx",
     hr: "---",
     bulletListMarker: "-",
@@ -248,13 +268,18 @@ function createService(): TurndownService {
      * `<div id="chart"></div>` — the fill target of a script, and the exact
      * shape this product's sample documents use — that is silent data loss on
      * the first save. Blank elements we did not generate are therefore emitted
-     * verbatim.
+     * verbatim, and so is what stands in a blank element we did generate: a
+     * drawing on a line of its own is all its paragraph holds.
      */
-    blankReplacement: (_content, node) => {
+    blankReplacement: (content, node): string => {
       const n = asNode(node);
       if (!GENERATED_ELEMENTS.has(tagOf(n)) && typeof n.outerHTML === "string") {
         return n.isBlock ? `\n\n${verbatim(n)}\n\n` : verbatim(n);
       }
+      const marks = tagOf(n) === "li" ? "listItem" : tagOf(n) === "blockquote" ? "blockquote" : null;
+      // An item or a quote is its marker too, and its own rule writes that.
+      if (content.includes("<") && marks) return ruleFor(service, marks, tagOf(n))(content, node, service.options);
+      if (content.includes("<")) return n.isBlock ? `\n\n${content.trim()}\n\n` : content;
       return n.isBlock ? "\n\n" : "";
     },
     keepReplacement: (_content, node) => (asNode(node).isBlock ? `\n\n${verbatim(asNode(node))}\n\n` : verbatim(asNode(node))),
@@ -339,6 +364,36 @@ function createService(): TurndownService {
   service.addRule("unwrapGeneratedStructure", {
     filter: ["section", "main"],
     replacement: (content) => `\n\n${content.trim()}\n\n`,
+  });
+
+  // `<a name="install"></a>` is a place other pages link to, not a link, and Markdown writes none, so it is the
+  // author's. Turndown knows links by their `href` and wrote nothing for it.
+  service.addRule("namedAnchor", {
+    filter: nodeFilter((node) => tagOf(node) === "a" && !node.getAttribute?.("href") && Boolean(node.getAttribute?.("name") || node.getAttribute?.("id"))),
+    replacement: (trimmed, node) => {
+      const n = asNode(node);
+      // In code the tag would be words of the page.
+      for (let p = n.parentNode ?? null; p; p = p.parentNode ?? null) if (tagOf(p) === "code" || tagOf(p) === "pre") return trimmed;
+      // Turndown trims what an inline element holds when its text begins or ends in white space, as a block of code's
+      // does, and the blank lines around that block go with it: on the tag's own line its fence would be no fence.
+      const before = edgeIsBlock(shownAt(n, "first"), "first") ? "\n\n" : "";
+      const after = edgeIsBlock(shownAt(n, "last"), "last") ? "\n\n" : "";
+      const content = `${before}${before ? trimmed.replace(/^\n+/, "") : trimmed}${after}`;
+      const tag = /^<a\b(?:"[^"]*"|[^">])*>/i.exec(n.outerHTML ?? "")?.[0] ?? "<a>";
+      // `<a name="x"/>` is never closed, whatever it looks like, so the parser opens it again in every block that
+      // follows. Nothing on the page tells its copies from the author's, and a link goes to the first, so each is
+      // written once and the rest as what they hold. A second one the source has keeps its bytes by `keysOf`'s set.
+      const copy = anchorsWritten.has(tag);
+      anchorsWritten.add(tag);
+      if (copy) return content;
+      // Straight in a list, between its items, Markdown has no line for it: it would take the next item's marker or
+      // split the list. The source keeps its own until that list is edited.
+      if (n.parentNode && /^(?:ul|ol)$/.test(tagOf(n.parentNode))) return trimmed;
+      // The place is where it opens, and around blocks a tag on a line of Markdown would not hold them when read back.
+      // One with a class or a style of its own may be there for how its words look, so it stays around them.
+      const place = /^<a(?:\s+(?:name|id)="[^"]*")+\s*>$/i.test(tag);
+      return place || content.includes("\n\n") ? `${tag}</a>${content}` : `${tag}${content}</a>`;
+    },
   });
 
   // turndown-plugin-gfm emits a SINGLE tilde. markdown-it's strikethrough rule
@@ -691,6 +746,8 @@ let alertsAsText = false;
 /** Whether the page in hand has a comment, or a line break before a note, parked in it. */
 let parkedComments = false;
 let parkedBreaks = false;
+/** The opening tags of the named anchors written so far in this conversion. */
+let anchorsWritten = new Set<string>();
 
 /** Collapse runs of blank lines and normalize the trailing newline. */
 function tidy(markdown: string): string {
@@ -709,14 +766,17 @@ function tidy(markdown: string): string {
  * `alerts: "text"` writes an alert as the quote that says the same to a reader
  * who knows none: the splice compares an old page's blocks by such a reading
  * (drawnbefore.ts), where an alert somebody wrote as HTML has to match itself.
+ *
+ * `anchors` is the named anchors already written, for a page converted a piece at a time.
  */
-export function htmlToMarkdown(html: string, opts: { alerts?: "text" } = {}): string {
+export function htmlToMarkdown(html: string, opts: { alerts?: "text"; anchors?: Set<string> } = {}): string {
   if (!service) service = createService();
   // Raw text is restored LAST: `tidy` strips trailing spaces and squeezes blank
   // lines, and inside a script or a textarea those are the author's.
   const runs: string[] = [];
   const parked = parkLongRuns(parkRawText(html ?? ""), runs);
   alertsAsText = opts.alerts === "text";
+  anchorsWritten = opts.anchors ?? new Set();
   try {
     const page = parked.includes("<!--") || parked.includes("\n[^") ? (parkInTree(parked) as unknown as Parameters<TurndownService["turndown"]>[0]) : parked;
     return restoreRawText(tidy(restoreLongRuns(service.turndown(page), runs)));

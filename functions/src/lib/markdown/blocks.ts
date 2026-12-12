@@ -67,19 +67,22 @@ export function sideOf(text: string, reading: MarkdownReading, known?: Reference
 }
 
 /** One block's canonical form: what the whole-file save writes for it, its references resolved. */
-export function keyOf(text: string, references: References | undefined, reading: MarkdownReading): string {
-  return htmlToMarkdown(renderMarkdownBody(text, envOf(references), reading), reading === "before" ? { alerts: "text" } : {});
+export function keyOf(text: string, references: References | undefined, reading: MarkdownReading, anchors?: Set<string>): string {
+  return htmlToMarkdown(renderMarkdownBody(text, envOf(references), reading), { ...(reading === "before" ? { alerts: "text" as const } : {}), anchors });
 }
 
-/** Each block's canonical form, rendered alone with its side's references so a reference link still resolves. */
-export function keysOf(side: Side, reading: MarkdownReading): string[] {
+/**
+ * Each block's canonical form, rendered alone with its side's references so a reference link still resolves. With
+ * `anchors`, a named anchor is written in the first block that has it only, as a save of the whole page writes it.
+ */
+export function keysOf(side: Side, reading: MarkdownReading, anchors?: Set<string>): string[] {
   const memo = new Map<string, string>();
   return side.blocks.map(([start, end]) => {
     const text = `${side.lines.slice(start, end).join("\n")}\n`;
     let key = memo.get(text);
     if (key === undefined) {
-      key = keyOf(text, side.references, reading);
-      memo.set(text, key);
+      key = keyOf(text, side.references, reading, anchors);
+      if (!anchors || !/<a\s/i.test(text)) memo.set(text, key);
     }
     return key;
   });

@@ -2,6 +2,7 @@
 // A save of a Markdown document spliced into its source, so every block the editor left alone keeps its bytes (SPEC §11).
 
 import { splitFrontMatter } from "./frontmatter";
+import { withAuthoredHtml } from "./authored";
 import { isBlank, keyOf, keysOf, sideOf, type Side } from "./blocks";
 import { drawnBefore, lostNotes, readBefore, withoutReplaced, type PageBefore } from "./drawnbefore";
 import { renderMarkdown, renderMarkdownBody } from "./render";
@@ -360,18 +361,42 @@ function lay(prefix: string, body: string, whole: string, cacheKey: string | und
 
   if (analysis.blocks === undefined) {
     const side = sideOf(body, reading);
-    analysis.blocks = side ? { side, keys: keysOf(side, reading) } : null;
+    analysis.blocks = side ? { side, keys: keysOf(side, reading, new Set()) } : null;
     keep();
   }
   const editedSide = sideOf(whole, reading, before?.references);
   if (!analysis.blocks || !editedSide) return fallback("fallback-refused");
 
-  const pairs = commonSubsequence(analysis.blocks.keys, keysOf(editedSide, reading));
-  if (!pairs) return fallback("fallback-block-pairs");
-  const { side } = analysis.blocks;
-  // An edited block keeps its place among the definitions around it, unless its new words would join one.
-  for (const stands of [inPlace(side, editedSide, pairs), []]) {
-    if (canon(joined(assemble(side, editedSide, pairs, stands))) === target) return { markdown: file(writtenOf(side, editedSide, pairs, stands)), spliced: true };
+  // A base block's key is what the save writes for it. Some of that reads back as something a little different,
+  // a table cell with two spaces in its code for one, so a block is first asked for by the words the save wrote.
+  const ofBase = new Set(analysis.blocks.keys);
+  const readBack = keysOf(editedSide, reading);
+  const asWritten = readBack.map((key, i) => {
+    const wrote = `${editedSide.lines.slice(...editedSide.blocks[i]).join("\n")}\n`;
+    return ofBase.has(wrote) ? wrote : key;
+  });
+  // Where one block is found by its words and another only by how it reads back, the file as a whole is neither, so
+  // both are tried.
+  const offered = asWritten.some((key, i) => key !== readBack[i]) ? [asWritten, readBack] : [readBack];
+  // What the page says, or what the save's own Markdown says: some raw HTML, a code block with an empty
+  // line in a <details> for one, is written so that it reads back as something else, and the page is the truth.
+  const said = before ? before.same : whole;
+  let aligned = false;
+  for (const keys of offered) {
+    const plain = { base: analysis.blocks, edited: { side: editedSide, keys } };
+    for (const sides of [withAuthoredHtml(plain.base, plain.edited, reading), plain]) {
+      if (!sides) continue;
+      const { base, edited } = sides;
+      const pairs = commonSubsequence(base.keys, edited.keys);
+      if (!pairs) continue;
+      aligned = true;
+      // An edited block keeps its place among the definitions around it, unless its new words would join one.
+      for (const stands of [inPlace(base.side, edited.side, pairs), []]) {
+        const means = canon(joined(assemble(base.side, edited.side, pairs, stands)));
+        if (means === target || means === said) return { markdown: file(writtenOf(base.side, edited.side, pairs, stands)), spliced: true };
+      }
+    }
   }
+  if (!aligned) return fallback("fallback-block-pairs");
   return fallback("fallback-refused");
 }
