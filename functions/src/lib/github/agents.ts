@@ -2,7 +2,7 @@
 // What an agent reads of GitHub sync: a synced document's file name and where it stands, a synced folder's repository, path, state and attention, and which repository a write sends a document to (SPEC §27).
 
 import type { DocumentData, DocumentSnapshot, Firestore } from "firebase-admin/firestore";
-import { canReadFolder, type FolderAclData } from "../acl";
+import { canReadFolder, isMember, type DocAclData, type FolderAclData } from "../acl";
 import { connectionRef } from "./lease";
 import { githubUrl, httpWeb } from "./links";
 import { isMappingRoot, markerOf, viaOf, type SyncMarker } from "./marker";
@@ -17,12 +17,20 @@ import { sendWouldHold } from "../placements";
  * marker: an item outside every synced tree answers exactly as it did before
  * agents learnt of sync (O4), and reads nothing more.
  *
+ * An agent is told what a person would be shown. A document's file name and
+ * how it stands, only to a member of it (`isMember`), shared with directly or
+ * through a folder, since only a member may read its record in the app
+ * (firestore.rules `match /docs/{docId}`); anyone else who reads it, by its
+ * link, as a public document or through a folder's link, gets the reader
+ * projection there (`READER_KEYS`, publicdoc.ts), which has neither, and
+ * nothing of GitHub here.
+ *
  * The repository is named to an agent where it is named to a person. A
- * document's, only to a caller who can read the mapping's root folder, as the
- * links op and the app name it; anyone else learns how the document stands,
- * and that it is GitHub, never which repository. A folder's, to its member
- * readers, as the `status` op names it; a folder read through its link gains
- * nothing.
+ * document's, only to a member who can read the mapping's root folder, as the
+ * links op and the app name it; any other member learns how the document
+ * stands, and that it is GitHub, never which repository. A folder's, to its
+ * member readers, as the `status` op names it; a folder read through its link
+ * gains nothing.
  */
 
 type Reader = { db: Firestore; caller: { uid: string; emailLower: string } };
@@ -93,17 +101,18 @@ async function mappingOf(ctx: Reader, marker: SyncMarker): Promise<{ conn: Docum
 
 /**
  * `fileName` and `github` for `get_document`: nothing at all for a document
- * with no marker, which then costs no read. A marked one reads its mapping's
- * root folder and its connection, two reads, to name the repository to a
- * caller who can read the root, while that root is still the mapping's root
+ * with no marker, nor for a caller who isn't a member of it, whom the app
+ * shows neither; either then costs no read. Otherwise a marked one reads its
+ * mapping's root folder and its connection, two reads, to name the repository
+ * to a member who can read the root, while that root is still the mapping's root
  * on the document's connection: a marker a removal hasn't reached yet names
  * no repository the folder no longer syncs with. Each key only when it has
- * something to say, so a document filed before its first pass, read by
- * somebody who can't read the root, has no `github`.
+ * something to say, so a document filed before its first pass, read by a
+ * member who can't read the root, has no `github`.
  */
 export async function documentGithub(ctx: Reader, data: DocumentData): Promise<{ fileName?: string; github?: DocumentGithub }> {
   const marker = markerOf(data);
-  if (!marker) return {};
+  if (!marker || !isMember(data as DocAclData, ctx.caller.uid, ctx.caller.emailLower)) return {};
   const sync = syncOf(data);
   const github: DocumentGithub = {};
   if (filled(sync.state)) github.state = sync.state;
@@ -204,9 +213,12 @@ const VISIBILITIES: readonly string[] = ["public", "internal", "private"];
  * write: nothing at all for a document with no marker, which then costs no
  * read, nor for one whose mapping is being removed or whose connection is
  * gone, since nothing goes from there. Otherwise it is there, so its presence
- * says the document goes to GitHub, and it is never empty: `repo` and
- * `visibility` follow `documentGithub`'s rule, and a caller who can't read the
- * mapping's root folder is told `unnamed: true` instead, as the first-publish
+ * says the document goes to GitHub, and it is never empty. It asks nothing of
+ * membership, since no write that answers `access` is open to somebody who
+ * isn't a member: a publish, a fork and a template copy's first publish are
+ * its owner's, and a move takes a role on it (`memberRole`). `repo` and
+ * `visibility` follow `documentGithub`'s rule for the repository, and a caller
+ * who can't read the mapping's root folder is told `unnamed: true` instead, as the first-publish
  * notice tells them "It also goes to GitHub." `visibility` is the
  * connection's, which the send decides by. `withheld` only for a document
  * that syncs through somebody's listing (`via`), the one the send holds back

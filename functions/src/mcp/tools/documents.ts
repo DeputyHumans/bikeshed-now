@@ -310,7 +310,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
       `Content comes in pages of ${SOURCE_LIMIT.toLocaleString("en-US")} characters: \`truncated\` says there is more, ` +
       "and you read the rest by calling again with `offset` set to `nextOffset` and the same `version`. " +
       "Never send a cut source back through update_document: the new version would lose everything after the cut. " +
-      "In a folder synced with GitHub it also says its file name and where it stands there (`github`), and names the repository when you can read the folder that syncs.",
+      "In a folder synced with GitHub it also tells a member its file name and where it stands there (`github`), and names the repository when you can read the folder that syncs.",
     inputSchema: {
       type: "object",
       required: ["id"],

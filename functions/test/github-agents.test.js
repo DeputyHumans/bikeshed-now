@@ -163,7 +163,7 @@ test("get_document of a synced document names no repository, branch, path or url
     await call("set_document_access", OWNER, { id: "plan", add: [{ principal: ANA.emailLower, role: "viewer" }] });
     const got = await call("get_document", ANA, { id: "plan" });
     assert.deepEqual(got.github, { state: "held", reason: "editing", pr: 4 });
-    assert.equal(got.fileName, "plan.md", "its file name is the document's own, said to whoever reads it");
+    assert.equal(got.fileName, "plan.md", "its file name is the document's own, said to every member");
     const text = JSON.stringify(got);
     // Anywhere in the answer, not only under `github`: its path is `filedIn`'s and the url the document's own, so neither key is looked for.
     for (const secret of ["acme", "handbook", "docs/plan.md", "github.com", '"branch"', '"repo"']) {
@@ -171,6 +171,84 @@ test("get_document of a synced document names no repository, branch, path or url
     }
     // The owner reads the same document and is told where.
     assert.equal((await call("get_document", OWNER, { id: "plan" })).github.repo, REPO);
+  });
+});
+
+/** A name that would tell a stranger something, on a refused document with a pull request: everything its status could give away. */
+const SECRET_NAME = "secret-client-name.md";
+async function refusedPlan({ publish, patch, status }) {
+  await publish("plan", "C");
+  patch("plan", { fileName: SECRET_NAME });
+  status("plan", { state: "refused", reason: "credential", pr: 4, path: `docs/Contracts/${SECRET_NAME}`, shape: "file", sent: true });
+}
+
+/** Every way to read a document without being a member of it, each opened by its owner: what a stranger sends with the id. */
+const STRANGER_ROUTES = [
+  ["the document's own link", async ({ call }) => ({ k: (await call("set_document_visibility", OWNER, { id: "plan", visibility: "unlisted" })).linkToken })],
+  ["a public document", async ({ call }) => { await call("set_document_visibility", OWNER, { id: "plan", visibility: "public" }); return {}; }],
+  ["a folder's link", async ({ call }) => ({ k: (await call("set_folder_visibility", OWNER, { id: "R", visibility: "unlisted" })).linkToken })],
+  ["a public folder", async ({ call }) => { await call("set_folder_visibility", OWNER, { id: "R", visibility: "public" }); return {}; }],
+];
+
+for (const [route, open] of STRANGER_ROUTES) {
+  test(`get_document says nothing of a synced document's file name or GitHub to somebody who isn't a member of it: ${route}`, async () => {
+    await withWorld(async (w) => {
+      await refusedPlan(w);
+      const got = await w.call("get_document", STRANGER, { id: "plan", ...(await open(w)) });
+      assert.equal(got.title, "plan", "they do read it");
+      assert.deepEqual(["fileName", "github"].filter((k) => Object.hasOwn(got, k)), [], "neither key");
+      // Anywhere in the answer. `"state"` and `"reason"` are keys nothing else in it has.
+      const text = JSON.stringify(got);
+      for (const secret of [SECRET_NAME, "credential", "refused", "github", "acme", '"state"', '"reason"', '"pr"']) assert.ok(!text.includes(secret), `${secret} is in ${text}`);
+      // Its owner, at the same level, is still told.
+      assert.equal((await w.call("get_document", OWNER, { id: "plan" })).fileName, SECRET_NAME);
+    });
+  });
+}
+
+test("get_document tells a member how a synced document stands, shared with directly or through a folder, whatever its visibility", async () => {
+  await withWorld(async (w) => {
+    await refusedPlan(w);
+    const STANDS = { state: "refused", reason: "credential", pr: 4 };
+    const read = async () => { const got = await w.call("get_document", ANA, { id: "plan" }); return { fileName: got.fileName, github: got.github }; };
+    const THERE = { ...STANDS, repo: REPO, branch: "main", path: `docs/Contracts/${SECRET_NAME}` };
+    // Directly, alone.
+    await w.call("set_document_access", OWNER, { id: "plan", add: [{ principal: ANA.emailLower, role: "viewer" }] });
+    assert.deepEqual(await read(), { fileName: SECRET_NAME, github: STANDS }, "a direct member");
+    // A public document's member is a member first.
+    await w.call("set_document_visibility", OWNER, { id: "plan", visibility: "public" });
+    assert.deepEqual(await read(), { fileName: SECRET_NAME, github: STANDS }, "a member of a public document");
+    await w.call("set_document_visibility", OWNER, { id: "plan", visibility: "private" });
+    await w.call("set_document_access", OWNER, { id: "plan", remove: [ANA.emailLower] });
+    assert.equal(await message(w.call("get_document", ANA, { id: "plan" })), 'no document with id "plan"', "no way in is left");
+    // Through the folder it is filed in, which isn't the one that syncs.
+    await w.call("set_folder_access", OWNER, { id: "C", add: [{ principal: ANA.emailLower, role: "viewer" }] });
+    assert.deepEqual(await read(), { fileName: SECRET_NAME, github: STANDS }, "a member of the folder it is in");
+    await w.call("set_folder_access", OWNER, { id: "C", remove: [ANA.emailLower] });
+    // Through the folder that syncs, two levels up: the repository too.
+    await w.call("set_folder_access", OWNER, { id: "R", add: [{ principal: ANA.emailLower, role: "viewer" }] });
+    const through = await read();
+    assert.equal(through.fileName, SECRET_NAME, "a member of the folder that syncs");
+    delete through.github.url;
+    assert.deepEqual(through.github, THERE);
+  });
+});
+
+test("a synced document read by somebody who isn't a member of it costs what an unsynced one does", async () => {
+  await withWorld(async (w) => {
+    await w.publish("twin-plain", "P");
+    await w.publish("twin-synced", "R");
+    w.patch("twin-synced", { fileName: SECRET_NAME });
+    w.status("twin-synced", { state: "synced", path: "docs/twin-synced.md", shape: "file", sent: true });
+    const cost = {};
+    for (const id of ["twin-plain", "twin-synced"]) {
+      await w.call("set_document_visibility", OWNER, { id, visibility: "public" });
+      // Once first, so neither pays for saving its cursor.
+      await w.call("get_document", STRANGER, { id });
+      cost[id] = await readsOf(w, "get_document", STRANGER, { id });
+    }
+    assert.equal(cost["twin-synced"].reads, cost["twin-plain"].reads, cost["twin-synced"].log.join("\n"));
+    assert.ok(!cost["twin-synced"].log.some((l) => l.includes("githubConnections")), cost["twin-synced"].log.join("\n"));
   });
 });
 

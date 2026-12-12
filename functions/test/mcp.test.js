@@ -339,9 +339,9 @@ test("get_document reads HTML as Markdown, and says how to get the source", () =
 
 test("get_document and get_folder say what they tell of GitHub sync, and only of an item inside a synced folder", () => {
   // The fields appear on a synced item alone (SPEC §27, O4), so the sentence that names them is the one place an agent learns
-  // they exist, and that the repository is named only to whoever can read the folder that syncs.
+  // they exist, that a member alone is told them, and that the repository is named only to whoever can read the folder that syncs.
   const doc = toolByName("get_document").description;
-  assert.match(doc, /In a folder synced with GitHub it also says its file name and where it stands there \(`github`\)/);
+  assert.match(doc, /In a folder synced with GitHub it also tells a member its file name and where it stands there \(`github`\)/);
   assert.match(doc, /names the repository when you can read the folder that syncs/);
   assert.match(toolByName("get_folder").description, /A folder synced with GitHub says its repository, branch, path and how many items beneath it need attention: documents not on GitHub as they are here, and pages on GitHub that didn't come in \(`github`\)/);
 });
