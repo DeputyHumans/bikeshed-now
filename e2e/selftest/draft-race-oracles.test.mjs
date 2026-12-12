@@ -33,3 +33,12 @@ for (const [name, change, message] of [
   const value = sample(); change(value);
   assert.throws(() => assertDraftRaceRefusal(value), error => error.code === "ERR_ASSERTION" && error.message.includes(message));
 });
+test("a 4 MB draft that came back changed is refused at once, in a few words", () => {
+  const value = sample();
+  const page = "<!DOCTYPE html>\n<html lang=\"en\">\n<body>\n<p>late</p>\n</body>\n</html>\n";
+  value.lateHtml = `${page}<!-- ${"a late autosave, padded ".repeat(170_000)} -->`;
+  value.draftBytes = Buffer.from(page);
+  const t = performance.now();
+  assert.throws(() => assertDraftRaceRefusal(value), (error) => error.code === "ERR_ASSERTION" && error.message.includes("stored bytes survive exactly") && error.message.length < 400);
+  assert.ok(performance.now() - t < 5_000);
+});
