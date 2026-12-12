@@ -178,7 +178,7 @@ So, for every new document:
    | Others can read it | `get_folder`, then ask before publishing, naming them: "I'd file this in `Engineering/Reviews`. That makes it readable by 7 people: ana@, bo@, cy@ and the Platform team. Publish there?" |
 
    Skip the question only when the person already named the folder, or the people it is for. A folder you made yourself is no exception: one made inside a shared folder is shared too, and the person may have shared it since.
-3. **Say where it went**, in the same reply as the link, from the result's `access`. If it is at the root, say why. When `access.github` is there, the folder is synced with GitHub and the document goes to a repository too: name it and who reads it there, from `repo` and `visibility`, or, with `unnamed`, say it goes to GitHub. Ask before you file into such a folder as you would before any folder others can read.
+3. **Say where it went**, in the same reply as the link, from the result's `access`. If it is at the root, say why. When `access.github` is there without `withheld`, the document goes to a repository on GitHub too: name it and who reads it there, from `repo` and `visibility`, or, with `unnamed`, say it goes to GitHub. With `paused`, say it goes once GitHub sync is back on. With `withheld`, say the repository won't take it. Ask before you file into such a folder as you would before any folder others can read.
 4. **Do not tidy.** Moving a document someone else filed changes who can read it.
 
 From a shell, `bikeshed folders` shows how many can read each folder, and `bikeshed folder <id>` names them. `bikeshed publish` prints where the document went and who can read it there.

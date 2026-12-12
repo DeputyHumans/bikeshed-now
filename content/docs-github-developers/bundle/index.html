@@ -750,10 +750,11 @@ footer p { margin: 0 0 6px; }
 
   <ul class="ticks">
     <li>A push to the connected branch starts a sync. An edit becomes the document's next version, a <code>git mv</code> renames or moves it, and a <code>git rm</code> puts it in the Trash. A new page becomes a new document.</li>
-    <li>Your change comes in as the folder's owner, and its version is marked <em>GitHub, pushed by @login</em>, your GitHub login. Nobody in Bikeshed is emailed about it.</li>
+    <li>A push that removes more than five of a folder's documents, or two or more that are at least a fifth of them, removes nothing in Bikeshed at first. The folder pauses until somebody who manages its sync says whether to put them in the Trash or back on GitHub. A document that belongs to somebody else waits for its owner, and one only filed in the folder from elsewhere is taken out of it, not put in the Trash.</li>
+    <li>Your change comes in as the folder's owner, and its version is marked <em>GitHub, pushed by @login</em> with your GitHub login and the commit, or only <em>GitHub</em> and the commit when Bikeshed doesn't know who pushed. Nobody in Bikeshed is emailed about it, unless the push pauses the folder.</li>
     <li>Comments stay in Bikeshed, on the version they were made on. Reviewers read and comment on your version there, and what they publish next comes back to you as a commit.</li>
-    <li>Bikeshed never forces a push, never rewrites history, and never writes over a change it didn't make. If a document changed on both sides, you get a pull request (<a href="#github">07</a>).</li>
-    <li>Bikeshed reads only the synced folder's part of the branch, so the rest of the repository can be as large as it likes.</li>
+    <li>Bikeshed never forces a push, never rewrites history, and never writes over a change it didn't make. If a document changed on both sides, you usually get a pull request (<a href="#github">07</a>).</li>
+    <li>Bikeshed reads only the synced folder's part of the branch and the <code>.bikeshedignore</code> at the repository's root, so the rest of the repository can be as large as it likes.</li>
   </ul>
 </div>
 
@@ -769,10 +770,12 @@ footer p { margin: 0 0 6px; }
         <tr><td>A folder</td><td>A directory of exactly its name</td></tr>
         <tr><td>A Markdown or HTML document that is only its page</td><td>One file in its folder's directory, <code>handbook/travel-policy.md</code></td></tr>
         <tr><td>A document with pictures, stylesheets or other files beside its page, or an <code>AGENTS.md</code></td><td>A directory named by its file name without the extension, <code>handbook/launch/</code>, holding the version's own paths, the page at its own (<code>index.md</code>, <code>index.html</code>)</td></tr>
-        <tr><td>A template or a design system</td><td>Always a directory, named exactly as its file name, extension and all</td></tr>
+        <tr><td>A template or a design system</td><td>A directory, named exactly as its file name</td></tr>
       </tbody>
     </table>
   </div>
+
+  <p>What is already on GitHub keeps its shape. A page that came in as one file stays one file, a template's included, whatever is added to it in Bikeshed. A document that is a directory stays one, even when only its page is left.</p>
 
   <p>Some things never leave Bikeshed, whatever a version holds:</p>
   <ul class="ticks">
@@ -781,7 +784,7 @@ footer p { margin: 0 0 6px; }
     <li>A Markdown document's rendered HTML. Its Markdown is its page.</li>
     <li>Anything <code>.bikeshedignore</code> matches (<a href="#ignore">05</a>).</li>
   </ul>
-  <p>A file whose path a clone on macOS or Windows couldn't hold, <code>a:b.png</code> say, or one that differs from another only in letter case, is left out and named, never renamed. The document then reads <em>Partly sent</em>.</p>
+  <p>A file whose path a clone on macOS or Windows couldn't hold, <code>a:b.png</code> say, or one that differs from another only in letter case, is left out and named, never renamed. The document then reads <em>Partly sent</em> or, when that file is its page, isn't sent at all.</p>
 </div>
 
 <div class="chapter" id="arrivals">
@@ -807,7 +810,7 @@ footer p { margin: 0 0 6px; }
     <li>A page alone in its folder brings what it shows: the stylesheets, scripts, pictures and fonts it links by a relative path inside the synced folder, and what those stylesheets load, up to 200 files. Each stays exactly where it is in git.</li>
     <li>Everything else is left alone: a <code>LICENSE</code>, a picture no page shows, a directory with no page in it, a submodule.</li>
     <li>Two names one Bikeshed folder can't hold, <code>Plan.md</code> beside <code>plan.md</code> or <code>guide.md</code> beside <code>guide.html</code>, bring in the first and list the other as not synced until one is renamed.</li>
-    <li>A document's title comes from its front matter's <code>title:</code>, then its first heading, an HTML page's <code>&lt;title&gt;</code>, or a design's name, else the file's name. Its address comes from its title.</li>
+    <li>A document's title comes from its front matter's <code>title</code>, then its first heading, an HTML page's <code>&lt;title&gt;</code>, or a design's name, else the file's name. Its address comes from its title.</li>
   </ul>
 </div>
 
@@ -823,7 +826,7 @@ footer p { margin: 0 0 6px; }
     <li><strong>A folder's README is its document named <code>README.md</code>,</strong> in any letter case, or <code>README.markdown</code>. It shows below the folder's list in Bikeshed, as it does on GitHub.</li>
     <li><strong>A name is unique in its folder,</strong> across files, directories and subfolders, ignoring case. A rename or a move that would clash is refused, naming the other.</li>
     <li><strong>A name typed in Bikeshed works on every computer:</strong> none of <code>/ \ : * ? " &lt; &gt; |</code> or a control character, no dot at the start, no dot or space at the end, no name Windows keeps for itself such as <code>CON</code>, at most 255 bytes, and an extension that matches its format. A name from GitHub is kept even when it doesn't, but connecting lists any folder name that won't work and waits until it's renamed.</li>
-    <li><strong>A rename is not a version.</strong> It makes no new version, leaves the document's trust alone, and goes to GitHub as one commit that moves the file.</li>
+    <li><strong>A rename is not a version.</strong> It makes no new version, leaves the document's trust alone, and goes to GitHub as a move of the file in Bikeshed's next commit.</li>
     <li><strong>Inside a document's directory,</strong> paths are the version's own, on both sides.</li>
     <li><strong>A document from GitHub takes its address from its title,</strong> never from <code>README</code>, and changing its address later never touches GitHub.</li>
   </ol>
@@ -845,7 +848,7 @@ drafts/**
     <li>It is read the way git reads a <code>.gitignore</code> at the root: <code>#</code> starts a comment, <code>!</code> takes a match back, a <code>/</code> at the start or in the middle anchors a pattern to the root, a trailing <code>/</code> matches directories only, <code>**</code> matches any depth, and letter case counts. Nothing inside a matched directory can be taken back.</li>
     <li>What it matches never comes in, and is never sent or deleted. A document already synced there stops syncing and keeps what each side has.</li>
     <li>A match inside a document leaves that one file alone, each side keeping its own, while the rest of the document syncs and reads <em>Partly sent</em>.</li>
-    <li>A document git moves into a matched place reads as removed, so it goes to the Trash.</li>
+    <li>A document git moves into a matched place reads as removed, so Bikeshed treats the move as a <code>git rm</code> (<a href="#clone">01</a>).</li>
     <li>Over 1 MB, Bikeshed can't tell what to leave alone, so it pauses until the file is smaller.</li>
   </ul>
 </div>
@@ -892,11 +895,14 @@ drafts/**
       </tbody>
     </table>
   </div>
+  <p>While sync with the whole branch is paused, Bikeshed posts nothing.</p>
 
   <h3 class="subhead">Pull requests</h3>
   <ul class="ticks">
-    <li>A document changed on both sides is overwritten on neither. Bikeshed opens a pull request from a branch of its own, <code>bikeshed/</code> and the document's name, into the connected branch, and asks the person who connected the folder to review it.</li>
-    <li>Merge it to keep Bikeshed's changes, close it to keep GitHub's. Either way, what the branch then holds becomes the document's next version. Bikeshed never merges anything itself.</li>
+    <li>A document changed on both sides is overwritten on neither. Bikeshed usually opens a pull request from a branch of its own, <code>bikeshed/</code> and the document's name, into the connected branch, and asks the person who connected the folder to review it, where GitHub allows it.</li>
+    <li>Some wait with no pull request: a document moved to different places on the two sides, one removed whole on GitHub after it changed in Bikeshed, and one in Bikeshed's Trash. Match the move on one side, or put the file back.</li>
+    <li>The pull request carries Bikeshed's copy, an unpublished draft included, so everyone who can read the repository can read it, even after it's closed.</li>
+    <li>Merge it to keep Bikeshed's changes, close it to keep GitHub's. Once a person has done either, what the branch then holds becomes the document's next version. A bot's close changes nothing in Bikeshed, which opens another. Bikeshed never merges one itself.</li>
     <li>Bikeshed deletes its branch once the pull request is settled, unless somebody pushed to it after.</li>
   </ul>
 
@@ -913,13 +919,13 @@ drafts/**
     <dt>Secrets in agent files.</dt>
     <dd>An <code>AGENTS.md</code>, <code>CLAUDE.md</code> or <code>GEMINI.md</code> that looks like it holds a password or key is refused both ways.</dd>
     <dt>Large files.</dt>
-    <dd>Coming in, a file over 25 MB, or over 100 MB for a picture, a film or a recording, doesn't come in, and nor does a bundle, template or design of more than 2,000 files. Going out, a file over GitHub's 100 MB limit stays in Bikeshed while the rest of its document goes.</dd>
+    <dd>Coming in, a file over 25 MB, or over 100 MB for a picture, a film or a recording, doesn't come in, and nor does a document, template or design of more than 2,000 files or 500 MB. Going out, a file over GitHub's 100 MB limit stays in Bikeshed while the rest of its document goes.</dd>
     <dt>Git LFS, links and submodules.</dt>
     <dd>Bikeshed can't read a file kept in Git LFS, doesn't bring in a symbolic link, and leaves a submodule alone.</dd>
     <dt>Dot paths.</dt>
     <dd>Bikeshed never writes a path with a part that starts with a dot, so it can't sync <code>.github/</code>, and it leaves yours alone.</dd>
     <dt>A folder too large to list.</dt>
-    <dd>A synced folder holding more files than GitHub lists at once pauses. Keep fewer files in it, or sync a smaller folder.</dd>
+    <dd>A synced folder holding more files than GitHub lists at once pauses sync with the whole branch, for every folder connected to it. Keep fewer files in it, or sync a smaller folder.</dd>
   </dl>
 </div>
 

@@ -126,7 +126,10 @@ owner: Finance
 
 The block has to start on the file's first line, and its own first line can't
 be blank, so a file that opens with `---` and then an empty line opens with a
-horizontal rule instead, which shows.
+horizontal rule instead, which shows. Every line in the block has to look like
+YAML or TOML: a key and its value, an indented line, a list item, a comment, a
+table header or a blank line. One line of ordinary prose, and the whole block
+is part of the page and shows.
 
 ## Links
 

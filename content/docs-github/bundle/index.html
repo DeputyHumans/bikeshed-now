@@ -752,7 +752,7 @@ footer p { margin: 0 0 6px; }
 
   <ul class="ticks">
     <li>Only the folder's owner sees <em>Connect to GitHub…</em>, and only on a Bikeshed that has GitHub sync turned on. A built-in folder can't be connected, and neither can one in the Trash or one inside a folder that already syncs.</li>
-    <li>GitHub asks you to sign in and pick the repositories Bikeshed's GitHub App may use. You can connect a repository only if you can push to it. If yours isn't in the list, <em>Can't see your repository?</em> installs the App on it and brings you back.</li>
+    <li>GitHub asks you to sign in and pick the repositories Bikeshed's GitHub App may use. You can connect a repository only if you can push to it, and only in the GitHub account or organisation that owns this Bikeshed's App. If one of those isn't in the list, <em>Can't see your repository?</em> installs the App on it and brings you back.</li>
     <li>Pick the repository and the branch, then give the folder a path in the repository, such as <code>docs/handbook</code>. Leave the path empty for the whole repository. <em>Add a folder</em> connects more of your folders to the same branch, each to a path of its own.</li>
     <li>Before you connect, Bikeshed says what each folder will bring in from GitHub, how many of its documents are already the same on both sides, and how many it will send. If a folder can't connect, its row says why, and <em>Connect</em> waits until nothing stands in the way.</li>
     <li>An empty folder takes whatever the path holds. A folder that already holds documents can connect to a path that holds pages too, as long as no document differs between the two. If one does, connecting names it.</li>
@@ -770,7 +770,7 @@ footer p { margin: 0 0 6px; }
   <div class="can">
     <div>
       <h3>From Bikeshed to GitHub</h3>
-      <p>Each published version goes in a commit, which GitHub marks Verified as Bikeshed's App. The commit names whoever published it by the name they use here, never their email address. A draft stays here, unless a pull request carries it (<a href="#both">06</a>). Renaming a document's file, moving it, or putting it in the Trash travels too.</p>
+      <p>A new version goes to GitHub at the next sync, in a commit that may carry other changes too and that GitHub marks Verified as Bikeshed's App. The commit names whoever published it, or whoever filed it in the folder if it's somebody else's document, by the name they use here. Someone with no name here is <em>someone in Bikeshed</em>, and nobody's email address is ever given. A draft stays here, unless a pull request carries it (<a href="#both">06</a>). Renaming a document's file, moving it, or putting it in the Trash travels too.</p>
     </div>
     <div>
       <h3>From GitHub to Bikeshed</h3>
@@ -812,6 +812,8 @@ footer p { margin: 0 0 6px; }
     <li>When you first publish a document into a synced folder, the notice says where else it goes: <em>It also goes to acme/handbook on GitHub.</em> <em>Move</em> says what moving a document in or out does on GitHub before you move it.</li>
     <li>Somebody you share a single document with, who can't see the folder that syncs, is told it's on GitHub, never which repository.</li>
     <li>Someone else's document that you file in a synced folder goes to GitHub only if your filing gives the folder's people access. A public or internal repository takes it only while the document is public. A document goes to GitHub once, so one that already goes from another folder doesn't go again.</li>
+    <li>When a document changed on both sides, the pull request carries Bikeshed's copy, an unpublished draft included. Everyone who can read the repository can read that copy, even after the pull request is closed (<a href="#both">06</a>).</li>
+    <li>Taking a document off GitHub doesn't take it out of the repository's history, where the same people can still read it.</li>
   </ul>
 </div>
 
@@ -858,7 +860,7 @@ footer p { margin: 0 0 6px; }
     <dt>The person who connected this folder can't edit it.</dt>
     <dd>Give them edit access, or move it out of the synced folder.</dd>
     <dt>GitHub holds something Bikeshed won't take.</dt>
-    <dd>A file that looks like it holds a password or key, one larger than Bikeshed takes, one in Git LFS, or a symbolic link. The banner's <em>Open on GitHub ↗</em> goes to it, and the change comes in once it's put right there.</dd>
+    <dd>A file that looks like it holds a password or key, one larger than Bikeshed takes, one in Git LFS, or a symbolic link or submodule. The banner's <em>Open on GitHub ↗</em> goes to it, and the change comes in once it's put right there.</dd>
   </dl>
 
   <p>Going the other way, a document can be refused: none of it goes to GitHub while a file of it looks like it holds a password or key, for instance, or while a folder above it has a name GitHub can't use. A file over GitHub's 100 MB limit stays here, and the rest of the document goes. The folder's <em>GitHub…</em> view lists everything that needs attention, folder by folder.</p>
@@ -867,7 +869,7 @@ footer p { margin: 0 0 6px; }
 <div class="chapter" id="both">
   <p class="eyebrow">06</p>
   <h2>Changed on both sides</h2>
-  <p class="answer">When a document changed here and on GitHub, Bikeshed overwrites neither. It opens a pull request with its copy, and whoever answers it on GitHub decides.</p>
+  <p class="answer">When a document changed here and on GitHub, Bikeshed overwrites neither. It usually opens a pull request with its copy, and whoever answers it on GitHub decides.</p>
 
   <div class="panel">
     <p class="muted">The banner, for the document's owner and editors</p>
@@ -877,11 +879,12 @@ footer p { margin: 0 0 6px; }
   </div>
 
   <ul class="ticks">
-    <li>Either way, what GitHub then holds becomes the document's next version, marked <em>GitHub, merged by @login</em> or <em>closed by</em>. Bikeshed never merges anything itself.</li>
-    <li>The pull request asks the person who connected the folder to review it.</li>
+    <li>Once a person merges or closes it, what GitHub then holds becomes the document's next version, marked <em>GitHub, merged by @login</em> or <em>closed by</em>. If a bot closes it, nothing changes here and Bikeshed opens another. Bikeshed never merges one itself.</li>
+    <li>The pull request asks the person who connected the folder to review it, where GitHub allows it.</li>
     <li>Publish again while it's open and the new version joins the pull request.</li>
-    <li>A draft the pull request carried goes once it's settled. Comments stay on the versions they were made on.</li>
+    <li>If the pull request carried a draft, merging it brings the draft's edits into that version. Closing it drops the ones that weren't yet published. A draft changed since the pull request last carried it is kept. Comments stay on the versions they were made on.</li>
     <li>If GitHub already has a file where a new document would go, its pull request asks the same question: merge it to make this document the file there, or close it to make GitHub's file the document's next version.</li>
+    <li>Some documents wait with no pull request: one moved to different places on the two sides, one GitHub removed after it changed here, and one in the Trash here. Bikeshed says why each is waiting.</li>
   </ul>
 </div>
 
@@ -892,19 +895,19 @@ footer p { margin: 0 0 6px; }
 
   <ul class="ticks">
     <li>You can pause a folder yourself in <em>GitHub…</em>, and <em>Resume</em> it there.</li>
-    <li>Bikeshed pauses a folder when it can't carry on: the App was taken off the repository, the repository was deleted or archived, the branch is gone or its rules refuse Bikeshed's push, the repository became more public than the folder, the folder on GitHub is gone, or the person who connected it no longer owns it. Put the cause right, then choose <em>Sync now</em>. Some pauses clear by themselves once it's put right, and their words say so.</li>
-    <li>The folder's owner is emailed, <em>Syncing Handbook with GitHub is paused</em>, at most once a day for each folder. A pause you made yourself, and a folder you put in the Trash, send nothing. The email names no file or document.</li>
+    <li>Bikeshed pauses a folder when it can't carry on: the App was taken off the repository, the repository was deleted or archived, the branch is gone or its rules refuse Bikeshed's push, GitHub refuses to let Bikeshed read or write there, the repository became more public than the folder, the folder on GitHub is gone or holds more files than Bikeshed can list, the repository's <code>.bikeshedignore</code> is over 1 MB, or the person who connected the folder no longer owns it or can't use GitHub sync. Put the cause right, then choose <em>Sync now</em>. Some pauses clear by themselves once it's put right, and their words say so.</li>
+    <li>If this Bikeshed sends email, the folder's owner, and nobody else, is emailed <em>Syncing Handbook with GitHub is paused</em>, at most once a day for each folder. A pause you made yourself, and a folder you put in the Trash, send nothing. The email names no file or document.</li>
   </ul>
 
   <h3>A push that removes a lot at once</h3>
   <p>A push that would put more than five of a folder's documents in the Trash, or two or more that make up a fifth of them, pauses the folder before anything is removed here. <em>GitHub…</em> says how many GitHub removed, from where and in which commit, lists them, and offers two answers:</p>
   <dl class="notes">
     <dt>Put them in the Trash</dt>
-    <dd>Bikeshed removes them here too, as GitHub did. The Trash keeps them for 30 days.</dd>
+    <dd>Bikeshed removes them here too, as GitHub did. The Trash keeps them for 30 days. A document that lives in another folder and is only filed in this one is taken out of this one instead.</dd>
     <dt>Put them back on GitHub</dt>
     <dd>Bikeshed sends them all to GitHub again.</dd>
   </dl>
-  <p>GitHub's edits to the folder's other documents still come in while it waits for your answer.</p>
+  <p>Edits that push made to the folder's other documents still come in. After that, nothing comes in or goes out until you answer.</p>
 </div>
 
 <div class="chapter" id="names">
@@ -939,9 +942,9 @@ footer p { margin: 0 0 6px; }
   <p class="answer">Nothing is deleted on either side when a folder stops syncing.</p>
 
   <ul class="ticks">
-    <li><em>GitHub…</em>, in the connected folder's menu, is where its owner, or whoever connected it, pauses it, resumes it, chooses <em>Sync now</em>, stops one folder syncing with <em>Remove…</em>, or disconnects them all from that repository with <em>Disconnect…</em>. Each folder keeps its documents here, and the repository keeps its files on GitHub.</li>
+    <li><em>GitHub…</em>, in the connected folder's menu, is where its owner, or whoever connected it while they can still read it, pauses it, resumes it, chooses <em>Sync now</em>, stops one folder syncing with <em>Remove…</em>, or disconnects them all from that repository with <em>Disconnect…</em>. Each folder keeps its documents here, and the repository keeps its files on GitHub.</li>
     <li>Moving a document out of a synced folder removes it from the repository. GitHub's history keeps it.</li>
-    <li>A document you put in the Trash comes off GitHub, and <em>Restore</em> sends it back. Its row in the Trash says what happened to it there.</li>
+    <li>A document you put in the Trash comes off GitHub, unless GitHub changed it since Bikeshed last sent it, and <em>Restore</em> sends it back. Its row in the Trash says what happened to it there.</li>
     <li>A synced folder you put in the Trash pauses its sync, and its files stay on GitHub while it's there.</li>
     <li>Once GitHub has a folder's files, its header has <em>Open on GitHub ↗</em>, and once it has a document, the document's ⋮ menu has <em>View</em>, <em>Edit</em> and <em>History on GitHub ↗</em>.</li>
   </ul>
