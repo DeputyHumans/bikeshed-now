@@ -582,7 +582,7 @@ This is about the release that brought GitHub sync, which also changed how Markd
 - `lib/design/sourcefile.ts`, which does the same for `AGENTS.md`, `DESIGN.md` and `VOICE.md`
 - the one constant `SAVES_DRAFTS` in `endpoints/runtime.ts`
 
-That set builds on the code before this release. Two checks then fail, and only because they compare lists: SPEC §8's list of source files, and the list of functions given more memory. Bring both up to date, then run `npm run verify` before you push.
+That set builds on the code before this release. Three checks then fail, and none of them over what a save keeps. Two compare lists: SPEC §8's list of source files, and the list of functions given more memory. The third, in `functions/test/design-sourcefile.test.js`, expects the block an instruction file's front matter is shown as without the mark it now carries; keep that test file from this release too. Bring all three up to date, then run `npm run verify` before you push.
 
 ### The guides at `/docs` and `/docs/developers`
 
