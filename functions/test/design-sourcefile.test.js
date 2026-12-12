@@ -25,7 +25,7 @@ test("only a design's sources and instructions for agents open in the source edi
 
 test("the front matter is shown as a YAML block the editor can change", () => {
   const html = sourceToHtml("---\nname: Acme\ncolors:\n  primary: \"#1A4D8F\"\n---\n\n## Overview\n\nCalm.\n", "Acme");
-  assert.match(html, /<pre><code class="language-yaml">name: Acme\ncolors:\n  primary: &quot;#1A4D8F&quot;\n<\/code><\/pre>/);
+  assert.match(html, /<pre data-front-matter=""><code class="language-yaml">name: Acme\ncolors:\n  primary: &quot;#1A4D8F&quot;\n<\/code><\/pre>/);
   assert.match(html, /<h2>Overview<\/h2>/);
 });
 
@@ -120,7 +120,7 @@ for (const [what, block, inner, lang] of forms) {
 
   test(`${what} is shown in the editor, and a file saved untouched is the file`, () => {
     const html = sourceToHtml(original, "x");
-    assert.ok(pageOf(html).includes(`<pre><code class="language-${lang}">${escapeHtml(inner)}`), pageOf(html));
+    assert.ok(pageOf(html).includes(`<pre data-front-matter=""><code class="language-${lang}">${escapeHtml(inner)}`), pageOf(html));
     assert.match(html, /<h1>Rules<\/h1>/);
     assert.equal(htmlToSource(html, original), original);
   });
@@ -139,7 +139,7 @@ for (const [what, block, inner, lang] of forms) {
 
   test(`${what} edited in the editor goes back between its own fences, and the body keeps its bytes`, () => {
     const html = sourceToHtml(original, "x");
-    const at = `<pre><code class="language-${lang}">`;
+    const at = `<pre data-front-matter=""><code class="language-${lang}">`;
     const edited = html.replace(at, `${at}first: 1\n`);
     const [, open] = /^([^\n]*\n)/.exec(block);
     const eol = block.includes("\r\n") ? "\r\n" : "\n";
@@ -149,8 +149,8 @@ for (const [what, block, inner, lang] of forms) {
 
   if (inner !== "") {
     test(`${what} deleted in the editor is deleted from the file`, () => {
-      const edited = sourceToHtml(original, "x").replace(/<pre><code class="language-(?:yaml|toml)">[\s\S]*?<\/code><\/pre>/, "");
-      assert.match(htmlToSource(edited, original), /^# Rules\n/);
+      const edited = sourceToHtml(original, "x").replace(/<pre data-front-matter=""><code class="language-(?:yaml|toml)">[\s\S]*?<\/code><\/pre>/, "");
+      assert.match(htmlToSource(edited, original), block.includes("\r\n") ? /^# Rules\r\n/ : /^# Rules\n/);
     });
   }
 }
@@ -170,8 +170,34 @@ test("a block of the body's own is never taken for front matter that was empty o
   assert.equal(htmlToSource(sourceToHtml(empty, "x").replace("Calm", "Quiet"), empty), empty.replace("Calm", "Quiet"));
   assert.equal(htmlToSource(sourceToHtml(empty, "x").replace("sample: 1", "sample: 2"), empty), empty.replace("sample: 1", "sample: 2"));
   const full = `---\ntitle: Acme\n---\n${own}`;
-  const deleted = sourceToHtml(full, "x").replace(/<pre><code class="language-yaml">title[\s\S]*?<\/pre>/, "");
+  const deleted = sourceToHtml(full, "x").replace(/<pre[^>]*><code class="language-yaml">title[\s\S]*?<\/pre>/, "");
   assert.equal(htmlToSource(deleted, full), own.slice(1));
+  // Nor is it when the person changed it too, or the body opens with two, nor when the page is all it has left.
+  assert.equal(htmlToSource(deleted.replace("sample: 1", "sample: 2"), full), own.slice(1).replace("sample: 1", "sample: 2"));
+  const two = own.replace("Calm", "```yaml\nother: 1\n```\n\nCalm");
+  for (const block of ["---\n---\n", "+++\n+++\n"]) assert.equal(htmlToSource(sourceToHtml(block + two, "x").replace("Calm", "Quiet"), block + two), (block + two).replace("Calm", "Quiet"));
+  const both = `---\ntitle: Acme\n---\n${two}`;
+  assert.equal(htmlToSource(sourceToHtml(both, "x").replace(/<pre[^>]*><code class="language-yaml">title[\s\S]*?<\/pre>/, ""), both), two.slice(1));
+  // And the front matter goes on being that with words typed above it, or its block's elements changed.
+  const above = sourceToHtml(full, "x").replace("<main>", "<main><p>First.</p>");
+  assert.equal(htmlToSource(above, full), full.replace(own, `\nFirst.\n${own}`));
+  const broken = sourceToHtml(full, "x").replace('<code class="language-yaml">title: Acme\n</code>', "title: Acme<br><span>team: docs</span>");
+  assert.equal(htmlToSource(broken, full), full.replace("title: Acme", "title: Acme\nteam: docs"));
+});
+
+test("a page opened before the front matter's block was marked still saves into it", () => {
+  const original = "---\ntitle: Acme\n---\n\n# Rules\n\nCalm words.\n";
+  const page = sourceToHtml(original, "x").replace(/ data-front-matter="[^"]*"/g, "");
+  assert.doesNotMatch(page, /data-front-matter/);
+  assert.equal(htmlToSource(page, original), original);
+  assert.equal(htmlToSource(page.replace("title: Acme", "title: Better").replace("Calm", "Quiet"), original), original.replace("Acme", "Better").replace("Calm", "Quiet"));
+});
+
+test("a file with CRLF line endings keeps them when it has no front matter, and when that is deleted", () => {
+  const plain = crlf("# Rules\n\n* One\n\nCalm words.\n");
+  assert.equal(htmlToSource(sourceToHtml(plain, "x").replace("Calm", "Quiet"), plain), crlf("# Rules\n\n- One\n\nQuiet words.\n"));
+  const full = `${crlf("---\ntitle: Acme\n---\n\n")}${plain}`;
+  assert.equal(htmlToSource(sourceToHtml(full, "x").replace(/<pre[^>]*>[\s\S]*?<\/pre>/, ""), full), crlf("# Rules\n\n- One\n\nCalm words.\n"));
 });
 
 test("a template's AGENTS.md with TOML front matter keeps it and both parts' tags through an edit", () => {

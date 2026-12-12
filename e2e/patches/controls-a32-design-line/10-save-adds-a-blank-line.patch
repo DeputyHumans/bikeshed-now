@@ -1,13 +1,13 @@
 --- a/functions/src/lib/design/sourcefile.ts
 +++ b/functions/src/lib/design/sourcefile.ts
-@@ -154,8 +154,8 @@
-   const now = shown ?? { inner: "", body: markdown };
-   const eol = (text: string, like: string): string => (like.includes("\r\n") ? text.replace(/\n/g, "\r\n") : text);
-   const front = now.inner === untouched.inner ? block.open + block.inner + block.gap : block.open + eol(`${now.inner}\n`, block.open);
--  if (now.body === untouched.body) return front + block.close + block.body;
--  const body = eol(`\n${now.body}`, block.body || block.open);
-+  if (now.body === untouched.body) return front + block.close + "\n" + block.body;
-+  const body = eol(`\n\n${now.body}`, block.body || block.open);
+@@ -152,8 +152,8 @@
+   // Deleted from the page, it is deleted from the file.
+   if (edited.inner === null) return eol(edited.body, original);
+   const front = edited.inner === untouched.inner ? block.open + block.inner + block.gap : block.open + eol(`${edited.inner}\n`, block.open);
+-  if (edited.body === untouched.body) return front + block.close + block.body;
+-  const body = eol(`\n${edited.body}`, block.body || block.open);
++  if (edited.body === untouched.body) return front + block.close + "\n" + block.body;
++  const body = eol(`\n\n${edited.body}`, block.body || block.open);
    // A closing fence that ended the file has no line break of its own.
    return front + block.close + (/\n$/.test(block.close) ? "" : eol("\n", block.open)) + body;
  }

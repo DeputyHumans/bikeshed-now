@@ -101,8 +101,14 @@ export function sourceToHtml(markdown: string, title: string): string {
   // Longer than any run of backticks in the block, which would otherwise end it there.
   const fence = "`".repeat(Math.max(2, ...(block.inner.match(/`+/g) ?? []).map((run) => run.length)) + 1);
   const shown = `${fence}${block.lang}\n${block.inner}${block.inner === "" ? "" : "\n"}${fence}\n\n${block.body.replace(/^\n+/, "")}`;
-  return renderMarkdown(partsAsComments(shown), { title }).html;
+  // Marked as the front matter's, and the page as one that marks it, so a save knows the block from one of the body's own.
+  return renderMarkdown(partsAsComments(shown), { title }).html
+    .replace("<html ", `<html ${SHOWN}="marked" `)
+    .replace("<pre>", `<pre ${SHOWN}="">`);
 }
+
+/** On the page's root, that the front matter's block is marked; on a `<pre>`, that it is that block. On the editor's page only. */
+const SHOWN = "data-front-matter";
 
 /**
  * A template's AGENTS.md wraps its two parts in tags (§26). Rendered as they
@@ -136,28 +142,45 @@ export function htmlToSource(html: string, original: string): string {
   // writes some Markdown its own way (a table's rule row, a list's marker), so
   // the edit is compared with this rather than with the file: a part of the
   // file that compares equal is kept exactly as written.
-  const baseline = partsAsTags(htmlToMarkdown(sourceToHtml(original, "")));
-  if (markdown === baseline) return original;
+  const opened = sourceToHtml(original, "");
+  if (markdown === partsAsTags(htmlToMarkdown(opened))) return original;
   const block = blockOf(original);
-  if (block === null) return markdown;
-  const edited = splitShown(markdown, block.lang);
-  // The serializer leaves an empty block out, so a file with one serializes to its body alone.
-  const blank = block.inner.trim() === "";
-  const untouched = blank ? { inner: "", body: baseline } : splitShown(baseline, block.lang);
-  if (!untouched) return markdown;
-  // A block the body itself opens with is not the front matter: it comes first once the front matter is deleted, or was empty.
-  const bodys = splitShown(untouched.body, block.lang);
-  const isBodys = edited !== null && bodys !== null && splitShown(edited.body, block.lang) === null && (blank || (edited.inner === bodys.inner && edited.inner !== untouched.inner));
-  const shown = isBodys ? null : edited;
-  // Deleted from the page, it is deleted from the file.
-  if (shown === null && !blank) return markdown;
-  const now = shown ?? { inner: "", body: markdown };
   const eol = (text: string, like: string): string => (like.includes("\r\n") ? text.replace(/\n/g, "\r\n") : text);
-  const front = now.inner === untouched.inner ? block.open + block.inner + block.gap : block.open + eol(`${now.inner}\n`, block.open);
-  if (now.body === untouched.body) return front + block.close + block.body;
-  const body = eol(`\n${now.body}`, block.body || block.open);
+  if (block === null) return eol(markdown, original);
+  const untouched = shownOf(opened, block.lang);
+  const edited = shownOf(html, block.lang);
+  // Deleted from the page, it is deleted from the file.
+  if (edited.inner === null) return eol(edited.body, original);
+  const front = edited.inner === untouched.inner ? block.open + block.inner + block.gap : block.open + eol(`${edited.inner}\n`, block.open);
+  if (edited.body === untouched.body) return front + block.close + block.body;
+  const body = eol(`\n${edited.body}`, block.body || block.open);
   // A closing fence that ended the file has no line break of its own.
   return front + block.close + (/\n$/.test(block.close) ? "" : eol("\n", block.open)) + body;
+}
+
+/** The front matter's block on the editor's page, by its mark. */
+const SHOWN_BLOCK = new RegExp(`<pre\\b[^>]*\\s${SHOWN}\\b[^>]*>[\\s\\S]*?</pre\\s*>`, "i");
+/** The page's root, when it marks that block. */
+const MARKS_IT = new RegExp(`<html\\b[^>]*\\s${SHOWN}=`, "i");
+
+/**
+ * The front matter as the page shows it, null when the page no longer does,
+ * and the rest of the page as Markdown. The block is known by its mark, never
+ * by being first: with the front matter empty or deleted, the first YAML on
+ * the page may be the body's own. A page opened before blocks were marked is
+ * read by what it opens with, as it was then.
+ */
+function shownOf(html: string, lang: Block["lang"]): { inner: string | null; body: string } {
+  if (!MARKS_IT.test(html)) {
+    const markdown = partsAsTags(htmlToMarkdown(html));
+    return splitShown(markdown, lang) ?? { inner: null, body: markdown };
+  }
+  const shown = SHOWN_BLOCK.exec(html);
+  const body = partsAsTags(htmlToMarkdown(shown ? html.slice(0, shown.index) + html.slice(shown.index + shown[0].length) : html));
+  if (!shown) return { inner: null, body };
+  // By its text, whatever the editor made of the elements in it. The serializer leaves an empty block out.
+  const text = shown[0].replace(/<br\b[^>]*>/gi, "\n").replace(/<\/?[a-z][^>]*>/gi, "");
+  return { inner: splitShown(htmlToMarkdown(`<pre><code class="language-${lang}">${text}</code></pre>`), lang)?.inner ?? "", body };
 }
 
 /** The block the front matter was shown as, and the Markdown after it. */
