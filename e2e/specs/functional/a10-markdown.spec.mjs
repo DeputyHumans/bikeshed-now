@@ -47,6 +47,12 @@
  *        everything as a .zip", and each downloads the stored bytes; a
  *        single-file HTML document offers "Download the HTML" alone;
  *        get_document returns the Markdown source, never the rendering
+ *   10.6 a version stored as the renderer before `bikeshed-2` drew it (its
+ *        front matter as text, an alert as a quote, its one-word footnotes as
+ *        links), edited, left, opened again, edited and published: each
+ *        draft's index.md and v2's are v1's but for the words typed, byte for
+ *        byte, though the second session edits the old body under the head of
+ *        a draft today's renderer drew
  *
  * Expected behaviour is SPEC §2 (POST /commit), §6a and §11, ADR 0003 and
  * 0007, docs/development/verification.md §2, §8 and §9, and the product
@@ -62,12 +68,13 @@
 import assert from "node:assert/strict";
 import { after } from "node:test";
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 import { currentTarget, precondition, scenario } from "../../lib/test.mjs";
 import { cast, rand4, runTag } from "../../lib/accounts.mjs";
 import { mintToken, openSession } from "../../lib/session.mjs";
 import { publish, readFixture, readSample } from "../../lib/seed.mjs";
-import { readDraftObject, draftStoragePrefix, closeAdmin, listObjects, readCollection, readDoc, readObject, versionObjects } from "../../lib/admin.mjs";
+import { adminFor, readDraftObject, draftStoragePrefix, closeAdmin, listObjects, readCollection, readDoc, readObject, versionObjects } from "../../lib/admin.mjs";
 import { eventually, lineHunks } from "../../lib/assert.mjs";
 import { rehashZip } from "../../lib/bytes.mjs";
 import { inspectMarkdownRendering } from "../../lib/markdown-inspection.mjs";
@@ -692,4 +699,78 @@ scenario("A10.5 the More menu of a Markdown document offers the rendered HTML, t
   );
   const asHtml = await mcp.ok("get_document", { id: html.docId });
   assert.deepEqual({ format: asHtml.format, sourceFile: asHtml.sourceFile }, { format: "html", sourceFile: "index.html" }, "an HTML document's source is its entry");
+});
+
+// --- 10.6 ---------------------------------------------------------------------
+
+/** Pages the renderer before `bikeshed-2` drew, made by running it (functions/test/markdown-splice.test.js keeps them). */
+const DRAWN_BEFORE = JSON.parse(readFileSync(new URL("../../../functions/test/fixtures/drawn-before.json", import.meta.url), "utf8"));
+
+/**
+ * Make v1 the version that renderer stored: its page in place of today's, and
+ * its version on the record. No running stack holds one, and nothing but the
+ * operator's credential could put one there.
+ */
+async function storeAsBefore(docId, page) {
+  const { db, bucket } = adminFor(target);
+  const ref = db.doc(`docs/${docId}/versions/v1`);
+  const record = (await ref.get()).data();
+  precondition(record.layout === "blobs", "v1 lists its files");
+  const at = record.files.indexOf("index.html");
+  const bytes = Buffer.from(page, "utf8");
+  await bucket.file(`docs/${docId}/blobs/${sha(bytes)}`).save(bytes, { contentType: "text/html; charset=utf-8" });
+  const hashes = record.hashes.map((h, i) => (i === at ? sha(bytes) : h));
+  await ref.update({ hashes, rendererVersion: DRAWN_BEFORE.rendererVersion, ...(Array.isArray(record.sizes) ? { sizes: record.sizes.map((n, i) => (i === at ? bytes.length : n)) } : {}) });
+}
+
+scenario("A10.6 a version an earlier renderer drew, edited, left with Done, opened again, edited and published, changes index.md by the words typed and nothing else: its front matter is there once and its alerts and footnotes as they were written", { tiers: ["local"], timeoutMs: 240_000 }, async (ctx) => {
+  const { acct, session } = await castOwner();
+  const { source, html } = DRAWN_BEFORE.pages.everything;
+  const up = await publish(session.http, { body: source, filename: "plan.md", title: "Plan", name: "a106" });
+  const docId = up.docId;
+  await storeAsBefore(docId, html.replace("{theme}", () => `<style id="bshd-md-theme">\n${DRAWN_BEFORE.theme}\n</style>`));
+
+  const WORDS = "Some words here.";
+  const sentence = '[id="plan"] > p';
+  const frameText = async (u) => (await u.frame()).evaluate(() => document.body.innerText);
+  const draftIs = async (want, what) => {
+    const md = (await readDraftObject(target, docId, "index.md")).toString("utf8");
+    ctx.ev.text(`${what.replace(/\W+/g, "-")}.md`, md);
+    assert.deepEqual(lineHunks(want, md), [], `${what}: index.md is v1's but for the words typed`);
+    assert.equal(sha(Buffer.from(md)), sha(Buffer.from(want)), `${what}: byte for byte`);
+  };
+
+  const u = await signedIn(ctx, acct);
+  await u.open(docId);
+  await u.enterEdit({ waitShared: true });
+  const opened = await frameText(u);
+  precondition(opened.includes("status: draft") && opened.includes("[!NOTE]") && !opened.includes("[^1]"), "the editor opens on the page as the earlier renderer drew it");
+  const one = ` ⟦r${tag()}-one⟧`;
+  ctx.step("the first session types in one paragraph");
+  await u.typeAndAutosave(sentence, one);
+  const first = source.replace(WORDS, `${WORDS}${one}`);
+  await draftIs(first, "the first session");
+  await u.done();
+
+  ctx.step("the second session opens on the live log's body, which is still the earlier renderer's");
+  await u.open(docId);
+  await u.enterEdit({ waitShared: true });
+  const again = await frameText(u);
+  precondition(again.includes("status: draft") && again.includes("[!NOTE]") && again.includes(one.trim()), "the log puts the earlier renderer's body back");
+  const head = await (await u.frame()).evaluate(() => document.head.innerHTML);
+  precondition(head.includes(".markdown-alert-title"), "under the head of a draft today's renderer drew");
+  const two = ` ⟦r${tag()}-two⟧`;
+  await u.typeAndAutosave(sentence, two);
+  const second = source.replace(WORDS, `${WORDS}${one}${two}`);
+  await draftIs(second, "the second session");
+
+  ctx.step("Save as new version publishes exactly that, drawn by today's renderer");
+  const commit = await commitInApp(u);
+  assert.equal(commit.toast.outcome, "published", `commit toast: ${commit.toast.text}`);
+  const v2 = await stored(session.http, docId, "v2");
+  assert.equal(v2.files["index.md"].toString("utf8"), second, "v2's index.md is v1's but for the words typed");
+  const page = v2.files["index.html"].toString("utf8");
+  assert.ok(!page.slice(page.indexOf("<body>")).includes("status: draft"), "the front matter is hidden");
+  assert.equal(page.split('class="markdown-alert-title"').length - 1, 2, "both alerts are callouts");
+  assert.ok(page.includes("[^1]: Source."), "a footnote's text is on the page");
 });

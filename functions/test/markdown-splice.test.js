@@ -392,40 +392,126 @@ test("the old renderer's reading is the old renderer's, on every page it drew he
   }
 });
 
-test("front matter a person edited where the old page shows it as text is kept, and so are their words", () => {
-  const { source, html } = drawn("yaml");
-  const saved = save(source, html.replace("title: Plan", "title: Better plan")).markdown;
-  assert.ok(saved.startsWith("---\ntitle: Plan\nowner: someone\n---\n"), saved);
-  assert.match(saved, /## title: Better plan owner: someone/);
-  // Something written above it is no page that still opens with it.
-  const above = save(source, html.replace("<main>", "<main><p>Read me first.</p>")).markdown;
-  assert.ok(above.startsWith("---\ntitle: Plan\nowner: someone\n---\n"), above);
-  assert.match(above, /Read me first\./);
-  assert.match(above, /## title: Plan owner: someone/);
+/** The page as a live log hands it to the next editor: the old body under today's head (app/src/crdt/sync.ts). */
+const reopened = (source, html) => require("../lib/lib/markdown/render.js").renderMarkdown(source, { title: "Plan" }).html.replace(/<body>[\s\S]*<\/body>/, () => /<body>[\s\S]*<\/body>/.exec(html)[0]);
+/** The ways the one old body reaches a save: its own page, under today's head, and posted with no page around it. */
+const ways = (source, html) => ({
+  "its own page": html,
+  "today's head": reopened(source, html),
+  "no head": /<main>[\s\S]*<\/main>/.exec(html)[0],
+  "no wrapper": /<main>([\s\S]*)<\/main>/.exec(html)[1],
 });
 
-test("front matter whose text a person deleted from the old page stays, once", () => {
-  const { source, html } = drawn("yaml");
-  const edited = html.replace(/<hr>\s*/, "").replace(/<section id="title[^"]*">\s*<h2>title: Plan[\s\S]*?<\/h2>\s*<\/section>/, "").replace(/<h2[^>]*>title: Plan[\s\S]*?<\/h2>/, "");
-  assert.doesNotMatch(edited, /title: Plan/);
-  assert.equal(save(source, edited).markdown, source);
+for (const name of Object.keys(before.pages)) {
+  test(`${name}: the old body is read as the old renderer's whatever page it stands in`, () => {
+    const { source, html } = drawn(name);
+    for (const [way, page] of Object.entries(ways(source, html))) {
+      assert.equal(save(source, page).markdown, source, way);
+      assert.equal(save(source, page.replace("Some words here.", "Other words here.")).markdown, source.replace("Some words here.", "Other words here."), way);
+    }
+  });
+}
+
+/** A page's front matter, then an alert of each kind of body and a footnote, as the fixture's "everything" has them. */
+const NOTES = [/^> \[!NOTE\]\n> Mind the gap\.$/m, /^A claim\[\^1\] and another\[\^src\]\.$/m, /^> \[!warning\]\n>\n> - One thing\.$/m, /^\[\^1\]: Source\.\n\[\^src\]: https:\/\/example\.com\/a_b$/m];
+const DRAWN_YAML = /<section id="preamble">\s*<hr>\s*<\/section>\s*<section id="title[^"]*">\s*<h2>[\s\S]*?<\/h2>\s*<\/section>/;
+
+test("front matter deleted from the old page is gone from the page only, and every alert and footnote stays", () => {
+  const { source, html } = drawn("everything");
+  const edited = html.replace(DRAWN_YAML, "");
+  assert.doesNotMatch(edited, /status: draft/);
+  for (const [way, page] of Object.entries(ways(source, edited))) assert.equal(save(source, page).markdown, source, way);
+  // And when the body opens with the very words its front matter has, they are the body's.
+  const twice = drawn("same-twice");
+  const once = twice.html.replace(/<hr>\s*/, "").replace(/<h2>title: Plan<\/h2>/, "");
+  assert.equal(once.split("title: Plan").length, 2);
+  assert.equal(save(twice.source, once).markdown, twice.source);
 });
 
-test("only a page the old renderer drew is read as one: not a draft over it that this one drew, nor one whose version is of now", () => {
+test("front matter reworded on the old page is kept as it was, with the person's words in the page, and every alert and footnote stays", () => {
+  const { source, html } = drawn("everything");
+  const edited = html.replace("status: draft", "status: final");
+  for (const [way, page] of Object.entries(ways(source, edited))) {
+    const { markdown } = save(source, page);
+    const { prefix, body } = splitFrontMatter(source);
+    assert.equal(markdown, `${prefix}\n---\n\n## title: Plan status: final\n${body}`, way);
+    for (const note of NOTES) assert.match(markdown, note, way);
+  }
+});
+
+test("words typed above the front matter on the old page open the page, the block is not written again, and every alert and footnote stays", () => {
+  const { source, html } = drawn("everything");
+  const edited = html.replace("<main>", "<main><p>Read me first.</p>");
+  for (const [way, page] of Object.entries(ways(source, edited))) {
+    const { prefix, body } = splitFrontMatter(source);
+    assert.equal(save(source, page).markdown, `${prefix}\nRead me first.\n${body}`, way);
+  }
+});
+
+test("a paragraph straight under a closing +++ keeps its edit without the block's words, and the block's words stay when they were edited", () => {
+  const { source, html } = drawn("toml-tight-notes");
+  const { prefix, body } = splitFrontMatter(source);
+  const edited = save(source, html.replace("Some words run on.", "Some words go on.")).markdown;
+  assert.equal(edited, prefix + body.replace("Some words run on.", "Some words go on."));
+  const reworded = save(source, html.replace("title = &quot;Plan&quot;", "title = &quot;Better&quot;")).markdown;
+  assert.equal(reworded, prefix + body.replace("Some words run on.", '+++ title = "Better" +++ Some words run on.'));
+  const deleted = save(source, html.replace(/\+\+\+\ntitle = &quot;Plan&quot;\n\+\+\+\n/, "")).markdown;
+  assert.equal(deleted, source);
+  for (const out of [edited, reworded, deleted]) {
+    assert.match(out, /^> \[!NOTE\]\n> Mind the gap\.$/m);
+    assert.match(out, /run on\.\[\^1\]|go on\.\[\^1\]/);
+    assert.match(out, /^\[\^1\]: Source\.$/m);
+  }
+});
+
+test("an alert or a footnote's paragraph edited on the old page stays an alert and a footnote", () => {
+  const { source, html } = drawn("everything");
+  const one = save(source, html.replace("Mind the gap.", "Mind the step.")).markdown;
+  assert.equal(one, source.replace("Mind the gap.", "Mind the step."));
+  const two = save(source, html.replace("A claim", "One claim")).markdown;
+  assert.equal(two, source.replace("A claim", "One claim"));
+  const three = save(source, html.replace("One thing.", "Two things.")).markdown;
+  assert.equal(three, source.replace("One thing.", "Two things."));
+  // Words that would begin a block at the start of a line go on being words.
+  const four = save(source, html.replace("Mind the gap.", "- and + 1.")).markdown;
+  assert.equal(four, source.replace("Mind the gap.", "\\- and + 1."));
+  // What a footnote's link looks like inside code is the author's code.
+  const five = save(source, html.replace("A claim", "A <code>[^1](Source.)</code> claim")).markdown;
+  assert.equal(five, source.replace("A claim", "A `[^1](Source.)` claim"));
+  // A label typed on the old page is today's reference, and a note typed there today's note.
+  const six = save(source, html.replace("A claim", "A claim[^1], a claim[^2]").replace("</main>", "<p>[^2]: Elsewhere.</p></main>")).markdown;
+  assert.match(six, /^A claim\[\^1\], a claim\[\^2\]\[\^1\] and another\[\^src\]\.$/m);
+  assert.match(six, /^\[\^2\]: Elsewhere\.$/m);
+  assert.match(six, /^\[\^1\]: Source\.$/m);
+});
+
+test("an old page over the limit keeps its front matter once, its alerts and its footnotes", () => {
+  const { source } = drawn("everything");
+  const long = source.replace("Some words here.", `Some words here. ${"word ".repeat(210_000)}end.`);
+  const { renderMarkdownBody } = require("../lib/lib/markdown/render.js");
+  const r = save(long, `<main>${renderMarkdownBody(long, {}, "before")}</main>`.replace("Some words here.", "Other words here."));
+  assert.equal(r.reason, "fallback-oversize");
+  assert.equal(r.markdown.split("status: draft").length, 2);
+  for (const note of NOTES) assert.match(r.markdown, note);
+});
+
+test("a page today's renderer drew over an old version is read as today's, footnotes and alerts and all", () => {
   const { renderMarkdown } = require("../lib/lib/markdown/render.js");
-  const { source, html } = drawn("same-twice");
-  // This renderer's draft of the same file: the page opens with a rule and a heading somebody wrote, the very words the old one made.
+  for (const name of Object.keys(before.pages)) {
+    const { source } = drawn(name);
+    const draft = renderMarkdown(source, { title: "Plan" }).html;
+    assert.equal(save(source, draft).markdown, source, name);
+    assert.equal(save(source, draft.replace("Some words here.", "Other words here.")).markdown, source.replace("Some words here.", "Other words here."), name);
+  }
+  // Today's page shows a footnote's text, so it can be edited and deleted there.
+  const { source } = drawn("toml-tight-notes");
   const draft = renderMarkdown(source, { title: "Plan" }).html;
-  assert.equal(save(source, draft).markdown, source);
-  const edited = save(source, draft.replace("Some words here.", "Other words here.")).markdown;
-  assert.equal(edited, source.replace("Some words here.", "Other words here."));
-  // With front matter alone, what they typed above the page stays, though it is what the old renderer would have made of it.
-  const yaml = before.pages["yaml-tight"].source;
-  const typed = renderMarkdown(yaml, { title: "Plan" }).html.replace("<main>", "<main><hr><h2>title: Plan</h2>");
-  assert.match(save(yaml, typed).markdown, /^---\ntitle: Plan\n---\n[\s\S]*## title: Plan/);
+  assert.equal(save(source, draft.replace("[^1]: Source.", "[^1]: Origin.")).markdown, source.replace("[^1]: Source.", "[^1]: Origin."));
+  assert.equal(save(source, draft.replace("<p>[^1]: Source.</p>", "")).markdown, source.replace("\n[^1]: Source.\n", ""));
   // A version of now is never read the old way, nor one that doesn't say.
+  const yaml = drawn("yaml");
   for (const rendererVersion of ["markdown-it@14.3.3+bikeshed-2", "markdown-it@15.0.0+bikeshed-10", undefined, 1]) {
-    assert.notEqual(save(source, html, { rendererVersion }).markdown, source);
+    assert.notEqual(save(yaml.source, yaml.html, { rendererVersion }).markdown, yaml.source);
   }
 });
 

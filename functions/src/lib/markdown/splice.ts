@@ -2,7 +2,9 @@
 // A save of a Markdown document spliced into its source, so every block the editor left alone keeps its bytes (SPEC §11).
 
 import { splitFrontMatter } from "./frontmatter";
-import { drawnBefore, parseMarkdown, renderMarkdown, renderMarkdownBody, type MarkdownReading } from "./render";
+import { envOf, isBlank, keysOf, sideOf, type Side } from "./blocks";
+import { drawnBefore, lostNotes, readBefore, type PageBefore } from "./drawnbefore";
+import { renderMarkdown, renderMarkdownBody } from "./render";
 import { htmlToMarkdown } from "./serialize";
 import { SizedCache } from "../sizedcache";
 
@@ -34,13 +36,12 @@ import { SizedCache } from "../sizedcache";
  * -------------------------------------------
  * A version is never rendered again, so the page in the editor may be one an
  * earlier renderer drew, with its front matter as text, an alert as a plain
- * quote and a footnote's text gone into a link (`drawnBefore`). Read as today's
- * pages are, none of that matches the source: the front matter would be
- * written twice, and the alert and the footnote lost. So such a page is laid
- * over its source as that renderer read it, the front matter being blocks like
- * any other, and the result stands only if the front matter came through
- * untouched, as the same bytes at the top. If the person edited that text, or
- * anything else doesn't match, the save is what it is for a page of today.
+ * quote and a footnote's text gone into a link. Read as today's pages are,
+ * none of that matches the source. `drawnbefore.ts` tells such a page by what
+ * its body shows, takes the front matter's drawing off it, and says how each
+ * line is written now; the rest is laid over its source as that renderer read
+ * it. The front matter is never the page's to change: it stays, and words a
+ * person put into its drawing stay too, as words of the page.
  */
 
 /**
@@ -84,9 +85,6 @@ export function clearSpliceAnalyses(): void {
 /** Above this many pairs of blocks between the identical head and tail, aligning them costs more than a save should. */
 const MAX_BLOCK_PAIRS = 25_000_000;
 
-/** markdown-it's own line break, so a line here is a line its token maps count. */
-const LINE_BREAK = /\r\n?|\n/;
-
 /**
  * Why a save is the whole-file save: a side over SPLICE_MAX_CHARS, a splice
  * the check refused (or blocks the splice does not try to align), or too many
@@ -98,68 +96,6 @@ export type SpliceResult =
   | { markdown: string; spliced: true }
   /** The whole-file save, and why. */
   | { markdown: string; spliced: false; reason: SpliceFallback };
-
-/** One side of the comparison: its lines, and the top-level blocks among them. */
-interface Side {
-  lines: string[];
-  /** Each block's lines as `[start, end)`. Trailing blank lines belong to the gap after it. */
-  blocks: Array<[number, number]>;
-  /** The side's link reference definitions, as markdown-it collected them. */
-  references: Record<string, unknown> | undefined;
-}
-
-const isBlank = (line: string): boolean => /^[ \t]*$/.test(line);
-
-function linesOf(text: string): string[] {
-  if (text === "") return [];
-  const lines = text.split(LINE_BREAK);
-  // A final line break ends the last line; it does not start another.
-  if (lines[lines.length - 1] === "") lines.pop();
-  return lines;
-}
-
-/**
- * The top-level blocks: tokens at depth 0 that open or are a block and carry a
- * map. Depth is counted from `nesting` rather than read from `level`, because
- * an alert's title tokens are made inside a blockquote with level 0. The
- * section wrappers carry no map and are skipped. `null` if the maps ever
- * overlap, which the splice does not try to make sense of.
- */
-function sideOf(text: string, reading: MarkdownReading): Side | null {
-  const env: { references?: Record<string, unknown> } = {};
-  const tokens = parseMarkdown(text, env, reading);
-  const lines = linesOf(text);
-  const blocks: Array<[number, number]> = [];
-  let depth = 0;
-  for (const token of tokens) {
-    if (depth === 0 && token.nesting >= 0 && token.map) {
-      const start = token.map[0];
-      let end = Math.min(token.map[1], lines.length);
-      while (end > start && isBlank(lines[end - 1])) end--;
-      const previous = blocks[blocks.length - 1];
-      if (previous && start < previous[1]) return null;
-      if (end > start) blocks.push([start, end]);
-    }
-    depth += token.nesting;
-  }
-  return { lines, blocks, references: env.references };
-}
-
-/** Each block's canonical form, rendered alone with its side's references so a reference link still resolves. */
-function keysOf(side: Side, reading: MarkdownReading): string[] {
-  const memo = new Map<string, string>();
-  return side.blocks.map(([start, end]) => {
-    const text = `${side.lines.slice(start, end).join("\n")}\n`;
-    let key = memo.get(text);
-    if (key === undefined) {
-      // Over a prototype, so a definition the render meets is never written back to the side's own.
-      const env = side.references ? { references: Object.create(side.references) as object } : {};
-      key = htmlToMarkdown(renderMarkdownBody(text, env, reading));
-      memo.set(text, key);
-    }
-    return key;
-  });
-}
 
 /**
  * The index pairs `[base, edited]` of a longest common subsequence of the keys,
@@ -239,9 +175,10 @@ function commonSubsequence(baseKeys: string[], editedKeys: string[]): Array<[num
  * so it stays where it stood among the blocks that do. The base's leading gap
  * always stays. Its trailing gap stays, at the end, if its last block does, or
  * if it holds a definition: definitions written at the foot of a file serve
- * the blocks above, not the one they follow.
+ * the blocks above, not the one they follow. `written`, if given, is what to
+ * write for each of the edited side's lines.
  */
-function assemble(base: Side, edited: Side, pairs: Array<[number, number]>): string[] {
+function assemble(base: Side, edited: Side, pairs: Array<[number, number]>, written: string[] = edited.lines): string[] {
   const blocks = base.blocks;
   const baseOf = new Int32Array(edited.blocks.length).fill(-1);
   for (const [i, j] of pairs) baseOf[j] = i;
@@ -283,7 +220,7 @@ function assemble(base: Side, edited: Side, pairs: Array<[number, number]>): str
       out.push("");
     }
     if (i >= 0) emit(base.lines, blocks[i][0], blocks[i][1]);
-    else emit(edited.lines, edited.blocks[j][0], edited.blocks[j][1]);
+    else emit(written, edited.blocks[j][0], edited.blocks[j][1]);
     previous = i;
   }
 
@@ -348,25 +285,43 @@ export function wholeFileSave(base: string, editedHtml: string): string {
 export function spliceMarkdown(base: string, editedHtml: string, opts: { cacheKey?: string; rendererVersion?: unknown } = {}): SpliceResult {
   const whole = htmlToMarkdown(editedHtml);
   const { prefix, body } = splitFrontMatter(base);
-  if (drawnBefore(opts.rendererVersion, editedHtml)) {
-    const laid = lay("before", "", base, whole, opts.cacheKey === undefined ? undefined : `${opts.cacheKey}#before`);
-    if (laid.spliced && laid.markdown.startsWith(prefix)) return laid;
-  }
-  return lay("now", prefix, body, whole, opts.cacheKey);
+  const before = drawnBefore(opts.rendererVersion) ? readBefore(base, editedHtml, whole) : null;
+  if (!before) return lay(prefix, body, whole, opts.cacheKey, null);
+  return lay(prefix, body, before.text, opts.cacheKey === undefined ? undefined : `${opts.cacheKey}#before`, before);
 }
 
-/** The splice itself, of `whole` over `body`, both read by one renderer, under `prefix`, which neither shows. */
-function lay(reading: MarkdownReading, prefix: string, body: string, whole: string, cacheKey: string | undefined): SpliceResult {
+/**
+ * The splice itself, of `whole` over `body`, under `prefix`, which the page
+ * doesn't hold. `before` when the page is the earlier renderer's: both sides
+ * are then read as it read them, and what is written is today's Markdown.
+ */
+function lay(prefix: string, body: string, whole: string, cacheKey: string | undefined, before: PageBefore | null): SpliceResult {
+  const reading = before ? "before" : "now";
   const eol = lineEnding(prefix, body);
+  const finalNewline = body === "" || /[\r\n]$/.test(body);
   const file = (text: string): string => withFrontMatter(prefix, text, eol);
-  const fallback = (reason: SpliceFallback): SpliceResult => ({ markdown: wholeFile(prefix, body, whole), spliced: false, reason });
+  const joined = (lines: string[]): string => lines.join(eol) + (finalNewline && lines.length > 0 ? eol : "");
+  /** The base's lines and the edit's as a body, in the Markdown of now. */
+  const writtenOf = (side: Side, edited: Side, pairs: Array<[number, number]>): string => {
+    if (!before) return joined(assemble(side, edited, pairs));
+    const out = assemble(side, edited, pairs, before.written).flatMap((line) => line.split("\n"));
+    const lost = lostNotes(body, out.join("\n"), before.references);
+    return joined(lost.length > 0 ? [...out, "", ...lost] : out);
+  };
+  const fallback = (reason: SpliceFallback): SpliceResult => {
+    // An old page holds none of the base's footnotes, so its whole-file save still carries them over.
+    const side = before && sideOf(body, reading);
+    const edited = before && sideOf(whole, reading, before.references);
+    return { markdown: side && edited ? file(writtenOf(side, edited, [])) : wholeFile(prefix, body, whole), spliced: false, reason };
+  };
   // Either side over the limit: a splice costs several times the whole-file
   // save, and the edit, not only the base, can be large.
   if (body.length > SPLICE_MAX_CHARS || whole.length > SPLICE_MAX_CHARS) return fallback("fallback-oversize");
 
   // What a file means, read back as the product reads it. The title only fills
   // <title>, which the serializer drops; naming one spares a second parse.
-  const canon = (text: string): string => htmlToMarkdown(reading === "now" ? renderMarkdown(file(text), { title: "-" }).html : renderMarkdownBody(text, {}, reading));
+  const canon = (text: string): string =>
+    htmlToMarkdown(before ? renderMarkdownBody(text, envOf(before.references), reading) : renderMarkdown(file(text), { title: "-" }).html);
   const target = canon(whole);
   const cached = cacheKey === undefined ? undefined : analyses.get(cacheKey);
   const analysis: BaseAnalysis = cached !== undefined && cached.body === body ? cached : { body, meaning: canon(body) };
@@ -381,14 +336,12 @@ function lay(reading: MarkdownReading, prefix: string, body: string, whole: stri
     analysis.blocks = side ? { side, keys: keysOf(side, reading) } : null;
     keep();
   }
-  const editedSide = sideOf(whole, reading);
+  const editedSide = sideOf(whole, reading, before?.references);
   if (!analysis.blocks || !editedSide) return fallback("fallback-refused");
 
   const pairs = commonSubsequence(analysis.blocks.keys, keysOf(editedSide, reading));
   if (!pairs) return fallback("fallback-block-pairs");
-  const out = assemble(analysis.blocks.side, editedSide, pairs);
-  const finalNewline = body === "" || /[\r\n]$/.test(body);
-  const spliced = out.join(eol) + (finalNewline && out.length > 0 ? eol : "");
-  if (canon(spliced) !== target) return fallback("fallback-refused");
-  return { markdown: file(spliced), spliced: true };
+  const { side } = analysis.blocks;
+  if (canon(joined(assemble(side, editedSide, pairs))) !== target) return fallback("fallback-refused");
+  return { markdown: file(writtenOf(side, editedSide, pairs)), spliced: true };
 }

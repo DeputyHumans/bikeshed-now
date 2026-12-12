@@ -37,20 +37,6 @@ import { MARKDOWN_DESIGN_THEME_CSS, MARKDOWN_THEME_CSS, MARKDOWN_THEME_ID } from
  */
 export const RENDERER_VERSION = "markdown-it@14.3.3+bikeshed-2";
 
-/**
- * Whether a page was drawn as Markdown was read before `bikeshed-2`: front
- * matter shown as text, an alert as a plain quote, a footnote's text as a
- * link's target. Its version says which renderer made it; the page says so
- * too, by its stylesheet, since a draft over that version is drawn by this
- * one. Both must, or it is read as a page of now.
- */
-export function drawnBefore(rendererVersion: unknown, html: string): boolean {
-  const n = typeof rendererVersion === "string" ? /\+bikeshed-(\d+)$/.exec(rendererVersion) : null;
-  if (!n || Number(n[1]) >= 2) return false;
-  const style = html.indexOf(`<style id="${MARKDOWN_THEME_ID}">`);
-  return style >= 0 && !html.slice(style, html.indexOf("</style>", style)).includes(".markdown-alert-title");
-}
-
 /** Ids the renderer emits itself, reserved so a heading cannot collide with one. */
 const RESERVED_IDS = ["preamble"];
 
@@ -294,7 +280,7 @@ let before: MarkdownIt | null = null;
 
 export type MarkdownToken = ReturnType<MarkdownIt["parse"]>[number];
 
-/** How a page was read from its source: as this renderer reads it, or as the one before `bikeshed-2` did (`drawnBefore`). */
+/** How a page was read from its source: as this renderer reads it, or as the one before `bikeshed-2` did (drawnbefore.ts). */
 export type MarkdownReading = "now" | "before";
 
 function readerOf(reading: MarkdownReading): MarkdownIt {
