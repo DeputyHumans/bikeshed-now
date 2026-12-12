@@ -565,6 +565,25 @@ The emulator and the e2e fake prove what Bikeshed sends and how it reads an answ
 - **A first import.** A path holding a few hundred pages, bundles and pictures, connected to an empty folder, comes in loop after loop under GitHub's own limits, the folder counting down "Bringing in *n* more from GitHub.", every page either synced or listed with why, and the pass after it writes nothing back to GitHub.
 - **The release gate: a first export under GitHub's real limits.** A first export of 300 documents and 2,000 files, with GitHub's own rate limits, the second between uploads and any `retryAt` its answers set, finishes in under an hour, every document `synced`, with no pass failing for anything but a rate limit. It is the gate before the switch goes to `everyone`: if it doesn't pass, sending is not ready for `everyone`, however the rest looks.
 
+#### 10. Rolling this release back
+
+This is about the release that brought GitHub sync, which also changed how Markdown is rendered and saved. Don't simply revert it.
+
+- **Trouble with the sync:** set the switch to `off` and deploy functions ([step 5](#5-turn-it-off)). Nothing is deleted, on either side.
+- **Trouble with saving or rendering Markdown:** fix it and release the fix.
+
+**Why a plain revert loses text.** This release hides a page's front matter, the `title:` lines at the top of the file, instead of showing it as text. The code before it makes the whole file again from the page in the editor. Once this release has rendered a page, that page no longer shows its front matter, so the first browser edit under the older code would save the file without it, and nobody would be told. The versions before that edit still hold it.
+
+**If a revert can't be avoided,** keep these from this release, all of them under `functions/src/`, and revert the rest:
+
+- `lib/markdown/`, the whole directory
+- `lib/draftcontent.ts`, `lib/prolog.ts` and `lib/sizedcache.ts`
+- `lib/draft.ts`, `lib/describe.ts` and `endpoints/editing.ts`
+- `lib/design/sourcefile.ts`, which does the same for `AGENTS.md`, `DESIGN.md` and `VOICE.md`
+- the one constant `SAVES_DRAFTS` in `endpoints/runtime.ts`
+
+That set builds on the code before this release. Two checks then fail, and only because they compare lists: SPEC §8's list of source files, and the list of functions given more memory. Bring both up to date, then run `npm run verify` before you push.
+
 ### The guides at `/docs` and `/docs/developers`
 
 Every deployment redirects (`302`) `/docs` to `/d/docs` and `/docs/developers` to `/d/docs-developers`. Both are ordinary documents whose sources are `content/docs` and `content/docs-developers`, so until a deployment publishes them, both land on "Not here".
