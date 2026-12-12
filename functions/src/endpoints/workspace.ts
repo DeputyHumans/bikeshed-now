@@ -920,9 +920,11 @@ export const organize = onRequest(PLAIN, async (req, res) => {
       ownerEmail?: string;
     };
     const proof = await linkProofFor(ref, data, caller, null);
-    if (!canEdit(data, caller, proof)) {
+    // A file's name is its editors' alone, by renameFile's own test, asked before the marker below: somebody open editing lets
+    // in is refused in the same words whether or not the document is synced.
+    if (op === "fileName" ? !isDocEditor(data, caller.uid, caller.emailLower) : !canEdit(data, caller, proof)) {
       const status = refusal(data, caller, proof);
-      // A reader renaming its file is told whose it is, in renameFile's words; every other refusal here says nothing.
+      // Whoever reads it and renames its file is told whose it is, in renameFile's words; every other refusal here says nothing.
       if (op === "fileName" && status === 403) res.status(403).json({ error: FILE_NAME_EDITORS });
       else res.status(status).end();
       return;

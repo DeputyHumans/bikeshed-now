@@ -3750,6 +3750,65 @@ test("an owner's dry run never names the listing their document syncs through no
   assert.deepEqual([w.files()["docs/Guides/memo.md"], w.files()["docs/memo.md"]], [undefined, "# Memo\n"]);
 });
 
+/** A mapping Disconnect was asked of, whose tree keeps its markers until a pass has walked it. */
+const disconnecting = (w, root) => Object.assign(w.mapping(root), { state: "removing" });
+
+test("an owner's dry run into a folder whose sync is being disconnected says nothing of GitHub, where nothing goes, and into a paused one still says it goes, as it does once resumed", async () => {
+  const w = world();
+  anasOwn(w);
+  disconnecting(w, "hb");
+  assert.ok(w.store.get("folders/guides").sync, "its marker isn't cleared yet");
+  assert.equal("github" in (await anaMoves(w, "guides", { dryRun: true })).answer, false);
+  await anaMoves(w, "guides");
+  await w.pass();
+  assert.equal(w.files()["docs/Guides/memo.md"], undefined, "and it never goes");
+
+  const p = world();
+  anasOwn(p);
+  Object.assign(p.mapping("hb"), { state: "paused", reason: "by-owner" });
+  assert.deepEqual((await anaMoves(p, "guides", { dryRun: true })).answer.github, { withheld: false });
+  await anaMoves(p, "guides");
+  await p.pass();
+  assert.equal(p.files()["docs/Guides/memo.md"], undefined, "it waits while the folder is paused");
+  Object.assign(p.mapping("hb"), { state: "connected" });
+  delete p.mapping("hb").reason;
+  p.clock += MIN;
+  await p.pass();
+  assert.equal(p.files()["docs/Guides/memo.md"], "# Memo\n", "and goes once it is resumed");
+});
+
+test("a filing's dry run into a folder whose sync is being disconnected says nothing of GitHub, where nothing goes", async () => {
+  const w = world();
+  await bens(w, "travel");
+  disconnecting(w, "hb");
+  assert.equal("github" in (await file(w, "travel", { folder: "guides", role: "editor", dryRun: true })), false);
+  await file(w, "travel", { folder: "guides", role: "editor" });
+  await w.pass();
+  assert.equal(w.files()["docs/Guides/travel.md"], undefined, "and it never goes");
+});
+
+test("a filing's dry run never names a folder being disconnected as where the document syncs through: it says what this folder's repository does, and the send then sends it from here", async () => {
+  const w = world({ maps: ["hb", "ben"] });
+  await bens(w, "travel", { home: "ben-notes" });
+  await w.pass();
+  assert.equal(w.files()["ben/travel.md"], "# Travel\n");
+  disconnecting(w, "ben-notes");
+  assert.deepEqual((await file(w, "travel", { folder: "guides", role: "editor", dryRun: true })).github, { withheld: false });
+  await file(w, "travel", { folder: "guides", role: "editor" });
+  for (let i = 0; i < 3; i++) {
+    w.clock += MIN;
+    await w.pass();
+  }
+  assert.equal(w.doc("travel").sync.via, "guides", "its home's marker gone, it syncs through Dana's listing");
+  assert.equal(w.files()["docs/Guides/travel.md"], "# Travel\n");
+  // Both going: nothing is said of either.
+  const both = world({ maps: ["hb", "ben"] });
+  await bens(both, "travel", { home: "ben-notes" });
+  disconnecting(both, "ben-notes");
+  disconnecting(both, "hb");
+  assert.equal("github" in (await file(both, "travel", { folder: "guides", role: "editor", dryRun: true })), false);
+});
+
 test("an owner's dry run into a synced folder whose connection is gone says nothing of GitHub", async () => {
   const w = world();
   anasOwn(w);

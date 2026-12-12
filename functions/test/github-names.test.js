@@ -668,6 +668,34 @@ test("the fileName op refuses a wrong extension, a reserved stem, a path and a n
   assert.equal((await world(TYPED).post(organize, { kind: "doc", id: "hb-gone", op: "fileName", name: "back.md" })).status, 409);
 });
 
+test("the fileName op answers somebody open editing lets in the same of a synced document and an unsynced one, frozen or not, and an editor what is wrong", async () => {
+  const passer = { uid: "u-pa", email: "pa@example.com", email_verified: true };
+  const ask = async (id, more = {}, session = passer) => {
+    const w = world({ ...TYPED, [`docs/${id}`]: { ...TYPED[`docs/${id}`], visibility: "public", publicEdit: true, ...more } });
+    const before = w.snapshot();
+    await w.ops.reset();
+    const got = answer(await withFakeAdmin({ db: w.ops.db, sessions: { r: session } }, () => invoke(organize, { headers: { cookie: "__session=r" }, body: { kind: "doc", id, op: "fileName", name: "mine.txt" } })));
+    const reads = w.ops.counts().reads;
+    assert.equal(w.snapshot(), before, `${id}: nothing written`);
+    return { ...got, reads };
+  };
+  assert.ok(TYPED["docs/hb-guide"].sync && !TYPED["docs/plain-doc"].sync, "one synced, one not");
+  const synced = await ask("hb-guide");
+  assert.deepEqual([synced.status, synced.body], [403, { error: EDITORS_ONLY }]);
+  assert.deepEqual(await ask("plain-doc"), synced, "the same answer for the same reads");
+  // Past its date, the same of both too.
+  const expired = { expiresAt: Timestamp.fromMillis(Date.now() - 60_000) };
+  assert.deepEqual(await ask("plain-doc", expired), await ask("hb-guide", expired));
+  // Its owner keeps each refusal, and a frozen one says the same of both.
+  const own = async (id, more) => (({ status, body }) => ({ status, body }))(await ask(id, more, { uid: owner.uid, email: owner.email, email_verified: true }));
+  assert.deepEqual(await own("hb-guide"), { status: 409, body: { error: "A Markdown document's file name ends in .md or .markdown." } });
+  assert.deepEqual(await own("plain-doc"), { status: 409, body: { error: NOT_SYNCED } });
+  const frozen = await own("hb-guide", expired);
+  assert.equal(frozen.status, 409);
+  assert.match(JSON.stringify(frozen.body), /expired/);
+  assert.deepEqual(await own("plain-doc", expired), frozen);
+});
+
 test("a template's file name takes no extension rule, and only a typed document's rename reads its version", async () => {
   const w = world(TYPED);
   await w.ops.reset();

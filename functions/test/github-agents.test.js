@@ -426,8 +426,9 @@ async function withFlag(value, fn) {
   }
 }
 
-/** The repository's visibility, as a pass writes it on the connection and on the root's marker. */
+/** The repository's visibility, as a pass writes it on the connection and on the root's marker, beside R's own mapping. */
 function repoIs(store, visibility) {
+  store.set(`githubConnections/${C1}/mappings/R`, { folderId: "R", path: "docs", state: "connected" });
   store.set(`githubConnections/${C1}`, { ...store.get(`githubConnections/${C1}`), visibility, private: visibility === "private" });
   store.set("folders/R", { ...store.get("folders/R"), sync: { ...store.get("folders/R").sync, visibility } });
 }
@@ -482,6 +483,31 @@ test("rename_document fileName is refused for an open editor and for a reader, i
     assert.equal(await message(call("rename_document", STRANGER, { id: "plan", fileName: "stranger.md" })), EDITORS, "an open editor");
     assert.equal(store.get("docs/plan").fileName, "plan.md");
     assert.equal(eventsOf(store, "plan").filter((e) => e.type === "file.renamed").length, 0);
+  });
+});
+
+test("rename_document fileName tells somebody open editing lets in the same of a synced document and an unsynced one, frozen or not, and an editor what is wrong", async () => {
+  await withWorld(async ({ db, call, publish, patch }) => {
+    await publish("plan", "R");
+    await publish("plain", "P");
+    for (const id of ["plan", "plain"]) patch(id, { fileName: "a.md", visibility: "public", publicEdit: true });
+    const told = async (id, caller) => {
+      const ops = countOps(db);
+      const error = await message(call("rename_document", caller, { id, fileName: "b.txt" }, ops.db));
+      return { error: error.replaceAll(id, "ID"), reads: ops.counts().reads };
+    };
+    const synced = await told("plan", STRANGER);
+    assert.equal(synced.error, "Only the document's editors can change its file name.");
+    assert.deepEqual(await told("plain", STRANGER), synced, "the same words for the same reads");
+    // Its editors keep each refusal.
+    assert.equal((await told("plan", OWNER)).error, "A Markdown document's file name ends in .md or .markdown.");
+    assert.equal((await told("plain", OWNER)).error, "Only a document in a folder synced with GitHub has a file name.");
+    // Past its date: absent to the stranger, frozen to its owner, synced or not.
+    for (const id of ["plan", "plain"]) patch(id, { expiresAt: Timestamp.fromMillis(Date.now() - 60_000) });
+    assert.deepEqual(await told("plain", STRANGER), await told("plan", STRANGER));
+    const frozen = await told("plan", OWNER);
+    assert.match(frozen.error, /has expired/);
+    assert.equal((await told("plain", OWNER)).error, frozen.error);
   });
 });
 

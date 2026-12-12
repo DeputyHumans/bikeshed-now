@@ -6,6 +6,7 @@ import {
   canEdit,
   canEditFolder,
   canReadFolder,
+  isDocEditor,
   isTrashed,
   type FolderAclData,
 } from "../../lib/acl";
@@ -330,9 +331,10 @@ export const FOLDER_TOOLS: ToolDefinition[] = [
       // link key either (POST /organize); the address is the owner's alone.
       const { id, ref, snap, data, proof } = await loadDoc(ctx, str(args, "id"));
       if (asksFile) {
-        // As POST /organize's fileName op: whoever may not edit it is told whose it is, a frozen document refused as every
+        // As POST /organize's fileName op: anybody but its editors, by renameFile's own test, is told whose it is, so somebody
+        // open editing lets in never learns from the words whether it is synced. Then a frozen document is refused as every
         // write is, then the marker on the record just read, so outside every tree it reads nothing more (SPEC §2, §27).
-        if (!canEdit(data, ctx.caller, proof)) throw new Error(FILE_NAME_EDITORS);
+        if (!isDocEditor(data, ctx.caller.uid, ctx.caller.emailLower)) throw new Error(FILE_NAME_EDITORS);
         refuseIfFrozen(data);
         if (!markerOf(data)) throw new Error(NO_FILE_NAME);
         const fileName = await renameFile(ctx, id, typeof args.fileName === "string" ? args.fileName : "", { typed: true });

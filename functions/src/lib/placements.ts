@@ -34,6 +34,7 @@ import { asDocId, docRef as docRefOf } from "./address";
 import { githubSync } from "../config";
 import { repoMayHold } from "./github/connect";
 import { Moved } from "./github/kicks";
+import { markerOf, type SyncMarker } from "./github/marker";
 import { safeSegment } from "./http";
 import { linkProofFor } from "./linkgrant";
 
@@ -248,7 +249,7 @@ export async function fileDocument(
       write: async (change, events) => { shifts = await apply(ctx, ref, change, events, dryRun); },
     });
     // Only into a folder in a synced tree, whose marker the target read carries: any other move reads and answers nothing more (O4).
-    const github = dryRun && target.id !== null && target.marker ? await homeThere(ctx, target.marker.conn) : undefined;
+    const github = dryRun && target.id !== null && target.marker ? await homeThere(ctx, target.marker) : undefined;
     return { kind: "home", folder: target.id, role: null, ...shifts, dryRun, ...(github ? { github } : {}) };
   }
 
@@ -344,7 +345,7 @@ export async function fileDocument(
   // What the Move dialog says of GitHub is the server's own decision, asked only of a folder in a synced tree (O3), and said
   // on every channel: a dry run is how an agent tells its person who gains access first, and a repository's readers are
   // among them. Outside every tree it reads and answers nothing, so an unsynced filing answers as it always did (O4).
-  const github = dryRun && target.id !== null && gave !== null && target.marker ? await githubThere(ctx, target.id, target.marker.conn, next, data) : undefined;
+  const github = dryRun && target.id !== null && gave !== null && target.marker ? await githubThere(ctx, target.id, target.marker, next, data) : undefined;
   return { kind: target.id === null ? "unplaced" : "placed", folder: target.id, role: gave, ...shifts, dryRun, ...(github ? { github } : {}) };
 }
 
@@ -355,17 +356,18 @@ export async function fileDocument(
  * (ruling R45): its home in a synced tree, or the oldest listing that gives
  * access. When that would be another folder, held or refused there or not,
  * nothing goes from this one: `through` names it, from the marker the dry run
- * worked out with no read of its own. Otherwise, whether this folder's
+ * worked out, unless that folder's sync is being removed: its markers go, and
+ * the document then syncs from here. Otherwise, whether this folder's
  * repository would withhold it, by the rule the send holds it by
- * (`repoMayHold`, rulings R47, R55): its connection is read, and the
- * document's home folder only when that decides; nothing for a connection
- * that is gone. While the flag is off it adds `paused`: the tree waits, as a
- * paused one does.
+ * (`repoMayHold`, rulings R47, R55): its connection and its mapping are read
+ * (`syncingConnection`), and the document's home folder only when that
+ * decides; nothing where nothing goes any more. While the flag is off it adds
+ * `paused`: the tree waits, as a paused one does.
  */
 async function githubThere(
   ctx: ManagementContext,
   folderId: string,
-  conn: string,
+  there: SyncMarker,
   next: Record<string, unknown> | undefined,
   data: Data,
 ): Promise<{ withheld: boolean; paused?: true } | { through: string } | undefined> {
@@ -374,9 +376,9 @@ async function githubThere(
     // A `via` it keeps or gains is the listing it syncs through; none, or one being deleted, means its home.
     const via = (marker as Record<string, unknown>).via;
     const through = typeof via === "string" ? via : typeof data.folderId === "string" ? data.folderId : null;
-    if (through !== null && through !== folderId) return { through };
+    if (through !== null && through !== folderId && (await syncingConnection(ctx, markerOf({ sync: marker })))) return { through };
   }
-  const found = await connectionOf(ctx, conn);
+  const found = await syncingConnection(ctx, there);
   return found && sendWouldHold(ctx.db, found, data);
 }
 
@@ -387,18 +389,26 @@ async function githubThere(
  * never `withheld`, since the send holds back from a public repository only a
  * document somebody filed (`d.placed`, `lib/github/send.ts`): one at home
  * goes with its folder, which pauses whole when it may not be there. Within
- * one tree the file moves; it still goes. One read, the connection's, so
- * nothing is said for one that is gone; `paused` while the flag is off, as
- * for a filing.
+ * one tree the file moves; it still goes. Two reads, the connection and the
+ * mapping, so nothing is said where nothing goes any more
+ * (`syncingConnection`); `paused` while the flag is off, as for a filing.
  */
-async function homeThere(ctx: ManagementContext, conn: string): Promise<{ withheld: false; paused?: true } | undefined> {
-  if (!(await connectionOf(ctx, conn))) return undefined;
+async function homeThere(ctx: ManagementContext, there: SyncMarker): Promise<{ withheld: false; paused?: true } | undefined> {
+  if (!(await syncingConnection(ctx, there))) return undefined;
   return githubSync() === "off" ? { withheld: false, paused: true } : { withheld: false };
 }
 
-/** The connection a marker names, or undefined for one that is gone. */
-async function connectionOf(ctx: ManagementContext, conn: string): Promise<Data | undefined> {
-  return safeSegment(conn) ? (await ctx.db.collection("githubConnections").doc(conn).get()).data() : undefined;
+/**
+ * The connection a marker names while its mapping still syncs, paused or not,
+ * since a paused one sends once it is resumed; or undefined, for a connection
+ * or a mapping that is gone, and for a mapping being removed, whose tree
+ * keeps its markers until a pass has walked it and sends nothing meanwhile.
+ */
+async function syncingConnection(ctx: ManagementContext, marker: SyncMarker | null): Promise<Data | undefined> {
+  if (!marker || !safeSegment(marker.conn) || !safeSegment(marker.root)) return undefined;
+  const ref = ctx.db.collection("githubConnections").doc(marker.conn);
+  const [connection, mapping] = await ctx.db.getAll(ref, ref.collection("mappings").doc(marker.root));
+  return mapping.exists && mapping.data()?.state !== "removing" ? connection.data() : undefined;
 }
 
 /**
