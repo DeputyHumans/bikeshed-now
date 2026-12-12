@@ -13,6 +13,8 @@ export interface Shown {
    * compares two drawings: alone, none of them says anything.
    */
   counts: Map<string, number>;
+  /** The notes written out, in order: each label with its words, both as `counts` names them. */
+  notes: { label: string; words: string }[];
   /** Each block of text in order, with the section it stands in: `section|element|words`. */
   blocks: string[];
   /** The text of the renderer's own stylesheet, when the page came with one. */
@@ -49,6 +51,7 @@ function sectionOf(node: PageNode): string {
  */
 export function shownBy(html: string, themeId: string): Shown {
   const counts = new Map<string, number>();
+  const notes: Shown["notes"] = [];
   const blocks: string[] = [];
   let theme: string | null = null;
   const note = (key: string): void => void counts.set(key, (counts.get(key) ?? 0) + 1);
@@ -61,8 +64,10 @@ export function shownBy(html: string, themeId: string): Shown {
       if (tag === "P" && text.startsWith("[^")) {
         const labels = Array.from(text.matchAll(LABEL)).filter((m) => m[2] !== "");
         labels.forEach((m, i) => {
+          const words = text.slice(m.index + m[0].length, labels[i + 1]?.index).trim();
+          notes.push({ label: m[1], words });
           note(`note ${m[1]}`);
-          note(`words ${text.slice(m.index + m[0].length, labels[i + 1]?.index).trim()}`);
+          note(`words ${words}`);
         });
       }
     } else if (tag === "BLOCKQUOTE") {
@@ -89,5 +94,5 @@ export function shownBy(html: string, themeId: string): Shown {
     return "";
   };
   if (html !== "") walker.turndown(html);
-  return { counts, blocks, theme };
+  return { counts, notes, blocks, theme };
 }

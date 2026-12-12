@@ -32,7 +32,10 @@ import { MARKDOWN_THEME_ID } from "./theme";
  * drawings show a different number of times counts, up to the difference: a
  * literal marker, a label in code or a sample of our own markup is in both and
  * says nothing. What the body shows is compared, never what it lacks, since a
- * person deletes things from either.
+ * person deletes things from either. Two things are no sign of today's drawing
+ * whatever they weigh: a note typed again while the link to it still stands,
+ * as only the old page hides one, and any of it beside the front matter's own
+ * drawing, which today's renderer never makes.
  *
  * When nothing tells, the page is read as the old one. That keeps a definition
  * the page never showed, where the other reading would lose it; today's page
@@ -71,7 +74,7 @@ export interface PageBefore {
 const normal = (label: string): string => label.trim().replace(/\s+/g, " ").toLowerCase().toUpperCase();
 
 /** A footnote reference as the serializer writes the old drawing's link, up to its target. */
-const NOTE_LINK = /\[(\^(?:\\.|[^\]\\\s])+)\](?=\()/g;
+const NOTE_LINK = /(?<!\\)\[(\^(?:\\.|[^\]\\\s])+)\](?=\()/g;
 /** A footnote label nobody's link holds: what today's page shows. */
 const NOTE_TEXT = /\[(\^(?:\\.|[^\]\\\s])+)\](?![(:])/g;
 const unescape = (text: string): string => text.replace(/\\([!-/:-@[-`{-~])/g, "$1");
@@ -144,8 +147,9 @@ interface BaseBefore {
   placed: string[];
   /** What the body's two drawings show a different number of times. */
   telling: Telling[];
-  /** What the old drawing of the body shows, when today's shows something else. */
+  /** What the body's drawings show, when the two differ. */
   asBefore: Shown | null;
+  asNow: Shown | null;
   /** When the closing fence ran on into the body's first words: the last block of the drawing with those words, and the words alone. */
   runOn: { whole: string; body: string } | null;
 }
@@ -163,11 +167,28 @@ function tellingOf(before: Shown, now: Shown): Telling[] {
     .filter((t) => t.before !== t.now);
 }
 
+/** Whether a page still has a link only the old renderer drew, to this footnote or by its label. */
+function stillLinked(label: string, was: BaseBefore, page: Shown): boolean {
+  const href = was.references?.[label]?.href;
+  if (href === undefined) return false;
+  return was.telling.some(({ what, before, now }) => {
+    if (before <= now || (page.counts.get(what) ?? 0) <= now) return false;
+    const [kind, to, ...words] = what.split(" ");
+    return (kind === "link" || kind === "image") && (to === href || normal(words.join(" ")) === label);
+  });
+}
+
 /** How much of what only the old drawing shows is on a page, how much of what only today's does, and how much there could be of that. */
-function weigh(telling: Telling[], page: Shown): { old: number; now: number; all: number } {
+function weigh(was: BaseBefore, page: Shown): { old: number; now: number; all: number } {
   const sum = { old: 0, now: 0, all: 0 };
-  for (const { what, before, now } of telling) {
-    const held = Math.max(0, (page.counts.get(what) ?? 0) - Math.min(before, now));
+  // A note beside the link to it was typed by somebody who saw none, and is no sign of either drawing.
+  const counts = new Map(page.counts);
+  for (const { label, words } of page.notes) {
+    if (!stillLinked(normal(label), was, page)) continue;
+    for (const what of [`note ${label}`, `words ${words}`]) counts.set(what, (counts.get(what) ?? 0) - 1);
+  }
+  for (const { what, before, now } of was.telling) {
+    const held = Math.max(0, (counts.get(what) ?? 0) - Math.min(before, now));
     if (before > now) sum.old += Math.min(held, before - now);
     else if (!what.startsWith("words ")) {
       sum.now += Math.min(held, now - before);
@@ -236,7 +257,7 @@ function baseBefore(front: string, whole: string): BaseBefore | null {
     telling.flatMap(({ what }) => (what.startsWith("alert ") && !asNow?.counts.has(`marker ${what.slice(6)}`) ? [what.slice(6)] : [])),
   );
 
-  const base: BaseBefore = { prefix, body, references, notes, alerts, drawing: [], own: 0, placed: [], telling, asBefore, runOn: null };
+  const base: BaseBefore = { prefix, body, references, notes, alerts, drawing: [], own: 0, placed: [], telling, asBefore, asNow, runOn: null };
   if (prefix !== "") {
     const drawn = keyOf(prefix, references, "before");
     const drawnSide = sideOf(drawn, "before", references);
@@ -288,12 +309,12 @@ function labelLines(text: string, lines: string[]): { labelled: number[]; notes:
   return found;
 }
 
-/** Whether a page shows the front matter as the renderer drew it: its blocks in a row, each in the section it was put in. */
-function showsDrawing(page: Shown, was: BaseBefore): boolean {
+/** How often a page shows the front matter as the renderer drew it: its blocks in a row, each in the section it was put in. */
+function drawingsOn(page: Shown, was: BaseBefore): number {
   const last = was.placed.length - 1;
-  return page.blocks.some((_, at) =>
+  return page.blocks.filter((_, at) =>
     was.placed.every((block, k) => page.blocks[at + k] === block || (k === last && was.runOn !== null && page.blocks[at + k]?.startsWith(`${block} `))),
-  );
+  ).length;
 }
 
 /**
@@ -306,10 +327,14 @@ export function readBefore(base: string, editedHtml: string, whole: string): Pag
   const was = baseBefore(prefix, body);
   if (!was) return null;
   const page = shownBy(editedHtml, MARKDOWN_THEME_ID);
-  const { old, now, all } = weigh(was.telling, page);
+  const { old, now, all } = weigh(was, page);
   // The old renderer's own page. Only a post put together by hand has today's body in it, and that body shows it whole.
   const own = page.theme !== null && !page.theme.includes(ONLY_IN_THEME_NOW);
-  if (own ? old === 0 && all > 0 && now >= all : now > old) return null;
+  const drawings = was.drawing.length > 0 ? drawingsOn(page, was) : 0;
+  // Today's renderer draws no front matter, so a page that shows it, more often than the body itself has the same blocks,
+  // is the old one whatever else it holds. Rules alone say nothing: a person puts those at the top of either.
+  const front = letters(was.drawing.join("")) !== "" && drawings > (was.asNow ? drawingsOn(was.asNow, was) : 0);
+  if (!front && (own ? old === 0 && all > 0 && now >= all : now > old)) return null;
 
   let lines = linesOf(whole);
   // A line that only looks like a definition is the page's text, which the old renderer wrote escaped.
@@ -335,7 +360,7 @@ export function readBefore(base: string, editedHtml: string, whole: string): Pag
   }
   // The drawing is the front matter's, which stays above the page as it is, so it isn't the page's to write.
   // The same words typed by a person are: on a page nothing else tells, only where the renderer put them are they its own.
-  if (was.drawing.length > 0 && (own || old > now || showsDrawing(page, was))) {
+  if (was.drawing.length > 0 && (own || old > now || drawings > 0)) {
     let side = sideOf(`${lines.join("\n")}\n`, "before", was.references);
     const cut = side && runOnCut(side, was);
     if (side && cut) {

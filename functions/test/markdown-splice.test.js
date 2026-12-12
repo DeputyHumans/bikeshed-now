@@ -484,6 +484,84 @@ test("a note typed for a footnote the old page shows as a link takes the place o
   assert.match(save(bare.source, bare.html.replace("A claim.", "One claim.")).markdown, /^\[\^2\]: A whole sentence\.$/m);
 });
 
+/** An old page a person went on with, saved over as many sessions as there are `changes`: each edits the body the live log kept. */
+function sessions(source, changes) {
+  const { renderMarkdownBody } = require("../lib/lib/markdown/render.js");
+  let html = drawn("yaml").html.replace(/<main>[\s\S]*<\/main>/, () => `<main>\n${renderMarkdownBody(source, {}, "before")}</main>`);
+  return changes.map((change, i) => {
+    html = change(html);
+    return save(source, i === 0 ? html : reopened(source, html)).markdown;
+  });
+}
+
+test("a footnote typed again on an old page counts once, so the next sessions keep the front matter out of the page and the reference a reference", () => {
+  const same = (h) => h;
+  const foot = (...notes) => (h) => h.replace("</main>", () => `${notes.map((n) => `<p>${n}</p>`).join("")}</main>`);
+  for (const front of ["---\ntitle: Plan\n---\n\n", '+++\ntitle = "T"\n+++\n\n', "---\n---\n\n", ""]) {
+    const source = `${front}Claim.[^1]\n\n[^1]: https://a.b/c\n\nSome words.\n`;
+    const foots = {
+      "the same note": [foot("[^1]: https://a.b/c"), `${front}Claim.[^1]\n\nSome words.\n\n[^1]: https://a.b/c\n`],
+      "other words, and one more reference": [(h) => foot("[^1]: Mine.")(h.replace("Some words", "Some[^1] words")), `${front}Claim.[^1]\n\nSome[^1] words.\n\n[^1]: Mine.\n`],
+      "the same note, and one more reference": [(h) => foot("[^1]: https://a.b/c")(h.replace("Some words", "Some[^1] words")), `${front}Claim.[^1]\n\nSome[^1] words.\n\n[^1]: https://a.b/c\n`],
+    };
+    for (const [what, [change, want]] of Object.entries(foots)) {
+      const saved = sessions(source, [change, same, (h) => h.replace("words.", "lines.")]);
+      assert.deepEqual(saved.map((m) => m.trimEnd()), [want, want, want.replace("words.", "lines.")].map((m) => m.trimEnd()), JSON.stringify([front, what]));
+    }
+  }
+  // Two in a row were drawn as one link, by the first one's label to the second's note.
+  const pair = "---\ntitle: Plan\n---\n\nClaim.[^1][^2]\n\n[^1]: One.\n[^2]: Two.\n\nSome words.\n";
+  for (const markdown of sessions(pair, [foot("[^1]: One.", "[^2]: Two."), same, same])) {
+    assert.equal(markdown, "---\ntitle: Plan\n---\n\nClaim.[^1][^2]\n\nSome words.\n\n[^1]: One.\n\n[^2]: Two.\n");
+  }
+});
+
+test("a page that shows the front matter's drawing is the old one, whatever else was typed on it", () => {
+  const { renderMarkdown } = require("../lib/lib/markdown/render.js");
+  const source = "---\ntitle: Plan\n---\n\nClaim.[^1]\n\n[^1]: Source.\n\nSome words here.\n";
+  // The link deleted, its label and its note typed: but for the front matter, what is left is today's drawing.
+  const typed = (h) => h.replace(/<a [^>]*>\^1<\/a>/, "[^1]").replace("</main>", "<p>[^1]: Source.</p></main>");
+  for (const markdown of sessions(source, [typed, (h) => h, (h) => h])) {
+    assert.equal(markdown, "---\ntitle: Plan\n---\n\nClaim.[^1]\n\nSome words here.\n\n[^1]: Source.\n");
+  }
+  // The body's own copy of those blocks is in today's drawing too, and rules at the top are anybody's.
+  const twice = source.replace("Claim", "---\n\n## title: Plan\n\nClaim");
+  const now = renderMarkdown(twice, { title: "Plan" }).html;
+  assert.equal(save(twice, now.replace("<p>[^1]: Source.</p>", "")).markdown, twice.replace("\n[^1]: Source.\n", ""));
+  const empty = "---\n---\n\nClaim.[^1]\n\n[^1]: Source.\n\nSome words here.\n";
+  const ruled = renderMarkdown(empty, { title: "Plan" }).html.replace("<p>Claim", "<hr><hr><p>Claim");
+  assert.equal(save(empty, ruled).markdown, empty.replace("Claim", "---\n\n---\n\nClaim"));
+});
+
+test("an empty front matter's rules are the page's own anywhere but at the top", () => {
+  const { renderMarkdown } = require("../lib/lib/markdown/render.js");
+  const source = "---\n---\n\nA claim.\n\n---\n\n---\n\nSome words here.\n";
+  const draft = renderMarkdown(source, { title: "Plan" }).html;
+  assert.equal(save(source, draft.replace("A claim", "One claim")).markdown, source.replace("A claim", "One claim"));
+});
+
+test("an old page with an alert written as HTML is its source, even where the serializer's words for the rest mean something else", () => {
+  const { renderMarkdownBody } = require("../lib/lib/markdown/render.js");
+  const alert = '<blockquote class="markdown-alert markdown-alert-tip">\n<p class="markdown-alert-title">Tip</p>\n<p>Pasted</p>\n</blockquote>';
+  for (const html of ["<em>a</em><em>b</em>", '<a href="x y">q</a>']) {
+    const source = `Claim.[^1]\n\n[^1]: Source.\n\n${alert}\n\n${html}\n`;
+    const page = `<main>${renderMarkdownBody(source, {}, "before")}</main>`;
+    for (const shown of [page, reopened(source, `<body>${page}</body>`)]) assert.deepEqual(save(source, shown), { markdown: source, spliced: true });
+  }
+});
+
+test("three references in a row straight under a closing +++ stay references when their paragraph is edited", () => {
+  const { renderMarkdownBody } = require("../lib/lib/markdown/render.js");
+  for (const words of ["Run [^a][^b][^1] on.", "[^a][^b][^1] on."]) {
+    const source = `+++\ntitle = "T"\n+++\n${words}\n\n[^1]: Source.\n\nSome words.\n`;
+    const page = `<main>\n${renderMarkdownBody(source, {}, "before")}</main>`;
+    assert.equal(save(source, page).markdown, source);
+    const edited = save(source, page.replace(" on.", " off.")).markdown;
+    // The label before a reference is written so that it stays text, as it was.
+    assert.equal(edited, source.replace(" on.", " off.").replace("[^a]", "\\[^a\\]"));
+  }
+});
+
 test("a definition straight under a closing +++ was the page's text, and is left out with the front matter", () => {
   const { renderMarkdown, renderMarkdownBody } = require("../lib/lib/markdown/render.js");
   for (const source of [

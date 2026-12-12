@@ -125,6 +125,15 @@ async function join() {
         doc.dispatchEvent(new Event("input", { bubbles: true }));
       });
     },
+    /** Type a paragraph of its own at the foot of the page. */
+    async addParagraph(text: string) {
+      await act(async () => {
+        const p = doc.createElement("p");
+        p.textContent = text;
+        doc.querySelector("main")!.append(p);
+        doc.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    },
     /** Send what was typed to the live log alone. */
     async share() { await act(async () => { await view.result.current.shared.flush(); }); },
     async save() { await act(async () => { expect(await view.result.current.editor.flushNow()).toBe(true); }); },
@@ -208,6 +217,28 @@ for (const name of PAGES) {
     expect(draft!.markdown).toBe(swap(source, first, second));
   });
 }
+
+it("a footnote the old page hides, typed again at its foot, is the note over three sessions, and the front matter stays out of the page", async () => {
+  published("everything");
+  const { source } = version;
+  const cited: [string, string] = ["Some words here.", "Some words here[^1]."];
+  const one = await join();
+  await one.type(...cited);
+  await one.addParagraph("[^src]: https://example.com/a_b");
+  await one.addParagraph("[^1]: Source.");
+  await one.save();
+  const saved = draft!.markdown;
+  // The note typed stands where it was typed, and the one the page never showed is gone.
+  const want = `${swap(source, cited, ["[^1]: Source.\n[^src]: https://example.com/a_b\n", ""])}[^src]: https://example.com/a\\_b\n\n[^1]: Source.\n`;
+  expect(saved).toBe(want);
+  one.leave();
+  for (let session = 2; session <= 3; session++) {
+    const again = await join();
+    await again.save();
+    expect(draft!.markdown).toBe(saved);
+    again.leave();
+  }
+});
 
 it("a log whose body today's renderer drew, over a version the old one did, is read as today's", async () => {
   published("toml-tight-notes");
