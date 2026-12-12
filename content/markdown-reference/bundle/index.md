@@ -110,6 +110,24 @@ fenced one when the file is rewritten whole, or when you edit that block:
 > [!WARNING]
 > The other types are TIP, IMPORTANT and CAUTION.
 
+## Front matter
+
+A block of YAML between `---` lines, or of TOML between `+++` lines, at the
+very top of a file is front matter. It is read and never shown. Its `title:`
+gives a new document its title, and an edit in the app keeps the block exactly
+as you wrote it:
+
+```yaml
+---
+title: Travel policy
+owner: Finance
+---
+```
+
+The block has to start on the file's first line, and its own first line can't
+be blank, so a file that opens with `---` and then an empty line opens with a
+horizontal rule instead, which shows.
+
 ## Links
 
 An [inline link](https://example.com) and a [reference link][ref], which stays

@@ -1,0 +1,956 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Keep a folder in sync with GitHub</title>
+<meta name="description" content="Connect a Bikeshed folder to a folder in a GitHub repository, so a version published here becomes a commit there and a push there becomes a version here.">
+<!--
+  SPDX-License-Identifier: Apache-2.0
+
+  The guide to GitHub sync for the people who use it (SPEC §27, ADR 0053,
+  ADR 0054). Published into the deployment's public Docs folder once GitHub
+  sync is open to everyone, beside the guides at /docs and /docs/developers,
+  and checked by the same three rules:
+
+    - No script. A document published through the CLI starts sandboxed, and
+      a document with no scripts never asks anybody to trust it.
+    - Every chapter carries an id, so a comment anchors to its chapter.
+    - Chapters are divs, never <section> or <article>, and no class name a
+      deck framework uses, so the viewer never mistakes the guide for slides.
+
+  Every sentence it quotes is the app's own (app/src/workspace/sync.ts and
+  the dialogs), so change both together. The stylesheet is the developer
+  guide's, copied: a document cannot share a file with another document.
+  Keep them all in step.
+-->
+<style>
+@font-face {
+  font-family: "Bikeshed Sans";
+  src: url("/fonts/bikeshed-sans-var.woff2") format("woff2-variations"),
+       url("/fonts/bikeshed-sans-var.woff2") format("woff2");
+  font-weight: 300 800;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0100-02AF, U+1E00-1E9F, U+2000-206F, U+2C60-2C7F, U+A720-A7FF;
+}
+
+:root {
+  color-scheme: light;
+  --bg: #ffffff;
+  --surface: #f4f3f8;
+  --line: rgba(26, 26, 38, 0.14);
+  --ink: #1a1a26;
+  --muted: #55526b;
+  --accent: #4b3dd1;
+  --accent-soft: #edeafb;
+  --on-accent: #ffffff;
+  --annotation: #b5257b;
+  --danger: #b02318;
+  --sans: "Bikeshed Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI",
+    Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas,
+    "Liberation Mono", monospace;
+  --shadow-sm: 0 1px 3px rgba(26, 26, 38, 0.08), 0 1px 2px rgba(26, 26, 38, 0.04);
+  --shadow-md: 0 4px 12px rgba(26, 26, 38, 0.1), 0 1px 3px rgba(26, 26, 38, 0.06);
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 400 17px/1.6 var(--sans);
+}
+main {
+  max-width: 60rem;
+  margin: 0 auto;
+  padding: 48px 24px 96px;
+}
+.chapter { margin: 0 0 96px; }
+.chapter:last-child { margin-bottom: 48px; }
+
+h1, h2, h3 { margin: 0; font-weight: 650; text-wrap: balance; }
+h1 {
+  font-size: clamp(2.1rem, 1.6rem + 2.4vw, 3.2rem);
+  font-weight: 700;
+  line-height: 1.08;
+  letter-spacing: -0.025em;
+  margin-bottom: 20px;
+}
+h2 {
+  font-size: clamp(1.5rem, 1.3rem + 1vw, 2rem);
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+  margin-bottom: 12px;
+}
+h3 { font-size: 1.05rem; line-height: 1.3; margin-bottom: 6px; }
+p { margin: 0 0 16px; }
+p, li, dd, figcaption { text-wrap: pretty; }
+a { color: var(--accent); text-underline-offset: 2px; }
+strong { font-weight: 650; }
+
+code, kbd, pre { font-family: var(--mono); }
+code {
+  font-size: 0.86em;
+  padding: 1px 5px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface);
+  white-space: nowrap;
+}
+pre {
+  margin: 0 0 12px;
+  padding: 12px 16px;
+  overflow-x: auto;
+  font-size: 0.82rem;
+  line-height: 1.6;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+pre code { padding: 0; border: 0; background: none; font-size: inherit; white-space: pre; }
+kbd {
+  display: inline-block;
+  min-width: 1.6em;
+  padding: 0 6px;
+  font-size: 0.8em;
+  line-height: 1.6;
+  text-align: center;
+  border: 1px solid var(--line);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: var(--bg);
+}
+
+/* The one-sentence answer every chapter opens with. */
+.answer {
+  font-size: clamp(1.08rem, 1rem + 0.4vw, 1.25rem);
+  line-height: 1.45;
+  font-weight: 600;
+  margin-bottom: 28px;
+}
+.eyebrow {
+  margin: 0 0 8px;
+  font-size: 0.78rem;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.muted { color: var(--muted); }
+.ticks { margin: 0; padding: 0 0 0 20px; }
+.ticks li { margin: 0 0 10px; }
+.ticks li::marker { color: var(--muted); }
+
+figure { margin: 0 0 32px; }
+figcaption {
+  margin-top: 12px;
+  font-size: 0.86rem;
+  color: var(--muted);
+}
+.panel {
+  padding: 24px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+  box-shadow: var(--shadow-sm);
+}
+.icon {
+  width: 24px;
+  height: 24px;
+  flex: 0 0 auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.hide-text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* --- The opening ------------------------------------------------------- */
+
+.wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 40px;
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.wordmark svg { width: 28px; height: 28px; }
+.tld, .stop { color: var(--accent); }
+.lead {
+  font-size: clamp(1.15rem, 1rem + 0.7vw, 1.45rem);
+  line-height: 1.45;
+  margin-bottom: 12px;
+}
+
+.loop ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 28px;
+}
+.loop li {
+  position: relative;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+}
+.loop li + li::before {
+  content: "→";
+  content: "→" / "";
+  position: absolute;
+  left: -23px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+}
+.loop b { display: block; font-size: 1.1rem; font-weight: 650; margin-bottom: 4px; }
+.loop span { display: block; font-size: 0.86rem; line-height: 1.45; color: var(--muted); }
+/* The comment is the step that usually gets lost, and the revision is the one
+   any agent can take, so those two are the ones that are marked. */
+.loop .is-comment { border: 2px solid var(--annotation); }
+.loop .is-comment b { color: var(--annotation); }
+.loop .is-agent { border: 2px solid var(--accent); }
+.loop .is-agent b { color: var(--accent); }
+.loop-again {
+  position: relative;
+  height: 22px;
+  margin: 0 12.5% 0;
+  border: 2px solid var(--line);
+  border-top: 0;
+  border-radius: 0 0 12px 12px;
+}
+.loop-again span {
+  position: absolute;
+  left: 50%;
+  bottom: -11px;
+  transform: translateX(-50%);
+  padding: 0 10px;
+  background: var(--bg);
+  font-size: 0.8rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.loop figcaption { margin-top: 24px; }
+
+.dogfood {
+  margin: 0 0 32px;
+  padding: 16px 20px;
+  border-left: 3px solid var(--annotation);
+  border-radius: 0 8px 8px 0;
+  background: var(--surface);
+}
+.dogfood p { margin: 0; }
+.hl {
+  border: 1px solid var(--annotation);
+  border-radius: 2px;
+  background: transparent;
+  color: inherit;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.toc ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.toc a {
+  display: inline-block;
+  padding: 4px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--ink);
+  font-size: 0.86rem;
+  text-decoration: none;
+}
+.toc a:hover { border-color: var(--accent); color: var(--accent); }
+
+/* --- Where it fits ----------------------------------------------------- */
+
+.lanes {
+  display: grid;
+  grid-template-columns: 6.5rem repeat(4, minmax(0, 1fr));
+  grid-template-rows: repeat(3, auto);
+  gap: 8px 12px;
+}
+.lane-row { grid-column: 1 / -1; border-radius: 8px; background: var(--surface); }
+.lane-name {
+  grid-column: 1;
+  align-self: center;
+  padding-left: 12px;
+  font-size: 0.74rem;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.r1 { grid-row: 1; }
+.r2 { grid-row: 2; }
+.r3 { grid-row: 3; }
+.c1 { grid-column: 2; }
+.c2 { grid-column: 3; }
+.c3 { grid-column: 4; }
+.c4 { grid-column: 5; }
+.lane-step {
+  margin: 8px 0;
+  padding: 10px 12px;
+  font-size: 0.86rem;
+  line-height: 1.45;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  box-shadow: var(--shadow-sm);
+}
+.lane-step .n {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin-right: 6px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 0.72rem;
+  font-weight: 700;
+  vertical-align: 1px;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: 16px;
+}
+.cards > div { min-width: 0; }
+.cards .icon { color: var(--accent); margin-bottom: 10px; }
+.cards p { margin: 0; font-size: 0.94rem; }
+
+/* --- Start ------------------------------------------------------------- */
+
+.ways {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: 16px;
+}
+.ways > div { min-width: 0; display: flex; flex-direction: column; }
+.ways h3 { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+.ways .icon { color: var(--accent); }
+.ways ol { margin: 0; padding-left: 20px; font-size: 0.94rem; }
+.ways li { margin-bottom: 8px; }
+.ways p { font-size: 0.86rem; margin: 0; }
+
+/* --- Comments: a still of the real interaction --------------------------
+   The highlight is an OUTLINE over a transparent background, the way the
+   viewer draws it. A fill would advertise something that does not exist. */
+
+.mock {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: 24px;
+}
+.mock-prose { margin: 0; line-height: 1.75; }
+.thread { display: flex; flex-direction: column; gap: 8px; }
+.comment {
+  padding: 12px 16px;
+  border-left: 3px solid var(--annotation);
+  border-radius: 0 8px 8px 0;
+  background: var(--bg);
+  box-shadow: var(--shadow-sm);
+  font-size: 0.88rem;
+}
+.comment p { margin: 0; }
+.who {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 4px !important;
+  font-weight: 650;
+}
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 18px;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+/* --- Suggestions ------------------------------------------------------- */
+
+.suggestion del {
+  text-decoration-color: var(--annotation);
+  text-decoration-thickness: 2px;
+  color: var(--muted);
+}
+.suggestion ins {
+  text-decoration: none;
+  border-bottom: 2px solid var(--accent);
+}
+.review {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  font-size: 0.86rem;
+}
+.review .note { flex: 1 1 16rem; color: var(--muted); }
+.btn {
+  display: inline-block;
+  padding: 4px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  font-weight: 600;
+}
+.btn-primary { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+
+/* --- Sharing ----------------------------------------------------------- */
+
+.ladder {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.ladder > div {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+}
+.ladder > div:first-child { background: var(--surface); }
+.ladder h3 { display: flex; align-items: center; gap: 8px; }
+.ladder .icon { color: var(--accent); width: 20px; height: 20px; }
+.ladder p { margin: 0; font-size: 0.86rem; color: var(--muted); }
+.ladder-axis {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 8px;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.table-wrap { overflow-x: auto; margin: 0 0 24px; }
+table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
+th, td {
+  padding: 8px 16px 8px 0;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--line);
+}
+thead th {
+  font-size: 0.74rem;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+tbody th { font-weight: 650; white-space: nowrap; }
+.roles td { text-align: center; }
+.roles thead th:not(:first-child) { text-align: center; }
+.yes { font-weight: 700; }
+.no { color: var(--muted); }
+
+/* --- Versions ---------------------------------------------------------- */
+
+.timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  position: relative;
+}
+.timeline::before {
+  content: "";
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  top: 15px;
+  border-top: 2px solid var(--line);
+}
+.timeline li { position: relative; min-width: 0; }
+.dot {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  height: 32px;
+  min-width: 32px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 2px solid var(--ink);
+  background: var(--bg);
+  font-weight: 700;
+  font-size: 0.86rem;
+}
+.timeline .draft .dot { border-style: dashed; border-color: var(--muted); color: var(--muted); }
+.timeline .current .dot { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+.timeline b { display: block; margin: 10px 0 2px; font-size: 0.9rem; }
+.timeline .desc { display: block; font-size: 0.84rem; line-height: 1.45; color: var(--muted); }
+.gate {
+  margin-top: 20px;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  font-size: 0.88rem;
+}
+.gate ul { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 24px; }
+
+/* --- Agents ------------------------------------------------------------ */
+
+.headline {
+  margin-bottom: 40px;
+  padding: 14px 18px;
+  border-left: 3px solid var(--accent);
+  border-radius: 0 8px 8px 0;
+  background: var(--surface);
+  font-size: 1.05rem;
+}
+.agent-loop {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 28px;
+}
+.agent-loop li {
+  position: relative;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+  box-shadow: var(--shadow-sm);
+}
+.agent-loop li + li::before {
+  content: "→";
+  content: "→" / "";
+  position: absolute;
+  left: -23px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+}
+.agent-loop b { display: block; font-size: 1.1rem; font-weight: 650; color: var(--accent); margin-bottom: 4px; }
+.agent-loop span { display: block; font-size: 0.88rem; line-height: 1.45; margin-bottom: 10px; }
+.agent-loop code { font-size: 0.74rem; }
+.agent-loop + .loop-again { margin: 0 16.7%; }
+.aside { margin-top: 16px; font-size: 0.9rem; color: var(--muted); }
+.inbox { margin-top: 32px; padding: 20px 24px; }
+.inbox-title {
+  margin: 0 0 12px;
+  font-size: 0.74rem;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.inbox-item { padding: 12px 0 12px 16px; border-left: 3px solid var(--annotation); font-size: 0.92rem; }
+.inbox-item + .inbox-item { margin-top: 12px; }
+.inbox-item p { margin: 0 0 4px; }
+.inbox-item b { margin-right: 6px; }
+.inbox-item .quote { color: var(--muted); }
+.can {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: 16px;
+  margin: 24px 0;
+}
+.can > div { min-width: 0; padding: 16px 20px; border-radius: 12px; background: var(--surface); }
+.can p { margin: 0; font-size: 0.92rem; }
+
+/* --- Present and export ------------------------------------------------ */
+
+.export {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 32px;
+  align-items: start;
+}
+.page {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  padding: 28px 24px 40px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--bg);
+  box-shadow: var(--shadow-md);
+}
+.page .bar { height: 8px; margin-bottom: 10px; border-radius: 4px; background: var(--surface); }
+.page .bar.title { width: 55%; height: 14px; margin-bottom: 18px; background: var(--line); }
+.page .bar.short { width: 70%; }
+.stamp {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: var(--danger);
+  color: #ffffff;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+.page-foot {
+  position: absolute;
+  left: 24px;
+  right: 24px;
+  bottom: 12px;
+  font-size: 0.66rem;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+dl { margin: 0; }
+dt { font-weight: 650; }
+dd { margin: 0 0 14px; font-size: 0.94rem; }
+.keys dd { color: var(--muted); }
+
+.notes dt { font-size: 1rem; }
+.notes dd { margin-bottom: 18px; }
+
+footer {
+  max-width: 60rem;
+  margin: 0 auto;
+  padding: 24px 24px 64px;
+  border-top: 1px solid var(--line);
+  font-size: 0.86rem;
+  color: var(--muted);
+}
+footer p { margin: 0 0 6px; }
+
+/* --- Narrow frames ------------------------------------------------------
+   The guide is read inside the viewer, beside a comment panel, so these
+   respond to the FRAME's width, which is narrower than the window. */
+
+@media (max-width: 860px) {
+  .loop ol { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .loop li:nth-child(3)::before { content: none; }
+  .loop-again { display: none; }
+  .mock, .export { grid-template-columns: minmax(0, 1fr); }
+  .agent-loop { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .agent-loop li + li::before { content: "↓"; content: "↓" / ""; left: 20px; top: -21px; transform: none; }
+  .agent-loop + .loop-again { display: none; }
+}
+
+@media (max-width: 600px) {
+  main { padding: 32px 16px 64px; }
+  .chapter { margin-bottom: 64px; }
+  .loop ol { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .loop li + li::before { content: "↓"; content: "↓" / ""; left: 20px; top: -21px; transform: none; }
+  .loop li:nth-child(3)::before { content: "↓"; content: "↓" / ""; }
+  .lanes { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .lane-row, .lane-name { display: none; }
+  .lane-step { grid-row: auto; grid-column: 1; }
+  .lane-step .hide-text { position: static; width: auto; height: auto; clip: auto; font-weight: 650; }
+  .ladder { grid-template-columns: minmax(0, 1fr); }
+  .ladder-axis { display: none; }
+  .timeline { grid-template-columns: minmax(0, 1fr); gap: 20px; padding-left: 0; }
+  .timeline::before { left: 15px; right: auto; top: 16px; bottom: 16px; border-top: 0; border-left: 2px solid var(--line); }
+  .timeline li { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 14px; }
+  .timeline .dot { grid-row: span 2; align-self: start; }
+  .timeline b { margin-top: 4px; }
+  .roles th, .roles td { padding-right: 10px; }
+  footer { padding-left: 16px; padding-right: 16px; }
+}
+
+@media print {
+  body { font-size: 11pt; }
+  main { padding: 0; }
+  .toc, .dogfood { display: none; }
+  .chapter { margin-bottom: 32pt; }
+  figure, .panel, .cards > div, .ways > div, tr, dd { break-inside: avoid; }
+  .panel, .comment, .lane-step, .agent-loop li, .page { box-shadow: none; }
+  a { color: inherit; }
+}
+/* --- Developer guide only ----------------------------------------------- */
+
+.term { margin-top: 32px; }
+.subhead { margin: 32px 0 12px; }
+.reference h3 { margin: 32px 0 8px; }
+.reference td:first-child, .connect td:first-child { white-space: nowrap; }
+.connect td code { white-space: normal; }
+.install td:first-child { width: 30%; }
+.install code { white-space: normal; overflow-wrap: anywhere; }
+/* A whole command in running text wraps at its spaces rather than run off a narrow frame. */
+.ticks code { white-space: normal; }
+</style>
+</head>
+<body>
+<main>
+
+<div class="chapter" id="top">
+  <p class="wordmark">
+    <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+      <path d="M4 14 16 4l12 10" stroke-width="2.6"/>
+      <path d="M6.5 15v13M25.5 15v13" stroke-width="2.6"/>
+      <path d="M11 18.5h10M11 26.5h10" stroke-width="2"/>
+      <path d="M11 22.5h7" stroke-width="2" stroke="#b5257b"/>
+    </svg>
+    <span>bikeshed<span class="tld">.now</span></span>
+  </p>
+
+  <p class="eyebrow">A guide</p>
+  <h1>Keep a folder in sync with GitHub<span class="stop">.</span></h1>
+  <p class="lead">Connect a folder here to a folder in a GitHub repository. Your team keeps reviewing in Bikeshed, and the people who live in git keep working in git.</p>
+  <p class="headline"><strong>A version published here becomes a commit there, and a push there becomes a version here.</strong> Comments, suggestions and sharing stay in Bikeshed.</p>
+
+  <div class="dogfood">
+    <p><strong>Working from a clone?</strong> <a href="/d/docs-github-developers">GitHub sync for developers</a> covers how files are laid out, what Bikeshed reads from them, and <code>.bikeshedignore</code>. <a href="/docs">How Bikeshed works</a> explains the rest.</p>
+  </div>
+
+  <nav class="toc" aria-label="In this guide">
+    <ol>
+      <li><a href="#connect">Connect a folder</a></li>
+      <li><a href="#travels">What travels</a></li>
+      <li><a href="#readers">Who reads it on GitHub</a></li>
+      <li><a href="#chips">Where each item stands</a></li>
+      <li><a href="#waits">When a change waits</a></li>
+      <li><a href="#both">Changed on both sides</a></li>
+      <li><a href="#paused">When sync pauses</a></li>
+      <li><a href="#names">File names, titles and addresses</a></li>
+      <li><a href="#stop">Stopping, and leaving</a></li>
+    </ol>
+  </nav>
+</div>
+
+<div class="chapter" id="connect">
+  <p class="eyebrow">01</p>
+  <h2>Connect a folder</h2>
+  <p class="answer">Open the folder's menu, choose <em>Connect to GitHub…</em>, and say which repository, branch and path it syncs with.</p>
+
+  <ul class="ticks">
+    <li>Only the folder's owner sees <em>Connect to GitHub…</em>, and only on a Bikeshed that has GitHub sync turned on. A built-in folder can't be connected, and neither can one in the Trash or one inside a folder that already syncs.</li>
+    <li>GitHub asks you to sign in and pick the repositories Bikeshed's GitHub App may use. You can connect a repository only if you can push to it. If yours isn't in the list, <em>Can't see your repository?</em> installs the App on it and brings you back.</li>
+    <li>Pick the repository and the branch, then give the folder a path in the repository, such as <code>docs/handbook</code>. Leave the path empty for the whole repository. <em>Add a folder</em> connects more of your folders to the same branch, each to a path of its own.</li>
+    <li>Before you connect, Bikeshed says what each folder will bring in from GitHub, how many of its documents are already the same on both sides, and how many it will send. If a folder can't connect, its row says why, and <em>Connect</em> waits until nothing stands in the way.</li>
+    <li>An empty folder takes whatever the path holds. A folder that already holds documents can connect to a path that holds pages too, as long as no document differs between the two. If one does, connecting names it.</li>
+    <li>Every folder name inside has to work in a clone on any computer, so a name with <code>:</code> or <code>?</code> in it, say, is listed with a box to rename it there and then.</li>
+    <li>If the branch has protection rules, you're told: Bikeshed's App must be allowed to push to it, or the first push will be refused.</li>
+  </ul>
+  <p class="aside">Connecting takes a moment. The folder reads <em>Connecting</em> until Bikeshed has been through everything in it, and then it syncs.</p>
+</div>
+
+<div class="chapter" id="travels">
+  <p class="eyebrow">02</p>
+  <h2>What travels</h2>
+  <p class="answer">Published versions, renames, moves and deletions travel both ways. Everything about the review stays here.</p>
+
+  <div class="can">
+    <div>
+      <h3>From Bikeshed to GitHub</h3>
+      <p>Each published version goes in a commit, which GitHub marks Verified as Bikeshed's App. The commit names whoever published it by the name they use here, never their email address. A draft stays here, unless a pull request carries it (<a href="#both">06</a>). Renaming a document's file, moving it, or putting it in the Trash travels too.</p>
+    </div>
+    <div>
+      <h3>From GitHub to Bikeshed</h3>
+      <p>An edit pushed to the branch becomes the document's next version, made as the folder's owner and marked <em>GitHub, pushed by @login</em>. A rename or a move is followed here. A file deleted on GitHub puts its document in the Trash. A new page under the folder comes in as a new document, named exactly as GitHub has it.</p>
+    </div>
+    <div>
+      <h3>Staying here</h3>
+      <p>Comments, highlights, suggestions and sharing. A version that came from GitHub leaves open comments on the version they were made on, and a banner says how many, with a button to open that version.</p>
+    </div>
+  </div>
+
+  <ul class="ticks">
+    <li>Bikeshed never writes over a change made on GitHub. Where the two sides disagree, it waits or opens a pull request, and says so (<a href="#waits">05</a>, <a href="#both">06</a>).</li>
+    <li>A version from GitHub runs no scripts until somebody trusts it, as with any upload.</li>
+    <li>A page that can't come in, a file holding what looks like a password, say, is listed in the folder's <em>GitHub…</em> view with the reason and what to do.</li>
+    <li>A synced folder reads the way its directory does on GitHub: its <code>README.md</code> shows below its list, and a link from one of its pages to another opens that page here.</li>
+  </ul>
+</div>
+
+<div class="chapter" id="readers">
+  <p class="eyebrow">03</p>
+  <h2>Who reads it on GitHub</h2>
+  <p class="answer">Anyone who can read the repository can read what the folder sends there, so Bikeshed says so wherever it says who reads a document.</p>
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>The repository is</th><th>Share says</th></tr></thead>
+      <tbody>
+        <tr><th>Public</th><td>Public: anyone can read it.</td></tr>
+        <tr><th>Internal</th><td>Internal: everyone in its organisation on GitHub can read it.</td></tr>
+        <tr><th>Private</th><td>Private: only the people with access to it on GitHub can read it.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <ul class="ticks">
+    <li>GitHub decides who those people are, and Bikeshed can't list them. Share names the repository on a line of its own after the owner.</li>
+    <li>A public or internal repository needs a public folder. Connecting refuses a folder that isn't public, and making the folder less public later pauses its sync.</li>
+    <li>When you first publish a document into a synced folder, the notice says where else it goes: <em>It also goes to acme/handbook on GitHub.</em> <em>Move</em> says what moving a document in or out does on GitHub before you move it.</li>
+    <li>Somebody you share a single document with, who can't see the folder that syncs, is told it's on GitHub, never which repository.</li>
+    <li>Someone else's document that you file in a synced folder goes to GitHub only if your filing gives the folder's people access. A public or internal repository takes it only while the document is public. A document goes to GitHub once, so one that already goes from another folder doesn't go again.</li>
+  </ul>
+</div>
+
+<div class="chapter" id="chips">
+  <p class="eyebrow">04</p>
+  <h2>Where each item stands</h2>
+  <p class="answer">A synced item wears a chip. Point at it, or tap it on a phone, to read what it means.</p>
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Chip</th><th>What it means</th></tr></thead>
+      <tbody>
+        <tr><th>GitHub</th><td>This very version is on GitHub. Inside a synced folder the list leaves it off, since everything there is on GitHub, so only what isn't stands out.</td></tr>
+        <tr><th>Syncing</th><td>In the viewer only: this version is on its way to GitHub.</td></tr>
+        <tr><th>Waiting</th><td>A change from GitHub waits for something here (<a href="#waits">05</a>).</td></tr>
+        <tr><th>Refused</th><td>None of the document goes to GitHub. The chip says why.</td></tr>
+        <tr><th>Partly sent</th><td>Some of its files stay here, and the rest is on GitHub.</td></tr>
+        <tr><th>⑂ #12</th><td>Changed on both sides, in pull request #12 (<a href="#both">06</a>).</td></tr>
+        <tr><th>Paused</th><td>The folder's sync is paused, and the chip says what clears it (<a href="#paused">07</a>).</td></tr>
+        <tr><th>Connecting, Disconnecting</th><td>Bikeshed is connecting the folder, or disconnecting it. Nothing is deleted on either side.</td></tr>
+        <tr><th>3 need attention</th><td>On a folder: items beneath it that aren't on GitHub as they are here, or pages on GitHub that didn't come in.</td></tr>
+        <tr><th>Not on GitHub</th><td>In a synced folder's list: a document somebody filed there that doesn't go to GitHub from it.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <p>While a connected folder is still bringing pages in, it wears one more: <em>Bringing in 40 more from GitHub.</em></p>
+</div>
+
+<div class="chapter" id="waits">
+  <p class="eyebrow">05</p>
+  <h2>When a change waits</h2>
+  <p class="answer">A change from GitHub waits while something here is in its way, and the document says what.</p>
+
+  <p>The document's owner and editors see a banner above it: what happened, then what to do. Everyone else who can read it sees the chip and the first half. The usual ones:</p>
+
+  <dl class="notes">
+    <dt>Someone is editing it in Bikeshed.</dt>
+    <dd>Once the editor is closed and no draft is left, the change comes in soon after the document is next opened, or at the next push to GitHub. If a draft is left, Bikeshed opens a pull request on GitHub with its copy instead.</dd>
+    <dt>A suggestion is waiting on it.</dt>
+    <dd>Once the suggestion is rejected or withdrawn, the change comes in the same way. If it's accepted, the document's copy goes in a pull request instead.</dd>
+    <dt>It has expired in Bikeshed.</dt>
+    <dd>Its owner can change or clear its expiry.</dd>
+    <dt>The person who connected this folder can't edit it.</dt>
+    <dd>Give them edit access, or move it out of the synced folder.</dd>
+    <dt>GitHub holds something Bikeshed won't take.</dt>
+    <dd>A file that looks like it holds a password or key, one larger than Bikeshed takes, one in Git LFS, or a symbolic link. The banner's <em>Open on GitHub ↗</em> goes to it, and the change comes in once it's put right there.</dd>
+  </dl>
+
+  <p>Going the other way, a document can be refused: none of it goes to GitHub while a file of it looks like it holds a password or key, for instance, or while a folder above it has a name GitHub can't use. A file over GitHub's 100 MB limit stays here, and the rest of the document goes. The folder's <em>GitHub…</em> view lists everything that needs attention, folder by folder.</p>
+</div>
+
+<div class="chapter" id="both">
+  <p class="eyebrow">06</p>
+  <h2>Changed on both sides</h2>
+  <p class="answer">When a document changed here and on GitHub, Bikeshed overwrites neither. It opens a pull request with its copy, and whoever answers it on GitHub decides.</p>
+
+  <div class="panel">
+    <p class="muted">The banner, for the document's owner and editors</p>
+    <p><strong>It changed in Bikeshed and on GitHub. Pull request #12 on GitHub has Bikeshed's copy.</strong></p>
+    <p>Merge it to keep Bikeshed's changes, or close it to keep GitHub's.</p>
+    <p class="review"><span class="btn">Open pull request #12</span> <span class="btn">Open on GitHub ↗</span></p>
+  </div>
+
+  <ul class="ticks">
+    <li>Either way, what GitHub then holds becomes the document's next version, marked <em>GitHub, merged by @login</em> or <em>closed by</em>. Bikeshed never merges anything itself.</li>
+    <li>The pull request asks the person who connected the folder to review it.</li>
+    <li>Publish again while it's open and the new version joins the pull request.</li>
+    <li>A draft the pull request carried goes once it's settled. Comments stay on the versions they were made on.</li>
+    <li>If GitHub already has a file where a new document would go, its pull request asks the same question: merge it to make this document the file there, or close it to make GitHub's file the document's next version.</li>
+  </ul>
+</div>
+
+<div class="chapter" id="paused">
+  <p class="eyebrow">07</p>
+  <h2>When sync pauses</h2>
+  <p class="answer">A paused folder sends nothing and takes nothing in. Every pause says what happened and what puts it right.</p>
+
+  <ul class="ticks">
+    <li>You can pause a folder yourself in <em>GitHub…</em>, and <em>Resume</em> it there.</li>
+    <li>Bikeshed pauses a folder when it can't carry on: the App was taken off the repository, the repository was deleted or archived, the branch is gone or its rules refuse Bikeshed's push, the repository became more public than the folder, the folder on GitHub is gone, or the person who connected it no longer owns it. Put the cause right, then choose <em>Sync now</em>. Some pauses clear by themselves once it's put right, and their words say so.</li>
+    <li>The folder's owner is emailed, <em>Syncing Handbook with GitHub is paused</em>, at most once a day for each folder. A pause you made yourself, and a folder you put in the Trash, send nothing. The email names no file or document.</li>
+  </ul>
+
+  <h3>A push that removes a lot at once</h3>
+  <p>A push that would put more than five of a folder's documents in the Trash, or two or more that make up a fifth of them, pauses the folder before anything is removed here. <em>GitHub…</em> says how many GitHub removed, from where and in which commit, lists them, and offers two answers:</p>
+  <dl class="notes">
+    <dt>Put them in the Trash</dt>
+    <dd>Bikeshed removes them here too, as GitHub did. The Trash keeps them for 30 days.</dd>
+    <dt>Put them back on GitHub</dt>
+    <dd>Bikeshed sends them all to GitHub again.</dd>
+  </dl>
+  <p>GitHub's edits to the folder's other documents still come in while it waits for your answer.</p>
+</div>
+
+<div class="chapter" id="names">
+  <p class="eyebrow">08</p>
+  <h2>File names, titles and addresses</h2>
+  <p class="answer">A synced document has three names, and changing one never changes another.</p>
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Name</th><th>What it is</th><th>Changing it</th></tr></thead>
+      <tbody>
+        <tr><th>Title</th><td>The name Bikeshed lists it under.</td><td>Never renames the file.</td></tr>
+        <tr><th>File name</th><td>Its name in its folder, here and on GitHub.</td><td>Renames the file on GitHub too, at the next sync, in one commit. No new version, and the same address.</td></tr>
+        <tr><th>Address</th><td>Its link.</td><td>Never renames the file.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <ul class="ticks">
+    <li>Inside a synced folder, each row shows the document's file name quietly after its title, and <em>Rename</em> has a <em>File name</em> field between <em>Title</em> and <em>Address</em>.</li>
+    <li>Only the document's editors can change its file name. The name has to work on every computer: none of <code>/ \ : * ? " &lt; &gt; |</code>, no dot at the start, no dot or space at the end, no name Windows keeps for itself such as <code>CON</code>, and nothing else in the folder may have it in any letter case. A Markdown document's ends in <code>.md</code> or <code>.markdown</code>, an HTML document's in <code>.html</code> or <code>.htm</code>. If a name won't do, Rename says why under the field.</li>
+    <li>A document made here gets its file name once, the first time it lands in a synced folder, from its title: <em>Travel policy</em> becomes <code>travel-policy.md</code>, and <code>travel-policy-2.md</code> if that's taken. A page from GitHub keeps GitHub's name exactly.</li>
+    <li>Moving a document changes its folder, never its name. A folder's name is its directory's name on GitHub, so renaming the folder renames the directory.</li>
+    <li>A file renamed on GitHub comes home as a new file name, with its title and address as they were.</li>
+    <li>A Markdown document named <code>README.md</code> shows below its folder's list, as GitHub shows it. A folder with none offers its editors <em>Add a README</em>.</li>
+  </ul>
+</div>
+
+<div class="chapter" id="stop">
+  <p class="eyebrow">09</p>
+  <h2>Stopping, and leaving</h2>
+  <p class="answer">Nothing is deleted on either side when a folder stops syncing.</p>
+
+  <ul class="ticks">
+    <li><em>GitHub…</em>, in the connected folder's menu, is where its owner, or whoever connected it, pauses it, resumes it, chooses <em>Sync now</em>, stops one folder syncing with <em>Remove…</em>, or disconnects them all from that repository with <em>Disconnect…</em>. Each folder keeps its documents here, and the repository keeps its files on GitHub.</li>
+    <li>Moving a document out of a synced folder removes it from the repository. GitHub's history keeps it.</li>
+    <li>A document you put in the Trash comes off GitHub, and <em>Restore</em> sends it back. Its row in the Trash says what happened to it there.</li>
+    <li>A synced folder you put in the Trash pauses its sync, and its files stay on GitHub while it's there.</li>
+    <li>Once GitHub has a folder's files, its header has <em>Open on GitHub ↗</em>, and once it has a document, the document's ⋮ menu has <em>View</em>, <em>Edit</em> and <em>History on GitHub ↗</em>.</li>
+  </ul>
+</div>
+
+</main>
+<footer>
+  <p>Working in git? <a href="/d/docs-github-developers">GitHub sync for developers</a> is the guide for you.</p>
+  <p>Something wrong on this page? Select it and comment.</p>
+</footer>
+</body>
+</html>
