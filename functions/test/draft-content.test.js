@@ -134,7 +134,20 @@ test("a Markdown save names its base, so the splice can keep what it works out a
   await draftContent({ version: { ...mdVersion, versionId: "v2", sourceEntry: "notes/index.md" }, docId: "d", html, read: async () => MD, readEnds: noEnds, splice });
   // Without a document or a version there is no name to keep it by.
   await draftContent({ version: mdVersion, html, read: async () => MD, readEnds: noEnds, splice });
-  assert.deepEqual(seen, [{ cacheKey: "d@v2/index.md" }, { cacheKey: "d@v2/notes/index.md" }, { cacheKey: undefined }]);
+  assert.deepEqual(seen.map(({ cacheKey }) => ({ cacheKey })), [{ cacheKey: "d@v2/index.md" }, { cacheKey: "d@v2/notes/index.md" }, { cacheKey: undefined }]);
+});
+
+test("a save of a page an earlier renderer drew, by its version's record, keeps its front matter once and its alerts", async () => {
+  const { rendererVersion, theme, pages } = require("./fixtures/drawn-before.json");
+  const { source, html } = pages["alerts-and-yaml"];
+  const page = html.replace("{theme}", () => `<style id="bshd-md-theme">\n${theme}\n</style>`);
+  const version = { ...mdVersion, versionId: "v1", record: { rendererVersion } };
+  const save = (edited) => draftContent({ version, docId: "old", html: edited, title: "Plan", read: async () => source, readEnds: noEnds });
+  assert.equal((await save(page)).markdown, source);
+  const out = await save(page.replace("Some words here.", "Other words here."));
+  assert.equal(out.markdown, source.replace("Some words here.", "Other words here."));
+  assert.doesNotMatch(out.html, /title: Plan/, "and the draft hides it, as every page drawn from now on does");
+  assert.match(out.html, /markdown-alert-tip/);
 });
 
 test("repeated oversize saves of one version log one warning within ten minutes", async (t) => {

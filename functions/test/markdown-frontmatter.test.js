@@ -129,3 +129,21 @@ test("a trailing comment is not part of a title", () => {
   assert.equal(frontMatterTitle("---\ntitle: C# notes\n---\n"), "C# notes");
   assert.equal(frontMatterTitle("---\ntitle: # nothing\n---\n"), null);
 });
+
+test("a title is read in time that grows with its line, however many spaces it holds", () => {
+  const { frontMatterTitle } = require("../lib/lib/markdown/frontmatter.js");
+  const spaces = " ".repeat(100_000);
+  const started = performance.now();
+  assert.equal(frontMatterTitle(`---\ntitle: a${spaces}b\n---\n`), "a b");
+  assert.equal(frontMatterTitle(`---\ntitle: a${spaces}#b${spaces} # c\n---\n`), "a");
+  assert.equal(frontMatterTitle(`+++\ntitle = a${spaces}b${spaces}\n+++\n`), "a b");
+  // A pattern that looked for the end of the spaces from each of them took twelve seconds over this many.
+  assert.ok(performance.now() - started < 5_000);
+});
+
+test("a comment starts at a # after a space or a tab, and nowhere else", () => {
+  const { frontMatterTitle } = require("../lib/lib/markdown/frontmatter.js");
+  for (const [value, want] of [["C# notes", "C# notes"], ["a#b #c", "a#b"], ["a\t# c", "a"], ["#all", null], ["a  #", "a"], ["'q # q' # c", "q # q"], ["a## b", "a## b"]]) {
+    assert.equal(frontMatterTitle(`---\ntitle: ${value}\n---\n`), want, value);
+  }
+});

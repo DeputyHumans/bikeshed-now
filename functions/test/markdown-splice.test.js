@@ -362,3 +362,80 @@ test("a splice means what today's save means", () => {
     assert.ok(r.markdown.startsWith(splitFrontMatter(src).prefix), name);
   }
 });
+
+// --- A page an earlier renderer drew ------------------------------------------------------------
+
+const before = require("./fixtures/drawn-before.json");
+const OLD = { rendererVersion: before.rendererVersion };
+/** The page the old renderer made of a source, as a browser opens it for editing. */
+const drawn = (name) => ({ source: before.pages[name].source, html: before.pages[name].html.replace("{theme}", () => `<style id="bshd-md-theme">\n${before.theme}\n</style>`) });
+const save = (source, html, opts = OLD) => require("../lib/lib/markdown/splice.js").spliceMarkdown(source, html, opts);
+
+for (const name of Object.keys(before.pages)) {
+  test(`${name}: a page drawn before front matter was hidden, saved untouched, is its source byte for byte`, () => {
+    const { source, html } = drawn(name);
+    assert.deepEqual(save(source, html), { markdown: source, spliced: true });
+  });
+
+  test(`${name}: one word edited elsewhere on such a page changes that word's line and no other`, () => {
+    const { source, html } = drawn(name);
+    const edited = html.replace("Some words here.", "Other words here.");
+    assert.notEqual(edited, html);
+    assert.equal(save(source, edited).markdown, source.replace("Some words here.", "Other words here."));
+  });
+}
+
+test("the old renderer's reading is the old renderer's, on every page it drew here", () => {
+  const { renderMarkdownBody } = require("../lib/lib/markdown/render.js");
+  for (const { source, html } of Object.values(before.pages)) {
+    assert.equal(renderMarkdownBody(source, {}, "before").trimEnd(), html.slice(html.indexOf("<main>\n") + 7, html.lastIndexOf("\n</main>")));
+  }
+});
+
+test("front matter a person edited where the old page shows it as text is kept, and so are their words", () => {
+  const { source, html } = drawn("yaml");
+  const saved = save(source, html.replace("title: Plan", "title: Better plan")).markdown;
+  assert.ok(saved.startsWith("---\ntitle: Plan\nowner: someone\n---\n"), saved);
+  assert.match(saved, /## title: Better plan owner: someone/);
+  // Something written above it is no page that still opens with it.
+  const above = save(source, html.replace("<main>", "<main><p>Read me first.</p>")).markdown;
+  assert.ok(above.startsWith("---\ntitle: Plan\nowner: someone\n---\n"), above);
+  assert.match(above, /Read me first\./);
+  assert.match(above, /## title: Plan owner: someone/);
+});
+
+test("front matter whose text a person deleted from the old page stays, once", () => {
+  const { source, html } = drawn("yaml");
+  const edited = html.replace(/<hr>\s*/, "").replace(/<section id="title[^"]*">\s*<h2>title: Plan[\s\S]*?<\/h2>\s*<\/section>/, "").replace(/<h2[^>]*>title: Plan[\s\S]*?<\/h2>/, "");
+  assert.doesNotMatch(edited, /title: Plan/);
+  assert.equal(save(source, edited).markdown, source);
+});
+
+test("only a page the old renderer drew is read as one: not a draft over it that this one drew, nor one whose version is of now", () => {
+  const { renderMarkdown } = require("../lib/lib/markdown/render.js");
+  const { source, html } = drawn("same-twice");
+  // This renderer's draft of the same file: the page opens with a rule and a heading somebody wrote, the very words the old one made.
+  const draft = renderMarkdown(source, { title: "Plan" }).html;
+  assert.equal(save(source, draft).markdown, source);
+  const edited = save(source, draft.replace("Some words here.", "Other words here.")).markdown;
+  assert.equal(edited, source.replace("Some words here.", "Other words here."));
+  // With front matter alone, what they typed above the page stays, though it is what the old renderer would have made of it.
+  const yaml = before.pages["yaml-tight"].source;
+  const typed = renderMarkdown(yaml, { title: "Plan" }).html.replace("<main>", "<main><hr><h2>title: Plan</h2>");
+  assert.match(save(yaml, typed).markdown, /^---\ntitle: Plan\n---\n[\s\S]*## title: Plan/);
+  // A version of now is never read the old way, nor one that doesn't say.
+  for (const rendererVersion of ["markdown-it@14.3.3+bikeshed-2", "markdown-it@15.0.0+bikeshed-10", undefined, 1]) {
+    assert.notEqual(save(source, html, { rendererVersion }).markdown, source);
+  }
+});
+
+test("a base read both ways keeps an analysis of each", () => {
+  const { renderMarkdown } = require("../lib/lib/markdown/render.js");
+  const { source, html } = drawn("alerts-and-yaml");
+  const opts = { ...OLD, cacheKey: "d@v1/index.md" };
+  const now = renderMarkdown(source, { title: "Plan" }).html;
+  for (const page of [html, now, html, now]) {
+    assert.equal(save(source, page, opts).markdown, source);
+    assert.equal(save(source, page.replace("Some words", "Other words"), opts).markdown, source.replace("Some words", "Other words"));
+  }
+});

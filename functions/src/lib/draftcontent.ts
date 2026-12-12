@@ -85,7 +85,7 @@ export async function draftContent(args: {
       try {
         // A version never changes, so what the splice works out about it is kept by its name.
         const cacheKey = args.docId && version.versionId ? `${args.docId}@${version.versionId}/${rel}` : undefined;
-        const result = (args.splice ?? spliceMarkdown)(source, html, { cacheKey });
+        const result = (args.splice ?? spliceMarkdown)(source, html, { cacheKey, rendererVersion: version.record?.rendererVersion });
         if (!result.spliced) unclean(result.reason);
         markdown = result.markdown;
       } catch {

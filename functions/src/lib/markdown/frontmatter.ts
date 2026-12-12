@@ -43,18 +43,37 @@ export function splitFrontMatter(source: string): FrontMatterSplit {
  * package stays lazy, for designs. A quoted value is its quotes' content; an
  * unquoted one ends at a ` #` comment. A block scalar (`|`, `>-` …) is not read,
  * so the heading names the page instead. Runs of whitespace are one space.
+ *
+ * Nothing here looks for the end of a run of spaces from every space in it:
+ * a pattern that did took two seconds over forty thousand of them.
  */
 export function frontMatterTitle(prefix: string): string | null {
   const toml = prefix.replace(/^﻿/, "").startsWith("+++");
-  const re = toml ? /^title[ \t]*=[ \t]*(.*?)[ \t]*$/m : /^title[ \t]*:[ \t]*(.*?)[ \t]*$/m;
-  const m = re.exec(prefix);
+  const m = (toml ? /^title[ \t]*=[ \t]*(.*)$/m : /^title[ \t]*:[ \t]*(.*)$/m).exec(prefix);
   if (!m) return null;
-  const raw = m[1];
+  const raw = trimEnd(m[1]);
   const quoted = /^(["'])(.*?)\1[ \t]*(?:#.*)?$/.exec(raw);
   let v: string;
   if (quoted) v = quoted[2];
   else if (/^[|>][-+0-9]*$/.test(raw)) return null;
-  else v = raw.replace(/(?:^|[ \t]+)#.*$/, "");
+  else v = beforeComment(raw);
   v = v.replace(/\s+/g, " ").trim();
   return v || null;
+}
+
+const isSpace = (c: string | undefined): boolean => c === " " || c === "\t";
+
+/** A line less the spaces and tabs at its end. */
+function trimEnd(line: string): string {
+  let end = line.length;
+  while (end > 0 && isSpace(line[end - 1])) end--;
+  return line.slice(0, end);
+}
+
+/** A value less its comment: from the first `#` that starts it or follows a space. */
+function beforeComment(value: string): string {
+  for (let at = value.indexOf("#"); at >= 0; at = value.indexOf("#", at + 1)) {
+    if (at === 0 || isSpace(value[at - 1])) return value.slice(0, at);
+  }
+  return value;
 }

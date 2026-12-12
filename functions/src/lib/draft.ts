@@ -59,7 +59,7 @@ export interface VersionMeta {
   sourceEntry?: string;
   /** The version's id and record, so its files can be found in either layout (SPEC §4). */
   versionId?: string;
-  record?: StoredVersionFields & { contentHash?: unknown; hashVersion?: unknown };
+  record?: StoredVersionFields & { contentHash?: unknown; hashVersion?: unknown; rendererVersion?: unknown };
 }
 
 /** The object holding `rel` in this version, or null when it has no such file. */

@@ -37,6 +37,20 @@ import { MARKDOWN_DESIGN_THEME_CSS, MARKDOWN_THEME_CSS, MARKDOWN_THEME_ID } from
  */
 export const RENDERER_VERSION = "markdown-it@14.3.3+bikeshed-2";
 
+/**
+ * Whether a page was drawn as Markdown was read before `bikeshed-2`: front
+ * matter shown as text, an alert as a plain quote, a footnote's text as a
+ * link's target. Its version says which renderer made it; the page says so
+ * too, by its stylesheet, since a draft over that version is drawn by this
+ * one. Both must, or it is read as a page of now.
+ */
+export function drawnBefore(rendererVersion: unknown, html: string): boolean {
+  const n = typeof rendererVersion === "string" ? /\+bikeshed-(\d+)$/.exec(rendererVersion) : null;
+  if (!n || Number(n[1]) >= 2) return false;
+  const style = html.indexOf(`<style id="${MARKDOWN_THEME_ID}">`);
+  return style >= 0 && !html.slice(style, html.indexOf("</style>", style)).includes(".markdown-alert-title");
+}
+
 /** Ids the renderer emits itself, reserved so a heading cannot collide with one. */
 const RESERVED_IDS = ["preamble"];
 
@@ -253,7 +267,7 @@ function alertsPlugin(md: MarkdownIt): void {
  * The renderer. Pinned configuration, no nondeterministic plugins: rendering the
  * same source twice must be byte-identical, including across process restarts.
  */
-function createRenderer(html = true): MarkdownIt {
+function createRenderer(html = true, before = false): MarkdownIt {
   const md = new MarkdownIt({
     html, // raw HTML passes through; SPEC §6c governs it
     linkify: false, // linkify is a normalization the author did not ask for
@@ -261,8 +275,10 @@ function createRenderer(html = true): MarkdownIt {
     breaks: false,
     xhtmlOut: false,
   });
-  md.use(footnoteLabelsPlugin);
-  md.use(alertsPlugin);
+  if (!before) {
+    md.use(footnoteLabelsPlugin);
+    md.use(alertsPlugin);
+  }
   md.use(taskListPlugin);
   md.use(sectionPlugin);
   return md;
@@ -274,20 +290,31 @@ function md(): MarkdownIt {
   return renderer;
 }
 
+let before: MarkdownIt | null = null;
+
 export type MarkdownToken = ReturnType<MarkdownIt["parse"]>[number];
+
+/** How a page was read from its source: as this renderer reads it, or as the one before `bikeshed-2` did (`drawnBefore`). */
+export type MarkdownReading = "now" | "before";
+
+function readerOf(reading: MarkdownReading): MarkdownIt {
+  if (reading === "now") return md();
+  if (!before) before = createRenderer(true, true);
+  return before;
+}
 
 /**
  * A body's tokens from the renderer itself, plugins and all, so the splice
  * (lib/markdown/splice.ts) sees the blocks the page is drawn from. `env`
  * collects the body's link reference definitions.
  */
-export function parseMarkdown(body: string, env: object): MarkdownToken[] {
-  return md().parse(body, env);
+export function parseMarkdown(body: string, env: object, reading: MarkdownReading = "now"): MarkdownToken[] {
+  return readerOf(reading).parse(body, env);
 }
 
 /** A body rendered as a fragment by the same renderer, with `env`: how the splice renders one block with its document's references. */
-export function renderMarkdownBody(body: string, env: object): string {
-  return md().render(body, env);
+export function renderMarkdownBody(body: string, env: object, reading: MarkdownReading = "now"): string {
+  return readerOf(reading).render(body, env);
 }
 
 let inert: MarkdownIt | null = null;
