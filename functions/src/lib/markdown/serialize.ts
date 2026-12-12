@@ -187,6 +187,20 @@ function contentAfter(node: MinimalNode, block: MinimalNode | null): boolean {
   return false;
 }
 
+/** A cell's Markdown as a row holds it: on one line, each `|` escaped, in parked raw text too. */
+function inCell(content: string): string {
+  return escapePipes(content)
+    .replace(/bshd-raw\(([A-Za-z0-9+/=]*)\)/g, (_all, text: string) => `bshd-raw(${toBase64(escapePipes(fromBase64(text)))})`)
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line !== "")
+    .join("<br>");
+}
+
+const escapePipes = (text: string): string => text.replace(/\|/g, "\\|");
+const toBase64 = (text: string): string => Buffer.from(text, "utf8").toString("base64");
+const fromBase64 = (text: string): string => Buffer.from(text, "base64").toString("utf8");
+
 function createService(): TurndownService {
   const service = new TurndownService({
     headingStyle: "atx",
@@ -250,6 +264,21 @@ function createService(): TurndownService {
           for (const c of lent) c.removeAttribute?.("align");
         }
       },
+    });
+  }
+
+  // A table row is one line and `|` ends a cell wherever it stands, in code, a
+  // link, raw HTML or a comment alike, and a row reads `\|` as the character
+  // before it reads anything else. So every one in a cell is written that way:
+  // left bare, the words after it became another cell and the row's last cell
+  // was cut off the page. A line break would end the row, so a cell holding
+  // blocks, as Enter leaves it, has `<br>` between them.
+  const gfmCell = service.rules.array.find((r) => Array.isArray(r.filter) && r.filter.includes("td"));
+  if (gfmCell) {
+    const replacement = gfmCell.replacement as (c: string, n: unknown, o: unknown) => string;
+    service.addRule("tableCellOnOneLine", {
+      filter: ["th", "td"],
+      replacement: (content, node, options) => replacement(inCell(content), node, options),
     });
   }
 
@@ -402,9 +431,11 @@ function createService(): TurndownService {
    */
   service.addRule("authorComment", {
     filter: nodeFilter((node) => node.getAttribute?.(COMMENT_ATTR) != null),
-    replacement: (content) => {
-      const payload = content.trim().slice(COMMENT_SENTINEL.length);
-      return `\n\n<!--${Buffer.from(payload, "base64").toString("utf8")}-->\n\n`;
+    replacement: (content, node) => {
+      const comment = `<!--${fromBase64(content.trim().slice(COMMENT_SENTINEL.length))}-->`;
+      // A table row is one line, so in a cell a comment stands where it was.
+      const block = tagOf(blockOf(asNode(node)) ?? { nodeName: "" });
+      return block === "td" || block === "th" ? comment : `\n\n${comment}\n\n`;
     },
   });
 

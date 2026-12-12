@@ -322,13 +322,16 @@ function lay(prefix: string, body: string, whole: string, cacheKey: string | und
   // <title>, which the serializer drops; naming one spares a second parse.
   const canon = (text: string): string =>
     htmlToMarkdown(before ? renderMarkdownBody(text, envOf(before.references), reading) : renderMarkdown(file(text), { title: "-" }).html);
-  const target = canon(whole);
   const cached = cacheKey === undefined ? undefined : analyses.get(cacheKey);
   const analysis: BaseAnalysis = cached !== undefined && cached.body === body ? cached : { body, meaning: canon(body) };
   const keep = (): void => {
     if (cacheKey !== undefined) analyses.set(cacheKey, analysis, analysisSize(analysis));
   };
   if (analysis !== cached) keep();
+  // The page says what the base's own page says. Asked of the edit as it came first: some raw HTML the
+  // serializer writes a little differently each time (`<name> is` as `<name>is`), so read back it would not match.
+  if (analysis.meaning === whole) return { markdown: prefix + body, spliced: true };
+  const target = canon(whole);
   if (analysis.meaning === target) return { markdown: prefix + body, spliced: true };
 
   if (analysis.blocks === undefined) {

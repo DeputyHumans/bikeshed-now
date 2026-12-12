@@ -120,3 +120,37 @@ test("a non-breaking space after a last break is nothing, and a second save is i
     assert.equal(second, first);
   }
 });
+
+test("a pipe anywhere in a table cell stays in its cell, and the cells after it stay on the page", () => {
+  const cells = [
+    "`x \\| y`", "a \\| b", "a \\\\\\| b", "[a \\| b](https://e.com/x)", '[a](https://e.com/ "t \\| u")', '![a \\| b](https://e.com/p.png "q \\| r")',
+    "<kbd>a \\| b</kbd>", '<span title="x \\| y">z</span>', "`a\\\\|`", "`` a`b \\| c ``", "`\\\\\\| z`", "**a \\| b**", "~~a \\| b~~", "<!-- a \\| b -->x",
+    "&#124;", "a<br>`c \\| d`", "<script>a\\|\\|b</script>",
+  ];
+  for (const cell of cells) {
+    const src = `Words.\n\n| h | k |\n| --- | --- |\n| ${cell} | keep me |\n`;
+    const html = renderMarkdown(src).html;
+    const saved = htmlToMarkdown(html);
+    assert.equal(renderMarkdown(saved).html, html, saved);
+    assert.equal(htmlToMarkdown(renderMarkdown(saved).html), saved, "a save of a save changes nothing");
+    assert.match(saved, /\| keep me \|\n$/);
+    // Edited elsewhere, the table keeps its bytes; edited beside it, the cell still holds.
+    assert.equal(spliceMarkdown(src, html.replace("Words.", "Others.")).markdown, src.replace("Words.", "Others."));
+    assert.equal(renderMarkdown(spliceMarkdown(src, html.replace("keep me", "kept")).markdown).html, html.replace("keep me", "kept"), cell);
+  }
+});
+
+test("a cell the editor left blocks in is still one row", () => {
+  const table = (cell) => `<table><thead><tr><th>a</th><th>b</th></tr></thead><tbody><tr><td>${cell}</td><td>keep me</td></tr></tbody></table>`;
+  assert.equal(htmlToMarkdown(table("<p>x</p><p>y | z</p>")), "| a | b |\n| --- | --- |\n| x<br>y \\| z | keep me |\n");
+  assert.equal(htmlToMarkdown(table("x<!-- two\nlines -->")), "| a | b |\n| --- | --- |\n| x<!-- two<br>lines --> | keep me |\n");
+});
+
+test("a page saved untouched is its source, whatever raw HTML the serializer spells its own way each time", () => {
+  const { readFileSync } = require("node:fs");
+  const { join } = require("node:path");
+  for (const at of ["docs/architecture/spec.md", "docs/acf/backlog/recovery-runbook.md", "docs/snapshots/planning/20261128-templates-and-designs-tasks.md"]) {
+    const doc = readFileSync(join(__dirname, "..", "..", at), "utf8");
+    assert.ok(spliceMarkdown(doc, renderMarkdown(doc).html).markdown === doc, at);
+  }
+});
