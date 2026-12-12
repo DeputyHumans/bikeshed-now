@@ -388,7 +388,8 @@ scenario("A49.1 a document changed on both sides goes in a pull request of Bikes
     await card.waitFor({ state: "visible", timeout: UI_MS });
     assert.deepEqual(await chipsOf(card), [], "inside its folder, the settled document's card wears no chip");
     await openDoc(u, A.docId);
-    await u.page.locator('.viewer-toolbar .sync-chip[data-sync="github"]').waitFor({ state: "visible", timeout: UI_MS });
+    // The chip is drawn from the document's record, and says only "On GitHub." until the folders load and their root names the repository.
+    await u.page.locator(`.viewer-toolbar .sync-chip[data-sync="github"][title="${onGitHubIn(REPO)}"]`).waitFor({ state: "visible", timeout: UI_MS });
     // The chip and the banner are drawn from one record in one render (app/src/viewer/useSyncNotice.ts): with the chip drawn, a banner would be too.
     assert.deepEqual({ chips: await chipsOf(u.page.locator(".viewer-toolbar")), banners: await u.page.locator(".banner").filter({ hasText: "GitHub" }).count() }, { chips: [{ kind: "github", label: "GitHub", name: "GitHub", explanation: onGitHubIn(REPO) }], banners: 0 }, "the viewer's chip says GitHub, and no banner is left");
   } finally {
