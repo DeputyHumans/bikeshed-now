@@ -268,6 +268,23 @@ printf ' ' | gcloud secrets create GITHUB_CLIENT_SECRET --replication-policy=aut
 
 Each feeds a single space in on standard input, as setup does. A line whose secret already exists is refused and changes nothing, so running them again is harmless, and `gcloud secrets versions list <NAME> --project=<id>` lists each one's versions. With continuous deployment on, run them before you push the release, because the push deploys.
 
+**Then let the runtime account read them.** Every function runs as the runtime account, `<project-number>-compute@developer.gserviceaccount.com`, and a function can read a secret only once that account holds `roles/secretmanager.secretAccessor` on it. A deploy that finds the grant missing tries to make it, which a deploy run as you, as `setup.mjs` runs one, can do. CI's deployer can only view secrets, `secretmanager.viewer` ([Continuous deployment](#one-time-setup)), so a deploy from CI that has to make the grant fails at Deploy functions, and `main` is left ahead of production. Make the grant once, by hand, as an owner of the project, before you push the release:
+
+```bash
+P=your-firebase-project-id
+N=$(gcloud projects describe $P --format='value(projectNumber)')
+for name in GITHUB_APP_PRIVATE_KEY GITHUB_WEBHOOK_SECRET GITHUB_CLIENT_SECRET; do
+  gcloud secrets add-iam-policy-binding $name --project $P \
+    --member serviceAccount:${N}-compute@developer.gserviceaccount.com \
+    --role roles/secretmanager.secretAccessor
+done
+for name in GITHUB_APP_PRIVATE_KEY GITHUB_WEBHOOK_SECRET GITHUB_CLIENT_SECRET; do
+  gcloud secrets get-iam-policy $name --project $P
+done
+```
+
+Each policy must list `serviceAccount:<project-number>-compute@developer.gserviceaccount.com` under `roles/secretmanager.secretAccessor`. A grant already there is left as it is, so the lines are safe to run again. To check from the release you will push, run `firebase deploy --only functions --dry-run --project $P`: a line saying an account "will be granted access to secret" names a grant still missing, and with all three made there is none.
+
 A single space reads as no value, the same convention as email's `RESEND_API_KEY`. While any of the three holds only that, sync is not configured: `GET /github` answers `{"available":false,"web":"https://github.com"}` to everyone, a superadmin included, the webhook answers 404, and without the private key the reconciler logs `[github] not configured` and changes nothing. Every functions deploy checks every secret the code declares, bound to a function or not: a deploy without a terminal fails on one that does not exist, a deploy at a terminal stops to ask for its value, and either fails when the latest version is missing, disabled or destroyed. Only the emulator skips the check. Secret Manager refuses an empty value, so the placeholder is what lets a deploy go through before any App exists. Re-running setup leaves a secret that already exists as it is.
 
 #### 2. Register the App
@@ -387,6 +404,8 @@ Now a superadmin finds **Connect to GitHub…** in the menu of each folder they 
 #### 4. Open it to everyone
 
 Set `BIKESHED_GITHUB_SYNC=everyone` and deploy. Every signed-in person then reads `{"available":true,"web":"https://github.com"}`; a signed-out caller still reads `false`. Keep it at `superadmins` until a superadmin has walked step 3 against a real repository and checked what [step 9](#9-checked-after-the-release) lists, its release gate above all.
+
+Then publish the two GitHub sync guides, as [the guides' section](#the-guides-at-docs-and-docsdevelopers) says.
 
 `everyone` opens Bikeshed's side, not GitHub's. The App is private (`public: false`), and GitHub installs a private App only on the account or organisation that owns it, so people can connect only that owner's repositories. That is deliberate ([ADR 0054](../architecture/adr/0054-a-folder-can-be-kept-in-step-with-github.md)): the deployment's App reaches no repository outside the organisation that registered it.
 
@@ -604,6 +623,19 @@ bikeshed visibility docs-design-systems public
 
 Like the embed guide's, their ids are not reserved. A `get` that succeeds means another document holds the name: stop rather than publish under another id, because the galleries link these two. Changes go out with `bikeshed update docs-templates content/docs-templates/bundle/index.html`, and the same for `docs-design-systems`.
 
+**The GitHub sync guides**, `content/docs-github` for the people who connect folders and `content/docs-github-developers` for people working from a clone, are filed the same way, but only once sync is open to everyone ([step 4](#4-open-it-to-everyone)). Until then nobody can connect a folder, and a public guide would describe something nobody can use. Neither main guide links to them yet: adding those links to `content/docs` and `content/docs-developers` belongs to the same change. Then:
+
+```bash
+bikeshed get docs-github                 # must fail, as above
+bikeshed get docs-github-developers      # must fail too
+bikeshed publish content/docs-github/bundle/index.html --id docs-github --title "Keep a folder in sync with GitHub" --folder <Docs folder id>
+bikeshed publish content/docs-github-developers/bundle/index.html --id docs-github-developers --title "GitHub sync for developers" --folder <Docs folder id>
+bikeshed visibility docs-github public
+bikeshed visibility docs-github-developers public
+```
+
+The two link to each other by these ids, so a `get` that succeeds means stop here too. Changes go out with `bikeshed update docs-github content/docs-github/bundle/index.html`, and the same for `docs-github-developers`.
+
 ### What crawlers may read
 
 `app/public/robots.txt` is the policy, one group for every bot, and every deployment ships it. By default everything public is open to every crawler, including AI training crawlers, and `/terms` tells authors so. To change it, edit that file and deploy, and change what `/terms` and Share say to match. Give a bot a group of its own only by repeating every rule in it: a bot obeys its own group and ignores the shared one. `tools/robots.test.mjs` holds the paths a crawler must be able to read.
@@ -796,7 +828,7 @@ gcloud storage buckets add-iam-policy-binding gs://${DEFAULT_BUCKET} \
 | `datastore.indexAdmin` | project | Firestore indexes. The API checks `datastore.schemas.*`, which this role holds |
 | `firebasedatabase.admin` | project | RTDB rules, and listing instances to decide whether to deploy them |
 | `firebasestorage.viewer` | project | Finding the default bucket the Storage rules belong to |
-| `secretmanager.viewer` | project | `defineSecret`: a deploy checks that the secret has a version |
+| `secretmanager.viewer` | project | `defineSecret`: a deploy checks that the secret has a version. Viewer and no more, so the deployer can't grant the runtime account access to a secret: that grant is an owner's, made once by hand for each secret before the release that first binds it ([GitHub sync, step 1](#1-create-the-secrets-placeholders)) |
 | `serviceusage.serviceUsageConsumer` | project | Calling those APIs on the project's quota |
 | `cloudscheduler.admin` | project | Creating and updating the jobs that run `purgeExpiredTrash` once a day and `applyExpiries` once an hour: a scheduled function is a Cloud Scheduler job, which needs the Cloud Scheduler API enabled on the project too (ADR 0025) |
 | `iam.serviceAccountUser` | the runtime account | Deploying functions that run as it |
