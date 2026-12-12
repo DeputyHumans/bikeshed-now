@@ -213,7 +213,7 @@ test("one name longer than the budget stops inside its own comparison", () => {
   assert.ok(performance.now() - started < 15_000);
 });
 
-test("an ordinary large repository passes with room to spare: 100,000 paths under 300 ordinary patterns in a third of the budget", () => {
+test("a large repository of short paths passes with room to spare: 100,000 of about 30 characters under 300 ordinary patterns in a third of the budget", () => {
   const { parseIgnore, ignoring, IGNORE_MAX_STEPS } = ignore();
   const words = ["src", "docs", "lib", "app", "guides", "img", "test", "api", "core", "util"];
   const lines = ["node_modules/", "dist/", ".DS_Store", "*.log", "*.tmp", "/coverage", "**/__pycache__/", "docs/private/**", "!docs/private/README.md", "*.py[cod]", "[Bb]in/", ".env.*", "!.env.example"];

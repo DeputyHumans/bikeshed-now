@@ -43,9 +43,12 @@ export const IGNORE_MAX_BYTES = 1_048_576;
  * The most steps of matching one reading of a tree may take. A step is about
  * a character compared: a pattern opened, a set asked or a path looked up
  * costs several, and two patterns passed over at a glance cost one. Chosen by
- * measuring: an ordinary large repository, 100,000 paths under 300 ordinary
- * patterns, takes about a fifth of it, and a file written to spend it all
- * holds the process for a second or so.
+ * measuring. What a repository takes grows with its paths, their length and
+ * how many of the patterns hold a wildcard. Under 300 ordinary patterns,
+ * 100,000 paths of about 30 characters took a fifth of it, and of about 70
+ * characters a third to nine tenths; 20,000 of those took under a fifth. With
+ * a wildcard in every one of the 300, 100,000 paths of 70 characters go over
+ * it. A file written to spend it all holds the process for a second or so.
  */
 export const IGNORE_MAX_STEPS = 300_000_000;
 /** The same for every path asked that isn't in the tree: what records name, and where documents go. */
