@@ -14,14 +14,15 @@ import {
   draftRevision,
   loadVersionMeta,
   markdownDesign,
+  readVersionEnds,
+  readVersionText,
   versionKey,
   writeDraft,
 } from "../lib/draft";
 import { WriteAuthorityError } from "../lib/writeAuthority";
 import { versionNote } from "../lib/publish";
 import { publishFirst } from "../lib/templates";
-import { renderMarkdown } from "../lib/markdown/render";
-import { htmlToMarkdown } from "../lib/markdown/serialize";
+import { draftContent } from "../lib/draftcontent";
 import { isServiceWorkerFetch } from "../lib/scriptlock";
 import {
   badRequest,
@@ -33,7 +34,7 @@ import {
   safeSegment,
   strParam,
 } from "../lib/http";
-import { db, bucket, refusal, PLAIN } from "./runtime";
+import { db, bucket, refusal, PLAIN, SAVES_DRAFTS } from "./runtime";
 import { redirectToMedia, setScriptLock, streamObject } from "./content";
 import { resolveDoc } from "../lib/address";
 
@@ -48,7 +49,7 @@ import { resolveDoc } from "../lib/address";
  * HERE and both files are written: the source, which is canonical, and a freshly
  * rendered HTML so the draft read-back below needs no special case (SPEC §11).
  */
-export const saveDraft = onRequest(PLAIN, async (req, res) => {
+export const saveDraft = onRequest({ ...PLAIN, ...SAVES_DRAFTS }, async (req, res) => {
   if (rejectMethod(req, res, ["POST"])) return;
   const caller = await resolveCaller(req);
   if (!caller) {
@@ -134,9 +135,17 @@ export const saveDraft = onRequest(PLAIN, async (req, res) => {
     return;
   }
 
-  // For Markdown the posted HTML is converted back to Markdown HERE, and its
+  // For Markdown the posted HTML is laid over the base's source HERE, and its
   // rendering stored beside it (SPEC §11).
-  const markdown = version.format === "markdown" ? htmlToMarkdown(html) : null;
+  const content = await draftContent({
+    version,
+    docId,
+    html,
+    title: data.title,
+    ...markdownDesign(docId, version),
+    read: (rel) => readVersionText(docId, version, rel),
+    readEnds: (rel) => readVersionEnds(docId, version, rel),
+  });
   let draft;
   try {
     draft = await writeDraft({
@@ -150,8 +159,7 @@ export const saveDraft = onRequest(PLAIN, async (req, res) => {
       ...(!causal ? (expectedRevision === undefined ? { expectedDraft: data.draft } : { expectedRevision }) : {}),
       retireLive: !causal,
       version,
-      content:
-        markdown === null ? { html } : { markdown, html: renderMarkdown(markdown, { title: data.title, ...markdownDesign(docId, version) }).html },
+      content,
       emailLower: caller.emailLower,
       actor: actorFrom(caller, req),
     });

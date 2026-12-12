@@ -1,0 +1,14 @@
+{
+  "oracle": "A49.3 connecting a folder with a document that differs from the page at its path on GitHub is refused by name",
+  "what": "the compare takes a document whose page differs from GitHub's for the same (functions/src/lib/github/compare.ts compared), so the dialog shows no refusal and connecting would start with a conflict",
+  "target": {
+    "spec": "e2e/specs/functional/a49-github-conflicts.spec.mjs",
+    "case": "A49.3 connecting a folder with documents to a path with pages: a README that differs on the two sides is refused by name in the dialog; once it is the same, the preview counts what matches and what is sent, and connecting brings GitHub's pages in and sends the rest, with no twin"
+  },
+  "stack": [
+    "--github-fake"
+  ],
+  "expect": {
+    "message": "refused by name in the dialog"
+  }
+}

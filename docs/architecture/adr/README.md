@@ -1,6 +1,6 @@
 # Architecture decision records
 
-Fifty decisions that a newcomer would otherwise re-argue in a pull request, each about thirty lines: what was decided, what it costs, and what would make it wrong. An ADR is cheap. Re-arguing a decision without one is not.
+Fifty-five decisions that a newcomer would otherwise re-argue in a pull request, each about thirty lines: what was decided, what it costs, and what would make it wrong. An ADR is cheap. Re-arguing a decision without one is not.
 
 They are **historical records, not documentation**. `docs/architecture/spec.md` is normative and wins over anything here. When a decision is reversed, the ADR is marked superseded rather than edited — the point is to preserve the reasoning that was actually available at the time.
 
@@ -29,7 +29,7 @@ Number 0022 is unused: it was set aside for a decision that has not been made.
 | [0019](0019-folder-links-reach-their-subtree.md) | A folder's link reaches everything beneath it, to read | Amended by 0029 |
 | [0020](0020-an-account-follows-its-google-address.md) | An account follows the address Google renames it to | Accepted |
 | [0021](0021-a-documents-script-runs-only-with-consent.md) | A document's script runs only with its reader's consent | Amended in 0.32.0 |
-| [0023](0023-attribution-names-the-credential.md) | Attribution names the credential, not the endpoint | Accepted |
+| [0023](0023-attribution-names-the-credential.md) | Attribution names the credential, not the endpoint | Amended by 0054 |
 | [0024](0024-deletion-goes-through-a-trash.md) | Deletion goes through a Trash | Accepted, amended by 0025 |
 | [0025](0025-the-trash-empties-on-one-daily-job.md) | The Trash empties on one daily job, or sooner with an emailed code | Amended by 0029 |
 | [0026](0026-an-organisation-may-connect-its-people.md) | An organisation's issuer may connect its people's apps, if the deployment trusts it | Accepted |
@@ -46,7 +46,7 @@ Number 0022 is unused: it was set aside for a decision that has not been made.
 | [0037](0037-a-pages-files-sit-beside-it.md) | A page's files sit beside it; video and audio go by a short-lived Storage link | Accepted |
 | [0038](0038-large-media-go-straight-to-storage.md) | Large media go straight to Storage through a server-issued session | Accepted |
 | [0039](0039-the-viewer-has-an-explorer.md) | The viewer has an explorer, above the keyed viewer and remembered on the account | Amended by 0041 |
-| [0040](0040-a-person-is-shown-by-a-short-name.md) | A person is shown by a short name, looked up by uid | Accepted |
+| [0040](0040-a-person-is-shown-by-a-short-name.md) | A person is shown by a short name, looked up by uid | Amended by 0054 |
 | [0041](0041-view-choices-are-kept-on-the-account.md) | View choices are kept on the account, and copied into the browser | Accepted |
 | [0042](0042-a-markdown-documents-address-answers-its-markdown.md) | A Markdown document's `.md` address answers its own Markdown | Accepted |
 | [0043](0043-a-highlight-is-painted-not-wrapped.md) | A highlight is painted, not wrapped | Accepted |
@@ -54,11 +54,14 @@ Number 0022 is unused: it was set aside for a decision that has not been made.
 | [0045](0045-a-template-is-a-document-of-its-own-kind.md) | A template is a document of its own kind | Accepted, amended by 0049, superseded in part by 0056 |
 | [0046](0046-built-ins-live-in-platform-folders.md) | Built-ins live in platform folders that superadmins keep | Accepted |
 | [0047](0047-artboards-download-as-images.md) | Artboards download as images | Accepted |
-| [0048](0048-a-documents-address-can-change-its-id-cannot.md) | A document's address can change; its id cannot | Accepted |
+| [0048](0048-a-documents-address-can-change-its-id-cannot.md) | A document's address can change; its id cannot | Amended by 0053 |
 | [0049](0049-a-templates-two-parts-are-tagged.md) | A template's two parts are tagged | Accepted |
 | [0050](0050-a-hand-off-opens-the-agent-the-person-chose.md) | A hand-off opens the agent the person chose | Accepted, superseded in part by 0056 |
 | [0051](0051-mcp-answers-both-revisions-and-serves-its-skills.md) | MCP answers both revisions, and serves its skills | Accepted |
-| [0055](0055-a-shared-document-can-be-filed-in-its-readers-folders.md) | A shared document can be filed in its readers' folders | Accepted |
+| [0052](0052-a-save-changes-only-what-was-edited.md) | A save changes only what was edited | Accepted |
+| [0053](0053-a-synced-document-has-a-file-name.md) | A synced document has a file name, and nothing else renames it | Accepted; amended 2026-12-02 and 2026-12-04 |
+| [0054](0054-a-folder-can-be-kept-in-step-with-github.md) | A folder can be kept in step with GitHub, and Bikeshed stays home | Accepted; amended 2026-12-02, 2026-12-03, 2026-12-04, 2026-12-06, 2026-12-08 and 2026-12-11 |
+| [0055](0055-a-shared-document-can-be-filed-in-its-readers-folders.md) | A shared document can be filed in its readers' folders | Accepted; amended 2026-12-04 |
 | [0056](0056-a-hand-off-says-its-task-the-channel-carries-the-rules.md) | A hand-off says its task; the channel carries the rules | Accepted |
 
 ## Format

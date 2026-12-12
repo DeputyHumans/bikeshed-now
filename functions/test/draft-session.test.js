@@ -7,7 +7,8 @@ const admin = require("firebase-admin");
 const { fakeFirestore, withFakeAdmin, invoke } = require("./fakes.js");
 const { getDraft } = require("../lib/index.js");
 const { storedCausalStamp } = require("../lib/lib/causal.js");
-const { draftRevision } = require("../lib/lib/draft.js");
+const { draftRevision, clearVersionTexts } = require("../lib/lib/draft.js");
+const { renderMarkdown } = require("../lib/lib/markdown/render.js");
 
 const owner = { uid: "owner", email: "owner@example.com", email_verified: true };
 function world() {
@@ -90,6 +91,25 @@ test("a draft deleted between existence check and stream is refused as non-HTML"
   }
 });
 
+/** A bucket of named objects: what a save writes, deletes and reads of its base. */
+function stubBucket(objects) {
+  const missing = () => Object.assign(new Error("No such object"), { code: 404 });
+  return {
+    file: (name) => ({
+      save: async (data) => { objects.set(name, Buffer.from(data)); },
+      download: async () => {
+        if (!objects.has(name)) throw missing();
+        return [objects.get(name)];
+      },
+      getMetadata: async () => {
+        if (!objects.has(name)) throw missing();
+        return [{ size: String(objects.get(name).length) }];
+      },
+    }),
+    deleteFiles: async ({ prefix }) => { for (const key of objects.keys()) if (key.startsWith(prefix)) objects.delete(key); },
+  };
+}
+
 test("the HTTP draft path enforces the supplied revision and retires successful unclocked snapshots", async () => {
   const { saveDraft } = require("../lib/index.js");
   const { db, store } = world();
@@ -97,10 +117,7 @@ test("the HTTP draft path enforces the supplied revision and retires successful 
   const descriptor = Object.getOwnPropertyDescriptor(admin, "storage");
   const env = process.env.BIKESHED_BUCKET;
   process.env.BIKESHED_BUCKET = "test-bucket";
-  Object.defineProperty(admin, "storage", { configurable: true, value: () => ({ bucket: () => ({
-    file: (name) => ({ save: async (data) => { objects.set(name, Buffer.from(data)); } }),
-    deleteFiles: async ({ prefix }) => { for (const key of objects.keys()) if (key.startsWith(prefix)) objects.delete(key); },
-  }) }) });
+  Object.defineProperty(admin, "storage", { configurable: true, value: () => ({ bucket: () => stubBucket(objects) }) });
   try {
     await withFakeAdmin({ db, sessions: { s: owner } }, async () => {
       const opened = draftRevision(store.get("docs/d"));
@@ -139,4 +156,37 @@ test("session carries the validated saved causal frontier without its private dr
     assert.ok(!JSON.stringify(response.body).includes("private-path"));
     assert.ok(!JSON.stringify(response.body).includes("not-for-the-client"));
   });
+});
+
+test("a browser save of a Markdown document keeps the base's front matter and its untouched blocks", async () => {
+  const { saveDraft } = require("../lib/index.js");
+  const base = "---\ntitle: Plan\nowner: someone\n---\n\nThe first paragraph\nwraps here.\n\n* one\n* two\n";
+  const { db, store } = fakeFirestore({
+    "docs/m": { title: "Plan", currentVersion: "v1", liveEpoch: "first", ownerUid: owner.uid, ownerEmail: owner.email },
+    "docs/m/versions/v1": { entry: "index.html", format: "markdown", sourceEntry: "index.md" },
+  });
+  const objects = new Map([["docs/m/v1/index.md", Buffer.from(base)], ["docs/m/v1/index.html", Buffer.from(renderMarkdown(base).html)]]);
+  const descriptor = Object.getOwnPropertyDescriptor(admin, "storage");
+  const env = process.env.BIKESHED_BUCKET;
+  process.env.BIKESHED_BUCKET = "test-bucket";
+  Object.defineProperty(admin, "storage", { configurable: true, value: () => ({ bucket: () => stubBucket(objects) }) });
+  clearVersionTexts();
+  try {
+    await withFakeAdmin({ db, sessions: { s: owner } }, async () => {
+      const html = renderMarkdown(base, { title: "Plan" }).html.replace("The first paragraph", "The second paragraph");
+      const saved = await invoke(saveDraft, {
+        headers: req.headers,
+        body: { docId: "m", baseVersion: "v1", html, liveEpoch: "first", draftRevision: draftRevision(store.get("docs/m")) },
+      });
+      assert.equal(saved.status, 200);
+      const prefix = store.get("docs/m").draft.storagePrefix;
+      assert.equal(
+        objects.get(`${prefix}/index.md`).toString(),
+        "---\ntitle: Plan\nowner: someone\n---\n\nThe second paragraph wraps here.\n\n* one\n* two\n",
+      );
+    });
+  } finally {
+    if (descriptor) Object.defineProperty(admin, "storage", descriptor); else delete admin.storage;
+    if (env === undefined) delete process.env.BIKESHED_BUCKET; else process.env.BIKESHED_BUCKET = env;
+  }
 });

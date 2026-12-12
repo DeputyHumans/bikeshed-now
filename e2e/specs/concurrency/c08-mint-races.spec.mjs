@@ -49,9 +49,9 @@
  *             uploads to docs/{d}/v(N+1)/ with no precondition) predicts the
  *             loser's bytes under the winner's record. Its own oracle: I7
  *             failing with a LOSER's bytes stored (judgeI7Split); I7 failing
- *             any other way (nobody's sent bytes, nothing stored, REHASH off
- *             with the winner's entry) is not S4's and FAILS. The same split
- *             is every S4 case's (C9 race, C9 S4, C9b S4).
+ *             any other way (none of the known contents, nothing stored,
+ *             REHASH off with the winner's entry) is not S4's and FAILS. The
+ *             same split is every S4 case's (C9 race, C9 S4, C9b S4).
  *        C8 serial positive control  the same saves one after another.
  *             An editor's base follows the current version (app/src/pages/
  *             DocViewer.tsx: editing is { baseVersion: doc.currentVersion }),
@@ -61,7 +61,16 @@
  *             v1, as in the race) waits in its own browser; the first then
  *             publishes alone, the owner saves a fresh draft on it, and each
  *             held commit reaches the server in turn. Every C8 oracle must
- *             PASS. The positive control of all three.
+ *             PASS. The positive control of all three. I7 is judged against
+ *             the draft the winning commit read: its POST /commit, too, waits
+ *             in its browser while that draft is read from Storage. The page
+ *             it posted is not that draft, because a save lays the posted
+ *             page over the base's prolog and tail (SPEC §11, ADR 0052:
+ *             whitespace the parser moved into <body> goes back after
+ *             </html>), and the commit publishes the draft byte for byte.
+ *             controls-c08-commit-stores-draft plants a commit that stores
+ *             another page than its draft, hashed consistently, and this
+ *             control goes red.
  *
  * C9   N × update_document on the same base v1, with nobody in the editor
  *      (v0.16.0 refuses an update under an editor, SPEC §6a). N agents are N
@@ -157,7 +166,8 @@
  *             answered 200 deduped, and this control goes red.
  *        C9b serial positive control  p1 edits and publishes first, then the
  *             agents update on v1 one after another: one "Published", N−1
- *             stale, I6, I7. Must PASS.
+ *             stale, I6, I7 against the draft p1's commit read (held in its
+ *             browser while that draft is read, as C8 serial's). Must PASS.
  *
  * STACK. The gated cases need the gate service and both amplify sets:
  *   node e2e/run.mjs run --suite concurrency --spec c08-mint-races.spec.mjs \
@@ -263,6 +273,8 @@ const MEASURE = "c08-mint-races";
 const C9_RACE_DEFECT = null;
 /** editorsRefusal (functions/src/lib/presence.ts). */
 const EDITORS_RE = /open in the editor, where this would be lost/;
+/** readI7's word for a stored entry that is neither the winner's nor any `known` content. */
+const NONE_KNOWN = "none of the known contents";
 
 const sha = (b) => createHash("sha256").update(b).digest("hex");
 const short = (h) => (typeof h === "string" ? h.slice(0, 12) : String(h));
@@ -379,9 +391,14 @@ async function judgeOneVersion(ctx, docId, { via = null } = {}) {
  * /download against the record's contentHash, and the stored entry against
  * `winnerBytes` (`winner` names it). `known` names other contents ({label:
  * bytes}) to say whose bytes are stored instead. Resolves {r (checkI7's
- * result, its failures naming whose entry is stored), whose, byLoser (the
- * stored entry is one of `known` other than the winner's: S4's signature)}.
- * A missing record is an AssertionError.
+ * result, its failures naming whose entry is stored), whose (a label, or
+ * NONE_KNOWN, or "absent"), byLoser (the stored entry is one of `known`
+ * other than the winner's: S4's signature)}. A missing record is an
+ * AssertionError.
+ *
+ * An editor's winning bytes are the draft its commit read, as Storage holds
+ * it, never the page its browser posted: a save lays the posted page over
+ * the base's prolog and tail (SPEC §11, ADR 0052), so the two differ.
  */
 async function readI7(ctx, http, docId, versionId, winnerBytes, { winner = "the winner", known = {} } = {}) {
   const rec = await readDoc(target, `docs/${docId}/versions/${versionId}`);
@@ -390,12 +407,13 @@ async function readI7(ctx, http, docId, versionId, winnerBytes, { winner = "the 
   const re = await rehashVersion({ target, http, docId, versionId });
   const storedSha = stored ? sha(stored) : "absent";
   const candidates = [[winner, winnerBytes], ...Object.entries(known)];
-  const whose = candidates.find(([, b]) => b && stored && sha(b) === storedSha)?.[0] ?? (stored ? "nobody's sent bytes" : "absent");
+  const whose = candidates.find(([, b]) => b && stored && sha(b) === storedSha)?.[0] ?? (stored ? NONE_KNOWN : "absent");
   const byLoser = whose !== winner && Object.prototype.hasOwnProperty.call(known, whose);
+  const said = whose === NONE_KNOWN || whose === "absent" ? whose : `${whose}'s`;
   ctx.ev.json(`i7-${versionId}`, { recordHash: rec.contentHash, rehash: re.contentHash, files: re.files, storedSha, winnerSha: sha(winnerBytes), whose, byLoser });
   const r = checkI7({ rehash: re.contentHash, recordHash: rec.contentHash, storedSha, winnerSha: sha(winnerBytes) });
-  ctx.step(`I7 on ${versionId}: REHASH ${short(re.contentHash)} vs record ${short(rec.contentHash)}; the stored entry is ${whose}'s`);
-  return { r: r.ok ? r : { ...r, failures: [...r.failures, `${versionId}'s stored entry is ${whose}'s`] }, whose, byLoser };
+  ctx.step(`I7 on ${versionId}: REHASH ${short(re.contentHash)} vs record ${short(rec.contentHash)}; the stored entry is ${said}`);
+  return { r: r.ok ? r : { ...r, failures: [...r.failures, `${versionId}'s stored entry is ${said}`] }, whose, byLoser };
 }
 
 /** I7 on `versionId` (readI7), asserted whole: every way it fails is one AssertionError. */
@@ -407,9 +425,9 @@ async function judgeI7(ctx, http, docId, versionId, winnerBytes, opts = {}) {
  * I7 on `versionId`, split for a case whose defect is S4: a failure with a
  * LOSER's entry stored (S4's signature: the loser's upload replaced the
  * winner's under the winner's record) goes to `own`; every other failure
- * (nobody's sent bytes, nothing stored, REHASH off with the winner's entry
- * stored, no record) to `others`. Resolves readI7's result, or null when it
- * could not be read.
+ * (none of the known contents, nothing stored, REHASH off with the
+ * winner's entry stored, no record) to `others`. Resolves readI7's result,
+ * or null when it could not be read.
  */
 async function judgeI7Split(ctx, http, docId, versionId, winnerBytes, { winner, known, others, own }) {
   let i7 = null;
@@ -474,14 +492,38 @@ async function answersOf(rows) {
   };
 }
 
-/** The html of a page's last ANSWERED POST /draft, now, without waiting (its commit may be held). */
-function lastSavedHtml(rows) {
-  return rows.filter((r) => r.path === "/draft" && r.status === 200).at(-1)?.postJson?.html ?? null;
-}
-
 /** Press Save as new version without waiting: a settled promise of {name, outcome, text, versionId}. */
 function pressSave(u) {
   return settled(u.saveAsNewVersion({ timeout: COMMIT_MS }).then((r) => ({ name: u.name, outcome: r.outcome, text: r.text, versionId: r.versionId })));
+}
+
+/**
+ * Press Save as new version alone, its POST /commit held in its own browser
+ * until the draft that commit is about to publish has been read from
+ * Storage, then let go. That draft, not the page the browser posted, is
+ * what the commit stores (readI7). Resolves {save (pressSave's settled
+ * result), draft}. A commit that never reaches its hold is INCONCLUSIVE.
+ */
+async function pressSaveReadingDraft(ctx, s, u) {
+  const hold = holdRequests(u.page, (url) => url.pathname === "/commit", 1, { method: "POST", timeoutMs: 90_000 });
+  let released = false;
+  try {
+    await hold.installed;
+    const pending = pressSave(u);
+    try {
+      await hold.held;
+    } catch (err) {
+      if (err?.code === "E2E_SYNC_TIMEOUT") ctx.inconclusive(`the sync precondition did not hold: ${u.name}'s POST /commit never reached its hold within 90 s`);
+      throw err;
+    }
+    const draft = await readDraftObject(target, s.docId, s.entry);
+    precondition(draft, `the draft ${u.name}'s commit is about to publish is in Storage (docs/${s.docId}/draft/${s.entry})`);
+    released = true;
+    await hold.release();
+    return { save: await pending, draft };
+  } finally {
+    if (!released) await hold.release().catch(() => hold.unroute());
+  }
 }
 
 /**
@@ -1009,7 +1051,6 @@ scenario("C8 divergent draft snapshots (SYNC-P): the first commit reads D1, late
   let d1 = null;
   let latest = null;
   let pending = [];
-  const later = {};
   try {
     await g.hold("mint-before-id", { key });
     await g.hold("mint-after-upload", { key });
@@ -1029,7 +1070,6 @@ scenario("C8 divergent draft snapshots (SYNC-P): the first commit reads D1, late
     })()));
     pending = [wp, ...lp];
     await requireHeld(ctx, g, "mint-before-id", ctx.n, { key, timeoutMs: HELD_MS });
-    for (const u of losers) later[u.name] = lastSavedHtml(caps.get(u.name));
     latest = await readDraftObject(target, s.docId, s.entry);
     precondition(latest && !latest.equals(d1), "the later draft snapshot differs from D1");
     ctx.step(`let ${w.name}'s commit choose its id and upload; it is held at mint-after-upload`);
@@ -1061,7 +1101,11 @@ scenario("C8 divergent draft snapshots (SYNC-P): the first commit reads D1, late
   await others.check(async () => {
     minted = await judgeOneVersion(ctx, s.docId, { via: "editor" });
   });
-  const known = { [w.name]: d1, ...Object.fromEntries(Object.entries(later).map(([k, v]) => [k, v == null ? null : Buffer.from(v, "utf8")])) };
+  // Only drafts read from Storage can match a stored entry: the pages the
+  // losers posted never do (readI7), and every loser's snapshot but the
+  // last (`latest`) is replaced before the case can read it, so D1 is the
+  // one other content known.
+  const known = { [w.name]: d1 };
   if (minted) await judgeI7Split(ctx, s.owner.http, s.docId, minted.id, latest, { winner: "the latest draft", known, others, own });
   verdict({ others, own });
 });
@@ -1088,6 +1132,7 @@ scenario("C8 serial positive control: the same saves one after another — every
   const marker = `c08-fresh-${runTag(target.runId)}-${rand4()}`;
   let first = null;
   let winnerHtml = null;
+  let winnerDraft = null;
   try {
     await Promise.all([...holds.values()].map((h) => h.installed));
     for (const u of losers) {
@@ -1102,13 +1147,13 @@ scenario("C8 serial positive control: the same saves one after another — every
         throw err;
       }
     }
-    ctx.step(`${w.name} presses Save; nothing else is in flight`);
-    first = await pressSave(w);
+    ctx.step(`${w.name} presses Save; nothing else is in flight; its POST /commit waits in its browser while the draft it publishes is read`);
+    ({ save: first, draft: winnerDraft } = await pressSaveReadingDraft(ctx, s, w));
     if (!first.ok) throw first.error;
     precondition(first.value.outcome === "published", `the first Save, alone at the server, published (${first.value.outcome} "${first.value.text}")`);
     winnerHtml = (await answersOf(caps.get(w.name))).draft?.html ?? null;
     precondition(winnerHtml, `${w.name}'s own draft save before its commit was captured`);
-    await saveFreshDraft(ctx, s, first.value.versionId, Buffer.from(winnerHtml, "utf8"), marker);
+    await saveFreshDraft(ctx, s, first.value.versionId, winnerDraft, marker);
     for (const u of losers) {
       ctx.step(`${u.name}'s commit on v1 reaches the server`);
       released.add(u.name);
@@ -1127,7 +1172,9 @@ scenario("C8 serial positive control: the same saves one after another — every
   await others.check(async () => {
     minted = await judgeOneVersion(ctx, s.docId, { via: "editor" });
   });
-  if (minted) await others.check(() => judgeI7(ctx, s.owner.http, s.docId, minted.id, Buffer.from(winnerHtml, "utf8")));
+  // The winner's bytes are the draft its commit read; the page it posted is
+  // only a label, for a stored entry that skipped the save's prolog and tail.
+  if (minted) await others.check(() => judgeI7(ctx, s.owner.http, s.docId, minted.id, winnerDraft, { winner: `the draft ${w.name}'s commit read`, known: { [`${w.name}'s posted page`]: Buffer.from(winnerHtml, "utf8") } }));
   await others.check(() => judgeFreshDraft(s, first.value.versionId, marker));
   verdict({ others });
 });
@@ -1384,13 +1431,12 @@ scenario("C9b S4 across the two mint paths (SYNC-P): N−1 agents pass the edito
   await typeAndSettle(ctx, s, log);
   await p1.done({ timeout: 60_000 });
   await nobodyEditing(ctx, s.docId);
-  const draftBytes = await readDraftObject(target, s.docId, s.entry);
-  precondition(draftBytes, "the editor's draft is saved");
+  precondition(await readDraftObject(target, s.docId, s.entry), "the editor's draft is saved");
   const agents = await agentsOf(ctx, s.owner, ctx.n - 1, "c09bs4");
   const caps = captureSaves(s.users);
   let pending = [];
   let save = null;
-  let editorHtml = null;
+  let editorDraft = null;
   try {
     await g.hold("update-before-id", { key });
     await g.hold("update-after-upload", { key });
@@ -1402,7 +1448,10 @@ scenario("C9b S4 across the two mint paths (SYNC-P): N−1 agents pass the edito
     await p1.enterEdit({ waitShared: true, timeout: 30_000 });
     save = pressSave(p1);
     await requireHeld(ctx, g, "mint-after-upload", 1, { key, timeoutMs: HELD_MS });
-    editorHtml = lastSavedHtml(caps.get(p1.name));
+    // The draft p1's commit read and uploaded: still there, for its
+    // transaction has not run, and the agents are held before their ids.
+    editorDraft = await readDraftObject(target, s.docId, s.entry);
+    precondition(editorDraft, `the draft ${p1.name}'s commit uploaded is in Storage while it is held at mint-after-upload`);
     ctx.step("let the agents choose their id (the editor's version has no record yet) and upload");
     await g.release("update-before-id");
     await requireHeld(ctx, g, "update-after-upload", agents.length, { key, timeoutMs: HELD_MS });
@@ -1422,7 +1471,7 @@ scenario("C9b S4 across the two mint paths (SYNC-P): N−1 agents pass the edito
   const rows = await updateRows(ctx, pending, "C9b S4");
   await settleServer(ctx, s.docId, "after the cross-path race");
 
-  const winner = editorHtml != null ? Buffer.from(editorHtml, "utf8") : draftBytes;
+  const winner = editorDraft;
   const others = oracleSet();
   const own = oracleSet();
   let minted = null;
@@ -1559,8 +1608,8 @@ scenario("C9b serial positive control: the editor edits and publishes first, the
   await typeAndSettle(ctx, s, log);
   const agents = await agentsOf(ctx, s.owner, ctx.n - 1, "c09bserial");
   const caps = captureSaves(s.users);
-  ctx.step(`${p1.name} presses Save alone`);
-  const save = await pressSave(p1);
+  ctx.step(`${p1.name} presses Save alone; its POST /commit waits in its browser while the draft it publishes is read`);
+  const { save, draft: editorDraft } = await pressSaveReadingDraft(ctx, s, p1);
   const saves = await outcomesOf(ctx, s.users, [Promise.resolve(save)], caps);
   const editorHtml = (await answersOf(caps.get(p1.name))).draft?.html ?? null;
   precondition(editorHtml, `${p1.name}'s own draft save before its commit was captured`);
@@ -1580,7 +1629,8 @@ scenario("C9b serial positive control: the editor edits and publishes first, the
   await others.check(async () => {
     minted = await judgeOneVersion(ctx, s.docId, { via: "editor" });
   });
-  const known = { [p1.name]: Buffer.from(editorHtml, "utf8"), ...Object.fromEntries(agents.map((a) => [a.name, Buffer.from(a.content, "utf8")])) };
-  if (minted) await others.check(() => judgeI7(ctx, s.owner.http, s.docId, minted.id, Buffer.from(editorHtml, "utf8"), { winner: p1.name, known }));
+  // p1's bytes are the draft its commit read; the page it posted is only a label (readI7).
+  const known = { [`${p1.name}'s posted page`]: Buffer.from(editorHtml, "utf8"), ...Object.fromEntries(agents.map((a) => [a.name, Buffer.from(a.content, "utf8")])) };
+  if (minted) await others.check(() => judgeI7(ctx, s.owner.http, s.docId, minted.id, editorDraft, { winner: p1.name, known }));
   verdict({ others });
 });

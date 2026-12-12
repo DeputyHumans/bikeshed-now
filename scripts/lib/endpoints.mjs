@@ -57,6 +57,10 @@ export const ENDPOINTS = [
   { path: "/folder-access", fn: "setFolderAccess", match: "exact" },
   { path: "/organize", fn: "organize", match: "exact" },
   { path: "/purge", fn: "purgeTrash", match: "exact" },
+  // Whether GitHub sync is on for the caller (SPEC §27).
+  { path: "/github", fn: "github", match: "exact" },
+  { path: "/github/callback", fn: "github", match: "exact" },
+  { path: "/github/webhook", fn: "github", match: "exact" },
   { path: "/fork", fn: "forkDoc", match: "exact" },
   { path: "/trust", fn: "trustDoc", match: "exact" },
   { path: "/marking", fn: "setMarking", match: "exact" },
@@ -119,9 +123,11 @@ export const ENDPOINTS = [
  * Functions with no Hosting rewrite: Firestore triggers. `onCommentCreated`
  * sends comment notices; the three `record…Event` triggers write the change
  * log (SPEC §19, ADR 0016); `moveAccount` moves an account to the address
- * Google renamed it to (SPEC §14, ADR 0020).
+ * Google renamed it to (SPEC §14, ADR 0020); `githubDocEvents` and
+ * `githubFolderWrites` turn changes inside a tree synced with GitHub into kicks,
+ * and `githubReconcile` acts on each kick (SPEC §27).
  */
-export const TRIGGERS = ["onCommentCreated", "recordVersionEvent", "recordThreadEvent", "recordCommentEvent", "moveAccount"];
+export const TRIGGERS = ["onCommentCreated", "recordVersionEvent", "recordThreadEvent", "recordCommentEvent", "moveAccount", "githubDocEvents", "githubFolderWrites", "githubReconcile"];
 
 /**
  * Functions Cloud Scheduler calls, with no Hosting rewrite and no public

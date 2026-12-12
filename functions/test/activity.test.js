@@ -21,6 +21,8 @@ const DOC = {
   members: [OWNER.email, EDITOR.email, VIEWER.email], editorMembers: [OWNER.email, EDITOR.email],
 };
 
+const GHA = { uid: "u-own", channel: "github", tokenId: "github:root", via: "GitHub, merged by @dana-k (1a2b3c4)" };
+
 function world(extra = {}) {
   return fakeFirestore({
     "docs/d": DOC,
@@ -135,5 +137,23 @@ test("a last page that is exactly full is the last: no empty page is asked for a
     const second = await get("own", { before: first.body.next });
     assert.equal(second.body.items.length, ACTIVITY_PAGE);
     assert.equal(second.body.next, null, "nothing is left, and the feed says so rather than offering an empty page");
+  });
+});
+
+test("a dropped draft reaches an editor with the pull request, how it ended, whose connection and who closed it", async () => {
+  const { db } = world({
+    "docs/d/events/e9": { at: at(9), type: "draft.dropped", audience: "editors", actor: GHA, data: { pr: 7, merged: true, conn: "c1", login: "dana-k" } },
+    "docs/d/events/e10": { at: at(10), type: "draft.dropped", audience: "editors", actor: GHA, data: { pr: 8, merged: false, conn: "c1" } },
+  });
+  await withFakeAdmin({ db, sessions: SESSIONS }, async () => {
+    const own = await get("own");
+    const dropped = own.body.items.filter((i) => i.type === "draft.dropped");
+    assert.deepEqual(dropped.map((i) => [i.pr, i.merged, i.conn, i.login ?? null, i.by, i.via, i.channel]), [
+      [8, false, "c1", null, OWNER.email, GHA.via, "github"],
+      [7, true, "c1", "dana-k", OWNER.email, GHA.via, "github"],
+    ]);
+    assert.equal((await get("ed")).body.items.filter((i) => i.type === "draft.dropped").length, 2, "an editor reads it");
+    // Activity is editors only, so a reader is refused outright; get_changes (events.test.js) and eventVisibleTo hold the rest.
+    assert.equal((await get("vi")).status, 403);
   });
 });

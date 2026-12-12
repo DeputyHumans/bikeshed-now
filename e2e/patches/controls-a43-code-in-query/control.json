@@ -1,0 +1,12 @@
+{
+  "oracle": "A43.1 the way back hands the folder's page the code in the fragment, never the query",
+  "what": "the callback puts the state and the code in the query as well as the fragment, so the flow still finishes and the folder's page request, docShell's log and any cached address hold the code",
+  "target": {
+    "spec": "e2e/specs/functional/a43-github-connect.spec.mjs",
+    "case": "A43.1 a folder's owner connects it to GitHub through the fake round trip, is refused a public repository for a folder that isn't public, sees it connected once the reconciler marks the tree, a signed push makes one kick, and Disconnect clears every marker"
+  },
+  "stack": ["--github-fake"],
+  "expect": {
+    "message": "the folder's page was asked for with no query"
+  }
+}

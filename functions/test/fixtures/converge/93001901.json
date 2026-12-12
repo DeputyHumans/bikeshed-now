@@ -1,0 +1,31 @@
+{
+  "$comment": "A step list a search found failing, replayed through the convergence fuzz's runSeed(seed, steps): the seed draws the world and the answers at the end, and the steps are as they were drawn, so a change to what a seed draws never loses what this found. A loose page held editing read as holding back a working copy that differs, at a copy of another page's picture its record holds, which no pull request carries. Fixed in these checks: a loose page's copies are left out.",
+  "seed": 93001901,
+  "found": "at the end: l2 is held editing, but its working copy differs at docs/img/s1.png from what its record agreed, which a pull request would carry",
+  "steps": [
+    {"k": "gh-move-listing", "id": "s1", "dir": "docs/Moved1", "tok": "t2", "hook": true},
+    {"k": "crash", "after": 28, "dt": 30000},
+    {"k": "gh-delete", "ids": ["bm", "ba"], "hook": true},
+    {"k": "crash-on", "key": "docs/s1", "dt": 180000},
+    {"k": "gh-edit", "id": "g", "tok": "t3", "hook": true},
+    {"k": "bs-edit-shown", "id": "l1", "rel": "img/s1.png", "tag": "t4", "also": [{"id": "l2", "tok": "t5"}]},
+    {"k": "crash-ref", "dt": 180000},
+    {"k": "gh-move-listing", "id": "s1", "dir": "docs", "tok": "t6", "hook": true},
+    {"k": "bs-move", "id": "b", "folder": "auto3"},
+    {"k": "bs-edit", "id": "s2", "tok": "t7", "notes": false},
+    {"k": "gh-ignore", "add": "/docs/Guides/s2.md", "hook": false},
+    {"k": "crash", "after": 15, "dt": 180000},
+    {"k": "gh-edit-shown", "path": "ben/img/s2.png", "tag": "t8", "hook": false},
+    {"k": "gh-delete", "ids": ["bd"], "hook": false},
+    {"k": "gh-move", "id": "l2", "dir": "docs/Guides", "hook": true},
+    {"k": "gh-move-listing", "id": "s1", "dir": "docs/Guides", "hook": false},
+    {"k": "gh-move-listing", "id": "s1", "dir": "docs", "hook": false},
+    {"k": "bs-draft", "id": "l2"},
+    {"k": "gh-move-rename", "id": "bn", "dir": "ben/Moved9", "name": "bn-m10.md", "hook": true},
+    {"k": "gh-move-listing", "id": "s1", "dir": "docs/Moved11", "hook": true},
+    {"k": "race-move", "id": "ba", "folder": "ben-notes", "dt": 5000},
+    {"k": "bs-draft", "id": "ba", "tok": "t12"},
+    {"k": "crash-on", "key": "docs/s1", "dt": 30000},
+    {"k": "gh-shrink", "id": "c", "tok": "t13", "hook": false}
+  ]
+}

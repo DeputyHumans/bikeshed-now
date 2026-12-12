@@ -1,16 +1,17 @@
 # What Markdown renders, and what it does not
 
-Read this before you publish Markdown: what Bikeshed renders, what readers see exactly as you typed it, and what to write instead.
+Read this before you publish Markdown: what Bikeshed renders, what it reads but never shows, what readers see exactly as you typed it, and what to write instead.
 
-The renderer is markdown-it 14.3.3 (CommonMark) with tables, strikethrough and task lists. Nothing else is added. It runs on the server and makes one self-contained HTML page with sections, a print stylesheet and no external requests. Markdown is read as UTF-8.
+The renderer is markdown-it 14.3.3 (CommonMark) with tables, strikethrough, task lists and GitHub alerts. Nothing else is added. It runs on the server and makes one self-contained HTML page with sections, a print stylesheet and no external requests. Markdown is read as UTF-8.
 
-**Renders:** headings (each one opens a `<section>` with an id, which is what comments anchor to), tables, `~~strikethrough~~`, `- [x]` task lists as disabled checkboxes, fenced code as plain monospace with no syntax colouring, links, `<https://…>` autolinks, images, and raw HTML, including `<svg>`, `<details>`, `<video>` and `<script>`. A script runs only once somebody trusts the document, as in HTML.
+**Renders:** headings (each one opens a `<section>` with an id, which is what comments anchor to), tables, `~~strikethrough~~`, `- [x]` task lists as disabled checkboxes, fenced code as plain monospace with no syntax colouring, links, `<https://…>` autolinks, images, a blockquote that opens with `[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]` or `[!CAUTION]` on a line of its own as a callout, and raw HTML, including `<svg>`, `<details>`, `<video>` and `<script>`. A script runs only once somebody trusts the document, as in HTML.
+
+**Read, never shown:** YAML front matter between `---` lines, or TOML between `+++` lines, at the very top of the file. Its `title:` names a new document, and an edit in the app keeps it as written. Only a block of `key: value` lines counts, so a file that opens with a horizontal rule shows that rule.
 
 **Shows as typed, unrendered:**
 
 | You write | Readers see | Instead |
 |---|---|---|
-| YAML front matter | A horizontal rule and a heading reading `title: …` | Leave it out; pass the title |
 | A `mermaid`, PlantUML or other diagram fence | The diagram's source in a code block | Render it to SVG and paste the `<svg>` in |
 | `$…$` or `$$…$$` math | The dollar signs and the TeX | An SVG or image of the formula, or plain text |
 | Footnotes `[^1]` | `[^1]`, and the note as a paragraph | A numbered list under a "Notes" heading |

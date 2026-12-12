@@ -113,6 +113,8 @@ export interface ResolvedDocument {
   fileCount: number;
   /** The selected version or projection has supplied its actual format. */
   formatReady: boolean;
+  /** The format is as known as it will be: supplied, or the version's read answered with none, so `format` is the fallback for good. */
+  formatSettled: boolean;
   trusted: boolean | undefined;
   publicEdit: boolean;
   /** The owner's document policy, including for a reader without the member record. */
@@ -136,6 +138,7 @@ const EMPTY: ResolvedDocument = {
   sourceEntry: null,
   fileCount: 1,
   formatReady: false,
+  formatSettled: false,
   trusted: undefined,
   publicEdit: false,
   marking: MARKING_OFF,
@@ -315,6 +318,7 @@ export function useDocument(
     sourceEntry: version?.sourceEntry ?? projection?.sourceEntry ?? null,
     fileCount: version?.fileCount ?? projection?.fileCount ?? 1,
     formatReady: Boolean(version || projection),
+    formatSettled: Boolean(version || projection) || (versionResult?.docId === docId && versionResult.versionId === resolvedVersionId),
     trusted: meta?.trusted ?? publicDoc?.trusted,
     publicEdit: meta?.publicEdit ?? publicDoc?.publicEdit ?? false,
     marking: meta?.marking ?? publicDoc?.marking ?? MARKING_OFF,

@@ -9,6 +9,7 @@ import { membershipOf, recomputeSubtree } from "./folders";
 import { syncPresenceAccess } from "./presence";
 import { syncPublicProjection } from "./publicdoc";
 import { asDocId, docRef, type DocId } from "./address";
+import { publicKick } from "./github/marker";
 
 type Db = admin.firestore.Firestore;
 
@@ -72,6 +73,10 @@ export async function expireDocument(db: Db, id: DocId, now = Date.now()): Promi
         data: { expiresAt: due, from: visibilityOf(data), endedOpenEditing: data.publicEdit === true },
       }));
     }
+    // Private now: one syncing through somebody else's listing into a public repository has to leave it, so its connection
+    // is asked for a pass in this same write, once for this date (SPEC §27, ruling R61).
+    const kick = publicKick(db, id, raw, `expired-${due}`);
+    if (kick) tx.set(kick.ref, kick.data);
     return due;
   });
   if (typeof first !== "number") return first;

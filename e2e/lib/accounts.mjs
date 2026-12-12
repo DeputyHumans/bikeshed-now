@@ -31,8 +31,11 @@
  *
  * Passwords are HMAC-SHA256(E2E_RUN_SECRET, email): derivable again by any
  * process holding the secret, never written to disk, never in the ledger.
- * Without E2E_RUN_SECRET a per-process random secret is used, so an account
- * can only be signed in by the process that cast it.
+ * run.mjs gives every spec file of one invocation the same random secret when
+ * the caller set none, so a fixed account two files cast (castSuperadmin)
+ * signs in from both. Without E2E_RUN_SECRET at all (a process run outside
+ * run.mjs) a per-process random secret is used, so an account can only be
+ * signed in by the process that cast it.
  */
 
 import { createHmac, randomBytes } from "node:crypto";
@@ -274,6 +277,22 @@ export async function castSuperadmin(target, o = {}) {
 }
 
 /**
+ * A second superadmin, on a stack built with `--github-fake` only, where
+ * lib/patch.mjs adds it to BIKESHED_SUPERADMINS. GitHub sync there is the
+ * superadmins', so two accounts that may both use it are what a case needs
+ * to show that one account's flow is never finished by another (A43): with
+ * `everyone` it would be any two. Cast as castSuperadmin casts the first.
+ */
+export const E2E_SECOND_SUPERADMIN = "superadmin-two@example.com";
+
+/** The stack's second superadmin as an account, as castSuperadmin; refused on a stack without `github-fake`. */
+export async function castSecondSuperadmin(target, o = {}) {
+  if (target.kind !== "local") throw new Error("castSecondSuperadmin is local-only");
+  if (!target.capabilities?.has?.("github-fake")) throw new Error(`castSecondSuperadmin: stack ${target.runId} has no second superadmin (build it with --github-fake)`);
+  return castFixed(target, { role: "superadmin2", email: E2E_SECOND_SUPERADMIN, password: o.password ?? passwordFor(E2E_SECOND_SUPERADMIN) }, o);
+}
+
+/**
  * The password every review stack's fixed accounts share (`stack up
  * --review`), so a person reviewing one can sign in without reading a seed's
  * output: E2E_REVIEW_PASSWORD when set, otherwise this default. It is
@@ -306,16 +325,24 @@ export async function castFixed(target, { role, email, password }, o = {}) {
   const key = encodeURIComponent(target.webApiKey);
   const admin = { headers: { authorization: "Bearer owner" }, expect: 200 };
   let uid;
+  let current = false;
   try {
     const r = await http.postJson(`${target.authRestBase}/accounts:signUp?key=${key}`, { email, password, returnSecureToken: true }, { expect: 200 });
     uid = r.json?.localId;
   } catch (err) {
     if (!emailTaken(err)) throw err;
     const r = await http.postJson(`${target.authRestBase}/accounts:lookup?key=${key}`, { email: [email] }, admin);
-    uid = r.json?.users?.[0]?.localId;
+    const user = r.json?.users?.[0];
+    uid = user?.localId;
+    // Verified, and this password already signs it in: setting the password again would revoke every session the account
+    // holds, so another spec file signed in as the same fixed account (the superadmin) would be signed out mid-case.
+    if (uid && user.emailVerified === true) {
+      const tried = await http.postJson(`${target.authRestBase}/accounts:signInWithPassword?key=${key}`, { email, password, returnSecureToken: true });
+      current = tried.status === 200 && tried.json?.localId === uid;
+    }
   }
   if (!uid) throw new Error(`castFixed: no account for ${email}`);
-  await http.postJson(`${target.authRestBase}/accounts:update?key=${key}`, { localId: uid, password, emailVerified: true }, admin);
+  if (!current) await http.postJson(`${target.authRestBase}/accounts:update?key=${key}`, { localId: uid, password, emailVerified: true }, admin);
   const acct = Object.freeze({ role, email, password, uid });
   appendLedger(target, { kind: "account", role: acct.role, email, uid, tier: target.kind, via: "rest" });
   const record = optOutRecord(acct, o);

@@ -1,0 +1,13 @@
+diff --git a/functions/src/lib/github/agents.ts b/functions/src/lib/github/agents.ts
+index 81ba852c..1bc80146 100644
+--- a/functions/src/lib/github/agents.ts
++++ b/functions/src/lib/github/agents.ts
+@@ -87,7 +87,7 @@ async function mappingOf(ctx: Reader, marker: SyncMarker): Promise<{ conn: Docum
+   const root = rootSnap.data();
+   const conn = connSnap.data();
+   const still = root !== undefined && isMappingRoot(marker.root, root) && markerOf(root)?.conn === marker.conn;
+-  const named = still && canReadFolder(root as FolderAclData, ctx.caller.uid, ctx.caller.emailLower) && filled(conn?.repoFullName) && filled(conn?.branch);
++  const named = still && filled(conn?.repoFullName) && filled(conn?.branch);
+   return { conn, still, named };
+ }
+ 

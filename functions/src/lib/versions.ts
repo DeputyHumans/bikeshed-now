@@ -25,6 +25,53 @@ export function publishedViaOf(origin: VersionOrigin, actor: Pick<Actor, "channe
 }
 
 /**
+ * What a version brought in from GitHub records beside its own fields (SPEC
+ * §27): the commit it came from, as the full SHA, with the connection it came
+ * through, and how many open threads stayed on the version it replaced. Only
+ * the server writes them, when the version is minted.
+ */
+export interface VersionFields {
+  github?: VersionCommit;
+  threadsLeftBehind?: number;
+}
+
+/**
+ * A GitHub commit a version names (SPEC §27): the one it came from, or the
+ * first that carried it there, with the connection it went through or came
+ * from as its opaque id, the marker's `conn`, never the repository's name:
+ * every reader of a version reads it, after the document leaves the tree
+ * too, so it says no more than the marker did (ruling 5a-R9). History links
+ * the commit only while the document still syncs through that connection.
+ * A version named before the connection was kept has no `conn`.
+ */
+export interface VersionCommit {
+  commit: string;
+  conn?: string;
+}
+
+const FULL_SHA = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+/** A connection's id (lib/github/ids.ts `connectionId`): the hex SHA-256 of the repository's id and the branch. */
+const CONNECTION_ID = /^[0-9a-f]{64}$/;
+
+/** A commit and its connection as a version records them: the connection only in an id's shape, so nothing else rides in on it. */
+export function versionCommit(commit: string, conn: unknown): VersionCommit {
+  return { commit, ...(typeof conn === "string" && CONNECTION_ID.test(conn) ? { conn } : {}) };
+}
+
+/**
+ * Those two, in their shapes and nothing else, so nothing a caller passes can
+ * stand in for a field the record owns. No threads left behind is no field.
+ */
+export function versionFieldsOf(fields: VersionFields | undefined): VersionFields {
+  const commit = fields?.github?.commit;
+  const left = fields?.threadsLeftBehind;
+  return {
+    ...(typeof commit === "string" && FULL_SHA.test(commit) ? { github: versionCommit(commit, fields?.github?.conn) } : {}),
+    ...(typeof left === "number" && Number.isSafeInteger(left) && left > 0 ? { threadsLeftBehind: left } : {}),
+  };
+}
+
+/**
  * How a version arrived, read back: `origin`, or for one written before it was
  * stored, the single field's answer. "duplicate" is the older name of a fork,
  * on copies made before lineage was recorded.

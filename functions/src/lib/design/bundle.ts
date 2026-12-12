@@ -126,12 +126,23 @@ function meansDesign(source: string): boolean {
  * a page otherwise. A root DESIGN.md with front matter is a design, and one
  * whose front matter defines no tokens is refused with the reason; one with
  * none is prose, and the bundle is read again as if it were not there.
+ *
+ * `entry` is the page, given rather than found, as a sync pass knows it from
+ * where GitHub has it (SPEC §27): one of the files, an HTML or Markdown page,
+ * or with `asDesign` the DESIGN.md at the root. Nothing else is guessed.
  */
 export async function compileUpload(
   extracted: ExtractedBundle,
   fallbackTitle: string,
-  opts: { asDesign?: boolean } = {},
+  opts: { asDesign?: boolean; entry?: string } = {},
 ): Promise<CompiledBundle | { error: string }> {
+  if (opts.entry !== undefined) {
+    const given = opts.entry;
+    if (!extracted.files.some((f) => f.rel === given)) return { error: `${given} is not one of its files` };
+    const format = opts.asDesign ? (given.toLowerCase() === "design.md" ? "design" : null) : pageFormat(given);
+    if (!format) return { error: opts.asDesign ? `a design system's page is its DESIGN.md, not ${given}` : `${given} is not an HTML or Markdown page` };
+    extracted = { ...extracted, entry: given, format };
+  }
   if (extracted.format !== "design") {
     if (opts.asDesign) return { error: "a design system is published from a DESIGN.md with tokens in its front matter" };
     return compileBundle({ ...extracted, format: extracted.format }, fallbackTitle);
@@ -146,6 +157,11 @@ export async function compileUpload(
   const made = await compileDesignBundle({ files: extracted.files, fallbackTitle });
   if ("error" in made) return { error: made.error };
   return made;
+}
+
+/** The format of a page by its name, or null for a file that is no page. */
+function pageFormat(rel: string): "html" | "markdown" | null {
+  return /\.html?$/i.test(rel) ? "html" : /\.(md|markdown)$/i.test(rel) ? "markdown" : null;
 }
 
 /** What an agent is told about a design it published: its checks, so it can fix and publish again. */

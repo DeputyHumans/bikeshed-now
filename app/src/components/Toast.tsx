@@ -5,7 +5,9 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -53,8 +55,21 @@ export const TOAST_LIFETIME_MS = { info: 4_000, withAction: 10_000, error: 60_00
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
+  /** Each timed toast's timer, by its id, so none outlives the provider: one firing once it is gone would update a tree that isn't there. */
+  const timers = useRef(new Map<number, ReturnType<typeof setTimeout>>());
+
+  useEffect(() => {
+    const pending = timers.current;
+    return () => {
+      for (const timer of pending.values()) clearTimeout(timer);
+      pending.clear();
+    };
+  }, []);
 
   const remove = useCallback((id: number) => {
+    const timer = timers.current.get(id);
+    if (timer !== undefined) clearTimeout(timer);
+    timers.current.delete(id);
     setToasts((list) => list.filter((t) => t.id !== id));
   }, []);
 
@@ -64,8 +79,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       setToasts((list) => [...list, { ...toast, id }]);
       // One with an action, Undo above all, stays long enough to be reached
       // from the keyboard or a screen reader, not just glimpsed.
-      if (toast.kind === "error") setTimeout(() => remove(id), TOAST_LIFETIME_MS.error);
-      else if (toast.kind === "info") setTimeout(() => remove(id), toast.action ? TOAST_LIFETIME_MS.withAction : TOAST_LIFETIME_MS.info);
+      const lifetime = toast.kind === "error" ? TOAST_LIFETIME_MS.error : toast.kind === "info" ? (toast.action ? TOAST_LIFETIME_MS.withAction : TOAST_LIFETIME_MS.info) : null;
+      if (lifetime !== null) timers.current.set(id, setTimeout(() => remove(id), lifetime));
       return id;
     },
     [remove],

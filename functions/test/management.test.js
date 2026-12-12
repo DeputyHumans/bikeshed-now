@@ -11,6 +11,7 @@ const { computeMembership, recomputeSubtree } = require("../lib/lib/folders.js")
 const presence = require("../lib/lib/presence.js");
 const notify = require("../lib/email/notify.js");
 const http = require("../lib/index.js");
+const { moveDocument, ONLY_OWNER_MOVES } = require("../lib/lib/management.js");
 const saved = { presence: presence.syncPresenceAccess, mail: notify.sendInvitations, origin: process.env.BIKESHED_PUBLIC_ORIGIN };
 let mirrors, invitations;
 beforeEach(() => {
@@ -251,6 +252,48 @@ test("an editor's move files it in their own folder: its home stays, and that fo
   // And its owner's move is still its home's.
   const moved = await w.run("move_document", { id: "doc" }, owner);
   assert.equal(w.store.get("docs/doc").folderId ?? null, null, `the owner may: ${JSON.stringify(moved)}`);
+});
+
+test("moveDocument is what /organize and move_document do, owner-only, for any caller that has not read the document itself", async () => {
+  // A sync pass moves a document as its folder's owner, through the same gates (SPEC §27).
+  const w = world();
+  const as = (email, channel = "github") => ({ db: w.db, caller: { uid: email === owner ? "u-owner" : `u-${email}`, emailLower: email, channel }, actor: { uid: email === owner ? "u-owner" : `u-${email}`, email, channel, tokenId: "github:parent", via: "GitHub (1a2b3c4)" } });
+  await assert.rejects(moveDocument(as(editor), "doc", "grandchild"), { status: 403, message: ONLY_OWNER_MOVES });
+  await assert.rejects(moveDocument(as(editor), "doc", "grandchild", { notOwner: "in the browser's words" }), { status: 403, message: "in the browser's words" });
+  await assert.rejects(moveDocument(as("stranger@example.com"), "doc", "grandchild"), { status: 404 });
+  await assert.rejects(moveDocument(as(owner), "doc", "nowhere"), { status: 404, message: "destination folder not found" });
+  assert.equal(w.store.get("docs/doc").folderId, "child", "no refused move changed anything");
+  assert.deepEqual(await moveDocument(as(owner), "doc", "grandchild"), { folderId: "grandchild" });
+  assert.equal(w.store.get("docs/doc").folderId, "grandchild");
+  const moved = [...w.store.entries()].filter(([p, e]) => p.startsWith("docs/doc/events/") && e.type === "doc.moved").map(([, e]) => e);
+  assert.deepEqual(moved.map((e) => [e.audience, e.actor.channel, e.actor.via, e.data]), [["editors", "github", "GitHub (1a2b3c4)", { from: "child", to: "grandchild" }]]);
+  assert.deepEqual(await moveDocument(as(owner), "doc", undefined), { folderId: null }, "no folder is its space's root");
+  const expired = world({ "docs/doc": { ...w.store.get("docs/doc"), expiresAt: Timestamp.fromMillis(Date.now() - 1000) } });
+  await assert.rejects(moveDocument({ ...as(owner), db: expired.db }, "doc", "child"), { status: 409, detail: { expired: true }, message: /expired/ });
+});
+
+test("a home move, a sync pass's too, keeps other people's listings, takes out only the one its new home holds, and adds none", async () => {
+  // GitHub moves a document's home and nothing else (SPEC §27); its owner moving
+  // it into a folder that lists it drops that listing, whoever moves it (ADR 0055).
+  const at = Timestamp.fromMillis(1);
+  const placements = [{ folderId: "editors-own", byUid: "u-editor", at }, { folderId: "grandchild", byUid: "u-pal", at }];
+  const base = world();
+  const w = world({ "docs/doc": { ...base.store.get("docs/doc"), placements, placedIn: ["editors-own", "grandchild"], editors: [editor, "folder:editors-own"].sort(), viewers: [viewer, "folder:grandchild"].sort() } });
+  const as = { db: w.db, caller: { uid: "u-owner", emailLower: owner, channel: "github" }, actor: { uid: "u-owner", email: owner, channel: "github", tokenId: "github:parent", via: "GitHub (1a2b3c4)" } };
+  const listings = () => (w.store.get("docs/doc").placements ?? []).map((p) => `${p.folderId}:${p.byUid}`);
+  const events = (type) => [...w.store.entries()].filter(([p, e]) => p.startsWith("docs/doc/events/") && e.type === type).map(([, e]) => e.data);
+
+  assert.deepEqual(await moveDocument(as, "doc", "parent"), { folderId: "parent" });
+  assert.deepEqual(listings(), ["editors-own:u-editor", "grandchild:u-pal"], "a move elsewhere leaves every listing as it was");
+  assert.deepEqual(await moveDocument(as, "doc", "grandchild"), { folderId: "grandchild" });
+  const doc = w.store.get("docs/doc");
+  assert.equal(doc.folderId, "grandchild");
+  assert.deepEqual(listings(), ["editors-own:u-editor"], "only the listing its home now holds is taken out");
+  assert.deepEqual(doc.placedIn, ["editors-own"]);
+  assert.deepEqual(doc.viewers, [viewer], "with that listing's grant");
+  assert.deepEqual(doc.editors, [editor, "folder:editors-own"].sort(), "and every other grant kept");
+  assert.deepEqual(events("doc.moved").map((d) => `${d.from}>${d.to}`).sort(), ["child>parent", "parent>grandchild"], "each home move is logged");
+  assert.deepEqual(events("doc.placed"), [], "a home move is never a filing");
 });
 
 test("HTTP preserves full-form settings and access response contracts through shared handlers", async () => {

@@ -1,0 +1,11 @@
+--- a/functions/src/lib/markdown/splice.ts
++++ b/functions/src/lib/markdown/splice.ts
+@@ -307,7 +307,7 @@
+ export function spliceMarkdown(base: string, editedHtml: string, opts: { cacheKey?: string; rendererVersion?: unknown } = {}): SpliceResult {
+   const whole = htmlToMarkdown(editedHtml);
+   const { prefix, body } = splitFrontMatter(base);
+-  const before = drawnBefore(opts.rendererVersion) ? readBefore(base, editedHtml, whole) : null;
++  const before = drawnBefore(opts.rendererVersion) && !editedHtml.includes(".markdown-alert-title {") ? readBefore(base, editedHtml, whole) : null;
+   if (!before) return lay(prefix, body, whole, opts.cacheKey, null);
+   return lay(before.prefix, before.body, before.text, opts.cacheKey === undefined ? undefined : `${opts.cacheKey}#before`, before);
+ }

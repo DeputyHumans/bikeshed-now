@@ -37,6 +37,11 @@
 .modal-title { font-size: var(--fs-h3); }
 .modal-head .icon-btn { margin-left: auto; }
 .modal-body { padding: var(--s-3); overflow-y: auto; }
+/* What a dialog has to say before its content: its banners a gap apart, and a gap before the heading that follows. */
+.dialog-notices { display: flex; flex-direction: column; gap: var(--s-2); margin-bottom: var(--s-3); }
+.rename-folders { list-style: none; margin: var(--s-2) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-2); }
+.rename-folder-row { display: flex; gap: var(--s-2); margin-top: var(--s-1); }
+.rename-folder-row .field-input { flex: 1; min-width: 0; }
 .modal-foot {
   display: flex;
   align-items: center;
@@ -137,6 +142,14 @@
 .share-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .share-sub { font-size: var(--fs-caption); color: var(--color-ink-muted); }
 .share-role { margin-left: auto; }
+/* What needs attention under a mapping on the manage view (SPEC §27): a path, then why. */
+.sync-attention { margin: var(--s-1) 0 0; padding-left: var(--s-4); }
+.sync-attention-path { display: block; color: var(--color-ink); overflow-wrap: anywhere; }
+.sync-attention-fix { display: block; }
+/* A mapping's line wraps instead of being cut, a long repository name or path anywhere, and ⇄ with what it points to is one
+   inline box, so it moves to a line of its own whole (SPEC §27). Only a name wider than the line wraps inside it. */
+.share-name.sync-line { overflow: visible; white-space: normal; overflow-wrap: anywhere; }
+.sync-pair { display: inline-block; max-width: 100%; }
 
 .team-expansion {
   margin: 0 0 var(--s-2) var(--s-4);
@@ -177,6 +190,26 @@
 .member-row:last-child { border-bottom: 0; }
 .member-row .share-principal { flex: 1; }
 .member-actions { display: flex; align-items: center; gap: var(--s-1); }
+/* A synced folder's answers on the GitHub manage view (SPEC §27): a tripped
+   breaker offers two beside Remove…, 415px in one line, wider than a phone's
+   sheet, so they wrap onto a second line rather than run off it. Each button
+   keeps its words and its height: a flex item that shrank would be held at
+   base.css's coarse-pointer floor and spill its label instead. */
+.member-actions-wrap { flex-wrap: wrap; }
+.member-actions-wrap > .btn { flex: none; }
+/* What the breaker stopped GitHub removing, a list of paths, goes under the
+   row's words and its answers, across the whole row: beside four buttons, a
+   laptop's dialog leaves the words' column too narrow for a path, which then
+   breaks mid-word. So does a row with the breaker's answers and no list: its
+   words take the row beside the 16px icon, and the buttons go beneath them.
+   The list comes before the buttons in the document, so a screen reader hears
+   the paths before the answers; `order` keeps it under them on screen. Both
+   start where the words do, past the icon. No button is in the list, so the
+   order of focus is the order on screen. */
+.member-row-full { flex-wrap: wrap; }
+.member-row-full > .share-principal { flex: 1 0 calc(100% - 16px - var(--s-2)); }
+.member-row-full > .member-actions { order: 1; flex: 1 0 100%; padding-left: calc(16px + var(--s-2)); }
+.member-row-full > .sync-removed { order: 2; flex: 1 0 100%; padding-left: calc(16px + var(--s-2) + var(--s-4)); }
 
 /* Destructive actions sit below everything else, behind their own confirmation,
    and never share a row with an ordinary one. */
@@ -190,6 +223,9 @@
   /* The buttons wrap under the address rather than squeezing it to nothing. */
   .member-row { flex-wrap: wrap; }
   .member-row .share-principal { flex: 1 0 100%; }
+  /* The words start at the row's edge here, under the icon: so do the buttons and the list. */
+  .member-row-full > .member-actions { padding-left: 0; }
+  .member-row-full > .sync-removed { padding-left: var(--s-4); }
 }
 
 /* --- Visibility (SPEC §17) -----------------------------------------------

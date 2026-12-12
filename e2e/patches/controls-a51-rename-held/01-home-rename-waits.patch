@@ -1,0 +1,13 @@
+diff --git a/functions/src/lib/github/inbound.ts b/functions/src/lib/github/inbound.ts
+index 6974e741..34275523 100644
+--- a/functions/src/lib/github/inbound.ts
++++ b/functions/src/lib/github/inbound.ts
+@@ -855,7 +855,7 @@ function scopeOf(input: InboundInput): Scope {
+    * comes with a move waits with it.
+    */
+   const mayFollow = (doc: InboundDoc, ownerUid: string, from: string, to: string) =>
+-    dirOf(to) === dirOf(from) || (doc.placedBy === undefined ? doc.ownerUid === ownerUid : doc.placedBy === ownerUid && doc.ownerUid !== ownerUid);
++    doc.placedBy === undefined ? doc.ownerUid === ownerUid : dirOf(to) === dirOf(from) || (doc.placedBy === ownerUid && doc.ownerUid !== ownerUid);
+ 
+   // Each folder's ancestors, itself first, and what lies in each folder's subtree.
+   const chain = (id: string): string[] => {

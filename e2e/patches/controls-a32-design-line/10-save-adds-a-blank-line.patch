@@ -1,11 +1,13 @@
 --- a/functions/src/lib/design/sourcefile.ts
 +++ b/functions/src/lib/design/sourcefile.ts
-@@ -57,7 +57,7 @@
-   if (!edited || !untouched) return markdown;
-   const yaml = edited.yaml === untouched.yaml ? frontMatter : edited.yaml;
-   const body = edited.body === untouched.body ? originalBody : `\n${edited.body}`;
--  return `---\n${yaml}\n---\n${body}`;
-+  return `---\n${yaml}\n---\n\n${body}`;
+@@ -152,8 +152,8 @@
+   // Deleted from the page, it is deleted from the file.
+   if (edited.inner === null) return eol(edited.body, original);
+   const front = edited.inner === untouched.inner ? block.open + block.inner + block.gap : block.open + eol(`${edited.inner}\n`, block.open);
+-  if (edited.body === untouched.body) return front + block.close + block.body;
+-  const body = eol(`\n${edited.body}`, block.body || block.open);
++  if (edited.body === untouched.body) return front + block.close + "\n" + block.body;
++  const body = eol(`\n\n${edited.body}`, block.body || block.open);
+   // A closing fence that ended the file has no line break of its own.
+   return front + block.close + (/\n$/.test(block.close) ? "" : eol("\n", block.open)) + body;
  }
- 
- /** The YAML block the front matter was shown as, and the Markdown after it. */

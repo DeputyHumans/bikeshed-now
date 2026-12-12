@@ -7,9 +7,10 @@ import { Modal } from "./Modal";
 import { Icon, type IconName } from "./Icon";
 import { Loading } from "./Spinner";
 import { formatDuration, formatRelative, formatTimestamp, listDocViewers } from "../firestore";
-import { describeActivity, fetchActivity, subjectOf, type ActivityItem } from "../activity";
+import { describeActivity, droppedWords, fetchActivity, subjectOf, type ActivityItem } from "../activity";
 import { Person } from "./Person";
 import { formatDay } from "../expiry";
+import { githubAvailability, pullUrl } from "../github";
 import { viaOf } from "../provenance";
 import { ViaBadge } from "./ViaBadge";
 import type { DocMeta, ViewerStat } from "../types";
@@ -35,6 +36,8 @@ const ICON: Record<string, IconName> = {
   "version.published": "upload",
   "version.withdrawn": "doc",
   "doc.renamed": "edit",
+  "file.renamed": "edit",
+  "draft.dropped": "trash",
   "doc.moved": "folder",
   "doc.placed": "folder",
   "doc.addressed": "link",
@@ -65,7 +68,25 @@ function ViewerRows({ viewers }: { viewers: ViewerStat[] }) {
   );
 }
 
-function ActivityRow({ item, docId }: { item: ActivityItem; docId: string }) {
+function DroppedWords({ item, href }: { item: ActivityItem; href: string | null }) {
+  const w = droppedWords(item);
+  return (
+    <span>
+      {w.lead}
+      {href ? (
+        <a href={href} target="_blank" rel="noopener noreferrer">
+          #{w.pr}
+        </a>
+      ) : (
+        `#${w.pr}`
+      )}
+      {w.tail}
+    </span>
+  );
+}
+
+/** `href` is where "#n" goes: the pull request, in the root's repository, only for a connection the document syncs through now (SPEC §27). */
+function ActivityRow({ item, docId, href }: { item: ActivityItem; docId: string; href: string | null }) {
   // The date's own change says so in its subject; an "agent" badge would be wrong.
   const via = item.channel === "system" ? null : viaOf(item);
   const ms = item.at ? Date.parse(item.at) : NaN;
@@ -77,8 +98,8 @@ function ActivityRow({ item, docId }: { item: ActivityItem; docId: string }) {
       <Icon name={ICON[item.type] ?? "comment"} size={14} />
       {/* A person by their short name; a moved address is about addresses, and says them. */}
       <span>{item.by && subjectOf(item) === item.by && item.reason !== "address-moved" ? <Person email={item.by} /> : subjectOf(item)}</span>
-      <span>{describeActivity(item)}</span>
-      <ViaBadge via={via} title={`Done through ${via}, not by a person in the browser`} />
+      {item.type === "draft.dropped" ? <DroppedWords item={item} href={href} /> : <span>{describeActivity(item)}</span>}
+      <ViaBadge via={via} channel={item.channel} title={`Done through ${via}, not by a person in the browser`} />
       {item.version ? (
         <span className="caption">
           <Link to={`/d/${docId}/${item.version}`}>{item.version}</Link>
@@ -101,11 +122,16 @@ function ActivityRow({ item, docId }: { item: ActivityItem; docId: string }) {
 export function StatsPanel({
   meta,
   canSeeDetail,
+  githubRepo,
+  emailLower,
   onClose,
 }: {
   meta: DocMeta;
   /** Owner or a real editor. Open editing does not qualify. */
   canSeeDetail: boolean;
+  /** The root's repository, when the viewer knows it (as Details gets it); a dropped draft links its pull request only then. */
+  githubRepo?: string | null;
+  emailLower?: string | null;
   onClose: () => void;
 }) {
   const [viewers, setViewers] = useState<ViewerStat[]>([]);
@@ -146,6 +172,25 @@ export function StatsPanel({
       .catch((e: Error) => setFailed(e.message))
       .finally(() => setMore(false));
   };
+
+  // A pull request is linked only in the repository this document syncs through now: its connection is the item's, and the person's
+  // list holds the root (so the repository is known). GitHub's address is asked for only where such a row is on show; an unsynced
+  // document asks for nothing. Otherwise "#n" is text, and the repository's name appears nowhere in the page.
+  const syncConn = meta.sync?.conn ?? null;
+  const linkable = (i: ActivityItem) => i.type === "draft.dropped" && typeof i.pr === "number" && i.conn !== undefined && i.conn === syncConn;
+  const linking = Boolean(githubRepo) && items.some(linkable);
+  const [web, setWeb] = useState<string | null>(null);
+  useEffect(() => {
+    if (!linking) return;
+    let live = true;
+    void githubAvailability(emailLower ?? "").then((answer) => {
+      if (live) setWeb(answer.web);
+    });
+    return () => {
+      live = false;
+    };
+  }, [linking, emailLower]);
+  const pullHref = (i: ActivityItem) => (web && githubRepo && linkable(i) ? pullUrl(web, githubRepo, i.pr as number) : null);
 
   const stats = meta.stats;
   const identified = viewers.length;
@@ -217,7 +262,7 @@ export function StatsPanel({
           {failed ? <p className="field-error">{failed}</p> : null}
           <ul className="activity-feed">
             {shown.map((item) => (
-              <ActivityRow key={item.id} item={item} docId={meta.docId} />
+              <ActivityRow key={item.id} item={item} docId={meta.docId} href={pullHref(item)} />
             ))}
             {shown.length === 0 && !failed ? <li className="empty-state">Nothing yet.</li> : null}
           </ul>

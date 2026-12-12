@@ -1,0 +1,19 @@
+--- a/functions/src/lib/github/arrivals.ts
++++ b/functions/src/lib/github/arrivals.ts
+@@ -142,14 +142,14 @@
+     const had = heldAt.get(folderId);
+     if (had) return had;
+     const names = namesOf(folderId);
+-    const held = { documents: byKeys(names.documents, fileKeys), folders: byKeys(names.folders, (n) => [nameKey(n)]), unsent: new Set(names.unsent ?? []) };
++    const held = { documents: byKeys(names.documents, (n) => [n]), folders: byKeys(names.folders, (n) => [nameKey(n)]), unsent: new Set(names.unsent ?? []) };
+     heldAt.set(folderId, held);
+     return held;
+   };
+   const claimKeys = new Map<string, Map<string, string[]>>();
+   const claimsIn = (dir: string) => {
+     const names = claimedIn.get(dir);
+-    if (names && !claimKeys.has(dir)) claimKeys.set(dir, byKeys(names, fileKeys));
++    if (names && !claimKeys.has(dir)) claimKeys.set(dir, byKeys(names, (n) => [n]));
+     return claimKeys.get(dir);
+   };
+ 

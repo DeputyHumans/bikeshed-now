@@ -1,0 +1,14 @@
+{
+  "oracle": "A51.2 a merged pull request that carried a draft drops it, and Activity says so",
+  "what": "the settle drops the draft without writing its draft.dropped event (functions/src/lib/publish.ts addDroppedDraft), so Activity says nothing of the draft the merge let go",
+  "target": {
+    "spec": "e2e/specs/functional/a51-github-hardening.spec.mjs",
+    "case": "A51.2 a merged pull request that carried a draft drops it, and the document's Activity says so, naming the pull request and who merged it, its number a link to the pull request"
+  },
+  "stack": [
+    "--github-fake"
+  ],
+  "expect": {
+    "message": "Activity says the merge dropped the draft"
+  }
+}

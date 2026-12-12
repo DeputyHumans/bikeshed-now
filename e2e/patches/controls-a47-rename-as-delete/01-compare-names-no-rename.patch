@@ -1,0 +1,10 @@
+--- a/functions/src/lib/github/branch.ts
++++ b/functions/src/lib/github/branch.ts
+@@ -208,7 +208,6 @@ export async function compareCommits(api: GithubApi, repoId: number | string, ba
+   for (const f of files as { filename?: unknown; status?: unknown; previous_filename?: unknown }[]) {
+     if (typeof f?.filename === "string") paths.add(f.filename);
+     if (typeof f?.previous_filename === "string") paths.add(f.previous_filename);
+-    if (f?.status === "renamed" && typeof f.filename === "string" && typeof f.previous_filename === "string") renames.push([f.previous_filename, f.filename]);
+   }
+   return { usable: true, renames, paths: [...paths].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)) };
+ }

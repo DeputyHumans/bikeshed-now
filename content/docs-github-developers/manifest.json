@@ -1,0 +1,8 @@
+{
+  "title": "GitHub sync for developers",
+  "slug": "docs-github-developers",
+  "entry": "index.html",
+  "owner": "owner@example.com",
+  "viewers": ["reviewer@example.com"],
+  "label": "v1"
+}

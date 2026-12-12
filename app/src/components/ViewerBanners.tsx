@@ -49,6 +49,19 @@ export function ViewerBanners(props: {
    */
   designUpdate?: { words: string; held: string | null; onRestyle: () => void } | null;
 
+  /**
+   * A document that is not on GitHub as it is here, said to the people who can
+   * put it right: what is wrong, then what to do, and where it has a place to look (SPEC §27).
+   * `pull` is a conflict's pull request, its address and the words of its button, which comes before Open on GitHub ↗ to GitHub's copy.
+   */
+  sync?: { fact: string; fix: string; link: string | null; pull?: { url: string; label: string } | null } | null;
+
+  /**
+   * A version brought in from GitHub replaced one with open comments, which stay on it (SPEC §27).
+   * `words` is the sentence and `version` the one they stayed on.
+   */
+  leftBehind?: { words: string; version: string; onOpen: () => void } | null;
+
   /** Anchors that no longer resolve against this version's text. */
   orphanedCount?: number;
 
@@ -187,6 +200,42 @@ export function ViewerBanners(props: {
         </button>
         <button type="button" className="btn btn-quiet btn-sm" onClick={props.onKeepMine}>
           Keep mine
+        </button>
+      </div>,
+    );
+  }
+
+  if (props.sync) {
+    rows.push(
+      <div key="sync" className="banner banner-warn" role="status">
+        <Icon name="alert" size={15} />
+        <span>
+          {props.sync.fact}
+          {props.sync.fix ? ` ${props.sync.fix}` : ""}
+        </span>
+        {/* A conflict's pull request first, what its fix asks about; then GitHub's copy, to weigh closing it against. */}
+        {props.sync.pull ? (
+          <a className="btn btn-sm" href={props.sync.pull.url} target="_blank" rel="noreferrer">
+            {props.sync.pull.label}
+          </a>
+        ) : null}
+        {props.sync.link ? (
+          <a className="btn btn-sm" href={props.sync.link} target="_blank" rel="noreferrer">
+            Open on GitHub ↗
+          </a>
+        ) : null}
+      </div>,
+    );
+  }
+
+  if (props.leftBehind) {
+    const { words, version, onOpen } = props.leftBehind;
+    rows.push(
+      <div key="left-behind" className="banner" role="status">
+        <Icon name="comment" size={15} />
+        <span>{words}</span>
+        <button type="button" className="btn btn-sm" onClick={onOpen}>
+          Open {version}
         </button>
       </div>,
     );

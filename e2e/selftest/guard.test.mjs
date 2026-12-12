@@ -11,7 +11,10 @@
  *   - every Firestore trigger bound to the secret must be in TRIGGER_COVERAGE,
  *     and for the comment trigger, every path that writes a comment — the MCP
  *     tools and the HTTP endpoints, found the same transitive way — must be
- *     comment-gated (assertQuietDoc before it goes);
+ *     comment-gated (assertQuietDoc before it goes), and for the folder
+ *     trigger, which mails a synced folder's owner when its sync pauses, every
+ *     unsafe /github (connecting a folder) must be refused by an email rule and
+ *     GET /github let through;
  *   - every MCP tool in tools.ts is classified, and no classified name is stale.
  *
  * The negative controls are built in: removing ANY single rule from a copy of
@@ -134,7 +137,16 @@ async function parity(policy) {
   const emailIds = new Set(policy.emailRoutes.map((r) => r.id));
   for (const fn of mailingFunctions()) {
     if (fn.trigger) {
-      if (!TRIGGER_COVERAGE[fn.document]) gaps.push(`trigger ${fn.name} (${fn.document}) has no coverage`);
+      const coverage = TRIGGER_COVERAGE[fn.document];
+      if (!coverage) gaps.push(`trigger ${fn.name} (${fn.document}) has no coverage`);
+      else if (coverage === "github-refused") {
+        // Covered only while production can't connect a folder: every unsafe POST /github refused by an email rule, the read let through.
+        for (const method of ["POST", "PUT", "DELETE"]) {
+          const v = evaluate({ method, url: `${PROD.origin}/github`, body: JSON.stringify({ op: "connect", folderId: "ledger-folder" }) }, { target: PROD, policy, ...LEDGER });
+          if (v.allow || !emailIds.has(v.rule)) gaps.push(`trigger ${fn.name} (${fn.document}) is covered by refusing ${method} /github, which is not refused by an email rule (got ${v.rule})`);
+        }
+        if (!evaluate({ method: "GET", url: `${PROD.origin}/github` }, { target: PROD, policy, ...LEDGER }).allow) gaps.push("GET /github, whether sync is available, must stay allowed");
+      } else if (coverage !== "quiet-doc") gaps.push(`trigger ${fn.name} (${fn.document}) has an unknown coverage ${JSON.stringify(coverage)}`);
       continue;
     }
     if (fn.name === "mcp") {
@@ -180,11 +192,13 @@ async function parity(policy) {
 test("the parsers find what is really there (a parser that finds nothing would pass vacuously)", () => {
   // Exactly, not "at least these": a set that shrinks is a guard that stopped
   // looking, and parity cannot report a gap for a function it never found.
-  // purgeTrash and mcp reach email only through MAILING. A new email-capable
-  // function belongs here, and in the policy, on purpose.
+  // purgeTrash and mcp reach email only through MAILING. githubFolderWrites is
+  // bound to RESEND_API_KEY because it emails a folder's owner when Bikeshed
+  // pauses its sync with GitHub. A new email-capable function belongs here,
+  // and in the policy, on purpose.
   assert.deepEqual(
     mailingFunctions().map((f) => f.name).sort(),
-    ["manageTeamMembers", "mcp", "onCommentCreated", "purgeTrash", "setAccess", "setFolderAccess", "verifyEmail"],
+    ["githubFolderWrites", "manageTeamMembers", "mcp", "onCommentCreated", "purgeTrash", "setAccess", "setFolderAccess", "verifyEmail"],
   );
   assert.equal(toolBlocks().length, 38, "38 tool blocks across the MCP modules");
   assert.deepEqual(
@@ -225,6 +239,8 @@ test("evaluate: production refusals, and the local target allows everything", ()
   assert.equal(v("POST", "//access/", { docId: "ledger-doc" }).rule, "access", "doubled and trailing slashes");
   assert.equal(v("GET", "/verify/start").rule, "verify", "verify refuses every method");
   assert.equal(v("GET", "/access?docId=ledger-doc").allow, true, "GET /access sends nothing");
+  assert.equal(v("POST", "/github", { op: "connect", folderId: "ledger-folder" }).rule, "github", "connecting a folder to GitHub is refused: its pauses email the folder's owner");
+  assert.equal(v("GET", "/github").allow, true, "GET /github, whether sync is available, is a read");
   assert.equal(evaluate({ method: "POST", url: "https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=x" }, ctx).rule, "idtk-send-oob");
   assert.equal(evaluate({ method: "POST", url: "https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=x" }, ctx).rule, "idtk-signup");
   assert.equal(evaluate({ method: "POST", url: "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=x" }, ctx).allow, true);
@@ -247,7 +263,7 @@ test("evaluate: production refusals, and the local target allows everything", ()
   assert.equal(v("POST", "/mcp", batch).rule, "ledger", "a batch is judged message by message");
   const local = { kind: "local", runId: "x", origin: "http://127.0.0.1:39999", runDir: PROD.runDir };
   assert.equal(evaluate({ method: "POST", url: `${local.origin}/access`, body: "{}" }, { target: local, ...LEDGER }).allow, true);
-  assert.deepEqual(EMAIL_ROUTES.map((r) => r.id), ["access", "folder-access", "team", "team-members", "verify", "purge"]);
+  assert.deepEqual(EMAIL_ROUTES.map((r) => r.id), ["access", "folder-access", "team", "team-members", "verify", "purge", "github"]);
   assert.equal(v("POST", "/purge", { op: "code", target: { all: true } }).rule, "purge", "a code to delete forever is refused on production");
   assert.equal(v("GET", "/purge").allow, true, "GET /purge sends nothing");
 });

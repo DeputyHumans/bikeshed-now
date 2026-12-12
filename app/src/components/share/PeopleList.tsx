@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-// Who has access, and what each may do there: the owner, direct grants, folders above, and people's folders (SPEC §2, §13, §18, ADR 0055).
+// Who has access, and what each may do there: the owner, who reads it on GitHub, direct grants, folders above, and people's folders (SPEC §2, §13, §18, §27, ADR 0055).
 
 import { Icon } from "../Icon";
 import { givenName, usePeople } from "../../people";
 import { GRANT_LIST, ROLES, ROLE_LABEL, shareRefusal, type RoleGrants, type ShareCap } from "../../roles";
 import type { Placement } from "../../access";
 import type { InheritedGrant, Role, TeamMeta } from "../../types";
+import { listingOnGitHub, removalWords } from "../../workspace/sync";
 
 /** What a grant's row calls it, for a direct grant and an inherited one alike. */
 export function describePrincipal(principal: string, teams: readonly TeamMeta[]) {
@@ -188,6 +189,7 @@ function PlacementRow({
   me,
   allowed,
   removable,
+  repo,
   disabled,
   onRole,
   onRemove,
@@ -196,6 +198,8 @@ function PlacementRow({
   me?: string;
   allowed: ((role: Role) => boolean) | null;
   removable: boolean;
+  /** The repository this listing sends it to, when it is the one that does (SPEC §27). */
+  repo?: string;
   disabled?: boolean;
   onRole: (role: Role | "none") => void;
   onRemove: () => void;
@@ -216,7 +220,13 @@ function PlacementRow({
         <span className="share-sub">
           Added by {filer}
           {placement.role ? ` · ${count} ${count === 1 ? "person" : "people"}` : ""}
+          {repo ? ` · ${listingOnGitHub(repo)}` : ""}
         </span>
+        {repo && removable && placement.role ? (
+          <span className="share-sub" data-github-removal="">
+            {removalWords(repo)}
+          </span>
+        ) : null}
       </span>
       {allowed ? (
         <RoleSelect
@@ -255,6 +265,7 @@ export function PeopleList({
   teams,
   inherited,
   placements,
+  github,
   cap,
   busy,
   onChange,
@@ -267,6 +278,8 @@ export function PeopleList({
   inherited: readonly InheritedGrant[];
   /** Null until the server has said where it is filed; a folder's grant is drawn once it has. */
   placements: readonly Placement[] | null;
+  /** Who reads it on GitHub, for an item in a synced tree (SPEC §27). Absent for anything else. */
+  github?: { line: string; who: string; via?: string; repo?: string };
   /** Who is looking may change grants up to this, or nothing. */
   cap: ShareCap | null;
   busy: boolean;
@@ -309,6 +322,15 @@ export function PeopleList({
             <span className="share-sub">Owner — cannot be removed</span>
           </span>
         </li>
+        {github ? (
+          <li className="share-row" data-github="">
+            <Icon name="sync" />
+            <span className="share-principal">
+              <span className="share-name">{github.line}</span>
+              <span className="share-sub">{github.who}</span>
+            </span>
+          </li>
+        ) : null}
         {direct.map(({ principal, role }) => (
           <PrincipalRow
             key={principal}
@@ -345,6 +367,7 @@ export function PeopleList({
                   me={me}
                   allowed={allowed}
                   removable={removable(principal)}
+                  repo={github?.via === placement.folderId ? github.repo : undefined}
                   disabled={busy}
                   onRole={(next) => onChange(next === "none" ? { remove: [principal] } : { add: [{ principal, role: next }] })}
                   onRemove={() => onChange({ remove: [principal] })}

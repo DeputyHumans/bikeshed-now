@@ -1,0 +1,11 @@
+--- a/functions/src/endpoints/workspace.ts
++++ b/functions/src/endpoints/workspace.ts
+@@ -957,7 +957,7 @@ export const organize = onRequest(PLAIN, async (req, res) => {
+         return;
+       }
+       try {
+-        const fileName = await renameFile({ db: db(), caller, actor: actorFrom(caller, req) }, found.id, typeof body?.name === "string" ? body.name : "", { typed: true });
++        const fileName = await renameFile({ db: db(), caller, actor: actorFrom(caller, req) }, found.id, String((data as { fileName?: unknown }).fileName ?? ""), { typed: true });
+         res.status(200).json({ fileName });
+       } catch (error) { managementFailure(error, res); }
+       return;

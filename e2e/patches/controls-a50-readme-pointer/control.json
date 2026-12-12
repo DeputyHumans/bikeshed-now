@@ -1,0 +1,14 @@
+{
+  "oracle": "A50.1 a synced folder shows its README below its list",
+  "what": "the reconcile pass never writes a folder's README pointer (functions/src/lib/github/send.ts writeReadmes), so a folder with README.md shows no README",
+  "target": {
+    "spec": "e2e/specs/functional/a50-github-readers.spec.mjs",
+    "case": "A50.1 a synced folder reads as its repository does: its README below its list, its header and rows on GitHub's terms, a link to a page beside it opening here at its heading and one to a path with no page or a page its reader can't read going to GitHub, a file name changed in Bikeshed moving the file there, and a removal there whose banner goes to the folder"
+  },
+  "stack": [
+    "--github-fake"
+  ],
+  "expect": {
+    "message": "the folder shows its README below its list"
+  }
+}

@@ -1,8 +1,8 @@
 --- a/functions/src/lib/trash.ts
 +++ b/functions/src/lib/trash.ts
-@@ -82,7 +82,7 @@
- /** The document's owner moves it to the Trash. Idempotent: already there, it says so. */
- export async function trashDocument(ctx: ManagementContext, asked: string): Promise<{ id: string; batch: string }> {
+@@ -92,7 +92,7 @@
+   { unless }: { unless?: (current: Data) => string | null } = {},
+ ): Promise<{ id: string; batch: string }> {
    const { id, ref, data, maintainer } = await load(ctx, "document", asked, false, { unpublishedToo: true, trash: true });
 -  if (!maintainer && !canManageSharing(data as DocAclData, ctx.caller.emailLower)) {
 +  if (false && !maintainer && !canManageSharing(data as DocAclData, ctx.caller.emailLower)) {

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // The workspace never calls itself empty while it is still loading, and says when it is busy (SPEC §5, §13).
 
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation, useNavigationType } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Icon } from "../components/Icon";
@@ -27,8 +27,13 @@ const { listeners, createFolder, forkDoc, uploadDoc, reading } = vi.hoisted(() =
 }));
 
 vi.mock("../firebase", () => ({ auth: {}, db: {}, rtdb: null }));
+/** Where the sign-in gate stands: ready, but for the tests of a page reached signed out. */
+const { gate } = vi.hoisted(() => ({ gate: { now: "ready" } }));
 vi.mock("../auth", () => ({
-  useAuth: () => ({ user: { uid: "u1" }, emailLower: "me@example.com", gate: "ready" }),
+  useAuth: () =>
+    gate.now === "ready"
+      ? { user: { uid: "u1" }, emailLower: "me@example.com", gate: "ready" }
+      : { user: null, emailLower: null, gate: gate.now },
 }));
 vi.mock("../firestore", () => ({
   formatRelative: () => "just now",
@@ -63,6 +68,7 @@ vi.mock("../folders", () => ({
   restoreItem,
   inheritedFolderAccess,
   renameItem: vi.fn(),
+  renameFileOf: vi.fn(),
   moveItem: vi.fn(),
   setFolderAccess: vi.fn(),
 }));
@@ -79,8 +85,13 @@ vi.mock("../analytics", () => ({ logEvent: vi.fn() }));
 const { backfill } = vi.hoisted(() => ({ backfill: vi.fn() }));
 vi.mock("../hooks/useCoverBackfill", () => ({ useCoverBackfill: backfill }));
 vi.mock("./SharedFolder", () => ({ SharedFolder: () => <p>SHARED FOLDER</p> }));
+// What a folder's address shows somebody signed out (App.tsx FolderRoute).
+vi.mock("./Templates", () => ({ PublicFolder: () => <p>PUBLIC FOLDER</p>, Templates: () => null }));
 
 import { DocList } from "./DocList";
+import { FolderRoute } from "../App";
+import { auth as firebaseAuth } from "../firebase";
+import { forgetGitHubAvailability } from "../github";
 import { renameItem as renamed } from "../folders";
 import { forgetViewChoices } from "../workspace/prefs";
 import { ToastProvider } from "../components/Toast";
@@ -138,6 +149,9 @@ beforeEach(() => {
   restoreItem.mockClear();
   reading.mockReset();
   reading.mockImplementation(async () => new Map<string, number>());
+  // Whether GitHub sync is on is asked once per account for the tab (github.ts); every test is a new tab.
+  forgetGitHubAvailability();
+  gate.now = "ready";
 });
 
 afterEach(() => {
@@ -415,6 +429,47 @@ describe("two documents with one title (SPEC §13)", () => {
   });
 });
 
+describe("a synced document's file name (SPEC §27)", () => {
+  const land = (docs: DocMeta[]) => {
+    act(() => listeners.folders!([]));
+    act(() => listeners.docs!(docs));
+  };
+  const names = (container: HTMLElement) => Array.from(container.querySelectorAll(".doc-file-name")).map((el) => [el.closest(".doc-card, .doc-row")?.querySelector(".doc-card-title, .doc-row-title")?.textContent, el.textContent]);
+  const MARK = { root: "hb", conn: "c1", state: "synced", version: "v4" } as const;
+  const DOCS = () => [
+    docMeta({ docId: "travel", title: "Travel", fileName: "travel.md", sync: { ...MARK } }),
+    // Moved out of its tree: its name stays stored, unused (O5).
+    docMeta({ docId: "left", title: "Left the tree", fileName: "left.md" }),
+    docMeta({ docId: "fresh", title: "Not yet named", sync: { ...MARK } }),
+  ];
+
+  it("shows on a card and on a row only inside a connected tree, quiet after the title", () => {
+    const { container } = mount();
+    land(DOCS());
+    expect(names(container)).toEqual([["Travel", "travel.md"]]);
+    expect(container.querySelector(".doc-file-name")?.previousElementSibling?.classList.contains("doc-card-head")).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "List" }));
+    expect(names(container)).toEqual([["Travel", "travel.md"]]);
+    expect(container.querySelector(".doc-file-name")?.previousElementSibling?.textContent).toBe("Travel");
+  });
+
+  it("is in the Rename dialog of a synced document, and of no other", () => {
+    mount();
+    land([docMeta({ docId: "travel", title: "Travel", ownerEmail: "me@example.com", ownerUid: "u-me", fileName: "travel.md", sync: { ...MARK } })]);
+    fireEvent.click(screen.getByRole("button", { name: "Actions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Rename…" }));
+    const dialog = screen.getByRole("dialog", { name: "Rename" });
+    expect((within(dialog).getByLabelText("File name") as HTMLInputElement).value).toBe("travel.md");
+    cleanup();
+
+    mount();
+    land([docMeta({ docId: "left", title: "Left the tree", ownerEmail: "me@example.com", ownerUid: "u-me", fileName: "left.md" })]);
+    fireEvent.click(screen.getByRole("button", { name: "Actions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Rename…" }));
+    expect(within(screen.getByRole("dialog", { name: "Rename" })).queryByLabelText("File name")).toBeNull();
+  });
+});
+
 describe("each document's cover", () => {
   const KEY = "0123456789abcdef";
   const PAST = Date.now() - 60_000;
@@ -685,6 +740,37 @@ describe("the open folder's own actions", () => {
     expect(line?.textContent).toMatch(/Shared through Plans/);
   });
 
+  it("says who reads a document on GitHub in its Share, through the folder it is filed in, and names no repository when the root is out of sight", async () => {
+    const root = folderMeta({ folderId: "hb", name: "Handbook", sync: { root: "hb", conn: "c1", isRoot: true, state: "connected", repo: "acme/handbook", branch: "main", path: "", visibility: "private" } });
+    const sub = folderMeta({ folderId: "plans", name: "Plans", parentId: "hb", ancestors: ["hb"], depth: 1, sync: { root: "hb", conn: "c1" } });
+    const share = async (folders: FolderMeta[]) => {
+      mountAt("/folder/plans");
+      act(() => listeners.folders?.(folders));
+      // No marker of its own: the folder it is filed in decides.
+      act(() => listeners.docs?.([docMeta({ docId: "filed", title: "Plan filed", folderId: "plans", ownerEmail: "me@example.com", ownerUid: "u-me" })]));
+      fireEvent.click(screen.getByRole("button", { name: "List" }));
+      const row = screen.getByText("Plan filed").closest('[role="row"]') as HTMLElement;
+      fireEvent.click(within(row).getByRole("button", { name: "Actions" }));
+      fireEvent.click(screen.getByRole("menuitem", { name: "Share…" }));
+      await screen.findByRole("dialog");
+      return document.querySelector("[data-github]")?.textContent;
+    };
+    expect(await share([root, sub])).toBe("acme/handbook on GitHubPrivate: only the people with access to it on GitHub can read it.");
+  });
+
+  it("falls back to GitHub alone in Share when the root is not in the person's list", async () => {
+    const sub = folderMeta({ folderId: "plans", name: "Plans", sync: { root: "hb", conn: "c1" } });
+    mountAt("/folder/plans");
+    act(() => listeners.folders?.([sub]));
+    act(() => listeners.docs?.([docMeta({ docId: "filed", title: "Plan filed", folderId: "plans", ownerEmail: "me@example.com", ownerUid: "u-me" })]));
+    fireEvent.click(screen.getByRole("button", { name: "List" }));
+    const row = screen.getByText("Plan filed").closest('[role="row"]') as HTMLElement;
+    fireEvent.click(within(row).getByRole("button", { name: "Actions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Share…" }));
+    await screen.findByRole("dialog");
+    expect(document.querySelector("[data-github]")?.textContent).toBe("GitHubWho can read it there is set on GitHub.");
+  });
+
   it("opens Share on a document somebody shared with me, to read who owns it and who has access", async () => {
     mountAt("/folder/plans");
     act(() => listeners.folders?.([folderMeta({ members: ["me@example.com", "dana@example.com"] })]));
@@ -750,6 +836,434 @@ describe("the open folder's own actions", () => {
     act(() => listeners.docs?.([]));
     act(() => listeners.folders?.([folderMeta()]));
     expect(screen.queryByRole("button", { name: "Folder actions" })).toBeNull();
+  });
+});
+
+describe("GitHub sync from a folder", () => {
+  const STATE = "S".repeat(43);
+  const VERIFIED = { login: "octo", repos: [{ id: 1, fullName: "acme/handbook", private: true, visibility: "private", defaultBranch: "main", installationId: 9 }] };
+  let posted: Array<Record<string, unknown>> = [];
+  let releaseFinish: (() => void) | null = null;
+
+  /** The server: GitHub sync on or off for this caller, the ops it answers, and the platform listing for the rest. */
+  function serve({ available, holdFinish = false, verified = VERIFIED }: { available: boolean; holdFinish?: boolean; verified?: unknown }) {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url.startsWith("/github?")) return new Response(JSON.stringify({ available }), { status: 200 });
+        if (url === "/github") {
+          const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+          posted.push(body);
+          const reply = () => new Response(JSON.stringify(body.op === "status" ? { repoFullName: "acme/handbook", branch: "main", path: "docs", state: "connected", owner: true, mappings: [{ folderId: "plans", name: "Plans", path: "docs", state: "connected" }] } : verified), { status: 200 });
+          if (body.op === "finish" && holdFinish) return new Promise<Response>((resolve) => (releaseFinish = () => resolve(reply())));
+          return reply();
+        }
+        return new Response(JSON.stringify({ yours: [], shared: [], usedBefore: [], builtIn: [] }), { status: 200 });
+      }),
+    );
+  }
+
+  /** A public repository only, so the plain folder has to be made public first. */
+  const PUBLIC_ONLY = { login: "octo", repos: [{ id: 2, fullName: "acme/site", private: false, visibility: "public", defaultBranch: "main", installationId: 9 }] };
+
+  /** The address as the router has it, and how it got there. */
+  function Where() {
+    const at = useLocation();
+    const how = useNavigationType();
+    return <output data-testid="where" data-how={how}>{`${at.pathname}${at.search}${at.hash}`}</output>;
+  }
+  const where = () => screen.getByTestId("where");
+
+  /** The folder's route as the app routes it, sign-in gate and all. */
+  async function openFolderAt(path: string, folders: FolderMeta[], docs: DocMeta[] = []) {
+    const view = render(
+      <MemoryRouter initialEntries={[path]}>
+        <ToastProvider>
+          <Routes>
+            <Route path="/folder/:folderId" element={<><FolderRoute /><Where /></>} />
+          </Routes>
+        </ToastProvider>
+      </MemoryRouter>,
+    );
+    act(() => listeners.docs?.(docs));
+    act(() => listeners.folders?.(folders));
+    await act(async () => {});
+    return view;
+  }
+  const asksForAvailability = () => vi.mocked(fetch).mock.calls.filter(([url]) => String(url).startsWith("/github?")).length;
+
+  const menuItems = () => {
+    fireEvent.click(screen.getByRole("button", { name: "Folder actions" }));
+    return screen.getAllByRole("menuitem").map((b) => b.textContent);
+  };
+
+  beforeEach(() => {
+    posted = [];
+    releaseFinish = null;
+    (firebaseAuth as { currentUser?: unknown }).currentUser = { getIdToken: async () => "id-token-u1" };
+  });
+  afterEach(() => {
+    delete (firebaseAuth as { currentUser?: unknown }).currentUser;
+  });
+
+  it("is offered to the folder's owner once the server says it is on", async () => {
+    serve({ available: true });
+    await openFolderAt("/folder/plans", [folderMeta()]);
+    expect(menuItems()).toEqual(["Rename…", "Move…", "Folder design…", "Connect to GitHub…", "Move to Trash"]);
+  });
+
+  it("leaves the menu as it was while the server says it is off", async () => {
+    serve({ available: false });
+    await openFolderAt("/folder/plans", [folderMeta()]);
+    expect(menuItems()).toEqual(["Rename…", "Move…", "Folder design…", "Move to Trash"]);
+  });
+
+  it("is hidden, not disabled, from anyone but the folder's owner", async () => {
+    serve({ available: true });
+    // A folder of their own too, so sync is on for this person: only Dana's folder may lack the item.
+    await openFolderAt("/folder/plans", [
+      folderMeta({ ownerEmail: "dana@example.com", members: ["dana@example.com", "me@example.com"] }),
+      folderMeta({ folderId: "mine", name: "Mine" }),
+    ]);
+    await waitFor(() => expect(asksForAvailability()).toBe(1));
+    await act(async () => {});
+    expect(menuItems()).toEqual(["Share…", "Rename…", "Move…", "Folder design…", "Move to Trash"]);
+  });
+
+  it("is hidden inside a synced tree", async () => {
+    serve({ available: true });
+    await openFolderAt("/folder/plans", [folderMeta({ sync: { root: "handbook", conn: "c1" } })]);
+    expect(menuItems()).toEqual(["Rename…", "Move…", "Folder design…", "Move to Trash"]);
+  });
+
+  it("is hidden on a built-in folder, even to its owner", async () => {
+    serve({ available: true });
+    await openFolderAt("/folder/plans", [folderMeta({ platform: true })]);
+    expect(screen.queryByText("Connect to GitHub…")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Folder actions" })).toBeNull();
+  });
+
+  it("reads GitHub… on a mapping's root, and opens the connection", async () => {
+    serve({ available: true });
+    await openFolderAt("/folder/plans", [folderMeta({ sync: { root: "plans", conn: "c1", isRoot: true, state: "connected", repo: "acme/handbook", branch: "main", path: "docs" } })]);
+    expect(menuItems()).toEqual(["Rename…", "Move…", "Folder design…", "GitHub…", "Move to Trash"]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "GitHub…" }));
+    expect(await screen.findByRole("dialog", { name: "“Plans” on GitHub" })).toBeTruthy();
+    await waitFor(() => expect(posted).toEqual([{ op: "status", folderId: "plans" }]));
+  });
+
+  it("opens Connect to GitHub… at its start", async () => {
+    serve({ available: true });
+    await openFolderAt("/folder/plans", [folderMeta()]);
+    fireEvent.click(screen.getByRole("button", { name: "Folder actions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Connect to GitHub…" }));
+    expect(await screen.findByRole("dialog", { name: "Connect “Plans” to GitHub" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Continue on GitHub" })).toBeTruthy();
+  });
+
+  it("takes GitHub's code out of the address before the exchange answers, then opens at Choose once the server says sync is on", async () => {
+    serve({ available: true, holdFinish: true });
+    await openFolderAt(`/folder/plans?k=key#github=${STATE}&code=CODE`, [folderMeta()]);
+    await waitFor(() => expect(posted).toEqual([{ op: "finish", state: STATE, code: "CODE" }]));
+    expect(releaseFinish).not.toBeNull();
+    expect(where().textContent).toBe("/folder/plans?k=key");
+    // Replacing the entry, so Back never finds the code either.
+    expect(where().dataset.how).toBe("REPLACE");
+    await act(async () => releaseFinish!());
+    expect(await screen.findByRole("heading", { name: "Where it syncs" })).toBeTruthy();
+    expect(posted).toHaveLength(1);
+  });
+
+  it("takes the code out of the address when the way back lands signed out, before anything is asked", async () => {
+    gate.now = "signed_out";
+    serve({ available: true });
+    // The browser's own address bar, which the router here only stands in for.
+    window.history.replaceState(null, "", `/folder/plans?k=key#github=${STATE}&code=CODE`);
+    try {
+      await openFolderAt(`/folder/plans?k=key#github=${STATE}&code=CODE`, [folderMeta()]);
+      expect(screen.getByText("PUBLIC FOLDER")).toBeTruthy();
+      expect(`${window.location.pathname}${window.location.search}${window.location.hash}`).toBe("/folder/plans?k=key");
+      expect(where().textContent).toBe("/folder/plans?k=key");
+      expect(where().dataset.how).toBe("REPLACE");
+      expect(posted).toEqual([]);
+    } finally {
+      window.history.replaceState(null, "", "/");
+    }
+  });
+
+  it("says so when the folder the way back names isn't in the person's list, rather than doing nothing", async () => {
+    serve({ available: true });
+    await openFolderAt(`/folder/plans#github=${STATE}&code=CODE`, [folderMeta({ folderId: "other", name: "Other" })]);
+    expect((await screen.findByRole("alert")).textContent).toContain("That folder isn't here any more, so it couldn't be connected.");
+    expect(where().textContent).toBe("/folder/plans");
+    expect(posted).toEqual([]);
+  });
+
+  it("asks whether sync is on once for the tab, however often the workspace mounts", async () => {
+    serve({ available: true });
+    const first = await openFolderAt("/folder/plans", [folderMeta()]);
+    await waitFor(() => expect(asksForAvailability()).toBe(1));
+    first.unmount();
+    await openFolderAt("/folder/plans", [folderMeta()]);
+    expect(menuItems()).toContain("Connect to GitHub…");
+    expect(asksForAvailability()).toBe(1);
+  });
+
+  it("steps aside for Share on a folder that has to be public first, and comes back where it was", async () => {
+    serve({ available: true, verified: PUBLIC_ONLY });
+    await openFolderAt(`/folder/plans#github=${STATE}&code=CODE`, [folderMeta()]);
+    await screen.findByRole("heading", { name: "Where it syncs" });
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    await screen.findByRole("heading", { name: "Who can read it" });
+    fireEvent.click(screen.getByRole("button", { name: "Open Share" }));
+    const share = await screen.findByRole("dialog", { name: "Share “Plans”" });
+    expect(screen.queryByRole("dialog", { name: "Connect “Plans” to GitHub" })).toBeNull();
+    fireEvent.click(within(share).getByRole("button", { name: "Close" }));
+    expect(await screen.findByRole("heading", { name: "Who can read it" })).toBeTruthy();
+    expect(posted).toEqual([
+      { op: "finish", state: STATE, code: "CODE" },
+      { op: "verified", state: STATE },
+    ]);
+  });
+
+  describe("links to GitHub's own pages", () => {
+    const root = () => folderMeta({ folderId: "plans", name: "Plans", sync: { root: "plans", conn: "c1", isRoot: true, state: "connected", repo: "acme/handbook", branch: "main", path: "docs" } });
+    const kid = () => folderMeta({ folderId: "kid", name: "Q1", parentId: "plans", sync: { root: "plans", conn: "c1" } });
+    const link = () => screen.queryByRole("link", { name: /^Open on GitHub/ }) as HTMLAnchorElement | null;
+    let opened: ReturnType<typeof vi.fn>;
+    beforeEach(() => {
+      opened = vi.fn();
+      vi.stubGlobal("open", opened);
+    });
+    afterEach(() => vi.unstubAllGlobals());
+    const actionsOf = () => {
+      fireEvent.click(screen.getByRole("button", { name: "Actions" }));
+      return screen.getAllByRole("menuitem").map((b) => b.textContent);
+    };
+
+    it("puts Open on GitHub in the header of a mapping's root and of a folder beneath it, each to its own path", async () => {
+      serve({ available: true });
+      await openFolderAt("/folder/plans", [root(), kid()], [sent()]);
+      await waitFor(() => expect(link()).not.toBeNull());
+      expect(link()!.textContent).toBe("Open on GitHub ↗");
+      expect(link()!.getAttribute("aria-label")).toBe("Open on GitHub: docs");
+      // The name holds the visible words, arrow aside (WCAG 2.5.3).
+      expect(link()!.getAttribute("aria-label")).toContain(link()!.textContent!.replace(" ↗", ""));
+      expect(link()!.getAttribute("href")).toBe("https://github.com/acme/handbook/tree/main/docs");
+      expect([link()!.target, link()!.rel]).toEqual(["_blank", "noopener noreferrer"]);
+      cleanup();
+      forgetGitHubAvailability();
+      await openFolderAt("/folder/kid", [root(), kid()], [sent()]);
+      await waitFor(() => expect(link()).not.toBeNull());
+      expect(link()!.getAttribute("aria-label")).toBe("Open on GitHub: docs/Q1");
+      expect(link()!.getAttribute("href")).toBe("https://github.com/acme/handbook/tree/main/docs/Q1");
+    });
+
+    it("shows none outside a connected tree, or for a folder whose way up is out of the list", async () => {
+      serve({ available: true });
+      await openFolderAt("/folder/plans", [folderMeta()]);
+      await act(async () => {});
+      expect(link()).toBeNull();
+      cleanup();
+      await openFolderAt("/folder/kid", [kid()]);
+      await act(async () => {});
+      expect(link()).toBeNull();
+    });
+
+    it("shows them by the marker alone to a member the flag leaves out, who may not connect: the flag gates connecting, not disclosure", async () => {
+      // Dana owns the synced folder; this person reads it, and the server says sync isn't available to them.
+      serve({ available: false });
+      const theirs = { ownerEmail: "dana@example.com", members: ["dana@example.com", "me@example.com"] };
+      const doc = docMeta({ docId: "d1", title: "Plan", ownerEmail: "dana@example.com", folderId: "kid", sync: { root: "plans", conn: "c1", state: "synced", path: "docs/Q1/plan.md", sent: true } } as Partial<DocMeta>);
+      await openFolderAt("/folder/kid", [root(), kid()].map((f) => ({ ...f, ...theirs })), [doc]);
+      await waitFor(() => expect(link()).not.toBeNull());
+      expect(link()!.getAttribute("href")).toBe("https://github.com/acme/handbook/tree/main/docs/Q1");
+      expect(actionsOf()).toEqual(expect.arrayContaining(["View on GitHub ↗", "Edit on GitHub ↗", "History on GitHub ↗"]));
+      fireEvent.click(screen.getByRole("menuitem", { name: "View on GitHub ↗" }));
+      expect(opened).toHaveBeenCalledWith("https://github.com/acme/handbook/blob/main/docs/Q1/plan.md", "_blank", "noopener,noreferrer");
+    });
+
+    it("shows them to an owner the flag leaves out, while connecting and managing stay the flag's", async () => {
+      // This person owns the mapped root and an unsynced folder beside it, and the server says sync isn't available to them: the
+      // links show by the marker, and neither GitHub… on the root nor Connect to GitHub… on the other folder is offered.
+      serve({ available: false });
+      const mine = folderMeta({ folderId: "mine", name: "Mine" });
+      const doc = docMeta({ docId: "d1", title: "Plan", ownerEmail: "me@example.com", folderId: "plans", sync: { root: "plans", conn: "c1", state: "synced", path: "docs/plan.md", sent: true } } as Partial<DocMeta>);
+      await openFolderAt("/folder/plans", [root(), mine], [doc]);
+      await waitFor(() => expect(link()).not.toBeNull());
+      expect(link()!.getAttribute("href")).toBe("https://github.com/acme/handbook/tree/main/docs");
+      expect(actionsOf()).toEqual(expect.arrayContaining(["View on GitHub ↗", "Edit on GitHub ↗", "History on GitHub ↗"]));
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+      expect(menuItems()).toEqual(["Rename…", "Move…", "Folder design…", "Move to Trash"]);
+      cleanup();
+      await openFolderAt("/folder/mine", [root(), mine], [doc]);
+      await waitFor(() => expect(asksForAvailability()).toBeGreaterThan(0));
+      await act(async () => {});
+      expect(menuItems()).toEqual(["Rename…", "Move…", "Folder design…", "Move to Trash"]);
+    });
+
+    it("sends a held loose page's View on GitHub to the page itself, not a picture that sorts before it in there", async () => {
+      serve({ available: true });
+      const held = sent({ state: "held", reason: "changed-on-github", detail: ["docs/Q1/a.png"], there: ["docs/Q1/a.png", "docs/Q1/plan.md"] });
+      await openFolderAt("/folder/kid", [root(), kid()], [held]);
+      await waitFor(() => expect(link()).not.toBeNull());
+      expect(actionsOf()).toEqual(expect.arrayContaining(["View on GitHub ↗", "Edit on GitHub ↗", "History on GitHub ↗"]));
+      fireEvent.click(screen.getByRole("menuitem", { name: "View on GitHub ↗" }));
+      expect(opened).toHaveBeenCalledWith("https://github.com/acme/handbook/blob/main/docs/Q1/plan.md", "_blank", "noopener,noreferrer");
+    });
+
+    const sent = (o: object = {}) => docMeta({ docId: "d1", title: "Plan", ownerEmail: "me@example.com", folderId: "kid", sync: { root: "plans", conn: "c1", state: "synced", path: "docs/Q1/plan.md", sent: true, ...o } } as Partial<DocMeta>);
+
+    it("lists View, Edit and History on GitHub for a document sent there, each opening beside", async () => {
+      serve({ available: true });
+      await openFolderAt("/folder/kid", [root(), kid()], [sent()]);
+      await waitFor(() => expect(link()).not.toBeNull());
+      const items = actionsOf();
+      expect(items).toEqual(expect.arrayContaining(["View on GitHub ↗", "Edit on GitHub ↗", "History on GitHub ↗"]));
+      fireEvent.click(screen.getByRole("menuitem", { name: "History on GitHub ↗" }));
+      expect(opened).toHaveBeenCalledWith("https://github.com/acme/handbook/commits/main/docs/Q1/plan.md", "_blank", "noopener,noreferrer");
+    });
+
+    it("lists no Edit for a path that is not a page, and nothing at all for a document never sent or with no file there", async () => {
+      serve({ available: true });
+      await openFolderAt("/folder/kid", [root(), kid()], [sent({ path: "docs/Q1/deck" })]);
+      await waitFor(() => expect(link()).not.toBeNull());
+      expect(actionsOf()).toEqual(expect.arrayContaining(["View on GitHub ↗", "History on GitHub ↗"]));
+      expect(screen.queryByRole("menuitem", { name: "Edit on GitHub ↗" })).toBeNull();
+      cleanup();
+      for (const never of [{ sent: undefined }, { state: "held", reason: "changed-on-github", there: [] }, { state: "held", reason: "removed-on-github" }]) {
+        // Ready once the header shows for a document GitHub has; then the one under test takes its place in the list.
+        forgetGitHubAvailability();
+        await openFolderAt("/folder/kid", [root(), kid()], [sent()]);
+        await waitFor(() => expect(link()).not.toBeNull());
+        act(() => listeners.docs?.([sent(never)]));
+        await act(async () => {});
+        expect(actionsOf().filter((t) => /on GitHub/.test(t ?? ""))).toEqual([]);
+        // GitHub holds nothing beneath the folder either, so its header doesn't link there.
+        expect(link()).toBeNull();
+        cleanup();
+      }
+    });
+
+    it("links the header only while GitHub holds something beneath the folder: never an empty one, one never sent, or one renamed here before a pass sends it", async () => {
+      serve({ available: true });
+      // Ready once the header shows for a document GitHub has beneath the folder.
+      await openFolderAt("/folder/kid", [root(), kid()], [sent()]);
+      await waitFor(() => expect(link()).not.toBeNull());
+      // Empty: git keeps no empty directory, so GitHub has nothing at docs/Q1.
+      act(() => listeners.docs?.([]));
+      await act(async () => {});
+      expect(link()).toBeNull();
+      // Its only document not sent yet.
+      act(() => listeners.docs?.([sent({ sent: undefined })]));
+      await act(async () => {});
+      expect(link()).toBeNull();
+      // Its first document sent.
+      act(() => listeners.docs?.([sent()]));
+      await act(async () => {});
+      expect(link()?.getAttribute("href")).toBe("https://github.com/acme/handbook/tree/main/docs/Q1");
+      // Renamed here, while its document still names the directory GitHub has.
+      act(() => listeners.folders?.([root(), { ...kid(), name: "Q1 goals" }]));
+      await act(async () => {});
+      expect(link()).toBeNull();
+      // Sent again under its new name.
+      act(() => listeners.docs?.([sent({ path: "docs/Q1 goals/plan.md" })]));
+      await act(async () => {});
+      expect(link()?.getAttribute("href")).toBe("https://github.com/acme/handbook/tree/main/docs/Q1%20goals");
+    });
+  });
+
+  describe("a synced folder's README", () => {
+    const ROOT = { root: "plans", conn: "c1", isRoot: true, state: "connected", repo: "acme/handbook", branch: "main", path: "docs" } as const;
+    const synced = (o: Partial<FolderMeta> = {}) => folderMeta({ sync: { ...ROOT }, readme: "r1", ...o });
+    const readme = (o: Partial<DocMeta> = {}) => docMeta({ docId: "r1", title: "Plans", folderId: "plans", fileName: "README.md", sync: { root: "plans", conn: "c1", state: "synced", version: "v4" }, ...o } as Partial<DocMeta>);
+    const plan = () => docMeta({ docId: "plan", title: "Plan", folderId: "plans", fileName: "plan.md", sync: { root: "plans", conn: "c1", state: "synced", version: "v4" } } as Partial<DocMeta>);
+    const frame = () => document.querySelector("iframe.folder-readme-frame");
+    const add = () => screen.queryByRole("button", { name: "Add a README" });
+
+    it("shows the README the pass points at below the folder's list, framed with no script", async () => {
+      serve({ available: true });
+      await openFolderAt("/folder/plans", [synced()], [plan(), readme()]);
+      await waitFor(() => expect(frame()).not.toBeNull());
+      expect(frame()!.getAttribute("sandbox")).toBe("allow-same-origin allow-popups allow-popups-to-escape-sandbox");
+      expect(frame()!.getAttribute("src")).toBe("/content/r1/v4/index.html");
+      // Below the list, as GitHub shows a directory's README: after every row and the list's end.
+      const row = screen.getByText("Plan").closest(".doc-card, .doc-row")!;
+      expect(row.compareDocumentPosition(frame()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(add()).toBeNull();
+    });
+
+    it("shows none in a folder outside a connected tree, whatever its record and its documents still say (O2)", async () => {
+      serve({ available: true });
+      await openFolderAt("/folder/plans", [folderMeta({ readme: "r1" } as Partial<FolderMeta>)], [readme({ sync: undefined }), docMeta({ docId: "plan", title: "Plan", folderId: "plans" })]);
+      await act(async () => {});
+      expect(frame()).toBeNull();
+      expect(add()).toBeNull();
+      expect(document.body.textContent).not.toMatch(/README/);
+    });
+
+    it("offers Add a README below the list to the folder's editors when it has none, and to nobody else", async () => {
+      serve({ available: true });
+      await openFolderAt("/folder/plans", [synced({ readme: undefined })], [plan()]);
+      await waitFor(() => expect(add()).not.toBeNull());
+      expect(screen.getByText("This folder has no README.")).toBeTruthy();
+      const row = screen.getByText("Plan").closest(".doc-card, .doc-row")!;
+      expect(row.compareDocumentPosition(add()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      cleanup();
+      forgetGitHubAvailability();
+      await openFolderAt("/folder/plans", [synced({ readme: undefined, ownerEmail: "dana@example.com", members: ["dana@example.com", "me@example.com"], editorMembers: ["dana@example.com"] } as Partial<FolderMeta>)], [plan()]);
+      await act(async () => {});
+      expect(add()).toBeNull();
+      expect(screen.queryByText("This folder has no README.")).toBeNull();
+    });
+
+    it("offers Add a README on an empty synced folder's empty state to its editors, and hides the frame during a search", async () => {
+      serve({ available: true });
+      await openFolderAt("/folder/plans", [synced({ readme: undefined })], []);
+      await waitFor(() => expect(add()).not.toBeNull());
+      expect(screen.getByText(EMPTY)).toBeTruthy();
+      expect(screen.getByText("This folder has no README.")).toBeTruthy();
+      cleanup();
+      forgetGitHubAvailability();
+      await openFolderAt("/folder/plans", [synced({ readme: undefined, ownerEmail: "dana@example.com", members: ["dana@example.com", "me@example.com"], editorMembers: ["dana@example.com"] } as Partial<FolderMeta>)], []);
+      await act(async () => {});
+      expect(screen.getByText(EMPTY)).toBeTruthy();
+      expect(add()).toBeNull();
+      cleanup();
+      forgetGitHubAvailability();
+      await openFolderAt("/folder/plans", [synced()], [plan(), readme()]);
+      await waitFor(() => expect(frame()).not.toBeNull());
+      fireEvent.change(screen.getByRole("searchbox"), { target: { value: "Plan" } });
+      expect(frame()).toBeNull();
+    });
+  });
+
+  it("opens with a failure when GitHub sent the person back without connecting, and takes that out of the address too", async () => {
+    serve({ available: true });
+    await openFolderAt("/folder/plans#github=failed", [folderMeta()]);
+    expect(where().textContent).toBe("/folder/plans");
+    expect(where().dataset.how).toBe("REPLACE");
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toMatch(/GitHub didn't connect/);
+    expect(posted).toEqual([]);
+  });
+
+  it("shows nothing of GitHub for a way back while sync is off for the account, made-up or not, and still takes it out of the address", async () => {
+    // Anyone can send a link that looks like a way back; with sync off, no screen may show anything of GitHub (SPEC §27, O1).
+    for (const back of [`#github=${STATE}&code=CODE`, "#github=failed"]) {
+      serve({ available: false });
+      forgetGitHubAvailability();
+      const view = await openFolderAt(`/folder/plans?k=key${back}`, [folderMeta()]);
+      await waitFor(() => expect(asksForAvailability()).toBe(1));
+      await act(async () => {});
+      expect(where().textContent, back).toBe("/folder/plans?k=key");
+      expect(where().dataset.how, back).toBe("REPLACE");
+      expect(screen.queryByRole("dialog"), back).toBeNull();
+      expect(screen.queryByRole("alert"), back).toBeNull();
+      expect(document.body.textContent, back).not.toMatch(/GitHub/);
+      expect(posted, back).toEqual([]);
+      view.unmount();
+    }
   });
 });
 
@@ -1006,6 +1520,18 @@ describe("Recent", () => {
     expect(row("theirs").textContent).toContain("New since you read it");
     expect(row("mine").textContent).not.toContain("New since you read it");
     expect(row("mine").textContent).toContain("by you");
+  });
+
+  it("says New from GitHub of a document GitHub brought that you have not read", async () => {
+    mount("recent");
+    const arrived = published("arrived", HOUR, "me@example.com", {
+      currentVersion: "v1",
+      latest: { version: "v1", at: ts(Date.now() - HOUR), byEmail: "me@example.com", channel: "github", origin: "upload" },
+    } as Partial<DocMeta>);
+    await land([arrived, published("mine", HOUR, "me@example.com", { currentVersion: "v1", latest: { version: "v1", at: ts(Date.now() - HOUR), byEmail: "me@example.com", channel: "web", origin: "upload" } } as Partial<DocMeta>)]);
+    const chip = (title: string) => (screen.getByText(title).closest('[role="row"]') as HTMLElement).querySelector(".recent-new")?.textContent ?? null;
+    expect(chip("arrived")).toBe("New from GitHub");
+    expect(chip("mine")).toBeNull();
   });
 
   it("narrows with filters that combine, and keeps them for the next visit", async () => {
@@ -1703,5 +2229,175 @@ describe("Built in, the platform folders (SPEC §26)", () => {
     mount("templates");
     await land([OWN_CV], OWN_FOLDERS);
     expect(handed()).toEqual(["template-cv", "template-letter"]);
+  });
+});
+
+describe("where each item stands with GitHub", () => {
+  const ROOT_MARK = { root: "hb", conn: "c1", isRoot: true, state: "connected", repo: "acme/handbook", branch: "main", path: "", visibility: "private" } as const;
+  const handbook = () =>
+    folderMeta({
+      folderId: "hb",
+      name: "Handbook",
+      sync: { ...ROOT_MARK, attention: { count: 3, folders: { sub: 2 } } },
+    } as Partial<FolderMeta>);
+  const sub = () =>
+    folderMeta({ folderId: "sub", name: "Policies", parentId: "hb", ancestors: ["hb"], depth: 1, sync: { root: "hb", conn: "c1" } } as Partial<FolderMeta>);
+  const synced = () => docMeta({ docId: "d-ok", title: "Synced one", folderId: "hb", sync: { root: "hb", conn: "c1", state: "synced", version: "v4" } } as Partial<DocMeta>);
+  const held = () =>
+    docMeta({ docId: "d-held", title: "Held one", folderId: "hb", sync: { root: "hb", conn: "c1", state: "held", reason: "changed-on-github", path: "a.md" } } as Partial<DocMeta>);
+  const plain = () => docMeta({ docId: "d-plain", title: "Plain one", folderId: "hb" });
+  const chips = () => Array.from(document.querySelectorAll(".sync-chip")).map((c) => c.getAttribute("aria-label"));
+
+  it("is quiet inside a connected folder: no chip for what is fine, Waiting for what is held, and a rollup on a subfolder", () => {
+    mountAt("/folder/hb");
+    act(() => listeners.docs?.([synced(), held()]));
+    act(() => listeners.folders?.([handbook(), sub()]));
+    const doc = (title: string) => screen.getByRole("link", { name: title }).closest(".doc-card") as HTMLElement;
+    expect(within(doc("Synced one")).queryByRole("button", { name: "GitHub" })).toBeNull();
+    expect(within(doc("Held one")).getByRole("button", { name: "Waiting" })).toBeTruthy();
+    expect(within(screen.getByRole("link", { name: /Policies/ }).closest(".doc-card") as HTMLElement).getByRole("button", { name: "2 need attention" })).toBeTruthy();
+  });
+
+  it("shows a conflict inside a connected folder as ⑂ and its number, said in full, and the folder's rollup counts it", () => {
+    const conflict = docMeta({
+      docId: "d-pr",
+      title: "Both sides",
+      folderId: "sub",
+      sync: { root: "hb", conn: "c1", state: "conflict", reason: "changed-on-github", path: "policies/both.md", detail: ["policies/both.md"], version: "v1", pr: 12 },
+    } as Partial<DocMeta>);
+    // The server counts it in the rollup it mirrors on the root (functions/test/github-pulls.test.js): one here, in Policies.
+    const counted = folderMeta({ folderId: "hb", name: "Handbook", sync: { ...ROOT_MARK, attention: { count: 1, folders: { sub: 1 } } } } as Partial<FolderMeta>);
+    mountAt("/folder/sub");
+    act(() => listeners.docs?.([conflict, { ...synced(), folderId: "sub" }] as DocMeta[]));
+    act(() => listeners.folders?.([counted, sub()]));
+    const card = (title: string) => screen.getByRole("link", { name: title }).closest(".doc-card") as HTMLElement;
+    const chip = within(card("Both sides")).getByRole("button", { name: "Changed on both sides, in pull request #12" });
+    expect(chip.querySelector(".chip-label")?.textContent).toBe("#12");
+    expect(chip.getAttribute("data-sync")).toBe("conflict");
+    // The control: inside the same connected folder, what is fine stays quiet.
+    expect(card("Synced one").querySelector(".sync-chip")).toBeNull();
+    expect(within(document.querySelector(".workspace-head") as HTMLElement).getByRole("button", { name: "1 needs attention" })).toBeTruthy();
+  });
+
+  it("names the open folder in its header, with what needs attention beneath it", () => {
+    mountAt("/folder/hb");
+    act(() => listeners.docs?.([]));
+    act(() => listeners.folders?.([handbook()]));
+    const head = document.querySelector(".workspace-head") as HTMLElement;
+    expect(within(head).getByRole("button", { name: "GitHub" })).toBeTruthy();
+    expect(within(head).getByRole("button", { name: "3 need attention" })).toBeTruthy();
+  });
+
+  it("says GitHub for the same document in Recent, where nothing is quiet", async () => {
+    reading.mockImplementation(async () => new Map([["d-ok", Date.now() - 60_000]]));
+    mount("recent");
+    act(() => listeners.docs?.([synced()]));
+    act(() => listeners.folders?.([handbook()]));
+    await waitFor(() => expect(screen.getByRole("link", { name: "Synced one" })).toBeTruthy());
+    expect(chips()).toEqual(["GitHub"]);
+  });
+
+  it("draws nothing, and no wrapper, where no item carries a marker", () => {
+    mountAt("/folder/plans");
+    act(() => listeners.docs?.([plain()].map((d) => ({ ...d, folderId: "plans" }))));
+    act(() => listeners.folders?.([folderMeta()]));
+    expect(document.querySelector(".sync-chip")).toBeNull();
+    expect(document.querySelector(".workspace-head")?.querySelector("button.chip")).toBeNull();
+  });
+
+  it("shows the same chips in the list layout", () => {
+    mount("everything");
+    // Shared directly, not filed under the root: Everything lists it by itself.
+    act(() => listeners.docs?.([{ ...synced(), folderId: null }, { ...held(), folderId: null }] as DocMeta[]));
+    act(() => listeners.folders?.([handbook()]));
+    fireEvent.click(screen.getByRole("button", { name: "List" }));
+    const rows = Array.from(document.querySelectorAll('[role="row"]'));
+    const inRow = (title: string) => rows.find((r) => r.textContent?.includes(title))?.querySelector(".sync-chip")?.getAttribute("aria-label");
+    expect(inRow("Synced one")).toBe("GitHub");
+    expect(inRow("Held one")).toBe("Waiting");
+    expect(inRow("Handbook")).toBe("GitHub");
+  });
+
+  it("puts no chip on a row of a document in the Trash, put there itself or with its folder", () => {
+    mount("everything");
+    const gone = { at: null, by: "u1", batch: "b1" };
+    act(() =>
+      listeners.docs?.([
+        { ...synced(), folderId: null },
+        { ...synced(), docId: "d-gone", title: "Trashed one", folderId: null, trashed: gone },
+        { ...held(), title: "Trashed with its folder", folderId: null, trashed: { ...gone, with: { folderId: "sub", name: "Policies" } } },
+      ] as DocMeta[]),
+    );
+    act(() => listeners.folders?.([handbook()]));
+    fireEvent.click(screen.getByRole("button", { name: "List" }));
+    const rows = Array.from(document.querySelectorAll('[role="row"]'));
+    const row = (title: string) => rows.find((r) => r.textContent?.includes(title));
+    expect(row("Synced one")?.querySelector(".sync-chip")?.getAttribute("aria-label")).toBe("GitHub");
+    expect(row("Trashed one")?.querySelector(".sync-chip")).toBeNull();
+    expect(row("Trashed with its folder")?.querySelector(".sync-chip")).toBeNull();
+  });
+});
+
+describe("documents somebody listed in a synced folder (ADR 0055)", () => {
+  const ROOT = folderMeta({ folderId: "hb", name: "Handbook", sync: { root: "hb", conn: "c1", isRoot: true, state: "connected", repo: "acme/handbook", branch: "main", path: "", visibility: "private" } });
+  const OTHER = folderMeta({ folderId: "tr", name: "Team notes", sync: { root: "tr", conn: "c2", isRoot: true, state: "connected", repo: "acme/notes", branch: "main", path: "", visibility: "private" } });
+  const placed = (docId: string, title: string, extra: Partial<DocMeta> = {}) =>
+    docMeta({ docId, title, folderId: "away", placedIn: ["hb"], placements: [{ folderId: "hb", byUid: "u1" }], viewers: ["me@example.com"], ...extra } as Partial<DocMeta>);
+  const chipOf = (title: string) => {
+    const row = screen.getByText(title).closest("article, [role='row'], li, .doc-card") as HTMLElement;
+    return row.querySelector<HTMLElement>(".sync-chip");
+  };
+  let asked: string[];
+
+  beforeEach(() => {
+    asked = [];
+    // Signed in, so a nudge would really reach the server: only then does the assertion below mean anything.
+    (firebaseAuth as { currentUser?: unknown }).currentUser = { getIdToken: async () => "id-token-u1" };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        asked.push(`${url} ${String(init?.body ?? "")}`);
+        return new Response(JSON.stringify({ available: true }), { status: 200 });
+      }),
+    );
+  });
+
+  afterEach(() => {
+    delete (firebaseAuth as { currentUser?: unknown }).currentUser;
+  });
+
+  function list(docs: DocMeta[]) {
+    mountAt("/folder/hb");
+    act(() => listeners.folders?.([ROOT, OTHER]));
+    act(() => listeners.docs?.(docs));
+  }
+
+  it("says a listing that gave no access never reached GitHub, and why", () => {
+    list([placed("a", "Without a grant")]);
+    const chip = chipOf("Without a grant")!;
+    expect(chip.getAttribute("aria-label")).toBe("Not on GitHub");
+    expect(chip.getAttribute("title")).toBe("Added without giving Handbook's people access, so it isn't on GitHub.");
+  });
+
+  it("says where it is instead when another folder carries it", () => {
+    list([placed("b", "Carried elsewhere", { sync: { root: "tr", conn: "c2", state: "synced", version: "v4", via: "tr" } as never })]);
+    expect(chipOf("Carried elsewhere")!.getAttribute("title")).toBe("It's on GitHub through Team notes.");
+  });
+
+  it("draws nothing for what this folder carries, or what has a grant and no marker yet, and nothing for a home document", () => {
+    list([
+      placed("c", "Carried here", { editors: ["folder:hb"], sync: { root: "hb", conn: "c1", state: "synced", version: "v4", via: "hb" } as never }),
+      placed("d", "Granted, not marked", { editors: ["folder:hb"] }),
+      docMeta({ docId: "e", title: "At home", folderId: "hb" }),
+    ]);
+    expect(chipOf("Carried here")).toBeNull();
+    expect(chipOf("Granted, not marked")).toBeNull();
+    expect(chipOf("At home")).toBeNull();
+  });
+
+  it("makes no request for any document's sync: no list, card or row asks (O3)", async () => {
+    list([placed("a", "Without a grant"), placed("b", "Carried elsewhere", { sync: { root: "tr", conn: "c2", state: "synced", version: "v4", via: "tr" } as never }), docMeta({ docId: "e", title: "At home", folderId: "hb", sync: { root: "hb", conn: "c1" } as never })]);
+    await act(async () => {});
+    expect(asked.filter((line) => line.includes("nudge"))).toEqual([]);
   });
 });

@@ -11,6 +11,7 @@ import { UNKNOWN_AVAILABILITY, purgeAvailability, targetFor, type PurgeAvailabil
 import { isTrashed, trashedFrom } from "../trash";
 import { restoreFromTrash } from "../trashActions";
 import { KINDS, SPACE, kindOf, type Kind } from "../workspace/spaces";
+import { trashWords } from "../workspace/sync";
 import { FolderTree } from "../components/FolderTree";
 import { Icon } from "../components/Icon";
 import { PurgeDialog } from "../components/PurgeDialog";
@@ -57,6 +58,8 @@ interface Row {
   builtIn: boolean;
   /** This account's own, from its own listings; a built-in that is not is the server's alone. */
   mine: boolean;
+  /** What the row says about GitHub, for an item that carries a marker (`trashWords`, SPEC §27): read from the records the page already holds, never asked for. */
+  github?: string | null;
 }
 
 /**
@@ -136,8 +139,8 @@ export function Trash() {
     const name = (id: string) => names.get(id) ?? null;
     const builtIn = new Set(server.filter((l) => l.builtIn).map((l) => l.id));
     const own: Row[] = [
-      ...allFolders.filter(isTrashed).map((f) => ({ kind: "folder" as const, space: kindOf(f), id: f.folderId, title: f.name, at: f.trashed?.at ?? null, from: trashedFrom(f, name), builtIn: builtIn.has(f.folderId), mine: true })),
-      ...docs.map((d) => ({ kind: "doc" as const, space: kindOf(d), id: d.docId, title: d.title, at: d.trashed?.at ?? null, from: trashedFrom(d, name), builtIn: builtIn.has(d.docId), mine: true })),
+      ...allFolders.filter(isTrashed).map((f) => ({ kind: "folder" as const, space: kindOf(f), id: f.folderId, title: f.name, at: f.trashed?.at ?? null, from: trashedFrom(f, name), builtIn: builtIn.has(f.folderId), mine: true, github: trashWords(f, allFolders) })),
+      ...docs.map((d) => ({ kind: "doc" as const, space: kindOf(d), id: d.docId, title: d.title, at: d.trashed?.at ?? null, from: trashedFrom(d, name), builtIn: builtIn.has(d.docId), mine: true, github: trashWords(d, allFolders) })),
     ];
     const seen = new Set(own.map((r) => r.id));
     // A superadmin's: the built-ins of others, which only the server can read.
@@ -216,6 +219,7 @@ export function Trash() {
                     {row.from ? ` · ${row.from}` : ""}
                     {deletesWhen(row)}
                   </span>
+                  {row.github ? <span className="caption">{row.github}</span> : null}
                 </span>
                 <span className="caption trash-when" title={formatTimestamp(row.at)}>
                   {formatRelative(row.at)}

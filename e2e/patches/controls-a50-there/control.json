@@ -1,0 +1,14 @@
+{
+  "oracle": "A50.1 the banner of a document GitHub removed after it changed here goes to the mapping's folder on GitHub",
+  "what": "the banner links the first path the hold's detail names instead of one GitHub still has (app/src/workspace/sync.ts syncBanner), so Open on GitHub ↗ goes to the path GitHub removed, a page GitHub answers 404 for",
+  "target": {
+    "spec": "e2e/specs/functional/a50-github-readers.spec.mjs",
+    "case": "A50.1 a synced folder reads as its repository does: its README below its list, its header and rows on GitHub's terms, a link to a page beside it opening here at its heading and one to a path with no page or a page its reader can't read going to GitHub, a file name changed in Bikeshed moving the file there, and a removal there whose banner goes to the folder"
+  },
+  "stack": [
+    "--github-fake"
+  ],
+  "expect": {
+    "message": "never the path GitHub removed"
+  }
+}

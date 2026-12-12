@@ -22,6 +22,9 @@ import { CLI_LOGIN_FALLBACK, CLI_LOGIN_PREFIX, bearerFrom, isTokenShaped, verify
  *                                  by signing in reads `app`. On the direct
  *                                  Firestore write path firestore.rules pins
  *                                  actor.channel == 'web' for the same reason.
+ *                                  A change a sync pass brings in from GitHub
+ *                                  reads `github`, as the synced folder's
+ *                                  owner, and no credential can present it.
  *
  *   client, agent                  SELF-REPORTED headers, stored verbatim and
  *                                  rendered in the UI as self-reported. A badge
@@ -41,7 +44,7 @@ export interface Actor {
    */
   uid: string | null;
   email: string;
-  channel: "web" | "cli" | "mcp" | "api" | "app" | "operator" | "system";
+  channel: "web" | "cli" | "mcp" | "api" | "app" | "operator" | "system" | "github";
   tokenId?: string;
   /**
    * The credential in words, as it was when it acted: "CLI on mbp",
@@ -79,7 +82,33 @@ export function viaLabel(channel: Actor["channel"], name?: string): string | und
       return "an operator script";
     case "system":
       return "its end date";
+    case "github":
+      // Who pushed is in words `githubVia` writes; the channel's own are these.
+      return "GitHub";
   }
+}
+
+/**
+ * The words on what a pass brings in from GitHub (SPEC §27): who pushed the
+ * head it read, by the login of the webhook's authenticated `sender` and
+ * never a commit's email, when the connection's last push is that head, and
+ * the head alone when it is not. Settling a pull request, who merged or
+ * closed it (`act`), by the sender the `pull_request` webhook kept for that
+ * close, and the head alone when none was (ruling 5a-R60).
+ */
+export function githubVia(login: string | null, sha: string, act: "pushed" | "merged" | "closed" = "pushed"): string {
+  const short = sha.slice(0, 7);
+  return login ? `GitHub, ${act} by @${login} (${short})` : `GitHub (${short})`;
+}
+
+/**
+ * GitHub acting as a synced folder's owner (SPEC §27): the mapping's owner's
+ * account, through its own channel, with a token id naming the folder, so a
+ * change GitHub made never reads as the owner in the browser, and one an
+ * agent made never reads as GitHub's.
+ */
+export function githubActor(m: { ownerUid: string; ownerEmail: string }, folderId: string, via: string): Actor {
+  return { uid: m.ownerUid, email: m.ownerEmail, channel: "github", tokenId: `github:${folderId}`, via };
 }
 
 /**
@@ -144,6 +173,7 @@ const OLDER_RECORD_WORDS: Record<string, string> = {
   app: "a connected app",
   operator: "an operator script",
   system: "its end date",
+  github: "GitHub",
 };
 
 /**

@@ -1,7 +1,7 @@
 --- a/functions/src/mcp/tools/folders.ts
 +++ b/functions/src/mcp/tools/folders.ts
-@@ -210,7 +210,7 @@
-       "The result says where it is and who can read it (`access`).",
+@@ -263,7 +263,7 @@
+       "The result says where it is and who can read it (`access`); in a folder synced with GitHub, `access.github` says it goes to the repository, and names it when you can read the folder that syncs.",
      inputSchema: {
        type: "object",
 -      required: ["id"],

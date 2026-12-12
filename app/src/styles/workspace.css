@@ -133,6 +133,8 @@
 .workspace-head .breadcrumb { margin-bottom: 0; min-width: 0; }
 .workspace-title { margin: 0; font-size: var(--fs-h3); }
 .workspace-head-actions { display: flex; align-items: center; gap: var(--s-1); }
+/* On a phone the 44 px floor squeezes a word-wide button in a row that does not wrap: it keeps its own width. */
+.workspace-head-github { flex: none; white-space: nowrap; }
 /* A basis, not a min-width: on a touch screen base.css gives every input
    `min-width: var(--tap) !important`, which an earlier layer's important wins,
    so a min-width here let the search shrink to one letter beside the other
@@ -240,8 +242,10 @@
   color: var(--color-ink-muted);
 }
 /* The id of a document whose title another on the page has, after the title:
-   under it on a card, beside it in a row (SPEC §13). */
-.doc-twin-id {
+   under it on a card, beside it in a row (SPEC §13). A synced document's file
+   name sits there too, as quietly, only inside a connected tree (SPEC §27). */
+.doc-twin-id,
+.doc-file-name {
   min-width: 0;
   max-width: 100%;
   overflow: hidden;
@@ -674,6 +678,46 @@
   flex-wrap: wrap;
   justify-content: center;
   gap: var(--s-2);
+}
+
+/* A synced folder's README below its list, as GitHub shows a directory's
+ * (SPEC §27): its name, then its page in a frame that grows with it to 80%
+ * of the viewport (the cap is on the element, beside its measured height). */
+.folder-readme {
+  margin-top: var(--s-5);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: var(--color-bg);
+}
+.folder-readme-name {
+  margin: 0;
+  padding: var(--s-2) var(--s-3);
+  border-bottom: 1px solid var(--color-line);
+  font-size: var(--fs-small);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.folder-readme-frame {
+  display: block;
+  width: 100%;
+  height: 240px;
+  border: 0;
+  background: var(--color-bg);
+}
+.folder-readme-none {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+  margin: var(--s-5) 0 0;
+  color: var(--color-ink-muted);
+  font-size: var(--fs-small);
+}
+/* Under an empty folder's empty state, it is centred as the empty state is. */
+.empty-state + .folder-readme-none {
+  justify-content: center;
+  margin-top: 0;
 }
 
 /* `/templates`, `/designs` and Built in's folders signed out: the public

@@ -1,0 +1,10 @@
+--- a/functions/src/lib/github/inbound.ts
++++ b/functions/src/lib/github/inbound.ts
+@@ -537,7 +537,6 @@ export function planInbound(input: InboundInput): InboundPlan {
+         return { kind: "revise", revise: diff(here.files, recorded) };
+       }
+       // A listing is taken out of its folder: its home, and the document, are no part of it.
+-      if (doc.placedBy !== undefined) return { kind: "unplace" };
+       return doc.ownerUid === m.ownerUid ? { kind: "trash" } : { kind: "hold", hold: { reason: "removed-on-github" } };
+     }
+     const current = currentPath(doc);

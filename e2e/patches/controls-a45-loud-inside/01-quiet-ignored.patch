@@ -1,0 +1,20 @@
+--- a/app/src/workspace/sync.ts
++++ b/app/src/workspace/sync.ts
+@@ -581,7 +581,7 @@ export function docChip(
+   if (opts.viewer && !current && rootMarker(root)) {
+     return { kind: "syncing", label: "Syncing", explanation: "This version is on its way to GitHub.", icon: "sync" };
+   }
+-  if (current && !opts.quiet) {
++  if (current) {
+     const through = sync.via && ctx.folder ? `On GitHub through ${ctx.folder}` : GITHUB_ON(rootMarker(root)?.repo);
+     return { kind: "github", label: "GitHub", explanation: through, icon: "sync" };
+   }
+@@ -636,7 +636,7 @@ export function folderChips(folder: FolderMeta, folders: readonly FolderMeta[],
+   const chips: ChipWords[] = [];
+   const state = mappingChip(root);
+   if (state) chips.push(state);
+-  else if (!opts.quiet) {
++  else {
+     const marker = rootMarker(root);
+     if (root && marker && root.folderId === folder.folderId) {
+       if (marker.state === "connected") chips.push({ kind: "github", label: "GitHub", explanation: GITHUB_ON(marker.repo), icon: "sync" });

@@ -8,4 +8,4 @@
 +  return snap.exists ? folderId : null;
  }
  
- /** The document's owner moves it to the Trash. Idempotent: already there, it says so. */
+ /**

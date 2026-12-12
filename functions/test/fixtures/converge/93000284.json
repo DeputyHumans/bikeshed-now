@@ -1,0 +1,29 @@
+{
+  "$comment": "A step list a search found failing, replayed through the convergence fuzz's runSeed(seed, steps): the seed draws the world and the answers at the end, and the steps are as they were drawn, so a change to what a seed draws never loses what this found. A document read as still in a conflict, and so as written over on the connected branch, once it stood nowhere: in the Trash, or with no place to sync from. Fixed in these checks: only a document that stands is in a conflict.",
+  "seed": 93000284,
+  "found": "after step 22 (crash-ref): s2 was sent to the connected branch at docs/GuidesM12/s2.md while changed on both sides",
+  "steps": [
+    {"k": "gh-add", "dir": "ben/New1", "name": "n2", "tok": "t5", "img": {"path": "ben/New1/img/i3.png", "tag": "t4"}, "hook": true},
+    {"k": "bs-publish", "id": "p6", "folder": "hb", "dir": false, "tok": "t7"},
+    {"k": "bs-rename", "id": "a", "name": "a-b8.md"},
+    {"k": "both-edit", "id": "b", "tok": "t9", "draft": false, "hook": true},
+    {"k": "pass", "dt": 30000},
+    {"k": "bs-trash", "id": "b"},
+    {"k": "pass", "dt": 30000},
+    {"k": "gh-dir-rename", "dir": "ben/New1", "to": "ben/New1R10", "hook": true},
+    {"k": "both-edit", "id": "s2", "tok": "t11", "draft": false, "hook": true},
+    {"k": "pass", "dt": 70000},
+    {"k": "gh-close-pr", "n": 2, "hook": true},
+    {"k": "bs-editor-open", "id": "l1"},
+    {"k": "gh-reopen-pr", "n": 2},
+    {"k": "crash", "after": 8, "dt": 5000},
+    {"k": "crash-on", "key": "folders/auto4", "dt": 180000},
+    {"k": "kick", "source": "webhook", "ref": "g", "dt": 70000},
+    {"k": "gh-dir-rename", "dir": "docs/Guides", "to": "docs/GuidesM12", "moved": true, "hook": true},
+    {"k": "bs-rename", "id": "l2", "name": "l2-b13.md"},
+    {"k": "gh-delete", "ids": ["g"], "hook": false},
+    {"k": "bs-unplace", "id": "s2", "folder": "guides"},
+    {"k": "bs-unshow", "id": "l2", "rel": "img/s1.png", "also": [{"id": "l2", "tok": "t14"}, {"id": "l1", "rel": "img/s1.png", "tag": "t15"}]},
+    {"k": "crash-ref", "dt": 70000}
+  ]
+}

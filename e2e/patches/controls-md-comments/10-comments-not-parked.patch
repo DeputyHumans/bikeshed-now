@@ -1,12 +1,12 @@
 --- a/functions/src/lib/markdown/serialize.ts
 +++ b/functions/src/lib/markdown/serialize.ts
-@@ -308,7 +308,8 @@ function createService(): TurndownService {
-  * match. The only `<!--` left in the rendered HTML is a real one.
-  */
- function parkComments(html: string): string {
--  return html.replace(/<!--([\s\S]*?)-->/g, (_all, body: string) => {
-+  // e2e control: a pattern no comment matches, so turndown meets every comment and drops it.
-+  return html.replace(/<!--E2E-CONTROL-NEVER([\s\S]*?)-->/g, (_all, body: string) => {
-     const encoded = Buffer.from(body, "utf8").toString("base64");
-     return `<div ${COMMENT_ATTR}="1">${COMMENT_SENTINEL}${encoded}</div>`;
-   });
+@@ -592,7 +592,8 @@
+   const held = [within(root, { kept: false, line: false })];
+   for (let node: TreeNode | null = root.firstChild; node; ) {
+     const here: { kept: boolean; line: boolean } = held[held.length - 1];
+-    if (node.nodeType === 8) comments.push({ node, kept: here.kept });
++    // e2e control: only a comment nobody writes is parked, so turndown meets every other one and drops it.
++    if (node.nodeType === 8 && node.nodeValue === "E2E-CONTROL-NEVER") comments.push({ node, kept: here.kept });
+     else if (node.nodeType === 3 && breaks && !here.kept && !here.line && node.nodeValue?.includes("\n[^")) {
+       const text = node.nodeValue.replace(NOTE_BREAK, "\uE002");
+       if (text !== node.nodeValue) {

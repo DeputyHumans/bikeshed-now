@@ -1,20 +1,20 @@
---- a/functions/src/lib/management.ts
-+++ b/functions/src/lib/management.ts
-@@ -18,2 +18,3 @@
- import { publicOrigin } from "../config";
-+import { e2eAccessGate } from "./e2eAccessGate";
- 
-@@ -152,2 +153,3 @@
-   const m = membershipOf(data);
-+  await e2eAccessGate("visibility-before-mirror", id);
-   await syncPresenceAccess(id, m.members, m.editorMembers, opensEditingToAnyAccount(data as DocAclData));
 --- a/functions/src/endpoints/account.ts
 +++ b/functions/src/endpoints/account.ts
 @@ -3,2 +3,3 @@
  
 +import { e2eAccessGate } from "../lib/e2eAccessGate";
  import { onRequest } from "firebase-functions/v2/https";
-@@ -341,2 +342,3 @@
+@@ -355,2 +356,3 @@ export const manageTeamMembers = onRequest(MAILING, async (req, res) => {
    const ref = db().collection("teams").doc(teamId);
 +  await e2eAccessGate("team-members-after-read", teamId);
    const receipt = freshReceiptId();
+--- a/functions/src/lib/management.ts
++++ b/functions/src/lib/management.ts
+@@ -21,2 +21,3 @@ import { publicOrigin } from "../config";
+ import { isMappingRoot, markerOf, viaOf } from "./github/marker";
++import { e2eAccessGate } from "./e2eAccessGate";
+ import { fileKeys, folderNameProblems, nameKey, portabilityProblem, renameFirst, shownName, whyNotPortable, type NamedFolder, type NameProblem } from "./github/names";
+@@ -224,2 +225,3 @@ export async function setVisibility(ctx: ManagementContext, asked: string, patch
+   const m = membershipOf(data);
++  await e2eAccessGate("visibility-before-mirror", id);
+   await syncPresenceAccess(id, m.members, m.editorMembers, opensEditingToAnyAccount(data as DocAclData));

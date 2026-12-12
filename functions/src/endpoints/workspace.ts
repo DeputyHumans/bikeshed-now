@@ -8,7 +8,7 @@ import { checkSessionRequest, openSession, readStaged, type StagedFile, type Sta
 import { blobKey } from "../lib/storage";
 import { PublishRefusal } from "../lib/publish";
 import type { ListedFile } from "../lib/hash";
-import { getAccess, setAccess as changeAccess, organizeFolder } from "../lib/management";
+import { getAccess, setAccess as changeAccess, organizeFolder, refuseSyncedName, renameFile } from "../lib/management";
 import { listTrash, restoreDocument, restoreFolder, trashDocument, trashFolder } from "../lib/trash";
 import {
   canEdit,
@@ -64,6 +64,8 @@ import {
 import { db, bucket, refusal, MAILING, MINTING, PLAIN } from "./runtime";
 import { managementFailure } from "./sharing";
 import { fileDocument } from "../lib/placements";
+import { markerOf } from "../lib/github/marker";
+import { FILE_NAME_EDITORS, NO_FILE_NAME } from "../lib/github/names";
 import { changeAddress, docRef as docRefOf, isAddressRefusal, refusalResponse, resolveDoc, retireAddress, type ClaimBucket, type DocId, type ResolvedDoc } from "../lib/address";
 
 // ---------------------------------------------------------------------------
@@ -472,6 +474,7 @@ export const createDoc = onRequest(MINTING, async (req, res) => {
     title: strParam(req, "title") || compiled.title,
     folderId: target.id,
     parentMembership: target.membership,
+    parentMarker: target.marker,
     marking: strParam(req, "marking") ? jsonParam(req, "marking") : undefined,
     ...(wantedId ? { docId: wantedId } : {}),
     ...(note ? { note } : {}),
@@ -755,6 +758,15 @@ export const createFolder = onRequest(PLAIN, async (req, res) => {
     res.status(parent.status).json({ error: parent.error });
     return;
   }
+  // Only inside a synced tree, whose marker the parent read already carries (SPEC §27).
+  if (parent.marker && parent.id) {
+    try {
+      await refuseSyncedName(db(), name, parent.id);
+    } catch (error) {
+      managementFailure(error, res);
+      return;
+    }
+  }
 
   res.status(200).json(await createFolderRecord(db(), caller, name, parent, space ?? "document"));
 });
@@ -783,6 +795,13 @@ export const setFolderAccess = onRequest(MAILING, async (req, res) => {
  * or back to its own id; `{ op: "address", id, retire }` stops an old address
  * reaching it. Each answers `{ address, aliases }`; a taken name is `409 {
  * error: "taken" }` with nothing changed.
+ *
+ * `fileName` renames a synced document's file, its name in its folder here and
+ * on GitHub (SPEC §27, ADR 0053), for whoever may edit it: `{ kind: "doc",
+ * op: "fileName", id, name }` answers `{ fileName }`. Outside every connected
+ * tree it is refused (409), and a name that won't work on every computer, that
+ * doesn't end in its format's extension or that something beside it has is
+ * refused in words, with nothing changed.
  *
  * `trash` and `restore` are the owner's alone (SPEC §4), and for a built-in a
  * superadmin's too (§26): a folder goes with everything in it, other people's
@@ -826,7 +845,7 @@ export const organize = onRequest(PLAIN, async (req, res) => {
   const kind = body?.kind === "doc" || body?.kind === "folder" ? body.kind : body?.op === "address" && body?.kind === undefined ? "doc" : "";
   const id = typeof body?.id === "string" ? body.id : "";
   const op =
-    body?.op === "move" || body?.op === "rename" || body?.op === "delete" || body?.op === "trash" || body?.op === "restore" || body?.op === "address" ? body.op : "";
+    body?.op === "move" || body?.op === "rename" || body?.op === "fileName" || body?.op === "delete" || body?.op === "trash" || body?.op === "restore" || body?.op === "address" ? body.op : "";
   if (!kind || !id || !safeSegment(id) || !op) {
     badRequest(res, "invalid kind/id/op");
     return;
@@ -901,8 +920,13 @@ export const organize = onRequest(PLAIN, async (req, res) => {
       ownerEmail?: string;
     };
     const proof = await linkProofFor(ref, data, caller, null);
-    if (!canEdit(data, caller, proof)) {
-      res.status(refusal(data, caller, proof)).end();
+    // A file's name is its editors' alone, by renameFile's own test, asked before the marker below: somebody open editing lets
+    // in is refused in the same words whether or not the document is synced.
+    if (op === "fileName" ? !isDocEditor(data, caller.uid, caller.emailLower) : !canEdit(data, caller, proof)) {
+      const status = refusal(data, caller, proof);
+      // Whoever reads it and renames its file is told whose it is, in renameFile's words; every other refusal here says nothing.
+      if (op === "fileName" && status === 403) res.status(403).json({ error: FILE_NAME_EDITORS });
+      else res.status(status).end();
       return;
     }
 
@@ -923,6 +947,21 @@ export const organize = onRequest(PLAIN, async (req, res) => {
         return;
       }
       res.status(200).json({ ok: true });
+      return;
+    }
+    if (op === "fileName") {
+      // A file name is a document's name in its folder on GitHub (SPEC §27,
+      // ADR 0053), so only one inside a connected tree has one to change; one
+      // that left keeps its old name stored, unused. The marker is on the
+      // record just read, so this asks nothing more of anything outside a tree.
+      if (!markerOf(data)) {
+        res.status(409).json({ error: NO_FILE_NAME });
+        return;
+      }
+      try {
+        const fileName = await renameFile({ db: db(), caller, actor: actorFrom(caller, req) }, found.id, typeof body?.name === "string" ? body.name : "", { typed: true });
+        res.status(200).json({ fileName });
+      } catch (error) { managementFailure(error, res); }
       return;
     }
     badRequest(res, "invalid kind/id/op");
