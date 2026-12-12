@@ -626,6 +626,8 @@ function parkInTree(html: string): TreeNode {
     known.set(placeholder, inLine);
     parkedComments = true;
   }
+  // Turndown copies a tree before it works on one, and this parser's copy leaves out what a template holds. This tree is the save's own.
+  Object.defineProperty(root, "cloneNode", { value: () => root });
   return root;
 }
 

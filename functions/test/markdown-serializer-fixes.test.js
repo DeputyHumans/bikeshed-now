@@ -298,3 +298,16 @@ test("nothing parked while a page is converted reaches a saved file, wherever in
   }
   assert.ok(placed > 1000, `${placed} comments`);
 });
+
+test("a template keeps what it holds when the page also has a comment, or notes on consecutive lines", () => {
+  // Both are read from a parsed tree, and the parser's own copy of a tree leaves a template's contents out.
+  const template = "<template>\n<b>t</b>\n</template>";
+  for (const beside of ["<!-- licence -->", "[^1]: First source.\n[^2]: Second source."]) {
+    for (const held of [template, `<div>\n${template}\n</div>`]) {
+      const source = `${beside}\n\nEdit me.\n\n${held}\n\nEnd.\n`;
+      const html = renderMarkdown(source).html;
+      assert.match(htmlToMarkdown(html), /<template>\s*<b>t<\/b>\s*<\/template>/);
+      assert.equal(spliceMarkdown(source, html.replace("Edit me", "Edited me")).markdown, source.replace("Edit me", "Edited me"));
+    }
+  }
+});
