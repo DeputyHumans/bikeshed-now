@@ -116,12 +116,13 @@ export interface FileOutcome {
   loses: AccessShift[];
   dryRun: boolean;
   /**
-   * Only for a dry run, on any channel, filing somebody else's document in
-   * a synced folder while giving that folder's people access: `through`,
-   * the folder it would sync through instead, its home or an older listing
-   * (ruling R45), or else whether that folder's repository
-   * would withhold it (`public-repo`), as the send decides it, `paused` while
-   * the flag is off (SPEC §27).
+   * Only for a dry run, on any channel, into a synced folder: a home moving
+   * there, or somebody else's document filed there while giving that folder's
+   * people access. For a filing, `through`, the folder it would sync through
+   * instead, its home or an older listing (ruling R45), or else whether that
+   * folder's repository would withhold it (`public-repo`), as the send
+   * decides it. For a home, `withheld` is always false and `through` never
+   * there (`homeThere`). `paused` while the flag is off (SPEC §27).
    */
   github?: { withheld: boolean; paused?: true } | { through: string };
 }
@@ -246,7 +247,9 @@ export async function fileDocument(
       target,
       write: async (change, events) => { shifts = await apply(ctx, ref, change, events, dryRun); },
     });
-    return { kind: "home", folder: target.id, role: null, ...shifts, dryRun };
+    // Only into a folder in a synced tree, whose marker the target read carries: any other move reads and answers nothing more (O4).
+    const github = dryRun && target.id !== null && target.marker ? await homeThere(ctx, target.marker.conn) : undefined;
+    return { kind: "home", folder: target.id, role: null, ...shifts, dryRun, ...(github ? { github } : {}) };
   }
 
   // Not into a built-in tree, and not a built-in: their keepers file them (§26).
@@ -346,9 +349,9 @@ export async function fileDocument(
 }
 
 /**
- * What filing a document in a synced folder would do on GitHub, as the write
- * and the send decide it, so the Move dialog never promises a send that won't
- * happen, nor warns of one that will. One copy goes, through its sync home
+ * What filing somebody else's document in a synced folder would do on
+ * GitHub, as the write and the send decide it, so the Move dialog never
+ * promises a send that won't happen, nor warns of one that will. One copy goes, through its sync home
  * (ruling R45): its home in a synced tree, or the oldest listing that gives
  * access. When that would be another folder, held or refused there or not,
  * nothing goes from this one: `through` names it, from the marker the dry run
@@ -373,10 +376,29 @@ async function githubThere(
     const through = typeof via === "string" ? via : typeof data.folderId === "string" ? data.folderId : null;
     if (through !== null && through !== folderId) return { through };
   }
-  if (!safeSegment(conn)) return undefined;
-  const found = (await ctx.db.collection("githubConnections").doc(conn).get()).data();
-  if (!found) return undefined;
-  return sendWouldHold(ctx.db, found, data);
+  const found = await connectionOf(ctx, conn);
+  return found && sendWouldHold(ctx.db, found, data);
+}
+
+/**
+ * What moving a document's home into a synced folder would do on GitHub: it
+ * goes there with the folder. Never `through`, since a home in a synced tree
+ * is the sync home whatever lists the document (ruling R45, `syncHome`), and
+ * never `withheld`, since the send holds back from a public repository only a
+ * document somebody filed (`d.placed`, `lib/github/send.ts`): one at home
+ * goes with its folder, which pauses whole when it may not be there. Within
+ * one tree the file moves; it still goes. One read, the connection's, so
+ * nothing is said for one that is gone; `paused` while the flag is off, as
+ * for a filing.
+ */
+async function homeThere(ctx: ManagementContext, conn: string): Promise<{ withheld: false; paused?: true } | undefined> {
+  if (!(await connectionOf(ctx, conn))) return undefined;
+  return githubSync() === "off" ? { withheld: false, paused: true } : { withheld: false };
+}
+
+/** The connection a marker names, or undefined for one that is gone. */
+async function connectionOf(ctx: ManagementContext, conn: string): Promise<Data | undefined> {
+  return safeSegment(conn) ? (await ctx.db.collection("githubConnections").doc(conn).get()).data() : undefined;
 }
 
 /**

@@ -597,6 +597,20 @@ test("an unmarked document's access has no github and reads no connection", asyn
   }));
 });
 
+test("move_document's dry run through MCP says a person's own document goes to GitHub, never which repository, and nothing outside a synced folder", async () => {
+  await withFlag("everyone", () => withWorld(async ({ store, call, publish }) => {
+    repoIs(store, "public");
+    await publish("mine", "P");
+    const dry = await call("move_document", OWNER, { id: "mine", folder: "C", dryRun: true });
+    assert.deepEqual([dry.kind, dry.placed, dry.dryRun, dry.github], ["home", false, true, { withheld: false }]);
+    assert.ok(!JSON.stringify(dry).includes("acme"));
+    assert.equal(store.get("docs/mine").folderId, "P", "nothing moved");
+    for (const folder of ["P1", undefined]) assert.ok(!("github" in (await call("move_document", OWNER, { id: "mine", ...(folder ? { folder } : {}), dryRun: true }))), String(folder));
+    // What it said is what the write says.
+    assert.deepEqual((await call("move_document", OWNER, { id: "mine", folder: "C" })).access.github, { repo: REPO, visibility: "public" });
+  }));
+});
+
 test("move_document's dry run through MCP answers github for a synced folder", async () => {
   await withFlag("everyone", () => withWorld(async ({ store, call }) => {
     repoIs(store, "private");

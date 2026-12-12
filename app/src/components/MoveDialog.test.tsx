@@ -179,6 +179,25 @@ describe("the Move dialog and GitHub", () => {
     expect(hints()).toEqual([]);
   });
 
+  it("says its own words once, whatever the owner's dry run answers of GitHub", async () => {
+    // The server answers `github` on a home move too, for an agent: here the words for the folder chosen say it already.
+    for (const github of [{ withheld: false }, { withheld: false, paused: true as const }]) {
+      fileDocument.mockImplementation(async (_id, request) => ({ kind: "home", folder: request.targetFolderId ?? null, role: null, gains: [], loses: [], dryRun: request.dryRun === true, github }));
+      openMove("free");
+      const before = fileDocument.mock.calls.length;
+      pick("Plans");
+      expect(await screen.findByText("Nobody gains or loses access.")).toBeTruthy();
+      expect(fileDocument.mock.calls.length).toBe(before + 1);
+      expect(hints()).toEqual(["Moving it into Plans sends it to acme/handbook on GitHub. Private: only the people with access to it on GitHub can read it."]);
+      pick("Free two");
+      expect(hints()).toEqual([]);
+      openMove("plans");
+      pick("Handbook");
+      expect(await screen.findByText("Nobody gains or loses access.")).toBeTruthy();
+      expect(hints()).toEqual(["It moves on GitHub too."]);
+    }
+  });
+
   it("says what moving out does when the document's folder isn't in the person's list", () => {
     cleanup();
     // Its home is a folder this list doesn't hold: only the document's own marker knows it is synced.

@@ -3602,6 +3602,120 @@ for (const channel of CHANNELS) {
   });
 }
 
+// --- An owner's own document: its home moves (decision 6 extended) ------------------------------------------------
+
+/** Ana's own document `memo`, in `from`: a folder of hers outside every tree by default, or one in Handbook; private. */
+function anasOwn(w, from = "anas") {
+  w.store.set("folders/anas", folder("anas", "Ana's", null, [], "ana"));
+  w.publish("memo", from, { title: "Memo", ...md("# Memo\n") });
+}
+
+/** Ana moves `memo` home to `folderId`, or asks what it would do, through `channel`: the answer, and each collection read and how often. */
+async function anaMoves(w, folderId, { dryRun = false, channel = "web" } = {}) {
+  const read = [];
+  const seen = new Proxy(w.db, {
+    get(t, p) {
+      if (p === "collection") return (name) => { read.push(name); return t.collection(name); };
+      const v = Reflect.get(t, p);
+      return typeof v === "function" ? v.bind(t) : v;
+    },
+  });
+  const ctx = ctxOf(w, "ana");
+  const answer = await w.run(() => fileDocument({ db: seen, caller: { ...ctx.caller, channel }, actor: { ...ctx.actor, channel } }, { id: "memo", ref: w.db.collection("docs").doc("memo"), data: w.doc("memo") }, { folder: folderId, dryRun }));
+  return { answer, read };
+}
+
+for (const channel of CHANNELS) {
+  test(`an owner's dry run into a synced folder says their document goes to GitHub, and paused while the flag is off, through ${channel}`, async () => {
+    const w = world();
+    anasOwn(w);
+    const { answer, read } = await anaMoves(w, "guides", { dryRun: true, channel });
+    assert.deepEqual([answer.kind, answer.folder, answer.dryRun, answer.github], ["home", "guides", true, { withheld: false }]);
+    assert.ok(!JSON.stringify(answer).includes("acme"), "the repository isn't named");
+    assert.equal(read.filter((c) => c === "githubConnections").length, 1, "one read, the connection's");
+    assert.equal(w.doc("memo").folderId, "anas", "a dry run moves nothing");
+    process.env.BIKESHED_GITHUB_SYNC = "off";
+    assert.deepEqual((await anaMoves(w, "guides", { dryRun: true, channel })).answer.github, { withheld: false, paused: true });
+  });
+}
+
+test("an owner's dry run never says withheld of a private document going home into a public repository's folder, and the send then sends it", async () => {
+  const w = world();
+  anasOwn(w);
+  publicRepo(w);
+  assert.equal(w.doc("memo").visibility ?? "private", "private");
+  assert.deepEqual((await anaMoves(w, "guides", { dryRun: true })).answer.github, { withheld: false });
+  const { answer } = await anaMoves(w, "guides");
+  assert.equal("github" in answer, false, "only the preview says it");
+  await w.pass();
+  assert.deepEqual(stateOf(w, "memo"), ["synced", undefined, "docs/Guides/memo.md"]);
+  assert.equal(w.files()["docs/Guides/memo.md"], "# Memo\n", "at home there, it goes with its folder: the send withholds only a listing's");
+});
+
+test("an owner's dry run within one synced tree says it goes to GitHub, where the send then moves its file", async () => {
+  const w = world();
+  anasOwn(w, "hb");
+  await w.pass();
+  assert.equal(w.files()["docs/memo.md"], "# Memo\n");
+  assert.deepEqual((await anaMoves(w, "guides", { dryRun: true })).answer.github, { withheld: false });
+  await anaMoves(w, "guides");
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual([w.files()["docs/memo.md"], w.files()["docs/Guides/memo.md"]], [undefined, "# Memo\n"]);
+});
+
+test("an owner's dry run out of a synced tree, to another folder or the root, says nothing of GitHub and reads no connection, and the send then takes its file off", async () => {
+  for (const to of ["anas", null]) {
+    const w = world();
+    anasOwn(w, "guides");
+    await w.pass();
+    assert.equal(w.files()["docs/Guides/memo.md"], "# Memo\n");
+    const { answer, read } = await anaMoves(w, to, { dryRun: true });
+    assert.equal("github" in answer, false, String(to));
+    assert.equal(read.includes("githubConnections"), false, "no connection read");
+    await anaMoves(w, to);
+    w.clock += MIN;
+    await w.pass();
+    assert.equal(w.files()["docs/Guides/memo.md"], undefined, String(to));
+  }
+});
+
+test("an owner's dry run between folders in no tree reads exactly what it read before agents were told of GitHub", async () => {
+  const w = world();
+  anasOwn(w);
+  w.store.set("folders/desk", folder("desk", "Desk", null, [], "ana"));
+  const { answer, read } = await anaMoves(w, "desk", { dryRun: true });
+  assert.deepEqual(answer, { kind: "home", folder: "desk", role: null, gains: [], loses: [], dryRun: true });
+  // Pinned at 2943dc65, before an owner's dry run said anything of GitHub: the target, and the two its membership is worked out from.
+  assert.deepEqual(read, ["folders", "folders", "folders"]);
+});
+
+test("an owner's dry run never names the listing their document syncs through now: its home comes first, and the send moves it there", async () => {
+  const w = world();
+  // Ana's own, kept outside every tree, and listed by Dana in Guides with access: it syncs through Dana's listing.
+  await bens(w, "travel");
+  anasOwn(w);
+  Object.assign(w.doc("memo"), { editors: ["dana@example.com"] });
+  await w.run(() => persistDocMembership(w.db, w.db.collection("docs").doc("memo")));
+  await file(w, "memo", { folder: "guides", role: "editor" });
+  await w.pass();
+  assert.equal(w.doc("memo").sync.via, "guides");
+  assert.equal(w.files()["docs/Guides/memo.md"], "# Memo\n");
+  assert.deepEqual((await anaMoves(w, "hb", { dryRun: true })).answer.github, { withheld: false });
+  await anaMoves(w, "hb");
+  assert.equal(w.doc("memo").sync.via, undefined, "the write agrees");
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual([w.files()["docs/Guides/memo.md"], w.files()["docs/memo.md"]], [undefined, "# Memo\n"]);
+});
+
+test("an owner's dry run into a synced folder whose connection is gone says nothing of GitHub", async () => {
+  const w = world();
+  anasOwn(w);
+  w.store.delete(CONN);
+  assert.equal("github" in (await anaMoves(w, "guides", { dryRun: true })).answer, false);
+});
+
 test("an expired document is never previewed into a synced folder: its filing is refused like every write", async () => {
   const w = world();
   await bens(w, "travel");

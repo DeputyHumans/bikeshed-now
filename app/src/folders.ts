@@ -81,11 +81,13 @@ export interface FilingOutcome {
   loses: AccessShift[];
   dryRun: boolean;
   /**
-   * A dry run filing somebody else's document in a synced folder, giving its
-   * people access, which only the browser is answered: `through`, the folder
-   * it would sync through instead, its home or an older listing; or else
-   * whether that folder's repository would withhold it, by the send's own
-   * rule, `paused` while GitHub sync is turned off (SPEC §27).
+   * A dry run into a synced folder. Filing somebody else's document there,
+   * giving its people access: `through`, the folder it would sync through
+   * instead, its home or an older listing; or else whether that folder's
+   * repository would withhold it, by the send's own rule. Moving one's own
+   * there: `withheld: false`, since it goes with its folder; Move's own words
+   * (`moveWords`) say that already, so it shows nothing of this answer.
+   * `paused` while GitHub sync is turned off (SPEC §27).
    */
   github?: { withheld: boolean; paused?: true } | { through: string };
 }
