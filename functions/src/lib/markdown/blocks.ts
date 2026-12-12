@@ -68,7 +68,7 @@ export function sideOf(text: string, reading: MarkdownReading, known?: Reference
 
 /** One block's canonical form: what the whole-file save writes for it, its references resolved. */
 export function keyOf(text: string, references: References | undefined, reading: MarkdownReading): string {
-  return htmlToMarkdown(renderMarkdownBody(text, envOf(references), reading));
+  return htmlToMarkdown(renderMarkdownBody(text, envOf(references), reading), reading === "before" ? { alerts: "text" } : {});
 }
 
 /** Each block's canonical form, rendered alone with its side's references so a reference link still resolves. */

@@ -132,7 +132,7 @@ async function join() {
   };
 }
 
-const PAGES = ["yaml", "toml", "toml-tight", "toml-tight-notes", "same-twice", "alerts", "footnotes", "alerts-and-yaml", "everything"];
+const PAGES = ["yaml", "toml", "toml-tight", "toml-tight-notes", "same-twice", "alerts", "footnotes", "alerts-and-yaml", "everything", "notes-shown-bare", "marker-real-and-literal", "markup-of-ours"];
 const swap = (s: string, ...pairs: Array<[string, string]>) => pairs.reduce((out, [a, b]) => out.replace(a, b), s);
 
 const first: [string, string] = ["Some words here.", "Other words here."];

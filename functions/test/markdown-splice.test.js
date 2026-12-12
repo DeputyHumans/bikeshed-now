@@ -412,6 +412,105 @@ for (const name of Object.keys(before.pages)) {
   });
 }
 
+test("what both drawings show says nothing, however often the page holds it", () => {
+  // A browser writes a quote mark in text as it is, so a code sample reads as markup in the page's bytes.
+  const { source, html } = drawn("markup-of-ours");
+  const served = html.replace(/>[^<]+/g, (text) => text.replace(/&quot;/g, '"'));
+  assert.ok(served.split('class="markdown-alert-title"').length > 8);
+  for (const [way, page] of Object.entries(ways(source, served))) {
+    assert.equal(save(source, page).markdown, source, way);
+    assert.equal(save(source, page.replace("Mind the gap.", "Mind the step.")).markdown, source.replace("Mind the gap.", "Mind the step."), way);
+  }
+});
+
+test("an old page's own stylesheet settles what it is, whatever its body was left with", () => {
+  const { renderMarkdown, renderMarkdownBody } = require("../lib/lib/markdown/render.js");
+  const source = "A claim[^1].\n\n[^1]: Source.\n\nSome words here.\n";
+  const body = renderMarkdownBody(source, {}, "before");
+  assert.match(body, /<a href="Source\.">\^1<\/a>/);
+  // The link deleted and its label typed instead: what the page shows is today's drawing, and the note is nowhere on it.
+  const edited = renderMarkdown(source, { title: "x" }).html
+    .replace(/<style id="bshd-md-theme">[\s\S]*?<\/style>/, () => `<style id="bshd-md-theme">\n${before.theme}\n</style>`)
+    .replace(/<main>[\s\S]*<\/main>/, () => `<main>${body.replace(/<a [^>]*>\^1<\/a>/, "[^1]")}</main>`);
+  const { markdown } = save(source, edited);
+  assert.equal(markdown, source);
+});
+
+test("a base both renderers draw alike is saved the same whichever of them drew the page", () => {
+  const { renderMarkdown, renderMarkdownBody } = require("../lib/lib/markdown/render.js");
+  const source = "# Plan\n\nSome `[^1]` words here[^un].\n\n* One\n* Two\n\n> [!NOTE] literal words\n\n[^un]: Never a link to be.\n\n[ref]: https://example.com/ref\n\nA [link][ref].\n";
+  assert.equal(renderMarkdownBody(source, {}, "before"), renderMarkdownBody(source, {}, "now"));
+  const page = renderMarkdown(source, { title: "Plan" }).html;
+  const edits = [(h) => h, (h) => h.replace("words here", "words there"), (h) => h.replace("</main>", "<p>[^9]: Source.</p><p>See[^9].</p><blockquote><p>[!TIP] typed</p></blockquote></main>"), (h) => h.replace("[^un]: Never", "[^un]: Not")];
+  for (const change of edits) {
+    const want = save(source, change(page), { rendererVersion: "markdown-it@14.3.3+bikeshed-2" }).markdown;
+    for (const [way, shown] of Object.entries(ways(source, change(page.replace(/<style id="bshd-md-theme">[\s\S]*?<\/style>/, () => `<style id="bshd-md-theme">\n${before.theme}\n</style>`))))) {
+      assert.equal(save(source, shown).markdown, want, way);
+    }
+  }
+});
+
+test("words typed as the front matter was drawn stay, on a draft today's renderer drew", () => {
+  const { renderMarkdown } = require("../lib/lib/markdown/render.js");
+  const source = "---\ntitle: Plan\n---\n\nFirst.\n\nSome words here.\n";
+  const draft = renderMarkdown(source, { title: "Plan" }).html;
+  for (const at of ["First.", "Some words here."]) {
+    assert.equal(save(source, draft.replace(`<p>${at}`, `<hr><h2>title: Plan</h2><p>${at}`)).markdown, source.replace(at, `---\n\n## title: Plan\n\n${at}`), at);
+  }
+});
+
+test("a footnote renamed or a note deleted on today's draft over an old version stays so", () => {
+  const { renderMarkdown } = require("../lib/lib/markdown/render.js");
+  const source = "A claim[^n_a].\n\n[^n_a]: Source.\n\nSome words here.\n";
+  const draft = renderMarkdown(source, { title: "Plan" }).html;
+  assert.equal(save(source, draft).markdown, source);
+  assert.equal(save(source, draft.replace(/\[\^n_a\]/g, "[^one]")).markdown, source.replace(/\[\^n_a\]/g, "[^one]"));
+  assert.equal(save(source, draft.replace("<p>[^n_a]: Source.</p>", "")).markdown, "A claim[^n_a].\n\nSome words here.\n");
+  // With neither left, nothing on the page says who drew it, and the old page's reading keeps what that page could not show.
+  assert.match(save(source, draft.replace("<p>[^n_a]: Source.</p>", "").replace("[^n_a]", "")).markdown, /^\[\^n_a\]: Source\.$/m);
+});
+
+test("a note typed for a footnote the old page shows as a link takes the place of the one it never showed", () => {
+  const { source, html } = drawn("everything");
+  for (const [way, page] of Object.entries(ways(source, html.replace("</main>", "<p>[^1]: Mine.</p></main>")))) {
+    assert.equal(save(source, page).markdown, source.replace("[^1]: Source.\n", "[^1]: Mine.\n\n"), way);
+  }
+  const ours = drawn("markup-of-ours");
+  const { markdown } = save(ours.source, ours.html.replace("</main>", "<p>[^n_a]: Mine.</p></main>"));
+  assert.match(markdown, /^\[\^n_a\]: Mine\.$/m);
+  assert.doesNotMatch(markdown, /\]: Source\./);
+  // One the old page did show, because it was no definition, is the base's own.
+  const bare = drawn("notes-shown-bare");
+  assert.match(save(bare.source, bare.html.replace("A claim.", "One claim.")).markdown, /^\[\^2\]: A whole sentence\.$/m);
+});
+
+test("a definition straight under a closing +++ was the page's text, and is left out with the front matter", () => {
+  const { renderMarkdown, renderMarkdownBody } = require("../lib/lib/markdown/render.js");
+  for (const source of [
+    '+++\ntitle = "T"\n\n[owner]\nname = "x_y"\n+++\n[^1]: Source.\n[^n_a]: https://example.com/a_b\n\nA claim[^1]. Some words here.\n',
+    '+++\ntitle = "T"\n+++\n[^1]: Source.\nrun on\n\nA claim[^1]. Some words here.\n',
+    '+++\ntitle = "T"\n+++\n[ref]: https://example.com/ref\n\nA [link][ref].\n\nSome words here.\n',
+    '+++\ntitle = "T"\n\n[owner]\nname = "x_y"\n+++\nSetext\n------\n\nSome words here.\n',
+  ]) {
+    const now = renderMarkdown(source, { title: "T" }).html;
+    const old = now.replace(/<main>[\s\S]*<\/main>/, () => `<main>\n${renderMarkdownBody(source, {}, "before")}</main>`);
+    for (const page of [now, old]) {
+      assert.equal(save(source, page).markdown, source);
+      assert.equal(save(source, page.replace("Some words here.", "Other words here.")).markdown, source.replace("Some words here.", "Other words here."));
+    }
+  }
+});
+
+test("a definition above an edited paragraph stays above it, unless the new words would join it", () => {
+  const { renderMarkdown } = require("../lib/lib/markdown/render.js");
+  const source = "A [link][ref].\n\n[ref]: https://example.com/ref\n\nEdit me.\n\n[other]: https://example.com/other\n";
+  const html = renderMarkdown(source, { title: "x" }).html;
+  assert.deepEqual(save(source, html.replace("Edit me", "Edited"), {}), { markdown: source.replace("Edit me", "Edited"), spliced: true });
+  const tight = "# Head\n[ref]: https://example.com/ref\n\nLast [link][ref].\n";
+  const broken = save(tight, renderMarkdown(tight, { title: "x" }).html.replace("<h1>Head</h1>", "<p>Head</p>"), {});
+  assert.deepEqual(broken, { markdown: "Head\n\n[ref]: https://example.com/ref\n\nLast [link][ref].\n", spliced: true });
+});
+
 /** A page's front matter, then an alert of each kind of body and a footnote, as the fixture's "everything" has them. */
 const NOTES = [/^> \[!NOTE\]\n> Mind the gap\.$/m, /^A claim\[\^1\] and another\[\^src\]\.$/m, /^> \[!warning\]\n>\n> - One thing\.$/m, /^\[\^1\]: Source\.\n\[\^src\]: https:\/\/example\.com\/a_b$/m];
 const DRAWN_YAML = /<section id="preamble">\s*<hr>\s*<\/section>\s*<section id="title[^"]*">\s*<h2>[\s\S]*?<\/h2>\s*<\/section>/;
@@ -513,6 +612,73 @@ test("a page today's renderer drew over an old version is read as today's, footn
   for (const rendererVersion of ["markdown-it@14.3.3+bikeshed-2", "markdown-it@15.0.0+bikeshed-10", undefined, 1]) {
     assert.notEqual(save(yaml.source, yaml.html, { rendererVersion }).markdown, yaml.source);
   }
+});
+
+/** Documents that mix what the two renderers draw differently with what only looks like it. The same seed makes the same ones. */
+function* mixedDocuments(count, seed) {
+  const rnd = () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const pick = (from) => from[Math.floor(rnd() * from.length)];
+  let n = 0;
+  const word = () => `word${++n}x`;
+  const type = () => pick(["NOTE", "tip", "Important", "WARNING"]);
+  const ref = () => `[${pick(["^1", "^2", "^src", "^n_a", "^un", "^Big"])}]`;
+  const note = () => `${ref()}: ${pick(["Source.", "https://a.b/c", "https://example.com/a_b?c=(d)", `A whole ${word()} sentence.`, 'x "Titled"', "`code`"])}`;
+  const fronts = ["", "", "---\ntitle: Plan\n---\n\n", '---\ntitle: T\n\nnote: "[!NOTE] [^1] [^n_a]"\n---\n\n', "---\n---\n\n", '+++\ntitle = "T"\n+++\n\n', '+++\ntitle = "T"\n+++\n', '+++\ntitle = "T"\n\n[owner]\nname = "x_y"\n+++\n'];
+  const blocks = [
+    () => `Plain ${word()} and ${word()}.`,
+    () => `Wrapped ${word()}\nover ${word()}.`,
+    () => `## ${word()}`,
+    () => "---\n\n## title: Plan",
+    () => `> [!${type()}]\n> Alert ${word()}${ref()}.`,
+    () => `> [!${type()}]\n>\n> * ${word()}`,
+    () => `> [!${type()}] literal ${word()}`,
+    () => `> \\[!${type()}\\] escaped ${word()}`,
+    () => `Claim ${word()}${ref()}${ref()}${ref()}.`,
+    () => `Code \`${ref()}\` ${word()}.`,
+    () => `A [${word()}]${ref()} full, \\[^1\\] escaped.`,
+    () => `| a | b |\n|---|:-:|\n| ${word()} | c${ref()} |`,
+    note,
+    () => `${note()}\n${note()}`,
+    () => `\`\`\`md\n> [!${type()}] ${word()}\n${note()}\n[^1](Source.)\n\`\`\``,
+    () => '```html\n<blockquote class="markdown-alert markdown-alert-note"><p class="markdown-alert-title">Note</p></blockquote>\n```',
+    () => `<blockquote class="markdown-alert markdown-alert-tip">\n<p class="markdown-alert-title">Tip</p>\n<p>Pasted ${word()}</p>\n</blockquote>`,
+  ];
+  for (let d = 0; d < count; d++) {
+    const front = pick(fronts);
+    const parts = Array.from({ length: 2 + Math.floor(rnd() * 7) }, () => pick(blocks)());
+    const editable = parts.map((part, i) => [part, i]).filter(([part]) => /word\d+x/.test(part));
+    const [part, at] = editable.length > 0 ? pick(editable) : [null, -1];
+    yield { front, parts, at, word: part && pick(part.match(/word\d+x/g)) };
+  }
+}
+
+test("documents that mix every look-alike save untouched as they are, and an edited word changes its own block alone, whoever drew the page", () => {
+  const { renderMarkdown, renderMarkdownBody } = require("../lib/lib/markdown/render.js");
+  let edits = 0;
+  for (const { front, parts, at, word } of mixedDocuments(400, 20261212)) {
+    const source = `${front}${parts.join("\n\n")}\n`;
+    const now = renderMarkdown(source, { title: "x" }).html;
+    const served = (html) => html.replace(/>[^<]+/g, (text) => text.replace(/&quot;/g, '"'));
+    for (const body of [now, now.replace(/<main>[\s\S]*<\/main>/, () => `<main>\n${renderMarkdownBody(source, {}, "before")}</main>`)].map(served)) {
+      const old = body.replace(/<style id="bshd-md-theme">[\s\S]*?<\/style>/, () => `<style id="bshd-md-theme">\n${before.theme}\n</style>`);
+      for (const page of [old, body, /<main>[\s\S]*<\/main>/.exec(body)[0]]) {
+        assert.equal(save(source, page).markdown, source);
+        if (word === null || page.split(word).length !== 2) continue;
+        edits++;
+        const { markdown } = save(source, page.replace(word, `${word}Z`));
+        const above = front + parts.slice(0, at).map((part) => `${part}\n\n`).join("");
+        const below = `${parts.slice(at + 1).map((part) => `\n\n${part}`).join("")}\n`;
+        assert.ok(markdown.startsWith(above) && markdown.endsWith(below) && markdown.length > above.length + below.length, JSON.stringify([source, word, markdown]));
+        assert.ok(markdown.slice(above.length, markdown.length - below.length).includes(`${word}Z`), JSON.stringify([source, word, markdown]));
+      }
+    }
+  }
+  assert.ok(edits > 1500, `${edits} edits`);
 });
 
 test("a base read both ways keeps an analysis of each", () => {

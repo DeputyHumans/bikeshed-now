@@ -235,10 +235,11 @@ function createService(): TurndownService {
   // turndown escapes `[` and `]` in text. A footnote reference or definition
   // (`[^label]`) is written by the author that way and must come back so.
   // Not when `(` or `[` follows: `\[^1\](x)` is literal text, and bare it would
-  // become a link. (`:` is handled by the reference rule in render.ts.)
+  // become a link. (`:` is handled by the reference rule in render.ts.) An
+  // underscore between letters opens no emphasis, so a label keeps its own.
   const escapeText = service.escape.bind(service);
   service.escape = (text: string) =>
-    escapeText(text).replace(/\\\[\^([^\]\\\s]+)\\\](?![(\[])/g, "[^$1]");
+    escapeText(text).replace(/\\\[\^((?:[^\]\\\s]|(?<=[\p{L}\p{N}])\\_(?=[\p{L}\p{N}]))+)\\\](?![(\[])/gu, (_all, label: string) => `[^${label.replace(/\\_/g, "_")}]`);
 
   // markdown-it writes a column's alignment as `style="text-align:…"`;
   // turndown-plugin-gfm reads only an `align` attribute. Lend it one for the
@@ -339,6 +340,11 @@ function createService(): TurndownService {
     replacement: (content, node) => {
       const type = ALERT_CLASS.exec(asNode(node).getAttribute?.("class") ?? "")?.[1] ?? "note";
       const body = trimFinalNewlines(content).replace(/^\n+/, "");
+      if (alertsAsText) {
+        const first = Array.from(asNode(node).children ?? []).find((c) => !/(^|\s)markdown-alert-title(\s|$)/.test(c.getAttribute?.("class") ?? ""));
+        const text = `\\[!${type.toUpperCase()}\\]${body === "" ? "" : first && tagOf(first) === "p" ? ` ${body}` : `\n\n${body}`}`;
+        return `\n\n${text.split("\n").map((l) => (l === "" ? ">" : `> ${l}`)).join("\n")}\n\n`;
+      }
       const lines = body === "" ? [] : body.split("\n").map((l) => (l === "" ? ">" : `> ${l}`));
       return `\n\n> [!${type.toUpperCase()}]\n${lines.join("\n")}${lines.length ? "\n" : ""}\n`;
     },
@@ -545,6 +551,8 @@ const restoreLongRuns = (markdown: string, runs: string[]): string =>
   runs.length === 0 ? markdown : markdown.replace(/\uE000(\d+)\uE001/g, (token, i: string) => runs[Number(i)] ?? token);
 
 let service: TurndownService | null = null;
+/** Set for the length of one conversion, which never waits. */
+let alertsAsText = false;
 
 /** Collapse runs of blank lines and normalize the trailing newline. */
 function tidy(markdown: string): string {
@@ -559,12 +567,21 @@ function tidy(markdown: string): string {
  * Accepts a whole document or a fragment: turndown parses with a DOM
  * implementation of its own, so `<head>` is handled by the rules above rather
  * than by string surgery on the input.
+ *
+ * `alerts: "text"` writes an alert as the quote that says the same to a reader
+ * who knows none: the splice compares an old page's blocks by such a reading
+ * (drawnbefore.ts), where an alert somebody wrote as HTML has to match itself.
  */
-export function htmlToMarkdown(html: string): string {
+export function htmlToMarkdown(html: string, opts: { alerts?: "text" } = {}): string {
   if (!service) service = createService();
   // Raw text is restored LAST: `tidy` strips trailing spaces and squeezes blank
   // lines, and inside a script or a textarea those are the author's.
   const runs: string[] = [];
   const parked = parkLongRuns(parkComments(parkRawText(html ?? "")), runs);
-  return restoreRawText(tidy(restoreLongRuns(service.turndown(parked), runs)));
+  alertsAsText = opts.alerts === "text";
+  try {
+    return restoreRawText(tidy(restoreLongRuns(service.turndown(parked), runs)));
+  } finally {
+    alertsAsText = false;
+  }
 }

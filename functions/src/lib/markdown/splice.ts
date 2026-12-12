@@ -2,8 +2,8 @@
 // A save of a Markdown document spliced into its source, so every block the editor left alone keeps its bytes (SPEC §11).
 
 import { splitFrontMatter } from "./frontmatter";
-import { envOf, isBlank, keysOf, sideOf, type Side } from "./blocks";
-import { drawnBefore, lostNotes, readBefore, type PageBefore } from "./drawnbefore";
+import { isBlank, keyOf, keysOf, sideOf, type Side } from "./blocks";
+import { drawnBefore, lostNotes, readBefore, withoutReplaced, type PageBefore } from "./drawnbefore";
 import { renderMarkdown, renderMarkdownBody } from "./render";
 import { htmlToMarkdown } from "./serialize";
 import { SizedCache } from "../sizedcache";
@@ -37,8 +37,8 @@ import { SizedCache } from "../sizedcache";
  * A version is never rendered again, so the page in the editor may be one an
  * earlier renderer drew, with its front matter as text, an alert as a plain
  * quote and a footnote's text gone into a link. Read as today's pages are,
- * none of that matches the source. `drawnbefore.ts` tells such a page by what
- * its body shows, takes the front matter's drawing off it, and says how each
+ * none of that matches the source. `drawnbefore.ts` tells such a page by its
+ * stylesheet or by what its body shows, takes the front matter's drawing off it, and says how each
  * line is written now; the rest is laid over its source as that renderer read
  * it. The front matter is never the page's to change: it stays, and words a
  * person put into its drawing stay too, as words of the page.
@@ -166,6 +166,22 @@ function commonSubsequence(baseKeys: string[], editedKeys: string[]): Array<[num
 }
 
 /**
+ * Which base block each unmatched edited one stands in for: where as many are
+ * new as are gone, between the same two that stayed, they are edits in place.
+ */
+function inPlace(base: Side, edited: Side, pairs: Array<[number, number]>): Array<[number, number]> {
+  const stands: Array<[number, number]> = [];
+  let i = 0;
+  let j = 0;
+  for (const [a, b] of [...pairs, [base.blocks.length, edited.blocks.length]]) {
+    if (a - i === b - j) for (let k = 0; i + k < a; k++) stands.push([i + k, j + k]);
+    i = a + 1;
+    j = b + 1;
+  }
+  return stands;
+}
+
+/**
  * The spliced body's lines. Every edited block in order: a matched one as the
  * base's exact lines, any other as the whole-file save's. Between two base
  * blocks that were neighbours and both stay, the base's gap, verbatim (blank
@@ -176,12 +192,18 @@ function commonSubsequence(baseKeys: string[], editedKeys: string[]): Array<[num
  * always stays. Its trailing gap stays, at the end, if its last block does, or
  * if it holds a definition: definitions written at the foot of a file serve
  * the blocks above, not the one they follow. `written`, if given, is what to
- * write for each of the edited side's lines.
+ * write for each of the edited side's lines. `stands` are the edited blocks
+ * that keep the place of one of the base's, gaps and all, with words of their own.
  */
-function assemble(base: Side, edited: Side, pairs: Array<[number, number]>, written: string[] = edited.lines): string[] {
+function assemble(base: Side, edited: Side, pairs: Array<[number, number]>, stands: Array<[number, number]>, written: string[] = edited.lines): string[] {
   const blocks = base.blocks;
   const baseOf = new Int32Array(edited.blocks.length).fill(-1);
-  for (const [i, j] of pairs) baseOf[j] = i;
+  const kept = new Set<number>();
+  for (const [i, j] of stands) baseOf[j] = i;
+  for (const [i, j] of pairs) {
+    baseOf[j] = i;
+    kept.add(j);
+  }
   const out: string[] = [];
   const emit = (lines: string[], start: number, end: number): void => {
     for (let k = start; k < end; k++) out.push(lines[k]);
@@ -219,7 +241,7 @@ function assemble(base: Side, edited: Side, pairs: Array<[number, number]>, writ
       if (i >= 0) carry(i);
       out.push("");
     }
-    if (i >= 0) emit(base.lines, blocks[i][0], blocks[i][1]);
+    if (kept.has(j)) emit(base.lines, blocks[i][0], blocks[i][1]);
     else emit(written, edited.blocks[j][0], edited.blocks[j][1]);
     previous = i;
   }
@@ -228,7 +250,7 @@ function assemble(base: Side, edited: Side, pairs: Array<[number, number]>, writ
   if (last >= 0) {
     carry(last);
     const tail = blocks[last][1];
-    const lastKept = pairs.length > 0 && pairs[pairs.length - 1][0] === last;
+    const lastKept = previous === last || (pairs.length > 0 && pairs[pairs.length - 1][0] === last);
     const holdsDefinition = base.lines.slice(tail).some((line) => !isBlank(line));
     if (lastKept || holdsDefinition) {
       // Not straight after the block it followed: a definition must not continue a paragraph.
@@ -287,7 +309,7 @@ export function spliceMarkdown(base: string, editedHtml: string, opts: { cacheKe
   const { prefix, body } = splitFrontMatter(base);
   const before = drawnBefore(opts.rendererVersion) ? readBefore(base, editedHtml, whole) : null;
   if (!before) return lay(prefix, body, whole, opts.cacheKey, null);
-  return lay(prefix, body, before.text, opts.cacheKey === undefined ? undefined : `${opts.cacheKey}#before`, before);
+  return lay(before.prefix, before.body, before.text, opts.cacheKey === undefined ? undefined : `${opts.cacheKey}#before`, before);
 }
 
 /**
@@ -302,9 +324,9 @@ function lay(prefix: string, body: string, whole: string, cacheKey: string | und
   const file = (text: string): string => withFrontMatter(prefix, text, eol);
   const joined = (lines: string[]): string => lines.join(eol) + (finalNewline && lines.length > 0 ? eol : "");
   /** The base's lines and the edit's as a body, in the Markdown of now. */
-  const writtenOf = (side: Side, edited: Side, pairs: Array<[number, number]>): string => {
-    if (!before) return joined(assemble(side, edited, pairs));
-    const out = assemble(side, edited, pairs, before.written).flatMap((line) => line.split("\n"));
+  const writtenOf = (side: Side, edited: Side, pairs: Array<[number, number]>, stands: Array<[number, number]>): string => {
+    if (!before) return joined(assemble(side, edited, pairs, stands));
+    const out = withoutReplaced(body, assemble(side, edited, pairs, stands, before.written).flatMap((line) => line.split("\n")), before.replaced);
     const lost = lostNotes(body, out.join("\n"), before.references);
     return joined(lost.length > 0 ? [...out, "", ...lost] : out);
   };
@@ -312,7 +334,7 @@ function lay(prefix: string, body: string, whole: string, cacheKey: string | und
     // An old page holds none of the base's footnotes, so its whole-file save still carries them over.
     const side = before && sideOf(body, reading);
     const edited = before && sideOf(whole, reading, before.references);
-    return { markdown: side && edited ? file(writtenOf(side, edited, [])) : wholeFile(prefix, body, whole), spliced: false, reason };
+    return { markdown: side && edited ? file(writtenOf(side, edited, [], [])) : wholeFile(prefix, body, whole), spliced: false, reason };
   };
   // Either side over the limit: a splice costs several times the whole-file
   // save, and the edit, not only the base, can be large.
@@ -321,7 +343,7 @@ function lay(prefix: string, body: string, whole: string, cacheKey: string | und
   // What a file means, read back as the product reads it. The title only fills
   // <title>, which the serializer drops; naming one spares a second parse.
   const canon = (text: string): string =>
-    htmlToMarkdown(before ? renderMarkdownBody(text, envOf(before.references), reading) : renderMarkdown(file(text), { title: "-" }).html);
+    before ? keyOf(text, before.references, reading) : htmlToMarkdown(renderMarkdown(file(text), { title: "-" }).html);
   const cached = cacheKey === undefined ? undefined : analyses.get(cacheKey);
   const analysis: BaseAnalysis = cached !== undefined && cached.body === body ? cached : { body, meaning: canon(body) };
   const keep = (): void => {
@@ -330,7 +352,9 @@ function lay(prefix: string, body: string, whole: string, cacheKey: string | und
   if (analysis !== cached) keep();
   // The page says what the base's own page says. Asked of the edit as it came first: some raw HTML the
   // serializer writes a little differently each time (`<name> is` as `<name>is`), so read back it would not match.
-  if (analysis.meaning === whole) return { markdown: prefix + body, spliced: true };
+  if (analysis.meaning === (before ? before.same : whole)) return { markdown: prefix + body, spliced: true };
+  // An alert the author wrote as HTML is one on the old page too, where `keyOf` reads every alert as text.
+  if (before && body.includes("markdown-alert-") && htmlToMarkdown(renderMarkdownBody(body, {}, reading)) === before.same) return { markdown: prefix + body, spliced: true };
   const target = canon(whole);
   if (analysis.meaning === target) return { markdown: prefix + body, spliced: true };
 
@@ -345,6 +369,9 @@ function lay(prefix: string, body: string, whole: string, cacheKey: string | und
   const pairs = commonSubsequence(analysis.blocks.keys, keysOf(editedSide, reading));
   if (!pairs) return fallback("fallback-block-pairs");
   const { side } = analysis.blocks;
-  if (canon(joined(assemble(side, editedSide, pairs))) !== target) return fallback("fallback-refused");
-  return { markdown: file(writtenOf(side, editedSide, pairs)), spliced: true };
+  // An edited block keeps its place among the definitions around it, unless its new words would join one.
+  for (const stands of [inPlace(side, editedSide, pairs), []]) {
+    if (canon(joined(assemble(side, editedSide, pairs, stands))) === target) return { markdown: file(writtenOf(side, editedSide, pairs, stands)), spliced: true };
+  }
+  return fallback("fallback-refused");
 }

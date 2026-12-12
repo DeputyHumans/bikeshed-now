@@ -4,6 +4,8 @@
 import { splitFrontMatter } from "./frontmatter";
 import { parseMarkdown, renderMarkdownBody } from "./render";
 import { envOf, isBlank, keyOf, linesOf, sideOf, type References, type Side } from "./blocks";
+import { shownBy, type Shown } from "./shown";
+import { MARKDOWN_THEME_ID } from "./theme";
 
 /**
  * A version is never rendered again, so the page somebody edits may be one the
@@ -16,19 +18,26 @@ import { envOf, isBlank, keyOf, linesOf, sideOf, type References, type Side } fr
  * Which drawing is it?
  * --------------------
  * The version's renderer says only that the page MAY be the old drawing: a
- * draft over that version is drawn by today's. Nothing outside the body can
- * settle it, because the live log (SPEC §6b) keeps the body somebody began
+ * draft over that version is drawn by today's. Its stylesheet settles it one
+ * way. A page that came with the old renderer's is the version's own page, and
+ * nothing puts another body into it: the live log (SPEC §6b) holds a body that
+ * was drawn for a draft only in an epoch that began with that draft. Today's
+ * stylesheet says nothing, because the log keeps the body somebody began
  * editing and puts it into whatever page the next editor loads, so the old body
  * sits under today's `<head>` from the second session on. A mark in the body
  * would be lost with the element that carries it, when somebody selects the
- * page and types, and would be missing from a page an agent posts. So the body
- * is judged by what it shows: the three things the two renderers draw
- * differently, taken from the base's own text, each of which one of them draws
- * and the other cannot.
+ * page and types, and would be missing from a page an agent posts.
  *
- * A page that shows none of them, because they were all edited away, is read
- * as the old one. Nothing it says is then read differently, and the
- * definitions the old page could not show stay in the file.
+ * So the body is weighed. The base is drawn both ways, and only what the two
+ * drawings show a different number of times counts, up to the difference: a
+ * literal marker, a label in code or a sample of our own markup is in both and
+ * says nothing. What the body shows is compared, never what it lacks, since a
+ * person deletes things from either.
+ *
+ * When nothing tells, the page is read as the old one. That keeps a definition
+ * the page never showed, where the other reading would lose it; today's page
+ * read so shows a footnote again that somebody deleted whole, and says nothing
+ * else differently. A base both renderers draw alike has no old reading.
  */
 
 /** Whether a version was rendered as Markdown was read before `bikeshed-2`, by the version it records. */
@@ -39,7 +48,12 @@ export function drawnBefore(rendererVersion: unknown): boolean {
 
 /** An edit of the old drawing, as the splice takes it. */
 export interface PageBefore {
+  /** The base as the page shows it apart: its front matter, with what ran on from it, and the rest. */
+  prefix: string;
+  body: string;
   /** The edit as Markdown, less the front matter's own drawing. */
+  same: string;
+  /** The same for the old reading, which would take some of its words for a definition or a reference: those are escaped. */
   text: string;
   /**
    * What to write for each line of `text` that no line of the base stands for:
@@ -49,6 +63,8 @@ export interface PageBefore {
   written: string[];
   /** The base's definitions, which the page resolved and never showed. */
   references: References | undefined;
+  /** The base's own lines for footnotes the page has a note for: the person's, who could not see there was one. */
+  replaced: Set<string>;
 }
 
 /** markdown-it's own normalization of a label. */
@@ -83,10 +99,11 @@ const NOTE_LINE = new RegExp(String.raw`^${NESTING}\[\^[^\]\s]+\]:`);
 const NOTE_WRITTEN = new RegExp(String.raw`^${NESTING}(\[(\^[^\]\r\n]+)\]:[^\r\n]*)`, "gm");
 /** A quote that begins with a marker the old renderer drew as text: what it stands in, the marker, then the rest of its line. */
 const DRAWN_MARKER = new RegExp(String.raw`^(${NESTING}> )\\\[!(note|tip|important|warning|caution)\\\](?:\\$| |$)(.*)$`, "i");
-/** A marker with words after it on its own line: a plain quote then and now. */
-const LITERAL_MARKER = new RegExp(String.raw`^${NESTING}>[ \t]*\\?\[!(\w+)\\?\][ \t]+\S`, "gm");
 /** What, at the start of a line, would begin a block rather than go on with a paragraph. */
 const BLOCK_START = /^(?:[-+*](?=\s|$)|#{1,6}(?=\s|$)|>|=+\s*$|-{2,}\s*$|~~~|```)/;
+
+/** What today's stylesheet has and the old renderer's had not. */
+const ONLY_IN_THEME_NOW = ".markdown-alert-title";
 
 /** An address no page holds, which stands for a footnote's target while one line is tried. */
 const PROBE = "https://note.invalid/";
@@ -103,8 +120,17 @@ function runsOf(blocks: string[], run: string[]): number[] {
   return found;
 }
 
+/** How often `blocks` begins with `run`. */
+function leading(blocks: string[], run: string[]): number {
+  let times = 0;
+  while (run.length > 0 && run.every((text, k) => blocks[times * run.length + k] === text)) times++;
+  return times;
+}
+
 /** How the old renderer drew a base, and what of it only that renderer drew. */
 interface BaseBefore {
+  prefix: string;
+  body: string;
   references: References | undefined;
   /** The base's `[^label]:` definitions by normalized label: the label as the base spells it, and the link target the serializer writes for a reference to it. */
   notes: Map<string, { label: string; target: string }>;
@@ -112,14 +138,87 @@ interface BaseBefore {
   alerts: Set<string>;
   /** The front matter's drawing, block by block, as the serializer writes it. */
   drawing: string[];
-  /** How often the body itself has that same run of blocks. */
+  /** How often the body itself has that same run of blocks, or begins with it when it is rules alone. */
   own: number;
+  /** The same drawing as the page's elements show it, each block in its section. */
+  placed: string[];
+  /** What the body's two drawings show a different number of times. */
+  telling: Telling[];
+  /** What the old drawing of the body shows, when today's shows something else. */
+  asBefore: Shown | null;
   /** When the closing fence ran on into the body's first words: the last block of the drawing with those words, and the words alone. */
   runOn: { whole: string; body: string } | null;
 }
 
-function baseBefore(prefix: string, body: string): BaseBefore | null {
-  const side = /\[[\^!]/.test(body) || prefix !== "" ? sideOf(body, "before") : null;
+/** Something one drawing of the body shows more often than the other. */
+interface Telling {
+  what: string;
+  before: number;
+  now: number;
+}
+
+function tellingOf(before: Shown, now: Shown): Telling[] {
+  return [...new Set([...before.counts.keys(), ...now.counts.keys()])]
+    .map((what) => ({ what, before: before.counts.get(what) ?? 0, now: now.counts.get(what) ?? 0 }))
+    .filter((t) => t.before !== t.now);
+}
+
+/** How much of what only the old drawing shows is on a page, how much of what only today's does, and how much there could be of that. */
+function weigh(telling: Telling[], page: Shown): { old: number; now: number; all: number } {
+  const sum = { old: 0, now: 0, all: 0 };
+  for (const { what, before, now } of telling) {
+    const held = Math.max(0, (page.counts.get(what) ?? 0) - Math.min(before, now));
+    if (before > now) sum.old += Math.min(held, before - now);
+    else if (!what.startsWith("words ")) {
+      sum.now += Math.min(held, now - before);
+      sum.all += now - before;
+    } else sum.now += Math.min(held, now - before);
+  }
+  return sum;
+}
+
+/**
+ * The front matter and the body as the old page shows them apart. A closing
+ * fence with no blank line under it ran on into the body's first words, and
+ * words that would have been definitions were text there: those lines go with
+ * the front matter, which the page shows them as a part of and the file keeps.
+ * `over` is the block both share after that, if one is left.
+ */
+function splitBefore(prefix: string, body: string): { prefix: string; body: string; over: [number, number] | null } {
+  const overOf = (head: string, rest: string): [number, number] | null => {
+    const front = linesOf(head).length;
+    return sideOf(head + rest, "before")?.blocks.find(([start, end]) => start < front && end > front) ?? null;
+  };
+  const over = prefix === "" ? null : overOf(prefix, body);
+  if (!over) return { prefix, body, over };
+  const own = sideOf(body, "before");
+  const end = Math.min(over[1] - linesOf(prefix).length, own?.blocks[0]?.[0] ?? Infinity);
+  let at = 0;
+  for (let i = 0; i < end && own && i < own.lines.length && !isBlank(own.lines[i]); i++) {
+    at += /^[^\r\n]*(?:\r\n?|\n)?/.exec(body.slice(at))?.[0].length ?? 0;
+  }
+  if (at === 0) return { prefix, body, over };
+  const split = { prefix: prefix + body.slice(0, at), body: body.slice(at) };
+  return { ...split, over: overOf(split.prefix, split.body) };
+}
+
+function baseBefore(front: string, whole: string): BaseBefore | null {
+  // A definition straight under a closing fence was text to the old renderer, whatever its label.
+  const marked = /\[[\^!]/.test(whole) || (front !== "" && /^ {0,3}\[/.test(whole));
+  if (!marked && front === "") return null;
+  let telling: Telling[] = [];
+  let asBefore: Shown | null = null;
+  let asNow: Shown | null = null;
+  if (marked) {
+    const before = renderMarkdownBody(front + whole, {}, "before");
+    const now = renderMarkdownBody(whole, {}, "now");
+    if (before === now) return null;
+    asNow = shownBy(now, MARKDOWN_THEME_ID);
+    asBefore = shownBy(before, MARKDOWN_THEME_ID);
+    telling = tellingOf(asBefore, asNow);
+  }
+  const { prefix, body, over } = splitBefore(front, whole);
+  const side = sideOf(body, "before");
   if (!side) return null;
   const references = side.references;
 
@@ -132,25 +231,24 @@ function baseBefore(prefix: string, body: string): BaseBefore | null {
     if (at > 0) notes.set(label, { label: spelled.get(label) ?? label, target: link.slice(at + 1) });
   }
 
-  const alerts = new Set<string>();
-  if (/\[!/.test(body)) {
-    for (const token of parseMarkdown(body, {}, "now")) {
-      const type = token.type === "blockquote_open" ? /markdown-alert-(\w+)$/.exec(token.attrGet("class") ?? "") : null;
-      if (type) alerts.add(type[1]);
-    }
-    // A quote with words on the marker's own line is no alert, and the old page drew the two alike.
-    for (const m of body.matchAll(LITERAL_MARKER)) alerts.delete(m[1].toLowerCase());
-  }
+  // A type that also begins a plain quote is left out: the old page drew the two alike.
+  const alerts = new Set(
+    telling.flatMap(({ what }) => (what.startsWith("alert ") && !asNow?.counts.has(`marker ${what.slice(6)}`) ? [what.slice(6)] : [])),
+  );
 
-  const base: BaseBefore = { references, notes, alerts, drawing: [], own: 0, runOn: null };
+  const base: BaseBefore = { prefix, body, references, notes, alerts, drawing: [], own: 0, placed: [], telling, asBefore, runOn: null };
   if (prefix !== "") {
     const drawn = keyOf(prefix, references, "before");
     const drawnSide = sideOf(drawn, "before", references);
     base.drawing = drawnSide ? drawnSide.blocks.map((b) => textOf(drawnSide, b)) : [];
+    base.placed = shownBy(renderMarkdownBody(prefix, envOf(references), "before"), MARKDOWN_THEME_ID).blocks;
   }
-  if (letters(base.drawing.join("")) !== "") {
+  const sources = side.blocks.map((b) => textOf(side, b));
+  if (letters(base.drawing.join("")) === "") {
+    // Rules alone: only those at the very top can be the drawing, so only those count.
+    base.own = leading(sources.slice(0, 20 * base.drawing.length).map((text) => keyOf(`${text}\n`, references, "before").trim()), base.drawing);
+  } else {
     const run = base.drawing;
-    const sources = side.blocks.map((b) => textOf(side, b));
     // Rendering every block to find a copy costs what a save does; the letters alone rule out nearly all of them.
     const want = run.map(letters);
     const have = sources.map(letters);
@@ -158,24 +256,24 @@ function baseBefore(prefix: string, body: string): BaseBefore | null {
       if (run.every((text, k) => keyOf(`${sources[i + k]}\n`, references, "before").trim() === text)) base.own++;
     }
   }
-  if (base.drawing.length > 0) {
-    const front = linesOf(prefix).length;
-    const source = sideOf(prefix + body, "before", references);
-    const over = source?.blocks.find(([start, end]) => start < front && end > front);
-    if (source && over) {
-      base.runOn = {
-        whole: keyOf(`${textOf(source, over)}\n`, references, "before").trim(),
-        body: keyOf(`${source.lines.slice(front, over[1]).join("\n")}\n`, references, "before").trim(),
-      };
-    }
+  if (base.drawing.length > 0 && over) {
+    const lines = linesOf(prefix + body).slice(over[0], over[1]);
+    base.runOn = {
+      whole: keyOf(`${lines.join("\n")}\n`, references, "before").trim(),
+      body: keyOf(`${lines.slice(linesOf(prefix).length - over[0]).join("\n")}\n`, references, "before").trim(),
+    };
+    // A heading or a paragraph as the body's words made it, in the section they named.
+    const last = base.placed.length - 1;
+    const block = shownBy(renderMarkdownBody(prefix + body, envOf(references), "before"), MARKDOWN_THEME_ID).blocks[last];
+    if (block !== undefined) base.placed[last] = block.split("|", 2).join("|") + base.placed[last].slice(base.placed[last].split("|", 2).join("|").length);
   }
-  return base.notes.size > 0 || base.alerts.size > 0 || base.drawing.length > 0 ? base : null;
+  return base;
 }
 
-/** The edit's own lines where they start a `[^label]:` paragraph, which the old renderer would take for a definition. */
-function noteLines(text: string, lines: string[]): number[] {
-  const starts: number[] = [];
-  if (!/\[\^/.test(text)) return starts;
+/** The edit's own lines that hold a label outside a block of code, and those that start a `[^label]:` paragraph, which the old renderer would take for a definition. */
+function labelLines(text: string, lines: string[]): { labelled: number[]; notes: number[] } {
+  const found = { labelled: [] as number[], notes: [] as number[] };
+  if (!/\[\^/.test(text)) return found;
   const code = new Set<number>();
   for (const token of parseMarkdown(text, {}, "now")) {
     if ((token.type === "fence" || token.type === "code_block" || token.type === "html_block") && token.map) {
@@ -183,9 +281,19 @@ function noteLines(text: string, lines: string[]): number[] {
     }
   }
   lines.forEach((line, i) => {
-    if (!code.has(i) && NOTE_LINE.test(line)) starts.push(i);
+    if (code.has(i) || !line.includes("[^")) return;
+    found.labelled.push(i);
+    if (NOTE_LINE.test(line)) found.notes.push(i);
   });
-  return starts;
+  return found;
+}
+
+/** Whether a page shows the front matter as the renderer drew it: its blocks in a row, each in the section it was put in. */
+function showsDrawing(page: Shown, was: BaseBefore): boolean {
+  const last = was.placed.length - 1;
+  return page.blocks.some((_, at) =>
+    was.placed.every((block, k) => page.blocks[at + k] === block || (k === last && was.runOn !== null && page.blocks[at + k]?.startsWith(`${block} `))),
+  );
 }
 
 /**
@@ -197,38 +305,37 @@ export function readBefore(base: string, editedHtml: string, whole: string): Pag
   const { prefix, body } = splitFrontMatter(base);
   const was = baseBefore(prefix, body);
   if (!was) return null;
+  const page = shownBy(editedHtml, MARKDOWN_THEME_ID);
+  const { old, now, all } = weigh(was.telling, page);
+  // The old renderer's own page. Only a post put together by hand has today's body in it, and that body shows it whole.
+  const own = page.theme !== null && !page.theme.includes(ONLY_IN_THEME_NOW);
+  if (own ? old === 0 && all > 0 && now >= all : now > old) return null;
 
   let lines = linesOf(whole);
-  const labelled = noteLines(whole, lines);
-
-  // What only the old page shows, and only today's.
-  let old = 0;
-  let now = editedHtml.split("markdown-alert-title\"").length - 1;
-  let loose = 0;
-  for (const line of lines) {
-    const marker = DRAWN_MARKER.exec(line);
-    if (marker && was.alerts.has(marker[2].toLowerCase())) old++;
-    if (was.notes.size === 0 || !line.includes("[^")) continue;
-    for (const m of line.matchAll(NOTE_LINK)) {
-      if (noteAt(was.notes, line, unescape(m[1]), m.index + m[0].length)) old++;
-    }
-    for (const m of line.matchAll(NOTE_TEXT)) if (was.notes.has(normal(unescape(m[1])))) loose++;
-  }
-  for (const i of labelled) {
-    const label = /\[(\^[^\]\s]+)\]:/.exec(lines[i]);
-    if (label && was.notes.has(normal(unescape(label[1])))) now++;
-  }
-
   // A line that only looks like a definition is the page's text, which the old renderer wrote escaped.
   const plain = new Map<number, string>();
-  for (const i of labelled) {
+  const replaced = new Set<string>();
+  const { labelled, notes } = labelLines(whole, lines);
+  for (const i of notes) {
     plain.set(i, lines[i]);
+    // One the old page shows by itself was no definition to its renderer, and is the base's own text.
+    const label = unescape(/\[(\^[^\]\s]+)\]:/.exec(lines[i])?.[1] ?? "");
+    const note = `note ${label}`;
+    if (was.notes.has(normal(label)) && (page.counts.get(note) ?? 0) > (was.asBefore?.counts.get(note) ?? 0)) replaced.add(normal(label));
     lines[i] = lines[i].replace(/\[(\^[^\]\s]+)\]:/, "\\[$1\\]:");
   }
 
   let written = lines.map((line, i) => plain.get(i) ?? line);
-  if (was.notes.size > 0) lines = lines.map((line) => line.replace(TYPED_LABEL, "\\[$1\\]"));
-  if (was.drawing.length > 0) {
+  if (was.notes.size > 0) {
+    lines = lines.map((line) => line.replace(TYPED_LABEL, "\\[$1\\]"));
+    // A bare label is text on the page, where a reference was a link. In a line with code it can be the code's, and stays.
+    for (const i of labelled) {
+      if (!lines[i].includes("`")) lines[i] = lines[i].replace(NOTE_TEXT, (found, label: string) => (was.notes.has(normal(unescape(label))) ? `\\[${label}\\]` : found));
+    }
+  }
+  // The drawing is the front matter's, which stays above the page as it is, so it isn't the page's to write.
+  // The same words typed by a person are: on a page nothing else tells, only where the renderer put them are they its own.
+  if (was.drawing.length > 0 && (own || old > now || showsDrawing(page, was))) {
     let side = sideOf(`${lines.join("\n")}\n`, "before", was.references);
     const cut = side && runOnCut(side, was);
     if (side && cut) {
@@ -239,10 +346,9 @@ export function readBefore(base: string, editedHtml: string, whole: string): Pag
     if (side) {
       // Rules alone, an empty block's drawing, are its only at the very top: a person draws those too.
       const bare = letters(was.drawing.join("")) === "";
-      const found = runsOf(side.blocks.map((b) => textOf(side as Side, b)), was.drawing).filter((at) => !bare || at === 0);
-      if (found.length > (bare ? 0 : was.own)) {
-        old++;
-        // The drawing is the front matter's, which stays above the page as it is, so it isn't the page's to write.
+      const texts = side.blocks.map((b) => textOf(side as Side, b));
+      const found = runsOf(texts, was.drawing);
+      if ((bare ? leading(texts, was.drawing) : found.length) > was.own) {
         const start = side.blocks[found[0]][0];
         let end = side.blocks[found[0] + was.drawing.length - 1][1];
         while (end < lines.length && isBlank(lines[end])) end++;
@@ -251,11 +357,11 @@ export function readBefore(base: string, editedHtml: string, whole: string): Pag
       }
     }
   }
-  if (old !== now ? old < now : loose > 0) return null;
 
+  const same = written.length > 0 ? `${written.join("\n")}\n` : "\n";
   const text = lines.length > 0 ? `${lines.join("\n")}\n` : "\n";
   for (const [start, end] of sideOf(text, "before", was.references)?.blocks ?? []) today(written, start, end, was);
-  return { text, written, references: was.references };
+  return { prefix: was.prefix, body: was.body, same, text, written, references: was.references, replaced };
 }
 
 /** The block the closing fence's words share with the body's first, parted in two, if the front matter's are as they were drawn. */
@@ -356,4 +462,20 @@ export function lostNotes(body: string, markdown: string, references: References
     if (wanted.delete(normal(m[2]))) lost.push(m[1].trimEnd());
   }
   return lost;
+}
+
+/** `lines` less the base's own definition of every footnote in `replaced`, where it is one line. */
+export function withoutReplaced(body: string, lines: string[], replaced: Set<string>): string[] {
+  const out = [...lines];
+  if (replaced.size === 0) return out;
+  for (const m of body.matchAll(NOTE_WRITTEN)) {
+    if (!replaced.has(normal(m[2]))) continue;
+    const at = out.indexOf(m[1].trimEnd());
+    const next = out[at + 1];
+    // A title can go on to the next line, and would be left behind as a paragraph.
+    if (at < 0 || !(next === undefined || isBlank(next) || NOTE_LINE.test(next))) continue;
+    const apart = (at === 0 || isBlank(out[at - 1])) && next !== undefined && isBlank(next);
+    out.splice(at, apart ? 2 : 1);
+  }
+  return out;
 }

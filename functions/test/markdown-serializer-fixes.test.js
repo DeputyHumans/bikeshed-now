@@ -140,6 +140,16 @@ test("a pipe anywhere in a table cell stays in its cell, and the cells after it 
   }
 });
 
+test("a footnote's label keeps its underscores, and one that would be emphasis is still escaped", () => {
+  for (const src of ["A claim[^n_a], and[^a_b_c] *this_is*.\n\n[^n_a]: Source_one.\n", "A claim[^1].\n"]) {
+    assert.equal(htmlToMarkdown(renderMarkdown(src).html).replace(/\\_(?=is|one)/g, "_"), src);
+  }
+  for (const label of ["[^_x_]", "[^__x__]", "[^x_]", "[^a*b]"]) {
+    const html = renderMarkdown(`A ${label.replace(/[_*]/g, "\\$&")} b.`).html;
+    assert.equal(renderMarkdown(htmlToMarkdown(html)).html, html, label);
+  }
+});
+
 test("a comment in a table cell keeps the spaces beside it, and one outside a table its own lines", () => {
   for (const cell of ["one <!-- c --> two", "one<!-- c -->two", "<!-- c --> x", "x <!-- a \\| b -->", "**b** <!----> y"]) {
     const src = `| h | k |\n| --- | --- |\n| ${cell} | z |\n\nUnder.\n\n<!-- apart -->\n`;
