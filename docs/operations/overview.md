@@ -403,7 +403,7 @@ Now a superadmin finds **Connect to GitHub…** in the menu of each folder they 
 
 #### 4. Open it to everyone
 
-Set `BIKESHED_GITHUB_SYNC=everyone` and deploy. Every signed-in person then reads `{"available":true,"web":"https://github.com"}`; a signed-out caller still reads `false`. Keep it at `superadmins` until a superadmin has walked step 3 against a real repository and checked what [step 9](#9-checked-after-the-release) lists, its release gate above all.
+Set `BIKESHED_GITHUB_SYNC=everyone` and deploy. Every signed-in person then reads `{"available":true,"web":"https://github.com"}`; a signed-out caller still reads `false`. Keep it at `superadmins` until a superadmin has walked step 3 against a real repository and checked what [step 9](#9-checked-after-the-release) lists, its release gate above all. One thing has to be built first: the safeguard against mass removals weighs each push on its own, so many small pushes can empty a folder into the Trash without its asking, and it is to count a folder's removals over a day as well before the switch opens ([threat model](../architecture/threat-model.md), "the breaker has no memory between pushes").
 
 Then publish the two GitHub sync guides, as [the guides' section](#the-guides-at-docs-and-docsdevelopers) says.
 
