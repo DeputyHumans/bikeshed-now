@@ -125,6 +125,8 @@ async function join() {
         doc.dispatchEvent(new Event("input", { bubbles: true }));
       });
     },
+    /** Send what was typed to the live log alone. */
+    async share() { await act(async () => { await view.result.current.shared.flush(); }); },
     async save() { await act(async () => { expect(await view.result.current.editor.flushNow()).toBe(true); }); },
     leave() { open.splice(open.indexOf(handle), 1); view.unmount(); },
   };
@@ -149,6 +151,26 @@ for (const name of PAGES) {
     const two = await join();
     await two.type(...second);
     await two.save();
+    expect(draft!.markdown).toBe(swap(source, first, second));
+  });
+
+  it(`${name}: a reload mid-session, with words in the log that no save has sent, keeps the file`, async () => {
+    published(name);
+    const { source } = version;
+    const one = await join();
+    await one.type(...first);
+    await one.save();
+    await one.type(...second);
+    await one.share();
+    // The tab goes with its last save unsent: the draft is behind the log.
+    const save = wire.save;
+    wire.save = async () => { throw new Error("the tab is gone"); };
+    one.leave();
+    wire.save = save;
+    expect(draft!.markdown).toBe(swap(source, first));
+    const again = await join();
+    expect(again.doc.body.textContent).toContain("Other words there.");
+    await again.save();
     expect(draft!.markdown).toBe(swap(source, first, second));
   });
 
