@@ -240,3 +240,22 @@ test("a page with a comment before <html> and a final newline keeps both", () =>
   const raw = "<!-- c -->\n<html><head></head><body><p>b</p></body></html>\n";
   assert.equal(keepProlog(base, raw), raw);
 });
+
+test("what a page sent whole holds around its html element stays as sent", () => {
+  const base = "<!doctype html>\n<!-- licence -->\n<html><body><p>a</p></body></html>\n<!-- base -->\n";
+  const body = "<html><body><p>b</p></body></html>";
+  for (const tail of ["\n<!-- added -->", "<!-- added -->\n", "\n<!-- shows </html> in it -->\n", "\n<!-- one -->\n<!-- two -->", "\nwords after\n", "<script>x()</script>"]) {
+    assert.equal(keepProlog(base, `<!DOCTYPE html>\n${body}${tail}`), `<!doctype html>\n<!-- licence -->\n${body}${tail}`, tail);
+  }
+  const own = `<!DOCTYPE html>\n<!-- a new licence -->\n${body}`;
+  assert.equal(keepProlog(base, own), `${own}<!-- base -->`);
+  // The editor's own post, and one with only a newline after it, still take the base's ends.
+  assert.equal(keepProlog(base, `<!DOCTYPE html>\n${body}\n`), `<!doctype html>\n<!-- licence -->\n${body}<!-- base -->\n`);
+});
+
+test("a long page sent whole is laid over its base in linear time", () => {
+  const raw = `<!DOCTYPE html>\n<html><body><p>b</p></body></html>\n<!-- ${"a late autosave, padded ".repeat(170_000)} -->`;
+  const t = performance.now();
+  assert.ok(keepProlog("<!DOCTYPE html>\n<html><body><p>a</p></body></html>\n", raw) === raw, "the page comes back byte for byte");
+  assert.ok(performance.now() - t < 2_000);
+});

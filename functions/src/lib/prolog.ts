@@ -23,6 +23,8 @@
  */
 const PROLOG = /^(?:[\t\n\f\r ]+|<!doctype[^>]*>|<!--[\s\S]*?-->|<\?xml[\s\S]*?\?>)*/i;
 const HTML_START = /<html(?=[\s>/])/i;
+/** What the editor posts before `<html>`: a doctype at most. */
+const BARE_PROLOG = /^[\t\n\f\r ]*(?:<!doctype[^>]*>)?[\t\n\f\r ]*$/i;
 
 const CLOSE = "</html>";
 const BODY_CLOSE = "</body>";
@@ -155,6 +157,9 @@ export interface PageEnds {
 
 /**
  * The edit with the base's prolog and tail around its `<html>` element. The
+ * editor posts neither comments before that element nor anything after it, so
+ * a page that has some was sent whole, by curl, the CLI or an agent, and that
+ * end is its sender's own: it stays as posted, the base's left out. The
  * base may be the page, or only its two ends (readVersionEnds): then the
  * prolog must lie within the head and the real `</html>` within the tail, and
  * the edit is returned as it came when either does not.
@@ -171,7 +176,11 @@ export function keepProlog(base: string | PageEnds, edited: string): string {
     const editedCloses = closes(edited);
     const close = editedCloses.length > 0 ? editedCloses[editedCloses.length - 1]! : -1;
     const end = close < start ? edited.length : close + CLOSE.length;
-    return prolog + withTail(edited.slice(start, end), after, trailingSpace(edited.slice(end)));
+    const before = edited.slice(0, start);
+    const ahead = BARE_PROLOG.test(before) ? prolog : before;
+    const own = trailingSpace(edited);
+    if (own.length < edited.length - end) return ahead + edited.slice(start);
+    return ahead + withTail(edited.slice(start, end), after, edited.slice(end));
   } catch {
     return edited;
   }

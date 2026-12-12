@@ -155,7 +155,7 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 ### Fixed
 
 - **An invitation, a verification code and a Trash deletion code no longer link "Manage email preferences".** The only preference there is, being told of comments, governs none of them, and an invitation or a code can reach somebody with no account. A comment's notice still links it.
-- **A raw HTML page posted to a draft keeps its final newline.** A page sent by `curl`, the CLI or an agent ends with its newline after `</html>`, and saving it put back only the base's comments, so the draft came back one byte shorter. The whitespace a page carries after `</html>` is now kept as posted, and a page saved by the browser, which moves that whitespace inside `<body>`, still does not grow by a line on each save.
+- **A raw HTML page posted to a draft keeps its final newline.** A page sent by `curl`, the CLI or an agent ends with its newline after `</html>`, and saving it put back only the base's comments, so the draft came back one byte shorter. Whatever a page sent whole carries after `</html>`, and any comments before `<html>`, is now kept as posted, and a page saved by the browser, which moves that whitespace inside `<body>`, still does not grow by a line on each save.
 - **A banner's button keeps its words on a touch screen.** Beside a long sentence a banner's button shrank to the 44 px floor a touch screen gives every target, so a long label spilled out of it over the sentence. A banner's button now keeps its width, and on a phone the sentence takes the banner's width and the button goes beneath it when both do not fit.
 
 ### Deploying
