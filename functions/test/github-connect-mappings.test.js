@@ -468,7 +468,7 @@ test("a folder name in a tree that won't work in a clone, or that a folder besid
   assert.deepEqual(answer(r), {
     status: 409,
     body: {
-      error: `${RENAME_FIRST}Handbook/Notes and Handbook/notes — has the same name as a folder beside it, ignoring capital letters; Handbook/Reports/Q1:Q2 — can't contain “:”.`,
+      error: `${RENAME_FIRST}Handbook/Notes and Handbook/notes — have the same name, ignoring capital letters; Handbook/Reports/Q1:Q2 — can't contain “:”.`,
       names: ["Handbook/Notes and Handbook/notes", "Handbook/Reports/Q1:Q2"],
       // Each folder to rename, by id: both of a pair, and the one deep in the tree.
       folders: [

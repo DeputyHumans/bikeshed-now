@@ -283,6 +283,23 @@ test("no mailed reason claims nothing was deleted on GitHub, and only the app's 
   }
 });
 
+test("every button a pause's sentence names is in double quotation marks, in the HTML as in the plain text", async () => {
+  const BUTTONS = ["Put them in the Trash", "Put them back on GitHub", "Sync now", "GitHub…"];
+  const { render } = await import("@react-email/render");
+  for (const reason of [...Object.keys(PAUSE_WHY), "a-reason-added-later"]) {
+    mailed = [];
+    const w = world();
+    await w.write("f1", connected("ana", C1, "f1"), paused("ana", C1, "f1", reason), `q-${reason}`);
+    const [m] = mailed;
+    const opening = m.text.split("\n")[0];
+    for (const name of BUTTONS) assert.equal(opening.split(name).length, opening.split(`"${name}"`).length, `${reason}: ${name} without its marks in: ${opening}`);
+    assert.ok(opening.endsWith(' To see the pause and what you can choose, open Handbook and choose "GitHub…" from its menu.'), opening);
+    const html = (await render(m.body)).replace(/<!-- -->/g, "").replace(/&quot;/g, '"').replace(/&#x27;/g, "'");
+    assert.ok(html.includes(`>${opening}<`), `${reason}: the HTML says the plain text's words`);
+  }
+  assert.match(pauseWhy("deletes", {}), /Choose "Put them in the Trash" to remove them here too, or "Put them back on GitHub"\.$/);
+});
+
 test("the branch-gone sentence starts with a capital when the root names no branch", () => {
   assert.match(pauseWhy("branch-gone", { folder: "Handbook", repo: "acme/handbook" }), /^The branch is gone from acme\/handbook\. /);
   assert.match(pauseWhy("branch-gone", { folder: "Handbook", repo: "acme/handbook", branch: "main" }), /^main is gone from acme\/handbook\. /);

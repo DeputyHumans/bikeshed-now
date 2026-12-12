@@ -860,10 +860,10 @@ footer p { margin: 0 0 6px; }
     <dt>The person who connected this folder can't edit it.</dt>
     <dd>Give them edit access, or move it out of the synced folder.</dd>
     <dt>GitHub holds something Bikeshed won't take.</dt>
-    <dd>An <code>AGENTS.md</code>, <code>CLAUDE.md</code> or <code>GEMINI.md</code> that looks like it holds a password or key, any file larger than Bikeshed takes, one in Git LFS, or a symbolic link or submodule. The banner's <em>Open on GitHub ↗</em> goes to it, and the change comes in once it's put right there.</dd>
+    <dd>An <code>AGENTS.md</code>, <code>CLAUDE.md</code> or <code>GEMINI.md</code> that looks like it holds a key or token, any file larger than Bikeshed takes, one in Git LFS, or a symbolic link or submodule. The banner's <em>Open on GitHub ↗</em> goes to it, and the change comes in once it's put right there.</dd>
   </dl>
 
-  <p>Going the other way, a document can be refused: none of it goes to GitHub while its <code>AGENTS.md</code>, <code>CLAUDE.md</code> or <code>GEMINI.md</code> looks like it holds a password or key, for instance, or while a folder above it has a name GitHub can't use. A file over GitHub's 100 MB limit stays here, and the rest of the document goes. The folder's <em>GitHub…</em> view lists everything that needs attention, folder by folder.</p>
+  <p>Going the other way, a document can be refused: none of it goes to GitHub while its <code>AGENTS.md</code>, <code>CLAUDE.md</code> or <code>GEMINI.md</code> looks like it holds a key or token, for instance, or while a folder above it has a name GitHub can't use. A file over GitHub's 100 MB limit stays here, and the rest of the document goes. The folder's <em>GitHub…</em> view lists everything that needs attention, folder by folder.</p>
 
   <p>Bikeshed looks for a key in those three files alone, because agents read them as instructions, and it knows common kinds of key and token, not an ordinary password. It doesn't look in your other pages and files, so take anything secret out of them before you publish or push.</p>
 </div>

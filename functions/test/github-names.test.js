@@ -193,6 +193,12 @@ test("ordinary names are portable, near misses of the reserved stems included", 
   }
 });
 
+test("folders that share a name are refused as a set, every one named, and each said on its own beside its rename box", () => {
+  const { error, folders } = renameFirst(folderNameProblems({ id: "r", name: "Handbook" }, ["plan", "Plan", "PLAN"].map((name) => ({ id: `id-${name}`, name, parentId: "r" }))));
+  assert.equal(error, "Some folder names won't work on every computer that clones the repository. Rename these first: Handbook/PLAN, Handbook/Plan and Handbook/plan — have the same name, ignoring capital letters.");
+  assert.deepEqual(folders, ["PLAN", "Plan", "plan"].map((name) => ({ id: `id-${name}`, name, why: "has the same name as a folder beside it, ignoring capital letters" })));
+});
+
 test("a refusal's words show each control character and say what is wrong with each name, while the names it lists stay raw", () => {
   const problems = folderNameProblems({ id: "r", name: "Handbook" }, [
     { id: "t", name: "Tab\there", parentId: "r" },
@@ -203,7 +209,7 @@ test("a refusal's words show each control character and say what is wrong with e
   ]);
   assert.deepEqual(renameFirst(problems), {
     error: "Some folder names won't work on every computer that clones the repository. Rename these first: " +
-      "Handbook/Draft. — can't end with “.”; Handbook/Notes  — can't end with a space; Handbook/PLAN and Handbook/Plan — has the same name as a folder beside it, ignoring capital letters; " +
+      "Handbook/Draft. — can't end with “.”; Handbook/Notes  — can't end with a space; Handbook/PLAN and Handbook/Plan — have the same name, ignoring capital letters; " +
       "Handbook/Tab\\u{9}here — can't contain control characters, such as a tab or a line break.",
     names: ["Handbook/Draft.", "Handbook/Notes ", "Handbook/PLAN and Handbook/Plan", "Handbook/Tab\there"],
     folders: [

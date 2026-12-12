@@ -405,7 +405,7 @@ export function itemWords(
         fix: placed ? `Give them edit access, or take it out of ${where}.` : "Give them edit access, or move it out of this synced folder.",
       };
     case "credential-on-github":
-      return { fact: `${aFile} on GitHub looks like it holds a password or key, so Bikeshed won't take this change.`, fix: "Remove it from the file on GitHub." };
+      return { fact: `${aFile} on GitHub looks like it holds a key or token, so Bikeshed won't take this change.`, fix: "Remove it from the file on GitHub." };
     case "too-large-on-github":
       return { fact: `${aFile} on GitHub is larger than Bikeshed takes, so this change waits.`, fix: "Make it smaller on GitHub." };
     case "lfs-on-github":
@@ -420,7 +420,7 @@ export function itemWords(
       // Sync now, which makes the connection forget it, so the pass it starts asks at once.
       return {
         fact: file ? `Bikeshed couldn't read ${file} from GitHub, so GitHub's change waits.` : "Bikeshed couldn't read a file of GitHub's change, so it waits.",
-        fix: "Bikeshed tries again within the hour, or at once when you choose Sync now.",
+        fix: "Choose Sync now to try again at once. Otherwise Bikeshed tries again at a later sync.",
       };
     case "page-gone-on-github":
       return {
@@ -507,7 +507,7 @@ export function itemWords(
       };
     case "credential":
       return {
-        fact: `${file || "A file"} looks like it holds a password or key, so none of this document goes to GitHub.`,
+        fact: `${file || "A file"} looks like it holds a key or token, so none of this document goes to GitHub.`,
         fix: "Take it out and publish a new version.",
       };
     case "folder-name":
@@ -673,7 +673,7 @@ export function pageWords(reason: PageReason | undefined, page: { detail?: reado
     case "taken-in-bikeshed":
       return { fact: `${other ?? "Something"} in Bikeshed already has this name, so this doesn't come in.`, fix: "Rename it on GitHub." };
     case "credential-on-github":
-      return { fact: "It looks like it holds a password or key, so Bikeshed won't bring it in.", fix: "Remove it from the file on GitHub." };
+      return { fact: "It looks like it holds a key or token, so Bikeshed won't bring it in.", fix: "Remove it from the file on GitHub." };
     case "too-large-on-github":
       return { fact: `${other ?? "A file of it"} is larger than Bikeshed takes, so this doesn't come in.`, fix: "Make it smaller on GitHub." };
     case "lfs-on-github":
@@ -685,7 +685,7 @@ export function pageWords(reason: PageReason | undefined, page: { detail?: reado
     case "no-access":
       return { fact: `The person who connected this folder can't add documents to ${ctx.folder ?? "that folder"}.`, fix: "Give them edit access to it." };
     case "unreadable-on-github":
-      return { fact: "Bikeshed couldn't read it from GitHub, so it comes in later.", fix: "Bikeshed tries again within the hour, or at once when you choose Sync now." };
+      return { fact: "Bikeshed couldn't read it from GitHub, so it comes in later.", fix: "Choose Sync now to try again at once. Otherwise Bikeshed tries again at a later sync." };
     case "folder-paused":
       // A file GitHub moved here from a folder of the same owner's that is paused: its document follows it here once that folder syncs.
       return other !== undefined
@@ -878,7 +878,7 @@ const TRASHED_ROOT = "Its sync with GitHub is paused while it's in the Trash.";
  * stay; under a root the person's list doesn't hold, the line says what
  * Bikeshed does, never what it did. A document whose status shows it never
  * reached GitHub says so; one held there stays, as Bikeshed never overwrites
- * a change made on GitHub; one .bikeshedignore leaves alone stays too, and
+ * a change made on GitHub, or while the folder it waits for is paused; one .bikeshedignore leaves alone stays too, and
  * says why; and Restore is said to send back only what a refusal won't keep
  * home again. A document that never reached GitHub, which no `sent` says,
  * has no line at all. A mapped root's own row says only that its sync is paused.
@@ -894,6 +894,8 @@ export function trashWords(
   // A document that never reached GitHub has nothing taken off it and nothing to send back, whatever its state: it has no line at all.
   // `sent` is the server's, and survives a status cleared with a trashed folder; an older status still holds the version it sent.
   if ("docId" in item && status?.sent !== true && !status?.version) return null;
+  // It waits for a paused folder, which need not be its own root: GitHub may have changed nothing of it.
+  if (status?.state === "held" && status.reason === "folder-paused") return "Bikeshed takes nothing off GitHub for now.";
   if (status?.state === "held" || status?.state === "conflict") return "GitHub changed it after Bikeshed last sent it, so Bikeshed takes nothing off GitHub for now.";
   if (status?.state === "refused" && status.reason === "ignored") return IGNORED_FACT;
   const back = status?.state !== "refused";

@@ -39,19 +39,19 @@ type Words = { folder: string; repo: string; branch: string; Branch: string };
  * is the deployment's.
  */
 export const PAUSE_WHY: Readonly<Record<string, (w: Words) => string>> = {
-  deletes: () => "GitHub removed many of its documents at once, so nothing was removed here yet. Choose Put them in the Trash to remove them here too, or Put them back on GitHub.",
-  "path-gone": (w) => `Its folder on GitHub is gone from ${w.branch}. Nothing was removed here. Put it back on GitHub, choose Put them back on GitHub, or remove ${w.folder}'s sync.`,
+  deletes: () => 'GitHub removed many of its documents at once, so nothing was removed here yet. Choose "Put them in the Trash" to remove them here too, or "Put them back on GitHub".',
+  "path-gone": (w) => `Its folder on GitHub is gone from ${w.branch}. Nothing was removed here. Put it back on GitHub, choose "Put them back on GitHub", or remove ${w.folder}'s sync.`,
   protected: (w) => `GitHub refused Bikeshed's push to ${w.branch}. Let Bikeshed's App bypass the branch's rules, or connect another branch.`,
-  "write-refused": (w) => `GitHub refused Bikeshed's write to ${w.repo}. Check that Bikeshed's App can still write to it, then choose Sync now.`,
-  "read-refused": (w) => `GitHub refused to let Bikeshed read ${w.branch} in ${w.repo}. Check that Bikeshed's App can still read it, then choose Sync now.`,
-  "tree-too-large": (w) => `A folder synced with ${w.branch} holds more files on GitHub than Bikeshed can list at once. Keep fewer files in it, or sync a smaller folder, then choose Sync now.`,
+  "write-refused": (w) => `GitHub refused Bikeshed's write to ${w.repo}. Check that Bikeshed's App can still write to it, then choose "Sync now".`,
+  "read-refused": (w) => `GitHub refused to let Bikeshed read ${w.branch} in ${w.repo}. Check that Bikeshed's App can still read it, then choose "Sync now".`,
+  "tree-too-large": (w) => `A folder synced with ${w.branch} holds more files on GitHub than Bikeshed can list at once. Keep fewer files in it, or sync a smaller folder, then choose "Sync now".`,
   "branch-gone": (w) => `${w.Branch} is gone from ${w.repo}. Nothing was removed here. Put the branch back, or connect another branch.`,
   "ignore-too-large": (w) => `.bikeshedignore in ${w.repo} is over 1 MB, so Bikeshed can't tell what to leave alone. Nothing was changed. Make it smaller on GitHub.`,
-  visibility: (w) => `${w.repo} can be read by more people on GitHub than ${w.folder} can here. Make ${w.folder} public, or the repository private, then choose Sync now.`,
-  owner: (w) => `${w.folder} syncs as the account that connected it, which no longer owns it, or can't sign in or use GitHub sync. Put that right, then choose Sync now; or remove its sync and connect it again yourself.`,
-  "app-removed": (w) => `Bikeshed's GitHub App can't reach ${w.repo} any more. Install the App on ${w.repo} again, then choose Sync now.`,
-  "repo-gone": (w) => `${w.repo} was deleted, or Bikeshed's GitHub App can't see it any more. Bring it back, then choose Sync now; if it's gone for good, remove ${w.folder}'s sync.`,
-  archived: (w) => `${w.repo} is archived on GitHub. Unarchive it, then choose Sync now.`,
+  visibility: (w) => `${w.repo} can be read by more people on GitHub than ${w.folder} can here. Make ${w.folder} public, or the repository private, then choose "Sync now".`,
+  owner: (w) => `${w.folder} syncs as the account that connected it, which no longer owns it, or can't sign in or use GitHub sync. Put that right, then choose "Sync now"; or remove its sync and connect it again yourself.`,
+  "app-removed": (w) => `Bikeshed's GitHub App can't reach ${w.repo} any more. Install the App on ${w.repo} again, then choose "Sync now".`,
+  "repo-gone": (w) => `${w.repo} was deleted, or Bikeshed's GitHub App can't see it any more. Bring it back, then choose "Sync now"; if it's gone for good, remove ${w.folder}'s sync.`,
+  archived: (w) => `${w.repo} is archived on GitHub. Unarchive it, then choose "Sync now".`,
 };
 
 /** A pause this message doesn't know, one added later or a record that holds none. */
@@ -68,7 +68,7 @@ function where(p: SyncPausedProps): string {
 }
 
 function opening(p: SyncPausedProps): string {
-  return `Bikeshed paused syncing ${p.folder} with ${where(p)}. ${pauseWhy(p.reason, p)} GitHub… in ${p.folder}'s menu shows the pause and what you can choose.`;
+  return `Bikeshed paused syncing ${p.folder} with ${where(p)}. ${pauseWhy(p.reason, p)} To see the pause and what you can choose, open ${p.folder} and choose "GitHub…" from its menu.`;
 }
 
 const subject = (p: Pick<SyncPausedProps, "folder">) => `Syncing ${p.folder} with GitHub is paused`;

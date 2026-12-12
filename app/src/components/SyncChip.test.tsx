@@ -10,7 +10,7 @@ import { SyncChip } from "./SyncChip";
 import { ToastProvider } from "./Toast";
 import type { ChipWords } from "../workspace/sync";
 
-const WORDS: ChipWords = { kind: "refused", label: "Refused", explanation: "A file looks like it holds a password or key, so none of this document goes to GitHub.", icon: "alert" };
+const WORDS: ChipWords = { kind: "refused", label: "Refused", explanation: "A file looks like it holds a key or token, so none of this document goes to GitHub.", icon: "alert" };
 
 const renderChip = (words = WORDS) =>
   render(

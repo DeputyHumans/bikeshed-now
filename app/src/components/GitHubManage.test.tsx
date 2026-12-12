@@ -422,7 +422,7 @@ describe("managing a connection", () => {
     expect(listed()).toEqual([
       "docs/handbook/a.md: docs/handbook/a.md was changed on GitHub after Bikeshed last sent it. Bikeshed never overwrites a change made there, so this document's newer versions stay here for now.",
       "docs/handbook/leave.md: There's already a file at docs/handbook/leave.md on GitHub that Bikeshed didn't put there, and Bikeshed won't overwrite it.",
-      "docs/handbook/keys: docs/handbook/keys/AGENTS.md looks like it holds a password or key, so none of this document goes to GitHub.",
+      "docs/handbook/keys: docs/handbook/keys/AGENTS.md looks like it holds a key or token, so none of this document goes to GitHub.",
       "docs/handbook/Q1: plans/d00.md: A folder above it, docs/handbook/Q1: plans, has a name GitHub can't use, so none of this document goes there.",
       "docs/handbook/plan.md: Its name on GitHub is already taken in its folder, by another item or by one in the Trash, so it isn't sent.",
       "docs/handbook/odd: GitHub can't take these file names, so they stay in Bikeshed: docs/handbook/odd/a:b.txt and docs/handbook/odd/c?d.txt. The rest of the document is on GitHub.",
@@ -453,7 +453,7 @@ describe("managing a connection", () => {
       "docs/handbook/film: A file is over GitHub's 100 MB limit, so it stays in Bikeshed. The rest of the document is on GitHub.",
       "docs/handbook/odd: GitHub can't take the names of some of its files, so they stay in Bikeshed. The rest of the document is on GitHub.",
       "docs/handbook/odder: GitHub can't take the names of some of its files, so none of this document goes there.",
-      "docs/handbook/keys: A file looks like it holds a password or key, so none of this document goes to GitHub.",
+      "docs/handbook/keys: A file looks like it holds a key or token, so none of this document goes to GitHub.",
       // No path: no empty span before the fact.
       "There's already a file at that path on GitHub that Bikeshed didn't put there, and Bikeshed won't overwrite it.",
     ]);
@@ -482,7 +482,7 @@ describe("managing a connection", () => {
       "docs/handbook/plan.md: plan in Bikeshed already has this name, so this doesn't come in.Rename it on GitHub.",
       "docs/handbook/dana: The person who connected this folder can't add documents to Policies.Give them edit access to it.",
       "docs/handbook/odd: Bikeshed can't take it as it is: its entry is missing.Fix it on GitHub.",
-      "docs/handbook/slow.md: Bikeshed couldn't read it from GitHub, so it comes in later.Bikeshed tries again within the hour, or at once when you choose Sync now.",
+      "docs/handbook/slow.md: Bikeshed couldn't read it from GitHub, so it comes in later.Choose Sync now to try again at once. Otherwise Bikeshed tries again at a later sync.",
       "docs/handbook/new: It doesn't come into Bikeshed.",
     ]);
     // The fix is its own line; a page links to its place on GitHub by the server's address, and a document has no link of its own.
@@ -559,14 +559,14 @@ describe("managing a connection", () => {
     cleanup();
     await manage({ ...STATUS, state: "removing", mappings: [{ ...STATUS.mappings[0], state: "removing", attention, attentionCount: 1 }] }, root(HANDBOOK, "removing"));
     expect(screen.getByText("Disconnecting")).toBeTruthy();
-    expect(listed()).toEqual(["docs/x: docs/x/AGENTS.md looks like it holds a password or key, so none of this document goes to GitHub."]);
+    expect(listed()).toEqual(["docs/x: docs/x/AGENTS.md looks like it holds a key or token, so none of this document goes to GitHub."]);
   });
 
   it("says how many more there are when the count passes the list: 60 documents, 50 listed", async () => {
     const attention = Array.from({ length: 50 }, (_, i) => ({ docId: `d${i}`, state: "held", reason: "credential", path: `docs/handbook/f${i}.md` }));
     await manage({ ...STATUS, mappings: [{ ...STATUS.mappings[0], attention, attentionCount: 60 }, STATUS.mappings[1]] });
     const row = lineOf("acme/handbook · main · docs/handbook ⇄ Handbook").closest("li") as HTMLElement;
-    expect(within(row).getAllByText(/looks like it holds a password or key/)).toHaveLength(50);
+    expect(within(row).getAllByText(/looks like it holds a key or token/)).toHaveLength(50);
     expect(within(row).getByText("and 10 more")).toBeTruthy();
   });
 

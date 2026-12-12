@@ -186,6 +186,8 @@ export interface NamedFolder {
 export interface NameProblem {
   entry: string;
   why: string;
+  /** What is wrong with one of `folders` alone, where `why` speaks of the set. */
+  whyEach?: string;
   /** The folders to rename to clear it, each with its own name, when they are known: a set lists every member. */
   folders?: { id: string; name: string }[];
 }
@@ -227,19 +229,20 @@ export function folderNameProblems(root: { id: string; name: string }, beneath: 
     problems.push({
       at: named[0],
       entry: `${named.slice(0, -1).join(", ")} and ${named[named.length - 1]}`,
-      why: "has the same name as a folder beside it, ignoring capital letters",
+      why: "have the same name, ignoring capital letters",
+      whyEach: "has the same name as a folder beside it, ignoring capital letters",
       folders: members.map(({ f }) => ({ id: f.id, name: f.name })),
     });
   }
   return problems
     .sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : a.entry < b.entry ? -1 : a.entry > b.entry ? 1 : 0))
-    .map(({ entry, why, folders }) => ({ entry, why, ...(folders ? { folders } : {}) }));
+    .map(({ at: _at, ...problem }) => problem);
 }
 
 /** At most this many are listed in a refusal. */
 export const MAX_LISTED = 10;
 
-/** The folders a refusal's listed problems name, each with its id and why, at most `MAX_LISTED`, so a dialog can rename each where it stands. */
+/** The folders a refusal's listed problems name, each with its id and what is wrong with it alone, at most `MAX_LISTED`, so a dialog can rename each where it stands. */
 function renamable(listed: NameProblem[]): { id: string; name: string; why: string }[] {
   const seen = new Set<string>();
   const out: { id: string; name: string; why: string }[] = [];
@@ -247,7 +250,7 @@ function renamable(listed: NameProblem[]): { id: string; name: string; why: stri
     for (const f of p.folders ?? []) {
       if (seen.has(f.id) || out.length >= MAX_LISTED) continue;
       seen.add(f.id);
-      out.push({ id: f.id, name: f.name, why: p.why });
+      out.push({ id: f.id, name: f.name, why: p.whyEach ?? p.why });
     }
   }
   return out;

@@ -1337,6 +1337,25 @@ const manageAs = (w, op, root) => w.run(() => require("../lib/lib/github/mapping
 /** The branch's files beneath `dir`, path to text. */
 const filesIn = (w, dir) => Object.fromEntries(Object.entries(w.files()).filter(([p]) => p.startsWith(`${dir}/`)));
 
+test("a document GitHub moved into a paused folder of the same owner keeps its file there while it is in the Trash, as the Trash page says", async () => {
+  const w = anasTwo();
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  w.publish("other", "hb", { title: "Other", ...md("# Other\n") });
+  w.publish("note", "ben-notes", { title: "Note", ...md("# Note\n") });
+  await w.pass();
+  await manageAs(w, "pause", "ben-notes");
+  w.push({ "docs/plan.md": null, "ben/plan.md": "# Plan, moved\n" }, { renames: { "docs/plan.md": "ben/plan.md" } });
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(stateOf(w, "plan").slice(0, 2), ["held", "folder-paused"]);
+  w.doc("plan").trashed = { at: w.clock, by: "u-ana" };
+  for (let i = 0; i < 2; i++) {
+    w.clock += MIN;
+    await w.pass();
+    assert.equal(w.files()["ben/plan.md"], "# Plan, moved\n", `pass ${i + 1}: nothing of it is taken off GitHub`);
+  }
+});
+
 test("GitHub's move into another mapping of the same owner that is paused waits for it, never the Trash, and follows once it is resumed, whatever compare says by then (ruling 5a-R12)", async () => {
   const w = anasTwo();
   w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });

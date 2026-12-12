@@ -92,7 +92,7 @@ const conflictFact = (n) => `It changed in Bikeshed and on GitHub. Pull request 
 const CONFLICT_FIX = "Merge it to keep Bikeshed's changes, or close it to keep GitHub's.";
 const conflictName = (n) => `Changed on both sides, in pull request #${n}`;
 /** A credential's chip names no file: every member sees it, and the file holds a secret. */
-const CREDENTIAL_CHIP = "A file looks like it holds a password or key, so none of this document goes to GitHub.";
+const CREDENTIAL_CHIP = "A file looks like it holds a key or token, so none of this document goes to GitHub.";
 const SYNCING = "This version is on its way to GitHub.";
 const PRIVATE = "Private: only the people with access to it on GitHub can read it.";
 const outOf = (name, repo) => `Moving it out of ${name} removes it from ${repo} on GitHub. GitHub's history keeps it.`;

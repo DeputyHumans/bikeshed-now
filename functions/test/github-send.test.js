@@ -2934,6 +2934,47 @@ test("a write-ahead record waits while the branch is gone, through every pass, a
   assert.equal(w.commits().length, 2, "and nothing sent twice");
 });
 
+test("a document held for a paused folder keeps its file on GitHub while it is in the Trash, as the Trash page says, until that folder syncs again", async () => {
+  // Moved in from the paused folder, whose record and file it still is.
+  const moved = async () => {
+    const w = world({ maps: ["hb", "ben"] });
+    w.publish("ideas", "ben-notes", { title: "Ideas", ...md("# Ideas\n"), by: "ben" });
+    await w.pass();
+    Object.assign(w.mapping("ben-notes"), { state: "paused", reason: "by-owner" });
+    Object.assign(w.doc("ideas"), { folderId: "hb", sync: { ...w.doc("ideas").sync, root: "hb" } });
+    return w;
+  };
+  // Filed in the paused folder of a public repository, and public no longer.
+  const listed = async () => {
+    const w = world();
+    await publicTravelInGuides(w);
+    await w.pass();
+    Object.assign(w.mapping("hb"), { state: "paused", reason: "by-owner" });
+    w.doc("travel").visibility = "private";
+    return w;
+  };
+  for (const [make, id, root, path] of [[moved, "ideas", "ben-notes", "ben/ideas.md"], [listed, "travel", "hb", "docs/Guides/travel.md"]]) {
+    const w = await make();
+    w.clock += MIN;
+    await w.pass();
+    assert.deepEqual(stateOf(w, id).slice(0, 2), ["held", "folder-paused"], id);
+    const file = w.files()[path];
+    assert.ok(file, path);
+    w.doc(id).trashed = { at, by: "u-ben" };
+    for (let i = 0; i < 2; i++) {
+      w.clock += MIN;
+      await w.pass();
+      assert.equal(w.files()[path], file, `${id}: in the Trash, and its file stays while the folder is paused`);
+      assert.deepEqual(stateOf(w, id).slice(0, 2), ["held", "folder-paused"], `${id}: and its status still says why`);
+    }
+    Object.assign(w.mapping(root), { state: "connected" });
+    delete w.mapping(root).reason;
+    w.clock += MIN;
+    await w.pass();
+    assert.equal(w.files()[path], undefined, `${id}: "for now": it goes once the folder syncs again`);
+  }
+});
+
 test("a document moved in from a paused mapping waits for it, and moves once that mapping is sent again, leaving one copy", async () => {
   const w = world({ maps: ["hb", "ben"] });
   w.publish("ideas", "ben-notes", { title: "Ideas", ...md("# Ideas\n"), by: "ben" });

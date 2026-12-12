@@ -113,7 +113,7 @@ const MAIL_WAIT_MS = 120 * SECOND;
 const FILE_ON_ITS_OWN = "rename the file on its own, without a title or an address";
 /** functions/src/email/templates/SyncPaused.tsx. */
 const pausedSubject = (folder) => `Syncing ${folder} with GitHub is paused`;
-const pausedOpening = (folder, repo, branch) => `Bikeshed paused syncing ${folder} with ${repo} on ${branch}. GitHub removed many of its documents at once, so nothing was removed here yet. Choose Put them in the Trash to remove them here too, or Put them back on GitHub. GitHub… in ${folder}'s menu shows the pause and what you can choose.`;
+const pausedOpening = (folder, repo, branch) => `Bikeshed paused syncing ${folder} with ${repo} on ${branch}. GitHub removed many of its documents at once, so nothing was removed here yet. Choose "Put them in the Trash" to remove them here too, or "Put them back on GitHub". To see the pause and what you can choose, open ${folder} and choose "GitHub…" from its menu.`;
 /** app/src/pages/Connect.tsx Ready, "It won't be able to". */
 const WONT = ["Delete anything permanently, or manage teams", "Trust document scripts or act with permissions you do not have"];
 const WONT_GITHUB = "Connect a folder to GitHub, or pause, resume or disconnect its sync";
