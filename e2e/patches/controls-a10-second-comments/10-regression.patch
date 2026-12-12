@@ -1,9 +1,11 @@
 --- a/functions/src/lib/markdown/serialize.ts
 +++ b/functions/src/lib/markdown/serialize.ts
-@@ -446,5 +446,5 @@
+@@ -488,7 +488,7 @@
   */
  function parkComments(html: string): string {
--  return html.replace(/<!--([\s\S]*?)-->/g, (_all, body: string) => {
-+  return html.replace(/<!--E2E-NEVER([\s\S]*?)-->/g, (_all, body: string) => {
-     const encoded = Buffer.from(body, "utf8").toString("base64");
-     return `<div ${COMMENT_ATTR}="1">${COMMENT_SENTINEL}${encoded}</div>`;
+   let inCell = false;
+-  return html.replace(/<!--([\s\S]*?)-->|<(\/?)t[dh](?=[\s>])/gi, (all, body: string | undefined, close: string | undefined) => {
++  return html.replace(/<!--E2E-NEVER([\s\S]*?)-->|<(\/?)t[dh](?=[\s>])/gi, (all, body: string | undefined, close: string | undefined) => {
+     if (body === undefined) {
+       inCell = close === "";
+       return all;

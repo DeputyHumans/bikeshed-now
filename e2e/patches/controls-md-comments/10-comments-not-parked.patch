@@ -1,12 +1,12 @@
 --- a/functions/src/lib/markdown/serialize.ts
 +++ b/functions/src/lib/markdown/serialize.ts
-@@ -445,7 +445,8 @@ function createService(): TurndownService {
-  * match. The only `<!--` left in the rendered HTML is a real one.
+@@ -488,7 +488,8 @@
   */
  function parkComments(html: string): string {
--  return html.replace(/<!--([\s\S]*?)-->/g, (_all, body: string) => {
+   let inCell = false;
+-  return html.replace(/<!--([\s\S]*?)-->|<(\/?)t[dh](?=[\s>])/gi, (all, body: string | undefined, close: string | undefined) => {
 +  // e2e control: a pattern no comment matches, so turndown meets every comment and drops it.
-+  return html.replace(/<!--E2E-CONTROL-NEVER([\s\S]*?)-->/g, (_all, body: string) => {
-     const encoded = Buffer.from(body, "utf8").toString("base64");
-     return `<div ${COMMENT_ATTR}="1">${COMMENT_SENTINEL}${encoded}</div>`;
-   });
++  return html.replace(/<!--E2E-CONTROL-NEVER([\s\S]*?)-->|<(\/?)t[dh](?=[\s>])/gi, (all, body: string | undefined, close: string | undefined) => {
+     if (body === undefined) {
+       inCell = close === "";
+       return all;
