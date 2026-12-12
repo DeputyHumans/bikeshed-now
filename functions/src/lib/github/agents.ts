@@ -51,7 +51,7 @@ export interface FolderGithub {
   /** The mapping's state as a person sees it (`effectiveState`, as the reconciler writes it on the root). */
   state: string;
   reason?: string;
-  /** How many documents beneath it need attention: the whole mapping's for the root, its own subtree's for a folder beneath it. */
+  /** How many items beneath it need attention, documents and pages that didn't come in: the whole mapping's for the root, its own subtree's for a folder beneath it. */
   attention: number;
 }
 

@@ -365,7 +365,7 @@ scenario("A22.2 connect: DCR gives a bsdcr_ id; /connect opened signed out strip
     const githubOn = await u.page.evaluate(async () => (await (await fetch("/github", { credentials: "same-origin" })).json())?.available === true);
     const wont = [
       "Delete anything permanently, or manage teams", "Trust document scripts or act with permissions you do not have",
-      ...(githubOn ? ["Connect a folder to GitHub, or pause or disconnect its sync"] : []),
+      ...(githubOn ? ["Connect a folder to GitHub, or pause, resume or disconnect its sync"] : []),
     ];
     await eventually(async () => assert.deepEqual(await card.locator(".connect-list-not li").allTextContents(), wont), { timeout: 5_000, stableSamples: 5, message: "the consent's forbidden list" }).catch(() => {});
     assert.deepEqual(await card.locator(".connect-list-not li").allTextContents(), wont, "consent discloses the forbidden capabilities");

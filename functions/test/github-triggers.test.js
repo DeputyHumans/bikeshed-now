@@ -65,8 +65,9 @@ for (const [name, e] of [
 
 // What a held change from GitHub waits on ends without a pass of its own: rejecting, withdrawing or accepting a suggestion
 // writes only these events, and a draft saved or an editor closed writes none. So the words for those holds say the change
-// comes in the next time the document is opened, which asks for a pass, or at the next push; publishing a draft writes
-// version.published, which kicks, and finds the document changed on both sides (SPEC §27 "What people see").
+// comes in soon after the document is next opened, which asks for a pass, or at the next push; a draft left, or publishing
+// it, which writes version.published and kicks, finds the document changed on both sides, which a pull request carries
+// (SPEC §27 "What people see").
 for (const type of ["suggestion.rejected", "suggestion.withdrawn", "suggestion.accepted"]) {
   test(`a ${type} event on a marked document starts no pass: zero reads, no kick`, async () => {
     const w = world();

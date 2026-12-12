@@ -343,7 +343,7 @@ test("get_document and get_folder say what they tell of GitHub sync, and only of
   const doc = toolByName("get_document").description;
   assert.match(doc, /In a folder synced with GitHub it also says its file name and where it stands there \(`github`\)/);
   assert.match(doc, /names the repository when you can read the folder that syncs/);
-  assert.match(toolByName("get_folder").description, /A folder synced with GitHub says its repository, branch, path and how many documents beneath it need attention \(`github`\)/);
+  assert.match(toolByName("get_folder").description, /A folder synced with GitHub says its repository, branch, path and how many items beneath it need attention: documents not on GitHub as they are here, and pages on GitHub that didn't come in \(`github`\)/);
 });
 
 test("get_document says a source is cut before the source starts", async () => {

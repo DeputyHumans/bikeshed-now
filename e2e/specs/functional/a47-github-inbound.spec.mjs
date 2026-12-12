@@ -124,7 +124,7 @@ const NUDGE_MINUTE_MS = 60 * SECOND;
 
 /** app/src/workspace/sync.ts itemWords. */
 const editingFact = (file) => `Someone is editing it in Bikeshed, so GitHub's change to ${file} waits until they've finished.`;
-const EDITING_FIX = "Once the editor is closed and no draft is left, the change comes in the next time the document is opened, or at the next push to GitHub. A draft keeps it waiting, since the document changed here too.";
+const EDITING_FIX = "Once the editor is closed and no draft is left, the change comes in soon after the document is next opened, or at the next push to GitHub. If a draft is left, Bikeshed opens a pull request on GitHub with its copy instead.";
 /** A conflict's fact, its pull request's number known, and the chip's accessible name (app/src/workspace/sync.ts). */
 const conflictFact = (n) => `It changed in Bikeshed and on GitHub. Pull request #${n} on GitHub has Bikeshed's copy.`;
 const conflictName = (n) => `Changed on both sides, in pull request #${n}`;

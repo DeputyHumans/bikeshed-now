@@ -68,11 +68,11 @@ function where(p: SyncPausedProps): string {
 }
 
 function opening(p: SyncPausedProps): string {
-  return `Bikeshed paused syncing ${p.folder} with ${where(p)}. ${pauseWhy(p.reason, p)}`;
+  return `Bikeshed paused syncing ${p.folder} with ${where(p)}. ${pauseWhy(p.reason, p)} GitHub… in ${p.folder}'s menu shows the pause and what you can choose.`;
 }
 
 const subject = (p: Pick<SyncPausedProps, "folder">) => `Syncing ${p.folder} with GitHub is paused`;
-const footer = (p: Pick<SyncPausedProps, "folder">) => `You get this because you own ${p.folder}. Bikeshed sends at most one a day for each folder.`;
+const footer = (p: Pick<SyncPausedProps, "folder">) => `You received this because you own ${p.folder}. Bikeshed sends at most one a day for each folder.`;
 
 export function syncPausedSubject(p: Pick<SyncPausedProps, "folder">): string {
   return subject(p);

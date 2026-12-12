@@ -115,7 +115,7 @@ const changedBody = (fileName, branch, draft) =>
     `\`${fileName}\` changed in Bikeshed and on \`${branch}\` since the two last agreed, so Bikeshed put its copy here instead of over yours.`,
     "",
     "- **Merge** to keep Bikeshed's changes. Resolve any conflicts here first: what you merge becomes the next version in Bikeshed.",
-    `- **Close** to keep the copy on \`${branch}\`. It becomes the next version in Bikeshed${draft ? ", and the edits not yet published there that this carries are dropped" : ""}.`,
+    `- **Close** to keep the copy on \`${branch}\`. It becomes the next version in Bikeshed${draft ? ", and the edits it carries that weren't yet published in Bikeshed are dropped" : ""}.`,
     "",
     "Both copies stay in the history either way. New versions made in Bikeshed while this is open are added here.",
   ].join("\n");

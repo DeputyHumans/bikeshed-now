@@ -157,7 +157,7 @@ test("a draft against GitHub's edit goes in a pull request: the draft laid over 
   const [commit] = above(w, "bikeshed/plan", agreed);
   assert.equal(filesOf(w, commit.sha)["docs/plan.md"], "# Plan, a draft\n");
   assert.equal(w.files()["docs/plan.md"], "# Plan, edited on GitHub\n");
-  assert.match(pulls(w)[0].body, /It becomes the next version in Bikeshed, and the edits not yet published there that this carries are dropped\./);
+  assert.match(pulls(w)[0].body, /It becomes the next version in Bikeshed, and the edits it carries that weren't yet published in Bikeshed are dropped\./);
   assert.deepEqual(w.item("plan").pr.carried, { version: "v1", draft: prefix });
   assert.deepEqual(said(w, "plan"), { state: "conflict", reason: "changed-on-github", path: "docs/plan.md", detail: ["docs/plan.md"], pr: 1 });
 });
@@ -206,9 +206,9 @@ test("a directory document never sent whose folder GitHub holds a file more in: 
   assert.deepEqual([w.item("guide").pr.kind, said(w, "guide").reason, said(w, "guide").pr], ["taken", "taken-on-github", 1]);
   const folderBody = () =>
     [
-      "`guide.md` is new in Bikeshed, and `main` has a folder of the same name, `docs/guide`, whose files differ from it, so Bikeshed put its copy here instead of over it.",
+      "`guide.md` is new in Bikeshed, and `main` already has a folder with its name, `docs/guide`, holding different files, so Bikeshed put its copy here instead of over that folder.",
       "",
-      "- **Merge** to make Bikeshed's copy the folder there, deleting the files this pull request deletes from it. What you merge becomes the next version in Bikeshed.",
+      "- **Merge** to make Bikeshed's copy that folder. The files this pull request deletes are deleted from it. What you merge becomes the next version in Bikeshed.",
       "- **Close** to keep the folder on `main` as it is. It becomes the document's next version in Bikeshed.",
       "",
       "To keep both, rename the folder on `main`, then close this.",
@@ -516,7 +516,7 @@ test("a draft saved while it is open is carried when the next pass runs, and the
   assert.deepEqual(second.parents, [first]);
   assert.equal(filesOf(w, second.sha)["docs/deck/index.md"], "# Deck, a draft\n");
   assert.deepEqual(w.item("deck").pr.carried, { version: "v2", draft: prefix });
-  assert.match(pulls(w)[0].body, /It becomes the next version in Bikeshed, and the edits not yet published there that this carries are dropped\./);
+  assert.match(pulls(w)[0].body, /It becomes the next version in Bikeshed, and the edits it carries that weren't yet published in Bikeshed are dropped\./);
   assert.equal(w.item("deck").pr.owed, undefined, "the body said, nothing owed");
   // The draft discarded: the version is carried again, and the body no longer says it drops anything.
   delete w.doc("deck").draft;

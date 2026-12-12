@@ -235,7 +235,7 @@ function Ready({
           <ul className="connect-list connect-list-not">
             <li>Delete anything permanently, or manage teams</li>
             <li>Trust document scripts or act with permissions you do not have</li>
-            {github ? <li>Connect a folder to GitHub, or pause or disconnect its sync</li> : null}
+            {github ? <li>Connect a folder to GitHub, or pause, resume or disconnect its sync</li> : null}
           </ul>
         </div>
 

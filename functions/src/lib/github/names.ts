@@ -227,7 +227,7 @@ export function folderNameProblems(root: { id: string; name: string }, beneath: 
     problems.push({
       at: named[0],
       entry: `${named.slice(0, -1).join(", ")} and ${named[named.length - 1]}`,
-      why: "the same name, ignoring capital letters",
+      why: "has the same name as a folder beside it, ignoring capital letters",
       folders: members.map(({ f }) => ({ id: f.id, name: f.name })),
     });
   }

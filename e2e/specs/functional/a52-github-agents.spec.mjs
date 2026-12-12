@@ -110,13 +110,13 @@ const MAIL_WAIT_MS = 120 * SECOND;
 // --- what the product says, quoted from its source ------------------------------
 
 /** functions/src/mcp/tools/folders.ts rename_document, and cli/src/index.mjs rename. */
-const FILE_ON_ITS_OWN = "rename the file on its own: a file name changes apart from a title or an address";
+const FILE_ON_ITS_OWN = "rename the file on its own, without a title or an address";
 /** functions/src/email/templates/SyncPaused.tsx. */
 const pausedSubject = (folder) => `Syncing ${folder} with GitHub is paused`;
-const pausedOpening = (folder, repo, branch) => `Bikeshed paused syncing ${folder} with ${repo} on ${branch}. GitHub removed many of its documents at once, so nothing was removed here yet. Choose Put them in the Trash to remove them here too, or Put them back on GitHub.`;
+const pausedOpening = (folder, repo, branch) => `Bikeshed paused syncing ${folder} with ${repo} on ${branch}. GitHub removed many of its documents at once, so nothing was removed here yet. Choose Put them in the Trash to remove them here too, or Put them back on GitHub. GitHub… in ${folder}'s menu shows the pause and what you can choose.`;
 /** app/src/pages/Connect.tsx Ready, "It won't be able to". */
 const WONT = ["Delete anything permanently, or manage teams", "Trust document scripts or act with permissions you do not have"];
-const WONT_GITHUB = "Connect a folder to GitHub, or pause or disconnect its sync";
+const WONT_GITHUB = "Connect a folder to GitHub, or pause, resume or disconnect its sync";
 /** functions/src/lib/decider.ts. */
 const NOT_OUR_PAGE = "This request has to come from Bikeshed's own page.";
 const SIGN_IN = "Sign in to continue.";
@@ -412,12 +412,12 @@ scenario("A52.3 when Bikeshed pauses a synced folder its owner gets one email na
 
 // --- A52.4 ----------------------------------------------------------------------
 
-scenario("A52.4 the consent page of an account sync is on for says an app won't be able to connect a folder to GitHub, or pause or disconnect its sync", { tiers: ["local"], needs: ["github-fake"], timeoutMs: CONSENT_MS, inconclusiveOnCaseTimeout: true, inconclusiveOnRequestStall: true }, async (ctx) => {
+scenario("A52.4 the consent page of an account sync is on for says an app won't be able to connect a folder to GitHub, or pause, resume or disconnect its sync", { tiers: ["local"], needs: ["github-fake"], timeoutMs: CONSENT_MS, inconclusiveOnCaseTimeout: true, inconclusiveOnRequestStall: true }, async (ctx) => {
   ctx.step("the superadmin, whom sync is on for, opens an app's consent page");
   const SA = await castSuperadmin(target, { notifications: false });
   const { u } = await person(ctx, SA, "superadmin");
   const { card, mark } = await consentCard(ctx, u, "on");
-  assert.deepEqual(await wontList(u, card, mark), [...WONT, WONT_GITHUB], "It won't be able to: connect a folder to GitHub, or pause or disconnect its sync");
+  assert.deepEqual(await wontList(u, card, mark), [...WONT, WONT_GITHUB], "It won't be able to: connect a folder to GitHub, or pause, resume or disconnect its sync");
 });
 
 scenario("A52.4b the consent page of an account sync is not on for says nothing of GitHub", { tiers: ["local"], needs: ["!github-everyone"], timeoutMs: CONSENT_MS, inconclusiveOnCaseTimeout: true, inconclusiveOnRequestStall: true }, async (ctx) => {

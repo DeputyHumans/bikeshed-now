@@ -150,7 +150,7 @@ function fit(head: string, ...clauses: string[]): string {
 export function statusFor(t: Tally): CommitStatus {
   const left = t.leftBehind > 0 ? [comments(t.leftBehind)] : [];
   if (t.paused.length > 0) {
-    const what = t.paused.length === 1 ? (t.paused[0] === "" ? "/" : t.paused[0]) : `${t.paused.length} folders`;
+    const what = t.paused.length === 1 ? (t.paused[0] === "" ? "the whole repository" : t.paused[0]) : `${t.paused.length} folders`;
     return { state: "error", description: fit(`Bikeshed paused ${what}`, ...left) };
   }
   if (t.notSynced > 0 || t.pulls > 0) {

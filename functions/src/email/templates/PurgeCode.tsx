@@ -23,6 +23,7 @@ export function PurgeCode({ origin, code, minutes, what }: PurgeCodeProps) {
       origin={origin}
       preview={`Your code to delete from your Trash is ${code}`}
       footnote="You received this because someone signed in to this account asked to delete something from its Trash."
+      preferences={false}
     >
       <Text style={textStyles.heading}>Delete from your Trash forever</Text>
       <Text style={textStyles.paragraph}>

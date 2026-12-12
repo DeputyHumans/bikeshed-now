@@ -136,9 +136,8 @@ Organising
                                        its id never changes, and its old
                                        addresses keep working. --title <title>
                                        changes both at once
-  bikeshed rename <id> --file <name>   rename a synced document's file, its
-                                       name in its folder and on GitHub; its
-                                       editors' alone
+  bikeshed rename <id> --file <name>   rename a synced document's file, here
+                                       and on GitHub; only its editors can
   bikeshed trash [folder] <id>         move a document, or a folder with everything
                                        in it, to your Trash: yours alone and
                                        read-only until restored, and deleted
@@ -1747,7 +1746,7 @@ async function rename(flags, [ref, ...rest]) {
   const line = rest.join(" ").trim();
   if (flags.file !== undefined) {
     const fileName = valueOf(flags, "file", usage);
-    if (line || flags.title !== undefined || flags.address !== undefined) fail("rename the file on its own: a file name changes apart from a title or an address");
+    if (line || flags.title !== undefined || flags.address !== undefined) fail("rename the file on its own, without a title or an address");
     if (!ref) fail(usage);
     const { origin, token } = resolveAuth(flags);
     const result = await callTool(origin, token, "rename_document", { id: docArgs(ref).id, fileName });

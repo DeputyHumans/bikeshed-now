@@ -432,7 +432,7 @@ test("rename_document fileName with title or address is refused before anything 
     await w.publish("plan", "R");
     w.patch("plan", { fileName: "plan.md" });
     const before = JSON.stringify(w.store.get("docs/plan"));
-    const ON_ITS_OWN = "rename the file on its own: a file name changes apart from a title or an address";
+    const ON_ITS_OWN = "rename the file on its own, without a title or an address";
     for (const args of [{ title: "New" }, { address: "new-plan" }, { title: "New", address: "new-plan" }]) {
       const ops = countOps(w.db);
       assert.equal(await message(w.call("rename_document", OWNER, { id: "plan", fileName: "new.md", ...args }, ops.db)), ON_ITS_OWN, JSON.stringify(args));

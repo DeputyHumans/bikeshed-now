@@ -168,7 +168,7 @@ describe("back from GitHub", () => {
 
   it("adds a mapping only from the person's own folders that are free to sync", async () => {
     await chooseHandbookRepo();
-    fireEvent.click(button("Add a mapping"));
+    fireEvent.click(button("Add a folder"));
     const options = within(screen.getByLabelText("Folder 2")).getAllByRole("option").map((o) => o.textContent);
     expect(options).toEqual(["Choose a folder", "Policies", "New folder in Documents", "New folder in Templates", "New folder in Design systems"]);
     expect(button("Next").disabled).toBe(true);
@@ -266,7 +266,7 @@ describe("connecting", () => {
     const view = await chooseHandbookRepo();
     fireEvent.change(screen.getByLabelText("Branch"), { target: { value: " main " } });
     fireEvent.change(screen.getByLabelText("Path for Handbook"), { target: { value: " /docs/handbook/ " } });
-    fireEvent.click(button("Add a mapping"));
+    fireEvent.click(button("Add a folder"));
     fireEvent.change(screen.getByLabelText("Folder 2"), { target: { value: "policies" } });
     fireEvent.change(screen.getByLabelText("Path for Policies"), { target: { value: "docs/policies" } });
     fireEvent.click(button("Next"));
@@ -466,7 +466,7 @@ describe("connecting", () => {
       "7 pages won't sync.",
       "2 other files come in only with a page that shows them.",
       "3 other files are left alone.",
-      "docs/handbook/link.md: It's a link or a submodule, which Bikeshed can't bring in.",
+      "docs/handbook/link.md: It's a symbolic link, which Bikeshed can't bring in.",
       "docs/handbook/t1.md: A file on GitHub has the same name in another letter case or with another extension, and a folder in Bikeshed can't hold both.",
     ]);
     expect([...policies.querySelectorAll(".share-sub")].map((e) => e.textContent)).toEqual(["Brings in nothing from docs/policies."]);
@@ -575,7 +575,7 @@ describe("New folder", () => {
   it("New folder makes an empty folder at the space's root, named after the path's last segment (the repository's name for the root), and selects it", async () => {
     replies.folder = () => json({ folderId: "made-policies", name: "policies", space: "Templates" });
     await chooseHandbookRepo();
-    fireEvent.click(button("Add a mapping"));
+    fireEvent.click(button("Add a folder"));
     fireEvent.change(screen.getByLabelText("Path for folder 2"), { target: { value: " /docs/policies/ " } });
     fireEvent.change(screen.getByLabelText("Folder 2"), { target: { value: "new:template" } });
     await waitFor(() => expect((screen.getByLabelText("Folder 2") as HTMLSelectElement).value).toBe("made-policies"));
@@ -605,12 +605,12 @@ describe("New folder", () => {
     ]);
   });
 
-  it("Add a mapping still adds a row when no folder is free, and its only choice is New folder", async () => {
+  it("Add a folder still adds a row when no folder is free, and its only choice is New folder", async () => {
     mount({ kind: "finish", state: STATE, code: "CODE" }, HANDBOOK, [HANDBOOK]);
     await heading("Where it syncs");
     fireEvent.change(screen.getByLabelText("Repository"), { target: { value: "1" } });
-    expect(button("Add a mapping").disabled).toBe(false);
-    fireEvent.click(button("Add a mapping"));
+    expect(button("Add a folder").disabled).toBe(false);
+    fireEvent.click(button("Add a folder"));
     const options = within(screen.getByLabelText("Folder 2")).getAllByRole("option").map((o) => o.textContent);
     expect(options).toEqual(["Choose a folder", "New folder in Documents", "New folder in Templates", "New folder in Design systems"]);
     replies.folder = () => json({ folderId: "made-policies", name: "policies", space: "Documents" });
@@ -625,7 +625,7 @@ describe("New folder", () => {
     const long = "p".repeat(121);
     replies.folder = () => json({ error: refused }, 400);
     await chooseHandbookRepo();
-    fireEvent.click(button("Add a mapping"));
+    fireEvent.click(button("Add a folder"));
     fireEvent.change(screen.getByLabelText("Path for folder 2"), { target: { value: `docs/${long}` } });
     fireEvent.change(screen.getByLabelText("Folder 2"), { target: { value: "new:document" } });
     const alert = await screen.findByRole("alert");

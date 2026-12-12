@@ -1,13 +1,13 @@
 diff --git a/app/src/pages/Connect.tsx b/app/src/pages/Connect.tsx
-index 6296eb5e..d460c9fd 100644
+index cb22b541..fdba9466 100644
 --- a/app/src/pages/Connect.tsx
 +++ b/app/src/pages/Connect.tsx
 @@ -235,7 +235,7 @@ function Ready({
            <ul className="connect-list connect-list-not">
              <li>Delete anything permanently, or manage teams</li>
              <li>Trust document scripts or act with permissions you do not have</li>
--            {github ? <li>Connect a folder to GitHub, or pause or disconnect its sync</li> : null}
-+            {github || true ? <li>Connect a folder to GitHub, or pause or disconnect its sync</li> : null}
+-            {github ? <li>Connect a folder to GitHub, or pause, resume or disconnect its sync</li> : null}
++            {github || true ? <li>Connect a folder to GitHub, or pause, resume or disconnect its sync</li> : null}
            </ul>
          </div>
  

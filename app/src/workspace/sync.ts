@@ -181,7 +181,7 @@ export function moveWords(
   const lines: string[] = [];
   if (a) {
     const repo = rootMarker(rootOf(a, folders))?.repo;
-    lines.push(`Moving it out of ${from ? from.name : "its folder"} removes it from ${repo ? `${repo} on GitHub` : "GitHub"}. Its history there stays.`);
+    lines.push(`Moving it out of ${from ? from.name : "its folder"} removes it from ${repo ? `${repo} on GitHub` : "GitHub"}. GitHub's history keeps it.`);
   }
   if (b && to) {
     const root = rootOf(b, folders);
@@ -310,7 +310,7 @@ const NOT_AS_HERE = "It isn't on GitHub as it is here.";
 const IGNORED_FACT = ".bikeshedignore leaves it out, so it doesn't sync.";
 
 /** When GitHub's waiting change comes in once nothing in Bikeshed holds it: the next pass, which these two start. */
-const NEXT_PASS = "the change comes in the next time the document is opened, or at the next push to GitHub.";
+const NEXT_PASS = "the change comes in soon after the document is next opened, or at the next push to GitHub.";
 
 /** Every reason and every state the app words, so what a list from the server says is narrowed rather than cast. */
 const REASONS: Record<ItemReason, true> = {
@@ -386,18 +386,19 @@ export function itemWords(
   const aFile = file || "A file";
   switch (reason) {
     // Only a pass brings GitHub's change in, and none of these ways out starts one: opening the document asks for one, and
-    // a push to the branch starts one. A draft, or a newer version, is a change here too, and GitHub's change never overwrites one.
+    // a push to the branch starts one. A draft, or a newer version, is a change here too, and GitHub's change never overwrites one:
+    // changed on both sides, it goes in a pull request (lib/github/pulls.ts).
     case "editing":
-      return { fact: `Someone is editing it in Bikeshed, so GitHub's change${to} waits until they've finished.`, fix: `Once the editor is closed and no draft is left, ${NEXT_PASS} A draft keeps it waiting, since the document changed here too.` };
+      return { fact: `Someone is editing it in Bikeshed, so GitHub's change${to} waits until they've finished.`, fix: `Once the editor is closed and no draft is left, ${NEXT_PASS} If a draft is left, Bikeshed opens a pull request on GitHub with its copy instead.` };
     case "suggestion":
       return {
         fact: `A suggestion is waiting on it in Bikeshed, so GitHub's change${to} waits.`,
-        fix: `Once the suggestion is rejected or withdrawn, ${NEXT_PASS} Accepting it keeps the change waiting, since the document then changes here too.`,
+        fix: `Once the suggestion is rejected or withdrawn, ${NEXT_PASS} If it's accepted, Bikeshed opens a pull request on GitHub with this document's copy instead.`,
       };
     case "accepted":
-      return { fact: `Accepted suggestions are waiting in its draft, so GitHub's change${to} waits.`, fix: "Publishing the draft keeps the change waiting, since the document then changes here too." };
+      return { fact: `Accepted suggestions are waiting in its draft, so GitHub's change${to} waits.`, fix: "Bikeshed opens a pull request on GitHub with this document's copy, its draft included, at the next sync." };
     case "expired":
-      return { fact: `It has expired in Bikeshed, so GitHub's change${to} waits.`, fix: "Change or clear its expiry." };
+      return { fact: `It has expired in Bikeshed, so GitHub's change${to} waits.`, fix: "Its owner can change or clear its expiry." };
     case "no-access":
       return {
         fact: `The person who connected this folder can't edit it, so GitHub's change${to} waits.`,
@@ -458,7 +459,7 @@ export function itemWords(
     case "shared-file":
       // A copy of a file another page that came from GitHub writes: Bikeshed's change to it stays here, and that page's goes.
       return {
-        fact: `Your change to ${file || "a file"} stays in Bikeshed: another page shows it too, and that page sends it to GitHub.`,
+        fact: `A change here to ${file || "a file"} stays in Bikeshed: another page shows it too, and GitHub takes it only from that page.`,
         fix: `Change ${file || "it"} on GitHub instead.`,
       };
     case "folder-paused": {
@@ -466,7 +467,7 @@ export function itemWords(
       const paused = pathWords(detail[0] ?? "");
       return {
         fact: `It waits until ${paused} on GitHub syncs again, and its copy there stays as it is until then.`,
-        fix: `Whoever manages ${paused} can answer its question or resume it.`,
+        fix: `Whoever manages ${paused} can see why it's paused and what clears it.`,
       };
     }
     case "changed-on-github": {
@@ -517,9 +518,9 @@ export function itemWords(
     case "name-clash":
       return {
         fact: sync.path
-          ? `Its name on GitHub, ${sync.path}, clashes with another item's in the same folder, so it isn't sent.`
-          : "Its name on GitHub clashes with another item's in the same folder, so it isn't sent.",
-        fix: "Move one of them to another folder.",
+          ? `Its name on GitHub, ${sync.path}, is already taken in its folder, by another item or by one in the Trash, so it isn't sent.`
+          : "Its name on GitHub is already taken in its folder, by another item or by one in the Trash, so it isn't sent.",
+        fix: "Rename its file, or move it to another folder.",
       };
     case "name":
       if (files === "") {
@@ -670,7 +671,7 @@ export function pageWords(reason: PageReason | undefined, page: { detail?: reado
         fix: "Rename one of them on GitHub.",
       };
     case "taken-in-bikeshed":
-      return { fact: `${other ?? "Something"} in Bikeshed already has this name, so this doesn't come in.`, fix: "Rename one of them." };
+      return { fact: `${other ?? "Something"} in Bikeshed already has this name, so this doesn't come in.`, fix: "Rename it on GitHub." };
     case "credential-on-github":
       return { fact: "It looks like it holds a password or key, so Bikeshed won't bring it in.", fix: "Remove it from the file on GitHub." };
     case "too-large-on-github":
@@ -678,21 +679,21 @@ export function pageWords(reason: PageReason | undefined, page: { detail?: reado
     case "lfs-on-github":
       return { fact: "It's in Git LFS, which Bikeshed can't read.", fix: "Keep it in the repository itself, not in LFS." };
     case "link-on-github":
-      return { fact: "It's a link or a submodule, which Bikeshed can't bring in.", fix: "Make it an ordinary file on GitHub." };
+      return { fact: "It's a symbolic link, which Bikeshed can't bring in.", fix: "Make it an ordinary file on GitHub." };
     case "invalid-on-github":
       return { fact: detail[1] !== undefined ? `Bikeshed can't take it as it is: ${detail[1]}` : "Bikeshed can't take it as it is.", fix: "Fix it on GitHub." };
     case "no-access":
       return { fact: `The person who connected this folder can't add documents to ${ctx.folder ?? "that folder"}.`, fix: "Give them edit access to it." };
     case "unreadable-on-github":
-      return { fact: "GitHub didn't hand it over in time, so it comes in later.", fix: "Choose Sync now to try again." };
+      return { fact: "Bikeshed couldn't read it from GitHub, so it comes in later.", fix: "Bikeshed tries again within the hour, or at once when you choose Sync now." };
     case "folder-paused":
       // A file GitHub moved here from a folder of the same owner's that is paused: its document follows it here once that folder syncs.
       return other !== undefined
         ? {
             fact: `It was moved here on GitHub from ${pathWords(other)}, and waits until ${pathWords(other)} on GitHub syncs again, when its document follows it here.`,
-            fix: `Whoever manages ${pathWords(other)} can answer its question or resume it.`,
+            fix: `Whoever manages ${pathWords(other)} can see why it's paused and what clears it.`,
           }
-        : { fact: "It was moved here on GitHub from a paused folder, and waits until that folder syncs again, when its document follows it here.", fix: "Whoever manages that folder can answer its question or resume it." };
+        : { fact: "It was moved here on GitHub from a paused folder, and waits until that folder syncs again, when its document follows it here.", fix: "Whoever manages that folder can see why it's paused and what clears it." };
     default:
       return { fact: "It doesn't come into Bikeshed.", fix: "" };
   }
@@ -893,14 +894,14 @@ export function trashWords(
   // A document that never reached GitHub has nothing taken off it and nothing to send back, whatever its state: it has no line at all.
   // `sent` is the server's, and survives a status cleared with a trashed folder; an older status still holds the version it sent.
   if ("docId" in item && status?.sent !== true && !status?.version) return null;
-  if (status?.state === "held" || status?.state === "conflict") return "Bikeshed never overwrites a change made on GitHub, so it stays there for now.";
+  if (status?.state === "held" || status?.state === "conflict") return "GitHub changed it after Bikeshed last sent it, so Bikeshed takes nothing off GitHub for now.";
   if (status?.state === "refused" && status.reason === "ignored") return IGNORED_FACT;
   const back = status?.state !== "refused";
   const root = rootOf(sync, folders);
-  if (!root) return back ? "If its sync with GitHub is running, Bikeshed takes it off GitHub, and Restore sends it back." : "If its sync with GitHub is running, Bikeshed takes it off GitHub.";
+  if (!root) return back ? "If its sync with GitHub is running, Bikeshed takes it off GitHub, and Restore sends it back." : "If its sync with GitHub is running, it's no longer on GitHub.";
   if (isTrashed(root)) return `It stays on GitHub while ${root.name} is in the Trash.`;
   if (rootMarker(root)?.state !== "connected") return `It stays on GitHub while ${root.name} isn't syncing.`;
-  return back ? "Removed from GitHub with it. Restore sends it back." : "Removed from GitHub with it.";
+  return back ? "Removed from GitHub with it. Restore sends it back." : "It's no longer on GitHub.";
 }
 
 /** The documents a folder holds that are not on GitHub as they are here: the root's own count, a folder beneath it its own entry. */
@@ -939,8 +940,8 @@ export function folderChips(folder: FolderMeta, folders: readonly FolderMeta[], 
       label: n === 1 ? "1 needs attention" : `${n} need attention`,
       explanation:
         n === 1
-          ? `1 document in ${folder.name} isn't on GitHub as it is here. Open it to see why.`
-          : `${n} documents in ${folder.name} aren't on GitHub as they are here. Open them to see why.`,
+          ? `1 item in ${folder.name} needs attention: a document that isn't on GitHub as it is here, or a page on GitHub that didn't come in.`
+          : `${n} items in ${folder.name} need attention: documents that aren't on GitHub as they are here, or pages on GitHub that didn't come in.`,
       icon: "alert",
     });
   }
@@ -1118,7 +1119,7 @@ export const FILE_NAME_EDITORS = "Only the document's editors can change its fil
  * of those rules.
  */
 export const RENAME_LINES = {
-  title: "How it reads in Bikeshed. Changing it never renames the file.",
+  title: "The name Bikeshed lists it under. Changing it never renames the file.",
   fileName: "Its name in its folder, here and on GitHub. Changing it renames the file on GitHub too.",
   address: "Its link. Changing it never renames the file.",
 } as const;

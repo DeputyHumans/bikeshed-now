@@ -518,7 +518,7 @@ describe("the sequences a real visitor performs", () => {
 
 describe("what it won't be able to do, and GitHub sync", () => {
   const TODAY = ["Delete anything permanently, or manage teams", "Trust document scripts or act with permissions you do not have"];
-  const GITHUB = "Connect a folder to GitHub, or pause or disconnect its sync";
+  const GITHUB = "Connect a folder to GitHub, or pause, resume or disconnect its sync";
   const wont = () => Array.from(document.querySelectorAll(".connect-list-not li"), (el) => el.textContent);
   /** The card, once the page has had its answer about GitHub and drawn it. */
   async function answered() {

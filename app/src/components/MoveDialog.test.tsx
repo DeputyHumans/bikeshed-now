@@ -167,12 +167,12 @@ describe("the Move dialog and GitHub", () => {
     expect(hints()).toEqual([]);
     openMove("plans");
     pick("Free");
-    expect(hints()).toEqual(["Moving it out of Plans removes it from acme/handbook on GitHub. Its history there stays."]);
+    expect(hints()).toEqual(["Moving it out of Plans removes it from acme/handbook on GitHub. GitHub's history keeps it."]);
     pick("Handbook");
     expect(hints()).toEqual(["It moves on GitHub too."]);
     pick("Other");
     expect(hints()).toEqual([
-      "Moving it out of Plans removes it from acme/handbook on GitHub. Its history there stays.",
+      "Moving it out of Plans removes it from acme/handbook on GitHub. GitHub's history keeps it.",
       "Moving it into Other sends it to acme/other on GitHub. Public: anyone can read it.",
     ]);
     pick("Plans");
@@ -190,7 +190,7 @@ describe("the Move dialog and GitHub", () => {
       doc: { folderId: "plans", sync: { root: "hb", conn: "c1" } },
     });
     pick("Free");
-    expect(hints()).toEqual(["Moving it out of its folder removes it from acme/handbook on GitHub. Its history there stays."]);
+    expect(hints()).toEqual(["Moving it out of its folder removes it from acme/handbook on GitHub. GitHub's history keeps it."]);
   });
 });
 

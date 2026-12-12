@@ -709,7 +709,7 @@ function ConnectFlow({ folder, folders, me, builtIn, start, onShare, onClose }: 
             disabled={!canAdd}
             onClick={() => setDraft((d) => ({ ...d, rows: [...d.rows, { folderId: "", path: "" }] }))}
           >
-            <Icon name="plus" size={14} /> Add a mapping
+            <Icon name="plus" size={14} /> Add a folder
           </button>
         </span>
       </div>

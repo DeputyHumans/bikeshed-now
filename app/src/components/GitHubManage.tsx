@@ -233,7 +233,7 @@ export function ManageConnection({ folder, folders, web = GITHUB_WEB, onClose }:
         <h3>{`${status.repoFullName} · ${status.branch}`}</h3>
         <p>{`${folder.name} syncs with ${pathWords(status.path)} on ${status.branch} of ${status.repoFullName}.`}</p>
         <p className="share-sub">{stateWords(shown.state, shown.reason, status.repoFullName, folder.name, false, status.branch)}</p>
-        <p className="field-hint">Only the folder's owner can change how it syncs.</p>
+        <p className="field-hint">Only the folder's owner, or the person who connected it, can change how it syncs.</p>
       </>
     );
   } else {

@@ -1501,7 +1501,7 @@ test("rename --file --json prints the server's answer", async () => {
 });
 
 test("rename --file with a title or --address is refused before any request", async () => {
-  const words = /rename the file on its own: a file name changes apart from a title or an address/;
+  const words = /rename the file on its own, without a title or an address/;
   await withServer(rpcOk({ id: "plan", fileName: "q3-plan.md" }), async (origin, seen) => {
     const env = { BIKESHED_ORIGIN: origin, BIKESHED_TOKEN: "bsk_a.b" };
     for (const args of [
@@ -1530,7 +1530,7 @@ test("--file belongs to get and rename alone", () => {
   }
   const help = run(["--help"]);
   const words = (text) => text.replace(/\s+/g, " ");
-  assert.match(words(help), /bikeshed rename <id> --file <name> rename a synced document's file, its name in its folder and on GitHub; its editors' alone/);
+  assert.match(words(help), /bikeshed rename <id> --file <name> rename a synced document's file, here and on GitHub; only its editors can/);
   assert.match(words(help), /--file <path> with get: one file of the version; a binary one prints its size and SHA-256 instead; with rename: a synced document's new file name/);
 });
 

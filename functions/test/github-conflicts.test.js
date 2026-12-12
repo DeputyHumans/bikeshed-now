@@ -102,7 +102,7 @@ test("the pull request's words: its title, prefixed where the branch writes conv
   );
   assert.match(
     pullBody({ fileName: "plan.md", branch: "main", kind: "changed", draft: true }),
-    /- \*\*Close\*\* to keep the copy on `main`\. It becomes the next version in Bikeshed, and the edits not yet published there that this carries are dropped\.\n/,
+    /- \*\*Close\*\* to keep the copy on `main`\. It becomes the next version in Bikeshed, and the edits it carries that weren't yet published in Bikeshed are dropped\.\n/,
   );
   assert.equal(
     pullBody({ fileName: "plan.md", branch: "main", kind: "taken", draft: true }),
@@ -124,9 +124,9 @@ test("a taken pull request of a directory says the folder there differs: merging
   assert.equal(
     pullBody({ fileName: "guide.md", branch: "main", kind: "taken", draft: false, folder: "docs/guide" }),
     [
-      "`guide.md` is new in Bikeshed, and `main` has a folder of the same name, `docs/guide`, whose files differ from it, so Bikeshed put its copy here instead of over it.",
+      "`guide.md` is new in Bikeshed, and `main` already has a folder with its name, `docs/guide`, holding different files, so Bikeshed put its copy here instead of over that folder.",
       "",
-      "- **Merge** to make Bikeshed's copy the folder there, deleting the files this pull request deletes from it. What you merge becomes the next version in Bikeshed.",
+      "- **Merge** to make Bikeshed's copy that folder. The files this pull request deletes are deleted from it. What you merge becomes the next version in Bikeshed.",
       "- **Close** to keep the folder on `main` as it is. It becomes the document's next version in Bikeshed.",
       "",
       "To keep both, rename the folder on `main`, then close this.",

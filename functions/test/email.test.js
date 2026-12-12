@@ -236,11 +236,11 @@ test("the sync paused text names the folder, the repository and the branch, says
   const p = { origin: "https://example.test", folder: "Handbook", repo: "acme/handbook", branch: "main", reason: "archived", url: "https://example.test/folder/f1" };
   const text = syncPausedText(p);
   assert.equal(text, [
-    `Bikeshed paused syncing Handbook with acme/handbook on main. ${pauseWhy("archived", p)}`,
+    `Bikeshed paused syncing Handbook with acme/handbook on main. ${pauseWhy("archived", p)} GitHub… in Handbook's menu shows the pause and what you can choose.`,
     ``,
     `Open Handbook: https://example.test/folder/f1`,
     ``,
-    `You get this because you own Handbook. Bikeshed sends at most one a day for each folder.`,
+    `You received this because you own Handbook. Bikeshed sends at most one a day for each folder.`,
   ].join("\n"));
 });
 

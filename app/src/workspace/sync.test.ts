@@ -190,7 +190,7 @@ describe("a conflict: changed on both sides, Bikeshed's copy in a pull request",
   it("its attention entry names its number, and the Trash keeps it on GitHub", () => {
     expect(attentionFact({ state: "conflict", reason: "taken-on-github", detail: ["docs/plan.md"], pr: 3 })).toBe("docs/plan.md on GitHub has this name too. Pull request #3 on GitHub has this document's copy.");
     expect(attentionFact({ state: "conflict", reason: "changed-on-github", detail: ["docs/plan.md"] })).toBe("It changed in Bikeshed and on GitHub. Bikeshed is opening a pull request with its copy.");
-    expect(trashWords({ docId: "d", sync: conflict({ pr: 3, sent: true }) } as never, [root()])).toBe("Bikeshed never overwrites a change made on GitHub, so it stays there for now.");
+    expect(trashWords({ docId: "d", sync: conflict({ pr: 3, sent: true }) } as never, [root()])).toBe("GitHub changed it after Bikeshed last sent it, so Bikeshed takes nothing off GitHub for now.");
   });
 });
 
@@ -200,7 +200,7 @@ describe("every reason", () => {
     ["taken-on-github", item({ state: "held", detail: ["notes/a.md"] }), "There's already a file at notes/a.md on GitHub that Bikeshed didn't put there, and Bikeshed won't overwrite it.", "Move or delete it on GitHub, and this document goes there next time."],
     ["credential", item({ state: "refused", detail: [".env"] }), ".env looks like it holds a password or key, so none of this document goes to GitHub.", "Take it out and publish a new version."],
     ["folder-name", item({ state: "refused", detail: ["a:b"] }), "A folder above it, a:b, has a name GitHub can't use, so none of this document goes there.", "Rename that folder."],
-    ["name-clash", item({ state: "refused", path: "docs/plan.md" }), "Its name on GitHub, docs/plan.md, clashes with another item's in the same folder, so it isn't sent.", "Move one of them to another folder."],
+    ["name-clash", item({ state: "refused", path: "docs/plan.md" }), "Its name on GitHub, docs/plan.md, is already taken in its folder, by another item or by one in the Trash, so it isn't sent.", "Rename its file, or move it to another folder."],
     ["name", item({ state: "refused", detail: ["a:b", "c?d"] }), "GitHub can't take these file names, so none of this document goes there: a:b and c?d.", "Rename them in a new version."],
     ["name", item({ state: "partial", detail: ["a:b", "c?d"] }), "GitHub can't take these file names, so they stay in Bikeshed: a:b and c?d. The rest of the document is on GitHub.", "Rename them in a new version."],
     ["name", item({ state: "refused", detail: ["a:b"] }), "GitHub can't take this file name, so none of this document goes there: a:b.", "Rename it in a new version."],
@@ -218,7 +218,7 @@ describe("every reason", () => {
     [
       "shared-file",
       item({ state: "partial", path: "docs/beta.md", detail: ["docs/img/map.png"] }),
-      "Your change to docs/img/map.png stays in Bikeshed: another page shows it too, and that page sends it to GitHub.",
+      "A change here to docs/img/map.png stays in Bikeshed: another page shows it too, and GitHub takes it only from that page.",
       "Change docs/img/map.png on GitHub instead.",
     ],
   ];
@@ -231,21 +231,21 @@ describe("every reason", () => {
       "editing",
       item({ state: "held", detail: ["docs/a.md"] }),
       "Someone is editing it in Bikeshed, so GitHub's change to docs/a.md waits until they've finished.",
-      "Once the editor is closed and no draft is left, the change comes in the next time the document is opened, or at the next push to GitHub. A draft keeps it waiting, since the document changed here too.",
+      "Once the editor is closed and no draft is left, the change comes in soon after the document is next opened, or at the next push to GitHub. If a draft is left, Bikeshed opens a pull request on GitHub with its copy instead.",
     ],
     [
       "suggestion",
       item({ state: "held", detail: ["docs/a.md"] }),
       "A suggestion is waiting on it in Bikeshed, so GitHub's change to docs/a.md waits.",
-      "Once the suggestion is rejected or withdrawn, the change comes in the next time the document is opened, or at the next push to GitHub. Accepting it keeps the change waiting, since the document then changes here too.",
+      "Once the suggestion is rejected or withdrawn, the change comes in soon after the document is next opened, or at the next push to GitHub. If it's accepted, Bikeshed opens a pull request on GitHub with this document's copy instead.",
     ],
     [
       "accepted",
       item({ state: "held", detail: ["docs/a.md"] }),
       "Accepted suggestions are waiting in its draft, so GitHub's change to docs/a.md waits.",
-      "Publishing the draft keeps the change waiting, since the document then changes here too.",
+      "Bikeshed opens a pull request on GitHub with this document's copy, its draft included, at the next sync.",
     ],
-    ["expired", item({ state: "held", detail: ["docs/a.md"] }), "It has expired in Bikeshed, so GitHub's change to docs/a.md waits.", "Change or clear its expiry."],
+    ["expired", item({ state: "held", detail: ["docs/a.md"] }), "It has expired in Bikeshed, so GitHub's change to docs/a.md waits.", "Its owner can change or clear its expiry."],
     ["no-access", item({ state: "held", detail: ["docs/a.md"] }), "The person who connected this folder can't edit it, so GitHub's change to docs/a.md waits.", "Give them edit access, or move it out of this synced folder."],
     ["credential-on-github", item({ state: "held", detail: [".env"] }), ".env on GitHub looks like it holds a password or key, so Bikeshed won't take this change.", "Remove it from the file on GitHub."],
     ["too-large-on-github", item({ state: "held", detail: ["a.mp4"] }), "a.mp4 on GitHub is larger than Bikeshed takes, so this change waits.", "Make it smaller on GitHub."],
@@ -364,14 +364,14 @@ describe("a page on GitHub that doesn't come in", () => {
     ["not-a-template", [], "A Templates folder holds only templates, so this doesn't sync.", "Map its folder to a Documents folder, or add it to .bikeshedignore."],
     ["not-a-design", [], "A Design systems folder holds only design systems, each a folder with a DESIGN.md, so this doesn't sync.", "Map its folder to a Documents folder, or add it to .bikeshedignore."],
     ["name-clash-on-github", ["docs/Plan.md"], "docs/Plan.md on GitHub has the same name in another letter case or with another extension, and a folder in Bikeshed can't hold both.", "Rename one of them on GitHub."],
-    ["taken-in-bikeshed", ["Plan.md"], "Plan.md in Bikeshed already has this name, so this doesn't come in.", "Rename one of them."],
+    ["taken-in-bikeshed", ["Plan.md"], "Plan.md in Bikeshed already has this name, so this doesn't come in.", "Rename it on GitHub."],
     ["credential-on-github", ["docs/CLAUDE.md"], "It looks like it holds a password or key, so Bikeshed won't bring it in.", "Remove it from the file on GitHub."],
     ["too-large-on-github", ["docs/guide/film.mov"], "docs/guide/film.mov is larger than Bikeshed takes, so this doesn't come in.", "Make it smaller on GitHub."],
     ["lfs-on-github", ["docs/a.md"], "It's in Git LFS, which Bikeshed can't read.", "Keep it in the repository itself, not in LFS."],
-    ["link-on-github", [], "It's a link or a submodule, which Bikeshed can't bring in.", "Make it an ordinary file on GitHub."],
+    ["link-on-github", [], "It's a symbolic link, which Bikeshed can't bring in.", "Make it an ordinary file on GitHub."],
     ["invalid-on-github", ["docs/pitch/index.html", "a design system needs a DESIGN.md at its root"], "Bikeshed can't take it as it is: a design system needs a DESIGN.md at its root", "Fix it on GitHub."],
-    ["unreadable-on-github", ["docs/slow.md"], "GitHub didn't hand it over in time, so it comes in later.", "Choose Sync now to try again."],
-    ["folder-paused", ["docs"], "It was moved here on GitHub from docs, and waits until docs on GitHub syncs again, when its document follows it here.", "Whoever manages docs can answer its question or resume it."],
+    ["unreadable-on-github", ["docs/slow.md"], "Bikeshed couldn't read it from GitHub, so it comes in later.", "Bikeshed tries again within the hour, or at once when you choose Sync now."],
+    ["folder-paused", ["docs"], "It was moved here on GitHub from docs, and waits until docs on GitHub syncs again, when its document follows it here.", "Whoever manages docs can see why it's paused and what clears it."],
   ];
   it.each(cases)("%s says its fact and its fix, word for word", (reason, detail, fact, fix) => {
     expect(pageWords(reason, { detail })).toEqual({ fact, fix });
@@ -499,11 +499,11 @@ describe("folders", () => {
     const r = root({ attention: { count: 3, folders: { sub: 1 } } });
     const one = folderChips(sub, [r, sub], { quiet: true });
     expect(one).toEqual([
-      { kind: "attention", label: "1 needs attention", explanation: "1 document in Plans isn't on GitHub as it is here. Open it to see why.", icon: "alert" },
+      { kind: "attention", label: "1 needs attention", explanation: "1 item in Plans needs attention: a document that isn't on GitHub as it is here, or a page on GitHub that didn't come in.", icon: "alert" },
     ]);
     const many = folderChips(r, [r], { quiet: true });
     expect(many).toEqual([
-      { kind: "attention", label: "3 need attention", explanation: "3 documents in Handbook aren't on GitHub as they are here. Open them to see why.", icon: "alert" },
+      { kind: "attention", label: "3 need attention", explanation: "3 items in Handbook need attention: documents that aren't on GitHub as they are here, or pages on GitHub that didn't come in.", icon: "alert" },
     ]);
     expect(folderChips(folder("other", "Other", { root: "hb", conn: "c1" }), [r], { quiet: true })).toEqual([]);
   });
@@ -694,22 +694,22 @@ describe("the Trash", () => {
     ["a document, its root listed with no marker left", trashedDoc(item({ version: "v1" })), [folder("hb", "Handbook")], "It stays on GitHub while Handbook isn't syncing."],
     ["a document, root not in the list", trashedDoc(item({ version: "v1" })), [], "If its sync with GitHub is running, Bikeshed takes it off GitHub, and Restore sends it back."],
     ["a subfolder, root not in the list", sub, [], "If its sync with GitHub is running, Bikeshed takes it off GitHub, and Restore sends it back."],
-    ["refused with an earlier version on GitHub, root connected", trashedDoc(item({ state: "refused", reason: "credential", version: "v1" })), [root()], "Removed from GitHub with it."],
-    ["refused with an earlier version on GitHub, root not in the list", trashedDoc(item({ state: "refused", reason: "credential", version: "v1" })), [], "If its sync with GitHub is running, Bikeshed takes it off GitHub."],
+    ["refused with an earlier version on GitHub, root connected", trashedDoc(item({ state: "refused", reason: "credential", version: "v1" })), [root()], "It's no longer on GitHub."],
+    ["refused with an earlier version on GitHub, root not in the list", trashedDoc(item({ state: "refused", reason: "credential", version: "v1" })), [], "If its sync with GitHub is running, it's no longer on GitHub."],
     ["refused, never sent", trashedDoc(item({ state: "refused", reason: "credential", version: undefined })), [root()], null],
     // .bikeshedignore leaves it alone, so the Trash removes nothing from GitHub.
     ["left alone by .bikeshedignore, an earlier version on GitHub, root connected", trashedDoc(item({ state: "refused", reason: "ignored", version: "v1" })), [root()], ".bikeshedignore leaves it out, so it doesn't sync."],
     ["left alone by .bikeshedignore, root not in the list", trashedDoc(item({ state: "refused", reason: "ignored", version: "v1" })), [], ".bikeshedignore leaves it out, so it doesn't sync."],
     ["left alone by .bikeshedignore, never sent", trashedDoc(item({ state: "refused", reason: "ignored", version: undefined })), [root()], null],
     // Sent once, its status since without a version (withheld, for instance): the words of its state, never "never on GitHub".
-    ["refused after it was sent, no version now", trashedDoc(item({ state: "refused", reason: "public-repo", version: undefined, sent: true })), [root()], "Removed from GitHub with it."],
-    ["held after it was sent, no version now", trashedDoc(item({ state: "held", reason: "taken-on-github", version: undefined, sent: true })), [root()], "Bikeshed never overwrites a change made on GitHub, so it stays there for now."],
+    ["refused after it was sent, no version now", trashedDoc(item({ state: "refused", reason: "public-repo", version: undefined, sent: true })), [root()], "It's no longer on GitHub."],
+    ["held after it was sent, no version now", trashedDoc(item({ state: "held", reason: "taken-on-github", version: undefined, sent: true })), [root()], "GitHub changed it after Bikeshed last sent it, so Bikeshed takes nothing off GitHub for now."],
     ["left alone by .bikeshedignore after it was sent, no version now", trashedDoc(item({ state: "refused", reason: "ignored", version: undefined, sent: true })), [root()], ".bikeshedignore leaves it out, so it doesn't sync."],
     // Only a file of it left alone: the rest goes from GitHub with it, as any document sent in part.
     ["a file of it left alone by .bikeshedignore, root connected", trashedDoc(item({ state: "partial", reason: "ignored", detail: ["docs/guide/art.psd"], version: "v1" })), [root()], REMOVED],
     ["refused, never sent, root in the Trash", trashedDoc(item({ state: "refused", reason: "credential", version: undefined })), [inTrash(root())], null],
     ["held, never sent", trashedDoc(item({ state: "held", reason: "taken-on-github", version: undefined })), [root()], null],
-    ["held, changed on GitHub", trashedDoc(item({ state: "held", reason: "changed-on-github", version: "v1" })), [root()], "Bikeshed never overwrites a change made on GitHub, so it stays there for now."],
+    ["held, changed on GitHub", trashedDoc(item({ state: "held", reason: "changed-on-github", version: "v1" })), [root()], "GitHub changed it after Bikeshed last sent it, so Bikeshed takes nothing off GitHub for now."],
     ["a mapped root's own row", inTrash(root({ state: "paused", reason: "trashed" })), [], "Its sync with GitHub is paused while it's in the Trash."],
     ["a mapped root's own row, before its marker says so", inTrash(root()), [], "Its sync with GitHub is paused while it's in the Trash."],
     ["a document with no marker", trashedDoc(undefined), [root()], null],
@@ -742,10 +742,10 @@ describe("where an item is said to be read on GitHub", () => {
   it("says the move hints, live, for into, out of, within, and two trees", () => {
     const free = f("free", "Free");
     expect(moveWords(free, inside, folders)).toEqual(["Moving it into Plans sends it to acme/handbook on GitHub. Private: only the people with access to it on GitHub can read it."]);
-    expect(moveWords(inside, free, folders)).toEqual(["Moving it out of Plans removes it from acme/handbook on GitHub. Its history there stays."]);
+    expect(moveWords(inside, free, folders)).toEqual(["Moving it out of Plans removes it from acme/handbook on GitHub. GitHub's history keeps it."]);
     expect(moveWords(inside, root(), folders)).toEqual(["It moves on GitHub too."]);
     expect(moveWords(inside, other, folders)).toEqual([
-      "Moving it out of Plans removes it from acme/handbook on GitHub. Its history there stays.",
+      "Moving it out of Plans removes it from acme/handbook on GitHub. GitHub's history keeps it.",
       "Moving it into Notes sends it to acme/other on GitHub. Public: anyone can read it.",
     ]);
     expect(moveWords(free, null, folders)).toEqual([]);
@@ -756,13 +756,13 @@ describe("where an item is said to be read on GitHub", () => {
     const free = f("free", "Free");
     const docIn = { sync: { root: "hb", conn: "c1" } };
     // The root is readable: the repository is named. The folder itself is not, so its name is not either.
-    expect(moveWords(undefined, free, folders, docIn)).toEqual(["Moving it out of its folder removes it from acme/handbook on GitHub. Its history there stays."]);
+    expect(moveWords(undefined, free, folders, docIn)).toEqual(["Moving it out of its folder removes it from acme/handbook on GitHub. GitHub's history keeps it."]);
     // The root is not readable either: no repository is named.
-    expect(moveWords(null, free, [free], docIn)).toEqual(["Moving it out of its folder removes it from GitHub. Its history there stays."]);
+    expect(moveWords(null, free, [free], docIn)).toEqual(["Moving it out of its folder removes it from GitHub. GitHub's history keeps it."]);
     // Into a folder of the same tree it moves on GitHub too; into another, out and in.
     expect(moveWords(undefined, inside, folders, docIn)).toEqual(["It moves on GitHub too."]);
     expect(moveWords(undefined, other, folders, docIn)).toEqual([
-      "Moving it out of its folder removes it from acme/handbook on GitHub. Its history there stays.",
+      "Moving it out of its folder removes it from acme/handbook on GitHub. GitHub's history keeps it.",
       "Moving it into Notes sends it to acme/other on GitHub. Public: anyone can read it.",
     ]);
     // A document with no marker, or whose tree is being disconnected, says nothing out of it.
@@ -772,7 +772,7 @@ describe("where an item is said to be read on GitHub", () => {
     expect(moveWords(undefined, free, folders, { sync: { root: "hb", conn: "c1", via: "somewhere" } })).toEqual([]);
     expect(moveWords(f("home", "Home"), free, folders, { sync: { root: "hb", conn: "c1", via: "somewhere" } })).toEqual([]);
     // A folder the list does hold speaks for itself.
-    expect(moveWords(inside, free, folders, docIn)).toEqual(["Moving it out of Plans removes it from acme/handbook on GitHub. Its history there stays."]);
+    expect(moveWords(inside, free, folders, docIn)).toEqual(["Moving it out of Plans removes it from acme/handbook on GitHub. GitHub's history keeps it."]);
   });
 
   it("promises nothing of a tree whose mapping is being disconnected, into it, out of it or within it", () => {
@@ -848,11 +848,11 @@ describe("a document someone filed in a synced folder (ADR 0055)", () => {
   it("says a paused folder's wait, naming it by its path on GitHub, or the whole repository", () => {
     expect(itemWords("folder-paused", "held", { path: "docs/a.md", detail: ["handbook/policies"] })).toEqual({
       fact: "It waits until handbook/policies on GitHub syncs again, and its copy there stays as it is until then.",
-      fix: "Whoever manages handbook/policies can answer its question or resume it.",
+      fix: "Whoever manages handbook/policies can see why it's paused and what clears it.",
     });
     expect(itemWords("folder-paused", "held", { path: "docs/a.md" })).toEqual({
       fact: "It waits until the whole repository on GitHub syncs again, and its copy there stays as it is until then.",
-      fix: "Whoever manages the whole repository can answer its question or resume it.",
+      fix: "Whoever manages the whole repository can see why it's paused and what clears it.",
     });
     expect(attentionFact({ state: "held", reason: "folder-paused", detail: ["handbook"] })).toContain("handbook on GitHub");
   });
@@ -1098,7 +1098,7 @@ describe("what connecting a path brings in, as the last step before Connect says
   });
 
   it("says a page that won't sync by its path and its reason's fact", () => {
-    expect(previewPageLine({ path: "docs/link.md", reason: "link-on-github" })).toBe("docs/link.md: It's a link or a submodule, which Bikeshed can't bring in.");
+    expect(previewPageLine({ path: "docs/link.md", reason: "link-on-github" })).toBe("docs/link.md: It's a symbolic link, which Bikeshed can't bring in.");
     expect(previewPageLine({ path: "docs/README.md", reason: "not-a-template" })).toBe("docs/README.md: A Templates folder holds only templates, so this doesn't sync.");
     expect(previewPageLine({ path: "docs/x.md", reason: "something-new" })).toBe("docs/x.md: It doesn't come into Bikeshed.");
   });
@@ -1136,7 +1136,7 @@ describe("a synced document's file name", () => {
 
   it("is said in the Rename dialog's three lines, word for word", () => {
     expect(RENAME_LINES).toEqual({
-      title: "How it reads in Bikeshed. Changing it never renames the file.",
+      title: "The name Bikeshed lists it under. Changing it never renames the file.",
       fileName: "Its name in its folder, here and on GitHub. Changing it renames the file on GitHub too.",
       address: "Its link. Changing it never renames the file.",
     });

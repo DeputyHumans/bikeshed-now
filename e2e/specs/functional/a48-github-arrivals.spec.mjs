@@ -93,7 +93,7 @@ const PREVIEW_LINES = [
 ];
 /** sync.ts pageWords: a twin once the other came in (ruling 4b-R26), and a page in a Templates folder. */
 const takenFact = (other) => `${other} in Bikeshed already has this name, so this doesn't come in.`;
-const TAKEN_FIX = "Rename one of them.";
+const TAKEN_FIX = "Rename it on GitHub.";
 const NOT_A_TEMPLATE_FACT = "A Templates folder holds only templates, so this doesn't sync.";
 const NOT_A_TEMPLATE_FIX = "Map its folder to a Documents folder, or add it to .bikeshedignore.";
 /** app/src/components/WorkspaceList.tsx: Recent's mark on a document that arrived and was never read. */

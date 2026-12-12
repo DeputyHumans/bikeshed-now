@@ -642,7 +642,7 @@ export async function renameFile(ctx: ManagementContext, docId: string, fileName
   refuseTrashed("document", data);
   const name = typed ? (typeof fileName === "string" ? fileName.trim() : "") : untypedName(fileName, "a file's name");
   if (typed) {
-    if (name === "" || name.includes("/")) bad("a file's name is required, and is one name, not a path");
+    if (name === "" || name.includes("/")) bad("A file name can't be empty or hold a “/”.");
     const problem = portabilityProblem(name);
     if (problem) throw new ManagementError(409, `${problem} ${PORTABLE}`);
     if (kindOf(data) === "document" && typeof data.currentVersion === "string" && safeSegment(data.currentVersion)) {

@@ -382,13 +382,13 @@ async function bringOne(run: ArriveContext, unit: Unit, reserved: string | undef
     sourceEntry: compiled.sourceEntry ?? null,
     ...(loose ? { loose: { base, copies: read.copies.map((p) => relIn(base, p)), at: {} } } : { shape: "directory" as const }),
   });
-  if (recordPath !== unit.path) return lasting(invalid(`Bikeshed would keep it at ${recordPath}`));
-  for (const f of read.files) if (!inHandAt.has(f.rel)) return lasting(invalid(`Bikeshed would leave ${f.repoPath} out`));
+  if (recordPath !== unit.path) return lasting(invalid(`It would sit at ${recordPath} here, not where GitHub has it.`));
+  for (const f of read.files) if (!inHandAt.has(f.rel)) return lasting(invalid(`It would leave ${f.repoPath} out.`));
   const gitOf: Record<string, { gitSha: string; text: boolean }> = {};
   for (const { repoPath, rel } of layout.paths) {
     const data = inHandAt.get(rel);
     const e = run.read.github.get(repoPath);
-    if (!data || !imported(e) || gitBlobSha(data) !== e!.sha) return lasting(invalid(`Bikeshed would send ${repoPath} back to GitHub changed`));
+    if (!data || !imported(e) || gitBlobSha(data) !== e!.sha) return lasting(invalid(`It would send ${repoPath} back to GitHub changed.`));
     gitOf[createHash("sha256").update(data).digest("hex")] = { gitSha: e!.sha, text: isUtf8Text(data) };
   }
   // A copy's bytes are known as the send keys them too, so it reads none of them back to compare.

@@ -424,7 +424,7 @@ describe("managing a connection", () => {
       "docs/handbook/leave.md: There's already a file at docs/handbook/leave.md on GitHub that Bikeshed didn't put there, and Bikeshed won't overwrite it.",
       "docs/handbook/keys: docs/handbook/keys/AGENTS.md looks like it holds a password or key, so none of this document goes to GitHub.",
       "docs/handbook/Q1: plans/d00.md: A folder above it, docs/handbook/Q1: plans, has a name GitHub can't use, so none of this document goes there.",
-      "docs/handbook/plan.md: Its name on GitHub clashes with another item's in the same folder, so it isn't sent.",
+      "docs/handbook/plan.md: Its name on GitHub is already taken in its folder, by another item or by one in the Trash, so it isn't sent.",
       "docs/handbook/odd: GitHub can't take these file names, so they stay in Bikeshed: docs/handbook/odd/a:b.txt and docs/handbook/odd/c?d.txt. The rest of the document is on GitHub.",
       "docs/handbook/film: docs/handbook/film/film.mp4 is over GitHub's 100 MB limit, so it stays in Bikeshed. The rest of the document is on GitHub.",
       "docs/handbook/deep: Its files' paths on GitHub are too long for Bikeshed to keep track of, so none of it goes there.",
@@ -479,14 +479,14 @@ describe("managing a connection", () => {
     expect(shown).toEqual([
       "docs/handbook/README.md: A Templates folder holds only templates, so this doesn't sync.Map its folder to a Documents folder, or add it to .bikeshedignore.",
       "docs/handbook/a.md: docs/handbook/a.md was changed on GitHub after Bikeshed last sent it. Bikeshed never overwrites a change made there, so this document's newer versions stay here for now.",
-      "docs/handbook/plan.md: plan in Bikeshed already has this name, so this doesn't come in.Rename one of them.",
+      "docs/handbook/plan.md: plan in Bikeshed already has this name, so this doesn't come in.Rename it on GitHub.",
       "docs/handbook/dana: The person who connected this folder can't add documents to Policies.Give them edit access to it.",
       "docs/handbook/odd: Bikeshed can't take it as it is: its entry is missing.Fix it on GitHub.",
-      "docs/handbook/slow.md: GitHub didn't hand it over in time, so it comes in later.Choose Sync now to try again.",
+      "docs/handbook/slow.md: Bikeshed couldn't read it from GitHub, so it comes in later.Bikeshed tries again within the hour, or at once when you choose Sync now.",
       "docs/handbook/new: It doesn't come into Bikeshed.",
     ]);
     // The fix is its own line; a page links to its place on GitHub by the server's address, and a document has no link of its own.
-    expect(within(row).getAllByText("Rename one of them.")[0].className).toBe("sync-attention-fix");
+    expect(within(row).getAllByText("Rename it on GitHub.")[0].className).toBe("sync-attention-fix");
     const links = within(row).getAllByRole("link").map((a) => [a.textContent, a.getAttribute("href")]);
     expect(links).toContainEqual(["docs/handbook/README.md", "https://ghe.example.com/acme/handbook/tree/main/docs/handbook/README.md"]);
     expect(links.map(([t]) => t)).not.toContain("docs/handbook/a.md");
@@ -666,7 +666,7 @@ describe("managing a connection", () => {
     mount({ kind: "open" }, trashed, [trashed]);
     expect(await screen.findByText(/Handbook syncs with docs\/handbook on main of acme\/handbook\./)).toBeTruthy();
     expect(screen.getByText("Paused. Handbook is in the Trash. Restore it.")).toBeTruthy();
-    expect(screen.getByText(/Only the folder's owner can change how it syncs\./)).toBeTruthy();
+    expect(screen.getByText(/Only the folder's owner, or the person who connected it, can change how it syncs\./)).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Pause|Resume|Sync now|Remove|Disconnect/ })).toBeNull();
   });
 

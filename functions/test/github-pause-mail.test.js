@@ -288,17 +288,36 @@ test("the branch-gone sentence starts with a capital when the root names no bran
   assert.match(pauseWhy("branch-gone", { folder: "Handbook", repo: "acme/handbook", branch: "main" }), /^main is gone from acme\/handbook\. /);
 });
 
-test("the sync paused email links no email preferences, which don't govern it; the others still do", async () => {
+test("the sync paused email links no email preferences, which don't govern it, and a comment's notice, which they do, still links them", async () => {
   const { render } = await import("@react-email/render");
   const React = require("react");
   const { SyncPaused } = require("../lib/email/templates/SyncPaused.js");
-  const { Invite } = require("../lib/email/templates/Invite.js");
+  const { CommentNotice } = require("../lib/email/templates/CommentNotice.js");
   const paused = await render(React.createElement(SyncPaused, { origin: ORIGIN, folder: "Handbook", repo: "acme/handbook", branch: "main", reason: "archived", url: `${ORIGIN}/folder/f1` }));
   assert.ok(!paused.includes("Manage email preferences"), "the sync paused email links preferences");
   assert.ok(!paused.includes(`${ORIGIN}/account`));
   assert.ok(paused.includes("Bikeshed sends at most one a day for each folder."));
-  const invite = await render(React.createElement(Invite, { origin: ORIGIN, inviterEmail: "bo@example.com", subjectTitle: "Plan", kind: "document", role: "viewer", url: `${ORIGIN}/d/plan` }));
-  assert.ok(invite.includes("Manage email preferences"), "the layout still links them by default");
+  const notice = await render(React.createElement(CommentNotice, { origin: ORIGIN, authorEmail: "bo@example.com", docTitle: "Plan", quote: "Plan", body: "Hm.", url: `${ORIGIN}/d/plan` }));
+  assert.ok(notice.includes("Manage email preferences"), "the layout still links them by default");
+});
+
+test("an invitation, a verification code and a Trash deletion code link no email preferences, since none govern them", async () => {
+  const { render } = await import("@react-email/render");
+  const React = require("react");
+  const { Invite, inviteText } = require("../lib/email/templates/Invite.js");
+  const { Verify } = require("../lib/email/templates/Verify.js");
+  const { PurgeCode } = require("../lib/email/templates/PurgeCode.js");
+  const invite = { origin: ORIGIN, inviterEmail: "bo@example.com", subjectTitle: "Plan", kind: "document", role: "viewer", url: `${ORIGIN}/d/plan` };
+  const sent = {
+    invite: await render(React.createElement(Invite, invite)),
+    inviteText: inviteText(invite),
+    verify: await render(React.createElement(Verify, { origin: ORIGIN, code: "123456", minutes: 15 })),
+    purge: await render(React.createElement(PurgeCode, { origin: ORIGIN, code: "123456", minutes: 15, what: "Plan" })),
+  };
+  for (const [name, body] of Object.entries(sent)) {
+    assert.ok(!body.includes("Manage email preferences"), `${name} links email preferences`);
+    assert.ok(!body.includes(`${ORIGIN}/account`), `${name} links the account page`);
+  }
 });
 
 test("githubFolderWrites binds the email key, or a deployed pause could never mail", () => {

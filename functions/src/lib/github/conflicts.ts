@@ -278,9 +278,9 @@ export function pullBody(args: { fileName: string; branch: string; kind: "change
   const branch = codeSpan(args.branch);
   if (args.kind === "taken" && args.folder !== undefined) {
     return [
-      `${fileName} is new in Bikeshed, and ${branch} has a folder of the same name, ${codeSpan(args.folder)}, whose files differ from it, so Bikeshed put its copy here instead of over it.`,
+      `${fileName} is new in Bikeshed, and ${branch} already has a folder with its name, ${codeSpan(args.folder)}, holding different files, so Bikeshed put its copy here instead of over that folder.`,
       "",
-      "- **Merge** to make Bikeshed's copy the folder there, deleting the files this pull request deletes from it. What you merge becomes the next version in Bikeshed.",
+      "- **Merge** to make Bikeshed's copy that folder. The files this pull request deletes are deleted from it. What you merge becomes the next version in Bikeshed.",
       `- **Close** to keep the folder on ${branch} as it is. It becomes the document's next version in Bikeshed.`,
       "",
       `To keep both, rename the folder on ${branch}, then close this.`,
@@ -300,7 +300,7 @@ export function pullBody(args: { fileName: string; branch: string; kind: "change
     `${fileName} changed in Bikeshed and on ${branch} since the two last agreed, so Bikeshed put its copy here instead of over yours.`,
     "",
     "- **Merge** to keep Bikeshed's changes. Resolve any conflicts here first: what you merge becomes the next version in Bikeshed.",
-    `- **Close** to keep the copy on ${branch}. It becomes the next version in Bikeshed${args.draft ? ", and the edits not yet published there that this carries are dropped" : ""}.`,
+    `- **Close** to keep the copy on ${branch}. It becomes the next version in Bikeshed${args.draft ? ", and the edits it carries that weren't yet published in Bikeshed are dropped" : ""}.`,
     "",
     "Both copies stay in the history either way. New versions made in Bikeshed while this is open are added here.",
   ].join("\n");

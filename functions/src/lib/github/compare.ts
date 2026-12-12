@@ -58,7 +58,7 @@ const AT_ONCE = 8;
  */
 export const CONNECT_DEADLINE_MS = 40_000;
 /** What a mapping not reached by the deadline is refused with, in connect and in each of the preview's rows. */
-export const CONNECT_TOO_LONG = "Connecting these folders together takes longer than one request may. Connect fewer at once.";
+export const CONNECT_TOO_LONG = "Checking these folders against GitHub takes too long. Connect fewer at a time, or connect an empty folder.";
 
 let clock: () => number = () => Date.now();
 /** The clock connecting's deadline is kept by, in milliseconds; null puts back the real one. For tests. */
@@ -480,7 +480,7 @@ export async function compared(
     admin.storage().bucket(bucketName()) as unknown as ListingBucket & { file(key: string): { download(): Promise<[Buffer]> } };
   const tooMany = `${name} and ${named(f.path, repo.fullName)} on ${branch} share too many pages to compare while connecting. Connect an empty folder, or move some documents out first.`;
   const tree = await treeOf(db, f, gh, view.ignored, bucket, budget, deadline);
-  if (tree === TOO_MANY_LISTED) return `${name} holds too many documents to compare with ${named(f.path, repo.fullName)} on ${branch} while connecting. Connect an empty folder, or move some documents out first.`;
+  if (tree === TOO_MANY_LISTED) return `${name} holds too many documents to compare with ${named(f.path, repo.fullName)} on ${branch} while connecting, counting those in the Trash. Connect an empty folder, or first move some documents out or delete some in the Trash for good.`;
   if (tree === PAST_DEADLINE) return CONNECT_TOO_LONG;
 
   /** What refuses by name, by Bikeshed's path: the first in path order is said. */

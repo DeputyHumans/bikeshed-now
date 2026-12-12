@@ -203,14 +203,14 @@ test("a refusal's words show each control character and say what is wrong with e
   ]);
   assert.deepEqual(renameFirst(problems), {
     error: "Some folder names won't work on every computer that clones the repository. Rename these first: " +
-      "Handbook/Draft. — can't end with “.”; Handbook/Notes  — can't end with a space; Handbook/PLAN and Handbook/Plan — the same name, ignoring capital letters; " +
+      "Handbook/Draft. — can't end with “.”; Handbook/Notes  — can't end with a space; Handbook/PLAN and Handbook/Plan — has the same name as a folder beside it, ignoring capital letters; " +
       "Handbook/Tab\\u{9}here — can't contain control characters, such as a tab or a line break.",
     names: ["Handbook/Draft.", "Handbook/Notes ", "Handbook/PLAN and Handbook/Plan", "Handbook/Tab\there"],
     folders: [
       { id: "d", name: "Draft.", why: "can't end with “.”" },
       { id: "s", name: "Notes ", why: "can't end with a space" },
-      { id: "b", name: "PLAN", why: "the same name, ignoring capital letters" },
-      { id: "a", name: "Plan", why: "the same name, ignoring capital letters" },
+      { id: "b", name: "PLAN", why: "has the same name as a folder beside it, ignoring capital letters" },
+      { id: "a", name: "Plan", why: "has the same name as a folder beside it, ignoring capital letters" },
       { id: "t", name: "Tab\there", why: "can't contain control characters, such as a tab or a line break" },
     ],
   });
@@ -629,8 +629,8 @@ test("the fileName op refuses a wrong extension, a reserved stem, a path and a n
     ["hb-guide", "guide", 409, "A Markdown document's file name ends in .md or .markdown."],
     ["the-page", "page.md", 409, "An HTML document's file name ends in .html or .htm."],
     ["hb-guide", "CON.md", 409, UNPORTABLE("A name can't be “CON”, with or without an extension, because Windows keeps it for itself.")],
-    ["hb-guide", "a/b.md", 400, "a file's name is required, and is one name, not a path"],
-    ["hb-guide", "   ", 400, "a file's name is required, and is one name, not a path"],
+    ["hb-guide", "a/b.md", 400, "A file name can't be empty or hold a “/”."],
+    ["hb-guide", "   ", 400, "A file name can't be empty or hold a “/”."],
     ["hb-guide", "Travel.md", 409, DOC_BY_DOC("travel.md")],
     ["hb-guide", "TRAVEL.markdown", 409, DOC_BY_DOC("travel.md")],
     ["hb-guide", "reports.md", 409, DOC_BY_FOLDER("Reports")],

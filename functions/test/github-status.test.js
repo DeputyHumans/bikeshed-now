@@ -72,7 +72,7 @@ test("statusFor: the first row that applies, in its words", () => {
   assert.deepEqual(t({ notSynced: 3 }), { state: "failure", description: "Bikeshed: 3 not synced" });
   assert.deepEqual(t({ notSynced: 1, waiting: 2, arriving: 40 }), { state: "failure", description: "Bikeshed: 1 not synced, 2 waiting" });
   assert.deepEqual(t({ paused: ["docs"], notSynced: 3, waiting: 1 }), { state: "error", description: "Bikeshed paused docs" });
-  assert.deepEqual(t({ paused: [""] }), { state: "error", description: "Bikeshed paused /" }, "the repository's root is /");
+  assert.deepEqual(t({ paused: [""] }), { state: "error", description: "Bikeshed paused the whole repository" }, "the repository's root is the whole repository");
   assert.deepEqual(t({ paused: ["docs", "site"] }), { state: "error", description: "Bikeshed paused 2 folders" });
   assert.deepEqual(t({ leftBehind: 4 }), { state: "success", description: "Synced with Bikeshed; 4 open comments stay on earlier versions" });
   assert.deepEqual(t({ waiting: 1, leftBehind: 1 }), { state: "pending", description: "Bikeshed: 1 waiting; 1 open comment stays on an earlier version" });

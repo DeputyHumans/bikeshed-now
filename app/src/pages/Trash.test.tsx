@@ -194,7 +194,7 @@ describe("the Trash page", () => {
       });
       expect(said("Keys")).toEqual([]);
       // Refused with an earlier version on GitHub: that version goes, and Restore would be refused again.
-      expect(said("Older")).toEqual(["Removed from GitHub with it."]);
+      expect(said("Older")).toEqual(["It's no longer on GitHub."]);
     });
   });
 

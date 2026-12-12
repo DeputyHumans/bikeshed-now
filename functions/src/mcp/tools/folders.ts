@@ -140,7 +140,7 @@ export const FOLDER_TOOLS: ToolDefinition[] = [
       "who can edit, the teams it is shared with, named only for teams you are in, and `throughFolders` when a link or a public level opens it to people beyond them. " +
       "Nobody is emailed when a document is filed, so tell the person who will be able to read it before you file it here. " +
       "With `k`, a folder shared with you by link instead lists one level of what it holds, to read: its subfolders and documents. " +
-      "A folder synced with GitHub says its repository, branch, path and how many documents beneath it need attention (`github`).",
+      "A folder synced with GitHub says its repository, branch, path and how many items beneath it need attention: documents not on GitHub as they are here, and pages on GitHub that didn't come in (`github`).",
     inputSchema: {
       type: "object",
       required: ["id"],
@@ -314,7 +314,7 @@ export const FOLDER_TOOLS: ToolDefinition[] = [
         fileName: {
           type: "string",
           description:
-            "The new file name of a document in a folder synced with GitHub, its editors' alone: one name that works on every computer, ending in its format's extension (.md for Markdown, .html for HTML). Sent on its own, without title or address. Optional.",
+            "The new file name of a document in a folder synced with GitHub, its editors' alone: one name that works on every computer; a Markdown document's ends in .md or .markdown, an HTML document's in .html or .htm. Sent on its own, without title or address. Optional.",
         },
       },
     },
@@ -324,7 +324,7 @@ export const FOLDER_TOOLS: ToolDefinition[] = [
       const asksFile = args.fileName !== undefined;
       // A file name is renamed by renameFile, which checks inside itself, so it can't join "both are checked before either
       // changes" below: it goes on its own, refused with anything else before anything is read.
-      if (asksFile && (asksTitle || asksAddress)) throw new Error("rename the file on its own: a file name changes apart from a title or an address");
+      if (asksFile && (asksTitle || asksAddress)) throw new Error("rename the file on its own, without a title or an address");
       if (!asksTitle && !asksAddress && !asksFile) throw new Error("send title, address or both, or fileName on its own");
       // Whoever may edit may retitle, as in the workspace list, which takes no
       // link key either (POST /organize); the address is the owner's alone.

@@ -468,12 +468,12 @@ test("a folder name in a tree that won't work in a clone, or that a folder besid
   assert.deepEqual(answer(r), {
     status: 409,
     body: {
-      error: `${RENAME_FIRST}Handbook/Notes and Handbook/notes — the same name, ignoring capital letters; Handbook/Reports/Q1:Q2 — can't contain “:”.`,
+      error: `${RENAME_FIRST}Handbook/Notes and Handbook/notes — has the same name as a folder beside it, ignoring capital letters; Handbook/Reports/Q1:Q2 — can't contain “:”.`,
       names: ["Handbook/Notes and Handbook/notes", "Handbook/Reports/Q1:Q2"],
       // Each folder to rename, by id: both of a pair, and the one deep in the tree.
       folders: [
-        { id: "hb-notes", name: "Notes", why: "the same name, ignoring capital letters" },
-        { id: "hb-notes2", name: "notes", why: "the same name, ignoring capital letters" },
+        { id: "hb-notes", name: "Notes", why: "has the same name as a folder beside it, ignoring capital letters" },
+        { id: "hb-notes2", name: "notes", why: "has the same name as a folder beside it, ignoring capital letters" },
         { id: "hb-q", name: "Q1:Q2", why: "can't contain “:”" },
       ],
     },
@@ -1535,7 +1535,7 @@ test("connecting lists at most 2,000 documents of a tree: one more refuses befor
     w.push({ "notes/README.md": "# Notes\n", "notes/other.md": "# Other\n" });
     return { w, body };
   };
-  const words = "Plain holds too many documents to compare with notes on main while connecting. Connect an empty folder, or move some documents out first.";
+  const words = "Plain holds too many documents to compare with notes on main while connecting, counting those in the Trash. Connect an empty folder, or first move some documents out or delete some in the Trash for good.";
   for (const filed of [1, 3]) {
     const at = holding(2000, filed);
     assert.equal((await at.w.op({ op: "preview", ...at.body })).body.rows[0].refusal, undefined, `2,000 are compared, ${filed} filed`);
@@ -1806,7 +1806,7 @@ test("a document filed in many folders counts once per query towards the cap, so
   const listing = { placedIn: shelves, placements: shelves.map((folderId) => ({ folderId, byUid: "u-ana", at: sync.at })) };
   for (let i = 0; i < 300; i++) w.store.set(`docs/filed${String(i).padStart(3, "0")}`, { title: `Filed ${i}`, folderId: "elsewhere", ownerUid: "u-ana", ownerEmail: "ana@example.com", ...listing });
   const reads = countReads(w);
-  const words = "Plain holds too many documents to compare with notes on main while connecting. Connect an empty folder, or move some documents out first.";
+  const words = "Plain holds too many documents to compare with notes on main while connecting, counting those in the Trash. Connect an empty folder, or first move some documents out or delete some in the Trash for good.";
   assert.equal((await w.op({ op: "preview", ...body })).body.rows[0].refusal, words);
   const filedReads = reads.filter((r) => r.field === "placedIn").reduce((n, r) => n + r.size, 0);
   const { CONNECT_LIST_DOCS } = require("../lib/lib/github/compare.js");
@@ -1935,7 +1935,7 @@ function threeMappings(t) {
 test("a request past the deadline refuses connect with the deadline words, and preview gives those words to every row it didn't reach", async (t) => {
   const { CONNECT_DEADLINE_MS } = require("../lib/lib/github/compare.js");
   assert.equal(CONNECT_DEADLINE_MS, 40_000);
-  const WORDS = "Connecting these folders together takes longer than one request may. Connect fewer at once.";
+  const WORDS = "Checking these folders against GitHub takes too long. Connect fewer at a time, or connect an empty folder.";
   const unreached = (folderId, path) => ({ folderId, path, counts: NONE, notSynced: [], refusal: WORDS });
 
   // Between mappings: Plain is judged in time, its bytes read as the deadline passes, and the two after it are not reached.
@@ -1987,7 +1987,7 @@ test("a request inside the deadline connects as before", async (t) => {
 
 test("the folder reads before the first mapping is judged aren't cut short by the deadline: one that passes it is refused at the first check, before anything is listed or read (as ruled)", async (t) => {
   const { CONNECT_DEADLINE_MS } = require("../lib/lib/github/compare.js");
-  const WORDS = "Connecting these folders together takes longer than one request may. Connect fewer at once.";
+  const WORDS = "Checking these folders against GitHub takes too long. Connect fewer at a time, or connect an empty folder.";
   for (const op of ["connect", "preview"]) {
     const { w, body, jump, clock } = threeMappings(t);
     jump("never", 0);
@@ -2042,7 +2042,7 @@ test("a last mapping whose judging ends past the deadline still connects: the de
 
 test("the deadline passing while one folder's bytes are read stops the reading: that folder isn't reached, though bytes were read", async (t) => {
   const { CONNECT_DEADLINE_MS } = require("../lib/lib/github/compare.js");
-  const WORDS = "Connecting these folders together takes longer than one request may. Connect fewer at once.";
+  const WORDS = "Checking these folders against GitHub takes too long. Connect fewer at a time, or connect an empty folder.";
   const { w, body, jump } = threeMappings(t);
   // Plain holds a second document GitHub has the same: two files to read, and the clock passes the deadline at the first download.
   w.publish("one-more", "plain", { title: "One more", ...sync.md("# One more\n"), legacy: true });
@@ -2058,7 +2058,7 @@ test("the deadline passing while one folder's bytes are read stops the reading: 
 
 test("the deadline passing while one folder's versions are listed stops the listing, and refuses before anything is judged", async (t) => {
   const { CONNECT_DEADLINE_MS } = require("../lib/lib/github/compare.js");
-  const WORDS = "Connecting these folders together takes longer than one request may. Connect fewer at once.";
+  const WORDS = "Checking these folders against GitHub takes too long. Connect fewer at a time, or connect an empty folder.";
   const { w, body, jump } = threeMappings(t);
   // Plain's second document is on GitHub only in another letter case: listed, it would refuse by name, and needs no byte read.
   w.publish("case", "plain", { title: "Case", ...sync.md("# Case\n"), legacy: true });
@@ -2083,7 +2083,7 @@ test("the deadline passing while one folder's versions are listed stops the list
 
 test("the deadline passing while a tree's documents at home are listed stops that listing", async (t) => {
   const { CONNECT_DEADLINE_MS, setConnectClock } = require("../lib/lib/github/compare.js");
-  const WORDS = "Connecting these folders together takes longer than one request may. Connect fewer at once.";
+  const WORDS = "Checking these folders against GitHub takes too long. Connect fewer at a time, or connect an empty folder.";
   const { w, body } = threeMappings(t);
   // 31 subfolders of Plain: its documents at home are asked for 30 folders at a time, in two queries.
   for (let i = 0; i < 31; i++) inPlain(w, `sub${String(i).padStart(2, "0")}`, `Sub ${i}`);

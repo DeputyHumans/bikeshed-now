@@ -86,7 +86,7 @@ export const E2E_FILE_TIMEOUT_MS = 1500 * SECOND;
 
 const onGitHubIn = (repo) => `On GitHub in ${repo}.`;
 const needAttention = (n) => (n === 1 ? "1 needs attention" : `${n} need attention`);
-const rollupWhy = (n, name) => (n === 1 ? `1 document in ${name} isn't on GitHub as it is here. Open it to see why.` : `${n} documents in ${name} aren't on GitHub as they are here. Open them to see why.`);
+const rollupWhy = (n, name) => (n === 1 ? `1 item in ${name} needs attention: a document that isn't on GitHub as it is here, or a page on GitHub that didn't come in.` : `${n} items in ${name} need attention: documents that aren't on GitHub as they are here, or pages on GitHub that didn't come in.`);
 /** A conflict's fact, its pull request's number known, its fix, and its chip's accessible name (app/src/workspace/sync.ts). */
 const conflictFact = (n) => `It changed in Bikeshed and on GitHub. Pull request #${n} on GitHub has Bikeshed's copy.`;
 const CONFLICT_FIX = "Merge it to keep Bikeshed's changes, or close it to keep GitHub's.";
@@ -95,7 +95,7 @@ const conflictName = (n) => `Changed on both sides, in pull request #${n}`;
 const CREDENTIAL_CHIP = "A file looks like it holds a password or key, so none of this document goes to GitHub.";
 const SYNCING = "This version is on its way to GitHub.";
 const PRIVATE = "Private: only the people with access to it on GitHub can read it.";
-const outOf = (name, repo) => `Moving it out of ${name} removes it from ${repo} on GitHub. Its history there stays.`;
+const outOf = (name, repo) => `Moving it out of ${name} removes it from ${repo} on GitHub. GitHub's history keeps it.`;
 const TRASH_LINE = "Removed from GitHub with it. Restore sends it back.";
 /** A conflict's first button, before Open on GitHub ↗ to GitHub's copy (app/src/workspace/sync.ts pullButton). */
 const openPull = (n) => `Open pull request #${n}`;

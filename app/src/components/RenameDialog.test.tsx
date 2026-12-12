@@ -381,7 +381,7 @@ describe("the address, for its owner", () => {
 });
 
 describe("a synced document's file name (SPEC §27)", () => {
-  const TITLE_LINE = "How it reads in Bikeshed. Changing it never renames the file.";
+  const TITLE_LINE = "The name Bikeshed lists it under. Changing it never renames the file.";
   const FILE_LINE = "Its name in its folder, here and on GitHub. Changing it renames the file on GitHub too.";
   const ADDRESS_LINE = "Its link. Changing it never renames the file.";
   const name = () => screen.getByLabelText("File name") as HTMLInputElement;
