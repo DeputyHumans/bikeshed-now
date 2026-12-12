@@ -140,6 +140,13 @@ test("a pipe anywhere in a table cell stays in its cell, and the cells after it 
   }
 });
 
+test("a comment in a table cell keeps the spaces beside it, and one outside a table its own lines", () => {
+  for (const cell of ["one <!-- c --> two", "one<!-- c -->two", "<!-- c --> x", "x <!-- a \\| b -->", "**b** <!----> y"]) {
+    const src = `| h | k |\n| --- | --- |\n| ${cell} | z |\n\nUnder.\n\n<!-- apart -->\n`;
+    assert.equal(htmlToMarkdown(renderMarkdown(src).html), src, cell);
+  }
+});
+
 test("a cell the editor left blocks in is still one row", () => {
   const table = (cell) => `<table><thead><tr><th>a</th><th>b</th></tr></thead><tbody><tr><td>${cell}</td><td>keep me</td></tr></tbody></table>`;
   assert.equal(htmlToMarkdown(table("<p>x</p><p>y | z</p>")), "| a | b |\n| --- | --- |\n| x<br>y \\| z | keep me |\n");

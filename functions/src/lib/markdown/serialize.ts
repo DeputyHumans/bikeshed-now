@@ -476,11 +476,19 @@ function createService(): TurndownService {
  * output: markdown-it escapes `<` to `&lt;` inside code spans and fenced
  * blocks, so a comment written INSIDE code is not a comment node and does not
  * match. The only `<!--` left in the rendered HTML is a real one.
+ *
+ * In a table cell the placeholder is a `<span>`: the comment stays on the line
+ * there, and turndown would take the spaces beside a block away.
  */
 function parkComments(html: string): string {
-  return html.replace(/<!--([\s\S]*?)-->/g, (_all, body: string) => {
-    const encoded = Buffer.from(body, "utf8").toString("base64");
-    return `<div ${COMMENT_ATTR}="1">${COMMENT_SENTINEL}${encoded}</div>`;
+  let inCell = false;
+  return html.replace(/<!--([\s\S]*?)-->|<(\/?)t[dh](?=[\s>])/gi, (all, body: string | undefined, close: string | undefined) => {
+    if (body === undefined) {
+      inCell = close === "";
+      return all;
+    }
+    const tag = inCell ? "span" : "div";
+    return `<${tag} ${COMMENT_ATTR}="1">${COMMENT_SENTINEL}${toBase64(body)}</${tag}>`;
   });
 }
 
