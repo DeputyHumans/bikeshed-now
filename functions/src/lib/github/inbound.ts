@@ -2,6 +2,7 @@
 // What a push changed in documents Bikeshed already syncs, decided from both sides and the record between them (SPEC §27).
 
 import { isLeftOut, safeBundleRelPath } from "../bundle";
+import { PathIndex, SortedPaths } from "./directories";
 import { DESIGN_WRITTEN, directoryOf } from "./layout";
 import { nameKey } from "./names";
 
@@ -495,7 +496,7 @@ const dirOf = (p: string) => p.slice(0, Math.max(p.lastIndexOf("/"), 0));
 const baseOf = (p: string) => p.slice(p.lastIndexOf("/") + 1);
 /** Strictly beneath a directory, the repository root `""` included. */
 const beneath = (dir: string, p: string) => (dir === "" ? p !== "" : p.startsWith(dir + "/"));
-const keyOf = (p: string) => p.split("/").map(nameKey).join("/");
+const keyOf = (p: string) => nameKey(p);
 const imported = (e: InboundEntry) => e.type === "blob" && IMPORTED_MODES.includes(e.mode);
 
 /** A document's files by the path its version gives each, with where each is on the branch. */
@@ -524,28 +525,22 @@ type Decision =
   | { kind: "revise"; revise: Revise; met?: string; settle?: { place: string } }
   | { kind: "relocate"; target: string; revise: Revise | null; from: string; followed?: string };
 
-/** The branch's entries in path order, so what lies beneath a directory is one contiguous run. */
+/** The branch's entries, by path and by directory. */
 class Branch {
-  private sorted: string[];
+  private paths: SortedPaths;
   constructor(private entries: Map<string, InboundEntry>) {
-    this.sorted = [...entries.keys()].sort(byString);
+    this.paths = new SortedPaths(entries.keys());
   }
   get(path: string) {
     return this.entries.get(path);
   }
-  /** Every entry strictly beneath `dir`, by its exact spelling. */
+  /** Every entry strictly beneath `dir`, by its exact spelling, in path order. */
   beneath(dir: string): [string, InboundEntry][] {
-    const prefix = dir === "" ? "" : dir + "/";
-    let lo = 0;
-    let hi = this.sorted.length;
-    while (lo < hi) {
-      const mid = (lo + hi) >>> 1;
-      if (this.sorted[mid] < prefix) lo = mid + 1;
-      else hi = mid;
-    }
-    const out: [string, InboundEntry][] = [];
-    for (let i = lo; i < this.sorted.length && this.sorted[i].startsWith(prefix); i++) out.push([this.sorted[i], this.entries.get(this.sorted[i])!]);
-    return out;
+    return this.paths.beneath(dir).map((p) => [p, this.entries.get(p)!]);
+  }
+  /** Whether there is one. */
+  any(dir: string): boolean {
+    return this.paths.any(dir);
   }
 }
 
@@ -811,10 +806,16 @@ function scopeOf(input: InboundInput): Scope {
   }
 
   /** Where Bikeshed has a document now, laid out as the send lays it out; undefined when its folder isn't known. */
-  const currentPath = (doc: InboundDoc): string | undefined => {
+  const placeOf = (doc: InboundDoc): string | undefined => {
     const f = folders.get(doc.folder);
     if (!f) return undefined;
     return doc.shape === "file" ? join(f.dir, doc.fileName) : join(f.dir, directoryOf(doc.kind, doc.fileName));
+  };
+  /** The same, worked out once for each: every folder above a document asks (`wholeFolderMoves`). */
+  const places = new Map<InboundDoc, string | undefined>();
+  const currentPath = (doc: InboundDoc): string | undefined => {
+    if (!places.has(doc)) places.set(doc, placeOf(doc));
+    return places.get(doc);
   };
   /**
    * A directory's files over GitHub's 100 MB limit that its record never named (`tooLarge`), since none of them ever went, where
@@ -882,21 +883,17 @@ function scopeOf(input: InboundInput): Scope {
   const add = (map: Map<string, Set<string>>, key: string, id: string) => (map.get(key) ?? map.set(key, new Set()).get(key)!).add(id);
   const folderDirs = new Map<string, Set<string>>();
   for (const [id, f] of folders) add(folderDirs, keyOf(f.dir), id);
-  const named = new Map<string, Set<string>>();
-  const mains = new Map<string, Set<string>>();
-  const around = new Map<string, Set<string>>();
+  const named = new PathIndex<{ key: string; docId: string }>();
+  const mains = new PathIndex<{ key: string; docId: string }>();
   for (const [docId, rec] of records) {
     // A pull request's record alone, for a document never sent, names no file: its `path` is only where the pull request opened, and
     // a rename landing there is weighed as it is with no record at all (ruling 5a-R42).
     if (Object.keys(rec.paths ?? {}).length === 0 && rec.version === null) continue;
     for (const p of [rec.path, ...Object.keys(rec.paths ?? {})]) {
       if (typeof p !== "string" || p === "") continue;
-      const key = keyOf(p);
-      add(named, key, docId);
-      const parts = key.split("/");
-      for (let i = 1; i < parts.length; i++) add(around, parts.slice(0, i).join("/"), docId);
+      named.add({ key: keyOf(p), docId });
     }
-    if (typeof rec.path === "string" && rec.path !== "") add(mains, keyOf(rec.path), docId);
+    if (typeof rec.path === "string" && rec.path !== "") mains.add({ key: keyOf(rec.path), docId });
   }
   /**
    * Whether a rename may not land at `place`, in any letter case: it is a
@@ -906,12 +903,9 @@ function scopeOf(input: InboundInput): Scope {
    */
   const refusedPlace = (place: string, own: ReadonlySet<string>, folder?: string): boolean => {
     const key = keyOf(place);
-    const other = (ids: Set<string> | undefined) => !!ids && [...ids].some((id) => !own.has(id));
+    const other = (named: { docId: string }) => !own.has(named.docId);
     if ([...(folderDirs.get(key) ?? [])].some((id) => id !== folder)) return true;
-    if (other(named.get(key)) || other(around.get(key))) return true;
-    const parts = key.split("/");
-    for (let i = 1; i < parts.length; i++) if (other(mains.get(parts.slice(0, i).join("/")))) return true;
-    return false;
+    return named.someFrom(key, other) || mains.someAbove(key, other);
   };
 
   return { branch, ignored, mappings, docs, records, folders, renames, landing, insideOwn, restingAt, waitsFor, lists, remembered: new Map(Object.entries(input.parked ?? {})), currentPath, bikeshedChanged, unsentLarge, keptCopies, mayFollow, chain, subFolders, subDocs, mappingOfFolder, refusedPlace };
@@ -985,23 +979,40 @@ function partition(s: Scope): { decided: Decided[]; left: [string, InboundRecord
 
 /** The folders GitHub moved whole, each with its new directory, and where each document in one goes with it. */
 function wholeFolderMoves(s: Scope, decided: Decided[], alone: ReadonlySet<string>): { movedFolders: Map<string, string>; folderTarget: Map<string, string> } {
-  const { branch, ignored, docs, records, folders, renames, insideOwn, currentPath, bikeshedChanged, keptCopies, chain, subFolders, subDocs, mappingOfFolder, refusedPlace } = s;
+  const { branch, ignored, docs, records, folders, renames, insideOwn, currentPath, bikeshedChanged, keptCopies, subFolders, subDocs, mappingOfFolder, refusedPlace } = s;
   const folderTarget = new Map<string, string>();
   /** The moved folders, by id, with their new directory. */
-  const movedFolders = new Map<string, string>();
-  for (const id of [...folders.keys()].sort(byString)) {
+  const moved = new Map<string, string>();
+  // Only the outermost moves: a folder inside one that moves goes with it, so the ones above are read first, and nothing in one that
+  // moves is read at all.
+  const within = new Set<string>();
+  /** A document Bikeshed neither moved nor changed since its record, and whose rename doesn't wait: what every folder above it asks. */
+  const still = new Map<string, boolean>();
+  const isStill = ([docId, doc, rec]: Decided): boolean => {
+    let is = still.get(docId);
+    if (is === undefined) {
+      // One whose rename waits, in the Trash too, keeps where GitHub has it: moved with the folder, its record would name a place
+      // GitHub has nothing of it, and the conflict GitHub's copy is would be forgotten (rulings R72, 4b-R55). One Bikeshed moved
+      // since its record is decided where Bikeshed has it, and one it changed on its own.
+      is = rec.moved === undefined && (!doc.live || (currentPath(doc) === rec.path && !bikeshedChanged(doc, rec) && keptCopies(doc, rec).length === 0));
+      still.set(docId, is);
+    }
+    return is;
+  };
+  for (const id of [...folders.keys()].sort((a, b) => folders.get(a)!.dir.length - folders.get(b)!.dir.length || byString(a, b))) {
+    if (within.has(id)) continue;
     const f = folders.get(id)!;
     const m = mappingOfFolder(id);
     const rn = m ? renames.get(m.folderId) : null;
     if (!m || !rn || f.ownerUid !== m.ownerUid) continue;
     // Nothing of it is left on GitHub.
-    if (branch.beneath(f.dir).length > 0) continue;
+    if (branch.any(f.dir)) continue;
     // Its documents by where their records have them, and any listed in it whose rename waits while its record still names where
     // the folder was before: moving whole, the folder would take that one where GitHub never put it (ruling 4b-R56).
     const inside = new Set(subFolders.get(id) ?? []);
     // A record of an open pull request's alone names nothing that moves: its claim follows GitHub's rename on its own.
     const members = decided.filter(([, doc, rec]) => !pullAlone(rec) && (beneath(f.dir, rec.path) || (doc.live && inside.has(doc.folder) && rec.moved !== undefined)));
-    if (members.length === 0) continue;
+    if (members.length === 0 || !members.every(isStill)) continue;
     // Every renamed file of it went to one new directory, keeping its place inside.
     let next: string | null = null;
     let parted = false;
@@ -1030,15 +1041,9 @@ function wholeFolderMoves(s: Scope, decided: Decided[], alone: ReadonlySet<strin
     });
     let lands = 0;
     const whole = members.every(([, doc, rec]) => {
-      // One whose rename waits, in the Trash too, keeps where GitHub has it: moved with the folder, its record would name a place
-      // GitHub has nothing of it, and the conflict GitHub's copy is would be forgotten (rulings R72, 4b-R55).
-      if (rec.moved !== undefined) return false;
       if (!doc.live) return true;
-      // One Bikeshed moved out of it, or within it, since its record is decided where Bikeshed has it.
+      // One listed elsewhere, out of it.
       if (!inside.has(doc.folder)) return false;
-      if (currentPath(doc) !== rec.path) return false;
-      // One Bikeshed changed is decided on its own.
-      if (bikeshedChanged(doc, rec) || keptCopies(doc, rec).length > 0) return false;
       const recorded = recordedFiles(doc, rec, ignored);
       const at = footprintAt(doc, next + rec.path.slice(f.dir.length), recorded, branch, ignored);
       // A one-file document lands with its page, whatever a loose page showed beside it.
@@ -1047,14 +1052,12 @@ function wholeFolderMoves(s: Scope, decided: Decided[], alone: ReadonlySet<strin
       lands++;
       return at.blocked.length === 0 && (doc.shape === "file" || at.files.has(doc.page));
     });
-    if (ownersOk && whole && lands > 0) movedFolders.set(id, next);
+    if (!ownersOk || !whole || lands === 0) continue;
+    moved.set(id, next);
+    for (const inner of inside) within.add(inner);
   }
-  // Only the outermost moves: a folder inside one that moves goes with it.
-  for (const [id, next] of [...movedFolders]) {
-    if (chain(id).slice(1).some((a) => movedFolders.has(a))) {
-      movedFolders.delete(id);
-      continue;
-    }
+  const movedFolders = new Map([...moved].sort(([a], [b]) => byString(a, b)));
+  for (const [id, next] of movedFolders) {
     const dir = folders.get(id)!.dir;
     for (const [docId, , rec] of decided) if (beneath(dir, rec.path)) folderTarget.set(docId, next + rec.path.slice(dir.length));
   }
@@ -1437,7 +1440,7 @@ function leftPlaces(s: Scope, left: [string, InboundRecord][]): Record<string, s
   const { branch, ignored, renames, insideOwn, refusedPlace } = s;
   const leftAt: Record<string, string> = {};
   for (const [docId, rec] of left) {
-    const holdsAt = (place: string) => (shapeOf(rec) === "file" ? branch.get(place) !== undefined : branch.beneath(place).length > 0);
+    const holdsAt = (place: string) => (shapeOf(rec) === "file" ? branch.get(place) !== undefined : branch.any(place));
     // Still where its record says: the send removes it there.
     if (holdsAt(rec.path)) continue;
     const rn = renames.get(rec.root);
@@ -1462,7 +1465,7 @@ function wholeFolderTrash(scope: Scope, decisions: ReadonlyMap<string, Decision>
   for (const id of [...folders.keys()].sort(byString)) {
     const f = folders.get(id)!;
     const m = mappingOfFolder(id);
-    if (!m || branch.beneath(f.dir).length > 0) continue;
+    if (!m || branch.any(f.dir)) continue;
     if (!(subFolders.get(id) ?? []).every((s) => folders.get(s)!.ownerUid === m.ownerUid)) continue;
     const live = (subDocs.get(id) ?? []).filter((d) => docs.get(d)!.live);
     // A listing gone too goes with it, as a document of the owner's does (ruling R49).

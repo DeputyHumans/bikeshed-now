@@ -82,10 +82,11 @@ export async function folderDesign(db: Db, folderId: string | null): Promise<{ i
   const own = data.design as { id?: unknown } | undefined;
   if (typeof own?.id === "string") return { id: own.id, from: folderId };
   const ancestors = Array.isArray(data.ancestors) ? (data.ancestors as unknown[]).filter((a): a is string => typeof a === "string") : [];
-  for (const id of [...ancestors].reverse()) {
-    const a = (await db.collection("folders").doc(id).get()).data();
-    const d = a?.design as { id?: unknown } | undefined;
-    if (typeof d?.id === "string") return { id: d.id, from: id };
+  // All at once, and only what is asked of them: a folder can be hundreds deep, and each document a sync brings into it asks.
+  const above = ancestors.length > 0 ? await db.getAll(...ancestors.map((id) => db.collection("folders").doc(id)), { fieldMask: ["design"] }) : [];
+  for (const a of above.reverse()) {
+    const d = a.data()?.design as { id?: unknown } | undefined;
+    if (typeof d?.id === "string") return { id: d.id, from: a.id };
   }
   return null;
 }

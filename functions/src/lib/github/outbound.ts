@@ -2,6 +2,7 @@
 // What a pass sends to GitHub, decided without ever overwriting a file there, and how each synced item stands (SPEC §27).
 
 import type { PageReason } from "./classify";
+import { PathIndex } from "./directories";
 import type { InboundHold } from "./inbound";
 import { nameKey } from "./names";
 
@@ -411,14 +412,8 @@ interface Hold {
 /** Code-unit order, never the locale's, so a plan is the same on every machine. */
 const byString = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
-/** How paths are compared: segment by segment, as a clone on macOS or Windows compares names. */
-const keyOf = (path: string) => path.split("/").map(nameKey).join("/");
-
-/** The directories a key sits in, outermost first. */
-function parentsOf(key: string): string[] {
-  const parts = key.split("/");
-  return parts.slice(0, -1).map((_, i) => parts.slice(0, i + 1).join("/"));
-}
+/** How paths are compared: as a clone on macOS or Windows compares names, which a whole path's key is segment by segment. */
+const keyOf = (path: string) => nameKey(path);
 
 /** Own keys only, so a path called `__proto__` or `constructor` is a path like any other. */
 const mapOf = (paths: Record<string, string> | undefined): Paths => new Map(Object.entries(paths ?? {}));
@@ -538,31 +533,6 @@ function mainPathOf(paths: string[]): string {
   return common.join("/");
 }
 
-/** An index of paths by key and by every directory they sit in, which answers what clashes with a path. */
-class ClashIndex<T extends { key: string }> {
-  private at = new Map<string, T[]>();
-  private under = new Map<string, T[]>();
-  add(entry: T) {
-    push(this.at, entry.key, entry);
-    for (const d of parentsOf(entry.key)) push(this.under, d, entry);
-  }
-  /** Entries of the same key, entries inside it, and entries where it needs a directory. */
-  against(key: string): T[] {
-    return [...(this.at.get(key) ?? []), ...(this.under.get(key) ?? []), ...parentsOf(key).flatMap((d) => this.at.get(d) ?? [])];
-  }
-  /**
-   * Joins every two entries that clash, in time linear in the entries: all
-   * of one key clash with each other, and each entry inside a key clashes
-   * with every entry at it, so one of those stands for the rest.
-   */
-  joinClashing(join: (a: T, b: T) => void) {
-    for (const [key, here] of this.at) {
-      for (let i = 1; i < here.length; i++) join(here[0], here[i]);
-      for (const inside of this.under.get(key) ?? []) join(here[0], inside);
-    }
-  }
-}
-
 export function planOutbound(input: PlanInput, options: PlanOptions = {}): Plan {
   const github = mapOf(input.github);
   const records = new Map(Object.entries(input.records ?? {}));
@@ -579,7 +549,7 @@ export function planOutbound(input: PlanInput, options: PlanOptions = {}): Plan 
     // A withheld or leaving item's files where GitHub moved them are its record's too, by its `moved`: they go with the rest.
     if (item?.withheld || item?.leaves) for (const p of item.movedTo ?? []) if (!recorded.has(p) && github.has(p)) recorded.set(p, github.get(p)!);
     // A left-out file stays only where nothing the item now sends needs its name or its place.
-    const sends = new ClashIndex<{ key: string }>();
+    const sends = new PathIndex<{ key: string }>();
     if (left.size > 0) for (const p of wanted.keys()) sends.add({ key: keyOf(p) });
     const kept = new Map([...recorded].filter(([p]) => left.has(p) && sends.against(keyOf(p)).length === 0));
     const recordedKeys = new Set([...recorded.keys()].map(keyOf));
@@ -611,7 +581,7 @@ export function planOutbound(input: PlanInput, options: PlanOptions = {}): Plan 
   // The files nobody's record names, which no item may replace or stand beside in another case.
   const owned = new Set<string>();
   for (const e of entries.values()) for (const p of e.recorded.keys()) owned.add(p);
-  const unowned = new ClashIndex<{ key: string; path: string }>();
+  const unowned = new PathIndex<{ key: string; path: string }>();
   for (const g of github.keys()) if (!owned.has(g)) unowned.add({ key: keyOf(g), path: g });
 
   // Whether an item must wait depends on nothing but its own record, its target and the repository.
@@ -813,7 +783,7 @@ export function planOutbound(input: PlanInput, options: PlanOptions = {}): Plan 
   const attention = attentionOf(items);
 
   // Items whose old or new paths clash travel together, whatever was decided about them.
-  const touched = new ClashIndex<{ key: string; docId: string }>();
+  const touched = new PathIndex<{ key: string; docId: string }>();
   for (const docId of order) {
     const e = get(docId);
     if (!e.item) continue;
@@ -923,7 +893,7 @@ function settle(
    * would give up if they go.
    */
   const indexOf = (given: boolean) => {
-    const index = new ClashIndex<Hold>();
+    const index = new PathIndex<Hold>();
     for (const docId of order) {
       const e = get(docId);
       if (firm(docId)) for (const p of e.recorded.keys()) index.add(hold(docId, p, "firm"));
@@ -934,7 +904,7 @@ function settle(
   };
 
   /** The items that hold, at the end, a path clashing with where `loser` would go. */
-  const answering = (loser: string, final: ClashIndex<Hold>) => {
+  const answering = (loser: string, final: PathIndex<Hold>) => {
     const by = new Set<string>();
     for (const p of get(loser).target.keys()) {
       const mine = hold(loser, p, "claim");
@@ -1067,13 +1037,52 @@ function recordedPath(e: Entry, going: string | undefined): string | undefined {
 /** The last segment of a path. */
 const baseOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
-/** How many trailing segments two paths share: a moved file keeps its place inside what moved. */
-function sharedTail(a: string, b: string): number {
-  const x = a.split("/").reverse();
-  const y = b.split("/").reverse();
-  let n = 0;
-  while (n < x.length && n < y.length && x[n] === y[n]) n++;
-  return n;
+/**
+ * Pairs adds with deletes of one name, the nearest place first: those that
+ * share the most of their last segments, since a moved file keeps its place
+ * inside what moved, then in path order. A tree of the paths read from their
+ * ends, taken from its deepest places up: what is left at a place shares
+ * exactly the segments down to it, so nothing is compared with everything.
+ */
+function nearestPairs(added: string[], removed: string[]): [add: string, del: string][] {
+  interface End { above: End | null; next: Map<string, End>; adds: string[]; dels: string[] }
+  const endOf = (above: End | null): End => ({ above, next: new Map(), adds: [], dels: [] });
+  const ends = [endOf(null)];
+  const at = (path: string): End => {
+    let end = ends[0];
+    for (const segment of path.split("/").reverse()) {
+      let next = end.next.get(segment);
+      if (!next) {
+        end.next.set(segment, (next = endOf(end)));
+        ends.push(next);
+      }
+      end = next;
+    }
+    return end;
+  };
+  for (const p of added) at(p).adds.push(p);
+  for (const p of removed) at(p).dels.push(p);
+  /** The two lists as one, the shorter put into the longer. */
+  const both = (a: string[], b: string[]) => {
+    const [short, long] = a.length < b.length ? [a, b] : [b, a];
+    for (const p of short) long.push(p);
+    return long;
+  };
+  const pairs: [string, string][] = [];
+  for (const end of ends.reverse()) {
+    const n = Math.min(end.adds.length, end.dels.length);
+    if (n > 0) {
+      end.adds.sort(byString);
+      end.dels.sort(byString);
+      for (let i = 0; i < n; i++) pairs.push([end.adds[i], end.dels[i]]);
+      end.adds = end.adds.slice(n);
+      end.dels = end.dels.slice(n);
+    }
+    if (!end.above) continue;
+    end.above.adds = both(end.above.adds, end.adds);
+    end.above.dels = both(end.above.dels, end.dels);
+  }
+  return pairs;
 }
 
 /**
@@ -1093,14 +1102,11 @@ function pairMoves(e: Entry, added: string[], removed: string[], writes: Map<str
     paired.add(del);
   };
   // Same content and name, nearest place first.
-  const byName = new Map<string, string[]>();
-  for (const del of removed) push(byName, `${e.recorded.get(del)}/${baseOf(del)}`, del);
-  const near: { add: string; del: string; tail: number }[] = [];
-  for (const add of added) {
-    for (const del of byName.get(`${e.wanted.get(add)}/${baseOf(add)}`) ?? []) near.push({ add, del, tail: sharedTail(add, del) });
-  }
-  near.sort((a, b) => b.tail - a.tail || byString(a.add, b.add) || byString(a.del, b.del));
-  for (const { add, del } of near) if (!paired.has(add) && !paired.has(del)) pair(add, del);
+  const gone = new Map<string, string[]>();
+  for (const del of removed) push(gone, `${e.recorded.get(del)}/${baseOf(del)}`, del);
+  const come = new Map<string, string[]>();
+  for (const add of added) push(come, `${e.wanted.get(add)}/${baseOf(add)}`, add);
+  for (const [name, adds] of come) for (const [add, del] of nearestPairs(adds, gone.get(name) ?? [])) pair(add, del);
   // Same content under another name, in path order.
   const bySha = new Map<string, string[]>();
   for (const del of [...removed].sort(byString)) if (!paired.has(del)) push(bySha, e.recorded.get(del)!, del);
@@ -1136,7 +1142,7 @@ export function commitGroups(plan: Plan): string[][] {
   };
   for (const docId of Object.keys(plan.items)) parent.set(docId, docId);
   for (const w of plan.writes) for (const o of w.owners) if (!parent.has(o)) parent.set(o, o);
-  const index = new ClashIndex<{ key: string; owner: string }>();
+  const index = new PathIndex<{ key: string; owner: string }>();
   for (const w of plan.writes) {
     for (const o of w.owners.slice(1)) union(w.owners[0], o);
     index.add({ key: keyOf(w.repoPath), owner: w.owners[0] });

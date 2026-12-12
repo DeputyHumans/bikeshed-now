@@ -479,7 +479,7 @@ function viewOf(tree: WholeTree, ignored: BranchView["ignored"]): BranchView {
       if (directories.has(dir)) break;
       directories.add(dir);
       const key = pathKey(dir);
-      spellings.set(key, [...(spellings.get(key) ?? []), dir]);
+      (spellings.get(key) ?? spellings.set(key, []).get(key)!).push(dir);
     }
   }
   for (const list of spellings.values()) list.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));

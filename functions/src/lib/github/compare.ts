@@ -34,6 +34,7 @@ import { versionFiles, type ListingBucket, type VersionFile } from "../storage";
 import { planArrivals, type ArrivalInput } from "./arrivals";
 import { classify, directoryReading, type Classified, type Unit, type UnitKind } from "./classify";
 import type { BranchView, VerifiedRepo } from "./connect";
+import { perDirectory, SortedPaths } from "./directories";
 import { gitBlobSha } from "./gitsha";
 import { IMPORTED_MODES, type InboundEntry } from "./inbound";
 import { asUnit, fileNameIn, formatOf, layoutOfVersion, MAX_FILE_BYTES, pageOfVersion, seededNames } from "./laidout";
@@ -167,28 +168,31 @@ async function inTurns<T>(items: T[], run: (item: T) => Promise<void>, stop: () 
 function branchBeneath(view: BranchView, root: string) {
   const files = new Map<string, string[]>();
   const dirs = new Map<string, string[]>();
-  const under = new Map<string, string[]>();
   const add = (m: Map<string, string[]>, k: string, p: string) => {
     const list = m.get(k);
     if (!list) m.set(k, [p]);
-    else if (!list.includes(p)) list.push(p);
+    else list.push(p);
   };
   const rootKey = pathKey(root);
   const depth = root === "" ? 0 : root.split("/").length;
+  /** How deep a directory is, each one beneath the mapping's noted as it is first met. */
+  const depthAt = perDirectory("", 0, (above, d) => {
+    if (above >= depth) add(dirs, pathKey(d), d);
+    return above + 1;
+  });
+  /** Each file, with its place in the tree's own order. */
+  const order = new Map<string, number>();
   for (const p of view.tree.keys()) {
     const k = pathKey(p);
     if (k === rootKey || !within(k, rootKey)) continue;
-    const parts = p.split("/");
-    if (isLeftOut(parts.slice(depth).join("/")) || view.ignored(p, false)) continue;
+    if (isLeftOut(p.split("/").slice(depth).join("/")) || view.ignored(p, false)) continue;
     add(files, k, p);
-    for (let i = depth + 1; i < parts.length; i++) {
-      const d = parts.slice(0, i).join("/");
-      add(dirs, pathKey(d), d);
-      add(under, d, p);
-    }
+    order.set(p, order.size);
+    depthAt(dirOf(p));
   }
   for (const list of [...files.values(), ...dirs.values()]) list.sort(byString);
-  return { files, dirs, under };
+  const sorted = new SortedPaths(order.keys());
+  return { files, dirs, under: (dir: string) => sorted.beneath(dir).sort((a, b) => order.get(a)! - order.get(b)!) };
 }
 type Beneath = ReturnType<typeof branchBeneath>;
 
@@ -526,7 +530,7 @@ export async function compared(
     // another letter case refuses as letter case does; a file more, one a unit there would hold, never a link, a submodule, `_design/`
     // or what a design's build writes, differs (rulings 5a-R33, 5a-R39); with no page there, what GitHub holds is no difference, and it
     // goes beside it (ruling 5a-R35).
-    const under = gh.under.get(d.path) ?? [];
+    const under = gh.under(d.path);
     const reading = directoryReading({ dir: d.path, kind: d.kind, unit: d.unit, writes: d.files.keys(), github: under.map((q) => [q, view.tree.get(q)] as const), ignored: view.ignored });
     if (reading.as === "clash") {
       kindAt(d.path);
@@ -618,6 +622,12 @@ export async function compared(
 function madeFor(units: Unit[], root: string, known: ReadonlySet<string>): string[] {
   const prefix = root === "" ? "" : `${root}/`;
   const made = new Set<string>();
-  for (const u of units) for (let d = u.dir; d.length > root.length && d.startsWith(prefix); d = dirOf(d)) if (!known.has(d)) made.add(d);
+  const met = new Set<string>();
+  for (const u of units) {
+    for (let d = u.dir; d.length > root.length && d.startsWith(prefix) && !met.has(d); d = dirOf(d)) {
+      met.add(d);
+      if (!known.has(d)) made.add(d);
+    }
+  }
   return [...made].sort(byString);
 }

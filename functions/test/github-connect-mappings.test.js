@@ -1234,6 +1234,29 @@ test("preview and connect agree: a folder holding a document is refused exactly 
   }
 });
 
+test("preview and connect read a deep branch and a crowded one in seconds, for a folder holding a document as for an empty one", async () => {
+  const deep = `docs/${"x/".repeat(400)}`;
+  const files = {
+    "docs/a.md": "# A\n",
+    ...Object.fromEntries(Array.from({ length: 400 }, (_, i) => [`${deep}p${i}.md`, "same\n"])),
+    // Pictures, so the crowd is read and compared, and none of it comes in.
+    ...Object.fromEntries(Array.from({ length: 60_000 }, (_, i) => [`docs/img/${i}.png`, { mode: "100644", type: "blob", sha: "f".repeat(40), size: 1 }])),
+  };
+  const held = together(stored("d-a", "A", "judged", "# A\n"), { seed: { "folders/judged": folder("judged", "Judged") }, objects: {} });
+  for (const [which, at, want] of [["holding its page", { folderId: "judged", path: "docs" }, { matched: 1 }], ["empty", { folderId: "judged", path: "docs" }, { markdown: 401 }]]) {
+    const w = world({ github: judgedTree(files), ...(which === "empty" ? { seed: { "folders/judged": folder("judged", "Judged") } } : held) });
+    const started = performance.now();
+    const seen = await w.op(preview(ANA_LINK, REPO.notes, "judged", [at]));
+    assert.equal(seen.status, 200, JSON.stringify(seen.body));
+    const { counts, refusal } = seen.body.rows[0];
+    assert.equal(refusal, undefined, which);
+    assert.deepEqual({ ...counts, ...want }, counts, which);
+    assert.equal((await w.op(connect(ANA_LINK, REPO.notes, "judged", [at]))).status, 200, which);
+    const took = performance.now() - started;
+    assert.ok(took < 3_000, `${which}: took ${took.toFixed(0)} ms`);
+  }
+});
+
 test("preview of a tree GitHub truncates says it is too large, as connecting does, and writes nothing", async () => {
   const github = GITHUB();
   github.trees["101:t101"].truncated = true;

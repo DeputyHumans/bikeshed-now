@@ -4,6 +4,7 @@
 import { isLeftOut, safeBundleRelPath } from "../bundle";
 import { referencesIn } from "../design/fetches";
 import { isMarkdown, isPage, type Classified } from "./classify";
+import { perDirectory } from "./directories";
 import { IMPORTED_MODES } from "./inbound";
 
 /**
@@ -105,16 +106,15 @@ export function eligibility(input: {
 }): (path: string) => boolean {
   const { root, entries, ignored } = input;
   const directories = new Set(input.directories);
+  /** Whether a directory is one of those, or inside one. */
+  const inside = perDirectory("", false, (above, d) => above || directories.has(d));
   return (path) => {
     if (root !== "" && !beneath(root, path)) return false;
     const e = entries.get(path);
     if (!e || e.type !== "blob" || !IMPORTED_MODES.includes(e.mode)) return false;
     const rel = root === "" ? path : path.slice(root.length + 1);
     if (isPage(path) || isLeftOut(rel) || safeBundleRelPath(rel) === null || path.split("/").includes("_design")) return false;
-    if (ignored(path, false)) return false;
-    const parts = path.split("/");
-    for (let i = 1; i < parts.length; i++) if (directories.has(parts.slice(0, i).join("/"))) return false;
-    return true;
+    return !ignored(path, false) && !inside(dirOf(path));
   };
 }
 

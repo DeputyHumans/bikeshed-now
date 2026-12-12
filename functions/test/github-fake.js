@@ -73,20 +73,29 @@ const crypto = require("node:crypto");
 const blobSha = (bytes) => crypto.createHash("sha1").update(`blob ${bytes.length}\0`).update(bytes).digest("hex");
 
 // A listing's entries with a directory entry for every ancestor of a path that has none, as GitHub's has. A directory's sha stands for
-// what is under it, by paths from it, as git names a tree by what it holds: a folder and its only folder never share one, and two
-// folders holding the same files do.
+// what is in it, by name, a folder in it by its own sha, as git names a tree by what it holds: a folder and its only folder never
+// share one, and two folders holding the same files do. Each is made once, the deepest first, so a deep tree costs what it holds.
 function withDirs(entries) {
   const have = new Set(entries.map((e) => e.path));
-  const dirs = new Map();
+  const dirs = new Map([["", []]]);
+  const within = (path) => {
+    const at = path.lastIndexOf("/");
+    return [at < 0 ? "" : path.slice(0, at), path.slice(at + 1)];
+  };
   for (const e of entries) {
     if (e.type === "tree") continue;
-    const parts = e.path.split("/");
-    for (let i = 1; i < parts.length; i++) {
-      const d = parts.slice(0, i).join("/");
-      if (!have.has(d)) dirs.set(d, [...(dirs.get(d) || []), `${parts.slice(i).join("/")} ${e.sha}`]);
-    }
+    const [dir, name] = within(e.path);
+    for (let d = dir; !dirs.has(d); [d] = within(d)) dirs.set(d, []);
+    dirs.get(dir).push(`${name} ${e.sha}`);
   }
-  const made = [...dirs.entries()].map(([path, under]) => ({ path, mode: "040000", type: "tree", sha: crypto.createHash("sha1").update(`dir\n${under.join("\n")}`).digest("hex") }));
+  const made = [];
+  for (const path of [...dirs.keys()].sort((a, b) => b.length - a.length)) {
+    if (path === "") continue;
+    const sha = crypto.createHash("sha1").update(`dir\n${dirs.get(path).sort().join("\n")}`).digest("hex");
+    const [dir, name] = within(path);
+    dirs.get(dir).push(`${name}/ ${sha}`);
+    if (!have.has(path)) made.push({ path, mode: "040000", type: "tree", sha });
+  }
   return [...entries, ...made].sort((x, y) => (x.path < y.path ? -1 : x.path > y.path ? 1 : 0));
 }
 

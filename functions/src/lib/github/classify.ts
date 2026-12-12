@@ -2,6 +2,7 @@
 // What a mapping's files on GitHub are to Bikeshed, by the layout table: units, folders, pages that don't sync and why, and files left alone (SPEC §27).
 
 import { isLeftOut, safeBundleRelPath } from "../bundle";
+import { perDirectory } from "./directories";
 import { IMPORTED_MODES, leftOut, type InboundEntry } from "./inbound";
 import { DESIGN_WRITTEN } from "./layout";
 import { fileKeys, nameKey } from "./names";
@@ -67,6 +68,12 @@ import { fileKeys, nameKey } from "./names";
  * meet, and a directory so reported accounts for everything beneath it. A
  * directory with no page at or beneath it is no folder and no twin: its
  * files are left alone.
+ *
+ * Anybody who can push decides how deep a path goes, so no question is put
+ * to a directory once per file beneath it, nor once per directory above it:
+ * what the branch, the claims and the ignore file make of a directory is
+ * worked out once, from the one above it (`perDirectory`), and what decides
+ * its row is counted from the bottom up.
  */
 
 export type Space = "document" | "template" | "design";
@@ -146,17 +153,25 @@ interface Dir {
   files: Map<string, InboundEntry>;
   /** Pages at any depth beneath it, links included. */
   pages: number;
+  /** Markdown files a bundle could hold at any depth beneath it, as a directory of one sees them. */
+  markdown: number;
   /** A Bikeshed folder, or holding one, or a path a record accounts for: never a unit. */
   held: boolean;
 }
 
-const dirAt = (path: string, name: string): Dir => ({ path, name, dirs: new Map(), files: new Map(), pages: 0, held: false });
+const dirAt = (path: string, name: string): Dir => ({ path, name, dirs: new Map(), files: new Map(), pages: 0, markdown: 0, held: false });
 
-/** Every file beneath a directory, by its path relative to it, in path order. */
-function filesBeneath(d: Dir, prefix = ""): [string, string, InboundEntry][] {
+/** Every file beneath a directory, by its path and its path relative to it, in path order. */
+function filesBeneath(d: Dir): [string, string, InboundEntry][] {
   const out: [string, string, InboundEntry][] = [];
-  for (const [name, e] of d.files) out.push([join(d.path, name), prefix + name, e]);
-  for (const sub of d.dirs.values()) out.push(...filesBeneath(sub, `${prefix}${sub.name}/`));
+  const todo = [d];
+  for (let at = todo.pop(); at; at = todo.pop()) {
+    for (const [name, e] of at.files) {
+      const path = join(at.path, name);
+      out.push([path, path.slice(d.path.length + 1), e]);
+    }
+    todo.push(...at.dirs.values());
+  }
   return out.sort((a, b) => byString(a[0], b[0]));
 }
 
@@ -167,50 +182,52 @@ export function classify(input: ClassifyInput): Classified {
   const notSynced: Classified["notSynced"] = [];
   const leftAlone: string[] = [];
 
-  // What .bikeshedignore matches: a file, or any directory above it beneath the mapping's, each directory asked once, so a plain
-  // function reads as BranchRead's does.
-  const ignoredDirs = new Map<string, boolean>();
-  const ignoredDir = (d: string): boolean => {
-    let hit = ignoredDirs.get(d);
-    if (hit === undefined) {
-      hit = (dirOf(d) !== root && ignoredDir(dirOf(d))) || input.ignored(d, true);
-      ignoredDirs.set(d, hit);
-    }
-    return hit;
-  };
-  const ignoredFile = (p: string) => (dirOf(p) !== root && ignoredDir(dirOf(p))) || input.ignored(p, false);
-
   const top = dirAt(root, "");
+  // What .bikeshedignore matches: a file, or any directory above it beneath the mapping's, so a plain function reads as
+  // BranchRead's does.
+  const ignoredDir = perDirectory(root, false, (above, d) => above || input.ignored(d, true));
+  /** Whether a directory is claimed, or beneath one that is. */
+  const claimedDir = perDirectory(root, false, (above, d) => above || known.claimed.has(d));
+  const dirOn = perDirectory(root, top, (above, d) => {
+    const name = d.slice(d.lastIndexOf("/") + 1);
+    const sub = dirAt(d, name);
+    above.dirs.set(name, sub);
+    return sub;
+  });
   for (const [path, e] of input.entries) {
     if (!path.startsWith(prefix) || known.claimed.has(path)) continue;
-    const rel = path.slice(prefix.length);
-    const parts = rel.split("/");
+    const dir = dirOf(path);
     // Beneath a claimed directory, a directory document's, it is that record's, whatever it is.
-    if (parts.slice(0, -1).some((_, i) => known.claimed.has(prefix + parts.slice(0, i + 1).join("/")))) continue;
-    if (isLeftOut(rel) || !(imported(e) || isLink(e)) || ignoredFile(path)) {
+    if (claimedDir(dir)) continue;
+    if (isLeftOut(path.slice(prefix.length)) || !(imported(e) || isLink(e)) || ignoredDir(dir) || input.ignored(path, false)) {
       leftAlone.push(path);
       continue;
     }
-    let d = top;
-    for (const part of parts.slice(0, -1)) {
-      let sub = d.dirs.get(part);
-      if (!sub) d.dirs.set(part, (sub = dirAt(join(d.path, part), part)));
-      d = sub;
-    }
-    d.files.set(parts[parts.length - 1], e);
+    dirOn(dir).files.set(path.slice(path.lastIndexOf("/") + 1), e);
   }
   // What Bikeshed has: each known folder or claimed path, and every directory above it.
-  for (const p of [...known.folders, ...known.claimed]) {
-    if (!p.startsWith(prefix)) continue;
-    let d: Dir | undefined = top;
-    for (const part of p.slice(prefix.length).split("/")) {
-      d = d.dirs.get(part);
-      if (!d) break;
-      d.held = true;
+  const hold = perDirectory<Dir | undefined>(root, top, (above, d) => {
+    const sub = above?.dirs.get(d.slice(d.lastIndexOf("/") + 1));
+    if (sub) sub.held = true;
+    return sub;
+  });
+  for (const p of [...known.folders, ...known.claimed]) if (p.startsWith(prefix)) hold(p);
+
+  /** Whether a bundle holds what has this name in it: `safeBundleRelPath` judges a path segment by segment. */
+  const safe = (name: string) => safeBundleRelPath(name) !== null;
+  // From the bottom up: every directory after the one above it, then the other way round.
+  const all = [top];
+  for (let i = 0; i < all.length; i++) all.push(...all[i].dirs.values());
+  for (const d of all.reverse()) {
+    for (const [name, e] of d.files) {
+      if (PAGE.test(name)) d.pages++;
+      if (imported(e) && MARKDOWN.test(name) && safe(name)) d.markdown++;
+    }
+    for (const sub of d.dirs.values()) {
+      d.pages += sub.pages;
+      if (safe(sub.name)) d.markdown += sub.markdown;
     }
   }
-  const count = (d: Dir): number => (d.pages = [...d.files.keys()].filter((n) => PAGE.test(n)).length + [...d.dirs.values()].reduce((n, sub) => n + count(sub), 0));
-  count(top);
 
   /** Everything beneath a directory no unit takes, left alone. */
   const leave = (d: Dir) => {
@@ -230,8 +247,9 @@ export function classify(input: ClassifyInput): Classified {
     if (space !== "design") {
       const index = has("index.html") ? "index.html" : has("index.htm") ? "index.htm" : null;
       if (index) return { kind: space === "document" ? "html-bundle" : "template", page: index };
-      const markdown = filesBeneath(d).filter(([, rel, e]) => imported(e) && MARKDOWN.test(rel) && holds(rel, "markdown-bundle"));
-      if (has("index.md") && markdown.every(([, rel]) => BUNDLE_MARKDOWN.has(rel))) return { kind: space === "document" ? "markdown-bundle" : "template", page: "index.md" };
+      // Every Markdown file it would hold is one of its own three: what its build wrote (`holds`) is no part of it.
+      const own = [...BUNDLE_MARKDOWN].filter(has).length + (d.dirs.get("_design")?.markdown ?? 0);
+      if (has("index.md") && d.markdown === own) return { kind: space === "document" ? "markdown-bundle" : "template", page: "index.md" };
       return null;
     }
     const design = [...d.files].filter(([name, e]) => name.toLowerCase() === "design.md" && imported(e)).map(([name]) => name).sort(byString)[0];
@@ -262,6 +280,8 @@ export function classify(input: ClassifyInput): Classified {
     }
   };
 
+  /** Folders still to be read: a list, never a call inside a call, since a path can be deeper than the stack. */
+  const folders = [top];
   const folder = (d: Dir) => {
     /** A page or a directory holding one, with the keys the item it would be holds in Bikeshed, and how it is taken if kept. */
     type Named = { name: string; path: string; held: boolean; keys: Set<string>; take: () => void };
@@ -280,7 +300,7 @@ export function classify(input: ClassifyInput): Classified {
       }
       const row = rowOf(sub);
       const keys = row ? fileKeys(fileNameFor(row.kind, sub.name)) : new Set([nameKey(sub.name)]);
-      named.push({ name: sub.name, path: sub.path, held: sub.held, keys, take: () => (row ? unitOf(sub, row.kind, row.page) : folder(sub)) });
+      named.push({ name: sub.name, path: sub.path, held: sub.held, keys, take: () => (row ? unitOf(sub, row.kind, row.page) : void folders.push(sub)) });
     }
     named.sort((a, b) => Number(b.held) - Number(a.held) || byString(a.name, b.name));
     // Each key to the first kept item holding it: kept items never share one, so a key names one item at most.
@@ -295,13 +315,13 @@ export function classify(input: ClassifyInput): Classified {
       n.take();
     });
   };
-  folder(top);
+  for (let i = 0; i < folders.length; i++) folder(folders[i]);
 
-  const folders = new Set<string>();
-  for (const u of units) for (let d = u.dir; d.length > root.length && d.startsWith(prefix); d = dirOf(d)) folders.add(d);
+  const above = new Set<string>();
+  for (const u of units) for (let d = u.dir; d.length > root.length && d.startsWith(prefix) && !above.has(d); d = dirOf(d)) above.add(d);
   return {
     units: units.sort((a, b) => byString(a.path, b.path)),
-    folders: [...folders].sort(byString),
+    folders: [...above].sort(byString),
     notSynced: notSynced.sort((a, b) => byString(a.path, b.path)),
     leftAlone: leftAlone.sort(byString),
   };

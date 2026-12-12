@@ -106,6 +106,7 @@ import { forgetInstallationToken, GithubError, installationApi, type GithubApi }
 import { descendsFrom, entryIn, Paused, READ_PAUSES, readHead, readMappingTrees, treeLister, type PauseReason, type TreeEntry } from "./branch";
 import { closedPull, openPull as pullIsOpen, pullRecordOf, pullRefusedLately, type PullRecord } from "./conflicts";
 import { publicByHome, publicNow, repoMayHold, visibilityOf } from "./connect";
+import { perDirectory } from "./directories";
 import { gitBlobSha, isUtf8Text } from "./gitsha";
 import { IGNORE_FILE, IGNORE_MAX_BYTES, ignoring, parseIgnore, type IgnoreRules } from "./ignore";
 import { directoryReading, isReadme } from "./classify";
@@ -1381,13 +1382,11 @@ function withBeneath(items: PlanItem[], g: Gathered, github: ReadonlyMap<string,
   if (dirs.size === 0 && files.size === 0) return items;
   const found = new Map<string, [string, TreeEntry][]>();
   if (dirs.size > 0) {
+    /** The item whose directory one is, or the nearest above it. */
+    const itemAt = perDirectory<PlanItem | undefined>("", undefined, (above, d) => dirs.get(d) ?? above);
     for (const [path, e] of github) {
-      for (let at = path.lastIndexOf("/"); at > 0; at = path.lastIndexOf("/", at - 1)) {
-        const it = dirs.get(path.slice(0, at));
-        if (!it) continue;
-        (found.get(it.docId) ?? found.set(it.docId, []).get(it.docId)!).push([path, e]);
-        break;
-      }
+      const it = itemAt(dirOf(path));
+      if (it) (found.get(it.docId) ?? found.set(it.docId, []).get(it.docId)!).push([path, e]);
     }
   }
   if (found.size === 0 && files.size === 0) return items;
