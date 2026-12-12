@@ -726,7 +726,7 @@ functions/src/
 
   lib/accountmove.ts
   lib/{prolog,draftcontent,sizedcache}.ts
-  lib/github/{flag,ids,kicks,marker,client,pullio,conflicts,pulls,closes,commit,gitsha,names,layout,laidout,classify,tree,branch,ignore,outbound,inbound,arrivals,arrive,shown,breaker,ingest,message,send,status,webhook,connect,compare,lease,reconcile,mappings,links,agents}.ts
+  lib/github/{flag,ids,kicks,marker,client,pullio,conflicts,pulls,closes,commit,gitsha,names,layout,laidout,directories,classify,tree,branch,ignore,outbound,inbound,arrivals,arrive,shown,breaker,ingest,message,send,status,webhook,connect,compare,lease,reconcile,mappings,links,agents}.ts
   lib/{credentials,instructions,agentsRule,conventions,templates,catalogue,recent-designs,platform,describe,brief}.ts
   lib/markdown/{reading,source,budget,worker,stored,render,frontmatter,serialize,splice,slug,theme}.ts
   lib/design/{load,types,vocabulary,fonts,fetches,rules,voice,effects,graphics,specimen,facets,compile,preview,preview-scenes,previews,sourcefile,bundle,apply,restyle}.ts
