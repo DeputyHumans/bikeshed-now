@@ -917,7 +917,7 @@ drafts/**
 
   <dl class="notes">
     <dt>Secrets in agent files.</dt>
-    <dd>An <code>AGENTS.md</code>, <code>CLAUDE.md</code> or <code>GEMINI.md</code> that looks like it holds a password or key is refused both ways.</dd>
+    <dd>An <code>AGENTS.md</code>, <code>CLAUDE.md</code> or <code>GEMINI.md</code> that looks like it holds a password or key is refused both ways. No other file is checked, and the check knows common kinds of key and token, not an ordinary password.</dd>
     <dt>Large files.</dt>
     <dd>Coming in, a file over 25 MB, or over 100 MB for a picture, a film or a recording, doesn't come in, and nor does a document, template or design of more than 2,000 files or 500 MB. Going out, a file over GitHub's 100 MB limit stays in Bikeshed while the rest of its document goes.</dd>
     <dt>Git LFS, links and submodules.</dt>

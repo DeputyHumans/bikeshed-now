@@ -785,7 +785,7 @@ footer p { margin: 0 0 6px; }
   <ul class="ticks">
     <li>Bikeshed never writes over a change made on GitHub. Where the two sides disagree, it waits or opens a pull request, and says so (<a href="#waits">05</a>, <a href="#both">06</a>).</li>
     <li>A version from GitHub runs no scripts until somebody trusts it, as with any upload.</li>
-    <li>A page that can't come in, a file holding what looks like a password, say, is listed in the folder's <em>GitHub…</em> view with the reason and what to do.</li>
+    <li>A page that can't come in, because its <code>AGENTS.md</code> looks like it holds a key, say, is listed in the folder's <em>GitHub…</em> view with the reason and what to do.</li>
     <li>A synced folder reads the way its directory does on GitHub: its <code>README.md</code> shows below its list, and a link from one of its pages to another opens that page here.</li>
   </ul>
 </div>
@@ -860,10 +860,12 @@ footer p { margin: 0 0 6px; }
     <dt>The person who connected this folder can't edit it.</dt>
     <dd>Give them edit access, or move it out of the synced folder.</dd>
     <dt>GitHub holds something Bikeshed won't take.</dt>
-    <dd>A file that looks like it holds a password or key, one larger than Bikeshed takes, one in Git LFS, or a symbolic link or submodule. The banner's <em>Open on GitHub ↗</em> goes to it, and the change comes in once it's put right there.</dd>
+    <dd>An <code>AGENTS.md</code>, <code>CLAUDE.md</code> or <code>GEMINI.md</code> that looks like it holds a password or key, any file larger than Bikeshed takes, one in Git LFS, or a symbolic link or submodule. The banner's <em>Open on GitHub ↗</em> goes to it, and the change comes in once it's put right there.</dd>
   </dl>
 
-  <p>Going the other way, a document can be refused: none of it goes to GitHub while a file of it looks like it holds a password or key, for instance, or while a folder above it has a name GitHub can't use. A file over GitHub's 100 MB limit stays here, and the rest of the document goes. The folder's <em>GitHub…</em> view lists everything that needs attention, folder by folder.</p>
+  <p>Going the other way, a document can be refused: none of it goes to GitHub while its <code>AGENTS.md</code>, <code>CLAUDE.md</code> or <code>GEMINI.md</code> looks like it holds a password or key, for instance, or while a folder above it has a name GitHub can't use. A file over GitHub's 100 MB limit stays here, and the rest of the document goes. The folder's <em>GitHub…</em> view lists everything that needs attention, folder by folder.</p>
+
+  <p>Bikeshed looks for a key in those three files alone, because agents read them as instructions, and it knows common kinds of key and token, not an ordinary password. It doesn't look in your other pages and files, so take anything secret out of them before you publish or push.</p>
 </div>
 
 <div class="chapter" id="both">
