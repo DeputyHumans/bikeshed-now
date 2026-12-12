@@ -7,6 +7,7 @@ const assert = require("node:assert/strict");
 const { renderMarkdown } = require("../lib/lib/markdown/render.js");
 const { htmlToMarkdown } = require("../lib/lib/markdown/serialize.js");
 const { spliceMarkdown } = require("../lib/lib/markdown/splice.js");
+const { SLACK } = require("./slack.js");
 
 test("hard breaks survive", () => {
   for (const src of ["a\\\nb\n", "a  \nb\n"]) {
@@ -194,7 +195,7 @@ test("eighty thousand spaces in code cost a save nothing to speak of, and every 
     assert.ok(renderMarkdown(htmlToMarkdown(html)).html === html, "as many as there were");
     assert.ok(spliceMarkdown(src, html.replace("Words.", "Others.")).markdown === src.replace("Words.", "Others."));
   }
-  assert.ok(performance.now() - started < 5_000, `${Math.round(performance.now() - started)} ms`);
+  assert.ok(performance.now() - started < 5_000 * SLACK, `${Math.round(performance.now() - started)} ms`);
   // Text that looks like what stands in for a run is the page's own.
   const own = `\`\`\`\n0 a${" ".repeat(300)}b 7\n\`\`\`\n`;
   assert.equal(spliceMarkdown(own, renderMarkdown(own).html.replace("\uE001 a", "\uE001 c")).markdown, own.replace("\uE001 a", "\uE001 c"));

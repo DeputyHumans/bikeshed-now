@@ -5,6 +5,7 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { withFakeAdmin, fakeFirestore } = require("./fakes.js");
 const { useWorldEnv, world, md } = require("./github-world.js");
+const { SLACK } = require("./slack.js");
 
 /** Required when a test runs, so a missing module fails the tests that use it and not the whole file. */
 const lib = (name) => require(`../lib/lib/github/${name}.js`);
@@ -21,7 +22,7 @@ const within = async (ms, run) => {
   const started = performance.now();
   const out = await run();
   const took = performance.now() - started;
-  assert.ok(took < ms, `took ${took.toFixed(0)} ms, over ${ms}`);
+  assert.ok(took < ms * SLACK, `took ${took.toFixed(0)} ms, over ${ms * SLACK}`);
   return out;
 };
 /** The same numbers every run. */

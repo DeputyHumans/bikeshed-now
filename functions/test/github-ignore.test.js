@@ -171,9 +171,9 @@ test("a file that costs more to match than a reading may throws the caller's err
   const tree = Array.from({ length: 60 }, (_, i) => `docs/${i}${LONG}`);
   const started = performance.now();
   let ask;
-  assert.throws(() => { ask = ignoring(parseIgnore(costly()), { tree, over: () => new Over("too much") }); }, Over);
+  assert.throws(() => { ask = ignoring(parseIgnore(costly()), { tree, steps: 3_000_000, over: () => new Over("too much") }); }, Over);
   assert.equal(ask, undefined);
-  // It took 23 s before there was a budget. Generous, for a slow machine: what it counts is steps, and the next test says so.
+  // It took 23 s before there was a budget. A hundredth of the real one shows it stops, and costs CI, where coverage slows a loop tenfold, nothing.
   assert.ok(performance.now() - started < 15_000);
   // The shape it was found with ends in a character no such name has, which is seen without comparing the rest: it costs next to nothing.
   const cheap = ignoring(parseIgnore(costly("b")), { tree });
@@ -209,7 +209,7 @@ test("one name longer than the budget stops inside its own comparison", () => {
   const { parseIgnore, ignoring } = ignore();
   const rules = parseIgnore(`*${"a".repeat(1_000_000)}b*\n`);
   const started = performance.now();
-  assert.throws(() => ignoring(rules, { tree: ["a".repeat(2_000_000)] }), /too many steps/);
+  assert.throws(() => ignoring(rules, { tree: ["a".repeat(2_000_000)], steps: 6_000_000 }), /too many steps/);
   assert.ok(performance.now() - started < 15_000);
 });
 

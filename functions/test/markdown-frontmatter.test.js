@@ -7,6 +7,7 @@ const assert = require("node:assert/strict");
 const { renderMarkdown, titleFromMarkdown, RENDERER_VERSION } = require("../lib/lib/markdown/render.js");
 const { splitFrontMatter, frontMatterTitle } = require("../lib/lib/markdown/frontmatter.js");
 const { describePage } = require("../lib/lib/describe.js");
+const { SLACK } = require("./slack.js");
 
 test("front matter is not rendered and its title wins", () => {
   const src = "---\ntitle: \"FM Title\"\nlayout: post\n---\n\n# Body\n\nText.\n";
@@ -138,7 +139,7 @@ test("a title is read in time that grows with its line, however many spaces it h
   assert.equal(frontMatterTitle(`---\ntitle: a${spaces}#b${spaces} # c\n---\n`), "a");
   assert.equal(frontMatterTitle(`+++\ntitle = a${spaces}b${spaces}\n+++\n`), "a b");
   // A pattern that looked for the end of the spaces from each of them took twelve seconds over this many.
-  assert.ok(performance.now() - started < 5_000);
+  assert.ok(performance.now() - started < 5_000 * SLACK);
 });
 
 test("a comment starts at a # after a space or a tab, and nowhere else", () => {

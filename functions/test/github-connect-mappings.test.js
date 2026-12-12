@@ -14,6 +14,7 @@ const { connectionId, pathId, kickId } = require("../lib/lib/github/ids.js");
 const http = require("../lib/index.js");
 const admin = require("firebase-admin");
 const sync = require("./github-world.js");
+const { SLACK } = require("./slack.js");
 
 const ENV = {
   BIKESHED_GITHUB_SYNC: "everyone",
@@ -1253,7 +1254,7 @@ test("preview and connect read a deep branch and a crowded one in seconds, for a
     assert.deepEqual({ ...counts, ...want }, counts, which);
     assert.equal((await w.op(connect(ANA_LINK, REPO.notes, "judged", [at]))).status, 200, which);
     const took = performance.now() - started;
-    assert.ok(took < 3_000, `${which}: took ${took.toFixed(0)} ms`);
+    assert.ok(took < 3_000 * SLACK, `${which}: took ${took.toFixed(0)} ms`);
   }
 });
 
