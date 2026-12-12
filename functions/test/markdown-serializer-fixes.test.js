@@ -154,3 +154,31 @@ test("a page saved untouched is its source, whatever raw HTML the serializer spe
     assert.ok(spliceMarkdown(doc, renderMarkdown(doc).html).markdown === doc, at);
   }
 });
+
+test("the ends of lines and texts are trimmed as the patterns they replace trimmed them", () => {
+  const { trimLineEnds, trimFinalNewlines } = require("../lib/lib/markdown/trim.js");
+  const alphabet = ["a", " ", "\t", "\n", "\r", " ", " ", "  ", "\n\n"];
+  let seed = 11;
+  const next = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff);
+  for (let i = 0; i < 20_000; i++) {
+    const text = Array.from({ length: next() % 12 }, () => alphabet[(next() >> 8) % alphabet.length]).join("");
+    assert.equal(trimLineEnds(text), text.replace(/[ \t]+$/gm, ""), JSON.stringify(text));
+    assert.equal(trimFinalNewlines(text), text.replace(/\n+$/, ""), JSON.stringify(text));
+  }
+});
+
+test("eighty thousand spaces in code cost a save nothing to speak of, and every one is kept", () => {
+  const run = " ".repeat(80_000);
+  const samples = [`\`\`\`\na${run}b\n\`\`\`\n`, `Code \`a${run}b\`.\n`, `Code \`${run}b\`.\n`, `| a |\n| --- |\n| \`x${"\t ".repeat(40_000)}y\` |\n`];
+  const started = performance.now();
+  for (const sample of samples) {
+    const src = `Words.\n\n${sample}`;
+    const html = renderMarkdown(src).html;
+    assert.ok(renderMarkdown(htmlToMarkdown(html)).html === html, "as many as there were");
+    assert.ok(spliceMarkdown(src, html.replace("Words.", "Others.")).markdown === src.replace("Words.", "Others."));
+  }
+  assert.ok(performance.now() - started < 5_000, `${Math.round(performance.now() - started)} ms`);
+  // Text that looks like what stands in for a run is the page's own.
+  const own = `\`\`\`\n0 a${" ".repeat(300)}b 7\n\`\`\`\n`;
+  assert.equal(spliceMarkdown(own, renderMarkdown(own).html.replace("\uE001 a", "\uE001 c")).markdown, own.replace("\uE001 a", "\uE001 c"));
+});

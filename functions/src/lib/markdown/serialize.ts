@@ -3,6 +3,7 @@
 
 import TurndownService from "turndown";
 import { MARKDOWN_THEME_ID } from "./theme";
+import { trimFinalNewlines, trimLineEnds } from "./trim";
 
 // turndown-plugin-gfm ships CommonJS with no ESM interop shim.
 // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -337,7 +338,7 @@ function createService(): TurndownService {
     ),
     replacement: (content, node) => {
       const type = ALERT_CLASS.exec(asNode(node).getAttribute?.("class") ?? "")?.[1] ?? "note";
-      const body = content.replace(/^\n+|\n+$/g, "");
+      const body = trimFinalNewlines(content).replace(/^\n+/, "");
       const lines = body === "" ? [] : body.split("\n").map((l) => (l === "" ? ">" : `> ${l}`));
       return `\n\n> [!${type.toUpperCase()}]\n${lines.join("\n")}${lines.length ? "\n" : ""}\n`;
     },
@@ -398,9 +399,9 @@ function createService(): TurndownService {
         prefix = `${first + index}. `;
       }
       const indent = " ".repeat(prefix.length);
-      const body = content
-        .replace(/^\n+/, "")
-        .replace(/\n+$/, "\n")
+      const text = content.replace(/^\n+/, "");
+      const trimmed = trimFinalNewlines(text);
+      const body = (trimmed === text ? text : `${trimmed}\n`)
         .replace(/\n/gm, `\n${indent}`);
       const needsBreak = n.nextSibling && !/\n$/.test(body);
       return prefix + body + (needsBreak ? "\n" : "");
@@ -512,13 +513,34 @@ function restoreRawText(markdown: string): string {
   );
 }
 
+/** A run of spaces this long in code is parked while turndown works: its last step looks for the output's end from every space in one. */
+const LONG_RUN = /<(\/?)(?:pre|code)\b|[ \t]{256,}/gi;
+
+/**
+ * Put a token for each long run of spaces inside code, `runs` holding them.
+ * The run's first and last stay, since the code rule reads whether code begins
+ * and ends with a space. Outside code, turndown makes a run one space itself.
+ */
+function parkLongRuns(html: string, runs: string[]): string {
+  // A page with the token's own character in it could hold a token of its own, and is left as it is.
+  if (!/[ \t]{256}/.test(html) || html.includes("\uE000")) return html;
+  let depth = 0;
+  return html.replace(LONG_RUN, (found: string, close: string | undefined) => {
+    if (close === undefined) return depth > 0 ? `${found[0]}\uE000${runs.push(found.slice(1, -1)) - 1}\uE001${found[found.length - 1]}` : found;
+    depth = Math.max(0, depth + (close === "" ? 1 : -1));
+    return found;
+  });
+}
+
+/** The runs back where their tokens are, before `tidy` trims the ends of lines. */
+const restoreLongRuns = (markdown: string, runs: string[]): string =>
+  runs.length === 0 ? markdown : markdown.replace(/\uE000(\d+)\uE001/g, (token, i: string) => runs[Number(i)] ?? token);
+
 let service: TurndownService | null = null;
 
 /** Collapse runs of blank lines and normalize the trailing newline. */
 function tidy(markdown: string): string {
-  return `${markdown
-    .replace(/\r\n?/g, "\n")
-    .replace(/[ \t]+$/gm, "")
+  return `${trimLineEnds(markdown.replace(/\r\n?/g, "\n"))
     .replace(/\n{3,}/g, "\n\n")
     .trim()}\n`;
 }
@@ -534,5 +556,7 @@ export function htmlToMarkdown(html: string): string {
   if (!service) service = createService();
   // Raw text is restored LAST: `tidy` strips trailing spaces and squeezes blank
   // lines, and inside a script or a textarea those are the author's.
-  return restoreRawText(tidy(service.turndown(parkComments(parkRawText(html ?? "")))));
+  const runs: string[] = [];
+  const parked = parkLongRuns(parkComments(parkRawText(html ?? "")), runs);
+  return restoreRawText(tidy(restoreLongRuns(service.turndown(parked), runs)));
 }
