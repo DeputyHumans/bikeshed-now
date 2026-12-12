@@ -120,6 +120,7 @@ interface MinimalNode {
   isBlock?: boolean;
   outerHTML?: string;
   parentNode?: MinimalNode | null;
+  previousSibling?: MinimalNode | null;
   nextSibling?: MinimalNode | null;
   children?: ArrayLike<MinimalNode>;
   getAttribute?: (name: string) => string | null;
@@ -188,6 +189,17 @@ function contentAfter(node: MinimalNode, block: MinimalNode | null): boolean {
   return false;
 }
 
+/** Whether anything shows before `node` on its line, within its own parent. `known` has the answer for each comment before it. */
+function contentBefore(node: MinimalNode, known: Map<MinimalNode, boolean>): boolean {
+  for (let s = node.previousSibling ?? null; s; s = s.previousSibling ?? null) {
+    const before = known.get(s);
+    if (before !== undefined) return before;
+    if (s.nodeType === 1 && (tagOf(s) === "br" || LINE_ENDERS.has(tagOf(s)))) return false;
+    if (shows(s)) return true;
+  }
+  return false;
+}
+
 /** A cell's Markdown as a row holds it: on one line, each `|` escaped, in parked raw text too. */
 function inCell(content: string): string {
   return escapePipes(content)
@@ -201,6 +213,23 @@ function inCell(content: string): string {
 const escapePipes = (text: string): string => text.replace(/\|/g, "\\|");
 const toBase64 = (text: string): string => Buffer.from(text, "utf8").toString("base64");
 const fromBase64 = (text: string): string => Buffer.from(text, "base64").toString("utf8");
+
+const BLANK_LINE = /\n[ \t]*\n/;
+
+/** A comment parked in an element that is written as the author's HTML. */
+const PARKED_COMMENT = new RegExp(`<span ${COMMENT_ATTR}="1">${COMMENT_SENTINEL}([A-Za-z0-9+/=]*)</span>`, "g");
+
+/**
+ * An element of the author's as they wrote it, its comments with it. A blank
+ * line ends an HTML block, so a comment that holds one stands as a block of its
+ * own, which is the only way Markdown could have put it there.
+ */
+function verbatim(node: MinimalNode): string {
+  return (node.outerHTML ?? "").replace(PARKED_COMMENT, (_all, body: string) => {
+    const comment = `<!--${fromBase64(body)}-->`;
+    return BLANK_LINE.test(comment) ? `\n\n${comment}\n\n` : comment;
+  });
+}
 
 function createService(): TurndownService {
   const service = new TurndownService({
@@ -224,10 +253,11 @@ function createService(): TurndownService {
     blankReplacement: (_content, node) => {
       const n = asNode(node);
       if (!GENERATED_ELEMENTS.has(tagOf(n)) && typeof n.outerHTML === "string") {
-        return n.isBlock ? `\n\n${n.outerHTML}\n\n` : n.outerHTML;
+        return n.isBlock ? `\n\n${verbatim(n)}\n\n` : verbatim(n);
       }
       return n.isBlock ? "\n\n" : "";
     },
+    keepReplacement: (_content, node) => (asNode(node).isBlock ? `\n\n${verbatim(asNode(node))}\n\n` : verbatim(asNode(node))),
   });
 
   service.use(turndownGfm.gfm);
@@ -239,7 +269,7 @@ function createService(): TurndownService {
   // underscore between letters opens no emphasis, so a label keeps its own.
   const escapeText = service.escape.bind(service);
   service.escape = (text: string) =>
-    escapeText(text).replace(/\\\[\^((?:[^\]\\\s]|(?<=[\p{L}\p{N}])\\_(?=[\p{L}\p{N}]))+)\\\](?![(\[])/gu, (_all, label: string) => `[^${label.replace(/\\_/g, "_")}]`);
+    escapeText(parkedBreaks ? text.replace(/\uE002/g, "\n") : text).replace(/\\\[\^((?:[^\]\\\s]|(?<=[\p{L}\p{N}])\\_(?=[\p{L}\p{N}]))+)\\\](?![(\[])/gu, (_all, label: string) => `[^${label.replace(/\\_/g, "_")}]`);
 
   // markdown-it writes a column's alignment as `style="text-align:…"`;
   // turndown-plugin-gfm reads only an `align` attribute. Lend it one for the
@@ -434,16 +464,22 @@ function createService(): TurndownService {
    * too.
    *
    * Base64 so a comment containing quotes, angle brackets or newlines survives
-   * the trip through markup intact.
+   * the trip through markup intact. `parkInTree` says where one is a block.
    */
   service.addRule("authorComment", {
     filter: nodeFilter((node) => node.getAttribute?.(COMMENT_ATTR) != null),
     replacement: (content, node) => {
       const comment = `<!--${fromBase64(content.trim().slice(COMMENT_SENTINEL.length))}-->`;
-      // A table row is one line, so in a cell a comment stands where it was.
-      const block = tagOf(blockOf(asNode(node)) ?? { nodeName: "" });
-      return block === "td" || block === "th" ? comment : `\n\n${comment}\n\n`;
+      return asNode(node).isBlock ? `\n\n${comment}\n\n` : comment;
     },
+  });
+
+  // A highlighted sample counts, since the GFM plugin writes one as a fence, from its text.
+  const isCode = (node: MinimalNode): boolean => tagOf(node) === "pre" || tagOf(node) === "code" || (tagOf(node) === "div" && /highlight-/.test(node.getAttribute?.("class") ?? ""));
+  // Markdown has no comment inside code, so code that holds one is HTML the author wrote.
+  service.addRule("codeWithComment", {
+    filter: nodeFilter((node) => parkedComments && isCode(node) && (node.outerHTML ?? "").includes(` ${COMMENT_ATTR}="1"`)),
+    replacement: (_content, node) => (asNode(node).isBlock ? `\n\n${verbatim(asNode(node))}\n\n` : verbatim(asNode(node))),
   });
 
   /**
@@ -475,36 +511,131 @@ function createService(): TurndownService {
   return service;
 }
 
+/** What is needed of the document turndown's parser makes, to park things in the tree before turndown walks it. */
+interface TreeNode extends MinimalNode {
+  parentNode: TreeNode | null;
+  firstChild: TreeNode | null;
+  nextSibling: TreeNode | null;
+  nodeValue: string | null;
+  textContent: string | null;
+  innerHTML: string;
+  insertBefore(node: TreeNode, before: TreeNode): void;
+  replaceChild(node: TreeNode, old: TreeNode): void;
+}
+interface TreeDocument {
+  body: TreeNode;
+  createElement(tag: string): TreeNode;
+  implementation: { createHTMLDocument(title: string): TreeDocument };
+}
+
+let documents: TreeDocument["implementation"] | null = null;
+
+/** A page parsed as turndown would parse it, by the parser it carries: no rule sees a tree before its comments are gone. */
+function parsed(html: string): { doc: TreeDocument; root: TreeNode } {
+  if (!documents) {
+    const probe = new TurndownService();
+    probe.addRule("document", {
+      filter: () => true,
+      replacement: (_content, node) => {
+        documents = (node as unknown as { ownerDocument: TreeDocument }).ownerDocument.implementation;
+        return "";
+      },
+    });
+    probe.turndown("<p>x</p>");
+  }
+  const doc = (documents as unknown as TreeDocument["implementation"]).createHTMLDocument("");
+  doc.body.innerHTML = `<x-turndown id="turndown-root">${html}</x-turndown>`;
+  return { doc, root: doc.body.firstChild as TreeNode };
+}
+
+/** Where a table holds rows and cells and nothing else. */
+const TABLE_PARTS = new Set(["table", "thead", "tbody", "tr"]);
+
+/** A line break that a note's own line follows. */
+const NOTE_BREAK = /\n(?=\[\^[^\]\s]+\]:)/g;
+
+/** Lift a comment out of what can't hold it: a table between its cells, and a line it would end, before the block that line is. */
+function outOfLine(node: TreeNode, body: string): void {
+  while (node.parentNode && TABLE_PARTS.has(tagOf(node.parentNode))) node.parentNode.parentNode?.insertBefore(node, node.parentNode);
+  if (!body.includes("\n")) return;
+  const block = blockOf(node) as TreeNode | null;
+  const tag = block ? tagOf(block) : "";
+  if (!block || tag === "td" || tag === "th" || !(HEADINGS.has(tag) || BLANK_LINE.test(body))) return;
+  let from: TreeNode = node;
+  while (from.parentNode && from !== block && (from.parentNode !== block || tag === "p" || HEADINGS.has(tag))) from = from.parentNode;
+  if (from !== node) from.parentNode?.insertBefore(node, from);
+}
+
 /**
- * Park every HTML comment in a placeholder element.
+ * Park every HTML comment in a placeholder element, and every line break before
+ * a footnote's `[^label]:` as a character turndown keeps. Notes on consecutive
+ * lines are one paragraph here and several notes to GitHub, which looks for one
+ * only where a line begins, so joined by a space all but the first were gone.
+ * Any other break in a paragraph is a space, as ever.
  *
- * Operating on the string is safe here because this input is always rendered
- * output: markdown-it escapes `<` to `&lt;` inside code spans and fenced
- * blocks, so a comment written INSIDE code is not a comment node and does not
- * match. The only `<!--` left in the rendered HTML is a real one.
- *
- * In a table cell the placeholder is a `<span>`: the comment stays on the line
- * there, and turndown would take the spaces beside a block away.
+ * Done on the tree, since a placeholder written into the markup is moved by the
+ * parser wherever an element can't hold it: out of a paragraph, a select or a
+ * drawing. A comment is a block, on lines of its own, where nothing stands
+ * before it on its line, because Markdown reads all of a line that begins with
+ * one as HTML. Otherwise it stays in its line, and in the author's own HTML it
+ * stays where it is.
  */
-function parkComments(html: string): string {
-  let inCell = false;
-  return html.replace(/<!--([\s\S]*?)-->|<(\/?)t[dh](?=[\s>])/gi, (all, body: string | undefined, close: string | undefined) => {
-    if (body === undefined) {
-      inCell = close === "";
-      return all;
+function parkInTree(html: string): TreeNode {
+  const { doc, root } = parsed(html);
+  const comments: Array<{ node: TreeNode; kept: boolean }> = [];
+  const breaks = !html.includes("\uE002");
+  // Not by recursion: a page can nest deeper than the stack.
+  const within = (node: TreeNode, held: { kept: boolean; line: boolean }): { kept: boolean; line: boolean } => {
+    const tag = tagOf(node);
+    return { kept: held.kept || (node !== root && !GENERATED_ELEMENTS.has(tag)), line: held.line || tag === "pre" || tag === "code" || tag === "td" || tag === "th" || HEADINGS.has(tag) };
+  };
+  const held = [within(root, { kept: false, line: false })];
+  for (let node: TreeNode | null = root.firstChild; node; ) {
+    const here: { kept: boolean; line: boolean } = held[held.length - 1];
+    if (node.nodeType === 8) comments.push({ node, kept: here.kept });
+    else if (node.nodeType === 3 && breaks && !here.kept && !here.line && node.nodeValue?.includes("\n[^")) {
+      const text = node.nodeValue.replace(NOTE_BREAK, "\uE002");
+      if (text !== node.nodeValue) {
+        node.nodeValue = text;
+        parkedBreaks = true;
+      }
     }
-    const tag = inCell ? "span" : "div";
-    return `<${tag} ${COMMENT_ATTR}="1">${COMMENT_SENTINEL}${toBase64(body)}</${tag}>`;
-  });
+    if (node.nodeType === 1 && node.firstChild) {
+      held.push(within(node, here));
+      node = node.firstChild;
+      continue;
+    }
+    while (node && node !== root && !node.nextSibling) {
+      node = node.parentNode;
+      held.pop();
+    }
+    node = node && node !== root ? node.nextSibling : null;
+  }
+  const known = new Map<MinimalNode, boolean>();
+  for (const { node, kept } of comments) {
+    const body = node.nodeValue ?? "";
+    if (!kept) outOfLine(node, body);
+    const parent = node.parentNode as TreeNode;
+    const tag = tagOf(parent);
+    const inLine = contentBefore(node, known);
+    const block = !kept && (tag === "ul" || tag === "ol" || ((tag === "p" || tag === "li" || BLOCK_PARENTS.has(tag)) && (BLANK_LINE.test(body) || !inLine)));
+    const placeholder = doc.createElement(block ? "div" : "span");
+    placeholder.setAttribute?.(COMMENT_ATTR, "1");
+    placeholder.textContent = COMMENT_SENTINEL + toBase64(body);
+    parent.replaceChild(placeholder, node);
+    known.set(placeholder, inLine);
+    parkedComments = true;
+  }
+  return root;
 }
 
 /**
  * Swap the text inside every script, style and textarea for a token turndown
  * cannot collapse. Comments are matched in the same pass and left alone, so a
- * `<script>` written inside a comment is not touched — `parkComments` carries
+ * `<script>` written inside a comment is not touched — `parkInTree` carries
  * the comment whole — and a `<!--` inside a script is never seen as one.
- * Safe on the string for the reason `parkComments` is: markdown-it escapes `<`
- * in code, so every match here is markup the author wrote.
+ * Safe on the string: markdown-it escapes `<` in code, so every match here is
+ * markup the author wrote.
  */
 function parkRawText(html: string): string {
   return html.replace(
@@ -528,7 +659,7 @@ function restoreRawText(markdown: string): string {
 }
 
 /** A run of spaces this long in code is parked while turndown works: its last step looks for the output's end from every space in one. */
-const LONG_RUN = /<(\/?)(?:pre|code)\b|[ \t]{256,}/gi;
+const LONG_RUN = /<!--[\s\S]*?-->|<(\/?)(?:pre|code)\b|[ \t]{256,}/gi;
 
 /**
  * Put a token for each long run of spaces inside code, `runs` holding them.
@@ -540,6 +671,8 @@ function parkLongRuns(html: string, runs: string[]): string {
   if (!/[ \t]{256}/.test(html) || html.includes("\uE000")) return html;
   let depth = 0;
   return html.replace(LONG_RUN, (found: string, close: string | undefined) => {
+    // A comment is parked whole.
+    if (found.startsWith("<!--")) return found;
     if (close === undefined) return depth > 0 ? `${found[0]}\uE000${runs.push(found.slice(1, -1)) - 1}\uE001${found[found.length - 1]}` : found;
     depth = Math.max(0, depth + (close === "" ? 1 : -1));
     return found;
@@ -553,6 +686,9 @@ const restoreLongRuns = (markdown: string, runs: string[]): string =>
 let service: TurndownService | null = null;
 /** Set for the length of one conversion, which never waits. */
 let alertsAsText = false;
+/** Whether the page in hand has a comment, or a line break before a note, parked in it. */
+let parkedComments = false;
+let parkedBreaks = false;
 
 /** Collapse runs of blank lines and normalize the trailing newline. */
 function tidy(markdown: string): string {
@@ -577,11 +713,12 @@ export function htmlToMarkdown(html: string, opts: { alerts?: "text" } = {}): st
   // Raw text is restored LAST: `tidy` strips trailing spaces and squeezes blank
   // lines, and inside a script or a textarea those are the author's.
   const runs: string[] = [];
-  const parked = parkLongRuns(parkComments(parkRawText(html ?? "")), runs);
+  const parked = parkLongRuns(parkRawText(html ?? ""), runs);
   alertsAsText = opts.alerts === "text";
   try {
-    return restoreRawText(tidy(restoreLongRuns(service.turndown(parked), runs)));
+    const page = parked.includes("<!--") || parked.includes("\n[^") ? (parkInTree(parked) as unknown as Parameters<TurndownService["turndown"]>[0]) : parked;
+    return restoreRawText(tidy(restoreLongRuns(service.turndown(page), runs)));
   } finally {
-    alertsAsText = false;
+    alertsAsText = parkedComments = parkedBreaks = false;
   }
 }

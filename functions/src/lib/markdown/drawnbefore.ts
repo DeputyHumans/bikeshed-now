@@ -98,6 +98,9 @@ function noteAt(notes: BaseBefore["notes"], line: string, label: string, end: nu
 const NESTING = String.raw`(?:[ \t]|>|[-*+] |\d+[.)] )*`;
 /** A line that starts as a footnote's text does. */
 const NOTE_LINE = new RegExp(String.raw`^${NESTING}\[\^[^\]\s]+\]:`);
+/** Such a line with its label escaped, so the old renderer reads text, and as it was. */
+const asText = (line: string): string => (NOTE_LINE.test(line) ? line.replace(/\[(\^[^\]\s]+)\]:/, "\\[$1\\]:") : line);
+const asNote = (line: string): string => line.replace(new RegExp(String.raw`^(${NESTING})\\\[(\^[^\]\s]+)\\\]:`), "$1[$2]:");
 /** The same in a source: the definition's line, and its label. */
 const NOTE_WRITTEN = new RegExp(String.raw`^${NESTING}(\[(\^[^\]\r\n]+)\]:[^\r\n]*)`, "gm");
 /** A quote that begins with a marker the old renderer drew as text: what it stands in, the marker, then the rest of its line. */
@@ -288,6 +291,9 @@ function baseBefore(front: string, whole: string): BaseBefore | null {
     const block = shownBy(renderMarkdownBody(prefix + body, envOf(references), "before"), MARKDOWN_THEME_ID).blocks[last];
     if (block !== undefined) base.placed[last] = block.split("|", 2).join("|") + base.placed[last].slice(base.placed[last].split("|", 2).join("|").length);
   }
+  // The edit's note lines are escaped before the two are compared.
+  base.drawing = base.drawing.map((text) => text.split("\n").map(asText).join("\n"));
+  if (base.runOn) base.runOn.whole = base.runOn.whole.split("\n").map(asText).join("\n");
   return base;
 }
 
@@ -347,7 +353,7 @@ export function readBefore(base: string, editedHtml: string, whole: string): Pag
     const label = unescape(/\[(\^[^\]\s]+)\]:/.exec(lines[i])?.[1] ?? "");
     const note = `note ${label}`;
     if (was.notes.has(normal(label)) && (page.counts.get(note) ?? 0) > (was.asBefore?.counts.get(note) ?? 0)) replaced.add(normal(label));
-    lines[i] = lines[i].replace(/\[(\^[^\]\s]+)\]:/, "\\[$1\\]:");
+    lines[i] = asText(lines[i]);
   }
 
   let written = lines.map((line, i) => plain.get(i) ?? line);
@@ -365,7 +371,7 @@ export function readBefore(base: string, editedHtml: string, whole: string): Pag
     const cut = side && runOnCut(side, was);
     if (side && cut) {
       lines = [...lines.slice(0, cut.start), ...cut.lines, ...lines.slice(cut.end)];
-      written = [...written.slice(0, cut.start), ...cut.lines, ...written.slice(cut.end)];
+      written = [...written.slice(0, cut.start), ...cut.lines.map(asNote), ...written.slice(cut.end)];
       side = sideOf(`${lines.join("\n")}\n`, "before", was.references);
     }
     if (side) {
@@ -400,7 +406,7 @@ function runOnCut(side: Side, was: BaseBefore): { start: number; end: number; li
     else {
       const heading = /^#{1,6} /.exec(text)?.[0] ?? "";
       const after = text.slice(heading.length);
-      if (after.startsWith(`${last} `)) rest = heading + after.slice(last.length + 1);
+      if (after.startsWith(`${last} `) || after.startsWith(`${last}\n`)) rest = heading + after.slice(last.length + 1);
       else if (after.startsWith(`${last}\\\n`)) rest = heading + after.slice(last.length + 2);
     }
     if (rest !== null) return { start: block[0], end: block[1], lines: [...last.split("\n"), "", ...rest.split("\n")] };

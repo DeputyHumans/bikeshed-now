@@ -579,6 +579,16 @@ test("a definition straight under a closing +++ was the page's text, and is left
   }
 });
 
+test("notes the closing +++ ran on into stay on their own lines, and notes, when the words around them are edited", () => {
+  const { renderMarkdownBody } = require("../lib/lib/markdown/render.js");
+  for (const [words, want = words] of [["run on\n[^1]: Source."], ["run on\n[^1]: Source.\n[^2]: A whole note."], ["[^1]: Source.\n[^2]: Two words\nrun on", "[^1]: Source.\n[^2]: Two words run on"]]) {
+    const source = `+++\ntitle = "T"\n+++\n${words}\n\nA claim[^1]. Some words here.\n`;
+    const page = `<main>${renderMarkdownBody(source, {}, "before")}</main>`;
+    assert.equal(save(source, page).markdown, source);
+    assert.equal(save(source, page.replace("run on", "run off")).markdown, source.replace(words, want).replace("run on", "run off"));
+  }
+});
+
 test("a definition above an edited paragraph stays above it, unless the new words would join it", () => {
   const { renderMarkdown } = require("../lib/lib/markdown/render.js");
   const source = "A [link][ref].\n\n[ref]: https://example.com/ref\n\nEdit me.\n\n[other]: https://example.com/other\n";

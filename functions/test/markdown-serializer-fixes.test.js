@@ -199,3 +199,102 @@ test("eighty thousand spaces in code cost a save nothing to speak of, and every 
   const own = `\`\`\`\n0 a${" ".repeat(300)}b 7\n\`\`\`\n`;
   assert.equal(spliceMarkdown(own, renderMarkdown(own).html.replace("\uE001 a", "\uE001 c")).markdown, own.replace("\uE001 a", "\uE001 c"));
 });
+
+test("each footnote keeps its own line when one beside it is edited, and any other soft break is a space as before", () => {
+  const edited = (source, from, to) => {
+    const { html } = renderMarkdown(source);
+    assert.ok(html.includes(from), from);
+    return spliceMarkdown(source, html.replace(from, to)).markdown;
+  };
+  const notes = {
+    "two": "C[^1][^2].\n\n[^1]: First.\n[^2]: Second.\n",
+    "three, under a wrapped line": "C.\n\nSome words\n[^1]: First.\n[^n_a]: *Second*.\n[^3]: `Third`.\n",
+    "in a quote": "> [^1]: First.\n> [^2]: Second.\n",
+    "in a list": "- x\n- [^1]: First.\n  [^2]: Second.\n\nEnd.\n",
+    "in a numbered list in a quote": "> 1. [^1]: First.\n>    [^2]: Second.\n",
+    "in an alert": "> [!NOTE]\n> [^1]: First.\n> [^2]: Second.\n",
+  };
+  for (const [what, source] of Object.entries(notes)) {
+    const want = source.replace("First.", "Uno.");
+    assert.equal(edited(source, "First.", "Uno."), want, what);
+    assert.equal(settles(renderMarkdown(want).html), want, what);
+  }
+  // A wrapped note is one line when it is edited, as any wrapped paragraph is, and so is a line that only holds a reference.
+  assert.equal(edited("[^1]: First\ngoes on.\n[^2]: Second.\n", "First", "Uno"), "[^1]: Uno goes on.\n[^2]: Second.\n");
+  assert.equal(edited("One line\ntwo lines\n[^1] and\n[ref]: text\n", "One line", "A line"), "A line two lines [^1] and \\[ref\\]: text\n");
+  // A heading and a cell are one line each, and code keeps its own.
+  assert.equal(settles("<h2>Head\n[^1]: First.</h2>"), "## Head [^1]: First.\n");
+  assert.equal(settles("<table><thead><tr><th>Head\n[^1]: First.</th></tr></thead></table>"), "| Head [^1]: First. |\n| --- |\n");
+  assert.equal(settles("<pre><code>x\n[^1]: First.\n</code></pre>"), "```\nx\n[^1]: First.\n```\n");
+  // A break beside a note is one break, and a character of ours in somebody's page stays theirs.
+  assert.equal(settles("<p>[^1]: First.<br>\n[^2]: Second.</p>"), "[^1]: First.\\\n[^2]: Second.\n");
+  assert.equal(settles("<p>[^1]: First.\n[^2]: Second.</p>"), "[^1]: First. [^2]: Second.\n");
+});
+
+test("a comment in the author's HTML or in a line of text comes back where it was", () => {
+  const sources = [
+    '<div class="x">a <!-- c --> b</div>\n',
+    "<div><section><p>a <!-- c --> b</p><ul><li><!-- d --></li></ul></section></div>\n",
+    "<div><!-- c --></div>\n",
+    "<div><pre>a <!-- c -->  b</pre></div>\n",
+    '<div><svg viewBox="0 0 1 1"><!-- c --><path d="M0"></path></svg></div>\n',
+    "<div><select><!-- c --><option>o</option></select></div>\n",
+    "<div><table><!-- c --><tbody><tr><!-- d --><td>a</td></tr></tbody></table></div>\n",
+    '<div><script>var a = "<!-- c -->";</script></div>\n',
+    "Text <!-- c --> goes on, <!-- d -->\n",
+    "Text <span>a <!-- c --> b</span> end.\n",
+    "<kbd><!-- c --></kbd> y\n",
+    "In <code>a <!-- c --> b</code>.\n",
+    "<pre><code>a <!-- c -->\n  b</code></pre>\n",
+    "- a <!-- c --> b\n- **<!-- d --> x**\n",
+    "## Head <!-- c -->\n",
+    "| h |\n| --- |\n| <kbd>a <!-- x \\| y --> b</kbd> |\n",
+    "> <!-- c -->\n>\n> <!-- d -->\n>\n> x\n",
+  ];
+  for (const source of sources) assert.equal(settles(renderMarkdown(source).html), source);
+  // A long run of spaces in one is its own, code or no code around it, and a tag in one opens nothing.
+  const long = `<!-- <code>a${" ".repeat(300)}b -->\n`;
+  for (const source of [long, `<div>${long.trim()}</div>\n`, `In \`a${" ".repeat(300)}b\` ${long}`]) assert.equal(settles(renderMarkdown(source).html), source);
+  assert.equal(settles(`<!-- <code> --><p>a${" ".repeat(300)}b</p>`), "<!-- <code> -->\n\na b\n");
+  // Edited beside it, too.
+  const source = "Start.\n\n<div>\n<b>One</b> <!-- keep me --> two\n</div>\n";
+  assert.equal(spliceMarkdown(source, renderMarkdown(source).html.replace("<b>One", "<b>Uno")).markdown, "Start.\n\n<div><b>Uno</b> <!-- keep me --> two</div>\n");
+  // One with a blank line ends an HTML block, so it has its own, and one that would end a heading or stand in a table goes above it.
+  assert.equal(settles("<div><p>a</p><!-- x\n\ny --><p>b</p></div>"), "<div><p>a</p>\n\n<!-- x\n\ny -->\n\n<p>b</p></div>\n");
+  assert.equal(settles("<h2>Head <em>a <!-- x\ny --> b</em></h2>"), "<!-- x\ny -->\n\n## Head *a b*\n");
+  assert.equal(settles("<table><thead><tr><!-- c --><th>h</th></tr></thead><tbody><!-- d --><tr><td>a</td></tr></tbody></table>"), "<!-- c -->\n\n<!-- d -->\n\n| h |\n| --- |\n| a |\n");
+  // Markdown reads all of a line that begins with a comment as HTML, so the words after one begin a line of their own.
+  assert.equal(settles("<p><!-- c --> a<em>b</em></p>"), "<!-- c -->\n\na*b*\n");
+  assert.equal(settles("<p>a<br><!-- c --> b</p>"), "a\n\n<!-- c -->\n\nb\n");
+  assert.equal(settles("<ul><li>a</li><!-- c --></ul>"), "- a\n\n<!-- c -->\n");
+});
+
+test("nothing parked while a page is converted reaches a saved file, wherever in a page a comment stands", () => {
+  const { readFileSync, readdirSync } = require("node:fs");
+  const { join } = require("node:path");
+  const fixtures = join(__dirname, "fixtures", "markdown");
+  const ours = "<div><p>a b</p><svg><g><path d=\"M0\"/></g></svg><select><option>o</option></select><textarea> t </textarea></div>\n\n<pre>a   b</pre>\n\n<div class=\"highlight-source-js\"><pre>x</pre></div>\n\nIn <kbd>K k</kbd> and <code>c c</code> [l](x).\n\n| <b>h</b> |\n|---|\n| a <i>b</i> c |\n\n[^1]: a\n[^2]: b\n\n`x" + " ".repeat(300) + "y`\n";
+  const sources = [ours, readFileSync(join(__dirname, "..", "..", "content", "markdown-reference", "bundle", "index.md"), "utf8"), ...readdirSync(fixtures).filter((f) => f.endsWith(".md")).map((f) => readFileSync(join(fixtures, f), "utf8"))];
+  let placed = 0;
+  for (const source of sources) {
+    const main = /<main>[\s\S]*<\/main>/.exec(renderMarkdown(source).html)[0];
+    const step = source === ours ? 1 : 5;
+    for (const body of ["C | d", "x\ny", "x\n\n  y"]) {
+      for (let first = 0; first < step; first++) {
+        // After a tag, and between two words. An alert's title is ours, and is written as its marker.
+        let at = 0;
+        const marks = [];
+        const page = main.replace(/<!--[\s\S]*?-->|<p class="markdown-alert-title">.*?<\/p>|<(script|style|textarea)\b[\s\S]*?<\/\1>|>|(\w) (?=\w[^<>]*<)/g, (found, raw, word) => {
+          if (raw || found.length > 4 || at++ % step !== first) return found;
+          marks.push(`c${marks.length}:`);
+          return `${word ? `${word} ` : found}<!-- ${marks[marks.length - 1]} ${body} -->${word ? " " : ""}`;
+        });
+        const markdown = htmlToMarkdown(page);
+        assert.doesNotMatch(markdown, /data-md-comment|bshd-raw\(|[-]/);
+        for (const mark of marks) assert.ok(markdown.includes(`<!-- ${mark} `), `${mark} of ${JSON.stringify(page.slice(page.indexOf(mark) - 80, page.indexOf(mark) + 40))}`);
+        placed += marks.length;
+      }
+    }
+  }
+  assert.ok(placed > 1000, `${placed} comments`);
+});
