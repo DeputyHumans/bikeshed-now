@@ -5085,6 +5085,63 @@ test("an ignore file over 1 MiB pauses the connection ignore-too-large, and maki
   assert.equal(w.files()["docs/plan.md"], "# Plan 2\n");
 });
 
+/** A .bikeshedignore within 1 MiB that costs more to match than a reading may, once a name of many of the same character is asked of it. */
+const COSTLY = `*${"a".repeat(120)}b*\n`.repeat(8_400);
+const LONG_NAME = "a".repeat(235);
+
+test("an ignore file that costs too much to match pauses the connection ignore-too-large before anything is written, removing nothing either way, and a simpler one clears it", async () => {
+  const w = world();
+  fiveDocs(w);
+  await w.pass();
+  const state = () => JSON.stringify([...w.store.entries()].filter(([p]) => /^(docs|folders\/(?!hb$))/.test(p) || p.includes("/items/")).sort());
+  // In one push: the file, a page that would come in, an edit and a removal that would come home. And a change here that would go.
+  w.push({ ".bikeshedignore": COSTLY, ...Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`docs/${i}${LONG_NAME}.md`, "# New\n"])), "docs/welcome.md": "# Welcome, edited on GitHub\n", "docs/Guides/notes.md": null });
+  w.publish("plan", "hb", md("# Plan 2\n"));
+  const [had, sent] = [state(), gitWrites(w)];
+  w.clock += MIN;
+  const lines = await logs(() => w.kick("webhook", "101", "push"));
+  assert.deepEqual([w.conn().state, w.conn().reason], ["paused", "ignore-too-large"]);
+  assert.ok(lines.warn.includes(`[github] outbound paused: ${C} ignore-too-large`), lines.warn.join("\n"));
+  assert.deepEqual(w.store.get("folders/hb").sync, ROOT("hb", "docs", "paused", { reason: "ignore-too-large", visibility: "private" }));
+  assert.equal(gitWrites(w), sent, "nothing sent");
+  assert.equal(state(), had, "no document made, changed or put in the Trash, and every record as it was");
+  // The same file and the same tree: the same answer.
+  w.clock += MIN;
+  await w.kick("op", "101", "syncNow");
+  assert.equal(w.conn().reason, "ignore-too-large");
+  assert.equal(state(), had);
+  w.push({ ".bikeshedignore": `*${"a".repeat(120)}*\n` });
+  w.clock += MIN;
+  await w.kick("webhook", "101", "push");
+  assert.deepEqual([w.conn().state, w.conn().reason], ["active", undefined]);
+  assert.equal(w.files()["docs/plan.md"], "# Plan 2\n", "what waited goes");
+});
+
+test("a path nobody knew of when the branch was read, costing too much to match, pauses the send before any commit", async () => {
+  const w = world();
+  fiveDocs(w);
+  await w.pass();
+  w.push({ ".bikeshedignore": COSTLY });
+  // The names in GitHub's tree cost little. A new document's files aren't there yet.
+  w.publish("guide", "hb", { title: "Guide", format: "markdown", entry: "index.html", sourceEntry: "index.md", files: { "index.md": "# Guide\n", "index.html": "<h1>Guide</h1>", [`${LONG_NAME}.png`]: "PNG" } });
+  const sent = gitWrites(w);
+  w.clock += MIN;
+  await w.kick("webhook", "101", "push");
+  assert.deepEqual([w.conn().state, w.conn().reason], ["paused", "ignore-too-large"]);
+  assert.equal(gitWrites(w), sent, "nothing sent");
+  assert.equal(w.item("guide"), undefined, "and nothing agreed");
+});
+
+test("a read of the same tree later in a pass pauses too, whatever paths it is of, once one ran out of its budget", async () => {
+  const w = world();
+  w.push({ ".bikeshedignore": COSTLY, [`docs/${LONG_NAME}.md`]: "# A\n", [`docs/b${LONG_NAME}.md`]: "# B\n", [`docs/c${LONG_NAME}.md`]: "# C\n", "other/a.md": "# A\n" });
+  const p = { db: w.db, connId: C, now: () => w.clock };
+  const paused = (e) => e.name === "Paused" && e.reason === "ignore-too-large";
+  await assert.rejects(readOf(w, ["docs"], p), paused);
+  await assert.rejects(readOf(w, ["other"], p), paused, "never read whole by the send after ingest couldn't");
+  assert.equal((await readOf(w, ["other"])).read.ignored("other/a.md", false), false, "a pass of its own reads that part");
+});
+
 test("what .bikeshedignore matches is refused ignored, a refusal for anything else giving way, but never one a public repository may not hold, nor one waiting for a paused folder; one moved out of what it matches goes, letting go of what it matches (ruling 4b-R14); one holding a file it matches leaves that file out (ruling 4b-R15)", () => {
   const { leftAlone } = require("../lib/lib/github/send.js");
   const { parseIgnore, ignoring } = require("../lib/lib/github/ignore.js");

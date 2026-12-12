@@ -46,7 +46,7 @@ export const PAUSE_WHY: Readonly<Record<string, (w: Words) => string>> = {
   "read-refused": (w) => `GitHub refused to let Bikeshed read ${w.branch} in ${w.repo}. Check that Bikeshed's App can still read it, then choose "Sync now".`,
   "tree-too-large": (w) => `A folder synced with ${w.branch} holds more files on GitHub than Bikeshed can list at once. Keep fewer files in it, or sync a smaller folder, then choose "Sync now".`,
   "branch-gone": (w) => `${w.Branch} is gone from ${w.repo}. Nothing was removed here. Put the branch back, or connect another branch.`,
-  "ignore-too-large": (w) => `.bikeshedignore in ${w.repo} is over 1 MB, so Bikeshed can't tell what to leave alone. Nothing was changed. Make it smaller on GitHub.`,
+  "ignore-too-large": (w) => `.bikeshedignore in ${w.repo} is too large or too complex for Bikeshed to check, so Bikeshed can't tell what to leave alone. Nothing was changed. Make it smaller or simpler on GitHub.`,
   visibility: (w) => `${w.repo} can be read by more people on GitHub than ${w.folder} can here. Make ${w.folder} public, or the repository private, then choose "Sync now".`,
   owner: (w) => `${w.folder} syncs as the account that connected it, which no longer owns it, or can't sign in or use GitHub sync. Put that right, then choose "Sync now"; or remove its sync and connect it again yourself.`,
   "app-removed": (w) => `Bikeshed's GitHub App can't reach ${w.repo} any more. Install the App on ${w.repo} again, then choose "Sync now".`,

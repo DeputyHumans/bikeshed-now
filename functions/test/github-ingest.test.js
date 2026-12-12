@@ -4535,6 +4535,23 @@ test("a file .bikeshedignore matches inside a directory document is left out bot
   assert.deepEqual(w.doc("guide").sync.detail, ["docs/guide/art.psd"]);
 });
 
+test("ingest meeting a path that costs too much to match, one nobody knew of when the branch was read, pauses the connection and changes nothing", async () => {
+  const w = world();
+  w.publish("guide", "hb", guideWith("# Guide\n", "PSD"));
+  await w.pass();
+  // GitHub changes the page, and a newer version here holds a file the record doesn't name, asked only once what differs is worked out.
+  w.push({ ".bikeshedignore": `*${"a".repeat(120)}b*\n`.repeat(8_400), "docs/guide/index.md": "# Guide, edited on GitHub\n" });
+  const next = guideWith("# Guide\n", "PSD");
+  next.files[`${"a".repeat(235)}.png`] = "PNG";
+  w.publish("guide", "hb", next);
+  const [had, head] = [JSON.stringify([w.doc("guide").currentVersion, w.item("guide")]), w.head().sha];
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual([w.conn().state, w.conn().reason], ["paused", "ignore-too-large"]);
+  assert.equal(JSON.stringify([w.doc("guide").currentVersion, w.item("guide")]), had, "GitHub's edit doesn't come in, and its record stays");
+  assert.equal(w.head().sha, head, "and nothing goes");
+});
+
 test("a Bikeshed edit to a document holding a file .bikeshedignore matches goes to GitHub, that file stays byte for byte there, and is never deleted, even once it leaves the version (ruling 4b-R15)", async () => {
   const w = world();
   w.publish("guide", "hb", guideWith("# Guide\n", "PSD"));

@@ -885,15 +885,17 @@ const PREVIEW_NAMED = 5;
 /**
  * What the root's .bikeshedignore leaves alone, read as a pass reads it
  * (lib/github/send.ts `readIgnore`): none, or a link or a submodule, leaves
- * nothing alone. One over 1 MiB can't say what it leaves alone, which the
- * first pass would pause `ignore-too-large` for, so neither connecting nor
- * the preview can say what a path holds: both refuse in the pause's words.
+ * nothing alone. One over 1 MiB can't say what it leaves alone, nor can one
+ * that costs more to match than a reading of the tree may (lib/github/ignore.ts),
+ * which the first pass would pause `ignore-too-large` for, so neither
+ * connecting nor the preview can say what a path holds: both refuse in the
+ * pause's words, before anything is judged, and nothing is written.
  */
 async function ignoredBy(repo: VerifiedRepo, tree: WholeTree): Promise<(path: string, dir: boolean) => boolean> {
   const entry = tree.get(IGNORE_FILE);
   if (!entry || entry.type !== "blob" || !IMPORTED_MODES.includes(entry.mode)) return () => false;
   // The pause's own words (app/src/workspace/sync.ts `pauseWhy`), word for word: nothing was changed here either.
-  const tooLarge = () => new ManagementError(409, `${IGNORE_FILE} in ${repo.fullName} is over 1 MB, so Bikeshed can't tell what to leave alone. Nothing was changed. Make it smaller on GitHub.`);
+  const tooLarge = () => new ManagementError(409, `${IGNORE_FILE} in ${repo.fullName} is too large or too complex for Bikeshed to check, so Bikeshed can't tell what to leave alone. Nothing was changed. Make it smaller or simpler on GitHub.`);
   if (entry.size !== undefined && entry.size > IGNORE_MAX_BYTES) throw tooLarge();
   let bytes: Buffer;
   try {
@@ -902,7 +904,7 @@ async function ignoredBy(repo: VerifiedRepo, tree: WholeTree): Promise<(path: st
     if (error instanceof GithubError && error.tooLarge) throw tooLarge();
     throw unanswered(error);
   }
-  return ignoring(parseIgnore(bytes.toString("utf8")));
+  return ignoring(parseIgnore(bytes.toString("utf8")), { tree: tree.keys(), over: tooLarge });
 }
 
 /**

@@ -849,7 +849,7 @@ drafts/**
     <li>What it matches never comes in, and is never sent or deleted. A document already synced there stops syncing and keeps what each side has.</li>
     <li>A match inside a document leaves that one file alone, each side keeping its own, while the rest of the document syncs and reads <em>Partly sent</em>.</li>
     <li>A document git moves into a matched place reads as removed, so Bikeshed treats the move as a <code>git rm</code> (<a href="#clone">01</a>).</li>
-    <li>Over 1 MB, Bikeshed can't tell what to leave alone, so it pauses until the file is smaller.</li>
+    <li>When it is too large or too complex for Bikeshed to check, Bikeshed can't tell what to leave alone, so it pauses until the file is smaller or simpler.</li>
   </ul>
 </div>
 

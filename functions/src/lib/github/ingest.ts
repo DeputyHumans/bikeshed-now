@@ -184,7 +184,7 @@ import { asUnit, layoutOfVersion } from "./laidout";
 import { assignWriters, eligibility, placedAt, rootOf, scanShown, shownAgain, shownDirectories, textKindOf, versionRoom, writesOf } from "./shown";
 import { connectionRef, ours, stillOurs } from "./lease";
 import { isOtherRoot } from "./marker";
-import { HASH_MEMORY_MS, LeaseLost, listMapped, mainPath, MAX_FILE_BYTES, ownedByRecords, readBranch, recordOf, recordShape, restingOf, seedListed, writeTimeoutMs, type BranchRead, type ItemRecord, type Listed, type SendBucket, type SendHooks, type SendPass } from "./send";
+import { askedBeside, HASH_MEMORY_MS, LeaseLost, listMapped, mainPath, MAX_FILE_BYTES, ownedByRecords, pauseConnection, readBranch, recordOf, recordShape, restingOf, seedListed, writeTimeoutMs, type BranchRead, type ItemRecord, type Listed, type SendBucket, type SendHooks, type SendPass } from "./send";
 
 /** The most documents, a folder counting as one, a loop of ingest takes; the rest wait for the next loop. */
 export const INGEST_DOCUMENTS = 100;
@@ -340,10 +340,19 @@ export interface Ingested {
 /** Bring home what GitHub changed, for every connected mapping (see the top of this file). `lost` says another attempt holds the lease. */
 export async function ingestConnection(s: IngestPass): Promise<Ingested> {
   if (s.mappings.length === 0) return { holds: {}, outcome: "done", mappings: [] };
+  const none = { holds: {}, mappings: [] };
   try {
-    return await ingest(s);
+    try {
+      return await ingest(s);
+    } catch (error) {
+      // A path nobody knew of when the branch was read spent what was left to match .bikeshedignore with: what it leaves alone can't be
+      // told, so the connection pauses as it does when the branch's read finds so, and this loop sends nothing.
+      if (!(error instanceof Paused && error.reason === "ignore-too-large")) throw error;
+      await pauseConnection(s, error.reason);
+      return { ...none, outcome: "done" };
+    }
   } catch (error) {
-    if (error instanceof LeaseLost) return { holds: {}, outcome: "lost", mappings: [] };
+    if (error instanceof LeaseLost) return { ...none, outcome: "lost" };
     throw error;
   }
 }
@@ -469,7 +478,7 @@ async function ingest(s: IngestPass): Promise<Ingested> {
   const paths = [...roots.values()];
   let branch: Awaited<ReturnType<typeof readBranch>>;
   try {
-    branch = await readBranch(s, api, paths);
+    branch = await readBranch(s, api, paths, askedBeside(records, listed.listings.flatMap((l) => l.listing.docs)));
   } catch (error) {
     // The send reads it again, and pauses the connection for what it finds.
     if (!(error instanceof Paused)) throw error;

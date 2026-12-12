@@ -1077,7 +1077,7 @@ test("preview of a tree whose .bikeshedignore is over 1 MiB can't say what comes
   // The pause's own words, as the app says them (app/src/workspace/sync.ts), word for word.
   const app = readFileSync(join(__dirname, "..", "..", "app", "src", "workspace", "sync.ts"), "utf8");
   const pause = /case "ignore-too-large":[^`]*`([^`]*)`/.exec(app)?.[1];
-  assert.equal(pause, ".bikeshedignore in ${repo} is over 1 MB, so Bikeshed can't tell what to leave alone. Nothing was changed. Make it smaller on GitHub.");
+  assert.equal(pause, ".bikeshedignore in ${repo} is too large or too complex for Bikeshed to check, so Bikeshed can't tell what to leave alone. Nothing was changed. Make it smaller or simpler on GitHub.");
   assert.deepEqual(answer(r), { status: 409, body: { error: pause.replace("${repo}", "ana-gh/notes") } });
   // Connecting can't say what the path holds either, and refuses in the same words.
   assert.deepEqual(answer(await w.op(connect(ANA_LINK, REPO.notes, "main", [{ folderId: "handbook", path: "docs/handbook" }]))), answer(r));
@@ -1090,6 +1090,25 @@ test("preview of a tree whose .bikeshedignore is over 1 MiB can't say what comes
   const ok = await at1.op(preview(ANA_LINK, REPO.notes, "main", [{ folderId: "handbook", path: "docs" }]));
   assert.equal(ok.status, 200, JSON.stringify(ok.body));
   assert.deepEqual(at1.gh.requests.filter((q) => q.path.includes("/git/blobs/")).map((q) => q.path), ["/repos/ana-gh/notes/git/blobs/big"]);
+});
+
+test("preview of a tree whose .bikeshedignore costs too much to match refuses as for one over 1 MiB, and so does connecting, writing nothing", async () => {
+  const github = GITHUB();
+  const costly = `*${"a".repeat(120)}b*\n`.repeat(8_400);
+  const { tree } = github.trees["101:t101"];
+  tree.push({ path: ".bikeshedignore", mode: "100644", type: "blob", sha: "dear", size: costly.length });
+  github.blobs = { "101:dear": Buffer.from(costly).toString("base64") };
+  // Nowhere near the path connected: the file is matched against the whole tree, as it is read.
+  for (let i = 0; i < 10; i++) tree.push({ path: `elsewhere/${i}${"a".repeat(235)}.md`, mode: "100644", type: "blob", sha: `e${i}`, size: 4 });
+  const w = world({ github });
+  const before = w.snapshot();
+  const want = { status: 409, body: { error: ".bikeshedignore in ana-gh/notes is too large or too complex for Bikeshed to check, so Bikeshed can't tell what to leave alone. Nothing was changed. Make it smaller or simpler on GitHub." } };
+  const mappings = [{ folderId: "handbook", path: "new/place" }];
+  assert.deepEqual(answer(await w.op(preview(ANA_LINK, REPO.notes, "main", mappings))), want);
+  assert.deepEqual(answer(await w.op(connect(ANA_LINK, REPO.notes, "main", mappings))), want);
+  assert.equal(w.snapshot(), before, "neither writes, and the link is there to use again");
+  github.blobs["101:dear"] = Buffer.from("elsewhere/\n").toString("base64");
+  assert.equal((await world({ github }).op(preview(ANA_LINK, REPO.notes, "main", mappings))).status, 200);
 });
 
 /**

@@ -59,7 +59,7 @@
  * status alone. A mapping's part of the branch too large to read whole
  * pauses it `tree-too-large`, a branch GitHub doesn't have `branch-gone`, a
  * read of the branch or of a tree GitHub refuses for good `read-refused`, and
- * a .bikeshedignore over 1 MiB `ignore-too-large`.
+ * a .bikeshedignore over 1 MiB, or too costly to match, `ignore-too-large`.
  * Each is tried again by a later kick, or at once on Sync now
  * (`SEND_PAUSES`), and clears when that works: no request of ours GitHub
  * refuses for good is retried by the trigger; a retry that finds nothing
@@ -260,6 +260,8 @@ export interface SendPass extends LeaseRun {
   lastPostAt?: number;
   /** Each .bikeshedignore this pass read, parsed, by its blob's git SHA: read once a pass, however many loops ask. */
   ignores?: Map<string, IgnoreRules>;
+  /** The branch's tree at which matching its .bikeshedignore spent its budget: every other read of it this pass pauses for it too, whatever paths it is of. */
+  unmatchable?: string;
   /** What the last loop that settled came to, for its commit status (lib/github/status.ts). */
   settled?: Settled;
 }
@@ -1678,13 +1680,19 @@ export const repoRoute = (conn: DocumentData) => `/repositories/${encodeURICompo
  * but the root's .bikeshedignore (`readIgnore`). A branch GitHub doesn't have
  * pauses the connection `branch-gone`; a part too large to read whole
  * `tree-too-large`, a read GitHub refuses for good `read-refused`, and an
- * ignore file over 1 MiB `ignore-too-large`. Read whole, its ignore file
- * within the limit, a pause reading made is over, whatever is sent.
+ * ignore file over 1 MiB, or one that costs more to match than a reading may
+ * (lib/github/ignore.ts), `ignore-too-large`. Read whole, its ignore file
+ * within the limits, a pause reading made is over, whatever is sent.
+ *
+ * `beside` are the paths the caller will ask the ignore file about that may
+ * not be on the branch (`askedBeside`): they are matched here with the tree's,
+ * so a budget that runs out does so before anything is written.
  */
-export async function readBranch(s: Pick<Send, "p" | "conn" | "hooks">, api: GithubApi, paths: Iterable<string>): Promise<Omit<BranchRead, "paths">> {
+export async function readBranch(s: Pick<Send, "p" | "conn" | "hooks">, api: GithubApi, paths: Iterable<string>, beside: Iterable<string> = []): Promise<Omit<BranchRead, "paths">> {
   const { p, conn } = s;
   const head = await readHead(api, conn.repoId, String(conn.branch));
   if (!head) throw new Paused("branch-gone");
+  if (p.unmatchable === head.tree) throw new Paused("ignore-too-large");
   const github = new Map<string, TreeEntry>();
   const folders = new Map<string, string>();
   const list = treeLister(api, conn.repoId);
@@ -1694,7 +1702,7 @@ export async function readBranch(s: Pick<Send, "p" | "conn" | "hooks">, api: Git
     for (const [at, e] of view.entries) github.set(at, e);
   }
   // A mapping at the root read the file with the rest; any other walked from the root's plain listing, which this shares.
-  const ignored = await readIgnore(p, api, conn, wanted.includes("") ? github.get(IGNORE_FILE) : await entryIn(list, head.tree, IGNORE_FILE));
+  const ignored = await readIgnore(p, api, conn, wanted.includes("") ? github.get(IGNORE_FILE) : await entryIn(list, head.tree, IGNORE_FILE), { head: head.tree, tree: github.keys(), beside });
   if (conn.state === "paused" && READ_PAUSES.includes(String(conn.reason))) {
     if (!(await patchConnection(p, unpaused(conn)))) throw new LeaseLost();
     Object.assign(conn, { state: "active" });
@@ -1712,8 +1720,20 @@ export async function readBranch(s: Pick<Send, "p" | "conn" | "hooks">, api: Git
  * pauses the connection `ignore-too-large`, since what it would leave alone
  * can't then be known, and a read GitHub refuses for good `read-refused`. Its
  * bytes are read with GitHub's raw media type once a pass by its git SHA.
+ *
+ * It is matched here against every path of the `tree` as read and every one
+ * known to be asked `beside` it. One that costs more than its budget pauses
+ * the connection the same way, here, before anything is written. A path
+ * nobody knew of until later has a budget too, and running out then throws
+ * the same pause, never an answer.
  */
-async function readIgnore(p: SendPass, api: GithubApi, conn: DocumentData, entry: TreeEntry | undefined): Promise<(path: string, dir: boolean) => boolean> {
+async function readIgnore(
+  p: SendPass,
+  api: GithubApi,
+  conn: DocumentData,
+  entry: TreeEntry | undefined,
+  reading: { head: string; tree: Iterable<string>; beside: Iterable<string> },
+): Promise<(path: string, dir: boolean) => boolean> {
   if (!entry || entry.type !== "blob" || !IMPORTED_MODES.includes(entry.mode)) return () => false;
   if (entry.size !== undefined && entry.size > IGNORE_MAX_BYTES) throw new Paused("ignore-too-large");
   let rules = p.ignores?.get(entry.sha);
@@ -1729,7 +1749,33 @@ async function readIgnore(p: SendPass, api: GithubApi, conn: DocumentData, entry
     rules = parseIgnore(bytes.toString("utf8"));
     (p.ignores ??= new Map()).set(entry.sha, rules);
   }
-  return ignoring(rules);
+  const over = () => {
+    p.unmatchable = reading.head;
+    return new Paused("ignore-too-large");
+  };
+  return ignoring(rules, { tree: reading.tree, beside: reading.beside, over });
+}
+
+/**
+ * The paths a pass will ask the ignore file about whatever is on the branch:
+ * every one a record names, and where each listed document goes.
+ */
+export function* askedBeside(records: ReadonlyMap<string, ItemRecord>, docs: Iterable<Pick<ListedDoc, "dir" | "data">>): Generator<string> {
+  for (const rec of records.values()) {
+    yield* Object.keys(rec.paths);
+    yield* Object.keys(rec.shown?.copies ?? {});
+    for (const at of [rec.path, rec.moved, rec.followed]) if (at !== undefined && at !== "") yield at;
+  }
+  for (const d of docs) if (typeof d.data.fileName === "string" && d.data.fileName !== "") yield joinRepo(d.dir, d.data.fileName);
+}
+
+/** The same for a send's own plan: its records', and every file its items would write. */
+function* askedBySend(g: Gathered): Generator<string> {
+  yield* askedBeside(g.records, []);
+  for (const it of g.items) {
+    if (it.path !== undefined && it.path !== "") yield it.path;
+    for (const f of it.layout?.paths ?? []) yield f.repoPath;
+  }
 }
 
 /**
@@ -2524,7 +2570,7 @@ async function stampVersions(p: SendPass, refs: DocumentReference[], commit: str
  * for a branch that can't be read, which can't say whether it moved: the pass
  * that reads it settles the record.
  */
-async function pauseConnection(s: Send, reason: PauseReason | "protected"): Promise<void> {
+export async function pauseConnection(s: Pick<Send, "p" | "conn" | "hooks">, reason: PauseReason | "protected"): Promise<void> {
   const unread = reason === "branch-gone" || reason === "read-refused";
   if (!(await patchConnection(s.p, { state: "paused", reason, triedAt: Timestamp.fromMillis(s.p.now()), ...(unread ? {} : { pending: DELETE }) }))) throw new LeaseLost();
   // A token minted before the App's access changed would be refused again: the next try asks for a new one.
@@ -2704,7 +2750,7 @@ async function execute(s: Send, g: Gathered, reader: Reader): Promise<SendOutcom
   /** The page of each gone item whose record names what the file matches, read once a pass (`pagesOfGone`). */
   const gonePages = new Map<string, string | null>();
   for (;;) {
-    const { head, github, ignored } = read ?? (await readBranch(s, api, g.read));
+    const { head, github, ignored } = read ?? (await readBranch(s, api, g.read, askedBySend(g)));
     read = undefined;
     // GitHub moved since ingest read it this loop: what it changed comes home before anything is planned against it.
     if (s.read && head.sha !== s.read.head.sha) return startOver(s);

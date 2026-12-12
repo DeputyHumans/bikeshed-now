@@ -82,7 +82,7 @@ export function pauseWhy(reason: string | undefined, repo: string, name: string,
       return `GitHub refused to let Bikeshed read ${branch || "the branch"} in ${repo}. Check that Bikeshed's App can still read it${then}.`;
     case "ignore-too-large":
       // The push that makes it smaller clears it, as every kick reads it again: Sync now is not what ends it.
-      return `.bikeshedignore in ${repo} is over 1 MB, so Bikeshed can't tell what to leave alone. Nothing was changed. Make it smaller on GitHub.`;
+      return `.bikeshedignore in ${repo} is too large or too complex for Bikeshed to check, so Bikeshed can't tell what to leave alone. Nothing was changed. Make it smaller or simpler on GitHub.`;
     case "path-gone":
       // Both clear without Sync now: a push putting it back, Put them back on GitHub, or a removal.
       return `Its folder on GitHub is gone from ${branch || "the branch"}. Nothing was removed here. Put it back on GitHub, choose Put them back on GitHub, or remove this folder's sync.`;

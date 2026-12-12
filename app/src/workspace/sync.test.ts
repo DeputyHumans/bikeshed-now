@@ -431,7 +431,7 @@ describe("the breaker, and a folder gone from GitHub", () => {
     // Put right by a push, which clears it: Sync now is never what ends it.
     for (const act of [true, false]) {
       expect(pausedWords("ignore-too-large", "acme/handbook", "Handbook", act, "main")).toBe(
-        "Paused. .bikeshedignore in acme/handbook is over 1 MB, so Bikeshed can't tell what to leave alone. Nothing was changed. Make it smaller on GitHub.",
+        "Paused. .bikeshedignore in acme/handbook is too large or too complex for Bikeshed to check, so Bikeshed can't tell what to leave alone. Nothing was changed. Make it smaller or simpler on GitHub.",
       );
     }
   });

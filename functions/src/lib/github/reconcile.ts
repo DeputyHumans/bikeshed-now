@@ -38,9 +38,9 @@
  * with GitHub. A pause sending made, `protected`, `write-refused`,
  * `tree-too-large`, `branch-gone`, `read-refused` or `ignore-too-large`,
  * tries again at most once in its wait (lib/github/send.ts `SEND_PAUSES`),
- * and at once on Sync now; a branch gone, and a .bikeshedignore over 1 MiB,
- * are read again by every kick. Reading the branch whole, its ignore file
- * within the limit, clears the last four, and none of them removes anything.
+ * and at once on Sync now; a branch gone, and a .bikeshedignore too large or
+ * too costly to match, are read again by every kick. Reading the branch
+ * whole, its ignore file within the limits, clears the last four, and none of them removes anything.
  *
  * Every state change is made in a transaction that reads what it changes, and
  * a mapping's root folder shows its state as the person sees it, a removal

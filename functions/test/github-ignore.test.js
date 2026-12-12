@@ -155,3 +155,82 @@ test("the question a pass asks of every path answers as ignores does, each direc
     assert.equal(ask(path, dir), ignores(rules, path, dir), name);
   }
 });
+
+// --- What one reading may cost ----------------------------------------------------------------
+
+/** A file of nearly 1 MiB, every line the same long pattern, `end` after its run of characters: near misses on a name of the same run. */
+const costly = (end = "b*") => {
+  const line = `*${"a".repeat(120)}${end}\n`;
+  return line.repeat(Math.floor(1_048_576 / line.length));
+};
+const LONG = "a".repeat(235);
+
+test("a file that costs more to match than a reading may throws the caller's error as the tree is read, and answers nothing", () => {
+  const { parseIgnore, ignoring } = ignore();
+  class Over extends Error {}
+  const tree = Array.from({ length: 60 }, (_, i) => `docs/${i}${LONG}`);
+  const started = performance.now();
+  let ask;
+  assert.throws(() => { ask = ignoring(parseIgnore(costly()), { tree, over: () => new Over("too much") }); }, Over);
+  assert.equal(ask, undefined);
+  // It took 23 s before there was a budget. Generous, for a slow machine: what it counts is steps, and the next test says so.
+  assert.ok(performance.now() - started < 15_000);
+  // The shape it was found with ends in a character no such name has, which is seen without comparing the rest: it costs next to nothing.
+  const cheap = ignoring(parseIgnore(costly("b")), { tree });
+  assert.equal(cheap(tree[0], false), false);
+});
+
+test("the budget counts steps and never time, so the same file and tree get the same answer, in any order", () => {
+  const { parseIgnore, ignoring } = ignore();
+  const rules = parseIgnore("*a?b*\n/docs/**/x*y.md\n[a-f]*.tmp\nbuild/\n!*c*\n");
+  const tree = Array.from({ length: 200 }, (_, i) => `docs/${i % 7}/aab${i}/x${i}y.md`);
+  const passes = (paths, steps) => { try { ignoring(rules, { tree: paths, steps }); return true; } catch { return false; } };
+  let [lo, hi] = [0, 1_000_000];
+  while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (passes(tree, mid)) hi = mid; else lo = mid; }
+  for (const paths of [tree, [...tree].reverse(), [...tree].sort(), [...tree, ...tree]]) {
+    assert.deepEqual([passes(paths, hi), passes(paths, lo)], [true, false], `${hi} steps is what it costs`);
+  }
+});
+
+test("what is asked beside the tree has a budget of its own, spent at once for what is known and later for what isn't, and a spent one throws, never answers", () => {
+  const { parseIgnore, ignoring } = ignore();
+  const rules = parseIgnore("*a?b*\nkeep.txt\n");
+  const tree = ["docs/x.md", "docs/keep.txt"];
+  const over = () => new Error("over");
+  assert.throws(() => ignoring(rules, { tree, beside: [`docs/${LONG}`], besideSteps: 200, over }), /over/);
+  const ask = ignoring(rules, { tree, beside: ["docs/y.md"], besideSteps: 200, over });
+  assert.throws(() => ask(`docs/${LONG}`, false), /over/);
+  assert.throws(() => ask(`docs/${LONG}`, false), /over/, "and again: no answer was kept for it");
+  // Every answer about the tree stands.
+  assert.deepEqual(tree.map((p) => ask(p, false)), [false, true]);
+});
+
+test("one name longer than the budget stops inside its own comparison", () => {
+  const { parseIgnore, ignoring } = ignore();
+  const rules = parseIgnore(`*${"a".repeat(1_000_000)}b*\n`);
+  const started = performance.now();
+  assert.throws(() => ignoring(rules, { tree: ["a".repeat(2_000_000)] }), /too many steps/);
+  assert.ok(performance.now() - started < 15_000);
+});
+
+test("an ordinary large repository passes with room to spare: 100,000 paths under 300 ordinary patterns in a third of the budget", () => {
+  const { parseIgnore, ignoring, IGNORE_MAX_STEPS } = ignore();
+  const words = ["src", "docs", "lib", "app", "guides", "img", "test", "api", "core", "util"];
+  const lines = ["node_modules/", "dist/", ".DS_Store", "*.log", "*.tmp", "/coverage", "**/__pycache__/", "docs/private/**", "!docs/private/README.md", "*.py[cod]", "[Bb]in/", ".env.*", "!.env.example"];
+  for (let i = 0; lines.length < 300; i++) lines.push(`*.ext${i}`, `tmp-${i}/`, `/${words[i % 10]}/gen${i}/*.js`, `cache-${i}-*`, `**/fix${i}/*.snap`, `file${i}.txt`);
+  const tree = Array.from({ length: 100_000 }, (_, i) => `${words[i % 10]}/${words[Math.floor(i / 10) % 10]}${Math.floor(i / 1000)}/${words[Math.floor(i / 7) % 10]}/page-${i}.${["md", "html", "png", "ts", "log"][i % 5]}`);
+  const ask = ignoring(parseIgnore(lines.slice(0, 300).join("\n")), { tree, steps: Math.floor(IGNORE_MAX_STEPS / 3) });
+  assert.equal(tree.filter((p) => ask(p, false)).length, 20_000, "the logs");
+});
+
+test("patterns looked up by name or path decide in the file's order with those that are tried", () => {
+  const { parseIgnore, ignores } = ignore();
+  const says = (lines, path, dir = false) => ignores(parseIgnore(lines.join("\n")), path, dir);
+  assert.equal(says(["*.md", "!keep.md"], "a/keep.md"), false);
+  assert.equal(says(["!keep.md", "*.md"], "a/keep.md"), true);
+  assert.equal(says(["keep.md", "!/a/keep.md"], "a/keep.md"), false);
+  assert.equal(says(["!/a/keep.md", "keep.md"], "a/keep.md"), true);
+  // A later line for a directory says nothing of a file, so the earlier one for either still decides.
+  assert.equal(says(["keep", "!keep/"], "a/keep"), true);
+  assert.equal(says(["keep", "!keep/"], "a/keep", true), false);
+});
