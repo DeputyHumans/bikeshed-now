@@ -11,7 +11,7 @@ import { CookieConsent } from "./components/CookieConsent";
 import { Privacy, Terms } from "./pages/Legal";
 import { Header } from "./components/Header";
 import { Loading } from "./components/Spinner";
-import { DocList } from "./pages/DocList";
+import { DocList, type WorkspaceView } from "./pages/DocList";
 import { Trash } from "./pages/Trash";
 import { Landing } from "./pages/Landing";
 import { PublicFolder, Templates } from "./pages/Templates";
@@ -119,43 +119,48 @@ export function ConnectRoute() {
 }
 
 /**
- * `/folder/:folderId`, where GitHub's way back lands with the flow's state
- * and a code GitHub issued to this person, in the address's fragment, which
- * no server is sent (SPEC §27).
+ * A page of the workspace: Recent, a space's root, or `/folder/:folderId`.
  *
- * As `ConnectRoute` does, the two are read and stripped in a state
- * initialiser, outside the sign-in gate: a way back that lands signed out, or
- * while the gate is still loading, shows PublicFolder or SignUp, and the code
- * must not wait in the address or in Back until the workspace mounts. The
- * address bar loses both during render. The router still holds the address it
- * started with, so a replacing navigation brings it in line once it listens,
- * and nothing it writes later puts the code back. The workspace takes the
- * start once it mounts, and only once, and opens it only where sync is on.
+ * Every one of them is this component, so React keeps the one `DocList` from
+ * page to page. A route of another shape would mount a new one, and each step
+ * into a folder would load every list again behind its skeletons.
+ *
+ * A folder's address is also where GitHub's way back lands, with the flow's
+ * state and a code GitHub issued to this person in the fragment, which no
+ * server is sent (SPEC §27). As `ConnectRoute` does, the two are read and
+ * stripped in a state initialiser, outside the sign-in gate: a way back that
+ * lands signed out, or while the gate is still loading, shows PublicFolder or
+ * SignUp, and the code must not wait in the address or in Back until the
+ * workspace mounts. GitHub's way back is always a page load, so the first
+ * render is the one that sees it. The address bar loses both during render.
+ * The router still holds the address it started with, so a replacing
+ * navigation brings it in line once it listens, and nothing it writes later
+ * puts the code back. The workspace takes the start once it mounts, and only
+ * once, and opens it only where sync is on.
  */
-export function FolderRoute() {
+export function WorkspaceRoute({ view, signedOut }: { view?: Exclude<WorkspaceView, "folder">; signedOut?: React.ReactNode }) {
   const { folderId = "" } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
   const [githubReturn, setGithubReturn] = useState<{ folderId: string; start: GitHubReturn } | null>(() => {
+    if (!folderId) return null;
     const start = gitHubReturnOf(location.hash);
     stripGitHubReturnFromAddress();
-    return start && folderId ? { folderId, start } : null;
+    return start ? { folderId, start } : null;
   });
   // An effect, not a layout effect: the router listens from a layout effect of
   // its own, which runs after this component's, and would miss the change.
   useEffect(() => {
-    const hash = withoutGitHubReturn(location.hash);
+    const hash = folderId ? withoutGitHubReturn(location.hash) : null;
     if (hash === null) return;
     navigate({ pathname: location.pathname, search: location.search, hash }, { replace: true, state: location.state });
-  }, [location, navigate]);
+  }, [folderId, location, navigate]);
+  // A start its folder's page never took is dropped with the page.
+  useEffect(() => setGithubReturn((held) => (held && held.folderId !== folderId ? null : held)), [folderId]);
   const taken = useCallback(() => setGithubReturn(null), []);
   return (
-    // Signed out, a platform folder is Built in's public page and any other
-    // folder's link opens what it reaches (SPEC §17, §26); signed in, the
-    // workspace decides, and hands a folder its owner never shared with this
-    // account to the shared-folder page.
-    <RequireAccount signedOut={<PublicFolder />}>
-      <DocList githubReturn={githubReturn} onGithubReturnTaken={taken} />
+    <RequireAccount signedOut={signedOut}>
+      <DocList view={view} githubReturn={githubReturn} onGithubReturnTaken={taken} />
     </RequireAccount>
   );
 }
@@ -177,49 +182,28 @@ export function App() {
           {/* Signed in, the front door is Recent: what you read and what
               changed. Each space's root has its own address: Documents keeps
               the one Everything had (SPEC §13, §26). */}
-          <Route
-            path="/"
-            element={
-              <RequireAccount signedOut={<Landing />}>
-                <DocList view="recent" />
-              </RequireAccount>
-            }
-          />
-          <Route
-            path="/everything"
-            element={
-              <RequireAccount>
-                <DocList view="everything" />
-              </RequireAccount>
-            }
-          />
+          <Route path="/" element={<WorkspaceRoute view="recent" signedOut={<Landing />} />} />
+          <Route path="/everything" element={<WorkspaceRoute view="everything" />} />
           <Route
             path="/templates"
             element={
               // Signed out, Built in: a public page that reads nothing but
               // GET /template (SPEC §26). Design systems likewise.
-              <RequireAccount signedOut={<Templates />}>
-                <DocList view="templates" />
-              </RequireAccount>
+              <WorkspaceRoute view="templates" signedOut={<Templates />} />
             }
           />
+          <Route path="/designs" element={<WorkspaceRoute view="designs" signedOut={<Templates space="designs" />} />} />
+          <Route path="/shared" element={<WorkspaceRoute view="shared" />} />
           <Route
-            path="/designs"
+            path="/folder/:folderId"
             element={
-              <RequireAccount signedOut={<Templates space="designs" />}>
-                <DocList view="designs" />
-              </RequireAccount>
+              // Signed out, a platform folder is Built in's public page and any
+              // other folder's link opens what it reaches (SPEC §17, §26);
+              // signed in, the workspace decides, and hands a folder its owner
+              // never shared with this account to the shared-folder page.
+              <WorkspaceRoute signedOut={<PublicFolder />} />
             }
           />
-          <Route
-            path="/shared"
-            element={
-              <RequireAccount>
-                <DocList view="shared" />
-              </RequireAccount>
-            }
-          />
-          <Route path="/folder/:folderId" element={<FolderRoute />} />
           <Route
             path="/trash"
             element={

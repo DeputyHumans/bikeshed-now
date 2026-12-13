@@ -3,7 +3,7 @@
 
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { MemoryRouter, Route, Routes, useLocation, useNavigationType } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Icon } from "../components/Icon";
@@ -85,11 +85,12 @@ vi.mock("../analytics", () => ({ logEvent: vi.fn() }));
 const { backfill } = vi.hoisted(() => ({ backfill: vi.fn() }));
 vi.mock("../hooks/useCoverBackfill", () => ({ useCoverBackfill: backfill }));
 vi.mock("./SharedFolder", () => ({ SharedFolder: () => <p>SHARED FOLDER</p> }));
-// What a folder's address shows somebody signed out (App.tsx FolderRoute).
+// What a folder's address shows somebody signed out (App.tsx WorkspaceRoute).
 vi.mock("./Templates", () => ({ PublicFolder: () => <p>PUBLIC FOLDER</p>, Templates: () => null }));
 
 import { DocList } from "./DocList";
-import { FolderRoute } from "../App";
+import { PublicFolder } from "./Templates";
+import { WorkspaceRoute } from "../App";
 import { auth as firebaseAuth } from "../firebase";
 import { forgetGitHubAvailability } from "../github";
 import { renameItem as renamed } from "../folders";
@@ -880,7 +881,7 @@ describe("GitHub sync from a folder", () => {
       <MemoryRouter initialEntries={[path]}>
         <ToastProvider>
           <Routes>
-            <Route path="/folder/:folderId" element={<><FolderRoute /><Where /></>} />
+            <Route path="/folder/:folderId" element={<><WorkspaceRoute signedOut={<PublicFolder />} /><Where /></>} />
           </Routes>
         </ToastProvider>
       </MemoryRouter>,
@@ -989,6 +990,37 @@ describe("GitHub sync from a folder", () => {
     } finally {
       window.history.replaceState(null, "", "/");
     }
+  });
+
+  it("drops a way back when the person leaves the folder before the server has answered, rather than opening it over another page", async () => {
+    let answer!: () => void;
+    serve({ available: true });
+    const asked = vi.mocked(fetch).getMockImplementation()!;
+    const held = new Promise<void>((resolve) => { answer = resolve; });
+    vi.mocked(fetch).mockImplementation(async (url, init) => {
+      if (String(url).startsWith("/github?")) await held;
+      return asked(url, init);
+    });
+    let go!: ReturnType<typeof useNavigate>;
+    const Go = () => { go = useNavigate(); return null; };
+    render(
+      <MemoryRouter initialEntries={[`/folder/plans#github=${STATE}&code=CODE`]}>
+        <ToastProvider>
+          <Go />
+          <Routes>
+            <Route path="/folder/:folderId" element={<WorkspaceRoute signedOut={<PublicFolder />} />} />
+            <Route path="/everything" element={<WorkspaceRoute view="everything" />} />
+          </Routes>
+        </ToastProvider>
+      </MemoryRouter>,
+    );
+    act(() => listeners.docs?.([]));
+    act(() => listeners.folders?.([folderMeta()]));
+    act(() => void go("/everything"));
+    await act(async () => answer());
+    await act(async () => {});
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(posted).toEqual([]);
   });
 
   it("says so when the folder the way back names isn't in the person's list, rather than doing nothing", async () => {

@@ -339,7 +339,7 @@ export function DocList({
   onGithubReturnTaken,
 }: {
   view?: Exclude<WorkspaceView, "folder">;
-  /** Back from GitHub to this folder, as the route read it from the address and took it out (App.tsx `FolderRoute`, SPEC §27). */
+  /** Back from GitHub to this folder, as the route read it from the address and took it out (App.tsx `WorkspaceRoute`, SPEC §27). */
   githubReturn?: { folderId: string; start: GitHubReturn } | null;
   /** Called once the dialog has it, so a later mount does not open it again. */
   onGithubReturnTaken?: () => void;
