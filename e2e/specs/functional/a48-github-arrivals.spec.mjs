@@ -238,7 +238,7 @@ async function listed(u, docId) {
 /** A folder's GitHub… dialog, opened from its menu on a fresh page. */
 async function manageDialog(u, folderId, name) {
   await openFolder(u, folderId);
-  const { menu, labels } = await folderMenu(u, name);
+  const { menu, labels } = await folderMenu(u, name, MANAGE_ITEM);
   precondition(labels.includes(MANAGE_ITEM), `a synced folder's menu offers ${MANAGE_ITEM}: ${JSON.stringify(labels)}`);
   await menu.getByRole("menuitem", { name: MANAGE_ITEM, exact: true }).click();
   const dialog = dialogOf(u, manageTitle(name));
@@ -268,7 +268,7 @@ const attentionOf = (row) => row.locator(".sync-attention li").evaluateAll((lis)
 async function connectNewFolder(u, fake, sid, { fromId, fromName, repoId, repo, path, space }) {
   await fake.signIn(u, sid);
   await openFolder(u, fromId);
-  const { menu, labels } = await folderMenu(u, fromName);
+  const { menu, labels } = await folderMenu(u, fromName, CONNECT_ITEM);
   precondition(labels.includes(CONNECT_ITEM), `the owner's menu offers ${CONNECT_ITEM}: ${JSON.stringify(labels)}`);
   await menu.getByRole("menuitem", { name: CONNECT_ITEM, exact: true }).click();
   const dialog = dialogOf(u, connectTitle(fromName));

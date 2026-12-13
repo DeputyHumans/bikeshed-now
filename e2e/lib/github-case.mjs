@@ -63,11 +63,17 @@ export async function openFolder(u, folderId) {
   await folderActions(u).waitFor({ state: "visible", timeout: UI_MS });
 }
 
-/** The open folder's own menu: {menu, labels}. */
-export async function folderMenu(u, name) {
+/**
+ * The open folder's own menu: {menu, labels}. The page offers a GitHub item
+ * only once its GET /github has answered, which can be after the menu opens:
+ * name the `item` the case expects, and the labels are read when it is there,
+ * or when its wait runs out, so the caller's check says what was offered.
+ */
+export async function folderMenu(u, name, item = null) {
   await folderActions(u).click();
   const menu = u.page.getByRole("menu", { name: `Actions for ${name}` });
   await menu.waitFor({ state: "visible", timeout: UI_MS });
+  if (item) await menu.getByRole("menuitem", { name: item, exact: true }).waitFor({ state: "visible", timeout: UI_MS }).catch(() => {});
   return { menu, labels: (await menu.getByRole("menuitem").allTextContents()).map((s) => s.trim()) };
 }
 
@@ -125,7 +131,7 @@ export const dialogOf = (u, title) => u.page.getByRole("dialog", { name: title, 
 export async function connectFolder(u, fake, sid, { folderId, name, repoId, repo, path, branch = "main", reconcileMs = RECONCILE_MS }) {
   await fake.signIn(u, sid);
   await openFolder(u, folderId);
-  const { menu, labels } = await folderMenu(u, name);
+  const { menu, labels } = await folderMenu(u, name, CONNECT_ITEM);
   precondition(labels.includes(CONNECT_ITEM), `the owner's menu offers ${CONNECT_ITEM}: ${JSON.stringify(labels)}`);
   await menu.getByRole("menuitem", { name: CONNECT_ITEM, exact: true }).click();
   const dialog = dialogOf(u, connectTitle(name));

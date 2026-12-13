@@ -171,7 +171,7 @@ scenario("A43.1 a folder's owner connects it to GitHub through the fake round tr
     ctx.step("GitHub's account is signed in in this browser; the folder's menu offers Connect to GitHub…");
     await fake.signIn(u, sid);
     assert.deepEqual(await openFolder(u, s, F.folderId), { available: true, web: fake.origin }, "sync is on for the superadmin, and GitHub's address is the fake's");
-    const { menu, labels } = await folderMenu(u, name);
+    const { menu, labels } = await folderMenu(u, name, CONNECT_ITEM);
     assert.ok(labels.includes(CONNECT_ITEM), `the owner's menu offers ${CONNECT_ITEM}: ${JSON.stringify(labels)}`);
     await menu.getByRole("menuitem", { name: CONNECT_ITEM, exact: true }).click();
 
@@ -274,7 +274,7 @@ scenario("A43.1 a folder's owner connects it to GitHub through the fake round tr
 
     ctx.step("Disconnect, from the same menu: every marker and record goes");
     await openFolder(u, s, F.folderId);
-    const manage = await folderMenu(u, name);
+    const manage = await folderMenu(u, name, MANAGE_ITEM);
     assert.ok(manage.labels.includes(MANAGE_ITEM) && !manage.labels.includes(CONNECT_ITEM), `a synced folder's menu reads ${MANAGE_ITEM}: ${JSON.stringify(manage.labels)}`);
     await manage.menu.getByRole("menuitem", { name: MANAGE_ITEM, exact: true }).click();
     const md = dialogOf(u, manageTitle(name));

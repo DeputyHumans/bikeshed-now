@@ -531,7 +531,7 @@ scenario("A50.2 connecting a folder whose subfolder's name won't work on every c
     ctx.step("Connect to GitHub…: at Ready to connect, the preview refuses the subfolder by name, with a box to rename it");
     await fake.signIn(u, sid);
     await openFolder(u, F.folderId);
-    const { menu, labels } = await folderMenu(u, name);
+    const { menu, labels } = await folderMenu(u, name, CONNECT_ITEM);
     precondition(labels.includes(CONNECT_ITEM), `the owner's menu offers ${CONNECT_ITEM}: ${JSON.stringify(labels)}`);
     await menu.getByRole("menuitem", { name: CONNECT_ITEM, exact: true }).click();
     const dialog = dialogOf(u, connectTitle(name));
