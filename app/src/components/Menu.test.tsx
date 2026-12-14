@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-// Where a ⋮ menu opens: below its trigger, or above it at the bottom of the window (SPEC §13).
+// Where a ⋮ menu opens, below its trigger or above it at the bottom of the window, and how it drills into a submenu (SPEC §7, §13, ADR 0057).
 
 import { fireEvent, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Menu, menuPosition } from "./Menu";
+import { Menu, menuPosition, tidySeparators, type MenuEntry } from "./Menu";
 
 /** The window the menu was reported cropped in, and a document card's menu. */
 const VIEW = { width: 1232, height: 570 };
@@ -202,5 +202,177 @@ describe("Menu", () => {
       expect(queryByRole("menu")).toBeNull();
       list.remove();
     });
+  });
+
+  describe("a submenu, drilled into (ADR 0057)", () => {
+    function openWithSubmenu(onHtml = vi.fn()) {
+      const entries: MenuEntry[] = [
+        {
+          id: "download",
+          label: "Download",
+          items: [
+            { id: "html", label: "HTML", onSelect: onHtml },
+            { id: "md", label: "Markdown source" },
+          ],
+        },
+        { id: "sep", separator: true },
+        { id: "details", label: "Details and versions…" },
+      ];
+      const view = render(<Menu label="More actions" entries={entries} trigger={(props) => <button {...props}>More</button>} />);
+      fireEvent.click(view.getByRole("button", { name: "More" }));
+      return view;
+    }
+    const focusedName = () => (document.activeElement as HTMLElement | null)?.getAttribute("aria-label") ?? document.activeElement?.textContent;
+
+    it("marks the row that opens one, and no other", () => {
+      const { getByRole } = openWithSubmenu();
+      expect(getByRole("menuitem", { name: "Download" }).getAttribute("aria-haspopup")).toBe("menu");
+      expect(getByRole("menuitem", { name: "Details and versions…" }).hasAttribute("aria-haspopup")).toBe(false);
+    });
+
+    it("replaces the list with its items under a row back, named for it, focus on its first item", () => {
+      const { getByRole, queryByRole } = openWithSubmenu();
+      fireEvent.click(getByRole("menuitem", { name: "Download" }));
+      const menu = getByRole("menu");
+      expect(menu.getAttribute("aria-label")).toBe("Download");
+      expect(getByRole("menuitem", { name: "Back from Download" })).toBeTruthy();
+      expect(queryByRole("menuitem", { name: "Details and versions…" })).toBeNull();
+      expect(focusedName()).toBe("HTML");
+    });
+
+    it("goes in from the keyboard with the right arrow too", () => {
+      const { getByRole } = openWithSubmenu();
+      const row = getByRole("menuitem", { name: "Download" });
+      row.focus();
+      fireEvent.keyDown(row, { key: "ArrowRight" });
+      expect(getByRole("menu").getAttribute("aria-label")).toBe("Download");
+      expect(focusedName()).toBe("HTML");
+    });
+
+    it.each(["ArrowLeft", "Escape"])("%s goes back onto the row it came from, and leaves the menu open", (key) => {
+      const { getByRole } = openWithSubmenu();
+      fireEvent.click(getByRole("menuitem", { name: "Download" }));
+      fireEvent.keyDown(document.activeElement as HTMLElement, { key });
+      expect(getByRole("menu").getAttribute("aria-label")).toBe("More actions");
+      expect(focusedName()).toBe("Download");
+    });
+
+    it("goes back from its first row", () => {
+      const { getByRole } = openWithSubmenu();
+      fireEvent.click(getByRole("menuitem", { name: "Download" }));
+      fireEvent.click(getByRole("menuitem", { name: "Back from Download" }));
+      expect(getByRole("menu").getAttribute("aria-label")).toBe("More actions");
+      expect(focusedName()).toBe("Download");
+    });
+
+    it("closes onto its trigger on Escape at the top, as before", () => {
+      const { getByRole, queryByRole } = openWithSubmenu();
+      fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Escape" });
+      expect(queryByRole("menu")).toBeNull();
+      expect(document.activeElement).toBe(getByRole("button", { name: "More" }));
+    });
+
+    it("closes once one of its items is chosen, and does what it says", () => {
+      const onHtml = vi.fn();
+      const { getByRole, queryByRole } = openWithSubmenu(onHtml);
+      fireEvent.click(getByRole("menuitem", { name: "Download" }));
+      fireEvent.click(getByRole("menuitem", { name: "HTML" }));
+      expect(onHtml).toHaveBeenCalledOnce();
+      expect(queryByRole("menu")).toBeNull();
+    });
+
+    it("walks its own items with the arrows, the row back among them", () => {
+      const { getByRole } = openWithSubmenu();
+      fireEvent.click(getByRole("menuitem", { name: "Download" }));
+      const walked: (string | null | undefined)[] = [];
+      for (let i = 0; i < 3; i += 1) {
+        fireEvent.keyDown(document.activeElement as HTMLElement, { key: "ArrowDown" });
+        walked.push(focusedName());
+      }
+      expect(walked).toEqual(["Markdown source", "Back from Download", "HTML"]);
+    });
+
+    it("opens at the top again, whichever level it closed on", () => {
+      const { getByRole } = openWithSubmenu();
+      fireEvent.click(getByRole("menuitem", { name: "Download" }));
+      fireEvent.click(getByRole("button", { name: "More" }));
+      fireEvent.click(getByRole("button", { name: "More" }));
+      expect(getByRole("menu").getAttribute("aria-label")).toBe("More actions");
+      expect(focusedName()).toBe("Download");
+    });
+
+    it("does not open from a disabled row", () => {
+      const { getByRole } = render(
+        <Menu
+          label="More actions"
+          entries={[{ id: "settings", label: "Settings", disabled: true, items: [{ id: "a", label: "A" }] }, { id: "b", label: "B" }]}
+          trigger={(props) => <button {...props}>More</button>}
+        />,
+      );
+      fireEvent.click(getByRole("button", { name: "More" }));
+      const row = getByRole("menuitem", { name: "Settings" });
+      row.focus();
+      fireEvent.keyDown(row, { key: "ArrowRight" });
+      expect(getByRole("menu").getAttribute("aria-label")).toBe("More actions");
+    });
+
+    it("is placed again on the way in, so a menu opened upward keeps its foot by its trigger", () => {
+      const root = document.documentElement;
+      vi.spyOn(root, "clientWidth", "get").mockReturnValue(VIEW.width);
+      vi.spyOn(root, "clientHeight", "get").mockReturnValue(VIEW.height);
+      // As tall as the rows it holds.
+      vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+        return this.classList.contains("menu") ? this.querySelectorAll(".menu-item").length * 32 : 0;
+      });
+      const { getByRole } = render(
+        <Menu
+          label="Actions"
+          entries={[
+            { id: "dl", label: "Download", items: [{ id: "a", label: "A" }] },
+            { id: "b", label: "B" },
+            { id: "c", label: "C" },
+            { id: "d", label: "D" },
+          ]}
+          trigger={(props) => <button {...props}>Actions</button>}
+        />,
+      );
+      const trigger = getByRole("button", { name: "Actions" });
+      vi.spyOn(trigger, "getBoundingClientRect").mockReturnValue(new DOMRect(520, 518, 42, 42));
+      fireEvent.click(trigger);
+      expect(getByRole("menu").style.top).toBe(`${518 - 4 - 4 * 32}px`);
+      fireEvent.click(getByRole("menuitem", { name: "Download" }));
+      expect(getByRole("menu").style.top).toBe(`${518 - 4 - 2 * 32}px`);
+    });
+
+    it("holds the width it had at the top while a submenu is on show", () => {
+      vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function (this: HTMLElement) {
+        return this.classList.contains("menu") ? 264 : 0;
+      });
+      const { getByRole } = openWithSubmenu();
+      expect(getByRole("menu").style.minWidth).toBe("");
+      fireEvent.click(getByRole("menuitem", { name: "Download" }));
+      expect(getByRole("menu").style.minWidth).toBe("264px");
+      fireEvent.click(getByRole("menuitem", { name: "Back from Download" }));
+      expect(getByRole("menu").style.minWidth).toBe("");
+    });
+  });
+});
+
+describe("tidySeparators", () => {
+  const sep = (id: string): MenuEntry => ({ id, separator: true });
+  const item = (id: string): MenuEntry => ({ id, label: id });
+  const ids = (entries: MenuEntry[]) => tidySeparators(entries).map((e) => e.id);
+
+  it("draws a separator only between two things", () => {
+    expect(ids([sep("s0"), item("a"), sep("s1"), sep("s2"), item("b"), sep("s3")])).toEqual(["a", "s1", "b"]);
+  });
+
+  it("leaves no line where a whole group came out empty", () => {
+    expect(ids([item("a"), sep("s1"), sep("s2"), sep("s3"), item("b")])).toEqual(["a", "s1", "b"]);
+  });
+
+  it("leaves a list with nothing to separate alone", () => {
+    expect(ids([item("a"), item("b")])).toEqual(["a", "b"]);
+    expect(ids([sep("s")])).toEqual([]);
   });
 });

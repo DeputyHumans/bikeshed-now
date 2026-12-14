@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// A popover menu with keyboard navigation.
+// A popover menu with keyboard navigation, and one level of submenus it drills into (ADR 0057).
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Icon } from "./Icon";
@@ -23,9 +23,36 @@ export interface MenuItem {
    */
   checked?: boolean;
   onSelect?: () => void;
+  /**
+   * A submenu: choosing the row replaces the list with these, under a row that
+   * goes back, rather than opening a second panel beside it (ADR 0057). One
+   * level deep, which the type holds: an entry in here has no `items` of its own.
+   */
+  items?: SubEntry[];
 }
 
-export type MenuEntry = MenuItem | { id: string; separator: true } | { id: string; label: string; heading: true };
+type Separator = { id: string; separator: true };
+type Heading = { id: string; label: string; heading: true };
+
+/** An item inside a submenu: anything an item is, but never a submenu itself. */
+export type SubItem = Omit<MenuItem, "items"> & { items?: undefined };
+export type SubEntry = SubItem | Separator | Heading;
+export type MenuEntry = MenuItem | Separator | Heading;
+
+/**
+ * Separators where they separate something: never first, never last, never
+ * two together. A group whose every entry is conditional can come out empty,
+ * and the line on each side of it would then be drawn twice.
+ */
+export function tidySeparators<E extends MenuEntry | SubEntry>(entries: readonly E[]): E[] {
+  const out: E[] = [];
+  for (const entry of entries) {
+    if ("separator" in entry && (out.length === 0 || "separator" in out[out.length - 1])) continue;
+    out.push(entry);
+  }
+  while (out.length > 0 && "separator" in out[out.length - 1]) out.pop();
+  return out;
+}
 
 /**
  * Where the menu opens, in document coordinates, as a pure function.
@@ -95,8 +122,19 @@ export function Menu({
   fixed?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  // The submenu on show, by its row's id; null for the top of the menu.
+  const [sub, setSub] = useState<string | null>(null);
+  // The width the top of the menu had, held while a submenu is on show so the
+  // panel does not jump narrower under the pointer.
+  const [width, setWidth] = useState<number | null>(null);
+  // Where focus goes once the list on show has changed: a submenu's first
+  // item going in, the row it came from coming back.
+  const focusNext = useRef<{ first: true } | { row: string } | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const current = sub === null ? undefined : entries.find((e): e is MenuItem => e.id === sub && "items" in e && Boolean(e.items));
+  // A submenu whose row is gone, as when the entries change under it, is the top of the menu again.
+  const level = current ? sub : null;
 
   // Placed straight onto the element, before paint and before the effect below
   // focuses its first item. Through state, React would run that effect first,
@@ -120,7 +158,36 @@ export function Menu({
     );
     menu.style.top = `${top}px`;
     menu.style.left = `${left}px`;
-  }, [open, fixed]);
+    // Placed again on going in or out of a submenu: a menu opened upward, at
+    // the bottom of the window, keeps its foot by its trigger as it shortens.
+  }, [open, fixed, level]);
+
+  // After the list has changed, and after the layout effect has placed it.
+  useEffect(() => {
+    const next = focusNext.current;
+    const menu = menuRef.current;
+    if (!next || !menu) return;
+    focusNext.current = null;
+    if ("first" in next) {
+      menu.querySelector<HTMLElement>(".menu-item:not(.menu-back):not(:disabled)")?.focus();
+      return;
+    }
+    Array.from(menu.querySelectorAll<HTMLElement>("[data-submenu]"))
+      .find((row) => row.dataset.submenu === next.row)
+      ?.focus();
+  }, [level]);
+
+  const enter = (id: string) => {
+    setWidth(menuRef.current?.offsetWidth || null);
+    focusNext.current = { first: true };
+    setSub(id);
+  };
+  const back = () => {
+    if (level === null) return;
+    focusNext.current = { row: level };
+    setSub(null);
+    setWidth(null);
+  };
 
   useEffect(() => {
     if (!open || !fixed) return;
@@ -165,6 +232,23 @@ export function Menu({
   }, [open]);
 
   const onKeyDown = (e: React.KeyboardEvent) => {
+    // In a submenu, Escape and the left arrow go back to the row it came from;
+    // Escape is kept from the document, whose listener would close the menu.
+    if (level !== null && (e.key === "Escape" || e.key === "ArrowLeft")) {
+      e.preventDefault();
+      e.stopPropagation();
+      back();
+      return;
+    }
+    if (e.key === "ArrowRight") {
+      const from = e.target instanceof HTMLButtonElement ? e.target : null;
+      const row = from?.dataset.submenu;
+      if (row && !from.disabled) {
+        e.preventDefault();
+        enter(row);
+      }
+      return;
+    }
     if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
     e.preventDefault();
     const items = Array.from(
@@ -179,7 +263,12 @@ export function Menu({
     <>
       {trigger({
         ref: triggerRef,
-        onClick: () => setOpen((v) => !v),
+        onClick: () => {
+          // Every opening starts at the top of the menu.
+          setSub(null);
+          setWidth(null);
+          setOpen((v) => !v);
+        },
         "aria-expanded": open,
       })}
       {open ? <div className="menu-backdrop" aria-hidden="true" onClick={() => setOpen(false)} /> : null}
@@ -187,12 +276,27 @@ export function Menu({
         <div
           ref={menuRef}
           className="menu"
-          style={fixed ? { position: "fixed" } : undefined}
+          style={{ ...(fixed ? { position: "fixed" as const } : {}), ...(level !== null && width ? { minWidth: width } : {}) }}
           role="menu"
-          aria-label={label}
+          aria-label={current ? current.label : label}
           onKeyDown={onKeyDown}
         >
-          {entries.map((entry) => {
+          {current ? (
+            <>
+              <button
+                type="button"
+                role="menuitem"
+                className="menu-item menu-back"
+                aria-label={`Back from ${current.label}`}
+                onClick={back}
+              >
+                <Icon name="chevronLeft" size={14} />
+                {current.label}
+              </button>
+              <div className="menu-sep" />
+            </>
+          ) : null}
+          {tidySeparators<MenuEntry | SubEntry>(current ? current.items ?? [] : entries).map((entry) => {
             if ("separator" in entry) return <div key={entry.id} className="menu-sep" />;
             if ("heading" in entry) {
               return (
@@ -201,16 +305,23 @@ export function Menu({
                 </div>
               );
             }
+            const opens = !current && Boolean(entry.items);
             return (
               <button
                 key={entry.id}
                 type="button"
                 role={entry.checked === undefined ? "menuitem" : "menuitemradio"}
                 aria-checked={entry.checked}
+                aria-haspopup={opens ? "menu" : undefined}
+                data-submenu={opens ? entry.id : undefined}
                 className={entry.danger ? "menu-item menu-item-danger" : "menu-item"}
                 disabled={entry.disabled}
                 title={entry.disabled ? entry.reason : undefined}
                 onClick={() => {
+                  if (opens) {
+                    enter(entry.id);
+                    return;
+                  }
                   setOpen(false);
                   entry.onSelect?.();
                 }}
@@ -220,6 +331,11 @@ export function Menu({
                 {entry.checked ? (
                   <span className="menu-item-check">
                     <Icon name="check" size={14} />
+                  </span>
+                ) : null}
+                {opens ? (
+                  <span className="menu-item-more" aria-hidden="true">
+                    <Icon name="chevron" size={14} />
                   </span>
                 ) : null}
               </button>
