@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Connect to GitHub…: a folder's owner pairs folders with paths on a branch, sees who reads what on each side, and manages the connection once made (SPEC §27).
 
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 
 import {
   branchRules,
@@ -140,6 +140,9 @@ function ConnectFlow({ folder, folders, me, builtIn, start, web = GITHUB_WEB, on
   );
   // One of GitHub's pages is open in another tab, for something this window will look for once it is done.
   const [waiting, setWaiting] = useState(false);
+  /** How many rows are having a new folder on GitHub named, and not yet used. */
+  const [naming, setNaming] = useState(0);
+  const onNaming = useCallback((by: 1 | -1) => setNaming((n) => n + by), []);
   const [made, setMade] = useState<Connected | null>(null);
   // What each row would bring in: null while Confirm asks, then the rows, or why it failed, which is said and gates nothing.
   const [previewed, setPreviewed] = useState<{ rows: PreviewRow[] } | { error: string; folders?: UnportableFolder[] } | null>(null);
@@ -586,7 +589,7 @@ function ConnectFlow({ folder, folders, me, builtIn, start, web = GITHUB_WEB, on
   const canAdd = draft.rows.length < MAX_ROWS;
   const wholeTwice = draft.rows.length > 1 && choices.some((c) => c.path === "");
   const badBranch = draft.from !== undefined && newBranchProblem(draft.branch, lists.branches.answer?.branches ?? []) !== null;
-  const ready = repo !== null && !draft.making && confirmedBranch !== "" && !badBranch && !wholeTwice && draft.rows.length > 0 && draft.rows.every((r) => r.folderId !== "");
+  const ready = repo !== null && !draft.making && confirmedBranch !== "" && !badBranch && !wholeTwice && naming === 0 && draft.rows.length > 0 && draft.rows.every((r) => r.folderId !== "");
   const setRow = (i: number, next: Partial<DraftRow>) => {
     // A change to the row clears its refusal of New folder.
     setNewFolder((n) => (n?.row === i && n.refused !== undefined ? null : n));
@@ -698,6 +701,7 @@ function ConnectFlow({ folder, folders, me, builtIn, start, web = GITHUB_WEB, on
                       folders={lists.folders}
                       empty={empty}
                       onChange={(path) => setRow(i, { path, auto: undefined })}
+                      onNaming={onNaming}
                     />
                     {(i > 0 || !fixedFirst) && draft.rows.length > 1 ? (
                       <button

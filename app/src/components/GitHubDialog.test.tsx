@@ -975,9 +975,26 @@ describe("which folder on GitHub", () => {
     await pick("Path for Handbook", "New folder “hand”…", "hand");
     expect((screen.getByLabelText("New folder's name") as HTMLInputElement).value).toBe("hand");
     await pick("Inside", "docs");
-    expect(screen.getByText("On GitHub: docs/hand")).toBeTruthy();
+    expect(screen.getByText("On GitHub: docs/hand. Press Use this folder to choose it.")).toBeTruthy();
     fireEvent.click(button("Use this folder"));
     expect(chosen("Path for Handbook")).toBe("docs/hand (new folder)");
+  });
+
+  it("waits for a new folder being named to be used or cancelled, since the row still holds its last path", async () => {
+    await chooseHandbookRepo();
+    expect(button("Next").disabled).toBe(false);
+    const name = () => pick("Path for Handbook", "New folder “hand”…", "hand");
+    await name();
+    expect(button("Next").disabled).toBe(true);
+    fireEvent.click(button("Cancel"));
+    expect(button("Next").disabled).toBe(false);
+    await name();
+    fireEvent.click(button("Use this folder"));
+    expect(button("Next").disabled).toBe(false);
+    // Another branch takes the half-named folder with it, and nothing is left waiting.
+    await name();
+    await pick("Branch", "docs");
+    await waitFor(() => expect(button("Next").disabled).toBe(false));
   });
 
   it("takes a typed path when the folders can't be read", async () => {

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Where in the repository a folder syncs: the whole of it, a folder it has, or a new one (SPEC §27).
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import type { RepoFolders } from "../github";
 import { normalPath } from "./GitHubNewFolder";
@@ -18,6 +18,7 @@ export function GitHubPathField({
   folders,
   empty,
   onChange,
+  onNaming,
 }: {
   label: string;
   /** The Bikeshed folder's name, for the words; "" while the row has none. */
@@ -27,9 +28,18 @@ export function GitHubPathField({
   /** The repository has no commit, so no folders either. */
   empty: boolean;
   onChange: (path: string) => void;
+  /** 1 as a new folder starts being named here, -1 once it is used, cancelled or gone. */
+  onNaming: (by: 1 | -1) => void;
 }) {
   // A new folder being named: its name, and the folder it goes in.
   const [making, setMaking] = useState<{ name: string; within: string } | null>(null);
+  const naming = making !== null;
+  useEffect(() => {
+    // Until it is used the row still holds its last path, and Next would take that one without a word.
+    if (!naming) return;
+    onNaming(1);
+    return () => onNaming(-1);
+  }, [naming, onNaming]);
   const known = folders.answer?.folders ?? [];
   const at = normalPath(path);
   const fresh = at !== "" && (empty || (folders.answer !== undefined && !folders.answer.incomplete && !known.includes(at)));
@@ -95,7 +105,7 @@ export function GitHubPathField({
             Cancel
           </button>
         </span>
-        {made ? <span className="field-hint">{`On GitHub: ${made}`}</span> : null}
+        {made ? <span className="field-hint">{`On GitHub: ${made}. Press Use this folder to choose it.`}</span> : null}
       </div>
     );
   }
