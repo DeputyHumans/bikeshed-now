@@ -1,11 +1,11 @@
---- a/app/src/pages/DocViewer.tsx
-+++ b/app/src/pages/DocViewer.tsx
-@@ -1293,7 +1293,7 @@
-     if (listed.length > 1) {
-       entries.push({ id: "sep2", separator: true });
-       entries.push({ id: "h-versions", label: "Versions", heading: true });
--      for (const v of [...listed].reverse().slice(0, 8)) {
-+      for (const v of [...listed].reverse().slice(0, 9)) {
-         entries.push({
-           id: v.versionId,
-           label:
+--- a/app/src/components/DetailsPanel.tsx
++++ b/app/src/components/DetailsPanel.tsx
+@@ -215,7 +215,7 @@
+         <>
+           <h3 style={{ marginTop: "var(--s-4)" }}>Versions</h3>
+           <ul className="activity-feed details-versions">
+-            {[...versions].reverse().map((v) => {
++            {[...versions].reverse().slice(0, 8).map((v) => {
+               const origin = originOfVersion(v);
+               const how = origin ? ORIGIN[origin] : null;
+               const length = readingTime(v.words);

@@ -454,7 +454,7 @@ scenario("A32.1 the Use panel's preview runs nothing; Use with a title and a sha
   await docCard(m.page, id).waitFor({ state: "visible", timeout: UI_MS });
 
   ctx.step("Details: the owner is told Made from the template; the member nothing of it, and the member's page never asks what it wears");
-  await o.chooseMenu("Details…");
+  await o.chooseMenu("Details and versions…");
   const od = await dialogNamed(o, `Details of “${title}”`);
   const madeFrom = await eventually(async () => {
     const dd = await od.evaluate((el) => {
@@ -466,7 +466,7 @@ scenario("A32.1 the Use panel's preview runs nothing; Use with a title and a sha
   assert.equal(madeFrom, tplTitle, "the owner's Details: Made from the template");
   const mPosts = m.capture({ paths: ["/design"] });
   await m.open(id, { timeout: UI_MS });
-  await m.chooseMenu("Details…");
+  await m.chooseMenu("Details and versions…");
   const md = await dialogNamed(m, `Details of “${title}”`);
   await md.locator("dt", { hasText: "Updated" }).waitFor({ timeout: UI_MS });
   await sleep(ABSENCE_HOLD_MS);

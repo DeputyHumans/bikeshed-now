@@ -42,10 +42,10 @@
  *        index.html byte for byte, has the same lines edited again) is md'
  *        plus that edit; a second session on the first document would adopt
  *        the live log the commit left behind (S8), see the case
- *   10.5 the More menu of a Markdown document offers exactly "Download the
- *        rendered HTML", "Download the Markdown source" and "Download
- *        everything as a .zip", and each downloads the stored bytes; a
- *        single-file HTML document offers "Download the HTML" alone;
+  *   10.5 the More menu's Download › of a Markdown document offers exactly
+ *        "Rendered HTML", "Markdown source" and "All files (.zip)" beside
+ *        Image…, and each downloads the stored bytes; a single-file HTML
+ *        document offers "HTML" alone (ADR 0057);
  *        get_document returns the Markdown source, never the rendering
  *   10.6 a version stored as the renderer before `bikeshed-2` drew it (its
  *        front matter as text, an alert as a quote, its one-word footnotes as
@@ -323,11 +323,14 @@ async function hoverTooltip(u, name) {
  * and keeps every read for evidence. Never throws on a mismatch: the caller's
  * assertion is the oracle.
  */
+/** Download ›'s rows that save no stored bytes: the image dialog and, on a phone, Print. */
+const NOT_BYTES = /^(Images?…|Print or save as PDF)$/;
+
 async function settledDownloads(u, want) {
   const reads = [];
   let last = null;
   await eventually(async () => {
-    last = ((await u.menuGroup("Download")) ?? []).filter((l) => l.startsWith("Download "));
+    last = ((await u.menuGroup("Download")) ?? []).filter((l) => !NOT_BYTES.test(l));
     reads.push(last);
     return isDeepStrictEqual(last, want) ? last : false;
   }, { timeout: 15_000, interval: 250, stableSamples: 2, message: `the Download group offers ${JSON.stringify(want)}` }).catch(() => undefined);
@@ -667,24 +670,24 @@ scenario("A10.5 the More menu of a Markdown document offers the rendered HTML, t
 
   ctx.step("the Markdown document's Download group, once the version record has loaded");
   await u.open(md.docId);
-  const MD_CHOICES = ["Download the rendered HTML", "Download the Markdown source", "Download everything as a .zip"];
+  const MD_CHOICES = ["Rendered HTML", "Markdown source", "All files (.zip)"];
   const mdGroup = await settledDownloads(u, MD_CHOICES);
   ctx.ev.json("download-group-markdown", mdGroup);
   assert.deepEqual(mdGroup.last, MD_CHOICES, "the three choices (verification §8)");
-  const rendered = await u.download("Download the rendered HTML");
+  const rendered = await u.download("Rendered HTML");
   assert.deepEqual({ ext: rendered.filename.endsWith(".html"), sha: sha(rendered.bytes) }, { ext: true, sha: sha(mdStored.files["index.html"]) }, `the rendered HTML is the stored index.html (${rendered.filename})`);
-  const source = await u.download("Download the Markdown source");
+  const source = await u.download("Markdown source");
   assert.deepEqual({ ext: source.filename.endsWith(".md"), sha: sha(source.bytes) }, { ext: true, sha: sha(mdBytes) }, `the source is the uploaded index.md (${source.filename})`);
-  const zip = await u.download("Download everything as a .zip");
+  const zip = await u.download("All files (.zip)");
   const inZip = Object.fromEntries(zipFiles(zip.bytes).map((f) => [f.rel, sha(f.data)]));
   assert.deepEqual({ ext: zip.filename.endsWith(".zip"), files: inZip }, { ext: true, files: { "index.html": sha(mdStored.files["index.html"]), "index.md": sha(mdBytes) } }, `the zip holds both stored files (${zip.filename})`);
 
   ctx.step("the single-file HTML document's Download group");
   await u.open(html.docId);
-  const htmlGroup = await settledDownloads(u, ["Download the HTML"]);
+  const htmlGroup = await settledDownloads(u, ["HTML"]);
   ctx.ev.json("download-group-html", htmlGroup);
-  assert.deepEqual(htmlGroup.last, ["Download the HTML"], "the HTML alone");
-  const entry = await u.download("Download the HTML");
+  assert.deepEqual(htmlGroup.last, ["HTML"], "the HTML alone");
+  const entry = await u.download("HTML");
   assert.equal(sha(entry.bytes), sha(htmlStored.files["index.html"]), "the HTML is the stored entry");
 
   ctx.step("get_document over MCP returns the Markdown source, never the rendering");

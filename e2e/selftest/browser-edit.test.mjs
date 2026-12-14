@@ -117,60 +117,85 @@ body{margin:0;font:14px sans-serif}
     a.remove();
   };
 
-  // --- the More menu: a toggle with headed groups (app/src/components/Menu.tsx) ---
+  // --- the More menu: a toggle with headed groups and a submenu it drills into (app/src/components/Menu.tsx, ADR 0057) ---
   window.forks = 0;
   window.menuPresses = 0;
   const ENTRIES = [
-    { heading: "Download" },
-    { label: "Download the HTML", act: () => saveFrom("/content/d-one/v1/index.html", "Download-probe.html") },
-    { label: "Download the Markdown source", act: () => saveFrom("/content/d-one/v1/index.md", "Download-probe.md") },
-    { label: "Download everything as a .zip", act: () => window.zipLink() },
-    { label: "Download a broken file", act: () => saveFrom("/content/d-one/v1/broken.html", "broken.html") },
-    { label: "Export an image…", act: () => {} },
+    { label: "Download", items: [
+      { label: "HTML", act: () => saveFrom("/content/d-one/v1/index.html", "Download-probe.html") },
+      { label: "Markdown source", act: () => saveFrom("/content/d-one/v1/index.md", "Download-probe.md") },
+      { label: "All files (.zip)", act: () => window.zipLink() },
+      { label: "A broken file", act: () => saveFrom("/content/d-one/v1/broken.html", "broken.html") },
+      { label: "Image…", act: () => {} },
+    ] },
+    { label: "Settings", disabled: true, reason: "Nothing to set", items: [{ label: "Design…", act: () => {} }] },
     { sep: true },
     { heading: "This document" },
-    { label: "Fork", act: () => { window.forks += 1; } },
-    { label: "Activity", disabled: true, reason: "Nothing to show yet" },
+    { label: "Fork…", act: () => { window.forks += 1; } },
+    { label: "Activity…", disabled: true, reason: "Nothing to show yet" },
     { sep: true },
     { label: "Present full screen", act: () => {} },
-    { sep: true },
-    { heading: "Versions" },
-    { label: "v2 — current", disabled: true },
-    { label: "v1", act: () => {} },
   ];
   const more = document.getElementById("more");
   let menu = null;
+  window.inSubmenu = null;
   function closeMenu() {
     menu?.remove();
     menu = null;
+    window.inSubmenu = null;
     more.setAttribute("aria-expanded", "false");
+  }
+  function row(e) {
+    const el = document.createElement("button");
+    el.type = "button";
+    el.className = "menu-item";
+    el.setAttribute("role", "menuitem");
+    el.innerHTML = '<svg aria-hidden="true" width="10" height="10"></svg>';
+    el.append(e.label);
+    if (e.disabled) { el.disabled = true; if (e.reason) el.title = e.reason; }
+    if (e.items) {
+      el.setAttribute("aria-haspopup", "menu");
+      el.addEventListener("click", () => draw(e));
+    } else {
+      el.addEventListener("click", () => { closeMenu(); e.act?.(); });
+    }
+    return el;
+  }
+  // The top of the menu, or the submenu \`sub\` under a row back, the menu named for it.
+  function draw(sub) {
+    menu.replaceChildren();
+    window.inSubmenu = sub ? sub.label : null;
+    menu.setAttribute("aria-label", sub ? sub.label : "More actions");
+    if (sub) {
+      const back = document.createElement("button");
+      back.type = "button";
+      back.className = "menu-item menu-back";
+      back.setAttribute("role", "menuitem");
+      back.setAttribute("aria-label", "Back from " + sub.label);
+      back.textContent = sub.label;
+      back.addEventListener("click", () => draw(null));
+      menu.appendChild(back);
+      const sep = document.createElement("div");
+      sep.className = "menu-sep";
+      menu.appendChild(sep);
+    }
+    for (const e of sub ? sub.items : ENTRIES) {
+      if (e.sep) { const el = document.createElement("div"); el.className = "menu-sep"; menu.appendChild(el); }
+      else if (e.heading) { const el = document.createElement("div"); el.className = "menu-label"; el.textContent = e.heading; menu.appendChild(el); }
+      else menu.appendChild(row(e));
+    }
+    menu.querySelector(".menu-item:not(.menu-back):not(:disabled)")?.focus();
   }
   function openMenu() {
     menu = document.createElement("div");
     menu.className = "menu";
     menu.setAttribute("role", "menu");
-    menu.setAttribute("aria-label", "More actions");
-    for (const e of ENTRIES) {
-      const el = document.createElement(e.label ? "button" : "div");
-      if (e.sep) el.className = "menu-sep";
-      else if (e.heading) { el.className = "menu-label"; el.textContent = e.heading; }
-      else {
-        el.type = "button";
-        el.className = "menu-item";
-        el.setAttribute("role", "menuitem");
-        el.innerHTML = '<svg aria-hidden="true" width="10" height="10"></svg>';
-        el.append(e.label);
-        if (e.disabled) { el.disabled = true; if (e.reason) el.title = e.reason; }
-        el.addEventListener("click", () => { closeMenu(); e.act?.(); });
-      }
-      menu.appendChild(el);
-    }
     more.after(menu);
     more.setAttribute("aria-expanded", "true");
-    menu.querySelector(".menu-item:not(:disabled)")?.focus();
+    draw(null);
   }
   more.addEventListener("click", () => { window.menuPresses += 1; if (menu) closeMenu(); else openMenu(); });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && menu) { closeMenu(); more.focus(); } });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && menu) { if (window.inSubmenu) draw(null); else { closeMenu(); more.focus(); } } });
   document.addEventListener("mousedown", (e) => { if (menu && !menu.contains(e.target) && !more.contains(e.target)) closeMenu(); });
   window.menuOpen = () => menu !== null;
 
@@ -358,35 +383,51 @@ test("typeAndAutosave: a no-op edit's save, a refused save, and NEGATIVE: typing
   assert.ok(Date.now() - t0 < 5_000, `at once, not after the 15 s timeout (${Date.now() - t0} ms)`);
 });
 
-test("moreMenu reads every group in one go and leaves the menu closed; menuGroup by heading (null when absent); chooseMenu refuses a missing or disabled item with what is there; NEGATIVE: the trigger is a toggle", async () => {
+test("moreMenu reads every group in one go, a submenu's by going into it, and leaves the menu closed; menuGroup by heading or submenu (null when absent); chooseMenu goes into a submenu for its row, and refuses a missing, disabled or submenu-only one with what is there; NEGATIVE: the trigger is a toggle", async () => {
   const u = await user();
   await openApp(u);
   const menuOpen = () => u.page.evaluate(() => window.menuOpen());
   const item = (label, disabled = false, reason = null) => ({ label, disabled, reason });
+  const DOWNLOADS = ["HTML", "Markdown source", "All files (.zip)", "A broken file", "Image…"];
 
   const m = await u.moreMenu();
   assert.deepEqual(m.groups, [
-    { heading: "Download", items: [item("Download the HTML"), item("Download the Markdown source"), item("Download everything as a .zip"), item("Download a broken file"), item("Export an image…")] },
-    { heading: "This document", items: [item("Fork"), item("Activity", true, "Nothing to show yet")] },
+    { heading: null, items: [{ ...item("Download"), submenu: true }, { ...item("Settings", true, "Nothing to set"), submenu: true }] },
+    { heading: "This document", items: [item("Fork…"), item("Activity…", true, "Nothing to show yet")] },
     { heading: null, items: [item("Present full screen")] },
-    { heading: "Versions", items: [item("v2 — current", true), item("v1")] },
+    // A disabled row's submenu is not gone into.
+    { heading: "Download", submenu: true, items: DOWNLOADS.map((l) => item(l)) },
   ]);
   assert.deepEqual(m.labels, m.groups.flatMap((g) => g.items.map((i) => i.label)));
   assert.equal(await menuOpen(), false, "left closed");
 
-  assert.deepEqual(await u.menuGroup("Download"), ["Download the HTML", "Download the Markdown source", "Download everything as a .zip", "Download a broken file", "Export an image…"]);
-  assert.deepEqual(await u.menuGroup("Versions"), ["v2 — current", "v1"]);
+  assert.deepEqual(await u.menuGroup("Download"), DOWNLOADS);
+  assert.deepEqual(await u.menuGroup("This document"), ["Fork…", "Activity…"]);
   assert.equal(await u.menuGroup("Nope"), null, "no such heading");
   await assert.rejects(u.menuGroup(""), /menuGroup takes a heading/);
 
-  await assert.rejects(u.chooseMenu("Nope"), /editor: the More menu has no "Nope" \(it offers "Download the HTML", .*"v1"\)/);
+  await assert.rejects(u.chooseMenu("Nope"), /editor: the More menu has no "Nope" \(it offers "Download", .*"Image…"\)/);
   assert.equal(await menuOpen(), false);
-  await assert.rejects(u.chooseMenu("Activity", { timeout: 3_000 }), /editor: "Activity" in the More menu is disabled \("Nothing to show yet"\)/);
-  await assert.rejects(u.chooseMenu("v2 — current", { timeout: 3_000 }), /"v2 — current" in the More menu is disabled$/);
+  await assert.rejects(u.chooseMenu("Activity…", { timeout: 3_000 }), /editor: "Activity…" in the More menu is disabled \("Nothing to show yet"\)/);
+  await assert.rejects(u.chooseMenu("Download", { timeout: 3_000 }), /editor: "Download" in the More menu opens a submenu; choose one of its rows$/);
   assert.equal(await menuOpen(), false);
   assert.equal(await u.page.evaluate(() => window.forks), 0, "nothing was chosen");
-  assert.deepEqual(await u.chooseMenu("Fork"), { ...item("Fork"), heading: "This document" });
+  assert.deepEqual(await u.chooseMenu("Fork…"), { ...item("Fork…"), heading: "This document" });
   assert.deepEqual([await u.page.evaluate(() => window.forks), await menuOpen()], [1, false]);
+  assert.deepEqual(await u.chooseMenu("Image…"), { ...item("Image…"), heading: "Download" }, "a submenu's row, chosen from inside it");
+  assert.equal(await menuOpen(), false);
+
+  // Left open inside a submenu: read and closed from there, never pressed shut first.
+  await u.page.locator("#more").click();
+  await u.page.getByRole("menuitem", { name: "Download", exact: true }).click();
+  assert.equal(await u.page.evaluate(() => window.inSubmenu), "Download");
+  const pressed = await u.page.evaluate(() => window.menuPresses);
+  assert.deepEqual((await u.moreMenu()).labels, m.labels);
+  assert.deepEqual([await menuOpen(), await u.page.evaluate(() => window.menuPresses)], [false, pressed], "backed out and closed with Escape, not another press");
+  await u.page.locator("#more").click();
+  await u.page.getByRole("menuitem", { name: "Download", exact: true }).click();
+  await u.chooseMenu("Fork…");
+  assert.equal(await u.page.evaluate(() => window.forks), 2, "chosen at the top of a menu left inside a submenu");
 
   // Already open: read where it is, never pressed shut first.
   await u.page.locator("#more").click();
@@ -394,8 +435,8 @@ test("moreMenu reads every group in one go and leaves the menu closed; menuGroup
   assert.deepEqual((await u.moreMenu()).labels, m.labels);
   assert.deepEqual([await menuOpen(), await u.page.evaluate(() => window.menuPresses)], [false, presses], "closed with Escape, not another press");
   await u.page.locator("#more").click();
-  await u.chooseMenu("Fork");
-  assert.equal(await u.page.evaluate(() => window.forks), 2, "chosen from a menu that was already open");
+  await u.chooseMenu("Fork…");
+  assert.equal(await u.page.evaluate(() => window.forks), 3, "chosen from a menu that was already open");
 
   // Focus in the frame: Escape goes to the document, and the trigger closes the menu instead.
   await u.page.locator("#more").click();
@@ -414,22 +455,22 @@ test("download captures a blob the page saves and an attachment the server sends
   const u = await user();
   await openApp(u);
 
-  const html = await u.download("Download the HTML");
+  const html = await u.download("HTML");
   assert.deepEqual({ filename: html.filename, text: html.bytes.toString("utf8"), blob: html.url.startsWith("blob:") }, { filename: "Download-probe.html", text: DOC, blob: true });
-  const md = await u.download("Download the Markdown source");
+  const md = await u.download("Markdown source");
   assert.deepEqual({ filename: md.filename, text: md.bytes.toString("utf8") }, { filename: "Download-probe.md", text: "# The source\n" });
-  const zip = await u.download("Download everything as a .zip");
+  const zip = await u.download("All files (.zip)");
   assert.deepEqual({ filename: zip.filename, equal: zip.bytes.equals(ZIP), url: new URL(zip.url).pathname }, { filename: "bundle.zip", equal: true, url: "/download/d-one/v1" });
 
   const t0 = Date.now();
-  await assert.rejects(u.download("Download a broken file"), /editor: no download from "Download a broken file": the app said "Could not fetch the document \(500\)\."/);
+  await assert.rejects(u.download("A broken file"), /editor: no download from "A broken file": the app said "Could not fetch the document \(500\)\."/);
   assert.ok(Date.now() - t0 < 5_000, `at once, not after the 30 s timeout (${Date.now() - t0} ms)`);
 
   const viaFn = await u.download(() => u.page.evaluate(() => window.zipLink()));
   assert.ok(viaFn.bytes.equals(ZIP));
   await assert.rejects(u.download(42), /download takes a More-menu label or a function that starts the download, got number/);
   await assert.rejects(u.download(async () => {}, { timeout: 1_000 }), /editor: no download from the action within 1000 ms \(toasts: none\)/);
-  await assert.rejects(u.download("Activity", { timeout: 2_000 }), /"Activity" in the More menu is disabled/);
+  await assert.rejects(u.download("Activity…", { timeout: 2_000 }), /"Activity…" in the More menu is disabled/);
 });
 
 /** A WebChannel forward body, as the Firestore web SDK sends it. */

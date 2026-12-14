@@ -1,11 +1,11 @@
---- a/app/src/pages/DocViewer.tsx
-+++ b/app/src/pages/DocViewer.tsx
-@@ -855,7 +855,7 @@
-         entries.push({
-           id: v.versionId,
-           label:
--            v.versionId === doc.meta?.currentVersion
-+            v.versionId === doc.currentVersion
-               ? `${v.versionId} — current`
-               : v.versionId,
-           disabled: v.versionId === doc.currentVersion,
+--- a/app/src/components/DetailsPanel.tsx
++++ b/app/src/components/DetailsPanel.tsx
+@@ -219,7 +219,7 @@
+               const origin = originOfVersion(v);
+               const how = origin ? ORIGIN[origin] : null;
+               const length = readingTime(v.words);
+-              const current = v.versionId === meta?.currentVersion;
++              const current = v.versionId === viewing;
+               return (
+                 <li key={v.versionId} className="activity-row">
+                   <span>

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Versions: identical updates dedup and keep trust, the version menu and pinned threads, the newer-version banner, S13, update refusals, stale bases, delete-version (SPEC §2, §4, §6a, §6c, §9, §17, §19).
+// Versions: identical updates dedup and keep trust, the versions in Details and pinned threads, the newer-version banner, S13, update refusals, stale bases, delete-version (SPEC §2, §4, §6a, §6c, §9, §17, §19).
 
 /**
  * A12, one scenario per catalogue case:
@@ -9,9 +9,10 @@
  *        the dedup answer, nothing minted, nothing uploaded, the record and
  *        both trust scopes untouched; a changed update then withdraws both
  *        (SPEC §2, §6c, §9.1, §19)
- *   12.2 the More menu lists the last eight versions, newest first, the
- *        current one labelled; a pinned version loads that version's bytes
- *        and shows that version's threads only (DocViewer.tsx, SPEC §6)
+ *   12.2 Details and versions… lists every version, newest first, the
+ *        current one labelled and the shown one not a link, and ⋮ lists
+ *        none; a version chosen there loads that version's bytes and shows
+ *        that version's threads only (DetailsPanel.tsx, SPEC §6, ADR 0057)
  *   12.3 a reader pinned to an older version gets the newer-version banner
  *        (Open / Stay here); an unpinned reader follows to the new version
  *        and never sees the banner (useLiveSync.ts)
@@ -629,10 +630,30 @@ async function panelBodies(u) {
   return u.page.locator(".comments-panel .thread .comment-body").evaluateAll((els) => els.map((e) => e.textContent.trim()));
 }
 
-/** The Versions group of the More menu (User.moreMenu, which leaves it closed): [{label, disabled}], newest first. */
-async function versionMenu(u) {
-  const { groups } = await u.moreMenu();
-  return groups.filter((g) => g.heading === "Versions").flatMap((g) => g.items.map(({ label, disabled }) => ({ label, disabled })));
+/**
+ * Details and versions… (User.chooseMenu), open on at least `count` versions:
+ * the dialog, and each version's row, newest first, as {id, current, shown,
+ * href}: `current` labelled so, `shown` the one on screen, which is not a link,
+ * and `href` the path a link pins.
+ */
+async function detailsVersions(u, title, count) {
+  await u.chooseMenu("Details and versions…");
+  const dialog = u.page.getByRole("dialog", { name: `Details of “${title}”` });
+  await dialog.waitFor({ state: "visible", timeout: 15_000 });
+  const rows = dialog.locator(".details-versions li.activity-row");
+  // The list is drawn once the versions are read.
+  await eventually(async () => (await rows.count()) >= count || false, { timeout: 15_000, interval: 250, message: `Details lists ${count} versions` }).catch(() => undefined);
+  const read = await rows.evaluateAll((lis) => lis.map((li) => {
+    const head = li.firstElementChild;
+    const link = head.querySelector("a");
+    return {
+      id: (head.querySelector("a, strong")?.textContent ?? "").trim(),
+      current: /·\s*current/.test(head.textContent ?? ""),
+      shown: head.querySelector('[aria-current="page"]') !== null,
+      href: link ? new URL(link.href).pathname : null,
+    };
+  }));
+  return { dialog, rows: read };
 }
 
 /** app/src/components/ViewerBanners.tsx: the newer-version banner's row. */
@@ -715,7 +736,7 @@ scenario("A12.1 an identical update is a no-op through /publish?update=, update_
 
 // --- A12.2 ----------------------------------------------------------------------
 
-scenario("A12.2 the More menu lists the last eight versions newest first, the current one labelled and the shown one disabled; a pinned version loads that version and shows only that version's threads", { tiers: BOTH, timeoutMs: 600_000, ...STALLS }, async (ctx) => {
+scenario("A12.2 Details and versions… lists every version newest first, the current one labelled and the shown one not a link, and ⋮ lists none; a version chosen there loads that version and shows only that version's threads", { tiers: BOTH, timeoutMs: 600_000, ...STALLS }, async (ctx) => {
   ctx.step("cast an owner; publish revision 1 and comment on it through MCP");
   const { owner, accounts } = await castWithOwner(ctx, []);
   const title = `A12.2 menu ${tag()}`;
@@ -741,24 +762,33 @@ scenario("A12.2 the More menu lists the last eight versions newest first, the cu
   await eventually(async () => isDeepStrictEqual(await panelBodies(o), [bodies.v10]), { timeout: 15_000, interval: 250, message: "the panel lists v10's thread alone" }).catch(() => undefined);
   assert.deepEqual(await panelBodies(o), [bodies.v10], "unpinned: v10's thread only");
 
-  ctx.step("More actions → Versions: v10 — current (disabled, it is shown), then v9 … v3; nothing older");
-  const want = [{ label: "v10 — current", disabled: true }, ...[9, 8, 7, 6, 5, 4, 3].map((n) => ({ label: `v${n}`, disabled: false }))];
-  assert.deepEqual(await versionMenu(o), want, "the last eight versions, newest first (DocViewer.tsx: reverse().slice(0, 8))");
+  ctx.step("⋮ lists no version: Details is where they are");
+  const { labels } = await o.moreMenu();
+  assert.deepEqual(labels.filter((l) => /^v\d+\b/.test(l)), [], `⋮ lists no version (ADR 0057): ${JSON.stringify(labels)}`);
 
-  ctx.step("choosing v9 pins it: /d/<doc>/v9, the frame loads v9's bytes, and the panel lists only v9's thread");
-  const chose = await o.chooseMenu("v9");
-  precondition(chose.heading === "Versions", `v9 was chosen from the Versions group: ${JSON.stringify(chose)}`);
+  ctx.step("Details and versions…: v10 · current, shown and so not a link, then v9 … v1, each a link that pins it");
+  const newestFirst = Array.from({ length: 10 }, (_, i) => 10 - i);
+  const row = (n, shownN) => ({ id: `v${n}`, current: n === 10, shown: n === shownN, href: n === shownN ? null : `/d/${docId}/v${n}` });
+  const unpinned = await detailsVersions(o, title, 10);
+  assert.deepEqual(unpinned.rows, newestFirst.map((n) => row(n, 10)), "Details lists every version, newest first, the current one labelled and the shown one not a link");
+
+  ctx.step("choosing v9 there pins it: /d/<doc>/v9, the frame loads v9's bytes, and the panel lists only v9's thread");
+  await unpinned.dialog.getByRole("link", { name: "v9", exact: true }).click();
+  await unpinned.dialog.waitFor({ state: "detached", timeout: 10_000 });
   await eventually(async () => new URL(o.page.url()).pathname === `/d/${docId}/v9`, { timeout: 10_000, message: "the URL pins v9" });
   await waitFrameAt(ctx, o, docId, "v9");
   assert.match(await frameText(await o.frame()), /This is revision 9 of the versions document\./, "the pinned frame shows revision 9");
   await eventually(async () => isDeepStrictEqual(await panelBodies(o), [bodies.v9]), { timeout: 15_000, interval: 250, message: "the panel lists v9's thread alone" }).catch(() => undefined);
   assert.deepEqual(await panelBodies(o), [bodies.v9], "pinned v9: v9's thread only");
 
-  ctx.step("on v9 the menu labels v10 current and enabled, and disables v9");
-  assert.deepEqual(await versionMenu(o), [{ label: "v10 — current", disabled: false }, { label: "v9", disabled: true }, ...[8, 7, 6, 5, 4, 3].map((n) => ({ label: `v${n}`, disabled: false }))], "the menu while v9 is pinned");
+  ctx.step("on v9, Details still labels v10 current and links it, and v9 is the one not a link");
+  const pinned = await detailsVersions(o, title, 10);
+  assert.deepEqual(pinned.rows, newestFirst.map((n) => row(n, 9)), "Details while v9 is pinned");
 
-  ctx.step("/d/<doc>/v1, older than the menu reaches, still pins: revision 1's bytes and v1's thread only");
-  await o.open(docId, { v: "v1" });
+  ctx.step("v1, the oldest, is a link away too: revision 1's bytes and v1's thread only");
+  await pinned.dialog.getByRole("link", { name: "v1", exact: true }).click();
+  await pinned.dialog.waitFor({ state: "detached", timeout: 10_000 });
+  await eventually(async () => new URL(o.page.url()).pathname === `/d/${docId}/v1`, { timeout: 10_000, message: "the URL pins v1" });
   await waitFrameAt(ctx, o, docId, "v1");
   assert.match(await frameText(await o.frame()), /This is revision 1 of the versions document\./, "the pinned frame shows revision 1");
   await eventually(async () => isDeepStrictEqual(await panelBodies(o), [bodies.v1]), { timeout: 15_000, interval: 250, message: "the panel lists v1's thread alone" }).catch(() => undefined);

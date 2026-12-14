@@ -219,9 +219,9 @@ async function posting(u, path, act) {
   return { status: r.status, json };
 }
 
-/** Details… from the viewer's More menu: the dialog, and the row of `versionId` in its list of versions. */
+/** Details and versions… from the viewer's More menu: the dialog, and the row of `versionId` in its list of versions. */
 async function versionRow(u, title, versionId) {
-  await u.chooseMenu("Details…", { timeout: UI_MS });
+  await u.chooseMenu("Details and versions…", { timeout: UI_MS });
   const dialog = dialogOf(u, `Details of “${title}”`);
   await dialog.waitFor({ state: "visible", timeout: UI_MS });
   const row = dialog.locator(".details-versions li.activity-row").filter({ hasText: new RegExp(`^\\s*${versionId}\\b`) }).first();

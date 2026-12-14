@@ -429,17 +429,17 @@ scenario("A18.3 automated reads count only into stats.apiReads with ms 0: MCP ge
 
 // --- A18.4 --------------------------------------------------------------------
 
-/** More actions → its labels; with Activity among them, open it and read the panel once it settles. */
+/** More actions → its top-level labels; with Activity… among them, open it and read the panel once it settles. */
 async function openActivity(u, { labelsOnly = false } = {}) {
   await u.page.locator('.viewer-toolbar [aria-label="More actions"]').first().click();
   const menu = u.page.getByRole("menu", { name: "More actions" });
   await menu.waitFor({ state: "visible", timeout: 15_000 });
   const labels = (await menu.getByRole("menuitem").allTextContents()).map((s) => s.trim());
-  if (labelsOnly || !labels.includes("Activity")) {
+  if (labelsOnly || !labels.includes("Activity…")) {
     await u.page.keyboard.press("Escape");
     return { labels, panel: null, dialog: null };
   }
-  await menu.getByRole("menuitem", { name: "Activity", exact: true }).click();
+  await menu.getByRole("menuitem", { name: "Activity…", exact: true }).click();
   const dialog = u.page.getByRole("dialog", { name: /^Activity on / });
   await dialog.waitFor({ state: "visible", timeout: 15_000 });
   // The readers arrive through three Firestore queries on the SDK's Listen
@@ -524,7 +524,7 @@ scenario("A18.4 the Activity panel's per-person detail is for the owner and edit
   const members = new Set([owner, editor, viewer].map((s) => s.account.email.toLowerCase()));
   for (const [u, s] of [[uo, owner], [ue, editor]]) {
     const { labels, panel } = await openActivity(u);
-    assert.ok(labels.includes("Activity"), `${u.name}: More actions offers Activity (${labels.join(" | ")})`);
+    assert.ok(labels.includes("Activity…"), `${u.name}: More actions offers Activity… (${labels.join(" | ")})`);
     assert.ok(panel.readers, `${u.name}: the panel lists readers (headings ${JSON.stringify(panel.headings)}; text ${JSON.stringify(panel.text.slice(0, 200))})`);
     const shown = new Set(panel.readers);
     assert.ok(shown.has(viewer.account.email.toLowerCase()) && shown.has(editor.account.email.toLowerCase()), `${u.name}: the readers include the viewer and the editor: ${panel.readers.join(", ")}`);
@@ -535,7 +535,7 @@ scenario("A18.4 the Activity panel's per-person detail is for the owner and edit
     await u.page.keyboard.press("Escape");
   }
   const vp = await openActivity(uv);
-  assert.ok(vp.labels.includes("Activity"), `viewer: More actions offers Activity, for the aggregate (${vp.labels.join(" | ")})`);
+  assert.ok(vp.labels.includes("Activity…"), `viewer: More actions offers Activity…, for the aggregate (${vp.labels.join(" | ")})`);
   assert.deepEqual(
     { readers: vp.panel.readers, headings: vp.panel.headings, visitsLabel: vp.panel.tiles[0]?.label, hint: vp.panel.text.includes(DETAIL_HINT) },
     { readers: null, headings: [], visitsLabel: "visits", hint: true },
@@ -565,7 +565,7 @@ scenario("A18.4 the Activity panel's per-person detail is for the owner and edit
     await ux.signInUi(stranger.account.email, stranger.account.password, { timeout: PAGE_MS });
     await ux.open(D.docId, { timeout: PAGE_MS });
     const xp = await openActivity(ux, { labelsOnly: true });
-    assert.ok(xp.labels.length > 0 && !xp.labels.includes("Activity"), `an open editor's More actions: ${xp.labels.join(" | ")}`);
+    assert.ok(xp.labels.length > 0 && !xp.labels.includes("Activity…"), `an open editor's More actions: ${xp.labels.join(" | ")}`);
   });
 });
 

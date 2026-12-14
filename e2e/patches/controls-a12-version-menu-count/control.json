@@ -1,13 +1,13 @@
 {
-  "oracle": "the last eight versions, newest first",
-  "what": "version-menu-count",
+  "oracle": "Details lists every version, newest first, the current one labelled and the shown one not a link",
+  "what": "version-menu-count: Details lists only the last eight",
   "target": {
     "spec": "e2e/specs/functional/a12-versions.spec.mjs",
-    "case": "A12.2 the More menu lists the last eight versions newest first, the current one labelled and the shown one disabled; a pinned version loads that version and shows only that version's threads",
+    "case": "A12.2 Details and versions… lists every version newest first, the current one labelled and the shown one not a link, and ⋮ lists none; a version chosen there loads that version and shows only that version's threads",
     "suite": "functional"
   },
   "stack": [],
   "expect": {
-    "message": "the last eight versions, newest first"
+    "message": "Details lists every version, newest first, the current one labelled and the shown one not a link"
   }
 }

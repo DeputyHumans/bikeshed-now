@@ -4,7 +4,7 @@
 /**
  * The owner makes a document from the built-in ad set (`template-ad-set`,
  * seven artboards from 1080 × 1920 to 320 × 50) through MCP, opens it, and
- * uses ⋮ → Download images…:
+ * uses ⋮ → Download → Images…:
  *
  *   A36.1  the dialog lists every artboard of the page, by its title and
  *          size, all chosen; one artboard alone downloads as one PNG named
@@ -154,9 +154,9 @@ async function pageArtboards(u) {
   );
 }
 
-/** ⋮ → Download images…, the dialog open on its list. */
+/** ⋮ → Download → Images…, the dialog open on its list. */
 async function openDialog(u) {
-  await u.chooseMenu("Download images…");
+  await u.chooseMenu("Images…");
   const d = u.page.getByRole("dialog", { name: "Download images", exact: true });
   await d.waitFor({ state: "visible", timeout: UI_MS });
   return d;
@@ -190,7 +190,7 @@ scenario("A36.1 Download images lists every artboard by title and size; one artb
   const boards = await pageArtboards(u);
   precondition(boards.length === 7 && boards.every((b) => b.title && b.width > 0 && b.height > 0), `the ad set has seven titled artboards: ${JSON.stringify(boards)}`);
 
-  ctx.step("⋮ → Download images…: every artboard listed by title and size, all chosen");
+  ctx.step("⋮ → Download → Images…: every artboard listed by title and size, all chosen");
   const d = await openDialog(u);
   const rows = await d.locator(".artboard-list .activity-row").evaluateAll((els) =>
     els.map((el) => ({ title: el.querySelector("label")?.textContent?.trim(), size: el.querySelector(".activity-when")?.textContent?.replace(/\s+/g, " ").trim(), checked: el.querySelector("input[type=checkbox]")?.checked })),

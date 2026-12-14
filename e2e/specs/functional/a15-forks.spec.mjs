@@ -790,21 +790,21 @@ scenario("A15.4d Fork this version, on an old version in the viewer, forks that 
   const [srcV1, srcV2] = [await versionRecord(S.docId, "v1"), await versionRecord(S.docId, "v2")];
   precondition(srcV1.contentHash && srcV1.contentHash !== srcV2.contentHash, "v1 and v2 hash differently");
 
-  ctx.step("the viewer signs in; on the current version the menu offers Fork");
+  ctx.step("the viewer signs in; on the current version the menu offers Fork…, since a member's toolbar slot holds Share");
   const u = await ctx.users.user({ name: "viewer" });
   await u.signInUi(V.account.email, V.account.password, { timeout: UI_WAIT_MS });
   await u.open(S.docId, { timeout: UI_WAIT_MS });
   const head = await openMoreMenu(u);
-  assert.ok(head.labels.includes("Fork") && !head.labels.includes("Fork this version"), `the menu on the current version: ${JSON.stringify(head.labels)}`);
+  assert.ok(head.labels.includes("Fork…") && !head.labels.includes("Fork this version…"), `the menu on the current version: ${JSON.stringify(head.labels)}`);
   await u.page.keyboard.press("Escape");
   await head.menu.waitFor({ state: "detached", timeout: UI_WAIT_MS });
 
-  ctx.step("on v1, the menu offers Fork this version; choosing it opens the fork");
+  ctx.step("on v1, the menu offers Fork this version…; choosing it opens the fork");
   await u.open(S.docId, { v: "v1", timeout: UI_WAIT_MS });
   assert.ok((await frameText(await u.frame())).includes(S.marker), "the frame shows v1");
   const old = await openMoreMenu(u);
-  assert.ok(old.labels.includes("Fork this version"), `the menu on v1: ${JSON.stringify(old.labels)}`);
-  await old.menu.getByRole("menuitem", { name: "Fork this version", exact: true }).click();
+  assert.ok(old.labels.includes("Fork this version…"), `the menu on v1: ${JSON.stringify(old.labels)}`);
+  await old.menu.getByRole("menuitem", { name: "Fork this version…", exact: true }).click();
   // The fork asks for its name, address and folder first; the defaults are taken.
   await u.page.getByRole("dialog").getByRole("button", { name: "Fork", exact: true }).click();
   const forkId = await u.poll(() => openedOther(u, S.docId), { timeout: UI_WAIT_MS, what: "the fork opened in the viewer" });

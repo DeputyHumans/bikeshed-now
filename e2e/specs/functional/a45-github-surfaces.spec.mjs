@@ -34,7 +34,11 @@
  *   4. The reader opens it: the chip and its fact, and no banner.
  *   5. A new version of the synced document, with the reader on it: the
  *      chip reads "Syncing", then "GitHub" again, drawn only after the
- *      fake had the commit holding that version.
+ *      fake had the commit holding that version. Its owner's ⋮, at 1280 ×
+ *      800, is eleven rows in five groups, with Download › and Settings ›
+ *      a step in, no version and nothing the toolbar shows, all of it on
+ *      screen with no scrolling, and its one Open on GitHub ↗ goes to the
+ *      document's file on the branch (ADR 0057).
  *   6. Share on the synced document has the GitHub row: the repository,
  *      and who reads it there, in the private words.
  *   7. Move, with a folder outside the tree chosen: the out-of hint. Cancel.
@@ -65,6 +69,7 @@
 
 import assert from "node:assert/strict";
 import { after } from "node:test";
+import { isDeepStrictEqual } from "node:util";
 import { currentTarget, precondition, scenario } from "../../lib/test.mjs";
 import { cast, castSuperadmin, rand4, runTag } from "../../lib/accounts.mjs";
 import { createFolder, publish, publishZip, updateUpload } from "../../lib/seed.mjs";
@@ -402,6 +407,52 @@ scenario("A45.1 a synced folder's state shows wherever it is listed: the root's 
     assert.deepEqual([back.label, back.explanation], ["GitHub", onGitHubIn(REPO)]);
     assert.ok(Date.parse(sent.at) <= back.t, `GitHub again only once the fake had the commit: committed ${sent.at}, drawn ${new Date(back.t).toISOString()}`);
     assert.deepEqual(historyFile(await history(), A_PATH), A_MD[1], "and GitHub's file holds the new version");
+
+    ctx.step("the owner's ⋮ on the synced Markdown document, at 1280 × 800: eleven rows in five groups, Download › and Settings › a step in, no version and nothing the toolbar shows, all on screen with no scrolling");
+    await openDoc(u, A.docId);
+    await u.page.locator('.viewer-toolbar .sync-chip[data-sync="github"]').waitFor({ state: "visible", timeout: UI_MS });
+    precondition(isDeepStrictEqual(u.page.viewportSize(), { width: 1280, height: 800 }), `the owner's page is 1280 × 800: ${JSON.stringify(u.page.viewportSize())}`);
+    // The record, then GitHub's web address, arrive after the frame: Activity… waits on one and Open on GitHub ↗ on the other.
+    const more = await eventually(async () => {
+      const m = await u.moreMenu({ timeout: UI_MS });
+      return m.labels.includes("Activity…") && m.labels.includes(OPEN_ON_GITHUB) ? m : false;
+    }, { timeout: UI_MS, interval: 1000, message: `the owner's ⋮ offers Activity… and ${OPEN_ON_GITHUB}` });
+    ctx.ev.json("owner-more-menu", more.groups);
+    assert.deepEqual(more.groups.filter((g) => !g.submenu).map((g) => g.items.map((i) => i.label)), [
+      ["Download", "Hide comments and cursors"],
+      ["Rename…", "Upload a new version…", "Settings"],
+      ["Fork…", "Make a template from this…"],
+      ["Details and versions…", "Activity…", OPEN_ON_GITHUB],
+      ["Move to Trash"],
+    ], "the owner's ⋮: eleven rows in five groups, no version, and no Share… beside the Share button");
+    assert.deepEqual(
+      Object.fromEntries(more.groups.filter((g) => g.submenu).map((g) => [g.heading, g.items.map((i) => i.label)])),
+      { Download: ["Rendered HTML", "Markdown source", "All files (.zip)", "Image…"], Settings: ["Design…", "Instructions for agents…", "Marking on exports…"] },
+      "Download › and Settings ›, a step in",
+    );
+    await u.page.locator('.viewer-toolbar [aria-label="More actions"]').first().click();
+    const panel = u.page.locator('[role="menu"][aria-label="More actions"]');
+    await panel.waitFor({ state: "visible", timeout: UI_MS });
+    const box = await panel.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return { height: Math.round(r.height), top: Math.round(r.top), bottom: Math.round(r.bottom), scrolls: el.scrollHeight > el.clientHeight + 1, viewport: innerHeight };
+    });
+    await u.page.keyboard.press("Escape");
+    await panel.waitFor({ state: "detached", timeout: UI_MS });
+    ctx.ev.json("owner-more-menu-box", box);
+    assert.ok(box.height <= 400 && !box.scrolls && box.top >= 0 && box.bottom <= box.viewport, `the whole menu is on screen, at most 400 px tall and not scrolling: ${JSON.stringify(box)}`);
+
+    ctx.step("its one Open on GitHub ↗ goes to the document's file on main, where GitHub's own Edit and History are");
+    const opening = u.context.waitForEvent("page", { timeout: 30 * SECOND });
+    await u.chooseMenu(OPEN_ON_GITHUB, { timeout: UI_MS });
+    const beside = await opening;
+    let landed;
+    try {
+      landed = await eventually(async () => (beside.url() !== "about:blank" && beside.url() !== "" ? beside.url() : false), { timeout: 30 * SECOND, interval: 200, message: "the page beside has an address" });
+    } finally {
+      await beside.close().catch(() => undefined);
+    }
+    assert.equal(landed, `${fake.origin}/${REPO}/blob/main/${A_PATH}`, "Open on GitHub ↗ goes to the document's file");
 
     // --- 6 ---
     ctx.step("Share on the synced document has the GitHub row, in the private words");

@@ -278,7 +278,8 @@ const settle = (page) =>
   }));
 
 /**
- * What has focus, read in the page: the element, its dialog or menu, its ring
+ * What has focus, read in the page: the element, its dialog or menu (and the
+ * menu's name, which is a submenu's while one is on show), its ring
  * (outline style, width, colour, and whether that colour is the resolved
  * --color-focus), whether it is visibly rendered, and its label. A focused
  * document frame is reported as IFRAME.
@@ -303,6 +304,7 @@ function focusInfoInPage() {
     type: a.getAttribute("type"),
     dialog: a.closest("[role=dialog]")?.getAttribute("aria-label") ?? null,
     menu: Boolean(a.closest("[role=menu]")),
+    menuName: a.closest("[role=menu]")?.getAttribute("aria-label") ?? null,
     focusVisible: a.matches(":focus-visible"),
     ring: { style: cs.outlineStyle, width: cs.outlineWidth, color: cs.outlineColor, isFocusColor: cs.outlineColor === focusColor, focusColor },
     box: { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) },
@@ -934,7 +936,7 @@ scenario("A24.2f2 every Tab stop of the upload dialog is something visible: focu
   assert.deepEqual(hidden, [], "a Tab stop shows nothing to focus (WCAG 2.4.7; SPEC §7 \"visible :focus-visible\")");
 });
 
-scenario("A24.2g versions by keyboard: Tab to More actions, Enter opens the menu on its first item, Escape closes it onto its trigger; ArrowDown reaches an older version and Enter pins it", {
+scenario("A24.2g the More menu by keyboard: Tab to More actions, Enter opens it on Download ›, → goes into Download on its first row and ← back onto Download, Escape closes it onto its trigger; ArrowDown reaches Details and versions…, Enter opens it, and Tab and Enter on v1 pin that version", {
   tiers: BOTH,
   timeoutMs: 150_000,
   inconclusiveOnCaseTimeout: true,
@@ -946,8 +948,9 @@ scenario("A24.2g versions by keyboard: Tab to More actions, Enter opens the menu
   await openDoc(ctx, u, docId);
   await u.waitForFrame({ match: /\/v2\//, timeout: LISTEN_MS });
   const stops = [];
+  const at = (s) => `${describe(s)} in ${JSON.stringify(s.menuName)}`;
 
-  ctx.step("Tab to More actions, Enter: the menu opens with its first item focused; Escape closes it onto More actions");
+  ctx.step("Tab to More actions, Enter: the menu opens with Download › focused");
   await tabTo(u.page, isButton("More actions"), { what: "More actions", stops });
   await u.page.keyboard.press("Enter");
   const first = await eventually(async () => {
@@ -955,29 +958,49 @@ scenario("A24.2g versions by keyboard: Tab to More actions, Enter opens the menu
     return s.menu ? s : false;
   }, { timeout: 5_000, message: "focus is in the menu" });
   stops.push(first);
+  assert.deepEqual([first.label, first.menuName], ["Download", "More actions"], `the menu opens on Download › (ADR 0057): ${at(first)}`);
+
+  ctx.step("→ goes into Download, focus on its first row; ← comes back onto Download");
+  await u.page.keyboard.press("ArrowRight");
+  const inside = await eventually(async () => {
+    const s = await focused(u.page);
+    return s.menuName === "Download" ? s : false;
+  }, { timeout: 5_000, message: "→ goes into Download" });
+  stops.push(inside);
+  assert.equal(inside.label, "HTML", `→ lands on Download's first row: ${at(inside)}`);
+  await u.page.keyboard.press("ArrowLeft");
+  const out = await eventually(async () => {
+    const s = await focused(u.page);
+    return s.menuName === "More actions" ? s : false;
+  }, { timeout: 5_000, message: "← comes back to the top" });
+  stops.push(out);
+  assert.equal(out.label, "Download", `← comes back onto the row it went in by: ${at(out)}`);
+
+  ctx.step("Escape at the top closes it onto More actions");
   await u.page.keyboard.press("Escape");
   await u.page.getByRole("menu").waitFor({ state: "detached", timeout: 5_000 });
   const back = await focused(u.page);
   assert.ok(isButton("More actions")(back), `Escape returns focus to the trigger (got ${describe(back)})`);
 
-  ctx.step("Enter again (Escape and again, until the version list has loaded); ArrowDown to v1; Enter pins it");
-  await eventually(async () => {
-    await u.page.keyboard.press("Enter");
-    await u.page.getByRole("menu").waitFor({ state: "visible", timeout: 5_000 });
-    if (await u.page.getByRole("menu").getByRole("menuitem", { name: "v1", exact: true }).count()) return true;
-    await u.page.keyboard.press("Escape");
-    await u.page.getByRole("menu").waitFor({ state: "detached", timeout: 5_000 });
-    return false;
-  }, { timeout: SERVER_MS, interval: 1_000, message: "the menu lists the versions" });
+  ctx.step("Enter again; ArrowDown to Details and versions…; Enter opens it");
+  await u.page.keyboard.press("Enter");
+  await u.page.getByRole("menu").waitFor({ state: "visible", timeout: 5_000 });
   const walked = [];
-  for (let i = 0; i < 30; i += 1) {
+  for (let i = 0; i < 20; i += 1) {
     const s = await focused(u.page);
     walked.push(s);
-    if (s.label === "v1") break;
+    if (s.label === "Details and versions…") break;
     await u.page.keyboard.press("ArrowDown");
   }
   stops.push(...walked);
-  precondition(walked.at(-1)?.label === "v1", `ArrowDown reached v1 (walked: ${walked.map((s) => s.label).join(", ")})`);
+  precondition(walked.at(-1)?.label === "Details and versions…", `ArrowDown reached Details and versions… (walked: ${walked.map((s) => s.label).join(", ")})`);
+  await u.page.keyboard.press("Enter");
+  const details = u.page.getByRole("dialog", { name: /^Details of / });
+  await details.waitFor({ state: "visible", timeout: 10_000 });
+
+  ctx.step("once Details has read the versions, Tab to v1 and Enter pins it");
+  await details.getByRole("link", { name: "v1", exact: true }).waitFor({ state: "visible", timeout: SERVER_MS });
+  await tabTo(u.page, (f) => f.tag === "A" && f.label === "v1", { what: "v1 in Details", stops });
   await u.page.keyboard.press("Enter");
   await eventually(async () => new URL(u.page.url()).pathname === `/d/${docId}/v1` || false, { timeout: 15_000, message: "the address pins v1" });
   await u.waitForFrame({ match: /\/v1\//, timeout: LISTEN_MS });

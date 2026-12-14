@@ -368,7 +368,7 @@ scenario("A42.4 Fork asks first: a title and an address suggested from it, a tak
   ctx.step("the reader's Fork opens the dialog, the title and address prefilled");
   const r = await browserUser(ctx, "reader", R, `/d/${src}`);
   await r.waitForFrame({ timeout: UI_MS });
-  await r.chooseMenu("Fork");
+  await r.chooseMenu("Fork…");
   const dlg = await dialogNamed(r, `Fork “${title}”`);
   const titleField = dlg.getByRole("textbox", { name: "Title", exact: true });
   const addressField = dlg.getByRole("textbox", { name: "Address", exact: true });
