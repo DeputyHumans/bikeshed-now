@@ -55,12 +55,36 @@ export function SearchList({
   const list = useRef<HTMLUListElement>(null);
   const whole = useRef<HTMLDivElement>(null);
   const back = useRef(false);
+  const pressing = useRef(false);
+  const left = useRef(false);
   const open = typed !== null;
 
   useEffect(() => {
     if (open || !back.current) return;
     back.current = false;
     button.current?.focus();
+  }, [open]);
+
+  useEffect(() => {
+    // Closing moves what is below up by the list's height. A press beside the list takes the focus as it goes down, so closing
+    // then would put the button pressed somewhere else by the time it comes up, and nothing would be clicked.
+    if (!open) return;
+    pressing.current = false;
+    left.current = false;
+    const down = () => {
+      pressing.current = true;
+    };
+    const up = () => {
+      pressing.current = false;
+      // After the click, which follows at once.
+      if (left.current) setTimeout(() => setTyped(null));
+    };
+    document.addEventListener("mousedown", down, true);
+    document.addEventListener("mouseup", up, true);
+    return () => {
+      document.removeEventListener("mousedown", down, true);
+      document.removeEventListener("mouseup", up, true);
+    };
   }, [open]);
 
   useEffect(() => {
@@ -125,7 +149,10 @@ export function SearchList({
       className="search-list"
       onBlur={(e) => {
         // Gone elsewhere in the window: closed, with what was chosen kept, and the focus left where it went.
-        if (!e.currentTarget.contains(e.relatedTarget)) setTyped(null);
+        if (e.currentTarget.contains(e.relatedTarget)) return;
+        // A select opens as it is pressed, and its menu may keep the release to itself.
+        if (pressing.current && !(e.relatedTarget instanceof HTMLSelectElement)) left.current = true;
+        else setTyped(null);
       }}
     >
       <input

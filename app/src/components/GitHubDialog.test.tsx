@@ -17,7 +17,7 @@ vi.mock("../github", async (importOriginal) => ({
 
 import { goToGitHub, tabForGitHub } from "../github";
 import type { FolderMeta } from "../types";
-import { saveDraft } from "./githubDraft";
+import { saveDraft, chooseRepository, madeRepository, withRepoDefaults } from "./githubDraft";
 import { GitHubDialog, type GitHubStart } from "./GitHubDialog";
 
 const ME = "me@example.com";
@@ -1004,6 +1004,76 @@ describe("which folder on GitHub", () => {
     expect(box.value).toBe("handbook");
     fireEvent.change(box, { target: { value: "docs/hand" } });
     expect(button("Next").disabled).toBe(false);
+  });
+});
+
+describe("choices made while GitHub is still answering, or changed after", () => {
+  it("doesn't wait for a new folder whose form went when the folders couldn't be read", async () => {
+    let fail = () => {};
+    replies.folders = () => new Promise<Response>((r) => (fail = () => r(json({ error: "GitHub didn't answer." }, 502))));
+    await chooseHandbookRepo();
+    fireEvent.click(screen.getByRole("button", { name: /^Path for Handbook: / }));
+    fireEvent.click(await screen.findByText("New folder…", { selector: ".search-list-text" }));
+    expect(button("Next").disabled).toBe(true);
+    await act(async () => fail());
+    await screen.findByText(/The repository's folders couldn't be read/);
+    expect(button("Next").disabled).toBe(false);
+  });
+
+  it("starts an empty repository from its default, whatever branch was named while that was being asked", async () => {
+    let answer = () => {};
+    replies.branches = () => new Promise<Response>((r) => (answer = () => r(json({ branches: [], defaultBranch: "main", empty: true }))));
+    mount({ kind: "finish", state: STATE, code: "CODE" });
+    await heading("Where it syncs");
+    fireEvent.change(screen.getByLabelText("Repository"), { target: { value: "1" } });
+    await pick("Branch", "New branch “docs”…", "docs");
+    await act(async () => answer());
+    await screen.findByText(/is empty, so main starts with Bikeshed's first commit/);
+    fireEvent.click(button("Next"));
+    await heading("Who can read it");
+    fireEvent.click(button("Next"));
+    await confirmed();
+    const asked = posted.find((p) => p.op === "preview")!;
+    expect([asked.branch, asked.newBranch]).toEqual(["main", undefined]);
+  });
+
+  it("takes a removed row's half-named folder away with it, and leaves the next row its own", async () => {
+    await chooseHandbookRepo();
+    fireEvent.click(button("Add a folder"));
+    fireEvent.click(button("Add a folder"));
+    await pick("Path for folder 3", "src");
+    await pick("Path for folder 2", "New folder “drafts”…", "drafts");
+    expect(screen.getByLabelText("New folder's name")).toBeTruthy();
+    fireEvent.click(button("Remove folder 2"));
+    expect(screen.queryByLabelText("New folder's name")).toBeNull();
+    expect(chosen("Path for folder 2")).toBe("src");
+  });
+
+  it("reads the branches again on the way back, since one may have been made on GitHub meanwhile", async () => {
+    await chooseHandbookRepo();
+    fireEvent.click(button("Next"));
+    await heading("Who can read it");
+    replies.branches = () => json({ branches: ["main", "docs-sync"], defaultBranch: "main" });
+    fireEvent.click(button("Back"));
+    await listsIn();
+    await pick("Branch", "docs-sync");
+    expect(chosen("Branch")).toBe("docs-sync");
+  });
+});
+
+describe("the repository a person made", () => {
+  const repo = (id: number, fullName: string) => ({ id, fullName, defaultBranch: "main", private: true, visibility: "private" as const, installationId: 1 });
+  const draft = { repoId: null, branch: "", rows: [{ folderId: "handbook", path: "handbook", auto: true as const }], making: { owner: "acme", name: " Team Handbook " } };
+
+  it("is found by the name GitHub's page was given, however it was typed", () => {
+    expect(madeRepository([repo(7, "acme/team-handbook")], draft.making)?.id).toBe(7);
+  });
+
+  it("is taken whole, and another chosen instead gets a suggestion of its own again", () => {
+    const made = withRepoDefaults(draft, [repo(7, "acme/Team-Handbook"), repo(8, "acme/big")], null);
+    expect(made).toMatchObject({ repoId: 7, rows: [{ path: "" }] });
+    expect(made.rows[0].auto).toBeUndefined();
+    expect(chooseRepository(made, repo(8, "acme/big")).rows[0]).toMatchObject({ path: "handbook", auto: true });
   });
 });
 

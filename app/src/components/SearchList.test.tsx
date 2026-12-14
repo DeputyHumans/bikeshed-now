@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // A list searched by typing, worked wholly from the keyboard, and closed without closing what is around it (SPEC §27).
 
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { Modal } from "./Modal";
@@ -85,6 +85,25 @@ describe("SearchList", () => {
     } finally {
       delete (Element.prototype as Partial<Element>).scrollIntoView;
     }
+  });
+
+  it("stays until a press beside it comes up, so what is below doesn't move from under the pointer", async () => {
+    const { open } = mount();
+    const box = open();
+    const beside = screen.getByRole("button", { name: "Close" });
+    fireEvent.mouseDown(beside);
+    fireEvent.blur(box, { relatedTarget: beside });
+    expect(screen.queryByRole("listbox")).toBeTruthy();
+    fireEvent.mouseUp(beside);
+    await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
+    // Left by the keyboard, it closes at once; and so it does for a select, whose menu may keep the release.
+    fireEvent.blur(open(), { relatedTarget: beside });
+    expect(screen.queryByRole("listbox")).toBeNull();
+    const select = document.createElement("select");
+    const again = open();
+    fireEvent.mouseDown(document.body);
+    fireEvent.blur(again, { relatedTarget: select });
+    expect(screen.queryByRole("listbox")).toBeNull();
   });
 
   it("draws two hundred of a long list, says so, and finds the rest by typing", () => {

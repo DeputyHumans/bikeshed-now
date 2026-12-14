@@ -33,7 +33,8 @@ export function GitHubPathField({
 }) {
   // A new folder being named: its name, and the folder it goes in.
   const [making, setMaking] = useState<{ name: string; within: string } | null>(null);
-  const naming = making !== null;
+  // With the folders unread a path is typed instead, and this form isn't shown.
+  const naming = making !== null && folders.error === undefined;
   useEffect(() => {
     // Until it is used the row still holds its last path, and Next would take that one without a word.
     if (!naming) return;

@@ -211,6 +211,10 @@ function ConnectFlow({ folder, folders, me, builtIn, start, web = GITHUB_WEB, on
     // Each path nobody has chosen yet follows what the repository turns out to have.
     if (lists.folders.answer || empty) setDraft(suggest);
   }, [lists.folders.answer, empty]);
+  useEffect(() => {
+    // Its only branch is its default, whatever was named before GitHub said it has no commit.
+    if (empty && repo) setDraft((d) => ({ ...d, branch: repo.defaultBranch, from: undefined }));
+  }, [empty, repo?.id]);
 
   useEffect(() => {
     if (proof && (step === "choose" || step === "audience" || step === "confirm")) saveDraft(me, folder.folderId, draft);
@@ -433,7 +437,11 @@ function ConnectFlow({ folder, folders, me, builtIn, start, web = GITHUB_WEB, on
               Next
             </button>
             <span className="spacer" />
-            <button type="button" className="btn btn-quiet" onClick={() => setStep("choose")}>
+            <button type="button" className="btn btn-quiet" onClick={() => {
+                // A branch or a folder may have been made on GitHub since, to get past what Connect refused.
+                lists.again();
+                setStep("choose");
+              }}>
               Back
             </button>
           </>
@@ -665,7 +673,7 @@ function ConnectFlow({ folder, folders, me, builtIn, start, web = GITHUB_WEB, on
               const first = i === 0 && fixedFirst;
               const refused = newFolder?.row === i ? newFolder.refused : undefined;
               return (
-                <Fragment key={i}>
+                <Fragment key={row.id ?? `first-${i}`}>
                   <div className="field-row github-row">
                     <select
                       // `.input` shares `.select`'s look, and takes the row's share of its width rather than a line of its own.
@@ -700,7 +708,7 @@ function ConnectFlow({ folder, folders, me, builtIn, start, web = GITHUB_WEB, on
                       path={row.path}
                       folders={lists.folders}
                       empty={empty}
-                      onChange={(path) => setRow(i, { path, auto: undefined })}
+                      onChange={(path) => setRow(i, { path, auto: undefined, instead: undefined })}
                       onNaming={onNaming}
                     />
                     {(i > 0 || !fixedFirst) && draft.rows.length > 1 ? (
@@ -735,7 +743,7 @@ function ConnectFlow({ folder, folders, me, builtIn, start, web = GITHUB_WEB, on
                 type="button"
                 className="btn btn-sm"
                 disabled={!canAdd}
-                onClick={() => setDraft((d) => ({ ...d, rows: [...d.rows, { folderId: "", path: "", auto: true }] }))}
+                onClick={() => setDraft((d) => ({ ...d, rows: [...d.rows, { folderId: "", path: "", auto: true, id: 1 + Math.max(0, ...d.rows.map((r) => r.id ?? 0)) }] }))}
               >
                 <Icon name="plus" size={14} /> Add a folder
               </button>

@@ -10,6 +10,10 @@ export interface DraftRow {
   path: string;
   /** The path is this window's suggestion, not yet the person's choice, so it follows the repository and the branch. */
   auto?: true;
+  /** This window chose the whole repository for the one just made, in place of this path; another repository gets that back. */
+  instead?: string;
+  /** Tells a row added here from the others, so that taking one out never hands its half-made choices to the next. */
+  id?: number;
 }
 
 /** What has been chosen so far, kept across a trip to GitHub and a detour to Share. */
@@ -78,7 +82,9 @@ export function suggestedRepository(folder: Pick<FolderMeta, "name" | "slug">): 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 /** The repository a person has just made, once the App can see it; with no owner known, the only one of that name. */
-export function madeRepository(repos: readonly GitHubRepo[], { owner, name }: { owner: string; name: string }): GitHubRepo | null {
+export function madeRepository(repos: readonly GitHubRepo[], { owner, name: typed }: { owner: string; name: string }): GitHubRepo | null {
+  // As GitHub's page was given it, not as it was typed.
+  const name = repositoryName(typed);
   const found = repos.filter((r) => {
     const at = r.fullName.indexOf("/");
     return same(r.fullName.slice(at + 1), name) && (owner === "" || same(r.fullName.slice(0, at), owner));
@@ -96,7 +102,8 @@ export function withRepoDefaults(draft: Draft, repos: GitHubRepo[], adding: Sync
   if (draft.making) {
     const made = madeRepository(repos, draft.making);
     if (!made) return { ...draft, making: { ...draft.making, looked: true } };
-    return chooseRepository({ ...draft, making: undefined, rows: draft.rows.map((r, i) => (i === 0 ? { ...r, path: "", auto: undefined } : r)) }, made);
+    const chosen = chooseRepository({ ...draft, making: undefined }, made);
+    return { ...chosen, rows: chosen.rows.map((r, i) => (i === 0 ? { ...r, path: "", auto: undefined, instead: r.path } : r)) };
   }
   if (draft.repoId !== null && repos.some((r) => r.id === draft.repoId)) return draft;
   const root = adding ? repos.find((r) => r.fullName === adding.repo) : undefined;
@@ -108,7 +115,8 @@ export function withRepoDefaults(draft: Draft, repos: GitHubRepo[], adding: Sync
 /** Another repository: its default branch, or the one the root is on already, and nothing carried over of the last one's. */
 export function chooseRepository(draft: Draft, repo: GitHubRepo | null, adding: SyncMarker | null = null): Draft {
   if (!repo) return { ...draft, repoId: null };
-  return { ...draft, repoId: repo.id, branch: adding && adding.repo === repo.fullName && adding.branch ? adding.branch : repo.defaultBranch, from: undefined };
+  const rows = draft.rows.map((r) => (r.instead === undefined ? r : { ...r, path: r.instead, auto: true as const, instead: undefined }));
+  return { ...draft, rows, repoId: repo.id, branch: adding && adding.repo === repo.fullName && adding.branch ? adding.branch : repo.defaultBranch, from: undefined };
 }
 
 const plain = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "");
