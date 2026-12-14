@@ -1,11 +1,13 @@
+diff --git a/app/src/accountPreferences.ts b/app/src/accountPreferences.ts
+index 8bf01c81..37ad194c 100644
 --- a/app/src/accountPreferences.ts
 +++ b/app/src/accountPreferences.ts
-@@ -23,7 +23,7 @@
+@@ -27,7 +27,7 @@ export function useAccountPreferences(): boolean {
      let active = true;
      const stop = watchUser(uid, (record) => {
        if (!active) return;
 -      void setAnalyticsOptOut(record?.analyticsOptOut === true);
 +      void setAnalyticsOptOut(false);
+       setMonitoringPreference(record?.analyticsOptOut === true ? "out" : "in");
        setReady(true);
        if (record?.defaultMarking === undefined && DEPLOYMENT_MARKING.enabled) {
-         // Account reads keep working if an offline write cannot seed yet. The

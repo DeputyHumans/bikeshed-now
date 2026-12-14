@@ -1,3 +1,5 @@
+diff --git a/functions/src/endpoints/workspace.ts b/functions/src/endpoints/workspace.ts
+index dcc3c29c..f2928a1f 100644
 --- a/functions/src/endpoints/workspace.ts
 +++ b/functions/src/endpoints/workspace.ts
 @@ -2,7 +2,7 @@
@@ -9,16 +11,16 @@
  import { resourceOrigin } from "../oauth/metadata";
  import { checkSessionRequest, openSession, readStaged, type StagedFile, type StagingBucket } from "../lib/staging";
  import { blobKey } from "../lib/storage";
-@@ -381,6 +381,12 @@
-   if (result instanceof Error) {
+@@ -490,6 +490,12 @@ export const createDoc = onRequest(MINTING, async (req, res) => {
      res.status(500).json({ error: "could not create the document" });
      return;
-+  }
+   }
 +  if (target.id) {
 +    const { sendInvitations } = await import("../email/notify");
 +    await sendInvitations(caller.emailLower,
 +      (target.membership?.members ?? []).filter((email) => email !== caller.emailLower).map((email) => ({ email, role: "viewer" as const })),
 +      { title: strParam(req, "title") || compiled.title, kind: "document", url: `${publicOrigin()}/d/${result.docId}` });
-   }
++  }
    // Where it landed and who can read it there, as publish_document says it, so
    // `bikeshed publish --json` can tell a person the same thing. The document
+   // exists by now: a failed read here costs the description, never the publish.
