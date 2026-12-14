@@ -72,6 +72,21 @@ describe("SearchList", () => {
     expect(onChoose).not.toHaveBeenCalled();
   });
 
+  it("is brought into view when it opens, since it opens in place and a dialog may end above its rows", () => {
+    const seen: string[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) {
+      seen.push(this.className);
+    };
+    try {
+      const { open } = mount();
+      expect(seen).toEqual([]);
+      open();
+      expect(seen).toContain("search-list");
+    } finally {
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+    }
+  });
+
   it("draws two hundred of a long list, says so, and finds the rest by typing", () => {
     const many = Array.from({ length: 450 }, (_, i) => ({ value: `b${i}`, label: `b${i}` }));
     const { open } = mount({ options: many, action: undefined });

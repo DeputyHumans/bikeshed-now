@@ -61,7 +61,7 @@ function NewRepository({ folder, proof, web, making, onChange, trips }: { folder
         </div>
       ) : null}
       {making.looked ? (
-        <div className="banner banner-warn" role="status">
+        <div className="banner banner-warn github-not-yet" role="status">
           {`Bikeshed can't see ${full} yet. Check that it's on GitHub under that name${account?.all ? "" : ", and that Bikeshed has access to it"}, then check again.`}
         </div>
       ) : null}
@@ -126,8 +126,8 @@ export function GitHubRepoStep({
   const { repos } = proof;
   const accounts = proof.accounts ?? [];
   const owner = accounts.find((a) => a.login === proof.login)?.login ?? accounts[0]?.login ?? "";
-  const check = (
-    <button type="button" className={trips.waiting ? "btn btn-primary btn-sm" : "btn btn-quiet btn-sm"} disabled={trips.busy} onClick={trips.check}>
+  const check = (size: string) => (
+    <button type="button" className={`btn ${trips.waiting ? "btn-primary" : "btn-quiet"}${size}`} disabled={trips.busy} onClick={trips.check}>
       Check again
     </button>
   );
@@ -154,7 +154,7 @@ export function GitHubRepoStep({
             <button type="button" className={trips.waiting ? "btn" : "btn btn-primary"} disabled={trips.busy} onClick={trips.access}>
               Choose repositories on GitHub
             </button>
-            {check}
+            {check("")}
           </div>
           <p className="field-hint">Only repositories you can push to are listed here.</p>
         </div>
@@ -177,7 +177,7 @@ export function GitHubRepoStep({
             <button type="button" className="btn btn-sm" disabled={trips.busy} onClick={trips.access}>
               <Icon name="key" size={14} /> Give Bikeshed access to more repositories
             </button>
-            {trips.waiting ? check : null}
+            {trips.waiting ? check(" btn-sm") : null}
           </div>
         </div>
       )}

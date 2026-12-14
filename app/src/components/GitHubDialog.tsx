@@ -663,7 +663,7 @@ function ConnectFlow({ folder, folders, me, builtIn, start, web = GITHUB_WEB, on
               const refused = newFolder?.row === i ? newFolder.refused : undefined;
               return (
                 <Fragment key={i}>
-                  <div className="field-row">
+                  <div className="field-row github-row">
                     <select
                       // `.input` shares `.select`'s look, and takes the row's share of its width rather than a line of its own.
                       className="input"

@@ -53,6 +53,7 @@ export function SearchList({
   const id = useId();
   const button = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLUListElement>(null);
+  const whole = useRef<HTMLDivElement>(null);
   const back = useRef(false);
   const open = typed !== null;
 
@@ -61,6 +62,11 @@ export function SearchList({
     back.current = false;
     button.current?.focus();
   }, [open]);
+
+  useEffect(() => {
+    // It opens in place, so near the foot of a dialog its rows would open below what is shown.
+    if (open) whole.current?.scrollIntoView?.({ block: "nearest" });
+  }, [open, busy]);
 
   useEffect(() => {
     if (open) list.current?.querySelector('[data-active="true"]')?.scrollIntoView?.({ block: "nearest" });
@@ -115,6 +121,7 @@ export function SearchList({
   }
   return (
     <div
+      ref={whole}
       className="search-list"
       onBlur={(e) => {
         // Gone elsewhere in the window: closed, with what was chosen kept, and the focus left where it went.

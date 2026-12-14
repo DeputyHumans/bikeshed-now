@@ -33,7 +33,7 @@ export function GitHubBranchField({
     return (
       <div className="field">
         <span className="field-label">Branch</span>
-        <p>{draft.branch}</p>
+        <span>{draft.branch}</span>
         <span className="field-hint">{`${repo.fullName} is empty, so ${draft.branch} starts with Bikeshed's first commit when you press Connect.`}</span>
       </div>
     );
