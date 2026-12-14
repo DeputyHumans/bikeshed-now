@@ -84,7 +84,7 @@ export const INSTRUCTIONS =
   AGENTS_RULE_SHORT + " " +
   AGENTS_RULE_GUARD + " " +
   "Before writing a new document, look for a template with list_templates, your person's own first. " +
-  "A new document is readable by its owner and its folder's members, and nobody is emailed: " +
+  "A new document is readable by its owner and whoever can read its folder, and nobody is emailed: " +
   "file it where only your person can read it or where they said, ask before filing where others can, and tell them where it went and who can read it. " +
   "To revise, read the source with get_document (as: \"source\") and send update_document only what changed, with the baseVersion you read; " +
   "if a newer version is current, read it again, never write over it. " +

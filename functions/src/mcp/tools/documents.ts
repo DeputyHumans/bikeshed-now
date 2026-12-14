@@ -530,6 +530,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
       "Create a new document from content you supply. Markdown is rendered server-side; HTML is stored as authored. " +
       FILES_CONVENTION_SHORT + " " +
       PORTABLE_CONVENTION_SHORT + " " +
+      ASSETS_CONVENTION_SHORT + " " +
       SLIDES_CONVENTION_SHORT + " " +
       AGENTS_RULE_CREATE + " " +
       "Tell your person the `url`, where it is filed and who can read it there (`filedIn`, `access`); its `cursor` is where get_changes starts. " +
@@ -560,7 +561,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
             "Give it an AGENTS.md in two parts, each between its tags on lines of their own: <making-a-document> (what to ask, what never to invent, " +
             "the shape to keep; it stays with the template) and <working-on-the-document> (the lean AGENTS.md every document made from it starts with). " +
             "Without them it is still made, and the result's `warnings` say what is missing. Every file but its page, AGENTS.md, METHOD.md and _design/ is copied into each document made from it. " +
-            PLACEHOLDER_CONVENTION_SHORT + " " + ASSETS_CONVENTION_SHORT,
+            PLACEHOLDER_CONVENTION_SHORT,
         },
         format: {
           type: "string",
@@ -568,7 +569,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
           description:
             "Default markdown. design: content is a DESIGN.md with tokens in its front matter, and `files` may add VOICE.md, AGENTS.md, effects.css, specimen.json, " +
             "fonts/ with fonts/fonts.css, logo/, the graphics effects.css names, and any other file, which is kept and reaches no document. " +
-            "Bikeshed compiles it and writes its page; the result's `checks` are what its checks found, to fix and publish again. " + ASSETS_CONVENTION_SHORT,
+            "Bikeshed compiles it and writes its page; the result's `checks` are what its checks found, to fix and publish again.",
         },
         files: FILES_SCHEMA,
         folder: {
@@ -579,8 +580,8 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
         design: {
           type: "string",
           description:
-            "A design system's id to dress the document in, or \"none\". Omitted, the document takes its folder's design, if it has one, " +
-            "and the result's `design` says which and why (chosen, folder or template). A Markdown page always can; an HTML page only when it links _design/design.css.",
+            "A design system's id to dress the document in, or \"none\". Omitted, it takes its folder's design, else its template's, " +
+            "and the result's `design` says which and why. A Markdown page always can; an HTML page only when it links _design/design.css.",
         },
         id: {
           type: "string",
