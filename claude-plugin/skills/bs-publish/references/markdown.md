@@ -2,7 +2,7 @@
 
 Read this before you publish Markdown: what Bikeshed renders, what it reads but never shows, what readers see exactly as you typed it, and what to write instead.
 
-The renderer is markdown-it 14.3.3 (CommonMark) with tables, strikethrough, task lists and GitHub alerts. Nothing else is added. It runs on the server and makes one self-contained HTML page with sections, a print stylesheet and no external requests. Markdown is read as UTF-8.
+It is CommonMark with tables, strikethrough, task lists and GitHub alerts, and nothing else. It runs on the server and makes one self-contained HTML page with sections, a print stylesheet and no external requests. Markdown is read as UTF-8.
 
 **Renders:** headings (each one opens a `<section>` with an id, which is what comments anchor to), tables, `~~strikethrough~~`, `- [x]` task lists as disabled checkboxes, fenced code as plain monospace with no syntax colouring, links, `<https://…>` autolinks, images, a blockquote that opens with `[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]` or `[!CAUTION]` on a line of its own as a callout, and raw HTML, including `<svg>`, `<details>`, `<video>` and `<script>`. A script runs only once somebody trusts the document, as in HTML.
 

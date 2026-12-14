@@ -127,12 +127,12 @@ export const PLACEHOLDER_CONVENTION_SHORT =
 export const UPDATE_CONVENTION =
   "Every update keeps what you do not send, so send only what changed: a page replaces the page, and files replace or add the files at their paths. " +
   "A folder or a .zip replaces every other file, but keeps the document's AGENTS.md and its design when it holds none of them. " +
-  "The design is the _design/ folder Bikeshed lays into a document it dresses, its stylesheet, fonts and graphics: never write, edit or send it, because only a restyle changes it. " +
+  "The design is the _design/ folder Bikeshed lays into a document it dresses, its stylesheet, fonts and graphics: never write, edit or send it, and change the design only with a restyle. " +
   "No update removes an AGENTS.md; send a new one to change it.";
 
 /** The same in one sentence: update_document and a design's brief. */
 export const UPDATE_CONVENTION_SHORT =
-  "Every update keeps the files you do not send, the document's AGENTS.md and its _design/ files included; never send _design/, which only a restyle changes.";
+  "Every update keeps the files you do not send, the document's AGENTS.md and its _design/ files included; never send _design/, and change a design only with a restyle.";
 
 /**
  * Watching what you published or updated, and answering at once (SPEC §19).

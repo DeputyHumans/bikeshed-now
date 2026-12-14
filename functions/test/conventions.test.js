@@ -239,8 +239,9 @@ test("every text an agent makes a design system or template by says its own file
   for (const p of [ASSETS_CONVENTION, ASSETS_CONVENTION_SHORT]) assert.doesNotMatch(p, /`|\*\*/, "plain words, so every surface can carry them");
   for (const rel of ASSETS_IN) assert.ok(says(read(rel), ASSETS_CONVENTION), `${rel} does not say what a design system's or template's own files are for`);
   assert.ok(words(read("content/docs-developers/bundle/index.html")).includes(plain(ASSETS_CONVENTION)), "the developer guide");
-  const publish = TOOLS.find((t) => t.name === "publish_document").inputSchema.properties;
-  for (const field of ["kind", "format"]) assert.ok(publish[field].description.includes(ASSETS_CONVENTION_SHORT), `publish_document's ${field}`);
+  const publish = TOOLS.find((t) => t.name === "publish_document");
+  assert.ok(publish.description.includes(ASSETS_CONVENTION_SHORT), "publish_document");
+  assert.equal(JSON.stringify(publish).split(ASSETS_CONVENTION_SHORT).length - 1, 1, "publish_document says it once");
   assert.ok(INSTRUCTIONS.includes(ASSETS_CONVENTION_SHORT), "the instructions a connection gives");
   assert.ok(designBrief({ origin: "https://example.com", id: "acme", title: "Acme", description: null }).includes(ASSETS_CONVENTION_SHORT), "a design's brief");
   const help = execFileSync(process.execPath, [join(ROOT, "cli", "src", "index.mjs"), "--help"], { encoding: "utf8" });

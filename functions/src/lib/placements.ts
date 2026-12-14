@@ -238,7 +238,7 @@ export async function fileDocument(
 
   if (owner) {
     if (following) throw new ManagementError(409, "its owner keeps it at home: only a listing follows GitHub", {}, true);
-    if (request.role !== undefined) throw new ManagementError(400, "`role` is for filing someone else's document: its owner shares it in Share", {}, true);
+    if (request.role !== undefined) throw new ManagementError(400, "`role` is only for filing somebody else's document: share your own with set_document_access or bikeshed access", {}, true);
     // Its home moves as every home move does, a sync pass's too: its
     // synced folder's names and marker, and a listing there taken out
     // (moveDocument, SPEC §27). Written here, so a dry run only previews it.

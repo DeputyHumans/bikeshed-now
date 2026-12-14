@@ -135,13 +135,18 @@ export function resolveEntry(
  * Turn an uploaded file into a validated bundle. `filename` decides the mode,
  * with a zip-magic sniff as a fallback for a mislabelled upload.
  */
+/** A limit in whole megabytes, as a refusal states it. */
+function megabytes(bytes: number): number {
+  return Math.round(bytes / 1024 / 1024);
+}
+
 export function extractBundle(
   buffer: Buffer,
   filename: string,
   maxBytes: number,
 ): ExtractedBundle | { error: string } {
   if (buffer.length === 0) return { error: "uploaded file is empty" };
-  if (buffer.length > maxBytes) return { error: "uploaded file is too large" };
+  if (buffer.length > maxBytes) return { error: `uploaded file is over ${megabytes(maxBytes)} MB` };
 
   const name = (filename || "").toLowerCase();
   const isZip = name.endsWith(".zip") || looksLikeZip(buffer);
@@ -193,7 +198,7 @@ export function extractBundle(
  */
 export function extractLoose(buffer: Buffer, maxBytes: number): { files: BundleEntry[] } | { error: string } {
   if (buffer.length === 0) return { error: "uploaded file is empty" };
-  if (buffer.length > maxBytes) return { error: "uploaded file is too large" };
+  if (buffer.length > maxBytes) return { error: `uploaded file is over ${megabytes(maxBytes)} MB` };
   if (!looksLikeZip(buffer)) return { error: "files laid over a version arrive as a .zip of them" };
   const read = readArchive(buffer, maxBytes);
   if ("error" in read) return read;
@@ -237,7 +242,7 @@ function readArchive(buffer: Buffer, maxBytes: number): { files: BundleEntry[] }
         ? e.header.compressedSize
         : 0;
     if (declared > maxBytes || total + declared > maxBytes) {
-      return { error: "bundle is too large" };
+      return { error: `the .zip unpacks to more than ${megabytes(maxBytes)} MB` };
     }
     if (declared === 0 && compressed > 64) {
       return { error: "malformed archive (suspicious entry size)" };
@@ -255,7 +260,7 @@ function readArchive(buffer: Buffer, maxBytes: number): { files: BundleEntry[] }
       return { error: "could not read an entry in the archive" };
     }
     total += data.length;
-    if (total > maxBytes) return { error: "bundle is too large" };
+    if (total > maxBytes) return { error: `the .zip unpacks to more than ${megabytes(maxBytes)} MB` };
     files.push({ rel: safe, data });
   }
   return { files };

@@ -218,19 +218,20 @@ What you can publish
                          Dotfiles (.env, .git), node_modules and symbolic links
                          are left out, and said so
   A picture, film or recording may be 200 MB, everything else 25 MB in all,
-  and a document 500 MB. An update keeps the format. A folder or a .zip
-  replaces every file. One .md or .html replaces the page and keeps the files
-  beside it.
+  and a version 500 MB. An update keeps the format. A folder or a .zip
+  replaces every file but the document's AGENTS.md and its design, each kept
+  unless it brings its own. One .md or .html replaces the page and keeps the
+  files beside it.
   Other files, or several, each replace the file of the same name (a path such
   as img/chart.png names exactly one) or are added; the rest stay. Each file is
   stored once, so an update sends and stores only what changed.
-  Scripts run once a person trusts the document in the app: its owner for
-  everyone, any reader for themselves. Each update sandboxes it again. Images,
-  stylesheets and fonts from other sites load either way. Markdown is
-  CommonMark with tables, strikethrough, task lists and GitHub alerts. Front
-  matter at the top is read, never shown; Mermaid, math and footnotes show as
-  typed: the deployment's /skills/bs-publish/references/markdown.md has the
-  full list.
+  Scripts run once a person trusts the document in the app: a superadmin who
+  owns it, for everyone; any reader, for themselves. Each update sandboxes it
+  again. Images, stylesheets and fonts from other sites load either way.
+  Markdown is CommonMark with tables, strikethrough, task lists and GitHub
+  alerts. Front matter at the top is read, never shown; Mermaid, math and
+  footnotes show as typed: the deployment's
+  /skills/bs-publish/references/markdown.md has the full list.
   A DESIGN.md, or a folder or .zip with one at its root, is a design system:
   the server compiles it, and its checks are printed. An error keeps it off
   every document until it is fixed. An AGENTS.md is never the page.
@@ -254,8 +255,10 @@ Options
                          or copy; feedback commands: require that version to
                          still be current. On its own: the CLI version
   --parent <id>          parent folder for mkdir
-  --limit <n>            with list: rows per page (default 20, max 50)
-  --cursor <id>          with list: the page after the one that printed it
+  --limit <n>            with list or versions: rows per page (default 20,
+                         max 50)
+  --cursor <id>          with list, versions or templates --in: the page
+                         after the one that printed it
   --since <cursor>       with changes: a cursor publish, fork, get --json or
                          changes printed; "last" where this sign-in left off;
                          or "all"
@@ -266,7 +269,8 @@ Options
                          3600), exit 3, and print the cursor to resume from
   --base <v>             with update, commit or restyle: the version you
                          revised; refused if somebody has published since
-  --all                  with list: every page; with comments: resolved too
+  --all                  with list or versions: every page; with comments:
+                         resolved too
   --with <text>          with suggest or revise: what the passage should say instead
   --delete               with suggest or revise: propose deleting the passage
   --note <text>          with suggest or revise: why, for whoever decides; with
@@ -346,13 +350,13 @@ function docArgs(ref, flags) {
   if (flags === undefined) return { id, ...(k ? { k } : {}) };
   const explicit = flags.version;
   if (explicit !== undefined && (typeof explicit !== "string" || !explicit || /[\/\\?#\s]/.test(explicit))) {
-    fail("invalid version");
+    fail(`not a version: ${JSON.stringify(explicit)}; name one as bikeshed versions lists it, such as v3`);
   }
   if (explicit && linkedVersion && explicit !== linkedVersion) {
     fail(`conflicting versions: the link names ${linkedVersion}, the flag names ${explicit}`);
   }
   const version = explicit ?? linkedVersion;
-  if (version && (version === "." || version === ".." || /[\/\\?#\s]/.test(version))) fail("invalid version");
+  if (version && (version === "." || version === ".." || /[\/\\?#\s]/.test(version))) fail(`not a version: ${JSON.stringify(version)}; name one as bikeshed versions lists it, such as v3`);
   return { id, ...(k ? { k } : {}), ...(version ? { version } : {}) };
 }
 
@@ -890,7 +894,7 @@ async function versions(flags, [ref, ...rest]) {
 }
 
 async function get(flags, [ref]) {
-  if (!ref) fail("usage: bikeshed get <id> [--source]");
+  if (!ref) fail("usage: bikeshed get <id|link> [--version <v>] [--source | --file <path>] [--out <file|dir|->]");
   const file = valueOf(flags, "file", "usage: bikeshed get <id> --file <path>");
   if (file !== undefined && flags.source) fail("--file reads one file of the version and --source its page: give one");
   const dest = valueOf(flags, "out", "usage: bikeshed get <id> [--file <path>] --out <file|dir|->");

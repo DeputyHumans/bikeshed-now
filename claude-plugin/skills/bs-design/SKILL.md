@@ -41,10 +41,10 @@ Before you make, change or review a design system or template, or build a page w
 
 - **Choose one** with `list_templates` and `space: "designs"` (`bikeshed templates --space designs`): `recent` holds the designs your person applied last, and `facets` narrows by ground, hue, type and energy.
 - **A new document** wears the design you pass to `publish_document` as `design`, else its folder's, else its template's; the result's `design.reason` says which, and `design: "none"` gives it none.
-- **A document that exists** changes its design only by a restyle: `update_document` with `design` alone and its `baseVersion` (`bikeshed restyle <id> <design|none> --base <version>`). It waits until every thread is resolved and every suggestion decided: tell your person, and never resolve a thread to get past it.
+- **A document that exists** changes its design only by a restyle, and only when your person asks for one: `update_document` with `design` alone and its `baseVersion` (`bikeshed restyle <id> <design|none> --base <version>`). It waits until every thread is resolved and every suggestion decided: tell your person, and never resolve a thread to get past it.
 - **A folder's design**, `set_folder_design` (`bikeshed folder-design <folder> <design|none>`), dresses what is published into it from now on, its subfolders too, and changes nothing already there, so offer to restyle those.
 - **What can wear one**: a Markdown page always; an HTML page only once it is design-aware (https://bikeshed.now/skills/bs-design/references/design-aware.md). `none` takes a Markdown page's design off; an HTML page's can be changed but not taken off.
-- **Never write, edit or send `_design/`**, where Bikeshed lays the design's files: only a restyle changes them.
+- **Never write, edit or send `_design/`**, where Bikeshed lays the design's files: change a design only with a restyle.
 
 ## Improve a template from its comments
 

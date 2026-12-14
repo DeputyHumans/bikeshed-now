@@ -378,7 +378,7 @@ export const FEEDBACK_TOOLS: ToolDefinition[] = [
           throw new Error(`no document with id "${ref.id}"`);
         }
         refuseIfFrozen(currentData);
-        if (currentData.currentVersion !== versionId) throw new Error("This document has a newer version. Reload, then comment on it.");
+        if (currentData.currentVersion !== versionId) throw new Error(`this document has a newer version, ${currentData.currentVersion}: read it with get_document, then comment on that version`);
         recordReceipt(tx, ref, current, receipt, true);
         tx.create(annRef, {
           annId: annRef.id,
@@ -441,7 +441,7 @@ export const FEEDBACK_TOOLS: ToolDefinition[] = [
       const commentRef = annRef.collection("comments").doc();
       await ctx.db.runTransaction(async (tx) => {
         const fresh = (await tx.get(ref)).data();
-        if (!fresh || !canRead(fresh, ctx.caller, proof)) throw new Error("no such document");
+        if (!fresh || !canRead(fresh, ctx.caller, proof)) throw new Error(`no document with id "${ref.id}"`);
         refuseIfFrozen(fresh);
         const refusal = currentVersionRefusal(fresh, versionId);
         if (refusal) throw new Error(refusal.error);
