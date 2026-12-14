@@ -66,6 +66,9 @@
   max-height: calc(100vh - var(--s-4));
   max-height: calc(100dvh - var(--s-4));
   overflow-y: auto;
+  /* Placed by its measured size. With reduced motion everything has a 0.01ms transition (base.css), so going into a submenu it was
+     measured before it had the width it holds, stood past the window's edge, and the page scrolled and closed it. */
+  transition: none;
 }
 /* A tap on the document lands in another frame, whose events the page never hears,
    so on touch a tap outside a menu has to land on something of ours. */

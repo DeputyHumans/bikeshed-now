@@ -24,7 +24,6 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 - **A commit that only moves a file names who moved it,** where it said "someone in Bikeshed", when the document's change log says who renamed its file or moved it.
 - **The check for branch rules answers for a private repository on GitHub's free plan,** where GitHub answers 403 and the check failed.
 - **Opening a collapsible section while editing is no longer saved as an edit.** A browser keeps a section's state in the page, so a section opened to change a line in it, or by the viewer to show a highlight, was saved open, and everyone editing with you saw it open. Each section now keeps the state it was written with.
-- **Download and Settings in the viewer's ⋮ stay open.** Going into either made the browser report a scroll that moved nothing, and the menu closed on it as it would on a real one. It now closes only once the page has moved.
 
 ## 0.54.0 — 2026-12-14
 
