@@ -65,6 +65,10 @@
     ],
     "headers": [
       {
+        "source": "**",
+        "headers": [{ "key": "Document-Policy", "value": "js-profiling" }]
+      },
+      {
         "source": "/mcp",
         "headers": [
           { "key": "Cache-Control", "value": "private, no-store" },

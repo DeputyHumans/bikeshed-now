@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// Restore account analytics consent and seed an absent export default once per account (SPEC §15, §20).
+// Restore account analytics and error-report consent and seed an absent export default once per account (SPEC §15, §20).
 
 import { useEffect, useState } from "react";
 import { useAuth } from "./auth";
 import { setAnalyticsOptOut } from "./analytics";
+import { setMonitoringPreference } from "./monitoring";
 import { DEPLOYMENT_MARKING } from "./config";
 import { seedDefaultMarking, watchUser } from "./firestore";
 
@@ -14,8 +15,11 @@ export function useAccountPreferences(): boolean {
   useEffect(() => {
     setReady(false);
     void setAnalyticsOptOut(true);
+    // Error reports wait, rather than drop, until the preference is known (monitoring.ts).
+    setMonitoringPreference("unknown");
     if (gate === "signed_out") {
       void setAnalyticsOptOut(false);
+      setMonitoringPreference("in");
       setReady(true);
       return;
     }
@@ -24,6 +28,7 @@ export function useAccountPreferences(): boolean {
     const stop = watchUser(uid, (record) => {
       if (!active) return;
       void setAnalyticsOptOut(record?.analyticsOptOut === true);
+      setMonitoringPreference(record?.analyticsOptOut === true ? "out" : "in");
       setReady(true);
       if (record?.defaultMarking === undefined && DEPLOYMENT_MARKING.enabled) {
         // Account reads keep working if an offline write cannot seed yet. The
@@ -33,9 +38,10 @@ export function useAccountPreferences(): boolean {
     }, () => {
       if (!active) return;
       void setAnalyticsOptOut(true);
+      setMonitoringPreference("out");
       setReady(false);
     });
-    return () => { active = false; stop(); void setAnalyticsOptOut(true); };
+    return () => { active = false; stop(); void setAnalyticsOptOut(true); setMonitoringPreference("unknown"); };
   }, [gate, uid, emailLower]);
   return ready;
 }

@@ -12,7 +12,11 @@ import { App } from "./App";
 import { FONT_FACE_CSS } from "./brand/fonts";
 import { readProfile } from "./firestore";
 import { setProfileReader } from "./people";
+import { startMonitoring } from "./monitoring";
 import "./styles/index.css";
+
+// Errors reach Sentry, scrubbed, once a DSN is configured; the rest waits for consent (monitoring.ts).
+void startMonitoring({ account: true });
 
 // Names are read from profiles/{uid}; wired here so nothing else has to (people.ts).
 setProfileReader(readProfile);

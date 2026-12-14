@@ -1,0 +1,101 @@
+// SPDX-License-Identifier: Apache-2.0
+// The Sentry client's options: what it collects, how every report is scrubbed, and the account's gate (SPEC §15, ADR 0059).
+
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const sdk = vi.hoisted(() => {
+  const handlers = new Map<string, (event: unknown) => void>();
+  return {
+    handlers,
+    init: vi.fn(),
+    send: vi.fn(() => Promise.resolve({ statusCode: 200 })),
+    client: { on: (name: string, fn: (event: unknown) => void) => handlers.set(name, fn) },
+  };
+});
+
+vi.mock("@sentry/browser", async (original) => ({
+  ...(await original<typeof import("@sentry/browser")>()),
+  init: sdk.init,
+  getClient: () => sdk.client,
+  makeFetchTransport: () => ({ send: sdk.send, flush: () => Promise.resolve(true) }),
+}));
+vi.mock("./config", () => ({ APP_VERSION: "9.9.9" }));
+
+import { EnvelopeGate } from "./monitoring";
+import { DATA_COLLECTION, sentryOptions, startSdk } from "./monitoringSdk";
+
+const DSN = "https://key@sentry.example/1";
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  sdk.handlers.clear();
+});
+
+describe("sentryOptions", () => {
+  it("collects nothing about the person, and no request's body, query or cookies", () => {
+    expect(DATA_COLLECTION).toMatchObject({
+      userInfo: false,
+      cookies: false,
+      httpBodies: [],
+      urlQueryParams: false,
+      stackFrameVariables: false,
+    });
+    expect(sentryOptions(DSN, new EnvelopeGate()).dataCollection).toBe(DATA_COLLECTION);
+  });
+
+  it("names the release by this build's version", () => {
+    expect(sentryOptions(DSN, new EnvelopeGate()).release).toBe("bikeshed@9.9.9");
+  });
+
+  it("records a replay only for a session that hit an error", () => {
+    const options = sentryOptions(DSN, new EnvelopeGate());
+    expect(options.replaysSessionSampleRate).toBe(0);
+    expect(options.replaysOnErrorSampleRate).toBe(1);
+  });
+
+  it("scrubs an error before it is sent", () => {
+    const options = sentryOptions(DSN, new EnvelopeGate());
+    const event = options.beforeSend!(
+      {
+        type: undefined,
+        request: { url: "https://bikeshed.example/d/q3-acquisition-memo?k=1" },
+        user: { email: "jane.doe@example.com" },
+      },
+      {},
+    );
+    expect(event).toEqual({ type: undefined, request: { url: "https://bikeshed.example/d/:id" } });
+  });
+
+  it("scrubs a breadcrumb, a span and a log", () => {
+    const options = sentryOptions(DSN, new EnvelopeGate());
+    expect(options.beforeBreadcrumb!({ category: "fetch", data: { url: "/d/q3-memo" } })).toEqual({
+      category: "fetch",
+      data: { url: "/d/:id" },
+    });
+    const span = options.beforeSendSpan!({ name: "GET /d/q3-memo", attributes: {} } as never);
+    expect(span).toMatchObject({ name: "GET /d/:id" });
+    const log = options.beforeSendLog!({ level: "info", message: "opened /folder/board-papers" } as never);
+    expect(log).toMatchObject({ message: "opened /folder/:id" });
+  });
+
+  it("sends nothing until the account's preference is known, and nothing for a person who opted out", async () => {
+    const gate = new EnvelopeGate();
+    const transport = sentryOptions(DSN, gate).transport!({} as never);
+    await transport.send([{}, []] as never);
+    expect(sdk.send).not.toHaveBeenCalled();
+    gate.set("in");
+    expect(sdk.send).toHaveBeenCalledTimes(1);
+    gate.set("out");
+    await transport.send([{}, []] as never);
+    expect(sdk.send).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("startSdk", () => {
+  it("scrubs a replay's own event, which no beforeSend sees", () => {
+    startSdk(DSN, new EnvelopeGate());
+    const replayEvent = { type: "replay_event", urls: ["https://bikeshed.example/d/q3-acquisition-memo", "/folder/board-papers"] };
+    sdk.handlers.get("postprocessEvent")!(replayEvent);
+    expect(replayEvent.urls).toEqual(["https://bikeshed.example/d/:id", "/folder/:id"]);
+  });
+});

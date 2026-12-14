@@ -4,6 +4,7 @@
 import { Link } from "react-router-dom";
 import { LEGAL_CONTACT } from "../config";
 import { analyticsConfigured } from "../analytics";
+import { monitoringConfigured } from "../monitoring";
 import { readConsent, writeConsent } from "../consent";
 
 /**
@@ -19,7 +20,7 @@ import { readConsent, writeConsent } from "../consent";
  * most likely way for them to go stale is somebody adding a third party.
  */
 
-const UPDATED = "11 December 2026";
+const UPDATED = "14 December 2026";
 
 function Contact() {
   if (!LEGAL_CONTACT) {
@@ -204,7 +205,8 @@ export function Privacy() {
         </li>
         <li>
           <strong>No document titles, slugs, folder names or email addresses are
-          ever sent to analytics.</strong> Only route patterns such as{" "}
+          ever sent to analytics or to error reports.</strong> Only route
+          patterns such as{" "}
           <code>/d/:docId</code>, never <code>/d/your-document</code>. A test
           asserts this, because a document slug is frequently the confidential
           part.
@@ -225,12 +227,18 @@ export function Privacy() {
           measurement script is never loaded, rather than loaded and disabled.
         </li>
         <li>
+          <strong>Replays and page timings</strong> — only if you allow them,
+          and only if this deployment configured error reports. A replay keeps
+          the moments before an error with every word, picture and document
+          hidden.
+        </li>
+        <li>
           <strong>Your view choices</strong> — kept with your account, and
           copied into this browser so a page shows them as soon as it opens.
           Clearing this site's data removes the copy, not the choices.
         </li>
       </ul>
-      {analyticsConfigured() ? (
+      {analyticsConfigured() || monitoringConfigured() ? (
         <p>
           Your current choice on this device:{" "}
           <strong>
@@ -280,6 +288,14 @@ export function Privacy() {
         <li>
           <strong>Google Analytics</strong> receives route patterns and event
           counts, if this deployment configured it and you allowed cookies.
+        </li>
+        <li>
+          <strong>Sentry</strong> receives error reports, if this deployment
+          configured them: what failed, in which release, on which kind of
+          browser, with every name, address and document link taken out. It
+          receives them without asking, because they say what broke rather than
+          who you are. Replays and page timings reach it only if you allowed
+          them, and opting out of counting on your account stops all of it.
         </li>
         {/* The five below are shown on every deployment, worded for one that
             turned GitHub sync on: this page is static and anonymous, so it

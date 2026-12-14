@@ -22,7 +22,7 @@ export function showConsentBar(
 
   const text = document.createElement("p");
   text.className = "embed-consent-text";
-  text.append("Bikeshed would like to count page views. No titles, addresses or contents are sent. ");
+  text.append("Bikeshed would like to count page views, time how pages load and replay what led to an error, with every word hidden. No titles, addresses or contents are sent. ");
   const privacy = document.createElement("a");
   privacy.href = "/privacy";
   privacy.target = "_blank";

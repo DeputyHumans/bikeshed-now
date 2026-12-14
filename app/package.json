@@ -16,6 +16,7 @@
     "coverage": "vitest run --coverage"
   },
   "dependencies": {
+    "@sentry/browser": "^11.27.0",
     "dom-anchor-text-position": "^5.0.0",
     "dom-anchor-text-quote": "^4.0.2",
     "firebase": "^10.13.2",
@@ -26,6 +27,7 @@
     "yjs": "^13.6.33"
   },
   "devDependencies": {
+    "@sentry/vite-plugin": "^11.27.0",
     "@testing-library/react": "^16.0.1",
     "@types/node": "^24.19.4",
     "@types/react": "^18.3.11",

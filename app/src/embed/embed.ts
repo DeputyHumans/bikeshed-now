@@ -3,6 +3,7 @@
 
 import { analyticsConfigured, logEvent, logPageView, setAnalyticsOptOut } from "../analytics";
 import { readConsent, writeConsent } from "../consent";
+import { monitoringConfigured, monitoringConsentGranted, startMonitoring } from "../monitoring";
 import { trackView } from "../stats";
 import { watchActivity } from "../viewer/frameWatch";
 import { attachOutboundLinks, openBeside } from "../viewer/outboundLinks";
@@ -61,14 +62,18 @@ export function watchInView(el: Element, onChange: (inView: boolean) => void): (
 }
 
 /**
- * Analytics, only with this embed's own consent.
+ * Analytics, and Sentry's replays and timings, only with this embed's own consent.
  *
  * No account is known inside an embed, so the account opt-out cannot reach it
  * and consent is the only gate (SPEC §15). Nothing is fetched before Allow.
+ * Error reports start regardless, scrubbed, as they do in the app.
  */
 function startAnalytics(root: HTMLElement, format: EmbedFrame["format"]): () => void {
-  if (!analyticsConfigured()) return () => {};
+  const analytics = analyticsConfigured();
+  if (!analytics && !monitoringConfigured()) return () => {};
   const begin = () => {
+    monitoringConsentGranted();
+    if (!analytics) return;
     void setAnalyticsOptOut(false).then(() => {
       logPageView(window.location.pathname);
       logEvent({ name: "doc_open", params: { format, sandboxed: true, embedded: true } });
@@ -90,6 +95,8 @@ function startAnalytics(root: HTMLElement, format: EmbedFrame["format"]): () => 
 export function startEmbed(frame: HTMLIFrameElement, root: HTMLElement): () => void {
   const info = readFrame(frame);
   if (!info) return () => {};
+  // No account here, so nothing to wait for (monitoring.ts).
+  void startMonitoring({ account: false });
 
   // Out of view until the observer says otherwise: an embed nobody has
   // scrolled to is not being read.

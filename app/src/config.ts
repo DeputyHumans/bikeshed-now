@@ -48,6 +48,15 @@ export const firebaseConfig = {
  */
 export const MEASUREMENT_ID = env("VITE_FIREBASE_MEASUREMENT_ID");
 
+/**
+ * Sentry starts ONLY when a DSN is configured, and never under emulators.
+ *
+ * A DSN only says where to send; it is not a credential, and Vite would inline
+ * it anyway. It still names one organisation's project, so it lives in the
+ * deployment's env file and never in the tree (ADR 0059, SPEC §15).
+ */
+export const SENTRY_DSN = env("VITE_SENTRY_DSN");
+
 /** Emulator ports. Read from firebase.json at build time would be nicer, but
  * Vite cannot import outside the app root at runtime; these mirror it and the
  * dev proxy is derived from the same file, so a mismatch shows up immediately. */

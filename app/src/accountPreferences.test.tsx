@@ -13,10 +13,12 @@ const state = vi.hoisted(() => ({
   optOut: vi.fn(async (_value: boolean) => {}),
   seed: vi.fn(async () => {}),
   stop: vi.fn(),
+  monitoring: vi.fn((_preference: string) => {}),
 }));
 const deployment = { enabled: true, label: "Deployment", footer: "Configured footer" };
 vi.mock("./auth", () => ({ useAuth: () => state.auth }));
 vi.mock("./analytics", () => ({ setAnalyticsOptOut: state.optOut }));
+vi.mock("./monitoring", () => ({ setMonitoringPreference: state.monitoring }));
 vi.mock("./config", () => ({ DEPLOYMENT_MARKING: { enabled: true, label: "Deployment", footer: "Configured footer" } }));
 vi.mock("./firestore", () => ({
   seedDefaultMarking: state.seed,
@@ -76,4 +78,25 @@ it("allows anonymous consent only after auth resolves, while a missing account r
   rerender();
   act(() => state.receive?.(null));
   expect(state.seed).toHaveBeenCalledWith("new", "new@example.com", deployment);
+});
+
+it("holds error reports until the account answers, and sends none for an account that opted out", () => {
+  // Reports are held while "unknown" and dropped on "out" (monitoring.ts), so
+  // a person who opted out never has a report sent from before the answer.
+  const { unmount } = renderHook(useAccountPreferences);
+  expect(state.monitoring).toHaveBeenLastCalledWith("unknown");
+  act(() => state.receive?.({ analyticsOptOut: true } as UserRecord));
+  expect(state.monitoring).toHaveBeenLastCalledWith("out");
+  act(() => state.receive?.({ analyticsOptOut: false } as UserRecord));
+  expect(state.monitoring).toHaveBeenLastCalledWith("in");
+  act(() => state.fail?.());
+  expect(state.monitoring, "an unreadable preference is not a yes").toHaveBeenLastCalledWith("out");
+  unmount();
+  expect(state.monitoring).toHaveBeenLastCalledWith("unknown");
+});
+
+it("sends a signed-out reader's error reports, since no account can have opted out", () => {
+  state.auth = { user: null, gate: "signed_out", emailLower: "" };
+  renderHook(useAccountPreferences);
+  expect(state.monitoring).toHaveBeenLastCalledWith("in");
 });
