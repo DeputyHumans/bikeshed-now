@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# mission-control-version: 1.4.0
+# mission-control-version: 1.4.1
 """ACF Mission Control - Status Line HUD
 
 Two-line "Mission Control" status line for Claude Code.
@@ -18,7 +18,8 @@ The context gauge measures against the point where Claude Code auto-compacts, no
 window: `used_percentage` keeps measuring the whole window even when compaction runs earlier.
 
 Extra modes (not the HUD):
-  --subagents               render the agent panel's rows (the subagentStatusLine command)
+  --subagents               prints nothing: the retired subagentStatusLine command (the
+                            plugin's mod draws the agent panel's rows since 1.4.1)
   --preview                 render sample HUDs in every glyph theme at the current COLUMNS
   --refresh-prices          fetch + distill the LiteLLM price map into the cache
   --price-check <model-id>  show which price entry a model id maps onto
@@ -1544,91 +1545,6 @@ def main():
 
 
 # --------------------------------------------------------------------------- #
-# Subagent rows (subagentStatusLine)                                           #
-# --------------------------------------------------------------------------- #
-STATUS_STYLE = {
-    "running": ("●", GREEN),
-    "completed": ("✓", DIM),
-    "failed": ("✗", RED),
-    "killed": ("■", DIM),
-}
-
-
-def subagent_rows(data, cfg, now):
-    """One {"id", "content"} JSON line per row. No dollar figure: tokenCount isn't
-    split into input, output and cache, so a $ estimate could be off by up to ~10x."""
-    try:
-        cols = int(data.get("columns") or 0) or columns()
-    except (TypeError, ValueError):
-        cols = columns()
-    sep = paint(SEP_PLAIN, DIM)
-    rows = []
-    tasks = data.get("tasks")
-    for task in tasks if isinstance(tasks, list) else []:
-        if not isinstance(task, dict) or not isinstance(task.get("id"), str):
-            continue
-        row = safe(subagent_row, task, cfg, now, cols, sep)
-        if row is not None:      # a malformed task keeps Claude Code's default row
-            rows.append(row)
-    return rows
-
-
-def subagent_row(task, cfg, now, cols, sep):
-    """One row's {"id", "content"} JSON line."""
-    status = task.get("status")
-    mark, color = STATUS_STYLE.get(status if isinstance(status, str) else "", ("○", DIM))
-    name = next((v for v in (task.get("agentType"), task.get("name"), task.get("type"))
-                 if isinstance(v, str) and v), "agent")
-    model = task.get("model") if isinstance(task.get("model"), str) else ""
-    family = model_family(model)
-    head = paint(mark, color) + " " + paint(str(name), BOLD)
-    if model:
-        head += " " + paint(family or model.rsplit("/", 1)[-1], model_color(model))
-    effort = task.get("effort")
-    if isinstance(effort, str) and effort or num(effort) is not None:
-        head += " " + paint(str(effort), DIM)
-    parts = [head]
-
-    window = num(task.get("contextWindowSize"))
-    window = window if window and window > 0 else None
-    tokens = num(task.get("tokenCount")) or 0
-    raw = task.get("tokenSamples")
-    samples = [s for s in (raw if isinstance(raw, list) else []) if num(s) is not None]
-    if window:
-        zone = zone_color(tokens * 100.0 / window, cfg["ctx_warn"], cfg["ctx_crit"])
-        spark = sparkline((samples or [tokens])[-max(1, cfg["spark_width"]):], window)
-        parts.append(paint(spark, zone) + " " + paint(
-            "{}/{}".format(fmt_tok(tokens), fmt_tok(window)), zone))
-    elif tokens:
-        parts.append(fmt_tok(tokens))
-    start = num(task.get("startTime"))
-    if start:
-        parts.append(paint(fmt_span(now - start / 1000.0), DIM))
-
-    content = sep.join(parts)
-    label = next((v for v in (task.get("label"), task.get("description"))
-                  if isinstance(v, str) and v), "")
-    room = cols - visible_width(content) - len(SEP_PLAIN)
-    if label and room >= 8:
-        content += sep + truncate(label, room)
-    return json.dumps({"id": task["id"], "content": content})
-
-
-def subagents_main():
-    data = read_stdin_json()
-    if data is None:
-        return          # no output keeps every row at Claude Code's default
-    try:
-        cfg = load_config()
-        apply_style(cfg)
-        rows = subagent_rows(data, cfg, now_ts())
-    except Exception:  # noqa: BLE001 - default rows beat a failed command
-        return
-    if rows:
-        print("\n".join(rows))
-
-
-# --------------------------------------------------------------------------- #
 # Preview and price check (debug modes, not the HUD)                           #
 # --------------------------------------------------------------------------- #
 def preview_samples(now):
@@ -1689,18 +1605,6 @@ def preview():
                                samples=samples, git=git):
                 print(line)
     apply_style(cfg)
-    print("\n[subagent rows]")
-    tasks = {"columns": columns(), "tasks": [
-        {"id": "a1", "agentType": "whippet", "status": "running", "model": "claude-sonnet-5-5",
-         "contextWindowSize": 1000000, "tokenCount": 84000,
-         "tokenSamples": [12000, 30000, 51000, 70000, 84000], "startTime": (now - 192) * 1000,
-         "description": "feature-014-token-refresh"},
-        {"id": "a2", "agentType": "quality-reviewer", "status": "completed",
-         "model": "claude-opus-5-5", "contextWindowSize": 200000, "tokenCount": 61000,
-         "startTime": (now - 640) * 1000, "description": "review feature-012"},
-    ]}
-    for row in subagent_rows(tasks, cfg, now):
-        print(json.loads(row)["content"])
     return 0
 
 
@@ -1768,7 +1672,9 @@ if __name__ == "__main__":
     elif argv and argv[0] == "--price-check":
         sys.exit(price_check(argv[1] if len(argv) > 1 else ""))
     elif argv and argv[0] == "--subagents":
-        subagents_main()
+        # A subagentStatusLine block left from 1.4.0. No output keeps Claude Code's default rows;
+        # the plugin's mod (hooks/register.ts) draws them, and the installer removes our block.
+        sys.exit(0)
     elif argv and argv[0] == "--preview":
         sys.exit(preview())
     else:
