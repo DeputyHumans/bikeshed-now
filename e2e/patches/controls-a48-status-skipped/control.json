@@ -1,0 +1,14 @@
+{
+  "oracle": "A48.1 a pass tells GitHub how it took the branch, as the commit status bikeshed/sync",
+  "what": "postStatus turns away every real commit SHA (functions/src/lib/github/status.ts), so no pass ever posts the commit status",
+  "target": {
+    "spec": "e2e/specs/functional/a48-github-arrivals.spec.mjs",
+    "case": "A48.1 a repository's new files come home through the pages: a new folder made and previewed in the connect dialog brings in its pages, bundles and folders, with what a loose page shows, and leaves out what .bikeshedignore matches, a file no page shows and a twin, which the manage view names; Recent says they are new, the commit status counts what didn't sync until a rename lets it in, a Templates folder takes only templates, and a picture changed in Bikeshed goes back alone"
+  },
+  "stack": [
+    "--github-fake"
+  ],
+  "expect": {
+    "message": "the commit status on the seeded head"
+  }
+}

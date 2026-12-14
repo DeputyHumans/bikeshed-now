@@ -72,7 +72,7 @@ Each job's steps are a file this deployment serves. Read the one your job needs 
 |---|---|
 | Publish a write-up or revise one: formats, a page's files, its id, where it is filed, handing back the link, versions, forks | `https://<deployment>/skills/bs-publish/SKILL.md` |
 | Write a slide deck, or posts, ads and screens as artboards | `https://<deployment>/skills/bs-publish/references/decks.md` |
-| What Markdown renders, and what shows as typed | `https://<deployment>/skills/bs-publish/references/markdown.md` |
+| What Markdown renders, what it reads but never shows, and what shows as typed | `https://<deployment>/skills/bs-publish/references/markdown.md` |
 | Watch a document and answer its comments; raise a point; suggest an edit; decide suggestions as an approver | `https://<deployment>/skills/bs-comment/SKILL.md` |
 | Choose a folder, organise a workspace, the Trash | `https://<deployment>/skills/bs-folder/SKILL.md` |
 | Who can read, suggest, edit or approve; visibility, links, expiry; embedding a document in another site | `https://<deployment>/skills/bs-share/SKILL.md` |
@@ -134,14 +134,14 @@ Each tool's description says what it takes and returns; this is what each is for
 |---|---|
 | `list_documents` | Your documents and those shared with you, newest first: metadata, with where each is filed (`filedIn`) and its space |
 | `list_templates` | The templates and design systems your person can start from: theirs, shared, used before, built in, and the designs they applied last. Look here before writing a new document |
-| `get_document` | Read a document, template or design system: its `AGENTS.md` first, under `agents`, then its content, an HTML page as a Markdown reading or `as: "source"` to revise |
+| `get_document` | Read a document, template or design system: its `AGENTS.md` first, under `agents`, then its content, an HTML page as a Markdown reading or `as: "source"` to revise. In a folder synced with GitHub, a member also gets its `fileName` and where it stands there (`github`) |
 | `list_versions` | Published history, newest first, each version with its pinned address |
 | `publish_document` | Create a document, from a template or not, with its files beside the page; returns its `url`, where it is filed and who can read it there |
 | `update_document` | Publish a new version: a page, files, or both. With `design` alone, restyle it |
 | `commit_draft` | Publish the draft, with the suggestions accepted into it, as the next version |
 | `fork_document` | Your own copy of a document you can read, which remembers its original |
 | `get_lineage` | What a document was forked from and whether that changed since; for its owner, its forks |
-| `rename_document` | Change a document's title or its address; its id never changes |
+| `rename_document` | Change a document's title or its address; its id never changes. In a folder synced with GitHub, its editors rename its file with `fileName`, on its own |
 | `trash_document` | Move a document you own to the Trash |
 | `get_comments` | Open threads, oldest first, each with its anchored passage and whether a person awaits a reply |
 | `get_changes` | What happened since a cursor: comments, threads, suggestions, versions, and changes to the document. What you watch with |
@@ -155,7 +155,7 @@ Each tool's description says what it takes and returns; this is what each is for
 | `accept_suggestion` | As the owner or an approver, accept a suggestion into the draft |
 | `reject_suggestion` | As the owner or an approver, decline a suggestion, with a reason |
 | `list_folders` | The folders you can see, with their paths and how many people can read each, 200 at a time (`cursor`); `parent` lists only what is beneath one |
-| `get_folder` | Who can read one folder; with `k`, what a folder's link opens |
+| `get_folder` | Who can read one folder; with `k`, what a folder's link opens. A folder synced with GitHub also says where (`github`) |
 | `create_folder` | Create a folder at your root or inside another; `space` puts one at the root of Templates or Design systems |
 | `move_document` | File a document: its owner moves it, anyone else it is shared with lists it in a folder of theirs; `dryRun` says who would gain access |
 | `set_folder_design` | The design documents published into a folder wear from now on, its subfolders too |
@@ -205,6 +205,7 @@ bikeshed mkdir <name> [--parent <id>] [--space templates|designs]
 bikeshed mv <id> <folder|root> [--role viewer|suggester|editor|approver|none] [--dry-run]
 bikeshed mv <id> --from <folder>
 bikeshed rename <id> <title> | --address <new> [--title …]
+bikeshed rename <id> --file <name>
 bikeshed rename-folder <id> <name>
 bikeshed move-folder <id> <folder|root>
 bikeshed trash [folder] <id>
@@ -242,6 +243,8 @@ Every command takes `--json`, and where a command takes `<id>` it also takes the
 **Choose the address, every time.** Pass `publish_document`'s `id` (`--id`): lowercase letters, digits and hyphens, up to 60 characters. Ids are one namespace for the whole deployment and never change, so a generic title collides with documents you cannot see. Start a time-bound document with the date, `2026-10-09-storage-migration-review`, taken from the environment rather than from memory; qualify a living one by project, `billing-storage-migration`. If the id is taken, the document is still published, at that id plus a few random characters, and `idTaken` says so: hand back the `url` in the result, never one you built.
 
 **Filing is sharing.** A document's readers are its own grants plus its folder's, and nobody is emailed when it lands in a folder. So file a new document at the root, in a folder only your person can read, or in one they named for it; anywhere else, ask first, naming who will be able to read it. Moving a document into a folder shares it with that folder's people, and out of it takes that away: never tidy somebody else's filing. `bs-folder` and `bs-publish` have the rest.
+
+**A folder synced with GitHub shares with a repository too.** Anyone who can read the repository can read what the folder sends there, a document filed in it among them, so filing there shares with them as well. Before you move a document into one, `move_document`'s `dryRun` says in `github` what GitHub would get, without naming the repository: `get_folder` names it. For your person's own document it is `withheld: false`: it goes to the repository. For somebody else's, filed there giving its people access, it says whether it would go: `withheld: true` when the repository won't take it, since a public or internal one takes only a document that is public and not past its date; `through`, the folder it syncs through instead. `paused: true` means GitHub sync is off on this Bikeshed, and it goes once sync is back on. Into a folder whose own sync is paused, which `get_folder` says, it waits and goes when sync resumes. Out of a synced folder the dry run says nothing of GitHub, though the document comes off it, so read `get_folder` first. After a publish, fork, move or commit, `access.github` is there for a document in a synced tree. It names the repository and its `visibility` only where your person can read the folder that syncs, and says `unnamed: true` anywhere else. `withheld: true` means the repository won't take it; `paused: true` means GitHub sync is off on this Bikeshed, and it goes once sync is back on. Tell your person which repository and who reads it there. `get_document` gives a member of a synced document its `fileName` and `github`: its `state` and `reason`, a conflict's pull request `pr`, and, where your person can read that folder, `repo`, `branch`, `path` and its page on GitHub, `url`. Read through a link, or as a public document your person isn't a member of, it has neither, so their absence there doesn't mean the document isn't on GitHub. `get_folder` gives a member of a synced folder its `repo`, `branch`, `path`, `state` and how many items beneath it need `attention`. A file is renamed only on its own, by the document's editors: `rename_document` with `fileName` alone, or `bikeshed rename <id> --file <name>`. A new title or address never renames it. Only a person, on Bikeshed's own page, connects a folder to GitHub or manages its sync.
 
 **A page and its files.** Publish a page with its pictures, stylesheets, scripts and fonts as separate files beside it, each referenced by a relative path such as `img/chart.png`: over MCP in `files`, from a shell as a folder or a `.zip`. Never embed them in the page as `data:` URIs or base64 unless your person asks for one self-contained file.
 
@@ -289,12 +292,13 @@ Bikeshed has three spaces, each with its own folders: **Documents**, **Templates
 | A page and its files: stylesheets, scripts, fonts, pictures, video | `publish_document` with `files` beside `content`; or a folder or a `.zip` through `bikeshed publish <folder>` | The page, with every file at the relative path it is referenced by. `index.html` or `index.md` opens, or the only page there is |
 | A `DESIGN.md` | `publish_document` with `"format": "design"`; or `bikeshed publish` | A design system, compiled, with its checks |
 
-A version may be 500 MB and 2,000 files, each path at most 256 bytes. A picture, a film or a recording may be 200 MB, and everything else comes to 25 MB in all. Over MCP, `files` may come to 10 MB: text types as text, binary ones as base64 without a `data:` prefix. A folder or a zip leaves out every name starting with a dot (`.env`, `.git/`), node_modules, `__MACOSX/` and `Thumbs.db`. Markdown is CommonMark with tables, strikethrough and task lists; Mermaid, math, footnotes and front matter show as typed: `https://<deployment>/skills/bs-publish/references/markdown.md` has the full list.
+A version may be 500 MB and 2,000 files, each path at most 256 bytes. A picture, a film or a recording may be 200 MB, and everything else comes to 25 MB in all. Over MCP, `files` may come to 10 MB: text types as text, binary ones as base64 without a `data:` prefix. A folder or a zip leaves out every name starting with a dot (`.env`, `.git/`), node_modules, `__MACOSX/` and `Thumbs.db`. Markdown is CommonMark with tables, strikethrough, task lists and GitHub alerts; front matter at the top is read and never shown, and Mermaid, math and footnotes show as typed: `https://<deployment>/skills/bs-publish/references/markdown.md` has the full list.
 
 ## What you cannot do, and why
 
 - **Delete anything forever.** You can move a document or a folder to the Trash and restore it; the Trash deletes what stays there after 30 days, and only the person can delete it sooner, in the browser, with a code emailed to them. `POST /purge` refuses every token, yours included.
 - **Manage teams or trust document scripts.** Those controls stay in the app.
+- **Connect a folder to GitHub, or manage its sync.** Connecting hands a repository's readers a folder's documents, so it stays a decision a person makes on Bikeshed's own page. So do Pause, Resume, Sync now, Remove… and Disconnect…, and the two answers when a push removed many documents at once, Put them in the Trash and Put them back on GitHub.
 - **Act as somebody else.** A token or a connected app is its owner. There are no service accounts and no scopes.
 - **Read a document you were not given.** A token's reach is exactly its owner's.
 

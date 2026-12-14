@@ -1,0 +1,14 @@
+{
+  "oracle": "A51.4 a pusher's login with an underscore is kept, and History names them",
+  "what": "the webhook's login pattern refuses an underscore, as before stage 6a (functions/src/endpoints/github.ts LOGIN), so a push by an Enterprise Managed User keeps no login and History's badge names nobody",
+  "target": {
+    "spec": "e2e/specs/functional/a51-github-hardening.spec.mjs",
+    "case": "A51.4 a push whose sender's login holds an underscore names them in History's GitHub badge"
+  },
+  "stack": [
+    "--github-fake"
+  ],
+  "expect": {
+    "message": "History names who pushed it"
+  }
+}

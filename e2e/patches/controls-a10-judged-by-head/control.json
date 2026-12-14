@@ -1,0 +1,13 @@
+{
+  "oracle": "A10.6 a page an earlier renderer drew is known by its body, whatever page the live log puts it in",
+  "what": "spliceMarkdown takes an edit for today's drawing when its stylesheet is today's, as a draft's is, so the second session over an old page writes its front matter twice and loses its alerts and footnotes",
+  "target": {
+    "spec": "e2e/specs/functional/a10-markdown.spec.mjs",
+    "case": "A10.6 a version an earlier renderer drew, edited, left with Done, opened again, edited and published, changes index.md by the words typed and nothing else: its front matter is there once and its alerts and footnotes as they were written",
+    "suite": "functional"
+  },
+  "stack": [],
+  "expect": {
+    "message": "^the second session: index\\.md is v1's but for the words typed"
+  }
+}

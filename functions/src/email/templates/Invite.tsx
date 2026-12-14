@@ -49,6 +49,7 @@ export function Invite({ origin, inviterEmail, subjectTitle, kind, role, url }: 
       origin={origin}
       preview={`${inviterEmail} shared ${subjectTitle} with you`}
       footnote="You received this because someone granted you access."
+      preferences={false}
     >
       <Text style={textStyles.heading}>{inviterEmail} shared something with you</Text>
       <Text style={textStyles.paragraph}>
@@ -78,6 +79,5 @@ export function inviteText(p: InviteProps): string {
     p.url,
     ``,
     `Sign in with the address this message was sent to.`,
-    `Manage email preferences: ${p.origin}/account`,
   ].join("\n");
 }

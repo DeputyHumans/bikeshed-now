@@ -1,0 +1,26 @@
+{
+  "$comment": "A step list a search found failing, replayed through the convergence fuzz's runSeed(seed, steps): the seed draws the world and the answers at the end, and the steps are as they were drawn, so a change to what a seed draws never loses what this found. A document in the Trash read as having lost its record while GitHub had moved it, though its record was a pull request's alone. Fixed in these checks: the check applies to a record that agrees files (ruling R72).",
+  "seed": 93000838,
+  "found": "after step 19 (crash-on): a is in the Trash and GitHub had moved it to docs/Guides/a.md, yet its record went",
+  "steps": [
+    {"k": "gh-ignore", "add": "/ben/img/s2.png", "hook": false},
+    {"k": "pass", "dt": 30000},
+    {"k": "race-r35", "id": "l3", "rel": "img/s2.png", "tag": "t1", "tok": "t2", "hook": false},
+    {"k": "gh-delete", "ids": ["ba", "bm", "bn"], "hook": false},
+    {"k": "pass", "dt": 30000},
+    {"k": "gh-edit-shown", "path": "ben/img/s2.png", "tag": "t3", "hook": false},
+    {"k": "gh-ignore", "remove": "/ben/img/s2.png", "hook": false},
+    {"k": "bs-draft", "id": "a", "tok": "t4"},
+    {"k": "race-move", "id": "l3", "folder": "arch", "dt": 30000},
+    {"k": "bs-draft", "id": "bn", "tok": "t5"},
+    {"k": "op", "op": "applyDeletes", "root": "ben-notes"},
+    {"k": "bs-edit-shown", "id": "l3", "rel": "img/s2.png", "tag": "t6"},
+    {"k": "bs-trash", "id": "a"},
+    {"k": "gh-add", "dir": "docs", "name": "n7", "tok": "t8", "hook": true},
+    {"k": "bs-publish", "id": "p9", "folder": "guides", "dir": true, "tok": "t10"},
+    {"k": "crash", "after": 16, "dt": 5000},
+    {"k": "crash-ref", "dt": 5000},
+    {"k": "gh-move", "id": "a", "dir": "docs/Guides", "hook": false},
+    {"k": "crash-on", "key": "docs/a", "dt": 180000}
+  ]
+}

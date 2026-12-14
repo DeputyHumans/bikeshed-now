@@ -6,6 +6,7 @@ import {
   canEdit,
   canEditFolder,
   canReadFolder,
+  isDocEditor,
   isTrashed,
   type FolderAclData,
 } from "../../lib/acl";
@@ -14,8 +15,12 @@ import { isPlatformRoot } from "../../lib/platform";
 import { filedIn, firstPeople, folderAudience } from "../../lib/audience";
 import { createFolderRecord, kindOf, kindOfSpace, resolveFolderTarget, SPACE_NAME } from "../../lib/folders";
 import { fileDocument } from "../../lib/placements";
+import { folderGithub } from "../../lib/github/agents";
 import { ROLES } from "../../lib/access";
 import { renameDocument, TITLE_LIMIT } from "../../lib/rename";
+import { refuseSyncedName, renameFile } from "../../lib/management";
+import { markerOf } from "../../lib/github/marker";
+import { FILE_NAME_EDITORS, NO_FILE_NAME } from "../../lib/github/names";
 import * as admin from "firebase-admin";
 import { bucketName } from "../../config";
 import { changeAddress, isAddressRefusal, TAKEN, type AddressState, type ClaimBucket } from "../../lib/address";
@@ -135,7 +140,8 @@ export const FOLDER_TOOLS: ToolDefinition[] = [
       "Who can read one folder, and so who can read anything filed in it: everyone by email (the first 25, then a count), " +
       "who can edit, the teams it is shared with, named only for teams you are in, and `throughFolders` when a link or a public level opens it to people beyond them. " +
       "Nobody is emailed when a document is filed, so tell the person who will be able to read it before you file it here. " +
-      "With `k`, a folder shared with you by link instead lists one level of what it holds, to read: its subfolders and documents.",
+      "With `k`, a folder shared with you by link instead lists one level of what it holds, to read: its subfolders and documents. " +
+      "A folder synced with GitHub says its repository, branch, path and how many items beneath it need attention: documents not on GitHub as they are here, and pages on GitHub that didn't come in (`github`).",
     inputSchema: {
       type: "object",
       required: ["id"],
@@ -168,11 +174,13 @@ export const FOLDER_TOOLS: ToolDefinition[] = [
         throw new Error(`no folder with id "${id}"`);
       }
       const v = snap.data() ?? {};
-      const [paths, audience] = await Promise.all([
+      const [paths, { audience, above }] = await Promise.all([
         filedIn(ctx.db, ctx.caller, [id]),
         folderAudience(ctx.db, ctx.caller, snap),
       ]);
       const editors = firstPeople(v.editorMembers);
+      // Only inside a synced tree, from records its audience already read (SPEC §27).
+      const github = folderGithub(ctx, id, v, above);
       return {
         id,
         name: String(v.name ?? id),
@@ -182,6 +190,7 @@ export const FOLDER_TOOLS: ToolDefinition[] = [
         editors: editors.people,
         moreEditors: editors.more,
         canWrite: canEditFolder(v as FolderAclData, ctx.caller.uid, ctx.caller.emailLower),
+        ...(github ? { github } : {}),
       };
     },
   },
@@ -218,6 +227,8 @@ export const FOLDER_TOOLS: ToolDefinition[] = [
       if (space && typeof space === "object") throw new Error(space.error);
       const parent = await resolveFolderTarget(ctx.db, args.parent, ctx.caller, space ?? undefined);
       if (!parent.ok) throw new Error(parent.error);
+      // Only inside a synced tree, whose marker the parent read already carries (SPEC §27).
+      if (parent.marker && parent.id) await refuseSyncedName(ctx.db, name, parent.id);
       return createFolderRecord(ctx.db, ctx.caller, name, parent, space ?? "document");
     },
   },
@@ -249,8 +260,8 @@ export const FOLDER_TOOLS: ToolDefinition[] = [
       "File a document in a folder. Its owner moves it there (OMIT `folder` for the root), which changes who can read it: that folder's people, link and public level. " +
       "Anyone else it is shared with files it in a folder of their own that they can edit: it stays where its owner keeps it and is listed there too (`placed: true`); OMIT `folder` to take your listing out. " +
       "Its link and public level never reach a listing, and nobody is emailed. `removeFrom` takes it out of a folder you can edit. " +
-      AGENTS_RULE_ACCESS + " Run `dryRun` first: it says who would gain and lose access (`gains`, `loses`) and changes nothing; tell your person before anyone gains it. " +
-      "The result says where it is and who can read it (`access`).",
+      AGENTS_RULE_ACCESS + " Run `dryRun` first: it says who would gain and lose access (`gains`, `loses`), and for a folder synced with GitHub whether its repository would take it (`github`), and changes nothing; tell your person before anyone gains it. " +
+      "The result says where it is and who can read it (`access`); in a folder synced with GitHub, `access.github` says it goes to the repository, and names it when you can read the folder that syncs.",
     inputSchema: {
       type: "object",
       required: ["id"],
@@ -288,7 +299,8 @@ export const FOLDER_TOOLS: ToolDefinition[] = [
       "Change a document's title, its address, or both. The title is the name the workspace lists it under, and whoever may edit may change it. " +
       "The address is the part of its link after /d/: only its owner may change it, to one no other document holds, and a document has up to 10 in its life. " +
       "Its id never changes, and every address it has had still reaches it unless its owner retires that one, so links already sent keep working. " +
-      "An HTML document's own <title> is part of its content and stays as written; link previews still show that one.",
+      "An HTML document's own <title> is part of its content and stays as written; link previews still show that one. " +
+      "In a folder synced with GitHub, its editors may also rename its file, `fileName`, its name in its folder here and on GitHub, on its own: a title or an address never renames it.",
     inputSchema: {
       type: "object",
       required: ["id"],
@@ -300,15 +312,34 @@ export const FOLDER_TOOLS: ToolDefinition[] = [
           description:
             "The new address, its owner's alone: lowercase letters, digits and hyphens between them, up to 60 characters. Its own id moves it back there. Optional.",
         },
+        fileName: {
+          type: "string",
+          description:
+            "The new file name of a document in a folder synced with GitHub, its editors' alone: one name that works on every computer; a Markdown document's ends in .md or .markdown, an HTML document's in .html or .htm. Sent on its own, without title or address. Optional.",
+        },
       },
     },
     async run(ctx, args) {
       const asksTitle = args.title !== undefined;
       const asksAddress = args.address !== undefined;
-      if (!asksTitle && !asksAddress) throw new Error("send title, address or both");
+      const asksFile = args.fileName !== undefined;
+      // A file name is renamed by renameFile, which checks inside itself, so it can't join "both are checked before either
+      // changes" below: it goes on its own, refused with anything else before anything is read.
+      if (asksFile && (asksTitle || asksAddress)) throw new Error("rename the file on its own, without a title or an address");
+      if (!asksTitle && !asksAddress && !asksFile) throw new Error("send title, address or both, or fileName on its own");
       // Whoever may edit may retitle, as in the workspace list, which takes no
       // link key either (POST /organize); the address is the owner's alone.
       const { id, ref, snap, data, proof } = await loadDoc(ctx, str(args, "id"));
+      if (asksFile) {
+        // As POST /organize's fileName op: anybody but its editors, by renameFile's own test, is told whose it is, so somebody
+        // open editing lets in never learns from the words whether it is synced. Then a frozen document is refused as every
+        // write is, then the marker on the record just read, so outside every tree it reads nothing more (SPEC §2, §27).
+        if (!isDocEditor(data, ctx.caller.uid, ctx.caller.emailLower)) throw new Error(FILE_NAME_EDITORS);
+        refuseIfFrozen(data);
+        if (!markerOf(data)) throw new Error(NO_FILE_NAME);
+        const fileName = await renameFile(ctx, id, typeof args.fileName === "string" ? args.fileName : "", { typed: true });
+        return withReaderAddress({ id, fileName }, { id, data });
+      }
       if (asksTitle && !canEdit(data, ctx.caller, proof)) throw new Error("you cannot rename that document");
       refuseIfFrozen(data);
       // Both are checked before either changes, so a refusal changes nothing.

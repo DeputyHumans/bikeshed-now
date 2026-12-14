@@ -1,0 +1,13 @@
+--- a/functions/src/lib/github/outbound.ts
++++ b/functions/src/lib/github/outbound.ts
+@@ -633,9 +633,7 @@ export function planOutbound(input: PlanInput, options: PlanOptions = {}): Plan
+     }
+     // What it leaves behind goes as it is now on GitHub, whatever GitHub made of it.
+     // A file it keeps but no longer sends is let go of, so GitHub's change to it is nothing to wait for.
+-    const changed = e.item!.leaves
+-      ? []
+-      : [...e.recorded].filter(([p, sha]) => github.get(p) !== sha && github.get(p) !== e.target.get(p) && !(e.keeps.has(p) && !e.target.has(p))).map(([p]) => p);
++    const changed = e.item!.leaves ? [] : [...e.recorded].filter(([p]) => !github.has(p) && e.target.has(p)).map(([p]) => p);
+     if (changed.length > 0 || movedAway.length > 0) {
+       // Deleted for good, there is nothing to hold: every file its record names stays as GitHub has it, changed or not, since a
+       // copy is a whole, and its record lets go of them (ruling 5a-R11).

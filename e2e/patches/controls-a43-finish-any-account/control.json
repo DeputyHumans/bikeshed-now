@@ -1,0 +1,12 @@
+{
+  "oracle": "A43.3 a flow is finished only by the account that started it",
+  "what": "finish takes any signed-in account's ID token for a live, unclaimed flow: the uid check is gone, so B exchanges a code for A's flow",
+  "target": {
+    "spec": "e2e/specs/functional/a43-github-connect.spec.mjs",
+    "case": "A43.3 a flow one account started is never finished by another: B, a superadmin too, completes GitHub's sign-in with A's link and lands on A's folder, and B's finish is refused, its code never exchanged, A's flow left as it was"
+  },
+  "stack": ["--github-fake"],
+  "expect": {
+    "message": "another account's finish of this flow is refused 404"
+  }
+}

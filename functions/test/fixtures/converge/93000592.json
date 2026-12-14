@@ -1,0 +1,31 @@
+{
+  "$comment": "A step list a search found failing, replayed through the convergence fuzz's runSeed(seed, steps): the seed draws the world and the answers at the end, and the steps are as they were drawn, so a change to what a seed draws never loses what this found. A document held changed-on-github read as held for nothing, the fuzz dating its record from a change of its file list. Fixed in these checks: a record is dated from what placed it, its root, its path or whether it names files (ruling 5a-R50).",
+  "seed": 93000592,
+  "found": "at the end: c is held changed-on-github, but Bikeshed hasn't changed it since its record",
+  "steps": [
+    {"k": "bs-move", "id": "c", "folder": "guides"},
+    {"k": "gh-add", "dir": "docs/New1", "name": "n2", "tok": "t5", "img": {"path": "docs/New1/img/i3.png", "tag": "t4"}, "hook": true},
+    {"k": "gh-shrink", "id": "c", "hook": true},
+    {"k": "race-r35", "id": "l2", "rel": "img/s1.png", "tag": "t6", "tok": "t7", "hook": true},
+    {"k": "gh-delete", "ids": ["g", "s1", "s2"], "hook": false},
+    {"k": "pass", "dt": 30000},
+    {"k": "gh-edit-shown", "path": "docs/img/s1.png", "tag": "t8", "hook": false},
+    {"k": "bs-trash", "id": "l2"},
+    {"k": "pass", "dt": 5000},
+    {"k": "bs-restore", "id": "l2"},
+    {"k": "race-move", "id": "ba", "folder": "ben-notes", "dt": 30000},
+    {"k": "gh-dir-rename", "dir": "ben/Archive", "to": "ben/ArchiveM9", "moved": true, "hook": true},
+    {"k": "gh-cross", "id": "bn", "dir": "docs/Cross10", "tok": "t11", "hook": true},
+    {"k": "gh-move-rename", "id": "c", "dir": "docs/Moved12", "name": "c-m13", "hook": false},
+    {"k": "op", "op": "applyDeletes", "root": "hb"},
+    {"k": "gh-move", "id": "l1", "dir": "docs/Moved12", "hook": true},
+    {"k": "gh-edit", "id": "bm", "tok": "t14", "hook": true},
+    {"k": "bs-edit", "id": "l3", "tok": "t15", "notes": false},
+    {"k": "op", "op": "pause", "root": "ben-notes"},
+    {"k": "bs-edit-shown", "id": "l1", "rel": "img/s1.png", "tag": "t16"},
+    {"k": "pass", "dt": 5000},
+    {"k": "bs-place", "id": "s2", "who": "ben", "folder": "arch", "role": "suggester"},
+    {"k": "gh-ignore", "add": "/docs/l2.md", "hook": true},
+    {"k": "dup", "source": "op", "ref": "a", "together": true, "dt": 30000}
+  ]
+}

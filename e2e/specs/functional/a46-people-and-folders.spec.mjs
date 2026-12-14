@@ -401,9 +401,16 @@ scenario("A46.4 someone it is shared with adds it to a folder of theirs from its
   await listed(o.page, docId, true, "still in the owner's folder");
   assert.equal(await docCard(o.page, docId).getByText("Added by").count(), 0, "its home is not a filing");
 
-  ctx.step("filing emails nobody");
-  await new Promise((r) => setTimeout(r, 3_000));
-  assert.equal((await box.find({ to: P.account.email })).length, palMail, "the folder's person got no email");
+  ctx.step("filing emails nobody: the folder's person's mail holds still over the mailbox's settle");
+  // expectMail holds the count for MAIL_SETTLE_MS (lib/mail/reader.mjs), the harness's own measure of a count that stopped moving.
+  const held = await box.expectMail({ to: P.account.email, count: palMail, timeout: REQ_MS }).then(
+    (r) => r.messages.length,
+    (e) => {
+      if (e?.code !== "E2E_MAIL") throw e;
+      return e.seen?.length ?? null;
+    },
+  );
+  assert.equal(held, palMail, "the folder's person got no email");
 });
 
 // --- A46.5 ----------------------------------------------------------------------------

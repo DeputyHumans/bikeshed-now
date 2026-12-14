@@ -1,0 +1,28 @@
+{
+  "$comment": "A step list a search found failing, replayed through the convergence fuzz's runSeed(seed, steps): the seed draws the world and the answers at the end, and the steps are as they were drawn, so a change to what a seed draws never loses what this found. A document whose pull request was seen closed read as still in a conflict by its status, and so as written over on the connected branch once a pass, after one that died at its ref, settled it. Fixed in these checks: a conflict whose pull request was seen closed is settling, and may be sent as any settled document is.",
+  "seed": 93001794,
+  "found": "after step 21 (crash-ref): a was sent to the connected branch at docs/a.md while changed on both sides",
+  "steps": [
+    {"k": "bs-draft", "id": "a", "tok": "t1"},
+    {"k": "gh-aux", "id": "c", "edit": "docs/c/notes.txt", "tok": "t2", "hook": false},
+    {"k": "gh-edit-shown", "path": "ben/img/s2.png", "tag": "t3", "hook": true},
+    {"k": "bs-draft-publish", "id": "a", "tok": "t4"},
+    {"k": "pass", "dt": 70000},
+    {"k": "gh-move", "id": "c", "dir": "docs/Moved5", "hook": true},
+    {"k": "bs-unshow", "id": "l3", "rel": "img/s2.png"},
+    {"k": "gh-page-gone", "id": "c", "hook": true},
+    {"k": "gh-aux", "id": "bm", "add": "x6.txt", "tok": "t7", "hook": false},
+    {"k": "gh-delete", "ids": ["l3"], "hook": true},
+    {"k": "bs-draft", "id": "a", "tok": "t8"},
+    {"k": "gh-add-dir", "dir": "docs/Moved5", "sub": "D11", "names": ["n9", "n10"], "deep": "n12", "tok": "t13", "hook": false},
+    {"k": "gh-delete", "ids": ["a"], "hook": true},
+    {"k": "gh-dir-rename", "dir": "docs/Moved5", "to": "docs/Moved5R14", "hook": true},
+    {"k": "gh-edit", "id": "l1", "tok": "t15", "hook": false},
+    {"k": "op", "op": "pause", "root": "ben-notes"},
+    {"k": "gh-merge-pr", "n": 1, "method": "merge", "resolve": true, "take": "theirs", "tok": "t16", "hook": false},
+    {"k": "gh-rename", "id": "bn", "name": "bn-r17.md", "hook": false},
+    {"k": "gh-move-listing", "id": "s1", "dir": "docs/Moved18", "hook": false},
+    {"k": "bs-edit", "id": "c", "tok": "t19", "notes": true},
+    {"k": "crash-ref", "dt": 30000}
+  ]
+}

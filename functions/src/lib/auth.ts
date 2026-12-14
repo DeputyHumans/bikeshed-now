@@ -8,8 +8,12 @@ import { isAllowedEmail } from "../generated/policy";
 export interface Principal {
   uid: string;
   emailLower: string;
-  /** Which credential was presented. Server-derived; never taken from the body. */
-  channel: "web" | "cli" | "mcp" | "api" | "app";
+  /**
+   * Which credential was presented. Server-derived; never taken from the body.
+   * `github` is no credential: it is a sync pass acting as a synced folder's
+   * owner (SPEC §27), and nothing a caller sends resolves to it.
+   */
+  channel: "web" | "cli" | "mcp" | "api" | "app" | "github";
   /** The personal access token or app grant used, when `channel` is not "web". */
   tokenId?: string;
   /** That token's name, or the app's, as provenance shows it. */

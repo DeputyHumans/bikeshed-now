@@ -160,7 +160,7 @@ export function grepLog(pattern, opts = {}) {
  * selftest/function-runs.test.mjs pins it to the source. The scheduled
  * purgeExpiredTrash and applyExpiries are not: the emulator never runs them.
  */
-export const FIRESTORE_TRIGGERS = Object.freeze(["moveAccount", "onCommentCreated", "recordCommentEvent", "recordThreadEvent", "recordVersionEvent"]);
+export const FIRESTORE_TRIGGERS = Object.freeze(["githubDocEvents", "githubFolderWrites", "githubReconcile", "moveAccount", "onCommentCreated", "recordCommentEvent", "recordThreadEvent", "recordVersionEvent"]);
 
 /**
  * With DEBUG set, the CLI's console logger appends the record's metadata to

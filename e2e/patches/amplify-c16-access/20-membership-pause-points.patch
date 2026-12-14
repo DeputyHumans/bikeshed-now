@@ -8,8 +8,8 @@
      if (!result) continue;
 +    await e2eAccessGate("subtree-before-docs-read", folderId);
      // The traversal only discovers ids. Each write rereads its current node,
-@@ -610,3 +612,4 @@
-     const docs = await db.collection("docs").where("folderId", "==", folderId).get();
+@@ -653,3 +655,4 @@
+     if (result.publicMoved) await moved.add(docs.docs.flatMap((d) => (viaOf(d.data()) !== null ? [String(markerOf(d.data())?.conn)] : [])));
 -    for (const doc of docs.docs) await persistDocMembership(db, doc.ref, undefined, undefined, opts);
 +    await e2eAccessGate("subtree-docs-before-write", folderId);
 +    for (const doc of docs.docs) await persistDocMembership(db, doc.ref, undefined, undefined, opts, true);

@@ -1,0 +1,24 @@
+{
+  "$comment": "A step list a search found failing, replayed through the convergence fuzz's runSeed(seed, steps): the seed draws the world and the answers at the end, and the steps are as they were drawn, so a change to what a seed draws never loses what this found. A folder's Trash read as taking pages GitHub still had, where those pages were of documents that left the folder in the pass. Fixed in these checks: such a page is not the folder's (ruling R64).",
+  "seed": 93001410,
+  "found": "after step 17 (kick): folder guides went to the Trash while GitHub still had docs/Guides",
+  "steps": [
+    {"k": "gh-aux", "id": "bm", "edit": "ben/bm/notes.txt", "tok": "t1", "hook": false},
+    {"k": "bs-edit", "id": "a", "tok": "t2", "notes": false},
+    {"k": "gh-move-rename", "id": "l3", "dir": "ben/Archive", "name": "l3-m3.md", "tok": "t4", "hook": false},
+    {"k": "bs-publish", "id": "p5", "folder": "ben-notes", "dir": false, "tok": "t6"},
+    {"k": "both-edit", "id": "g", "tok": "t7", "draft": false, "hook": true},
+    {"k": "pass", "dt": 70000},
+    {"k": "gh-merge-pr", "n": 1, "method": "rebase", "resolve": true, "take": "theirs", "tok": "t8", "hook": false},
+    {"k": "gh-aux", "id": "c", "add": "x9.txt", "tok": "t10", "hook": false},
+    {"k": "bs-move", "id": "ba", "folder": "ben-notes"},
+    {"k": "bs-unplace", "id": "s1", "folder": "guides"},
+    {"k": "bs-edit-shown", "id": "l2", "rel": "img/s1.png", "tag": "t11"},
+    {"k": "gh-rename", "id": "l3", "name": "l3-m3-r12.md", "hook": true},
+    {"k": "bs-unplace", "id": "s2", "folder": "guides"},
+    {"k": "gh-rename", "id": "l1", "name": "l1-r13.md", "hook": true},
+    {"k": "gh-delete", "ids": ["g", "l2", "b"], "hook": false},
+    {"k": "gh-edit-shown", "path": "ben/img/s2.png", "tag": "t14", "hook": false},
+    {"k": "kick", "source": "op", "ref": "bn", "dt": 5000}
+  ]
+}

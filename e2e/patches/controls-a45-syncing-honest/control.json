@@ -1,0 +1,14 @@
+{
+  "oracle": "A45.1 a new version reads Syncing in the viewer until GitHub has it, then GitHub: a version that hasn't reached GitHub never reads GitHub",
+  "what": "docChip (app/src/workspace/sync.ts) treats a synced record as GitHub whatever version GitHub holds, so the viewer says GitHub for a new version before its commit lands and never says Syncing",
+  "target": {
+    "spec": "e2e/specs/functional/a45-github-surfaces.spec.mjs",
+    "case": "A45.1 a synced folder's state shows wherever it is listed: the root's card counts what needs attention, inside it only what isn't on GitHub wears a chip, Recent says GitHub, the owner is told the fact then the fix and a reader the fact alone, a new version reads Syncing until GitHub has it, Share and Move say what GitHub means, and a document trashed with its subfolder keeps no status"
+  },
+  "stack": [
+    "--github-fake"
+  ],
+  "expect": {
+    "message": "reads Syncing, then GitHub, on a page not loaded again meanwhile not met"
+  }
+}

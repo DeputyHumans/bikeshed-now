@@ -1,16 +1,16 @@
 --- a/functions/src/endpoints/editing.ts
 +++ b/functions/src/endpoints/editing.ts
-@@ -43,6 +43,9 @@
+@@ -49,6 +49,9 @@
   * HERE and both files are written: the source, which is canonical, and a freshly
   * rendered HTML so the draft read-back below needs no special case (SPEC §11).
   */
 +// e2e negative control (controls-c01-save-errors): the saves this worker takes, counted.
 +let e2eDraftSaves = 0;
 +
- export const saveDraft = onRequest(PLAIN, async (req, res) => {
+ export const saveDraft = onRequest({ ...PLAIN, ...SAVES_DRAFTS }, async (req, res) => {
    if (rejectMethod(req, res, ["POST"])) return;
    const caller = await resolveCaller(req);
-@@ -126,6 +129,15 @@
+@@ -132,6 +135,15 @@
    const version = await loadVersionMeta(ref, baseVersion);
    if (!version) {
      badRequest(res, "could not resolve a safe entry path");

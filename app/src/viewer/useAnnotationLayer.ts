@@ -18,7 +18,7 @@ import {
 import { usePrefersReducedMotion } from "../hooks/useMediaQuery";
 import type { Annotation } from "../types";
 import type { FrameMode } from "./frameMode";
-import { attachOutboundLinks, openBeside } from "./outboundLinks";
+import { attachOutboundLinks, follow } from "./outboundLinks";
 
 /**
  * LEG 1 of the four that keep decoration out of saved bytes.
@@ -54,8 +54,18 @@ export function useAnnotationLayer(options: {
    * about. Never while presenting, which passes false.
    */
   blinkSelected?: boolean;
+  /**
+   * How a synced document's links are followed. Where a relative link
+   * between synced pages goes for this reader, once the server has said
+   * (useSyncedLinks): `resolve` gives the answer for an href as written, an
+   * app page `go` follows in the app, and a GitHub file opens beside. With
+   * `githubAnchors`, set for a synced Markdown document, a fragment that
+   * names no element goes where GitHub's anchor would (githubSlug.ts).
+   * Absent, every link behaves as before.
+   */
+  links?: { resolve?: (rawHref: string) => string | undefined; go: (path: string) => void; githubAnchors?: boolean };
 }): { orphaned: string[]; stale: string[] } {
-  const { mode, doc, epoch, annotations, selectedId, onSelect, shown = true, blinkSelected = false } = options;
+  const { mode, doc, epoch, annotations, selectedId, onSelect, shown = true, blinkSelected = false, links } = options;
   const enabled = mode.kind === "reading";
   const [orphaned, setOrphaned] = useState<string[]>([]);
   const [stale, setStale] = useState<string[]>([]);
@@ -72,6 +82,11 @@ export function useAnnotationLayer(options: {
    */
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
+  // The same, for following a link in the app: only the resolver, which changes when an answer arrives, re-attaches the links.
+  const goRef = useRef(links?.go);
+  goRef.current = links?.go;
+  const resolve = links?.resolve;
+  const githubAnchors = links?.githubAnchors === true;
 
   useEffect(() => {
     if (!enabled || !doc) return;
@@ -83,14 +98,9 @@ export function useAnnotationLayer(options: {
     // comment on it. Reading mode only, with the rest of this effect: the edit
     // frame runs no script and the caret must never lose a click.
     const unguard = attachSelectionGuard(doc);
-    // A link out of the document opens beside it rather than replacing it in
-    // the frame. Reading only, for the same reason: in the editor a click on a
-    // link places the caret.
-    const unlink = attachOutboundLinks(doc, openBeside);
     return () => {
       detach();
       unguard();
-      unlink();
       // Both, and in this order: unwrap the marks, then remove the stylesheet.
       // Removing the stylesheet first leaves unstyled <mark> elements visible
       // for a frame.
@@ -98,6 +108,20 @@ export function useAnnotationLayer(options: {
       removeHighlightStyles(doc);
     };
   }, [enabled, doc, epoch]);
+
+  // A link out of the document opens beside it rather than replacing it in
+  // the frame, a link between synced pages goes where the server said, and
+  // in a synced document a GitHub-style anchor goes to its heading.
+  // Reading only, for the same reason as the clicks above: in the editor a
+  // click on a link places the caret. An effect of its own, after theirs, so
+  // an answer arriving re-attaches the links and nothing else: re-running the
+  // cleanup above would strip every highlight without the redraw below.
+  // Where the frame delivers no clicks, its cleanup puts back every href,
+  // target and rel it changed, before the editor attaches (LEG 2).
+  useEffect(() => {
+    if (!enabled || !doc) return;
+    return attachOutboundLinks(doc, (url) => follow(url, goRef.current), resolve, { githubAnchors });
+  }, [enabled, doc, epoch, resolve, githubAnchors]);
 
   useEffect(() => {
     if (!enabled || !doc) return;

@@ -1,0 +1,17 @@
+{
+  "$comment": "The same step list as 99100001, written by hand, replayed in another world: here the end's first answer is Put them back on GitHub, whose pass sends c and g back and then trips again on a and b, about the folder with c and g back. The fuzz recorded the folder the person was asked about as it was before that pass, so it read the Put them in the Trash that followed as an answer about another folder, and the trash of a and b as unasked. Fixed in these checks: the folder asked about is the one after the pass that tripped, since a pass sends nothing of a mapping once it has paused it.",
+  "seed": 99100002,
+  "found": "in a final pass: a, b went to the Trash at once with no answer about hb as GitHub had it",
+  "steps": [
+    {"k": "both-edit", "id": "a", "tok": "t1", "draft": true, "hook": true},
+    {"k": "both-edit", "id": "b", "tok": "t2", "draft": true, "hook": true},
+    {"k": "pass", "dt": 5000},
+    {"k": "gh-bot-close-pr", "n": 1, "how": "now"},
+    {"k": "gh-bot-close-pr", "n": 2, "how": "now"},
+    {"k": "gh-delete", "ids": ["a", "b"], "hook": false},
+    {"k": "gh-delete", "ids": ["c", "bd", "g"], "hook": false},
+    {"k": "bs-draft-discard", "id": "a"},
+    {"k": "bs-draft-discard", "id": "b"},
+    {"k": "kick", "source": "doc", "ref": "c", "dt": 180000}
+  ]
+}

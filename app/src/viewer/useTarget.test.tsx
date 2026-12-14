@@ -82,6 +82,7 @@ interface Props {
   threads?: ThreadsState;
   onThread?: (threadId: string) => void;
   onNotice?: (notice: TargetNotice) => void;
+  githubAnchors?: boolean | null;
 }
 
 function mount(doc: Document, initialProps: Props) {
@@ -112,6 +113,7 @@ function mount(doc: Document, initialProps: Props) {
         threads: props.threads,
         onThread: props.onThread,
         onNotice: props.onNotice,
+        githubAnchors: props.githubAnchors,
       });
       return deck;
     },
@@ -611,6 +613,78 @@ describe("arriving at a link", () => {
     expect(showing()).toBe(1);
     rerender({ selectedId: null, annotations: [], hash: "#slide=5" });
     expect(showing()).toBe(4);
+  });
+});
+
+describe("arriving at a GitHub-style anchor", () => {
+  /** A synced Markdown page as the server renders it: Bikeshed's ids on the sections, none on the headings. */
+  function page() {
+    return frameDoc(
+      `<section id="preamble"><p>Before.</p></section>
+       <section id="travel-costs"><h2>Costs</h2><p>Spend wisely.</p></section>
+       <section id="notes"><h2>Notes</h2><p>One.</p></section>
+       <section id="notes-2"><h2>Notes</h2><p>Two.</p></section>`,
+    );
+  }
+
+  it("puts the heading GitHub's slug names at the top of a synced document, with or without the user-content- prefix", () => {
+    for (const hash of ["#costs", "#user-content-costs"]) {
+      scrollIntoView.mockReset();
+      const doc = page();
+      mount(doc, { selectedId: null, annotations: [], hash, githubAnchors: true });
+      expect(scrolledTo(), hash).toBe(doc.querySelector("#travel-costs h2"));
+      expect(scrollIntoView).toHaveBeenCalledWith({ block: "start", behavior: "auto" });
+    }
+    scrollIntoView.mockReset();
+    const doc = page();
+    mount(doc, { selectedId: null, annotations: [], hash: "#notes-1", githubAnchors: true });
+    expect(scrolledTo()).toBe(doc.querySelector("#notes-2 h2"));
+  });
+
+  it("goes to the author's own element for user-content-<id>, before any heading GitHub's slug names", () => {
+    const doc = page();
+    doc.body.insertAdjacentHTML("beforeend", `<section id="setup"><h2>Install</h2></section><p><a id="install"></a>Run the installer.</p>`);
+    mount(doc, { selectedId: null, annotations: [], hash: "#user-content-install", githubAnchors: true });
+    expect(scrolledTo()).toBe(doc.getElementById("install"));
+  });
+
+  it("goes to an element that has the id, as it always did", () => {
+    const doc = page();
+    doc.body.insertAdjacentHTML("beforeend", `<p id="costs">Costs, as the author named them.</p>`);
+    mount(doc, { selectedId: null, annotations: [], hash: "#costs", githubAnchors: true });
+    expect(scrolledTo()).toBe(doc.getElementById("costs"));
+  });
+
+  it("waits for the document's format before an id no element has lands nowhere, then lands on the heading GitHub's slug names", () => {
+    // A synced document's format comes with its version, which can arrive after the frame is measured (an in-app click on a slow
+    // backend): the anchor waits for it instead of landing nowhere for good.
+    const doc = page();
+    const view = mount(doc, { selectedId: null, annotations: [], hash: "#costs", githubAnchors: null });
+    expect(scrollIntoView).not.toHaveBeenCalled();
+    view.rerender({ selectedId: null, annotations: [], hash: "#costs", githubAnchors: true });
+    expect(scrolledTo()).toBe(doc.querySelector("#travel-costs h2"));
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+  });
+
+  it("lands an id an element has without waiting for the format", () => {
+    const doc = page();
+    mount(doc, { selectedId: null, annotations: [], hash: "#travel-costs", githubAnchors: null });
+    expect(scrolledTo()).toBe(doc.getElementById("travel-costs"));
+  });
+
+  it("lands nowhere once the format says the document doesn't read GitHub's anchors, and never moves the reader later", () => {
+    const doc = page();
+    const view = mount(doc, { selectedId: null, annotations: [], hash: "#costs", githubAnchors: null });
+    view.rerender({ selectedId: null, annotations: [], hash: "#costs", githubAnchors: false });
+    view.rerender({ selectedId: null, annotations: [], hash: "#costs", githubAnchors: true });
+    expect(scrollIntoView).not.toHaveBeenCalled();
+  });
+
+  it("does nothing in a document that is not synced, as before", () => {
+    mount(page(), { selectedId: null, annotations: [], hash: "#costs" });
+    mount(page(), { selectedId: null, annotations: [], hash: "#user-content-costs", githubAnchors: false });
+    mount(page(), { selectedId: null, annotations: [], hash: "#user-content-notes" });
+    expect(scrollIntoView).not.toHaveBeenCalled();
   });
 });
 

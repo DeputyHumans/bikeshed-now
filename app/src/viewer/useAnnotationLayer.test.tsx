@@ -4,6 +4,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BLINK_MS, BLINK_STILL_MS, useAnnotationLayer } from "./useAnnotationLayer";
+import { followsGitHubAnchors } from "./useSyncedLinks";
 import { allPainted, installHighlightApi, paintedTexts } from "../test/highlights";
 import type { Annotation } from "../types";
 import type { FrameMode } from "./frameMode";
@@ -283,5 +284,91 @@ describe("hiding comments, and presenting (SPEC §6)", () => {
     rerender({ selectedId: "a2", shown: true, blinkSelected: false });
     // Both threads, and the open one painted heavier above them.
     expect(paintedTexts(registry)).toEqual({ "bshd-hl-c-a1": ["first passage"], "bshd-hl-c-a2": ["second passage"], "bshd-hl-selected": ["second passage"] });
+  });
+});
+
+describe("a link between synced pages", () => {
+  const RESOLVED: Record<string, string> = {
+    "../policies/travel.md#costs": "/d/travel-policy#costs",
+    "../elsewhere/x.md": "https://github.com/acme/handbook/blob/main/docs/elsewhere/x.md",
+  };
+  const resolve = (raw: string) => (Object.hasOwn(RESOLVED, raw) ? RESOLVED[raw] : undefined);
+
+  function clickOn(doc: Document, selector: string): MouseEvent {
+    const event = new (doc.defaultView!.MouseEvent)("click", { bubbles: true, cancelable: true });
+    act(() => {
+      doc.querySelector(selector)!.dispatchEvent(event);
+    });
+    return event;
+  }
+
+  // One array for every render: a new one each time would redraw, and set state, on every render.
+  const NONE: Annotation[] = [];
+  const onSelect = vi.fn();
+
+  function layer(doc: Document, links?: { resolve?: (raw: string) => string | undefined; go: (path: string) => void; githubAnchors?: boolean }) {
+    return renderHook(
+      (p: { links?: typeof links }) =>
+        useAnnotationLayer({ mode: READING, doc, epoch: 1, annotations: NONE, selectedId: null, onSelect, links: p.links }),
+      { initialProps: { links } },
+    );
+  }
+
+  it("navigates the app to a document the reader can open, and opens GitHub beside", () => {
+    const doc = makeDoc();
+    doc.body.insertAdjacentHTML("beforeend", `<a id="app" href="../policies/travel.md#costs">t</a><a id="gh" href="../elsewhere/x.md">x</a>`);
+    const open = vi.spyOn(window, "open").mockImplementation(() => null);
+    const go = vi.fn();
+    try {
+      layer(doc, { resolve, go });
+      expect(clickOn(doc, "#app").defaultPrevented).toBe(true);
+      expect(go.mock.calls).toEqual([["/d/travel-policy#costs"]]);
+      expect(open).not.toHaveBeenCalled();
+      expect(clickOn(doc, "#gh").defaultPrevented).toBe(true);
+      expect(open).toHaveBeenCalledWith("https://github.com/acme/handbook/blob/main/docs/elsewhere/x.md", "_blank", "noopener,noreferrer");
+      expect(go).toHaveBeenCalledTimes(1);
+    } finally {
+      open.mockRestore();
+    }
+  });
+
+  it("takes the answer when it arrives, after the page has loaded", () => {
+    const doc = makeDoc();
+    doc.body.insertAdjacentHTML("beforeend", `<a id="app" href="../policies/travel.md#costs">t</a>`);
+    const go = vi.fn();
+    const { rerender } = layer(doc);
+    clickOn(doc, "#app");
+    expect(go).not.toHaveBeenCalled();
+    rerender({ links: { resolve, go } });
+    clickOn(doc, "#app");
+    expect(go.mock.calls).toEqual([["/d/travel-policy#costs"]]);
+  });
+
+  it("leaves a synced HTML page's own #tab links to the page, as GitHub slugs nothing in an HTML file", () => {
+    // A trusted page that routes its tabs on hashchange: no element has the id, and a heading in the panel slugs to it.
+    const doc = makeDoc();
+    doc.body.insertAdjacentHTML("beforeend", `<a id="tab" href="#settings">Settings</a><div class="panel"><h2>Settings</h2></div>`);
+    const go = vi.fn();
+    const sync = { root: "r", conn: "c" };
+    const { rerender } = layer(doc, { go, githubAnchors: followsGitHubAnchors({ sync, format: "html" }) });
+    expect(clickOn(doc, "#tab").defaultPrevented).toBe(false);
+    expect(scrollIntoView).not.toHaveBeenCalled();
+    // The same page as a synced Markdown document's would be followed.
+    rerender({ links: { go, githubAnchors: followsGitHubAnchors({ sync, format: "markdown" }) } });
+    expect(clickOn(doc, "#tab").defaultPrevented).toBe(true);
+  });
+
+  it("follows a GitHub-style anchor in a synced document before, and without, any answer from the server", () => {
+    const doc = makeDoc();
+    doc.body.insertAdjacentHTML("beforeend", `<section id="travel-costs"><h2>Costs</h2></section><a id="toc" href="#user-content-costs">c</a>`);
+    const go = vi.fn();
+    const { rerender } = layer(doc);
+    // Not synced: the browser's, as before.
+    expect(clickOn(doc, "#toc").defaultPrevented).toBe(false);
+    expect(scrollIntoView).not.toHaveBeenCalled();
+    rerender({ links: { go, githubAnchors: true } });
+    expect(clickOn(doc, "#toc").defaultPrevented).toBe(true);
+    expect(scrollIntoView.mock.contexts).toEqual([doc.querySelector("#travel-costs h2")]);
+    expect(go).not.toHaveBeenCalled();
   });
 });

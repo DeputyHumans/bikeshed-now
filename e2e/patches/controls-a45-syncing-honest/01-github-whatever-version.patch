@@ -1,0 +1,11 @@
+--- a/app/src/workspace/sync.ts
++++ b/app/src/workspace/sync.ts
+@@ -772,7 +772,7 @@
+       ? { kind: "conflict", label: "Changed on both sides", explanation: chipFact(sync, ctx), icon: "fork" }
+       : { kind: "conflict", label: `#${n}`, name: `Changed on both sides, in pull request #${n}`, explanation: chipFact(sync, ctx), icon: "fork" };
+   }
+-  const current = sync.state === "synced" && sync.version === doc.currentVersion;
++  const current = sync.state === "synced";
+   // A known root here is connected: mappingChip answered every other state above.
+   if (opts.viewer && !current && rootMarker(root)) {
+     return { kind: "syncing", label: "Syncing", explanation: "This version is on its way to GitHub.", icon: "sync" };

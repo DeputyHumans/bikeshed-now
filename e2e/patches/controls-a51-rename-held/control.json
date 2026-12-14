@@ -1,0 +1,14 @@
+{
+  "oracle": "A51.1 GitHub renaming somebody else's document where it is renames its file for the folder's owner who can edit it",
+  "what": "the plan follows GitHub's rename of a document at home only when it is the folder's owner's own, as before stage 6a (functions/src/lib/github/inbound.ts mayFollow), so a rename of somebody else's document where it is waits moved-on-github for its owner",
+  "target": {
+    "spec": "e2e/specs/functional/a51-github-hardening.spec.mjs",
+    "case": "A51.1 GitHub renaming somebody else's document where it is renames its file for the folder's owner who can edit it, keeping its title, address and home, and a move to another directory waits for its owner, its View on GitHub ↗ going to GitHub's place"
+  },
+  "stack": [
+    "--github-fake"
+  ],
+  "expect": {
+    "message": "GitHub's rename where it is renames its file"
+  }
+}

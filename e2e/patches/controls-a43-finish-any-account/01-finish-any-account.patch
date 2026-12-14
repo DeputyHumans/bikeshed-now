@@ -1,0 +1,11 @@
+--- a/functions/src/lib/github/connect.ts
++++ b/functions/src/lib/github/connect.ts
+@@ -210,7 +210,7 @@ export async function finishCallback(ctx: ManagementContext, state: unknown, cod
+   const ref = links(ctx.db).doc(state);
+   await ctx.db.runTransaction(async (tx) => {
+     const link = (await tx.get(ref)).data();
+-    if (!mine(link, ctx.caller.uid, Date.now()) || link.claimedAt != null) throw gone();
++    if (!link || !live(link, Date.now()) || link.claimedAt != null) throw gone();
+     tx.update(ref, { claimedAt: FieldValue.serverTimestamp() });
+   });
+   let verified: Verified;

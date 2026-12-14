@@ -50,6 +50,32 @@ test("a DESIGN.md without front matter is prose, and the bundle is read as if it
   assert.equal(c.format, "html");
 });
 
+test("compileUpload takes the page it is given", async () => {
+  const site = "<title>Site</title><p>Home</p>";
+  const about = "<title>About</title><p>Us</p>";
+  // What an upload resolves to on its own: the nested index, of the two pages.
+  const extracted = { files: [file("site/index.htm", site), file("about.html", about)], entry: "site/index.htm", format: "html", archive: true };
+  const given = await compileUpload(extracted, "fallback", { entry: "about.html" });
+  assert.deepEqual([given.entry, given.format, given.title], ["about.html", "html", "About"], "the page it is given, not the one it would choose");
+  const own = await compileUpload({ ...extracted, entry: "about.html" }, "fallback", { entry: "site/index.htm" });
+  assert.deepEqual([own.entry, own.format, own.title], ["site/index.htm", "html", "Site"], "whatever the bundle says, and an .htm is a page");
+  assert.deepEqual(rels(own), ["about.html", "site/index.htm"]);
+
+  // A Markdown page beside a DESIGN.md that is prose, and one beside a design: the page is still the page.
+  const notes = { files: [file("DESIGN.md", "# Our design notes\n"), file("guide/index.md", "# Guide\n")], entry: "DESIGN.md", format: "design", archive: true };
+  const md = await compileUpload(notes, "fallback", { entry: "guide/index.md" });
+  assert.deepEqual([md.entry, md.sourceEntry, md.format, md.title], ["guide/index.html", "guide/index.md", "markdown", "Guide"]);
+  const designed = await compileUpload({ ...notes, files: [file("DESIGN.md", acme), file("guide/index.md", "# Guide\n")] }, "fallback", { entry: "guide/index.md" });
+  assert.deepEqual([designed.design, designed.sourceEntry], [undefined, "guide/index.md"]);
+
+  // A page that is not one of its files, or not a page, is refused; a design's page is its DESIGN.md.
+  assert.match((await compileUpload(extracted, "fallback", { entry: "contact.html" })).error, /contact\.html/);
+  assert.match((await compileUpload({ ...extracted, files: [...extracted.files, file("logo.svg", "<svg/>")] }, "fallback", { entry: "logo.svg" })).error, /logo\.svg/);
+  const design = await compileUpload({ files: [file("DESIGN.md", acme)], entry: "DESIGN.md", format: "design", archive: true }, "fallback", { asDesign: true, entry: "DESIGN.md" });
+  assert.deepEqual([design.entry, design.sourceEntry, design.design.name], ["index.html", "DESIGN.md", "Acme"]);
+  assert.match((await compileUpload(notes, "fallback", { asDesign: true, entry: "guide/index.md" })).error, /DESIGN\.md/);
+});
+
 test("front matter that defines no tokens is refused with the reason", async () => {
   const extracted = extractBundle(Buffer.from("---\nname: [broken\n---\n\n## Overview\n"), "DESIGN.md", 1e7);
   const c = await compileUpload(extracted, "fallback");

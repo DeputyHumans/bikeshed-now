@@ -9,7 +9,8 @@ import { useToast } from "./Toast";
 import { fileDocument, moveItem, type AccessShift, type FilingOutcome, type OrganizeKind } from "../folders";
 import { ROLES, ROLE_LABEL, roleRank } from "../roles";
 import { SPACE, type Kind } from "../workspace/spaces";
-import type { FolderMeta, Role } from "../types";
+import type { DocMeta, FolderMeta, Role } from "../types";
+import { filingWords, moveWords } from "../workspace/sync";
 
 /** Who a move gives access or more of it, and who it takes it from, in one line each. */
 function Shifts({ outcome }: { outcome: FilingOutcome }) {
@@ -42,6 +43,7 @@ export function MoveDialog({
   folders,
   filing = false,
   ownerName,
+  doc,
   me,
   upTo = null,
   onClose,
@@ -58,6 +60,8 @@ export function MoveDialog({
   /** A document shared with this person, which they file in a folder of theirs while its home stays its owner's. */
   filing?: boolean;
   ownerName?: string;
+  /** For a filing: where the document stands with GitHub; whether a repository takes it is the dry run's to say. */
+  doc?: Pick<DocMeta, "sync" | "folderId">;
   /** Who is moving it: only folders they can edit are offered. */
   me?: string;
   /** For a filing: the most its folder's people may get, the filer's own role, or null when they may give nothing. */
@@ -123,6 +127,18 @@ export function MoveDialog({
     }
   };
 
+  const from = currentFolderId ? folders.find((f) => f.folderId === currentFolderId) : null;
+  const to = target ? folders.find((f) => f.folderId === target) : null;
+  // A filing goes to GitHub only when it gives that folder's people access, nothing else is where it syncs from, and its
+  // repository takes it: the dry run says all three.
+  const onGitHub =
+    target === currentFolderId
+      ? []
+      : filing
+        ? doc && preview
+          ? filingWords({ target: to, role: preview.role, doc, current: from, folders, github: preview.github })
+          : []
+        : moveWords(from, to, folders, doc);
   const shownRole: Role | "none" = role ?? preview?.role ?? "none";
   return (
     <Modal
@@ -197,6 +213,11 @@ export function MoveDialog({
           inside it.
         </p>
       )}
+      {onGitHub.map((line) => (
+        <p key={line} className="field-hint" data-github-move="">
+          {line}
+        </p>
+      ))}
       {preview ? <Shifts outcome={preview} /> : null}
       {previewFailed ? (
         <p className="field-hint" role="alert">

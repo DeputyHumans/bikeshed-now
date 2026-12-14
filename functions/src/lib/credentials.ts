@@ -33,6 +33,18 @@ export function isAgentsFile(rel: string): boolean {
   return /(^|\/)agents\.md$/i.test(rel);
 }
 
+/**
+ * True for a file an agent reads as its instructions where it lands: an
+ * AGENTS.md, a CLAUDE.md or a GEMINI.md at any depth, in any case, since a
+ * clone on macOS or Windows reads `agents.md` as `AGENTS.md`. For a path in
+ * a repository, where what matters is the name a file gets there, not the one
+ * it has in its version: a single-page document titled "Agents" lands as
+ * `agents.md` from a page stored as `index.md`.
+ */
+export function isAgentInstructions(path: string): boolean {
+  return /(^|\/)(agents|claude|gemini)\.md$/i.test(path);
+}
+
 /** Why the files may not be published, or null: an AGENTS.md among them holds a credential. */
 export function credentialRefusal(files: ReadonlyArray<{ rel: string; data?: Buffer }>): string | null {
   for (const f of files) {

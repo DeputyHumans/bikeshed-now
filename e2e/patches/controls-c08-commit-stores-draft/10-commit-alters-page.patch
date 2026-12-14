@@ -1,0 +1,12 @@
+--- a/functions/src/lib/draft.ts
++++ b/functions/src/lib/draft.ts
+@@ -597,7 +597,8 @@ export async function commitDraft(args: {
+   // files are carried by name: only what the draft holds is read (SPEC §4).
+   const draftPrefix = `${versionStoragePrefix(docId, "draft", draft)}/`;
+   const baseFiles = await baseFilesOf(docId, baseVersion, version.record ?? {});
+-  const draftFiles = await readPrefix(draftPrefix);
++  // controls-c08-commit-stores-draft: the commit stores a page that is not the draft it read, hashed as stored.
++  const draftFiles = (await readPrefix(draftPrefix)).map((f) => (f.rel === version.entry ? { ...f, data: Buffer.concat([f.data, Buffer.from("<!-- controls-c08-commit-stores-draft -->\n")]) } : f));
+   const byRel = new Map<string, NextFile>();
+   for (const f of baseFiles) byRel.set(f.rel, f);
+   for (const f of draftFiles) byRel.set(f.rel, f);

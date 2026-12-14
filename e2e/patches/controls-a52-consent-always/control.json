@@ -1,0 +1,14 @@
+{
+  "oracle": "A52.4b the consent page says nothing of GitHub to an account sync is not on for",
+  "what": "the consent page lists connecting, pausing and disconnecting a sync whatever GET /github says (app/src/pages/Connect.tsx Ready), so an account sync is off for is told of GitHub",
+  "target": {
+    "spec": "e2e/specs/functional/a52-github-agents.spec.mjs",
+    "case": "A52.4b the consent page of an account sync is not on for says nothing of GitHub"
+  },
+  "stack": [
+    "--github-fake"
+  ],
+  "expect": {
+    "message": "says nothing of GitHub"
+  }
+}

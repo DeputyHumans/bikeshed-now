@@ -1,0 +1,14 @@
+{
+  "oracle": "A47.2 GitHub's deletion of a document somebody filed in a synced folder takes it out of that folder, and never trashes it",
+  "what": "a deletion on GitHub is never read as a listing to take out (functions/src/lib/github/inbound.ts decide), so a filed document of somebody else's waits for its owner, removed-on-github, still listed in the folder",
+  "target": {
+    "spec": "e2e/specs/functional/a47-github-inbound.spec.mjs",
+    "case": "A47.2 a document someone filed in a synced folder syncs as far as its grant shares it: the filing says it also goes to GitHub, it lands in a commit naming who added it, GitHub's edit comes in as its owner's document's new version while the folder's people can edit it and waits once they can only view it, and GitHub's deletion takes it out of the folder without trashing it"
+  },
+  "stack": [
+    "--github-fake"
+  ],
+  "expect": {
+    "message": "GitHub's deletion takes it out of the folder, and never puts it in the Trash"
+  }
+}

@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-// Renaming a document, its title and, for its owner, its address: one dialog for the viewer, the explorer and the workspace, refused in the server's words (SPEC §13, ADR 0048).
+// Renaming a document, its title, its file name inside a folder synced with GitHub and, for its owner, its address: one dialog for the viewer, the explorer and the workspace, refused in the server's words (SPEC §13, §27, ADR 0048).
 
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { renameItem } from "../folders";
+import { renameFileOf, renameItem } from "../folders";
 import { changeAddress, isTaken, listAddresses, OWNER_ONLY, retireAddress, suggestAddress, type AddressBook } from "../address";
 import { AddressField, useAddressCheck } from "./AddressField";
 import { Modal } from "./Modal";
+import { FILE_NAME_EDITORS, RENAME_LINES } from "../workspace/sync";
 
 /** The longest title a document may have, as the server holds it (functions/src/lib/rename.ts TITLE_LIMIT, lib/fork.ts). */
 export const TITLE_LIMIT = 200;
@@ -35,6 +36,14 @@ export function titleProblem(raw: string): string | null {
  * that. Every address it had keeps reaching it, listed with Retire for each,
  * and its id always does. Saving moves the address first, the one change that
  * can be refused for being taken, so a refusal leaves the title as it was too.
+ *
+ * Inside a folder synced with GitHub, a document also has a file name, its
+ * name in its folder here and on GitHub, and each of the three says in one
+ * line what changing it changes. Only its editors may rename its file, so
+ * anybody else is shown it as the address is shown to all but its owner; the
+ * server judges the name, and its refusal is said under the field. The
+ * file is renamed after the address and before the title, each refusal
+ * staying with its own field, so a refused name leaves the title unsaved.
  */
 export function RenameDialog({
   docId,
@@ -42,6 +51,9 @@ export function RenameDialog({
   address,
   owner = false,
   builtIn = false,
+  fileName,
+  synced = false,
+  fileEditor = false,
   onClose,
   onRenamed,
   onAddress,
@@ -54,6 +66,12 @@ export function RenameDialog({
   owner?: boolean;
   /** Filed in Built in, which keeps its catalogue's addresses. */
   builtIn?: boolean;
+  /** Its file name, inside a folder synced with GitHub; absent before it first has one. */
+  fileName?: string;
+  /** Inside a folder synced with GitHub (SPEC §27): it has a file name to show and change, and every line says what changes on GitHub. */
+  synced?: boolean;
+  /** One of its editors, who alone may change its file name; anybody else sees it read-only. */
+  fileEditor?: boolean;
   onClose: () => void;
   /** After the server has taken it. A member's own record follows by itself; this is for anything that does not. */
   onRenamed?: (title: string) => void;
@@ -63,6 +81,7 @@ export function RenameDialog({
   const formId = useId();
   const titleId = useId();
   const addressId = useId();
+  const fileId = useId();
   const aliasesId = useId();
   const field = useRef<HTMLInputElement | null>(null);
   const [value, setValue] = useState(title);
@@ -81,12 +100,18 @@ export function RenameDialog({
   const [bookFailed, setBookFailed] = useState(false);
   const [retiring, setRetiring] = useState<string | null>(null);
   const [retireRefused, setRetireRefused] = useState<string | null>(null);
+  // Its file name now, which a save renames, and the name in the field.
+  const [file, setFile] = useState(fileName ?? "");
+  const [fileValue, setFileValue] = useState(fileName ?? "");
+  const [fileRefused, setFileRefused] = useState<string | null>(null);
 
   const next = value.trim();
   const problem = titleProblem(value);
   const titleChanged = next !== title.trim();
   const addressChanged = movable && target !== current;
-  const ready = problem === null && (titleChanged || addressChanged) && (!addressChanged || check.ok);
+  const fileNext = fileValue.trim();
+  const fileChanged = synced && fileEditor && fileNext !== file;
+  const ready = problem === null && (titleChanged || addressChanged || fileChanged) && (!addressChanged || check.ok);
 
   // After the dialog's own focus, which goes to its first control: renaming
   // starts in the field, with the old title ready to be typed over.
@@ -115,6 +140,11 @@ export function RenameDialog({
   const retitle = (raw: string) => {
     setValue(raw);
     setRefused(null);
+  };
+
+  const refile = (raw: string) => {
+    setFileValue(raw);
+    setFileRefused(null);
   };
 
   const readdress = (raw: string, byHand = true) => {
@@ -148,6 +178,7 @@ export function RenameDialog({
     setBusy(true);
     setRefused(null);
     setAddressRefused(null);
+    setFileRefused(null);
     try {
       if (addressChanged) {
         try {
@@ -160,6 +191,17 @@ export function RenameDialog({
           // Taken since it was checked: said where the check is said.
           if (isTaken(e)) check.settle(target, { status: "taken" });
           else setAddressRefused((e as Error).message);
+          setBusy(false);
+          return;
+        }
+      }
+      if (fileChanged) {
+        try {
+          const renamed = await renameFileOf(docId, fileNext);
+          setFile(renamed.fileName);
+          setFileValue(renamed.fileName);
+        } catch (e) {
+          setFileRefused((e as Error).message);
           setBusy(false);
           return;
         }
@@ -218,7 +260,7 @@ export function RenameDialog({
             </span>
           ) : (
             <span id={`${titleId}-note`} className="field-hint">
-              Links to it keep working.
+              {synced ? RENAME_LINES.title : "Links to it keep working."}
             </span>
           )}
         </div>
@@ -228,12 +270,48 @@ export function RenameDialog({
           </p>
         ) : null}
 
+        {synced && fileEditor ? (
+          <div className="field">
+            <label className="field-label" htmlFor={fileId}>
+              File name
+            </label>
+            <input
+              id={fileId}
+              className="input mono"
+              value={fileValue}
+              spellCheck={false}
+              autoCapitalize="none"
+              autoComplete="off"
+              autoCorrect="off"
+              aria-invalid={fileRefused ? true : undefined}
+              aria-describedby={`${fileId}-note`}
+              onChange={(event) => refile(event.target.value)}
+            />
+            {fileRefused ? (
+              <span className="field-error" role="alert">
+                {fileRefused}
+              </span>
+            ) : null}
+            <span id={`${fileId}-note`} className="field-hint">
+              {RENAME_LINES.fileName}
+            </span>
+          </div>
+        ) : synced ? (
+          <div className="field">
+            <span className="field-label">File name</span>
+            <span className="address-readonly mono">{file}</span>
+            <span className="field-hint">{RENAME_LINES.fileName}</span>
+            <span className="field-hint">{FILE_NAME_EDITORS}</span>
+          </div>
+        ) : null}
+
         {movable ? (
           <div className="field">
             <label className="field-label" htmlFor={addressId}>
               Address
             </label>
             <AddressField id={addressId} value={target} status={check} onChange={readdress} />
+            {synced ? <span className="field-hint">{RENAME_LINES.address}</span> : null}
             {addressRefused ? (
               <span className="field-error" role="alert">
                 {addressRefused}
@@ -267,6 +345,7 @@ export function RenameDialog({
             <span className="address-readonly mono">
               {window.location.host}/d/{current}
             </span>
+            {synced ? <span className="field-hint">{RENAME_LINES.address}</span> : null}
             <span className="field-hint">{builtIn ? "A built-in keeps its catalogue address." : OWNER_ONLY}</span>
           </div>
         )}

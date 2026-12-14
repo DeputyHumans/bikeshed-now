@@ -1,0 +1,18 @@
+{
+  "$comment": "A step list a search found failing, replayed through the convergence fuzz's runSeed(seed, steps): the seed draws the world and the answers at the end, and the steps are as they were drawn, so a change to what a seed draws never loses what this found. A loose page's version read as holding a picture another page writes, the fuzz reading its record before the dead pass's write-ahead was settled. Fixed in these checks: the record is read as that write-ahead settles it (ruling 5a-R51).",
+  "seed": 93001502,
+  "found": "after step 11 (crash-ref): l1's version holds docs/img/s1.png, which l2 writes, and its record holds no copy of it",
+  "steps": [
+    {"k": "gh-twin", "to": "docs/n1.md", "pair": "N1.md", "name": "n1", "twin": "n2", "tok": "t3", "hook": false},
+    {"k": "gh-delete", "ids": ["bd", "l1", "s2"], "hook": true},
+    {"k": "gh-twin", "of": "docs/a.md", "to": "docs/A.md", "name": "n4", "tok": "t5", "hook": true},
+    {"k": "bs-editor-open", "id": "bm"},
+    {"k": "crash-on", "key": "docs/n4", "dt": 180000},
+    {"k": "race-move", "id": "l1", "folder": "guides", "dt": 5000},
+    {"k": "bs-unplace", "id": "s1", "folder": "guides"},
+    {"k": "crash", "after": 4, "dt": 5000},
+    {"k": "op", "op": "putBack", "root": "hb"},
+    {"k": "gh-ignore", "add": "/ben/img/s2.png", "hook": false},
+    {"k": "crash-ref", "dt": 180000}
+  ]
+}

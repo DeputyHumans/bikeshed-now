@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // A document's details: how long it is, when it was made and last updated, by whom and through what, and every version (SPEC §4, §17).
 
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Person } from "./Person";
 import { Modal } from "./Modal";
 import { expiryMs, formatDay, isExpired } from "../expiry";
 import { formatTimestamp } from "../firestore";
+import { commitUrl, githubAvailability } from "../github";
 import { originOfVersion, viaOf } from "../provenance";
 import { readingTime } from "../readingTime";
 import { currentSummary } from "../workspace/tree";
@@ -26,7 +28,7 @@ import type { DocMeta, DocVersion, PublicDoc } from "../types";
 
 const ORIGIN: Record<string, string> = { upload: "uploaded", edit: "published from the editor", fork: "made as a fork" };
 
-function Who({ uid, email, via }: { uid?: string | null; email: string | null | undefined; via: string | null }) {
+function Who({ uid, email, via, channel }: { uid?: string | null; email: string | null | undefined; via: string | null; channel?: string | null }) {
   if (!email && !via) return null;
   return (
     <>
@@ -37,7 +39,24 @@ function Who({ uid, email, via }: { uid?: string | null; email: string | null | 
         </>
       ) : null}
       {via ? " " : ""}
-      <ViaBadge via={via} title={`Published through ${via}, not by a person in the browser`} />
+      <ViaBadge via={via} channel={channel} title={`Published through ${via}, not by a person in the browser`} />
+    </>
+  );
+}
+
+/** The commit a version came from, short, and a link to it on GitHub where the repository and its address are known. */
+function Commit({ sha, href }: { sha: string; href: string | null }) {
+  const short = sha.slice(0, 7);
+  return (
+    <>
+      {" · commit "}
+      {href ? (
+        <a href={href} target="_blank" rel="noreferrer">
+          {short}
+        </a>
+      ) : (
+        <code>{short}</code>
+      )}
     </>
   );
 }
@@ -56,8 +75,14 @@ export function DetailsPanel({
   uses,
   madeFrom,
   design,
+  githubRepo,
+  emailLower,
   onClose,
 }: {
+  /** The repository the document syncs with, when its root is known: a version's commit that went through its connection links there. */
+  githubRepo?: string | null;
+  /** Whose answer GitHub's address is asked as (it is kept per account). */
+  emailLower?: string;
   /** A template's uses, for its owner alone: a number, never names (SPEC §26). */
   uses?: number;
   /** For its owner: the template it was made from, linked while they can still read it. */
@@ -83,6 +108,23 @@ export function DetailsPanel({
   onClose: () => void;
 }) {
   const reading = readingTime(words);
+  // A version names the connection its commit went through, never the repository: its commit is in the root's repository while
+  // that is the connection the document syncs through now, or when it names none, made before versions kept it (ruling 5a-R9).
+  const syncConn = meta?.sync?.conn ?? null;
+  const linkable = (v: DocVersion) => Boolean(v.github?.commit) && (v.github?.conn === undefined || v.github.conn === syncConn);
+  // GitHub's web address, asked for only where a commit is to be linked: a version that names one, in a repository we know.
+  const linking = Boolean(githubRepo) && versions.some(linkable);
+  const [web, setWeb] = useState<string | null>(null);
+  useEffect(() => {
+    if (!linking) return;
+    let live = true;
+    void githubAvailability(emailLower ?? "").then((answer) => {
+      if (live) setWeb(answer.web);
+    });
+    return () => {
+      live = false;
+    };
+  }, [linking, emailLower]);
   // The card's answer: the current version's publish, which a rename does not move.
   const summary = meta ? currentSummary(meta) : null;
   const latest = summary?.latest ?? null;
@@ -117,7 +159,7 @@ export function DetailsPanel({
           {latest ? (
             <>
               {` (${latest.version})`}
-              <Who email={latest.byEmail} via={viaOf(latest)} />
+              <Who email={latest.byEmail} via={viaOf(latest)} channel={latest.channel} />
             </>
           ) : null}
         </dd>
@@ -191,7 +233,8 @@ export function DetailsPanel({
                   </span>
                   <span className="details-how">
                     {how ?? "published"}
-                    <Who uid={v.publishedBy?.uid} email={v.publishedByEmail} via={viaOf(v.publishedBy)} />
+                    <Who uid={v.publishedBy?.uid} email={v.publishedByEmail} via={viaOf(v.publishedBy)} channel={v.publishedBy?.channel} />
+                    {v.github?.commit ? <Commit sha={v.github.commit} href={githubRepo && web && linkable(v) ? commitUrl(web, githubRepo, v.github.commit) : null} /> : null}
                   </span>
                   {length ? <span className="caption">{length}</span> : null}
                   <span className="activity-when">{formatTimestamp(v.publishedAt)}</span>

@@ -301,6 +301,22 @@ describe("useDocument version selection", () => {
     expect(view.result.current.format).toBe("markdown");
   });
 
+  it("says when the format is as known as it will be: once the version is read, or its read answered with none", async () => {
+    let answer!: (value: DocVersion | null) => void;
+    firestore.getVersion.mockImplementation(() => new Promise<DocVersion | null>((done) => { answer = done; }));
+    const view = open({ k: "", uid: "owner", settled: true });
+    act(() => publish(documentAt("v1")));
+    expect(view.result.current.formatSettled).toBe(false);
+    await act(async () => answer(null));
+    // Nothing to wait for any more: the format stays the fallback, and is not claimed as known.
+    expect(view.result.current.formatSettled).toBe(true);
+    expect(view.result.current.formatReady).toBe(false);
+    act(() => publish(documentAt("v2")));
+    expect(view.result.current.formatSettled).toBe(false);
+    await act(async () => answer(revision("v2", "markdown")));
+    expect([view.result.current.formatSettled, view.result.current.formatReady, view.result.current.format]).toEqual([true, true, "markdown"]);
+  });
+
   it("ignores old version replies after the head advances, including an old failure", async () => {
     const replies = new Map<string, { resolve: (value: DocVersion) => void; reject: (error: Error) => void }>();
     firestore.getVersion.mockImplementation((_doc: string, v: string) => new Promise<DocVersion>((resolve, reject) => { replies.set(v, { resolve, reject }); }));

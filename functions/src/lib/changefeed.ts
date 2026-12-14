@@ -145,6 +145,16 @@ export async function describeEvents(
       }
       case "fork.created":
         break;
+      case "file.renamed": {
+        // A file's name, from one to the other, apart from its title: the
+        // name it has in its folder and on GitHub (SPEC §27, ADR 0053). None
+        // before its first.
+        const d = (v.data ?? {}) as { from?: unknown; to?: unknown };
+        item.from = typeof d.from === "string" ? d.from : null;
+        item.to = typeof d.to === "string" ? d.to : null;
+        item.by = actor?.uid ? await emailOf(actor.uid) : null;
+        break;
+      }
       default:
         Object.assign(item, v.data ?? {});
         item.by = actor?.uid ? await emailOf(actor.uid) : null;

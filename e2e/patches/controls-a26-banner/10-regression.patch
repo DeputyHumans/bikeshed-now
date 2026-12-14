@@ -1,9 +1,9 @@
 --- a/app/src/pages/DocViewer.tsx
 +++ b/app/src/pages/DocViewer.tsx
-@@ -1546,7 +1546,7 @@
-         </div>
-       ) : null}
+@@ -1602,7 +1602,7 @@ export function DocViewer({
        <ViewerBanners
+         sync={syncBannerShown}
+         leftBehind={leftBehind}
 -        trashed={trashed && isOwner ? { onRestore: restoreTrashed, kind } : null}
 +        trashed={null}
          unpublished={

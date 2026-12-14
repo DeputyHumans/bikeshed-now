@@ -1,0 +1,13 @@
+diff --git a/functions/src/endpoints/github.ts b/functions/src/endpoints/github.ts
+index 962f1ae2..ac442150 100644
+--- a/functions/src/endpoints/github.ts
++++ b/functions/src/endpoints/github.ts
+@@ -31,7 +31,7 @@ const FULL_SHA = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+  * A login as GitHub gives one: a letter or digit, then letters, digits, hyphens and underscores, at most 39 in all, and a bot's
+  * `[bot]` after them. The underscore is an Enterprise Managed User's, whose login is `handle_shortcode`.
+  */
+-const LOGIN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,38}(?:\[bot\])?$/;
++const LOGIN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}(?:\[bot\])?$/;
+ /** The branches Bikeshed opens a conflict's pull request from; a pull request from any other is not its business. */
+ const PULL_BRANCH_PREFIX = "bikeshed/";
+ /** How many pull requests' closers a connection keeps, newest first. */

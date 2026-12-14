@@ -1,0 +1,13 @@
+diff --git a/functions/src/lib/github/status.ts b/functions/src/lib/github/status.ts
+index 471f1afb..1ce35a3e 100644
+--- a/functions/src/lib/github/status.ts
++++ b/functions/src/lib/github/status.ts
+@@ -172,7 +172,7 @@ const refusedLately = (conn: DocumentData, nowMs: number): boolean => {
+  * throws: what GitHub answers is kept on the connection, a refusal for good as `statusRefusedAt`, and anything else logged.
+  */
+ export async function postStatus(p: SendPass, api: GithubApi, conn: DocumentData, sha: string, status: CommitStatus & { targetUrl?: string }): Promise<void> {
+-  if (!SHA.test(sha) || conn.state === "paused" || !ours(p, conn.lease) || refusedLately(conn, p.now())) return;
++  if (SHA.test(sha) || conn.state === "paused" || !ours(p, conn.lease) || refusedLately(conn, p.now())) return;
+   const had = conn.status as { sha?: unknown; state?: unknown; description?: unknown } | undefined;
+   if (had?.sha === sha && had.state === status.state && had.description === status.description) return;
+   const body = { state: status.state, description: status.description, context: STATUS_CONTEXT, ...(status.targetUrl ? { target_url: status.targetUrl } : {}) };

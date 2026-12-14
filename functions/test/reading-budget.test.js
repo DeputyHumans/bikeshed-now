@@ -8,6 +8,7 @@ const { join } = require("node:path");
 
 const { READ_PARSE_CHARS, STOPS_EARLY, TOO_COMPLEX, UNREADABLE, readingMarkdown, stripForReading } = require("../lib/lib/markdown/reading.js");
 const { LADDER, budgetedReading } = require("../lib/lib/markdown/budget.js");
+const { SLACK } = require("./slack.js");
 
 const ROOT = join(__dirname, "..", "..");
 const PLACE = { origin: "https://bikeshed.example", docId: "plan", versionId: "v1", entry: "index.html", k: null };
@@ -114,7 +115,8 @@ test("an attempt over its memory is stopped, and a shorter one is read", async (
 test("a page no part of which can be read reads as unreadable, with what the strip counted, and never throws", async () => {
   // Deep enough to overflow the converter's stack, and shorter than every rung, so only the first is tried.
   const html = `<script>x()</script>${"<div>".repeat(10_000)}deep`;
-  const { result: reading, seen } = await warnings(() => budgetedReading(html, PLACE));
+  const ladder = LADDER.map((rung) => ({ ...rung, ms: rung.ms * SLACK }));
+  const { result: reading, seen } = await warnings(() => budgetedReading(html, PLACE, ladder));
   assert.deepEqual(seen, ["reading: over budget error"]);
   assert.deepEqual(reading, { body: "", leftOut: { ...none(), scripts: 1 }, warnings: [UNREADABLE], cut: true });
 });

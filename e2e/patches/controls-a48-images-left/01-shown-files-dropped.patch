@@ -1,0 +1,13 @@
+diff --git a/functions/src/lib/github/arrive.ts b/functions/src/lib/github/arrive.ts
+index 9ae01cd0..c74b61d8 100644
+--- a/functions/src/lib/github/arrive.ts
++++ b/functions/src/lib/github/arrive.ts
+@@ -552,7 +552,7 @@ async function readLoose(run: ArriveContext, unit: Unit, reserved: string | unde
+   };
+   const sizeOf = (path: string) => run.read.github.get(path)?.size ?? 0;
+   const room_ = versionRoom(1, run.read.github.get(unit.page)?.size ?? pageData.length, { files: MAX_BUNDLE_FILES, bytes: MAX_VERSION_BYTES, fileCap: run.fileCap }, sizeOf);
+-  const shown = await scanShown(unit.page, pageData.toString("utf8"), async (path) => (await one(path))?.toString("utf8") ?? null, run.read.github, run.mapping.path, run.eligible, room_.admit);
++  const shown = (await scanShown(unit.page, pageData.toString("utf8"), async (path) => (await one(path))?.toString("utf8") ?? null, run.read.github, run.mapping.path, run.eligible, room_.admit)).filter(() => false);
+   if (late) return { late: true };
+   if (room !== null && room_.bytes() > room) return { full: true };
+   let carried: string[] = [];

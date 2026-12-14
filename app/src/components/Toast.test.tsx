@@ -152,3 +152,40 @@ describe("an action that names a status", () => {
     expect(button.hasAttribute("data-icon")).toBe(false);
   });
 });
+
+describe("its timers", () => {
+  it("leaves none running once the provider is gone, so none fires into a tree that isn't there", () => {
+    // A timer firing after its test's page was torn down is an unhandled error the run fails on, and in the app it would update a
+    // provider that is gone.
+    vi.useFakeTimers();
+    let api!: ReturnType<typeof useToast>;
+    function Probe() {
+      api = useToast();
+      return null;
+    }
+    const { unmount } = render(
+      <ToastProvider>
+        <Probe />
+      </ToastProvider>,
+    );
+    const before = vi.getTimerCount();
+    act(() => {
+      api.error("Couldn’t save.");
+      api.show("Saved.");
+      api.show("“Q3 plan” is in the Trash.", { label: "Undo", onSelect: () => {} });
+    });
+    expect(vi.getTimerCount()).toBe(before + 3);
+    unmount();
+    expect(vi.getTimerCount()).toBe(before);
+  });
+
+  it("clears a toast's timer when it is dismissed", () => {
+    vi.useFakeTimers();
+    const toast = mount();
+    const before = vi.getTimerCount();
+    act(() => toast.error("Couldn’t save."));
+    expect(vi.getTimerCount()).toBe(before + 1);
+    act(() => screen.getByRole("button", { name: "Dismiss" }).click());
+    expect(vi.getTimerCount()).toBe(before);
+  });
+});

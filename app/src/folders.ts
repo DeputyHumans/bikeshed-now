@@ -80,6 +80,16 @@ export interface FilingOutcome {
   gains: AccessShift[];
   loses: AccessShift[];
   dryRun: boolean;
+  /**
+   * A dry run into a synced folder. Filing somebody else's document there,
+   * giving its people access: `through`, the folder it would sync through
+   * instead, its home or an older listing; or else whether that folder's
+   * repository would withhold it, by the send's own rule. Moving one's own
+   * there: `withheld: false`, since it goes with its folder; Move's own words
+   * (`moveWords`) say that already, so it shows nothing of this answer.
+   * `paused` while GitHub sync is turned off (SPEC §27).
+   */
+  github?: { withheld: boolean; paused?: true } | { through: string };
 }
 
 /**
@@ -105,6 +115,16 @@ export function renameItem(
   name: string,
 ): Promise<{ ok: true }> {
   return organize({ kind, id, op: "rename", name });
+}
+
+/**
+ * Rename a synced document's file, its name in its folder here and on GitHub
+ * (SPEC §27): the server judges the name and refuses one in its own words,
+ * which the Rename dialog shows as they come; a 403 among them, which says
+ * that only its editors may.
+ */
+export function renameFileOf(docId: string, name: string): Promise<{ fileName: string }> {
+  return post("/organize", { kind: "doc", id: docId, op: "fileName", name }, { speaks: true });
 }
 
 /**

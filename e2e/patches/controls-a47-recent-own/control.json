@@ -1,0 +1,14 @@
+{
+  "oracle": "A47.1 Recent marks a version GitHub brought in as new for the folder's owner, though it carries the owner's address",
+  "what": "Recent counts a version by its address alone (app/src/workspace/recent.ts publishedBy ignores the channel), so a version a sync pass brought in from GitHub reads as the owner's own and is never new to them",
+  "target": {
+    "spec": "e2e/specs/functional/a47-github-inbound.spec.mjs",
+    "case": "A47.1 GitHub's changes come home through the pages: an edit is a new version Recent, Details and the comments banner say came from GitHub, one made while the editor is open waits until it is closed and the document opened again, a rename with an edit moves the document, a change on both sides overwrites neither, a removal trashes, a mass removal stops at the breaker until Put them back on GitHub, and a deleted branch pauses the folder"
+  },
+  "stack": [
+    "--github-fake"
+  ],
+  "expect": {
+    "message": "is nobody's own in the browser"
+  }
+}

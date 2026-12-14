@@ -45,6 +45,7 @@ import { syncPublicProjection } from "./publicdoc";
 import { loadReadAccess } from "./reach";
 import { resolveMarking } from "./marking";
 import { syncPresenceAccess } from "./presence";
+import { inheritedMarker } from "./github/marker";
 import { CREATE_ONLY, NameTaken, claimDocument, isPreconditionFailure, placeNewDocument } from "./publish";
 import { ADDRESS_BUDGET_SPENT, BAD_ADDRESS, RESERVED_ADDRESS, TAKEN, addressOf, asDocId, docRef as docRefOf, isReservedAddress, resolveDoc, spendAddressCheck, type DocId, type ResolvedDoc } from "./address";
 
@@ -295,6 +296,8 @@ export async function forkDocument(input: ForkInput): Promise<ForkResult | Refus
     ...emptyGrants(),
     ...membership,
     folderId: target.id,
+    // Inside a synced tree, its marker from the same resolved target as its membership; outside one, nothing (SPEC §27).
+    ...inheritedMarker(docId, { sync: target.marker }, null),
     ...kindField(kind),
     // A template made since its AGENTS.md's parts were tagged is told when they are not (§26, ADR 0049).
     ...(kind === "template" ? { agentsTagged: true } : {}),

@@ -1,0 +1,13 @@
+diff --git a/functions/src/email/notify.ts b/functions/src/email/notify.ts
+index 9b7cec35..07f3a697 100644
+--- a/functions/src/email/notify.ts
++++ b/functions/src/email/notify.ts
+@@ -124,7 +124,7 @@ export async function claimPauseMail(db: Db, uid: string, folderId: string, now
+     if (!email) return null;
+     const had = (data.githubPauseMailedAt as Record<string, number> | undefined) || {};
+     const last = had[folderId];
+-    if (typeof last === "number" && now - last < PAUSE_MAIL_WINDOW_MS) return null;
++    if (typeof last === "number" && now - last < 0) return null;
+     const kept: Record<string, number> = { [folderId]: now };
+     for (const [id, at] of Object.entries(had)) {
+       if (id !== folderId && now - Number(at) < PAUSE_MAIL_WINDOW_MS) kept[id] = Number(at);

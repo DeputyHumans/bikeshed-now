@@ -176,6 +176,7 @@ export async function useTemplate(args: {
     title,
     folderId: target.id,
     parentMembership: target.membership,
+    parentMarker: target.marker,
     ...(args.docId ? { docId: args.docId } : {}),
     ...(args.note && !unpublished ? { note: args.note } : {}),
   });

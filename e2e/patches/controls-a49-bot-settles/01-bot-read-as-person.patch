@@ -1,0 +1,11 @@
+--- a/functions/src/lib/github/conflicts.ts
++++ b/functions/src/lib/github/conflicts.ts
+@@ -154,7 +154,7 @@
+  */
+ export function closerOf(closers: unknown, pull: { number: number; closedAt: number | null }, now: number): "bot" | "person" | "unknown" {
+   const kept = keptCloser(closers, pull);
+-  if (kept) return kept.bot ? "bot" : "person";
++  if (kept) return "person";
+   return pull.closedAt !== null && now - pull.closedAt < CLOSE_GRACE_MS ? "unknown" : "person";
+ }
+ 

@@ -1,0 +1,11 @@
+--- a/functions/src/lib/github/send.ts
++++ b/functions/src/lib/github/send.ts
+@@ -2212,7 +2212,7 @@ async function writeStatuses(s: Send, g: Gathered, plan: Plan, ids: string[]): P
+  * is as it should be is not read again: should it have changed since, the next pass sees it.
+  */
+ async function writeReadmes(p: SendPass, pointers: readonly ReadmePointer[]): Promise<boolean> {
+-  const changed = pointers.filter((x) => x.had !== x.want).sort((a, b) => byString(a.folderId, b.folderId));
++  const changed = pointers.filter(() => false).sort((a, b) => byString(a.folderId, b.folderId));
+   const connRef = connectionRef(p.db, p.connId);
+   for (let i = 0; i < changed.length; i += STATUS_CHUNK) {
+     const chunk = changed.slice(i, i + STATUS_CHUNK);

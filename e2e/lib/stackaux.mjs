@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-// A stack's aux process: the gate service, the RTDB latency proxy and the Storage shim, on ports of the stack's block, with an HTTP control port (SPEC §4, §12, §16).
+// A stack's aux process: the gate service, the RTDB latency proxy, the Storage shim and the fake GitHub, on ports of the stack's block, with an HTTP control port (SPEC §4, §12, §16, §27).
 
 /**
  *   node e2e/lib/stackaux.mjs --control <port> [--rtdb-proxy <port> --upstream <port>]
  *                             [--storage-shim <port> --storage-upstream <port>]
+ *                             [--github-fake <port> --github-config <file>]
  *
  * Started by startStack (lib/stack.mjs) for a stack built with `--gates`
- * (or any amplify-* patch set), `--rtdb-proxy` or `--storage-shim`, never by
- * hand. Detached,
+ * (or any amplify-* patch set), `--rtdb-proxy`, `--storage-shim` or
+ * `--github-fake`, never by hand. Detached,
  * in its own process group, carrying the stack's provenance mark, under the
  * egress guard, its output in logs/aux.log. Teardown stops it with the
  * stack; it is one of the stack's essential processes, so a stack whose aux
@@ -26,7 +27,9 @@
  *   - GET /storage-shim/stats[?since=<seq>]: the Storage shim's counters and
  *     the decisions it kept after that seq (storageShim(target).stats() in
  *     lib/storage-shim.mjs);
- *   - GET /health: {ok, pid, gates, proxy, storageShim}.
+ *   - /github-fake/…: the fake GitHub's scenarios (lib/github-fake.mjs
+ *     githubFake(target));
+ *   - GET /health: {ok, pid, gates, proxy, storageShim, githubFake}.
  *
  * The RTDB proxy (lib/proxy.mjs startProxy, raw TCP, a FIFO per direction)
  * listens on the block role `rtdbProxy` and forwards to the Database
@@ -46,6 +49,13 @@
  * stack's function workers dial it (its preload), and it judges every
  * ifGenerationMatch write and copy under one lock per object, refusing a
  * second create-only one with 412, as Cloud Storage does.
+ *
+ * The fake GitHub (lib/github-fake.mjs startGithubFake, HTTP) listens on the
+ * block role `githubFake`: GitHub's sign-in and install pages and the REST
+ * routes the github function calls, which the stack's functions reach through
+ * BIKESHED_GITHUB_API_BASE and BIKESHED_GITHUB_WEB_BASE. It reads the App's
+ * public key and the rest of its configuration from `--github-config`, a file
+ * in the stack's tree.
  */
 
 import { createServer } from "node:http";
@@ -54,6 +64,7 @@ import { fileURLToPath } from "node:url";
 import { createGateService } from "./gates.mjs";
 import { startProxy } from "./proxy.mjs";
 import { startStorageShim } from "./storage-shim.mjs";
+import { readGithubFakeConfig, startGithubFake } from "./github-fake.mjs";
 
 /** The most delay a direction may be given (a minute: more is a stalled stack, not latency). */
 export const LATENCY_MAX_MS = 60_000;
@@ -100,19 +111,23 @@ export function checkDelay(value, what) {
 
 /**
  * Start the aux services in this process. `proxy` and `storageShim` are
- * each {listenPort, upstreamPort} or null. Resolves {controlPort, proxy,
- * gates, storageShim, close()}.
+ * each {listenPort, upstreamPort} or null; `githubFake` is {listenPort,
+ * config} or null. Resolves {controlPort, proxy, gates, storageShim,
+ * githubFake, close()}.
  */
-export async function startAux({ controlPort, host = "127.0.0.1", proxy = null, storageShim = null, log = (o) => process.stdout.write(`${JSON.stringify({ t: new Date().toISOString(), ...o })}\n`) } = {}) {
+export async function startAux({ controlPort, host = "127.0.0.1", proxy = null, storageShim = null, githubFake = null, log = (o) => process.stdout.write(`${JSON.stringify({ t: new Date().toISOString(), ...o })}\n`) } = {}) {
   if (!Number.isInteger(controlPort) || controlPort < 0) throw new Error("startAux: controlPort is a port number");
   const gates = createGateService({ log: (e) => log({ kind: "gate", ...e }) });
   // rewriteHost: every control message (the handshake, a reset) names the proxy, so a page's later connections come back through it (lib/proxy.mjs).
   const tcp = proxy ? await startProxy({ upstreamPort: proxy.upstreamPort, listenPort: proxy.listenPort, listenHost: host, up: 0, down: 0, rewriteHost: true }) : null;
   let shim = null;
+  let fake = null;
   try {
     shim = storageShim ? await startStorageShim({ listenPort: storageShim.listenPort, host, upstreamPort: storageShim.upstreamPort, log: (e) => log(e) }) : null;
+    fake = githubFake ? await startGithubFake({ listenPort: githubFake.listenPort, host, config: githubFake.config, log: (e) => log(e) }) : null;
   } catch (err) {
     await tcp?.close();
+    await shim?.close();
     throw err;
   }
   const delay = { up: 0, down: 0 };
@@ -120,7 +135,15 @@ export async function startAux({ controlPort, host = "127.0.0.1", proxy = null, 
     if (gates.handle(req, res)) return;
     const path = (req.url ?? "").split("?")[0];
     if (path === "/health" && req.method === "GET") {
-      send(res, 200, { ok: true, pid: process.pid, gates: true, proxy: tcp ? { port: tcp.port, upstream: proxy.upstreamPort, delay: { ...delay } } : null, storageShim: shim ? { port: shim.port, upstream: shim.upstream.port } : null });
+      send(res, 200, { ok: true, pid: process.pid, gates: true, proxy: tcp ? { port: tcp.port, upstream: proxy.upstreamPort, delay: { ...delay } } : null, storageShim: shim ? { port: shim.port, upstream: shim.upstream.port } : null, githubFake: fake ? fake.health() : null });
+      return;
+    }
+    if (path === "/github-fake" || path.startsWith("/github-fake/")) {
+      if (!fake) {
+        req.resume();
+        return send(res, 404, { error: "this stack has no fake GitHub (--github-fake)" });
+      }
+      fake.control(req, res);
       return;
     }
     if (path === "/storage-shim/stats" && req.method === "GET") {
@@ -173,21 +196,24 @@ export async function startAux({ controlPort, host = "127.0.0.1", proxy = null, 
   } catch (err) {
     await tcp?.close();
     await shim?.close();
+    await fake?.close();
     throw err;
   }
   const bound = server.address().port;
-  log({ kind: "ready", control: bound, proxy: tcp ? { port: tcp.port, upstream: proxy.upstreamPort } : null, storageShim: shim ? { port: shim.port, upstream: shim.upstream.port } : null });
+  log({ kind: "ready", control: bound, proxy: tcp ? { port: tcp.port, upstream: proxy.upstreamPort } : null, storageShim: shim ? { port: shim.port, upstream: shim.upstream.port } : null, githubFake: fake ? { port: fake.port } : null });
   return {
     controlPort: bound,
     proxy: tcp,
     gates,
     storageShim: shim,
+    githubFake: fake,
     close: async () => {
       gates.close();
       server.closeAllConnections?.();
       await new Promise((r) => server.close(() => r()));
       await tcp?.close();
       await shim?.close();
+      await fake?.close();
     },
   };
 }
@@ -200,6 +226,8 @@ async function main() {
       upstream: { type: "string" },
       "storage-shim": { type: "string" },
       "storage-upstream": { type: "string" },
+      "github-fake": { type: "string" },
+      "github-config": { type: "string" },
     },
   });
   const port = (v, what) => {
@@ -210,7 +238,8 @@ async function main() {
   const controlPort = port(values.control, "control");
   const proxy = values["rtdb-proxy"] ? { listenPort: port(values["rtdb-proxy"], "rtdb-proxy"), upstreamPort: port(values.upstream, "upstream") } : null;
   const storageShim = values["storage-shim"] ? { listenPort: port(values["storage-shim"], "storage-shim"), upstreamPort: port(values["storage-upstream"], "storage-upstream") } : null;
-  const aux = await startAux({ controlPort, proxy, storageShim });
+  const githubFake = values["github-fake"] ? { listenPort: port(values["github-fake"], "github-fake"), config: readGithubFakeConfig(values["github-config"]) } : null;
+  const aux = await startAux({ controlPort, proxy, storageShim, githubFake });
   const stop = async (sig) => {
     process.stdout.write(`${JSON.stringify({ t: new Date().toISOString(), kind: "stop", signal: sig })}\n`);
     await aux.close().catch(() => undefined);

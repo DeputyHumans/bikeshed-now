@@ -22,14 +22,15 @@ import { rememberDesign } from "./recent-designs";
 import * as admin from "firebase-admin";
 import { syncPublicProjection } from "./publicdoc";
 import { randomUUID } from "node:crypto";
-import { FieldValue } from "firebase-admin/firestore";
+import { FieldValue, type WriteBatch } from "firebase-admin/firestore";
 import { removeDraftSnapshot, retireLiveSession } from "./draft";
+import { addEvent, eventActor } from "./events";
 import { assertWriteAuthority, WriteAuthorityError } from "./writeAuthority";
 import { MAX_BUNDLE_BYTES, MAX_BUNDLE_FILES, MAX_VERSION_BYTES, bucketName } from "../config";
 import { isStageable, storeStaged, type StagedFile, type StagingBucket } from "./staging";
 import { emptyGrants } from "./access";
 import type { Actor } from "./actor";
-import { publishedViaOf } from "./versions";
+import { publishedViaOf, versionFieldsOf, type VersionFields } from "./versions";
 import { type BundleFile, type ListedFile } from "./hash";
 import {
   assertNotWithdrawing,
@@ -71,8 +72,22 @@ import {
 /** Access or expiry changed while bytes were uploading. */
 export type AuthorityRefusal = { status: 403 | 409; error: string; expired?: boolean };
 
-/** A new document's bundle is not one a version may be; said to the person, as a 400. */
-export class PublishRefusal extends Error {}
+/**
+ * A new document's bundle is not one a version may be; said to the person, as
+ * a 400. Its code says which cap or rule refused it, so a caller that is no
+ * person, a sync pass, decides by it and never by the words (SPEC §27).
+ */
+export class PublishRefusal extends Error {
+  constructor(message: string, readonly code: "too-large" | "credential" | "other" = "other") {
+    super(message);
+  }
+}
+
+/** What refused a version: over a cap, a credential in its AGENTS.md, or anything else. */
+export type RefusalCode = PublishRefusal["code"];
+
+/** A version refused for what it holds, said to whoever sent it; a refusal with no code is `other`. */
+export type Refused = { error: string; code?: RefusalCode };
 
 /** Loose files whose name two of the document's files share: which one is meant is not guessed. */
 export interface SharedNameRefusal {
@@ -96,6 +111,7 @@ import type { DesignBinding } from "./design/apply";
 import { isStoredLayout, versionObjectKey, type VersionFile } from "./storage";
 import { AGENTS_FILE, instructionsOf, templateAgentsWarnings } from "./instructions";
 import { addressRef, asDocId, docRef as docRefOf, type DocId } from "./address";
+import { inheritedMarker, type SyncMarker } from "./github/marker";
 
 type Db = admin.firestore.Firestore;
 
@@ -222,7 +238,7 @@ export function compileRevision(
   maxBytes: number,
   /** For an archive: whether the version will carry a design's stylesheet the archive does not bring. */
   designed?: boolean,
-): CompiledBundle | { error: string } {
+): CompiledBundle | Refused {
   if (extracted.format !== base.format) {
     return {
       error: `this document is ${FORMAT_NAME[base.format]}, so an update to it cannot be ${FORMAT_NAME[extracted.format]}`,
@@ -253,7 +269,7 @@ export function compileOverlay(
   overlay: readonly NextFile[],
   fallbackTitle: string,
   maxBytes: number,
-): CompiledBundle | { error: string } {
+): CompiledBundle | Refused {
   const at = pagePath(base);
   if (base.format === "markdown" && overlay.some((f) => f.rel === base.entry)) {
     return { error: `${base.entry} is made from the Markdown; send the Markdown instead` };
@@ -285,17 +301,18 @@ export function compileOverlay(
 /**
  * What a whole version may be (SPEC §24): at most 2,000 files and 500 MB, and
  * nothing over 25 MB but a picture, a film or a recording, which only an
- * upload session can have brought.
+ * upload session can have brought. Each refusal carries its code, which a
+ * revision's refusal keeps, so a sync pass reads it there too (SPEC §27).
  */
-function withinCap(compiled: CompiledBundle, maxBytes: number): CompiledBundle | { error: string } {
+function withinCap(compiled: CompiledBundle, maxBytes: number): CompiledBundle | Required<Refused> {
   const total = compiled.files.reduce((n, f) => n + sizeOf(f), 0);
-  if (total > maxBytes) return { error: `a version can be up to ${Math.round(maxBytes / 1024 / 1024)} MB in all, and this one comes to ${Math.ceil(total / 1024 / 1024)} MB` };
-  if (compiled.files.length > MAX_BUNDLE_FILES) return { error: `a version can hold ${MAX_BUNDLE_FILES} files` };
+  if (total > maxBytes) return { error: `a version can be up to ${Math.round(maxBytes / 1024 / 1024)} MB in all, and this one comes to ${Math.ceil(total / 1024 / 1024)} MB`, code: "too-large" };
+  if (compiled.files.length > MAX_BUNDLE_FILES) return { error: `a version can hold ${MAX_BUNDLE_FILES} files`, code: "too-large" };
   const big = compiled.files.find((f) => sizeOf(f) > MAX_BUNDLE_BYTES && !isStageable(f.rel));
-  if (big) return { error: `${big.rel} is over 25 MB, and only a picture, a film or a recording may be` };
+  if (big) return { error: `${big.rel} is over 25 MB, and only a picture, a film or a recording may be`, code: "too-large" };
   // Every new version passes here, so this is where an AGENTS.md holding a credential stops (§26).
   const secret = credentialRefusal(compiled.files.filter(inHand));
-  if (secret) return { error: secret };
+  if (secret) return { error: secret, code: "credential" };
   return compiled;
 }
 
@@ -349,10 +366,33 @@ export async function reviseDocument(args: {
   k?: string | null;
   editorsOnly?: boolean;
   note?: string;
-}): Promise<UpdateResult | PendingRefusal | AcceptedRefusal | StaleRefusal | EditingRefusal | AuthorityRefusal | SharedNameRefusal | { error: string }> {
+  /**
+   * Paths of the base version to leave out, with an overlay only (SPEC §27):
+   * what GitHub removed from a document. A path the version does not hold is
+   * no matter; the page is refused, since a version is never without it.
+   */
+  remove?: string[];
+  /** Recorded on the version when one is minted, and on nothing when the update is the head again (SPEC §27). */
+  versionFields?: VersionFields;
+  /** Refused as stale when the document holds a draft as the version is minted, so it never replaces one (SPEC §27). */
+  noDraft?: boolean;
+  /**
+   * A draft's storage prefix this revise lets go of (SPEC §27): that draft goes with the mint, accepted suggestions and all, and with a
+   * deduplicated revise too; any other draft refuses as `noDraft` does. Only settling a pull request asks it (lib/github/ingest.ts).
+   */
+  dropDraft?: string;
+  /**
+   * What the history says when `dropDraft` lets a draft go (`draft.dropped`, SPEC §27): written in the transaction that deletes it, so
+   * the entry is there exactly when the draft went, and a settle that keeps the draft writes none. Only with `dropDraft`.
+   */
+  dropped?: DroppedDraft;
+  /** Read and written in the transaction that makes the version current (SPEC §27); see `commitNewVersion`. */
+  alongside?: Alongside;
+}): Promise<UpdateResult | PendingRefusal | AcceptedRefusal | StaleRefusal | EditingRefusal | AuthorityRefusal | SharedNameRefusal | Refused> {
   const { docRef, baseVersion, extracted, overlay } = args;
   const docId = asDocId(docRef.id);
   if (!extracted === !overlay) throw new Error("reviseDocument takes a bundle or an overlay");
+  if (args.remove?.length && !overlay) throw new Error("reviseDocument removes files from an overlay only");
   const snap = baseVersion ? await docRef.collection("versions").doc(baseVersion).get() : null;
   const v = snap?.exists ? snap.data() ?? {} : null;
   const entry = typeof v?.entry === "string" ? safeBundleRelPath(v.entry) : null;
@@ -371,9 +411,16 @@ export async function reviseDocument(args: {
     files: extracted?.archive ? await keptByArchive(docId, baseVersion, v) : await baseFilesOf(docId, baseVersion, v),
   };
 
-  let compiled: CompiledBundle | { error: string };
+  let compiled: CompiledBundle | Refused;
   let placed: Array<{ sent: string; at: string; added?: true }> | undefined;
   if (overlay) {
+    if (args.remove?.length) {
+      // The page, and for Markdown the rendering made from it, go only with the document.
+      const page = [pagePath(base), base.entry].find((rel) => args.remove!.includes(rel));
+      if (page) return { error: `${page} is the page, and a version can't go without its page` };
+      const gone = new Set(args.remove);
+      base.files = base.files.filter((f) => !gone.has(f.rel));
+    }
     let files = overlay.files;
     if (overlay.byName) {
       const resolved = resolveLoose(base.files.map((f) => f.rel), files, base);
@@ -421,8 +468,18 @@ export async function reviseDocument(args: {
     editorsOnly: args.editorsOnly,
     baseVersion,
     ...(args.note ? { note: args.note } : {}),
+    ...(args.versionFields ? { versionFields: args.versionFields } : {}),
+    ...(args.noDraft ? { noDraft: true } : {}),
+    ...(args.dropDraft !== undefined ? { dropDraft: args.dropDraft } : {}),
+    ...(args.dropped ? { dropped: args.dropped } : {}),
+    ...(args.alongside ? { alongside: args.alongside } : {}),
   });
   if (!("versionId" in committed)) return committed;
+  // Nothing to mint: the draft it was told to let go of goes all the same, as it would have with the version.
+  if (committed.deduped && args.dropDraft !== undefined) {
+    const kept = await dropDraftAlone(args.db, docRef, baseVersion, args.dropDraft, { actor: args.actor, authorEmail: args.authorEmail, k: args.k, editorsOnly: args.editorsOnly, dropped: args.dropped });
+    if (kept) return kept;
+  }
   const warnings = await agentsWarnings(docRef, compiled.files);
   return { ...committed, ...(placed ? { placed } : {}), ...designResult(compiled), ...(warnings.length ? { warnings } : {}) };
 }
@@ -464,7 +521,7 @@ function leftOutOf(kept: readonly NextFile[], sent: ReadonlyArray<{ rel: string 
 }
 
 /** A design's next version: its files with these laid over them, compiled as a whole (§25). */
-async function reviseDesign(docId: DocId, base: BaseBundle, overlay: readonly NextFile[], title: string): Promise<CompiledBundle | { error: string }> {
+async function reviseDesign(docId: DocId, base: BaseBundle, overlay: readonly NextFile[], title: string): Promise<CompiledBundle | Refused> {
   const byRel = new Map<string, NextFile>();
   for (const f of base.files) byRel.set(f.rel, f);
   for (const f of overlay) byRel.set(f.rel, f);
@@ -550,8 +607,9 @@ export class NameTaken extends Error {
  * mean "taken", so the id gets a random suffix and `put` runs once more.
  *
  * `exact` asks for `wanted` and nothing else, as a fork given an address is
- * (SPEC §21): a name a record, a registry entry or a claim holds throws
- * `NameTaken` before anything is made, rather than a surprise suffix.
+ * (SPEC §21), and a document GitHub brought (SPEC §27): a name a record, a
+ * registry entry or a claim holds throws `NameTaken` before anything is made,
+ * rather than a surprise suffix.
  */
 export async function placeNewDocument(
   db: Db,
@@ -594,11 +652,13 @@ export interface PublishInput {
   title: string;
   folderId: string | null;
   parentMembership: Membership | null;
+  /** The folder's GitHub sync marker, from the same resolved target as `parentMembership` (SPEC §27). Required, so no caller can forget it. */
+  parentMarker: SyncMarker | null;
   marking?: unknown;
   /**
    * The id the publisher asked for, already checked with `isValidDocId`. If it
-   * is taken the document still gets made, under a suffixed id; absent, the id
-   * comes from the title.
+   * is taken the document still gets made, under a suffixed id, unless
+   * `exact`; absent, the id comes from the title.
    */
   docId?: string;
   /** What the first version says about itself, from `versionNote` (§2). */
@@ -617,6 +677,23 @@ export interface PublishInput {
   unpublished?: { template: string };
   /** What kind of item it is, when the caller says (a template); a design system is one by its compiled version. */
   kind?: "template";
+  /**
+   * With `docId`: that id and nothing else, as a document GitHub brought is
+   * made under the id reserved for it (SPEC §27). A taken id, or one a racing
+   * publish claims first in Storage, throws `NameTaken` before anything of
+   * this one is stored, instead of being given a suffix.
+   */
+  exact?: true;
+  /** Its file's name, as GitHub has it, kept as it came (SPEC §27). */
+  fileName?: string;
+  /** Recorded on its first version, as `reviseDocument`'s are on the version it mints (SPEC §27). */
+  versionFields?: VersionFields;
+  /**
+   * Writes that join the document's own batch, so they land with the
+   * document and its first version or not at all: what GitHub brought and
+   * the record of its agreement, never one without the other (SPEC §27).
+   */
+  together?: (batch: WriteBatch, versionId: string) => void;
 }
 
 export interface PublishResult {
@@ -638,17 +715,23 @@ export interface PublishResult {
  * so the viewer sandboxes the bundle's scripts until somebody with standing says
  * otherwise. The OPERATOR script (`scripts/publish.mjs`) raises it separately
  * and deliberately, with Admin credentials (SPEC §6c).
+ *
+ * A document GitHub brought (SPEC §27) is made under its reserved id
+ * (`exact`), with its file's name and its version's fields, and the record of
+ * its agreement written in its own batch (`together`). Without them a publish
+ * makes the same Firestore operations it always has (O3).
  */
 export async function publishNewDocument(
   input: PublishInput,
 ): Promise<PublishResult> {
   const { db, compiled } = input;
+  if (input.exact && input.docId === undefined) throw new Error("an exact publish names its id");
   const slug = slugify(input.title);
   const versionId = input.unpublished ? "v0" : "v1";
   const placed = withExtra(compiled, input.staged?.files ?? []);
   if ("error" in placed) throw new PublishRefusal(placed.error);
   const bounded = withinCap(placed, MAX_VERSION_BYTES);
-  if ("error" in bounded) throw new PublishRefusal(bounded.error);
+  if ("error" in bounded) throw new PublishRefusal(bounded.error, bounded.code);
   const listing = listingOf(bounded.files);
   const stored = storedRecord(listing, randomUUID());
   const { fileCount, bytes } = stored;
@@ -664,6 +747,9 @@ export async function publishNewDocument(
       if (input.copies?.length) await copyFilesInto(id, input.copies, admin.storage().bucket(bucketName()) as unknown as ForkBucket);
       if (input.staged) await storeStaged(input.staged.bucket, id, input.staged.files);
     },
+    // The claim comes first in `put`, so of two racing for one exact id the
+    // loser is refused there, having stored nothing.
+    { exact: input.exact === true },
   );
 
   const membership = computeDocMembership(
@@ -690,6 +776,9 @@ export async function publishNewDocument(
     ...emptyGrants(),
     ...membership,
     folderId: input.folderId,
+    ...(input.fileName !== undefined ? { fileName: input.fileName } : {}),
+    // Filed inside a synced tree, it is part of it from its first version (SPEC §27).
+    ...inheritedMarker(docId, { sync: input.parentMarker }, null),
     visibility: "private",
     publicEdit: false,
     trusted: false,
@@ -724,6 +813,7 @@ export async function publishNewDocument(
     ...(input.note ? { note: input.note } : {}),
     // The copy before its first publish: the change log leaves it out (lib/events.ts).
     ...(input.unpublished ? { unpublished: true } : {}),
+    ...versionFieldsOf(input.versionFields),
     ...stored,
     parentVersion: null,
     origin: "upload",
@@ -732,6 +822,7 @@ export async function publishNewDocument(
     publishedBy: input.actor,
     publishedAt: now(),
   });
+  input.together?.(batch, versionId);
   await batch.commit();
   // A design chosen for it, not inherited from its folder or template, is one its publisher applied (§25).
   if (input.binding?.reason === "chosen" && input.ownerUid) await rememberDesign(db, input.ownerUid, input.binding.id);
@@ -769,6 +860,76 @@ export interface UpdateResult {
   instructions?: { path: string; version: string };
 }
 
+/** What a settle tells the history of the draft it let go (`draft.dropped`, SPEC §27): the pull request, how it ended, whose connection, and who closed it. */
+export type DroppedDraft = { pr: number; merged: boolean; conn: string; login: string | null };
+
+/** The editors' entry for a dropped draft, in the transaction that deletes it. It mints no version and emails nobody. */
+function addDroppedDraft(tx: admin.firestore.Transaction, docRef: admin.firestore.DocumentReference, actor: Actor, d: DroppedDraft): void {
+  addEvent(tx, docRef, {
+    type: "draft.dropped",
+    audience: "editors",
+    actor: eventActor(actor),
+    data: { pr: d.pr, merged: d.merged, conn: d.conn, ...(d.login ? { login: d.login } : {}) },
+  });
+}
+
+/** Whether the document's draft is the one a revise was told to let go of (`dropDraft`, SPEC §27). */
+function dropsDraft(prefix: string | undefined, doc: admin.firestore.DocumentData | undefined): boolean {
+  const draft = doc?.draft as { storagePrefix?: unknown } | null | undefined;
+  return prefix !== undefined && draft != null && draft.storagePrefix === prefix;
+}
+
+/**
+ * A deduplicated revise told to let go of a draft (SPEC §27): that draft goes, as a commit of a draft identical to the head lets its
+ * own go, the live session retired with it, while the document is still at `base`, nobody is in the editor, and the caller may still
+ * write it, as the mint asks in its transaction (a document in the Trash included). Any other draft refuses as `noDraft` does, and a
+ * newer version as stale. Nothing when there is no draft.
+ */
+async function dropDraftAlone(
+  db: Db,
+  docRef: admin.firestore.DocumentReference,
+  base: string,
+  prefix: string,
+  who: { actor: Actor; authorEmail: string; k?: string | null; editorsOnly?: boolean; dropped?: DroppedDraft },
+): Promise<StaleRefusal | EditingRefusal | AuthorityRefusal | null> {
+  const docId = asDocId(docRef.id);
+  if ((await docRef.get()).data()?.draft == null) return null;
+  const editing = await editorsRefusal(docId, "published");
+  if ("refusal" in editing) return editing.refusal;
+  let dropped: unknown;
+  let retiredEpoch = "initial";
+  let outcome: "stale" | "none" | "drafted" | "dropped";
+  try {
+    outcome = await db.runTransaction(async (tx) => {
+      dropped = undefined;
+      const cur = (await tx.get(docRef)).data();
+      if (cur?.currentVersion !== base) return "stale" as const;
+      if (cur?.draft == null) return "none" as const;
+      if (!dropsDraft(prefix, cur)) return "drafted" as const;
+      await assertWriteAuthority(tx, docRef, cur, { uid: who.actor.uid ?? "", emailLower: who.authorEmail }, { k: who.k, editorsOnly: who.editorsOnly });
+      dropped = cur.draft;
+      retiredEpoch = String(cur.liveEpoch ?? "initial");
+      tx.update(docRef, { draft: FieldValue.delete(), liveEpoch: randomUUID(), updatedAt: now() });
+      if (who.dropped) addDroppedDraft(tx, docRef, who.actor, who.dropped);
+      return "dropped" as const;
+    });
+  } catch (e) {
+    if (e instanceof WriteAuthorityError) return { ...e.detail, status: e.status, error: e.message } as AuthorityRefusal;
+    throw e;
+  }
+  if (outcome === "stale" || outcome === "drafted") {
+    const currentVersion = String((await docRef.get()).data()?.currentVersion ?? "");
+    return outcome === "stale"
+      ? { error: "Somebody published a newer version while this one was uploading. Read it, then update it again.", status: 409, currentVersion }
+      : { error: "Somebody saved a draft of this document while this one was uploading. Read it, then update it again.", status: 409, currentVersion };
+  }
+  if (outcome === "dropped") {
+    await removeDraftSnapshot(docId, dropped);
+    await retireLiveSession(db, docId, retiredEpoch);
+  }
+  return null;
+}
+
 /**
  * Mint a new version of an existing document from supplied content.
  *
@@ -785,6 +946,9 @@ export interface UpdateResult {
  * It replaces the draft, so it is refused while anybody is in the editor, and
  * once it is current it drops what the draft left behind (SPEC §6a, §6b).
  */
+/** What a caller reads in the transaction that mints a version, answering what it writes there (`commitNewVersion`). */
+export type Alongside = (tx: admin.firestore.Transaction, versionId: string) => Promise<((tx: admin.firestore.Transaction) => void) | null>;
+
 export async function commitNewVersion(args: {
   db: Db;
   docRef: admin.firestore.DocumentReference;
@@ -795,6 +959,30 @@ export async function commitNewVersion(args: {
   editorsOnly?: boolean;
   baseVersion: string | null;
   note?: string;
+  /** Written on the version this mints, never on a deduplicated one (SPEC §27). */
+  versionFields?: VersionFields;
+  /**
+   * A document holding a draft refuses this as stale, read where the version
+   * becomes current: what GitHub sends comes in only over what was agreed,
+   * never over a draft somebody saved meanwhile (SPEC §27). No other caller
+   * asks it, so every other update replaces a draft as it always has.
+   */
+  noDraft?: boolean;
+  /**
+   * The storage prefix of the one draft this may replace, accepted suggestions and all: any other refuses as `noDraft` does. Settling a
+   * pull request asks it, for the draft the pull request carried (SPEC §27).
+   */
+  dropDraft?: string;
+  /** The `draft.dropped` entry written with the drop; see `reviseDocument`. */
+  dropped?: DroppedDraft;
+  /**
+   * Read in the transaction that makes the version current, after its own
+   * checks, and what it answers written there with the version: what GitHub
+   * sends and the record of its agreement land together or not at all, so no
+   * crash between them ever reads the import as Bikeshed's change (SPEC §27).
+   * What it throws refuses the version. No other caller asks it.
+   */
+  alongside?: Alongside;
 }): Promise<UpdateResult | PendingRefusal | AcceptedRefusal | StaleRefusal | EditingRefusal | AuthorityRefusal> {
   const { db, docRef, compiled } = args;
   const docId = asDocId(docRef.id);
@@ -830,7 +1018,7 @@ export async function commitNewVersion(args: {
   if (refused) return refused;
   // This path deletes the draft; changes accepted into it would go with it.
   const held = await refuseIfAcceptedInDraft(docRef, args.baseVersion ?? "");
-  if (held) return held;
+  if (held && (args.dropDraft === undefined || !dropsDraft(args.dropDraft, (await docRef.get()).data()))) return held;
 
   const allVersions = await versionsRef.get();
   let maxN = 0;
@@ -859,10 +1047,16 @@ export async function commitNewVersion(args: {
       assertNotWithdrawing(cur.data(), listing);
       await assertWriteAuthority(tx, docRef, cur.data() ?? {}, { uid: args.actor.uid ?? "", emailLower: args.authorEmail }, { k: args.k, editorsOnly: args.editorsOnly });
       if (await anyOpenThread(tx, docRef, base, "suggestions")) throw new Error("PENDING");
-      if (await anyAcceptedInDraft(tx, docRef, base, cur.data())) throw new Error("ACCEPTED");
+      if (!dropsDraft(args.dropDraft, cur.data()) && (await anyAcceptedInDraft(tx, docRef, base, cur.data()))) throw new Error("ACCEPTED");
+      if ((args.noDraft || args.dropDraft !== undefined) && cur.data()?.draft != null && !dropsDraft(args.dropDraft, cur.data())) throw new Error("DRAFTED");
       replacedDraft = cur.data()?.draft;
       retiredEpoch = String(cur.data()?.liveEpoch ?? "initial");
+      // Its reads come before any write, as a transaction's must.
+      const along = args.alongside ? await args.alongside(tx, versionId) : null;
       await mintVersion(tx);
+      along?.(tx);
+      // After every read, as a transaction's writes must be; only for the draft this revise was told to let go of.
+      if (args.dropped && dropsDraft(args.dropDraft, cur.data())) addDroppedDraft(tx, docRef, args.actor, args.dropped);
       candidateMayHaveCommitted = true;
     });
   } catch (e) {
@@ -879,6 +1073,13 @@ export async function commitNewVersion(args: {
     if (reason === "ACCEPTED") {
       const held = await refuseIfAcceptedInDraft(docRef, base);
       if (held) return held;
+    }
+    if (reason === "DRAFTED") {
+      return {
+        error: "Somebody saved a draft of this document while this one was uploading. Read it, then update it again.",
+        status: 409,
+        currentVersion: String((await docRef.get()).data()?.currentVersion ?? ""),
+      };
     }
     if (reason === "STALE" || reason === "CONFLICT" || reason === "PENDING" || reason === "ACCEPTED") {
       const fresh = await docRef.get();
@@ -914,6 +1115,7 @@ export async function commitNewVersion(args: {
       ...(compiled.design ? { design: compiled.design } : {}),
       ...(compiled.description ? { description: compiled.description } : {}),
       ...(args.note ? { note: args.note } : {}),
+      ...versionFieldsOf(args.versionFields),
       ...stored,
       parentVersion: args.baseVersion,
       origin: "upload",

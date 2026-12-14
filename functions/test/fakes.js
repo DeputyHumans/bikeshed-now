@@ -15,8 +15,13 @@ const { FieldValue: DefaultFieldValue } = require("firebase-admin/firestore");
  * document fails, an `update` of a missing one fails, and a transaction that
  * reads after it has written throws, as the real one does. A fake looser than
  * the real thing is how a test passes while the bug is live.
+ *
+ * A transaction runs again when a document it read, or the result of a query
+ * it ran, has changed by the time it commits. `trackQueries: false` drops the
+ * second half, so a test can prove that two transactions are kept apart by the
+ * documents they both read and write, whatever a store does for a query.
  */
-function fakeFirestore(initial = {}, { FieldValue = DefaultFieldValue } = {}) {
+function fakeFirestore(initial = {}, { FieldValue = DefaultFieldValue, trackQueries = true } = {}) {
   const store = new Map();
   for (const [path, data] of Object.entries(initial)) store.set(path, clone(data));
   const revisions = new Map();
@@ -123,7 +128,8 @@ function fakeFirestore(initial = {}, { FieldValue = DefaultFieldValue } = {}) {
 
   /** Validate/apply the whole write set synchronously, restoring it on any refusal. */
   function commit(writes) {
-    const before = new Map([...store].map(([p, d]) => [p, clone(d)]));
+    // `apply` puts a new document in an old one's place and never writes into one, so holding the old ones is enough.
+    const before = new Map(store);
     const versions = new Map(revisions);
     try {
       for (const w of writes) apply(w);
@@ -136,8 +142,9 @@ function fakeFirestore(initial = {}, { FieldValue = DefaultFieldValue } = {}) {
     }
   }
 
-  function snap(path) {
-    const data = store.get(path);
+  function snap(path, mask) {
+    const all = store.get(path);
+    const data = all === undefined || mask === undefined ? all : Object.fromEntries(mask.filter((f) => Object.hasOwn(all, f)).map((f) => [f, all[f]]));
     return {
       id: path.split("/").pop(),
       exists: data !== undefined,
@@ -176,6 +183,9 @@ function fakeFirestore(initial = {}, { FieldValue = DefaultFieldValue } = {}) {
     };
   }
 
+  /** One field of a stored document, for a query to weigh: a snapshot of every document a query passes over is what made a crowded store slow. */
+  const field = (p, f) => f.split(".").reduce((n, k) => n?.[k], store.get(p));
+
   function query(path, filters = [], max = Infinity, orders = [], after = null) {
     const depth = path.split("/").length + 1;
     /** Timestamps by their full precision, so two in one millisecond still order. */
@@ -196,7 +206,7 @@ function fakeFirestore(initial = {}, { FieldValue = DefaultFieldValue } = {}) {
         .filter((p) => p.startsWith(`${path}/`) && p.split("/").length === depth)
         .filter((p) =>
           filters.every(([f, op, v]) => {
-            const got = snap(p).get(f);
+            const got = field(p, f);
             if (op === "array-contains") return Array.isArray(got) && got.includes(v);
             if (op === "==") return got === v;
             if (op === "in") return Array.isArray(v) && v.includes(got);
@@ -221,7 +231,7 @@ function fakeFirestore(initial = {}, { FieldValue = DefaultFieldValue } = {}) {
           return false;
         });
       }
-      return paths.slice(0, max).map(snap);
+      return paths.slice(0, max).map((p) => snap(p));
     };
     const q = {
       where: (field, op, value) => {
@@ -230,6 +240,11 @@ function fakeFirestore(initial = {}, { FieldValue = DefaultFieldValue } = {}) {
         }
         if (op === "in" && (!Array.isArray(value) || value.length === 0 || value.length > 30)) {
           throw new Error("fake: in takes 1 to 30 values, as Firestore does");
+        }
+        // Firestore indexes at most 1,500 bytes of a string, and a filter on a longer one can fail the whole query.
+        const tooLong = (v) => typeof v === "string" && Buffer.byteLength(v, "utf8") > 1500;
+        if ((op === "==" || op === "in") && (op === "in" ? value.some(tooLong) : tooLong(value))) {
+          throw new Error("fake: a filter value over 1,500 bytes, which Firestore can't index");
         }
         return query(path, [...filters, [field, op, value]], max, orders, after);
       },
@@ -281,7 +296,11 @@ function fakeFirestore(initial = {}, { FieldValue = DefaultFieldValue } = {}) {
         if (p === target.path || p.startsWith(`${target.path}/`)) apply({ op: "delete", path: p });
       }
     },
-    getAll: async (...refs) => refs.map((r) => snap(r.path)),
+    /** The last argument may be `{ fieldMask }`, top-level fields alone, as Firestore takes it. */
+    getAll: async (...args) => {
+      const mask = args.length > 0 && typeof args[args.length - 1].path !== "string" ? args.pop().fieldMask : undefined;
+      return args.map((r) => snap(r.path, mask));
+    },
     batch() {
       const batch = {};
       const writes = writer(batch);
@@ -303,7 +322,7 @@ function fakeFirestore(initial = {}, { FieldValue = DefaultFieldValue } = {}) {
             if (writes.length > 0) throw new Error("fake: a transaction must read before it writes");
             if (target._matches) {
               const docs = target._matches();
-              queries.push([target, queryVersion(target)]);
+              if (trackQueries) queries.push([target, queryVersion(target)]);
               return { docs, empty: docs.length === 0 };
             }
             if (!reads.has(target.path)) reads.set(target.path, version(target.path));

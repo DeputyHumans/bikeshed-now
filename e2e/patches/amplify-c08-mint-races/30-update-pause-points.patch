@@ -5,13 +5,13 @@
  import { emptyGrants } from "./access";
  import type { Actor } from "./actor";
 +import { e2eRaceGate } from "./e2eRaceGate";
- import { publishedViaOf } from "./versions";
+ import { publishedViaOf, versionFieldsOf, type VersionFields } from "./versions";
  import { type BundleFile, type ListedFile } from "./hash";
  import {
 @@ -794,6 +795,8 @@
    // This path deletes the draft; changes accepted into it would go with it.
    const held = await refuseIfAcceptedInDraft(docRef, args.baseVersion ?? "");
-   if (held) return held;
+   if (held && (args.dropDraft === undefined || !dropsDraft(args.dropDraft, (await docRef.get()).data()))) return held;
 +
 +  await e2eRaceGate("update-before-id", docId);
  

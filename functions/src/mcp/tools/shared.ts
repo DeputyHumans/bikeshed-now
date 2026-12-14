@@ -25,6 +25,7 @@ import { isUnpublished,
 } from "../../lib/acl";
 import { loadReadAccess } from "../../lib/reach";
 import { documentAudience, filedIn } from "../../lib/audience";
+import { accessGithub } from "../../lib/github/agents";
 import { encodeCursor, headCursor, saveCursor, type EventActor } from "../../lib/events";
 import { linkProofFor } from "../../lib/linkgrant";
 import { type Lineage } from "../../lib/fork";
@@ -200,17 +201,20 @@ export function folderPath(
 /**
  * Where a document is filed and who can read it there, read from the record
  * after a write, so what the agent tells a person is what the server did
- * rather than what the agent read a minute earlier.
+ * rather than what the agent read a minute earlier. In a synced tree `access`
+ * also says which repository it goes to, as far as the caller may be told.
  */
 export async function whereAndWho(ctx: ToolContext, docId: DocId) {
   const snap = await docRefOf(ctx.db, docId).get();
   const data = (snap.data() ?? {}) as DocAclData & Record<string, unknown>;
   const folderId = typeof data.folderId === "string" ? data.folderId : null;
-  const [paths, access] = await Promise.all([
+  const [paths, access, github] = await Promise.all([
     filedIn(ctx.db, ctx.caller, [folderId]),
     documentAudience(ctx.db, ctx.caller, data),
+    accessGithub(ctx, data),
   ]);
-  return { filedIn: (folderId && paths.get(folderId)) || null, access };
+  // A document in a synced tree goes to its repository too, whose readers read it there (SPEC §27); nothing for any other.
+  return { filedIn: (folderId && paths.get(folderId)) || null, access: github ? { ...access, github } : access };
 }
 
 /**

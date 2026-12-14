@@ -136,6 +136,8 @@ Organising
                                        its id never changes, and its old
                                        addresses keep working. --title <title>
                                        changes both at once
+  bikeshed rename <id> --file <name>   rename a synced document's file, here
+                                       and on GitHub; only its editors can
   bikeshed trash [folder] <id>         move a document, or a folder with everything
                                        in it, to your Trash: yours alone and
                                        read-only until restored, and deleted
@@ -213,9 +215,10 @@ What you can publish
   Scripts run once a person trusts the document in the app: its owner for
   everyone, any reader for themselves. Each update sandboxes it again. Images,
   stylesheets and fonts from other sites load either way. Markdown is
-  CommonMark with tables, strikethrough and task lists: Mermaid, math,
-  footnotes and front matter show as typed: the deployment's
-  /skills/bs-publish/references/markdown.md has the full list.
+  CommonMark with tables, strikethrough, task lists and GitHub alerts. Front
+  matter at the top is read, never shown; Mermaid, math and footnotes show as
+  typed: the deployment's /skills/bs-publish/references/markdown.md has the
+  full list.
   A DESIGN.md, or a folder or .zip with one at its root, is a design system:
   the server compiles it, and its checks are printed. An error keeps it off
   every document until it is fixed. An AGENTS.md is never the page.
@@ -263,7 +266,8 @@ Options
   --space <space>        with templates: templates or designs; with mkdir or
                          publish: documents, templates or designs
   --file <path>          with get: one file of the version; a binary one
-                         prints its size and SHA-256 instead
+                         prints its size and SHA-256 instead; with rename:
+                         a synced document's new file name
   --reason <text>        with reject: why, for the suggestion's author
   --prefix <text>        with suggest: words just before a passage that repeats
   --suffix <text>        with suggest: words just after it
@@ -1732,10 +1736,23 @@ function printFiling(doc, r, from) {
  * to change; its id never does, and every address it has had keeps reaching
  * it unless its owner retires one, so links already sent keep working
  * (SPEC §4). The document may be named by its id, any address, or a link.
+ *
+ * `--file` renames a synced document's file instead, on its own: the server
+ * refuses it beside a title or an address, so it is refused here first, before
+ * any request (SPEC §19, §27).
  */
 async function rename(flags, [ref, ...rest]) {
-  const usage = "usage: bikeshed rename <id> <title>, or bikeshed rename <id> [--title <title>] [--address <address>]";
+  const usage = "usage: bikeshed rename <id> <title>, or bikeshed rename <id> [--title <title>] [--address <address>], or bikeshed rename <id> --file <name>";
   const line = rest.join(" ").trim();
+  if (flags.file !== undefined) {
+    const fileName = valueOf(flags, "file", usage);
+    if (line || flags.title !== undefined || flags.address !== undefined) fail("rename the file on its own, without a title or an address");
+    if (!ref) fail(usage);
+    const { origin, token } = resolveAuth(flags);
+    const result = await callTool(origin, token, "rename_document", { id: docArgs(ref).id, fileName });
+    out(flags.json, result, () => console.log(`${result.id}'s file is ${result.fileName} now; GitHub follows at the next sync`));
+    return;
+  }
   if (flags.title !== undefined && typeof flags.title !== "string") fail(usage);
   if (flags.address !== undefined && (typeof flags.address !== "string" || !flags.address)) fail("--address needs the new address");
   if (line && flags.title !== undefined) fail("give the title once: as the rest of the line, or with --title");
@@ -1929,7 +1946,7 @@ const ONLY_WITH = {
   space: ["publish", "mkdir", "templates"],
   facets: ["templates"],
   in: ["templates"],
-  file: ["get"],
+  file: ["get", "rename"],
   address: ["rename"],
   note: ["suggest", "revise", "publish", "update", "commit", "restyle"],
   from: ["mv"],

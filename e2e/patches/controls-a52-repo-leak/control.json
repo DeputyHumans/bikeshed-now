@@ -1,0 +1,14 @@
+{
+  "oracle": "A52.1 a reader of a synced document alone is told how it stands, and never which repository",
+  "what": "documentGithub names the repository to any reader of a synced document, without the read check on the mapping's root folder (functions/src/lib/github/agents.ts mappingOf), so somebody shared one document is told the repository, its path and its link on GitHub",
+  "target": {
+    "spec": "e2e/specs/functional/a52-github-agents.spec.mjs",
+    "case": "A52.1 over MCP, a synced document says its file name and where it stands, naming the repository, its path and its link on GitHub only to a reader of the synced folder, the folder says its repository, path and attention, and a document outside sync has neither"
+  },
+  "stack": [
+    "--github-fake"
+  ],
+  "expect": {
+    "message": "no repository anywhere in the text"
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "$comment": "A step list a search found failing, replayed through the convergence fuzz's runSeed(seed, steps): the seed draws the world and the answers at the end, and the steps are as they were drawn, so a change to what a seed draws never loses what this found. A document GitHub moved into another mapping of the same owner went to the Trash at Put them back on GitHub while GitHub still had it. Fixed in the product: Put back leaves such a record as it is (lib/github/breaker.ts `movedOut`, ruling 5a-R53).",
+  "seed": 93001369,
+  "found": "in a final pass: l3 went to the Trash while GitHub still had docs/l3-r6.md",
+  "steps": [
+    {"k": "gh-twin", "of": "docs/a.md", "to": "docs/A.md", "name": "n1", "tok": "t2", "hook": false},
+    {"k": "gh-aux", "id": "bm", "edit": "ben/bm/notes.txt", "tok": "t3", "hook": false},
+    {"k": "gh-dir-delete", "dir": "docs", "hook": true},
+    {"k": "gh-edit", "id": "l3", "tok": "t4", "hook": false},
+    {"k": "dup", "source": "doc", "ref": "a", "together": true, "dt": 70000},
+    {"k": "bs-draft", "id": "l3", "tok": "t5"},
+    {"k": "gh-cross", "id": "l3", "dir": "docs", "hook": true},
+    {"k": "gh-rename", "id": "l3", "name": "l3-r6.md", "tok": "t7", "hook": false},
+    {"k": "pass", "dt": 180000},
+    {"k": "bs-edit", "id": "bd", "tok": "t8", "notes": false},
+    {"k": "gh-add-dir", "dir": "ben/Archive", "sub": "D11", "names": ["n9", "n10"], "tok": "t12", "hook": true},
+    {"k": "gh-delete", "ids": ["ba", "bm", "bn"], "hook": true},
+    {"k": "bs-edit-shown", "id": "l1", "rel": "img/s1.png", "tag": "t13"},
+    {"k": "crash-on", "key": "docs/l3", "dt": 30000},
+    {"k": "op", "op": "applyDeletes", "root": "ben-notes"},
+    {"k": "crash-ref", "dt": 70000},
+    {"k": "gh-delete", "ids": ["n10"], "hook": false},
+    {"k": "bs-edit", "id": "bd", "tok": "t14", "notes": true},
+    {"k": "bs-editor-open", "id": "l1"},
+    {"k": "gh-dir-delete", "dir": "ben", "hook": false},
+    {"k": "dup", "source": "doc", "ref": "c", "together": true, "dt": 70000},
+    {"k": "bs-editor-close", "id": "l1"},
+    {"k": "op", "op": "applyDeletes", "root": "hb"},
+    {"k": "pass", "dt": 70000}
+  ]
+}

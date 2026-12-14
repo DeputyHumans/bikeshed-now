@@ -1,0 +1,13 @@
+diff --git a/functions/src/lib/github/send.ts b/functions/src/lib/github/send.ts
+index 0bdcdda2..35672cbe 100644
+--- a/functions/src/lib/github/send.ts
++++ b/functions/src/lib/github/send.ts
+@@ -1702,7 +1702,7 @@ export async function readBranch(s: Pick<Send, "p" | "conn" | "hooks">, api: Git
+     for (const [at, e] of view.entries) github.set(at, e);
+   }
+   // A mapping at the root read the file with the rest; any other walked from the root's plain listing, which this shares.
+-  const ignored = await readIgnore(p, api, conn, wanted.includes("") ? github.get(IGNORE_FILE) : await entryIn(list, head.tree, IGNORE_FILE), { head: head.tree, tree: github.keys(), beside });
++  const ignored = await readIgnore(p, api, conn, wanted.length > 0 ? github.get(IGNORE_FILE) : await entryIn(list, head.tree, IGNORE_FILE), { head: head.tree, tree: github.keys(), beside });
+   if (conn.state === "paused" && READ_PAUSES.includes(String(conn.reason))) {
+     if (!(await patchConnection(p, unpaused(conn)))) throw new LeaseLost();
+     Object.assign(conn, { state: "active" });

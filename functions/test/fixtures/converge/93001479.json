@@ -1,0 +1,19 @@
+{
+  "$comment": "A step list a search found failing, replayed through the convergence fuzz's runSeed(seed, steps): the seed draws the world and the answers at the end, and the steps are as they were drawn, so a change to what a seed draws never loses what this found. A document read as still in a conflict, and so as written over on the connected branch, once it stood nowhere: in the Trash, or with no place to sync from. Fixed in these checks: only a document that stands is in a conflict.",
+  "seed": 93001479,
+  "found": "after step 12 (crash-ref): s2 was sent to the connected branch at docs/Guides/s2.md while changed on both sides",
+  "steps": [
+    {"k": "bs-edit", "id": "bn", "tok": "t1", "notes": false},
+    {"k": "gh-move-listing", "id": "s1", "dir": "docs", "tok": "t2", "hook": true},
+    {"k": "both-edit", "id": "s2", "tok": "t3", "draft": false, "hook": false},
+    {"k": "pass", "dt": 30000},
+    {"k": "gh-bot-close-pr", "n": 1, "how": "late"},
+    {"k": "pass", "dt": 30000},
+    {"k": "gh-closer", "n": 1, "bot": true},
+    {"k": "crash-on", "key": "docs/s1", "dt": 180000},
+    {"k": "bs-unplace", "id": "s2", "folder": "guides"},
+    {"k": "gh-add", "dir": "docs/Guides", "name": "n4", "tok": "t7", "img": {"path": "docs/Guides/img/i5.png", "tag": "t6"}, "hook": true},
+    {"k": "crash-on", "key": "docs/n4", "dt": 30000},
+    {"k": "crash-ref", "dt": 5000}
+  ]
+}

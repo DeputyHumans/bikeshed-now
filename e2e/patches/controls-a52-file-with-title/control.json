@@ -1,0 +1,14 @@
+{
+  "oracle": "A52.2 rename_document refuses a file name beside a title, changing nothing",
+  "what": "rename_document no longer refuses fileName beside a title or an address (functions/src/mcp/tools/folders.ts), so the file is renamed and the title is silently dropped",
+  "target": {
+    "spec": "e2e/specs/functional/a52-github-agents.spec.mjs",
+    "case": "A52.2 a synced document's file renamed over MCP and with bikeshed rename --file moves on GitHub at the next pass with no new version, and a file name beside a title is refused on both, changing nothing"
+  },
+  "stack": [
+    "--github-fake"
+  ],
+  "expect": {
+    "message": "a file name beside a title is refused"
+  }
+}

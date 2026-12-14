@@ -6,12 +6,11 @@ import * as admin from "firebase-admin";
 import { Timestamp } from "firebase-admin/firestore";
 import type { Request } from "firebase-functions/v2/https";
 import type { Response } from "express";
-import { isEmulated } from "../config";
-import { verifyIdToken, type Principal } from "../lib/auth";
+import type { Principal } from "../lib/auth";
+import { NOT_OUR_PAGE, SIGN_IN, deciding, sameOrigin } from "../lib/decider";
 import { jsonBody, rejectMethod } from "../lib/http";
-import { bearerFrom } from "../lib/tokens";
 import { cleanClientName, resolveClient, type ClientInfo, type ResolveDeps } from "./clients";
-import { allowedHosts, allowedResources, canonicalResource, issuer, resourceFor } from "./metadata";
+import { allowedResources, canonicalResource, issuer, resourceFor } from "./metadata";
 import {
   authorizationResponse,
   parseRedirectUri,
@@ -121,49 +120,6 @@ export async function checkAuthorizeRequest(
   return { client, redirect, codeChallenge: params.code_challenge as string, state, resource, device };
 }
 
-/**
- * Is this request from our own page?
- *
- * The credential is an ID token in a header, which a cross-site page cannot
- * read or send, so this is defence in depth rather than the defence. It still
- * matters: it is what stops a page somewhere else using a trusted document's
- * script on our origin to ask for nothing more than a description.
- */
-function sameOrigin(req: Request): boolean {
-  const site = req.headers["sec-fetch-site"];
-  if (typeof site === "string") return site === "same-origin";
-  const origin = req.headers.origin;
-  if (typeof origin !== "string") return false;
-  let host: string;
-  try {
-    const url = new URL(origin);
-    host = url.host.toLowerCase();
-    if (isEmulated()) return url.hostname === "127.0.0.1" || url.hostname === "localhost";
-    if (url.protocol !== "https:") return false;
-  } catch {
-    return false;
-  }
-  return allowedHosts().includes(host);
-}
-
-/**
- * The account deciding. An ID token, verified and gated — never the cookie.
- *
- * Not `resolveCaller`, which would accept a personal access token: approving a
- * new credential with an existing one is how a leaked token becomes permanent
- * access, the same rule as POST /tokens. And not the session cookie, because
- * the cookie can name a different account from the one on screen; the ID token
- * is the account the page shows, so a connection always goes to the person who
- * saw "Signed in as".
- */
-async function deciding(req: Request): Promise<Principal | null> {
-  const raw = req.headers.authorization;
-  const token = bearerFrom(Array.isArray(raw) ? raw[0] : raw);
-  if (!token) return null;
-  const gate = await verifyIdToken(token);
-  return gate.ok ? gate.principal : null;
-}
-
 function codeHash(code: string): string {
   return createHash("sha256").update(code, "utf8").digest("hex");
 }
@@ -200,7 +156,7 @@ async function mintCode(db: admin.firestore.Firestore, principal: Principal, che
 export async function handleConsent(req: Request, res: Response, deps: ResolveDeps = {}): Promise<void> {
   if (rejectMethod(req, res, ["POST"])) return;
   if (!sameOrigin(req)) {
-    res.status(403).json({ error: "This request has to come from Bikeshed's own page." });
+    res.status(403).json({ error: NOT_OUR_PAGE });
     return;
   }
   const contentType = String(req.headers["content-type"] ?? "");
@@ -210,7 +166,7 @@ export async function handleConsent(req: Request, res: Response, deps: ResolveDe
   }
   const principal = await deciding(req);
   if (!principal) {
-    res.status(401).json({ error: "Sign in to continue." });
+    res.status(401).json({ error: SIGN_IN });
     return;
   }
   const body = jsonBody(req) as { action?: unknown; params?: unknown } | null;

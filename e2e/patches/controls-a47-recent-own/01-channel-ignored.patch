@@ -1,0 +1,11 @@
+--- a/app/src/workspace/recent.ts
++++ b/app/src/workspace/recent.ts
+@@ -59,7 +59,7 @@ function millis(value: { toMillis?: () => number } | null | undefined): number |
+  */
+ function publishedBy(doc: DocMeta, me: string): boolean {
+   const latest = currentSummary(doc).latest;
+-  return !!latest && latest.channel !== "github" && latest.byEmail === me;
++  return !!latest && latest.byEmail === me;
+ }
+ 
+ /**

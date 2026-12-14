@@ -33,6 +33,14 @@
       ]
     },
     {
+      "collectionGroup": "folders",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "ancestors", "arrayConfig": "CONTAINS" },
+        { "fieldPath": "sync.isRoot", "order": "ASCENDING" }
+      ]
+    },
+    {
       "collectionGroup": "teams",
       "queryScope": "COLLECTION",
       "fields": [
@@ -63,7 +71,20 @@
         { "fieldPath": "resolved", "order": "ASCENDING" },
         { "fieldPath": "createdAt", "order": "ASCENDING" }
       ]
+    },
+    {
+      "collectionGroup": "items",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "root", "order": "ASCENDING" },
+        { "fieldPath": "by", "order": "ASCENDING" }
+      ]
     }
   ],
-  "fieldOverrides": []
+  "fieldOverrides": [
+    { "collectionGroup": "githubKicks", "fieldPath": "expireAt", "ttl": true, "indexes": [] },
+    { "collectionGroup": "githubLinks", "fieldPath": "expireAt", "ttl": true, "indexes": [] },
+    { "collectionGroup": "blobs", "fieldPath": "expireAt", "ttl": true, "indexes": [] },
+    { "collectionGroup": "hashes", "fieldPath": "expireAt", "ttl": true, "indexes": [] }
+  ]
 }

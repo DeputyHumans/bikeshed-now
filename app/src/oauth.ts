@@ -13,6 +13,8 @@
  * goes back to the exact `redirect_uri` the request named.
  */
 
+import { postWithIdToken } from "./api";
+
 /** The only query keys that are kept. Anything else in the URL is dropped. */
 export const AUTHORIZE_PARAMS = [
   "response_type",
@@ -152,44 +154,18 @@ export interface ConsentInvalid {
 export type DescribeResult = DescribeValid | ConsentInvalid;
 export type DecisionResult = { redirect: string } | ConsentInvalid;
 
-export class ConsentError extends Error {
-  constructor(
-    message: string,
-    readonly status: number,
-  ) {
-    super(message);
-    this.name = "ConsentError";
-  }
-}
-
 /**
  * The ID token, not the session cookie: the grant is bound to the exact
  * account on screen, and a personal access token cannot approve anything.
+ * A refusal is an `ApiError` in the server's words, and a 401 an expired
+ * sign-in (api.ts `postWithIdToken`, which GitHub sync's ops share).
  */
-async function consent<T>(
+function consent<T>(
   action: "describe" | "approve" | "deny",
   params: AuthorizeRequest,
   idToken: string,
 ): Promise<T> {
-  const res = await fetch("/oauth/consent", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${idToken}`,
-    },
-    body: JSON.stringify({ action, params: pick(params) }),
-  });
-  if (res.ok) return (await res.json()) as T;
-  let message = "";
-  try {
-    message = ((await res.json()) as { error?: string }).error ?? "";
-  } catch {
-    /* keep the fallback below */
-  }
-  if (res.status === 401) {
-    throw new ConsentError("Your sign-in has expired. Sign in again to continue.", 401);
-  }
-  throw new ConsentError(message || `That didn't work (${res.status}).`, res.status);
+  return postWithIdToken<T>("/oauth/consent", { action, params: pick(params) }, idToken);
 }
 
 export function describeRequest(params: AuthorizeRequest, idToken: string): Promise<DescribeResult> {

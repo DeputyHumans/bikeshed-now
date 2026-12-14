@@ -2,6 +2,7 @@
 // Markdown source to a self-contained HTML bundle entry (SPEC §11).
 
 import MarkdownIt from "markdown-it";
+import { frontMatterTitle, splitFrontMatter } from "./frontmatter";
 import { Slugger } from "./slug";
 import { MARKDOWN_DESIGN_THEME_CSS, MARKDOWN_THEME_CSS, MARKDOWN_THEME_ID } from "./theme";
 
@@ -34,7 +35,7 @@ import { MARKDOWN_DESIGN_THEME_CSS, MARKDOWN_THEME_CSS, MARKDOWN_THEME_ID } from
  * Bumped whenever the rendered bytes can change. Recorded on every version so a
  * later "why did the hash move" has an answer.
  */
-export const RENDERER_VERSION = "markdown-it@14.3.3+bikeshed-1";
+export const RENDERER_VERSION = "markdown-it@14.3.3+bikeshed-2";
 
 /** Ids the renderer emits itself, reserved so a heading cannot collide with one. */
 const RESERVED_IDS = ["preamble"];
@@ -166,11 +167,93 @@ function taskListPlugin(md: MarkdownIt): void {
   });
 }
 
+const ALERT_TYPES = ["note", "tip", "important", "warning", "caution"];
+/** GitHub's rule: the marker is alone on the first line of the blockquote's first paragraph. */
+const ALERT_MARKER = /^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][ \t]*(?:\n|$)/i;
+
+/**
+ * GitHub alerts: `> [!NOTE]` as the whole first line of a blockquote makes it a
+ * styled callout with a title. The marker is taken off the paragraph and a
+ * title paragraph put in its place, so the rendered bytes say what the reader
+ * sees; the serializer writes the marker back from the class.
+ */
+/**
+ * GitHub reserves `[^label]:` for footnotes. Left alone, markdown-it reads it
+ * as a link reference definition and turns the note's text into a link target.
+ * A line that starts that way is therefore never a definition, and stays text.
+ */
+function footnoteLabelsPlugin(md: MarkdownIt): void {
+  // `__rules__` is markdown-it's own list of { name, fn, alt }.
+  const rules = (md.block.ruler as unknown as {
+    __rules__: Array<{ name: string; fn: (...a: never[]) => boolean; alt: string[] }>;
+  }).__rules__;
+  const original = rules.find((r) => r.name === "reference");
+  if (!original) return;
+  const inner = original.fn as unknown as (
+    state: { src: string; bMarks: number[]; tShift: number[]; eMarks: number[] },
+    startLine: number,
+    endLine: number,
+    silent: boolean,
+  ) => boolean;
+  md.block.ruler.at(
+    "reference",
+    ((state: Parameters<typeof inner>[0], startLine: number, endLine: number, silent: boolean) => {
+      const pos = state.bMarks[startLine] + state.tShift[startLine];
+      const indent = pos - state.bMarks[startLine];
+      if (indent <= 3 && state.src.startsWith("[^", pos) && pos < state.eMarks[startLine]) return false;
+      return inner(state, startLine, endLine, silent);
+    }) as unknown as Parameters<MarkdownIt["block"]["ruler"]["at"]>[1],
+    { alt: original.alt.slice() },
+  );
+}
+
+function alertsPlugin(md: MarkdownIt): void {
+  md.core.ruler.after("block", "bikeshed_alerts", (state) => {
+    const tokens = state.tokens;
+    for (let i = 0; i + 3 < tokens.length; i++) {
+      if (tokens[i].type !== "blockquote_open") continue;
+      const para = tokens[i + 1];
+      const inline = tokens[i + 2];
+      if (para.type !== "paragraph_open" || inline.type !== "inline") continue;
+      const m = ALERT_MARKER.exec(inline.content);
+      if (!m) continue;
+
+      const type = m[1].toLowerCase();
+      if (!ALERT_TYPES.includes(type)) continue;
+      tokens[i].attrJoin("class", "markdown-alert");
+      tokens[i].attrJoin("class", `markdown-alert-${type}`);
+
+      const rest = inline.content.slice(m[0].length);
+      const title: typeof tokens = [];
+      const titleOpen = new state.Token("paragraph_open", "p", 1);
+      titleOpen.block = true;
+      titleOpen.attrSet("class", "markdown-alert-title");
+      titleOpen.map = para.map;
+      const titleText = new state.Token("inline", "", 0);
+      titleText.content = type[0].toUpperCase() + type.slice(1);
+      titleText.level = para.level + 1;
+      titleText.children = [];
+      titleText.block = true;
+      const titleClose = new state.Token("paragraph_close", "p", -1);
+      titleClose.block = true;
+      title.push(titleOpen, titleText, titleClose);
+
+      if (rest.trim() === "") {
+        // The marker was the whole paragraph: the title replaces it.
+        tokens.splice(i + 1, 3, ...title);
+      } else {
+        inline.content = rest;
+        tokens.splice(i + 1, 0, ...title);
+      }
+    }
+  });
+}
+
 /**
  * The renderer. Pinned configuration, no nondeterministic plugins: rendering the
  * same source twice must be byte-identical, including across process restarts.
  */
-function createRenderer(html = true): MarkdownIt {
+function createRenderer(html = true, before = false): MarkdownIt {
   const md = new MarkdownIt({
     html, // raw HTML passes through; SPEC §6c governs it
     linkify: false, // linkify is a normalization the author did not ask for
@@ -178,6 +261,10 @@ function createRenderer(html = true): MarkdownIt {
     breaks: false,
     xhtmlOut: false,
   });
+  if (!before) {
+    md.use(footnoteLabelsPlugin);
+    md.use(alertsPlugin);
+  }
   md.use(taskListPlugin);
   md.use(sectionPlugin);
   return md;
@@ -187,6 +274,33 @@ let renderer: MarkdownIt | null = null;
 function md(): MarkdownIt {
   if (!renderer) renderer = createRenderer();
   return renderer;
+}
+
+let before: MarkdownIt | null = null;
+
+export type MarkdownToken = ReturnType<MarkdownIt["parse"]>[number];
+
+/** How a page was read from its source: as this renderer reads it, or as the one before `bikeshed-2` did (drawnbefore.ts). */
+export type MarkdownReading = "now" | "before";
+
+function readerOf(reading: MarkdownReading): MarkdownIt {
+  if (reading === "now") return md();
+  if (!before) before = createRenderer(true, true);
+  return before;
+}
+
+/**
+ * A body's tokens from the renderer itself, plugins and all, so the splice
+ * (lib/markdown/splice.ts) sees the blocks the page is drawn from. `env`
+ * collects the body's link reference definitions.
+ */
+export function parseMarkdown(body: string, env: object, reading: MarkdownReading = "now"): MarkdownToken[] {
+  return readerOf(reading).parse(body, env);
+}
+
+/** A body rendered as a fragment by the same renderer, with `env`: how the splice renders one block with its document's references. */
+export function renderMarkdownBody(body: string, env: object, reading: MarkdownReading = "now"): string {
+  return readerOf(reading).render(body, env);
 }
 
 let inert: MarkdownIt | null = null;
@@ -202,12 +316,22 @@ export function renderMarkdownFragment(source: string, opts: { idPrefix?: string
   return inert.render(source, { idPrefix: opts.idPrefix ?? "" });
 }
 
-/** The document title: the first level-1 heading, else a fallback. */
+/**
+ * The document title: the front matter's `title`, else the first level-1 heading
+ * (read from the parsed tokens, so a `#` in a code fence is never taken), else a fallback.
+ */
 export function titleFromMarkdown(source: string, fallback: string): string {
-  const m = /^\s{0,3}#\s+(.+?)\s*#*\s*$/m.exec(source);
-  if (m) return m[1].trim().slice(0, 200);
-  const setext = /^\s{0,3}(\S.*)\n\s{0,3}=+\s*$/m.exec(source);
-  if (setext) return setext[1].trim().slice(0, 200);
+  const { prefix, body } = splitFrontMatter(source);
+  const fm = frontMatterTitle(prefix);
+  if (fm) return fm.slice(0, 200);
+  const tokens = md().parse(body, {});
+  for (let i = 0; i < tokens.length; i++) {
+    if (tokens[i].type === "heading_open" && tokens[i].tag === "h1") {
+      // A setext heading may be wrapped over lines; a title is one.
+      const text = (tokens[i + 1]?.content ?? "").replace(/\s+/g, " ").trim();
+      if (text) return text.slice(0, 200);
+    }
+  }
   return fallback;
 }
 
@@ -233,7 +357,7 @@ export function renderMarkdown(
    */
   opts: { title?: string; designHref?: string } = {},
 ): RenderedMarkdown {
-  const body = md().render(source);
+  const body = md().render(splitFrontMatter(source).body);
   const title = opts.title?.trim() || titleFromMarkdown(source, "Document");
   const theme = opts.designHref
     ? `<link rel="stylesheet" href="${escapeAttr(opts.designHref)}">\n<style id="${MARKDOWN_THEME_ID}">\n${MARKDOWN_DESIGN_THEME_CSS}\n</style>`

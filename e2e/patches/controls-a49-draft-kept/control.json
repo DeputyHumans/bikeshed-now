@@ -1,0 +1,14 @@
+{
+  "oracle": "A49.2 settling a closed pull request drops the draft it carried",
+  "what": "the version a settle mints keeps the document's draft when it was told to drop it (functions/src/lib/publish.ts reviseDocument), so GitHub's copy becomes the next version with the carried draft still beside it",
+  "target": {
+    "spec": "e2e/specs/functional/a49-github-conflicts.spec.mjs",
+    "case": "A49.2 a saved draft and GitHub's edit open a pull request carrying the draft; a bot's close changes nothing and the document gets a new one, and a person's close makes GitHub's copy the next version and drops the draft"
+  },
+  "stack": [
+    "--github-fake"
+  ],
+  "expect": {
+    "message": "the draft it carried is gone"
+  }
+}

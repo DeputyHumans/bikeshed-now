@@ -1,0 +1,8 @@
+{
+  "title": "Keep a folder in sync with GitHub",
+  "slug": "docs-github",
+  "entry": "index.html",
+  "owner": "owner@example.com",
+  "viewers": ["reviewer@example.com"],
+  "label": "v1"
+}

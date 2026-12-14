@@ -71,9 +71,11 @@ Anything else is refused. A version may be 500 MB and 2,000 files, each path at 
 
 Without a title from you, a Markdown document is named by its first `#` heading and an HTML one by its `<title>`; failing both, by the file name. An update keeps the title. To change it, `bikeshed rename <id> <title>` or `rename_document`, with the same edit rights as an update; the address does not move. An HTML document's own `<title>` stays as written, and link previews show that one: change it in the file too if it should match.
 
+In a folder synced with GitHub a document has a third name, its file name: its name in its folder, here and on GitHub, which `get_document` returns to the document's members as `fileName`. It is made once from the title, when the document first lands in a synced folder, and only renaming the file changes it: `rename_document` with `fileName` and nothing else, or `bikeshed rename <id> --file <name>`, by the document's editors. A new title or address never renames the file. A Markdown document's file name ends in `.md` or `.markdown`, an HTML document's in `.html` or `.htm`, and it must work on every computer; a refusal says why. Outside a synced folder the answer is "Only a document in a folder synced with GitHub has a file name."
+
 ## Write Markdown unless you need HTML
 
-Markdown is rendered on the server into a self-contained page with sections, a print stylesheet and no external requests, and `get_document` hands the Markdown source back, so the round trip is lossless and your context does not fill with somebody's stylesheet. Choose HTML when Markdown cannot say it: a slide deck, an inline diagram, a layout. What Markdown renders, what shows as typed (front matter, diagram fences, math, footnotes, bare URLs) and what to write instead: https://<deployment>/skills/bs-publish/references/markdown.md.
+Markdown is rendered on the server into a self-contained page with sections, a print stylesheet and no external requests, and `get_document` hands the Markdown source back, so the round trip is lossless and your context does not fill with somebody's stylesheet. Choose HTML when Markdown cannot say it: a slide deck, an inline diagram, a layout. What Markdown renders, what it reads but never shows (front matter), what shows as typed (diagram fences, math, footnotes, bare URLs) and what to write instead: https://<deployment>/skills/bs-publish/references/markdown.md.
 
 In an HTML page's head, put a `<title>`, which is its default title, and a `<meta name="description">` and an absolute `og:image`, which become the link preview when it is shared. Declare `<meta charset="utf-8">`: HTML is served without a charset, and a browser left to guess may garble anything outside ASCII.
 
@@ -176,7 +178,7 @@ So, for every new document:
    | Others can read it | `get_folder`, then ask before publishing, naming them: "I'd file this in `Engineering/Reviews`. That makes it readable by 7 people: ana@, bo@, cy@ and the Platform team. Publish there?" |
 
    Skip the question only when the person already named the folder, or the people it is for. A folder you made yourself is no exception: one made inside a shared folder is shared too, and the person may have shared it since.
-3. **Say where it went**, in the same reply as the link, from the result's `access`. If it is at the root, say why.
+3. **Say where it went**, in the same reply as the link, from the result's `access`. If it is at the root, say why. When `access.github` is there without `withheld`, the document goes to a repository on GitHub too: name it and who reads it there, from `repo` and `visibility`, or, with `unnamed`, say it goes to GitHub. With `paused`, say it goes once GitHub sync is back on. With `withheld`, say the repository won't take it. Ask before you file into such a folder as you would before any folder others can read.
 4. **Do not tidy.** Moving a document someone else filed changes who can read it.
 
 From a shell, `bikeshed folders` shows how many can read each folder, and `bikeshed folder <id>` names them. `bikeshed publish` prints where the document went and who can read it there.

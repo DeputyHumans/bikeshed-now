@@ -1,0 +1,11 @@
+--- a/functions/src/lib/github/send.ts
++++ b/functions/src/lib/github/send.ts
+@@ -1133,7 +1133,7 @@ async function describe(s: Send, g: Gathered, plan: Plan, loop: Loop, github: Ma
+     // A document somebody else listed here is theirs to answer for on GitHub, whoever wrote it: only they are named (ruling R48).
+     const placed = g.placed.get(docId);
+     const who = (uid: unknown): { uid: string | null; addedTo?: string } =>
+-      placed ? { uid: placed.by, addedTo: placed.folder } : { uid: typeof uid === "string" && uid !== "" ? uid : null };
++      placed ? { uid: typeof uid === "string" && uid !== "" ? uid : null, addedTo: placed.folder } : { uid: typeof uid === "string" && uid !== "" ? uid : null };
+     if (hadPaths.length === 0) {
+       lines.push({ docId, path: planned.path, what: "added", ...who(publisher) });
+     } else if (!live || Object.keys(planned.paths).length === 0) {

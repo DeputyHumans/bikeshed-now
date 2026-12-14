@@ -1,0 +1,883 @@
+{
+  "publish_document new, at the root": {
+    "docId": "loose",
+    "versionId": "v1",
+    "title": "Loose notes",
+    "fileCount": 2,
+    "bytes": 4987,
+    "format": "markdown",
+    "changes": {
+      "changed": 2,
+      "unchanged": 0,
+      "removed": 0
+    },
+    "requestedId": "loose",
+    "idTaken": false,
+    "filedIn": null,
+    "access": {
+      "readers": 1,
+      "people": [
+        "owner@example.com"
+      ],
+      "morePeople": 0,
+      "teams": []
+    },
+    "cursor": "<cursor>",
+    "address": "loose",
+    "url": "https://example.test/d/loose"
+  },
+  "publish_document new, into a folder": {
+    "docId": "plan",
+    "versionId": "v1",
+    "title": "Plan",
+    "fileCount": 1,
+    "bytes": 118,
+    "format": "html",
+    "changes": {
+      "changed": 1,
+      "unchanged": 0,
+      "removed": 0
+    },
+    "requestedId": "plan",
+    "idTaken": false,
+    "filedIn": {
+      "id": "plans",
+      "path": "Team/Plans"
+    },
+    "access": {
+      "readers": 2,
+      "people": [
+        "ana@example.com",
+        "owner@example.com"
+      ],
+      "morePeople": 0,
+      "teams": []
+    },
+    "cursor": "<cursor>",
+    "address": "plan",
+    "url": "https://example.test/d/plan"
+  },
+  "publish_document new, into the linked folder": {
+    "docId": "memo",
+    "versionId": "v1",
+    "title": "Memo",
+    "fileCount": 2,
+    "bytes": 4935,
+    "format": "markdown",
+    "changes": {
+      "changed": 2,
+      "unchanged": 0,
+      "removed": 0
+    },
+    "requestedId": "memo",
+    "idTaken": false,
+    "filedIn": {
+      "id": "linked",
+      "path": "Linked"
+    },
+    "access": {
+      "readers": 1,
+      "people": [
+        "owner@example.com"
+      ],
+      "morePeople": 0,
+      "teams": []
+    },
+    "cursor": "<cursor>",
+    "address": "memo",
+    "url": "https://example.test/d/memo"
+  },
+  "publish_document new, Ana's": {
+    "docId": "anas",
+    "versionId": "v1",
+    "title": "Ana's draft",
+    "fileCount": 2,
+    "bytes": 4981,
+    "format": "markdown",
+    "changes": {
+      "changed": 2,
+      "unchanged": 0,
+      "removed": 0
+    },
+    "requestedId": "anas",
+    "idTaken": false,
+    "filedIn": {
+      "id": "desk",
+      "path": "Desk"
+    },
+    "access": {
+      "readers": 1,
+      "people": [
+        "ana@example.com"
+      ],
+      "morePeople": 0,
+      "teams": []
+    },
+    "cursor": "<cursor>",
+    "address": "anas",
+    "url": "https://example.test/d/anas"
+  },
+  "publish_document new, its id taken": {
+    "docId": "<taken-id>",
+    "versionId": "v1",
+    "title": "Plan again",
+    "fileCount": 2,
+    "bytes": 4923,
+    "format": "markdown",
+    "changes": {
+      "changed": 2,
+      "unchanged": 0,
+      "removed": 0
+    },
+    "requestedId": "plan",
+    "idTaken": true,
+    "filedIn": null,
+    "access": {
+      "readers": 1,
+      "people": [
+        "owner@example.com"
+      ],
+      "morePeople": 0,
+      "teams": []
+    },
+    "cursor": "<cursor>",
+    "address": "<taken-id>",
+    "url": "https://example.test/d/<taken-id>"
+  },
+  "get_document loose, as markdown": {
+    "id": "loose",
+    "address": "loose",
+    "url": "https://example.test/d/loose",
+    "title": "Loose notes",
+    "version": "v1",
+    "currentVersion": "v1",
+    "isCurrent": true,
+    "format": "markdown",
+    "sourceFile": "index.md",
+    "visibility": "private",
+    "expiresAt": null,
+    "canComment": true,
+    "canEdit": true,
+    "canSuggest": true,
+    "forked": false,
+    "filedIn": null,
+    "cursor": "<cursor>",
+    "as": "source",
+    "truncated": false,
+    "total": 41,
+    "source": "# Loose notes\n\nCut over in two weekends.\n"
+  },
+  "get_document plan, as markdown": {
+    "id": "plan",
+    "address": "plan",
+    "url": "https://example.test/d/plan",
+    "title": "Plan",
+    "version": "v1",
+    "currentVersion": "v1",
+    "isCurrent": true,
+    "format": "html",
+    "sourceFile": "index.html",
+    "visibility": "private",
+    "expiresAt": null,
+    "canComment": true,
+    "canEdit": true,
+    "canSuggest": true,
+    "forked": false,
+    "filedIn": {
+      "id": "plans",
+      "path": "Team/Plans"
+    },
+    "cursor": "<cursor>",
+    "as": "markdown",
+    "original": {
+      "as": "source",
+      "url": "https://example.test/content/plan/v1/index.html",
+      "files": 1
+    },
+    "truncated": false,
+    "total": 466,
+    "markdown": "---\nreading: \"A Markdown reading of this document, made by Bikeshed for agents. It is not the source: never send it back as an update. When you comment, quote its words, not its Markdown.\"\ntitle: \"Plan\"\ndocument: \"https://example.test/d/plan\"\nversion: \"v1\"\noriginal: \"https://example.test/content/plan/v1/index.html\"\noriginal-through: \"get_document with as: \\\"source\\\", or bikeshed get --source\"\nleft-out: \"styling and layout\"\n---\n\n# Plan\n\nCut over in two weekends.\n"
+  },
+  "get_document plan, as source": {
+    "id": "plan",
+    "address": "plan",
+    "url": "https://example.test/d/plan",
+    "title": "Plan",
+    "version": "v1",
+    "currentVersion": "v1",
+    "isCurrent": true,
+    "format": "html",
+    "sourceFile": "index.html",
+    "visibility": "private",
+    "expiresAt": null,
+    "canComment": true,
+    "canEdit": true,
+    "canSuggest": true,
+    "forked": false,
+    "filedIn": {
+      "id": "plans",
+      "path": "Team/Plans"
+    },
+    "cursor": "<cursor>",
+    "as": "source",
+    "truncated": false,
+    "total": 118,
+    "source": "<!DOCTYPE html><html><head><title>Plan</title></head><body><h1>Plan</h1><p>Cut over in two weekends.</p></body></html>"
+  },
+  "get_document Ana's, shared with the caller": {
+    "id": "anas",
+    "address": "anas",
+    "url": "https://example.test/d/anas",
+    "title": "Ana's draft",
+    "version": "v1",
+    "currentVersion": "v1",
+    "isCurrent": true,
+    "format": "markdown",
+    "sourceFile": "index.md",
+    "visibility": "private",
+    "expiresAt": null,
+    "canComment": true,
+    "canEdit": true,
+    "canSuggest": true,
+    "forked": false,
+    "filedIn": {
+      "id": "desk",
+      "path": "…"
+    },
+    "cursor": "<cursor>",
+    "as": "source",
+    "truncated": false,
+    "total": 38,
+    "source": "# Ana's draft\n\nShared with the owner.\n"
+  },
+  "get_document memo, through the folder's link": {
+    "id": "memo",
+    "address": "memo",
+    "url": "https://example.test/d/memo?k=<folder-key>",
+    "title": "Memo",
+    "version": "v1",
+    "currentVersion": "v1",
+    "isCurrent": true,
+    "format": "markdown",
+    "sourceFile": "index.md",
+    "visibility": "private",
+    "expiresAt": null,
+    "canComment": false,
+    "canEdit": false,
+    "canSuggest": false,
+    "viaFolder": true,
+    "forked": false,
+    "filedIn": {
+      "id": "linked",
+      "path": "…"
+    },
+    "cursor": null,
+    "as": "source",
+    "truncated": false,
+    "total": 22,
+    "source": "# Memo\n\nRead by link.\n"
+  },
+  "get_document memo, through the folder's link, as source": {
+    "id": "memo",
+    "address": "memo",
+    "url": "https://example.test/d/memo?k=<folder-key>",
+    "title": "Memo",
+    "version": "v1",
+    "currentVersion": "v1",
+    "isCurrent": true,
+    "format": "markdown",
+    "sourceFile": "index.md",
+    "visibility": "private",
+    "expiresAt": null,
+    "canComment": false,
+    "canEdit": false,
+    "canSuggest": false,
+    "viaFolder": true,
+    "forked": false,
+    "filedIn": {
+      "id": "linked",
+      "path": "…"
+    },
+    "cursor": null,
+    "as": "source",
+    "truncated": false,
+    "total": 22,
+    "source": "# Memo\n\nRead by link.\n"
+  },
+  "get_folder team, a member": {
+    "id": "team",
+    "name": "Team",
+    "path": "Team",
+    "owner": "owner@example.com",
+    "readers": 2,
+    "people": [
+      "ana@example.com",
+      "owner@example.com"
+    ],
+    "morePeople": 0,
+    "teams": [],
+    "editors": [
+      "owner@example.com"
+    ],
+    "moreEditors": 0,
+    "canWrite": true
+  },
+  "get_folder plans, a member of a subfolder": {
+    "id": "plans",
+    "name": "Plans",
+    "path": "Team/Plans",
+    "owner": "owner@example.com",
+    "readers": 2,
+    "people": [
+      "ana@example.com",
+      "owner@example.com"
+    ],
+    "morePeople": 0,
+    "teams": [],
+    "editors": [
+      "owner@example.com"
+    ],
+    "moreEditors": 0,
+    "canWrite": true
+  },
+  "get_folder linked, by its link": {
+    "folderId": "linked",
+    "name": "Linked",
+    "visibility": "unlisted",
+    "expiresAt": null,
+    "path": [
+      {
+        "folderId": "linked",
+        "name": "Linked"
+      }
+    ],
+    "folders": [],
+    "documents": [
+      {
+        "docId": "memo",
+        "address": "memo",
+        "title": "Memo",
+        "currentVersion": "v1",
+        "updatedAt": "<updatedAt>",
+        "words": null,
+        "cover": null,
+        "url": "https://example.test/d/memo?k=<folder-key>"
+      }
+    ],
+    "truncated": false,
+    "viaLink": true,
+    "readOnly": "Read the documents with get_document, passing the same k. A folder's link lets you read and nothing else."
+  },
+  "list_documents": {
+    "documents": [
+      {
+        "id": "<taken-id>",
+        "address": "<taken-id>",
+        "title": "Plan again",
+        "space": "Documents",
+        "version": "v1",
+        "format": "markdown",
+        "visibility": "private",
+        "expiresAt": null,
+        "owner": "owner@example.com",
+        "forked": false,
+        "forks": 0,
+        "filedIn": null,
+        "updatedAt": "<updatedAt>"
+      },
+      {
+        "id": "anas",
+        "address": "anas",
+        "title": "Ana's draft",
+        "space": "Documents",
+        "version": "v1",
+        "format": "markdown",
+        "visibility": "private",
+        "expiresAt": null,
+        "owner": "ana@example.com",
+        "forked": false,
+        "forks": 0,
+        "filedIn": {
+          "id": "desk",
+          "path": "…"
+        },
+        "updatedAt": "<updatedAt>"
+      },
+      {
+        "id": "memo",
+        "address": "memo",
+        "title": "Memo",
+        "space": "Documents",
+        "version": "v1",
+        "format": "markdown",
+        "visibility": "private",
+        "expiresAt": null,
+        "owner": "owner@example.com",
+        "forked": false,
+        "forks": 0,
+        "filedIn": {
+          "id": "linked",
+          "path": "Linked"
+        },
+        "updatedAt": "<updatedAt>"
+      },
+      {
+        "id": "plan",
+        "address": "plan",
+        "title": "Plan",
+        "space": "Documents",
+        "version": "v1",
+        "format": "html",
+        "visibility": "private",
+        "expiresAt": null,
+        "owner": "owner@example.com",
+        "forked": false,
+        "forks": 0,
+        "filedIn": {
+          "id": "plans",
+          "path": "Team/Plans"
+        },
+        "updatedAt": "<updatedAt>"
+      },
+      {
+        "id": "loose",
+        "address": "loose",
+        "title": "Loose notes",
+        "space": "Documents",
+        "version": "v1",
+        "format": "markdown",
+        "visibility": "private",
+        "expiresAt": null,
+        "owner": "owner@example.com",
+        "forked": false,
+        "forks": 0,
+        "filedIn": null,
+        "updatedAt": "<updatedAt>"
+      }
+    ],
+    "nextCursor": null
+  },
+  "list_folders": {
+    "folders": [
+      {
+        "id": "linked",
+        "name": "Linked",
+        "space": "Documents",
+        "parent": null,
+        "path": "Linked",
+        "canWrite": true,
+        "readers": 1,
+        "shared": false
+      },
+      {
+        "id": "team",
+        "name": "Team",
+        "space": "Documents",
+        "parent": null,
+        "path": "Team",
+        "canWrite": true,
+        "readers": 2,
+        "shared": true
+      },
+      {
+        "id": "plans",
+        "name": "Plans",
+        "space": "Documents",
+        "parent": "team",
+        "path": "Team/Plans",
+        "canWrite": true,
+        "readers": 2,
+        "shared": true
+      }
+    ],
+    "truncated": false
+  },
+  "move_document dry run, the owner's": {
+    "id": "loose",
+    "kind": "home",
+    "folder": "team",
+    "role": null,
+    "gains": [
+      {
+        "email": "ana@example.com",
+        "from": null,
+        "to": "viewer"
+      }
+    ],
+    "loses": [],
+    "dryRun": true,
+    "placed": false
+  },
+  "move_document, the owner's": {
+    "id": "loose",
+    "kind": "home",
+    "folder": "team",
+    "role": null,
+    "gains": [
+      {
+        "email": "ana@example.com",
+        "from": null,
+        "to": "viewer"
+      }
+    ],
+    "loses": [],
+    "dryRun": false,
+    "placed": false,
+    "filedIn": {
+      "id": "team",
+      "path": "Team"
+    },
+    "access": {
+      "readers": 2,
+      "people": [
+        "ana@example.com",
+        "owner@example.com"
+      ],
+      "morePeople": 0,
+      "teams": []
+    },
+    "address": "loose",
+    "url": "https://example.test/d/loose"
+  },
+  "move_document dry run, a listing": {
+    "id": "anas",
+    "kind": "placed",
+    "folder": "team",
+    "role": null,
+    "gains": [],
+    "loses": [],
+    "dryRun": true,
+    "placed": true
+  },
+  "move_document, a listing": {
+    "id": "anas",
+    "kind": "placed",
+    "folder": "team",
+    "role": null,
+    "gains": [],
+    "loses": [],
+    "dryRun": false,
+    "placed": true,
+    "filedIn": {
+      "id": "desk",
+      "path": "…"
+    },
+    "access": {
+      "readers": 2,
+      "people": [
+        "ana@example.com",
+        "owner@example.com"
+      ],
+      "morePeople": 0,
+      "teams": []
+    },
+    "address": "anas",
+    "url": "https://example.test/d/anas"
+  },
+  "get_document Ana's, listed in a folder of the caller's": {
+    "id": "anas",
+    "address": "anas",
+    "url": "https://example.test/d/anas",
+    "title": "Ana's draft",
+    "version": "v1",
+    "currentVersion": "v1",
+    "isCurrent": true,
+    "format": "markdown",
+    "sourceFile": "index.md",
+    "visibility": "private",
+    "expiresAt": null,
+    "canComment": true,
+    "canEdit": true,
+    "canSuggest": true,
+    "forked": false,
+    "filedIn": {
+      "id": "desk",
+      "path": "…"
+    },
+    "alsoIn": [
+      {
+        "id": "team",
+        "path": "Team"
+      }
+    ],
+    "cursor": "<cursor>",
+    "as": "source",
+    "truncated": false,
+    "total": 38,
+    "source": "# Ana's draft\n\nShared with the owner.\n"
+  },
+  "rename_document, its title": {
+    "id": "plan",
+    "title": "The plan",
+    "address": "plan",
+    "url": "https://example.test/d/plan"
+  },
+  "rename_document, its address": {
+    "id": "plan",
+    "title": "The plan",
+    "aliases": [],
+    "address": "the-plan",
+    "url": "https://example.test/d/the-plan"
+  },
+  "fork_document": {
+    "docId": "plan-forked",
+    "versionId": "v1",
+    "title": "Plan, forked",
+    "filedIn": {
+      "id": "plans",
+      "path": "Team/Plans"
+    },
+    "access": {
+      "readers": 2,
+      "people": [
+        "ana@example.com",
+        "owner@example.com"
+      ],
+      "morePeople": 0,
+      "teams": []
+    },
+    "cursor": "<cursor>",
+    "address": "plan-forked",
+    "url": "https://example.test/d/plan-forked"
+  },
+  "update_document": {
+    "versionId": "v2",
+    "contentHash": "41bd78507dfee170e0d9bf0bddd9ebb46f518c40b0ddda4d52f38f4e91a6bf20",
+    "fileCount": 2,
+    "bytes": 4985,
+    "deduped": false,
+    "changes": {
+      "changed": 2,
+      "unchanged": 0,
+      "removed": 0
+    },
+    "threadsLeftBehind": 0,
+    "address": "loose",
+    "url": "https://example.test/d/loose"
+  },
+  "commit_draft, a draft": {
+    "versionId": "v2",
+    "contentHash": "c7e509bc31da64ecc4bfa622897a558d5324e931b776608598fa940a6307689c",
+    "fileCount": 2,
+    "bytes": 5009,
+    "deduped": false,
+    "changes": {
+      "changed": 2,
+      "unchanged": 0,
+      "removed": 0
+    },
+    "address": "anas",
+    "url": "https://example.test/d/anas"
+  },
+  "commit_draft, a template's copy": {
+    "versionId": "v1",
+    "filedIn": {
+      "id": "plans",
+      "path": "Team/Plans"
+    },
+    "access": {
+      "readers": 2,
+      "people": [
+        "ana@example.com",
+        "owner@example.com"
+      ],
+      "morePeople": 0,
+      "teams": []
+    },
+    "address": "inv-1",
+    "url": "https://example.test/d/inv-1"
+  },
+  "get_document loose, after its move and update": {
+    "id": "loose",
+    "address": "loose",
+    "url": "https://example.test/d/loose",
+    "title": "Loose notes",
+    "version": "v2",
+    "currentVersion": "v2",
+    "isCurrent": true,
+    "format": "markdown",
+    "sourceFile": "index.md",
+    "visibility": "private",
+    "expiresAt": null,
+    "canComment": true,
+    "canEdit": true,
+    "canSuggest": true,
+    "forked": false,
+    "filedIn": {
+      "id": "team",
+      "path": "Team"
+    },
+    "cursor": "<cursor>",
+    "as": "source",
+    "truncated": false,
+    "total": 40,
+    "source": "# Loose notes\n\nCut over in one weekend.\n"
+  },
+  "get_folder team, after the moves": {
+    "id": "team",
+    "name": "Team",
+    "path": "Team",
+    "owner": "owner@example.com",
+    "readers": 2,
+    "people": [
+      "ana@example.com",
+      "owner@example.com"
+    ],
+    "morePeople": 0,
+    "teams": [],
+    "editors": [
+      "owner@example.com"
+    ],
+    "moreEditors": 0,
+    "canWrite": true
+  },
+  "list_documents, after every write": {
+    "documents": [
+      {
+        "id": "inv-1",
+        "address": "inv-1",
+        "title": "INV-1",
+        "space": "Documents",
+        "version": "v1",
+        "format": "markdown",
+        "visibility": "private",
+        "expiresAt": null,
+        "owner": "owner@example.com",
+        "forked": false,
+        "forks": 0,
+        "filedIn": {
+          "id": "plans",
+          "path": "Team/Plans"
+        },
+        "updatedAt": "<updatedAt>"
+      },
+      {
+        "id": "invoice",
+        "address": "invoice",
+        "title": "Invoice",
+        "space": "Templates",
+        "version": "v1",
+        "format": "markdown",
+        "visibility": "private",
+        "expiresAt": null,
+        "owner": "owner@example.com",
+        "forked": false,
+        "forks": 0,
+        "filedIn": null,
+        "updatedAt": "<updatedAt>"
+      },
+      {
+        "id": "plan-forked",
+        "address": "plan-forked",
+        "title": "Plan, forked",
+        "space": "Documents",
+        "version": "v1",
+        "format": "html",
+        "visibility": "private",
+        "expiresAt": null,
+        "owner": "owner@example.com",
+        "forked": true,
+        "forks": 0,
+        "filedIn": {
+          "id": "plans",
+          "path": "Team/Plans"
+        },
+        "updatedAt": "<updatedAt>"
+      },
+      {
+        "id": "<taken-id>",
+        "address": "<taken-id>",
+        "title": "Plan again",
+        "space": "Documents",
+        "version": "v1",
+        "format": "markdown",
+        "visibility": "private",
+        "expiresAt": null,
+        "owner": "owner@example.com",
+        "forked": false,
+        "forks": 0,
+        "filedIn": null,
+        "updatedAt": "<updatedAt>"
+      },
+      {
+        "id": "anas",
+        "address": "anas",
+        "title": "Ana's draft",
+        "space": "Documents",
+        "version": "v2",
+        "format": "markdown",
+        "visibility": "private",
+        "expiresAt": null,
+        "owner": "ana@example.com",
+        "forked": false,
+        "forks": 0,
+        "filedIn": {
+          "id": "desk",
+          "path": "…"
+        },
+        "alsoIn": [
+          {
+            "id": "team",
+            "path": "Team"
+          }
+        ],
+        "updatedAt": "<updatedAt>"
+      },
+      {
+        "id": "memo",
+        "address": "memo",
+        "title": "Memo",
+        "space": "Documents",
+        "version": "v1",
+        "format": "markdown",
+        "visibility": "private",
+        "expiresAt": null,
+        "owner": "owner@example.com",
+        "forked": false,
+        "forks": 0,
+        "filedIn": {
+          "id": "linked",
+          "path": "Linked"
+        },
+        "updatedAt": "<updatedAt>"
+      },
+      {
+        "id": "plan",
+        "address": "the-plan",
+        "title": "The plan",
+        "space": "Documents",
+        "version": "v1",
+        "format": "html",
+        "visibility": "private",
+        "expiresAt": null,
+        "owner": "owner@example.com",
+        "forked": false,
+        "forks": 1,
+        "filedIn": {
+          "id": "plans",
+          "path": "Team/Plans"
+        },
+        "updatedAt": "<updatedAt>"
+      },
+      {
+        "id": "loose",
+        "address": "loose",
+        "title": "Loose notes",
+        "space": "Documents",
+        "version": "v2",
+        "format": "markdown",
+        "visibility": "private",
+        "expiresAt": null,
+        "owner": "owner@example.com",
+        "forked": false,
+        "forks": 0,
+        "filedIn": {
+          "id": "team",
+          "path": "Team"
+        },
+        "updatedAt": "<updatedAt>"
+      }
+    ],
+    "nextCursor": null
+  }
+}

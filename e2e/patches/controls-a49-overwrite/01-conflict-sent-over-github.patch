@@ -1,0 +1,21 @@
+--- a/functions/src/lib/github/outbound.ts
++++ b/functions/src/lib/github/outbound.ts
+@@ -639,7 +639,7 @@
+       // no longer has.
+       const moved = e.item!.moved !== undefined ? [e.item!.moved] : [];
+       const placed = THERE_REASONS.has(hold.reason) || moved.length > 0 ? { ...hold, there: thereOf(e, movedAway, [...(hold.there ?? []), ...moved]) } : hold;
+-      return hold.reason === "changed-on-github" && pullable.has(e.docId) && carriable(e) && ours(e) && !movedBoth ? { ...placed, state: "conflict" } : placed;
++      return hold.reason === "changed-on-github" && pullable.has(e.docId) && carriable(e) && ours(e) && !movedBoth ? undefined : placed;
+     }
+     // What it leaves behind goes as it is now on GitHub, whatever GitHub made of it.
+     // A file it keeps but no longer sends is let go of, so GitHub's change to it is nothing to wait for.
+@@ -658,7 +658,8 @@
+       // files but keeps its place is a conflict.
+       const removed = [...e.recorded.keys()].every((p) => !github.has(p)) || (e.page !== undefined && e.recorded.has(e.page) && !github.has(e.page));
+       // A move on both sides is no change a pull request carries: it waits (ruling R87).
+-      return stand("changed-on-github", [...changed, ...movedAway].sort(byString), changed.length > 0 && movedAway.length === 0 && !removed && carriable(e) && ours(e), thereOf(e, movedAway));
++      if (changed.length > 0 && movedAway.length === 0 && !removed && carriable(e) && ours(e)) return undefined;
++      return stand("changed-on-github", [...changed, ...movedAway].sort(byString), false, thereOf(e, movedAway));
+     }
+     const taken = new Set<string>();
+     for (const [p, sha] of e.wanted) {

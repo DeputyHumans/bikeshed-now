@@ -1,0 +1,14 @@
+{
+  "oracle": "A47.1 a change on both sides overwrites neither: Bikeshed's version stays current, GitHub's file keeps its bytes, and the document is a conflict, changed-on-github, its copy in a pull request",
+  "what": "ingest ignores what Bikeshed changed since the record (functions/src/lib/github/inbound.ts bikeshedChanged) and revises from the current version, so a document changed on both sides takes GitHub's change over Bikeshed's newer version",
+  "target": {
+    "spec": "e2e/specs/functional/a47-github-inbound.spec.mjs",
+    "case": "A47.1 GitHub's changes come home through the pages: an edit is a new version Recent, Details and the comments banner say came from GitHub, one made while the editor is open waits until it is closed and the document opened again, a rename with an edit moves the document, a change on both sides overwrites neither, a removal trashes, a mass removal stops at the breaker until Put them back on GitHub, and a deleted branch pauses the folder"
+  },
+  "stack": [
+    "--github-fake"
+  ],
+  "expect": {
+    "message": "never written over by GitHub's"
+  }
+}

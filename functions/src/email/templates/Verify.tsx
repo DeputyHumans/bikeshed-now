@@ -26,6 +26,7 @@ export function Verify({ origin, code, minutes }: VerifyProps) {
       origin={origin}
       preview={`Your Bikeshed verification code is ${code}`}
       footnote="You received this because someone entered this address when signing up."
+      preferences={false}
     >
       <Text style={textStyles.heading}>Confirm your email address</Text>
       <Text style={textStyles.paragraph}>

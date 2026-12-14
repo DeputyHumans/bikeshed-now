@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // The Use panel says which design and why, files the copy where it is told, and opens it to be filled in (SPEC §25, §26).
 
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -164,6 +164,19 @@ describe("the Use panel", () => {
     fireEvent.click(screen.getByRole("button", { name: /Put in/ }));
     const options = within(screen.getByRole("listbox", { name: "Put in" })).getAllByRole("option").map((o) => o.textContent);
     expect(options).toEqual(["Documents (no folder)", "Career", "Clients"]);
+  });
+
+  it("says under Put in that a synced folder sends it to GitHub too, with the repository when the root is in the list", async () => {
+    const root = folder({ folderId: "hb", name: "Handbook", sync: { root: "hb", conn: "c1", isRoot: true, state: "connected", repo: "acme/handbook", visibility: "private" } });
+    const sub = folder({ folderId: "plans", name: "Plans", parentId: "hb", ancestors: ["hb"], depth: 1, sync: { root: "hb", conn: "c1" } });
+    mount({ folders: [root, sub], fromFolderId: "plans" });
+    await settle();
+    expect(document.body.textContent).toContain("It also goes to acme/handbook on GitHub.");
+    cleanup();
+    mount({ folders: [sub], fromFolderId: "plans" });
+    await settle();
+    expect(document.body.textContent).toContain("It also goes to GitHub.");
+    expect(document.body.textContent).not.toContain("acme/handbook");
   });
 
   it("never starts in a template folder", async () => {

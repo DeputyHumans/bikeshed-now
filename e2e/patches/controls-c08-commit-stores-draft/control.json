@@ -1,0 +1,13 @@
+{
+  "oracle": "C8 I7: the version an editor's commit mints stores the draft that commit read, byte for byte, not merely bytes that rehash to its record (c08-mint-races)",
+  "what": "commitDraft (functions/src/lib/draft.ts) appends a comment to the draft's page before it lists, hashes and stores the files, so the new version is internally consistent (REHASH equals its record) but holds a page that is not the draft it published",
+  "target": {
+    "spec": "e2e/specs/concurrency/c08-mint-races.spec.mjs",
+    "case": "C8 serial positive control: the same saves one after another — every other editor types, saves its draft on v1 and presses Save, the first then publishes, a fresh draft is saved on its version, and only then does each losing commit on v1 reach the server, in turn — mint one version (I6) with the first's bytes (I7), one \"Published\" toast and N−1 conflict toasts, and the fresh draft survives [N=2]",
+    "suite": "concurrency"
+  },
+  "stack": [],
+  "expect": {
+    "message": "^I7: the stored bytes [0-9a-f]{12} are not the winner's [0-9a-f]{12}; v2's stored entry is none of the known contents$"
+  }
+}

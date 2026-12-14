@@ -188,6 +188,7 @@ export function VisibilitySection({
   current,
   inheritedReach = [],
   filed,
+  syncWarning,
   readOnly = false,
   ownerEmail,
   onChanged,
@@ -199,6 +200,8 @@ export function VisibilitySection({
   inheritedReach?: InheritedReach[];
   /** Who reads a document through the folder it is filed in, as its first publish said (`readership`). */
   filed?: Readership;
+  /** On a synced root whose repository is public or internal: why its level has to stay (SPEC §27). */
+  syncWarning?: string;
   /** Shown to someone it is shared with who is not its owner: one line, the link, nothing to change. */
   readOnly?: boolean;
   ownerEmail?: string;
@@ -332,6 +335,12 @@ export function VisibilitySection({
           Making this private again takes up to five minutes to reach everyone,
           because published content is cached. Anyone already reading it keeps
           the copy they have.
+        </p>
+      ) : null}
+
+      {isFolder && syncWarning ? (
+        <p className="field-hint" data-sync-warning="">
+          <Icon name="alert" /> {syncWarning}
         </p>
       ) : null}
 

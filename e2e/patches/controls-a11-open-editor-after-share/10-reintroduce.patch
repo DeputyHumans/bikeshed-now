@@ -20,9 +20,9 @@
  import { safeSegment } from "./http";
  import { EMPTY_TEAM_INDEX, findGrantsForTeam, referencedTeamIds, type TeamIndex } from "./teams";
  import { syncPresenceAccess } from "./presence";
-@@ -573,9 +573,8 @@
-     return next;
+@@ -761,9 +761,8 @@
    });
+   await opts.moved?.add(moving);
    if (receipt) await clearReceipt(docRef, receipt);
 -  const fresh = (await docRef.get()).data() as DocAclData;
    const docId = asDocId(docRef.id);

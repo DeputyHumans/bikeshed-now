@@ -16,10 +16,13 @@ export function UpdatedLine({
   words,
   at,
   via = null,
+  channel = null,
 }: {
   words: number | null | undefined;
   at: Timestamp | number | null | undefined;
   via?: string | null;
+  /** What acted, so a change GitHub made says GitHub (ViaBadge). */
+  channel?: string | null;
 }) {
   const reading = readingTime(words);
   return (
@@ -30,7 +33,7 @@ export function UpdatedLine({
           Updated {formatRelative(at)}
         </span>
       ) : null}
-      <ViaBadge via={via} title={`Published through ${via}, not by a person in the browser`} />
+      <ViaBadge via={via} channel={channel} title={`Published through ${via}, not by a person in the browser`} />
     </>
   );
 }

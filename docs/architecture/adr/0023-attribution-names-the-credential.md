@@ -1,6 +1,6 @@
 # 0023 — Attribution names the credential, not the endpoint
 
-**Status** Accepted · **Spec** §2, §17, §19, §23 · **Amends** [0016](0016-a-change-log-an-agent-pulls.md)
+**Status** Accepted · Amended by [0054](0054-a-folder-can-be-kept-in-step-with-github.md): a connected folder's owner is the identity of what GitHub writes, on a channel of its own · **Spec** §2, §17, §19, §23 · **Amends** [0016](0016-a-change-log-an-agent-pulls.md)
 
 ## Context
 

@@ -165,12 +165,16 @@ export const REVEAL_ATTR = "data-bshd-reveal";
 
 /**
  * On a link that leaves the document, in an engine that delivers the viewer no
- * clicks from a sandboxed frame: the author's own `target` and `rel`, saved as
- * JSON (`{"target": …, "rel": …}`, null for an attribute that was absent)
- * while the viewer has set them to open the link beside the document. The
- * strip legs RESTORE them from it and remove it, so it is outside
- * `OWN_MARKERS` for the same reason as `SUG_ATTR`: it sits on the author's
- * element, which must never be deleted.
+ * clicks from a sandboxed frame: the author's own `href`, `target` and `rel`,
+ * saved as JSON (`{"by": …, "href": …, "target": …, "rel": …}`, null for an
+ * attribute that was absent) while the viewer has set them to open the link
+ * beside the document, and, for a link between synced pages, its `href` to
+ * where the server said it goes. `by` is a random mark the page makes when it
+ * loads, so only a value carrying it is ours: an author's own attribute of
+ * this name, in any shape, is theirs (viewer/outboundLinks.ts). The strip legs
+ * RESTORE ours from it and remove it, so it is outside `OWN_MARKERS` for the
+ * same reason as `SUG_ATTR`: it sits on the author's element, which must never
+ * be deleted.
  */
 export const LINK_ATTR = "data-bshd-link";
 

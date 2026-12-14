@@ -1,0 +1,11 @@
+--- a/functions/src/lib/github/send.ts
++++ b/functions/src/lib/github/send.ts
+@@ -1051,7 +1051,7 @@
+       // Judged by where it lands, not by its name in the version: a page stored as index.md lands as agents.md for a title of "Agents".
+       // One agreed at this very path was read when it went; any other is read now, whatever the cache says. Every one is read, not
+       // just the first: .bikeshedignore may leave one out of what is sent, and any other still refuses the document (`leftAlone`).
+-      if ((!refuse || refuse.reason === "credential") && isAgentInstructions(repoPath) && !agreedAt(repoPath, gitSha) && credentialIn((await reader.bytes(f.key)).toString("utf8"))) {
++      if ((!refuse || refuse.reason === "credential") && isAgentInstructions(repoPath) && !agreedAt(repoPath, gitSha) && credentialIn("")) {
+         credentials.push(repoPath);
+         refuse ??= { reason: "credential", detail: repoPath };
+       }

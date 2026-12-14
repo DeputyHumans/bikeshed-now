@@ -1,0 +1,11 @@
+{
+  "oracle": "a Markdown commit changes index.md by the edit and nothing else: a block it did not touch keeps its authored bytes (A10.3)",
+  "what": "a save no longer splices the edit into the source but writes the whole file through the serializer, so the setext headings, the wrapped paragraph and the `*` bullets nobody touched are written its way (ADR 0052)",
+  "target": {
+    "spec": "e2e/specs/functional/a10-markdown.spec.mjs",
+    "case": "A10.3 an in-app commit changes index.md by the edit and nothing else: the setext headings, the wrapped paragraph and the `*` bullets it did not touch keep their authored bytes, as do every comment (SPDX included) and the script, style and textarea text; a no-op commit after it is deduped:true on the same version"
+  },
+  "expect": {
+    "message": "keeps its authored lines"
+  }
+}

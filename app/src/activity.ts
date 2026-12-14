@@ -39,6 +39,21 @@ export interface ActivityItem {
   with?: { folderId?: string; name?: string } | null;
   /** `doc.placed`: what that folder's people get, or null when it is only listed there (ADR 0055). */
   role?: string | null;
+  /** `draft.dropped`: the pull request whose settle let the unpublished draft go, how it ended, its connection, and who closed it (SPEC §27). */
+  pr?: number;
+  merged?: boolean;
+  conn?: string;
+  login?: string;
+}
+
+/**
+ * What a dropped draft says, in the three runs its words fall into so a row can make "#n" a link: the pull request's number is the
+ * middle. The repository is never named here; the link is the row's to make, and only where the reader may follow it.
+ */
+export function droppedWords(item: ActivityItem): { lead: string; pr: number; tail: string } {
+  // The server always names the pull request (`draft.dropped` is written with it or not at all).
+  const how = item.merged ? "merged" : "closed";
+  return { lead: "dropped the draft when pull request ", pr: item.pr as number, tail: ` was ${how}${item.login ? ` by @${item.login}` : ""}` };
 }
 
 export interface ActivityPage {
@@ -104,6 +119,13 @@ export function describeActivity(item: ActivityItem): string {
       return `withdrew the suggestion on ${quoted(item.quote)}`;
     case "doc.renamed":
       return `renamed it to ${quoted(item.to)}`;
+    case "file.renamed":
+      // Its name in its folder and on GitHub, not its title (SPEC §27, ADR 0053).
+      return `renamed its file to ${String(item.to ?? "")}`;
+    case "draft.dropped": {
+      const w = droppedWords(item);
+      return `${w.lead}#${w.pr}${w.tail}`;
+    }
     case "doc.moved":
       return `moved it from ${place(item.from)} to ${place(item.to)}`;
     case "doc.placed": {

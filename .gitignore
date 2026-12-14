@@ -20,6 +20,8 @@ app/.env.*
 functions/.env
 functions/.env.*
 !functions/.env.example
+# The values the Functions emulator gives each defineSecret, real or not.
+functions/.secret.local
 service-account*.json
 *.serviceaccount.json
 

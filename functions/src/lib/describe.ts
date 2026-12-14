@@ -2,6 +2,7 @@
 // What a version says it is, in a line: its page's description, or a Markdown page's first paragraph (SPEC §26).
 
 import { readHead } from "./head";
+import { splitFrontMatter } from "./markdown/frontmatter";
 
 /** At most this much is kept: a card's line, not a summary. */
 export const DESCRIPTION_MAX = 300;
@@ -22,7 +23,7 @@ export function describePage(format: "html" | "markdown", text: string): string 
 
 /** The first paragraph of prose in Markdown, its inline marks taken off. */
 export function firstParagraph(markdown: string): string {
-  const body = markdown.replace(/^---\r?\n[\s\S]*?\r?\n---[ \t]*\r?\n/, "");
+  const { body } = splitFrontMatter(markdown);
   const lines: string[] = [];
   for (const line of body.split(/\r?\n/)) {
     const t = line.trim();

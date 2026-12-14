@@ -1,0 +1,13 @@
+diff --git a/functions/src/lib/github/mappings.ts b/functions/src/lib/github/mappings.ts
+index 159b1a57..0657e527 100644
+--- a/functions/src/lib/github/mappings.ts
++++ b/functions/src/lib/github/mappings.ts
+@@ -121,7 +121,7 @@ function removedOf(m: DocumentData): { deletes?: { count: number; head: string;
+   const d = m.deletes as { count?: unknown; head?: unknown; items?: unknown } | undefined;
+   if (m.state !== "paused" || m.reason !== "deletes" || typeof d?.count !== "number" || typeof d.head !== "string") return {};
+   const items = (Array.isArray(d.items) ? d.items : []).flatMap((i) => (typeof (i as { path?: unknown })?.path === "string" ? [(i as { path: string }).path] : [])).slice(0, DELETES_LISTED);
+-  return { deletes: { count: d.count, head: d.head, items } };
++  return { deletes: { count: d.count, head: d.head, items: items.filter(() => false) } };
+ }
+ 
+ /** A mapping whose own folder is gone from GitHub, which a paused connection's state says nothing of: Put back answers it. */

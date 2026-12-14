@@ -299,3 +299,48 @@ test("a folder's link and public level never reach a document only listed there,
   assert.ok(projected, "public now, by its owner");
   for (const key of ["placements", "placedIn", "viewers", "editors", "members"]) assert.equal(key in projected, false, key);
 });
+
+test("a document whose home is synced keeps its home's marker, whatever its placements", async () => {
+  // Its home, and Ed's folder, are each the root of a folder synced with GitHub (SPEC §27, ruling R45).
+  const H = { root: "home", conn: "a".repeat(64) };
+  const E = { root: "ed-f", conn: "e".repeat(64) };
+  const w = world(
+    {
+      "folders/home": folder(OWNER, {}, { sync: { ...H, isRoot: true } }),
+      "folders/ed-f": folder(ED, { viewers: ["epal@example.com"], editors: ["eed@example.com"], approvers: ["eap@example.com"] }, { sync: { ...E, isRoot: true } }),
+    },
+    { sync: H },
+  );
+  assert.equal((await w.move("ed", { targetFolderId: "ed-f" })).status, 200);
+  assert.deepEqual(w.doc().sync, H, "home first: Ed's listing gives his folder's people access, and changes nothing here");
+  // Its owner files it outside every tree: the listing is its sync home, and says so.
+  assert.equal((await w.move("owner", {})).status, 200);
+  assert.deepEqual(w.doc().sync, { ...E, via: "ed-f" });
+  // And home again: home wins once more, and the listing's via goes.
+  assert.equal((await w.move("owner", { targetFolderId: "home" })).status, 200);
+  assert.deepEqual(w.doc().sync, H);
+});
+
+test("re-filing with a new role keeps the listing's time, so its sync home stays where it was", async () => {
+  // Ed's and Ap's folders are each synced with GitHub; Ed listed it first, so Ed's folder is where it syncs from (ruling R45).
+  const E = { root: "ed-f", conn: "e".repeat(64) };
+  const A = { root: "ap-f", conn: "f".repeat(64) };
+  const w = world({
+    "folders/ed-f": folder(ED, { viewers: ["epal@example.com"], editors: ["eed@example.com"], approvers: ["eap@example.com"] }, { sync: { ...E, isRoot: true } }),
+    "folders/ap-f": folder(AP, { approvers: ["apal@example.com"] }, { sync: { ...A, isRoot: true } }),
+  });
+  assert.equal((await w.move("ed", { targetFolderId: "ed-f", role: "editor" })).status, 200);
+  assert.equal((await w.move("ap", { targetFolderId: "ap-f", role: "viewer" })).status, 200);
+  // Their times, set apart so the order never rests on a millisecond, and the document recomputed from them.
+  const d = w.doc();
+  d.placements = d.placements.map((p) => ({ ...p, at: Timestamp.fromMillis(p.folderId === "ed-f" ? 1000 : 2000) }));
+  const { persistDocMembership } = require("../lib/lib/folders.js");
+  await withFakeAdmin({ db: w.db }, () => persistDocMembership(w.db, w.db.collection("docs").doc("doc")));
+  assert.deepEqual(w.doc().sync, { ...E, via: "ed-f" });
+  // Ed changes what the listing gives: a role, not a new filing (ruling R59).
+  assert.equal((await w.move("ed", { targetFolderId: "ed-f", role: "viewer" })).status, 200);
+  const ed = w.doc().placements.find((p) => p.folderId === "ed-f");
+  assert.equal(ed.at.toMillis(), 1000, "the listing keeps its time");
+  assert.deepEqual(w.doc().viewers.includes("folder:ed-f"), true, "and gives what it now gives");
+  assert.deepEqual(w.doc().sync, { ...E, via: "ed-f" }, "so it syncs from where it did");
+});

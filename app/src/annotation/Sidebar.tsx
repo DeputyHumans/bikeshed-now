@@ -33,7 +33,7 @@ function CommentAuthor({ comment }: { comment: Comment }) {
       {/* Server-derived, so it can be stated as fact. The self-reported client
           and agent strings beside it get no badge, because a badge implying
           verification it does not have is worse than no badge. */}
-      <ViaBadge via={via} title={`Posted on ${name}'s behalf by ${via}`} />
+      <ViaBadge via={via} channel={comment.actor?.channel} title={`Posted on ${name}'s behalf by ${via}`} />
       {comment.actor?.agent ? (
         <span className="self-reported" title="Self-reported by the client">
           {comment.actor.agent}
@@ -92,7 +92,7 @@ function SuggestionChange({ exact, suggestion, stale }: { exact: string; suggest
       <p className="suggestion-status">
         {status}
         {decidedVia ? " " : null}
-        <ViaBadge via={decidedVia} title={`${decided} through ${decidedVia}, not by a person in the browser`} />
+        <ViaBadge via={decidedVia} channel={suggestion.decidedBy?.channel} title={`${decided} through ${decidedVia}, not by a person in the browser`} />
       </p>
       {suggestion.revisions?.length ? (
         // What its author proposed before, so a change of mind is on the

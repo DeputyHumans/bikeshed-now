@@ -120,6 +120,18 @@ describe("the expiry chip on a narrow toolbar", () => {
   });
 });
 
+describe("the sync chip on a narrow toolbar", () => {
+  const LABEL = ".viewer-toolbar .sync-chip .chip-label";
+
+  it("hides its words on a phone, as the expiry chip does, its name staying on the button", () => {
+    expect(selectorsWith(mediaBlock(CONDENSED_QUERY), "display", "none")).toContain(LABEL);
+  });
+
+  it("keeps them a tier up", () => {
+    expect(selectorsWith(mediaBlock("(max-width: 860px)"), "display", "none")).not.toContain(LABEL);
+  });
+});
+
 /**
  * jsdom applies no stylesheet and a query cannot read a variable, so the condition
  * exists twice. If they disagree, ViewerToolbar draws the phone's markup into the

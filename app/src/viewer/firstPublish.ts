@@ -13,10 +13,10 @@ import type { FolderMeta } from "../types";
  * stands. Now the button is the status itself, Private unless its folder
  * shares it, and opens Share, which says the same thing (`readership`).
  */
-export function useFirstPublishNotice(folder: FolderMeta | null | undefined, me: string, openShare: () => void): () => void {
+export function useFirstPublishNotice(folder: FolderMeta | null | undefined, me: string, openShare: () => void, root: FolderMeta | null = null): () => void {
   const toast = useToast();
   return useCallback(() => {
-    const notice = firstPublishNotice(folder, me);
+    const notice = firstPublishNotice(folder, me, root);
     toast.show(notice.message, { label: notice.label, icon: notice.icon, onSelect: openShare });
-  }, [folder, me, openShare, toast]);
+  }, [folder, me, openShare, root, toast]);
 }

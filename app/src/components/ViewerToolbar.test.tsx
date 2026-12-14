@@ -67,6 +67,22 @@ function renderToolbar(props: Partial<Parameters<typeof ViewerToolbar>[0]> = {})
   );
 }
 
+describe("the sync chip on the toolbar", () => {
+  const PAUSED = { kind: "paused", label: "Paused", explanation: "Paused. Resume it to carry on.", icon: "pause" } as const;
+
+  test("sits beside the version, named by its label whatever the width", () => {
+    renderToolbar({ sync: PAUSED });
+    const chip = screen.getByRole("button", { name: "Paused" });
+    expect(chip.classList.contains("sync-chip")).toBe(true);
+    expect(chip.getAttribute("title")).toBe("Paused. Resume it to carry on.");
+  });
+
+  test("is not there for a document with no marker, and adds nothing to the bar", () => {
+    const { container } = renderToolbar();
+    expect(container.querySelector(".sync-chip")).toBeNull();
+  });
+});
+
 describe("the expiry on the toolbar", () => {
   test("is the chip right after the version, not a row of its own", () => {
     // It used to be a banner above the document, for every future date —
@@ -352,6 +368,13 @@ describe("on a phone", () => {
     openMore();
     expect(screen.getByText("v3 · 4 min").className).toBe("menu-label");
     expect(screen.getByRole("menuitem", { name: /^Goes private/ })).toBeTruthy();
+  });
+
+  test("the sync chip stays in the first row, once, and is still named by its label", () => {
+    phone(402);
+    const { container } = renderToolbar({ ...owner, sync: { kind: "waiting", label: "Waiting", explanation: "Held.", icon: "clock" } });
+    expect(container.querySelectorAll(".sync-chip")).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Waiting" })).toBeTruthy();
   });
 
   test("a date in its last week stays in view, and is not listed twice", () => {

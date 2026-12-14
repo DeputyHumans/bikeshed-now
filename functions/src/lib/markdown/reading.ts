@@ -3,6 +3,7 @@
 
 import TurndownService from "turndown";
 import type { DocId } from "../address";
+import { trimFinalNewlines, trimLineEnds } from "./trim";
 
 /**
  * Why this exists
@@ -563,7 +564,8 @@ function createReadingService(): TurndownService {
       }
       // Continuation lines line up under the item's text, as CommonMark reads them.
       const indent = " ".repeat(marker.length);
-      body = body.replace(/\n+$/, "\n").replace(/\n/gm, `\n${indent}`);
+      const trimmed = trimFinalNewlines(body);
+      body = (trimmed === body ? body : `${trimmed}\n`).replace(/\n/gm, `\n${indent}`);
       return marker + body + (n.nextSibling && !/\n$/.test(body) ? "\n" : "");
     },
   });
@@ -678,9 +680,7 @@ let service: TurndownService | null = null;
 
 /** Collapse runs of blank lines and normalize the trailing newline. */
 function tidy(markdown: string): string {
-  return `${markdown
-    .replace(/\r\n?/g, "\n")
-    .replace(/[ \t]+$/gm, "")
+  return `${trimLineEnds(markdown.replace(/\r\n?/g, "\n"))
     .replace(/\n{3,}/g, "\n\n")
     .trim()}\n`;
 }

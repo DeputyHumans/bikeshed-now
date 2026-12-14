@@ -1,6 +1,6 @@
 # 0048 — A document's address can change; its id cannot
 
-**Status** Accepted · **Spec** §2, §4, §13, §17, §19, §21 · **Amends** the "never changes" of SPEC §4
+**Status** Accepted · Amended by [0053](0053-a-synced-document-has-a-file-name.md): an address change never renames a synced file · **Spec** §2, §4, §13, §17, §19, §21 · **Amends** the "never changes" of SPEC §4
 
 ## Context
 

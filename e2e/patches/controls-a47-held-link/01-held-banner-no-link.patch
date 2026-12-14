@@ -1,0 +1,11 @@
+--- a/app/src/workspace/sync.ts
++++ b/app/src/workspace/sync.ts
+@@ -739,7 +739,7 @@ export function syncBanner(
+   const pr = sync.state === "conflict" && typeof sync.pr === "number" ? sync.pr : undefined;
+   const copy = placed ?? sync.path ?? marker?.path ?? "";
+   const repo = marker?.repo && marker.branch ? { repo: marker.repo, branch: marker.branch } : null;
+-  const link = !repo ? null : sync.state === "conflict" ? (pr !== undefined ? { ...repo, path: copy } : null) : fromGitHub ? { ...repo, path: at } : null;
++  const link = !repo ? null : sync.state === "conflict" ? (pr !== undefined ? { ...repo, path: copy } : null) : null;
+   const pull = pr !== undefined && marker?.repo ? { pull: { repo: marker.repo, number: pr, label: pullButton(pr) } } : {};
+   return { ...words, link, ...pull };
+ }

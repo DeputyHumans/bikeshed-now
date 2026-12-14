@@ -1,0 +1,12 @@
+diff --git a/functions/src/mcp/tools/folders.ts b/functions/src/mcp/tools/folders.ts
+index 550dd3fd..03ec7d2b 100644
+--- a/functions/src/mcp/tools/folders.ts
++++ b/functions/src/mcp/tools/folders.ts
+@@ -324,7 +324,6 @@ export const FOLDER_TOOLS: ToolDefinition[] = [
+       const asksFile = args.fileName !== undefined;
+       // A file name is renamed by renameFile, which checks inside itself, so it can't join "both are checked before either
+       // changes" below: it goes on its own, refused with anything else before anything is read.
+-      if (asksFile && (asksTitle || asksAddress)) throw new Error("rename the file on its own, without a title or an address");
+       if (!asksTitle && !asksAddress && !asksFile) throw new Error("send title, address or both, or fileName on its own");
+       // Whoever may edit may retitle, as in the workspace list, which takes no
+       // link key either (POST /organize); the address is the owner's alone.

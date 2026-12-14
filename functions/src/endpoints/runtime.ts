@@ -17,7 +17,7 @@ import * as admin from "firebase-admin";
  * now pins the shape.
  */
 import { FieldValue } from "firebase-admin/firestore";
-import { REGION, RESEND_API_KEY, bucketName, isEmulated } from "../config";
+import { GITHUB_APP_PRIVATE_KEY, GITHUB_CLIENT_SECRET, GITHUB_WEBHOOK_SECRET, REGION, RESEND_API_KEY, bucketName, isEmulated } from "../config";
 import { canRead, type DocAclData, type LinkProof } from "../lib/acl";
 import { warnIfOriginUnconfigured } from "../lib/shell";
 
@@ -54,6 +54,8 @@ export function refusal(
 /** Functions that may send email declare the secret; the rest never load it. */
 export const MAILING = { region: REGION, secrets: [RESEND_API_KEY] };
 export const PLAIN = { region: REGION };
+/** `github` binds the three App secrets, and is the only function that does (SPEC §27). */
+export const GITHUB_FN = { region: REGION, secrets: [GITHUB_APP_PRIVATE_KEY, GITHUB_WEBHOOK_SECRET, GITHUB_CLIENT_SECRET] };
 /**
  * The three services a document open waits on, in series: docShell, session,
  * contentProxy. Each is its own Cloud Run service and cold-starts on its own,
@@ -80,3 +82,12 @@ export const MINTING = { ...PLAIN, timeoutSeconds: 300 };
  * takes up to 80 requests. Neither service is warm, so it is paid per request.
  */
 export const READS_PAGES = { memory: "1GiB" } as const;
+/**
+ * `saveDraft`, which lays a Markdown save over its base version's source
+ * (ADR 0052). Near the top of the size range the splice's RSS was measured
+ * 70–220 MB above today's whole-file save, on the 256 MiB default, and the
+ * splice also keeps what it works out about each base it has seen. 1 GiB lets
+ * a file up to `SPLICE_MAX_CHARS` splice. The service is not warm, so it is
+ * paid per request; only a production log can show it is enough.
+ */
+export const SAVES_DRAFTS = { memory: "1GiB" } as const;

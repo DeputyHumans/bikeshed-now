@@ -1,9 +1,9 @@
 --- a/app/src/pages/DocViewer.tsx
 +++ b/app/src/pages/DocViewer.tsx
-@@ -1203,5 +1203,5 @@
+@@ -2006,5 +2006,5 @@
          <StatsPanel
            meta={doc.meta}
 -          canSeeDetail={isDocEditor}
 +          canSeeDetail={isOwner}
-           onClose={() => setDialog(null)}
-         />
+           githubRepo={repoOf(doc.meta?.sync, trail.folders)}
+           emailLower={emailLower}

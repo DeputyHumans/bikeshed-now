@@ -1,0 +1,11 @@
+--- a/functions/src/lib/markdown/splice.ts
++++ b/functions/src/lib/markdown/splice.ts
+@@ -307,6 +307,8 @@ export function wholeFileSave(base: string, editedHtml: string): string {
+  */
+ export function spliceMarkdown(base: string, editedHtml: string, opts: { cacheKey?: string; rendererVersion?: unknown } = {}): SpliceResult {
+   const whole = htmlToMarkdown(editedHtml);
++  // e2e control: every save writes the whole file again, as it did before a save was spliced into its source.
++  if (editedHtml.length > 0) return { markdown: wholeFileSave(base, editedHtml), spliced: false, reason: "fallback-refused" };
+   const { prefix, body } = splitFrontMatter(base);
+   const before = drawnBefore(opts.rendererVersion) ? readBefore(base, editedHtml, whole) : null;
+   if (!before) return lay(prefix, body, whole, opts.cacheKey, null);

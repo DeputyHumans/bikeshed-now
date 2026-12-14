@@ -26,7 +26,7 @@
 import { addEvent, type EventInput } from "./events";
 import { randomBytes } from "crypto";
 import * as admin from "firebase-admin";
-import { FieldValue } from "firebase-admin/firestore";
+import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import {
   emptyGrants,
   folderIdOf,
@@ -48,6 +48,9 @@ import { syncPresenceAccess } from "./presence";
 import { syncPublicProjection } from "./publicdoc";
 import { addressRef, asDocId, docRef as docRefOf, type DocId } from "./address";
 import { freshReceiptId, readReceipt, recordReceipt, clearReceipt } from "./transaction-receipts";
+import { grantingListings, inheritedMarker, markerOf, syncHome, syncHomeMoved, viaOf, type Granting, type SyncMarker } from "./github/marker";
+import { kickRecord, Moved } from "./github/kicks";
+import { githubSync } from "../config";
 
 type Db = admin.firestore.Firestore;
 
@@ -350,6 +353,8 @@ export type FolderTarget =
       reach: ReachEntry[];
       /** The space the target folder is in, or null at a root, which every space has. */
       kind: Kind | null;
+      /** The target's GitHub sync marker, which anything put in it inherits. Null outside every synced tree (SPEC §27). */
+      marker: SyncMarker | null;
     }
   | { ok: false; status: 400 | 403 | 404 | 409; error: string };
 
@@ -377,7 +382,7 @@ export async function resolveFolderTarget(
   kind?: Kind,
 ): Promise<FolderTarget> {
   const id = typeof folderId === "string" ? folderId.trim() : "";
-  if (!id) return { ok: true, id: null, membership: null, ancestors: [], reach: [], kind: null };
+  if (!id) return { ok: true, id: null, membership: null, ancestors: [], reach: [], kind: null, marker: null };
   if (!safeSegment(id)) {
     return { ok: false, status: 400, error: "invalid folder id" };
   }
@@ -415,6 +420,7 @@ export async function resolveFolderTarget(
     ancestors: asArray(data.ancestors),
     reach: reachOf(data),
     kind: space,
+    marker: markerOf(data),
   };
 }
 
@@ -450,6 +456,8 @@ export async function createFolderRecord(
     depth: ancestors.length,
     // A new folder is private, so its reach is exactly its parent's.
     reach: computeReach(ref.id, {}, target.reach),
+    // Inside a synced tree it is part of it from the start (SPEC §27).
+    ...inheritedMarker(ref.id, { sync: target.marker }, null),
     createdAt: FieldValue.serverTimestamp(),
     updatedAt: FieldValue.serverTimestamp(),
   });
@@ -489,9 +497,11 @@ async function transactionTeams(db: Db, tx: admin.firestore.Transaction, grants:
 /**
  * The folders a document's `folder:` grants name, read through the same
  * transaction as its membership write, as its teams are. Missing and trashed
- * folders give nothing (SPEC §4, §13).
+ * folders give nothing (SPEC §4, §13). Each one's record goes into `records`
+ * when it is given, which is how its sync home is chosen with no read of its
+ * own (SPEC §27, ruling R45).
  */
-async function transactionFolders(db: Db, tx: admin.firestore.Transaction, grants: RoleGrants): Promise<FolderIndex> {
+async function transactionFolders(db: Db, tx: admin.firestore.Transaction, grants: RoleGrants, records?: Map<string, admin.firestore.DocumentData>): Promise<FolderIndex> {
   const ids = referencedFolderIds(...grantLists(grants));
   if (ids.length === 0) return EMPTY_FOLDER_INDEX;
   const index = new Map<string, Membership>();
@@ -500,6 +510,7 @@ async function transactionFolders(db: Db, tx: admin.firestore.Transaction, grant
     const snap = await tx.get(db.collection("folders").doc(id));
     if (!snap.exists || isTrashed(snap.data())) continue;
     index.set(id, membershipOf(snap.data()));
+    records?.set(id, snap.data() ?? {});
   }
   return index;
 }
@@ -523,8 +534,11 @@ export async function persistFolderMembership(
   ref: admin.firestore.DocumentReference,
   change?: Change,
   opts: RecomputeOptions = {},
-): Promise<{ data: admin.firestore.DocumentData; before: Membership; membership: Membership; grants: RoleGrants } | null> {
+): Promise<{ data: admin.firestore.DocumentData; before: Membership; membership: Membership; grants: RoleGrants; publicMoved?: boolean } | null> {
   const receipt = change ? freshReceiptId() : null;
+  // Whether any attempt changed the public entries of its reach: one run again after its commit's answer was lost sees none
+  // change, and must not forget what the first saw (rulings R61, R62).
+  let publicMoved = false;
   let originalData: admin.firestore.DocumentData | undefined;
   type Result = { before: Membership; membership: Membership; grants: RoleGrants };
   const result = await db.runTransaction(async (tx) => {
@@ -543,15 +557,19 @@ export async function persistFolderMembership(
     // From the patched record: a restore may move it to the owner's root.
     const parentId = typeof next.parentId === "string" ? next.parentId : null;
     const parentSnap = parentId ? await tx.get(db.collection("folders").doc(parentId)) : null;
-    const parent = parentSnap?.exists ? membershipOf(parentSnap.data()) : null;
-    const parentAncestors = parentSnap?.exists ? asArray(parentSnap.data()?.ancestors) : [];
+    const parentData = parentSnap?.exists ? parentSnap.data() : null;
+    const parent = parentData ? membershipOf(parentData) : null;
+    const parentAncestors = parentData ? asArray(parentData.ancestors) : [];
     const grants = grantsOf(next);
     const teams = await transactionTeams(db, tx, grants);
     const beforeTeams = await transactionTeams(db, tx, grantsOf(data));
     const before = computeMembership(String(data.ownerEmail || ""), grantsOf(data), parent, beforeTeams, ownerAlone(data));
     const membership = computeMembership(String(data.ownerEmail || ""), grants, parent, teams, ownerAlone(next));
     const ancestors = parentId ? [...parentAncestors, parentId] : [];
-    tx.set(ref, { ...patch, ...membership, ancestors, depth: ancestors.length, reach: computeReach(ref.id, next as FolderAclData, parentSnap?.exists ? reachOf(parentSnap.data()) : []), ...stampOf(opts) }, { merge: true });
+    // The sync marker is derived beside `reach`, from the same parent: a move carries it with no read of its own (SPEC §27).
+    const reach = computeReach(ref.id, next as FolderAclData, parentData ? reachOf(parentData) : []);
+    if (publicEntries(data.reach) !== publicEntries(reach)) publicMoved = true;
+    tx.set(ref, { ...patch, ...membership, ancestors, depth: ancestors.length, reach, ...inheritedMarker(ref.id, parentData, next), ...stampOf(opts) }, { merge: true });
     if (receipt) {
       originalData = data; // request-local only: never persist a document snapshot in its receipt
       recordReceipt(tx, ref, snap, receipt, { before, membership, grants });
@@ -559,7 +577,17 @@ export async function persistFolderMembership(
     return { data, before, membership, grants };
   });
   if (receipt) await clearReceipt(ref, receipt);
-  return result;
+  return result && { ...result, publicMoved };
+}
+
+/**
+ * A reach's public entries as stored, each with its end, whether or not it has
+ * passed: a folder made private, or its date applied by the hourly job, or a
+ * folder above it doing either, changes them, judged by no clock, so an entry
+ * that ended a minute before the job ran still counts as the change it is.
+ */
+function publicEntries(reach: unknown): string {
+  return reachOf({ reach } as FolderAclData).filter((e) => e.visibility === "public").map((e) => `${e.folderId}:${e.expiresAt ?? "never"}`).sort().join("|");
 }
 
 /**
@@ -585,6 +613,13 @@ export async function persistFolderMembership(
  */
 export interface RecomputeOptions {
   touchUpdatedAt?: boolean;
+  /**
+   * Gathers the connections whose copy of a document this recompute moved,
+   * for a cascade to kick (`Moved`, rulings R58 and R62). Without it, a
+   * request's own change kicks them in its transaction (ruling R54), and a
+   * recompute nobody asked for kicks nothing.
+   */
+  moved?: Moved;
 }
 
 function stampOf(opts: RecomputeOptions): { updatedAt?: FieldValue } {
@@ -596,6 +631,10 @@ export async function recomputeSubtree(
   rootId: string,
   opts: RecomputeOptions = {},
 ): Promise<void> {
+  // Every connection a copy left or went to, kicked as it joins and again at the end, unless a caller gathering them kicks (rulings R58, R62).
+  const owned = opts.moved === undefined;
+  const moved = opts.moved ?? new Moved(db, rootId);
+  opts = { ...opts, moved };
   const queue: string[] = [rootId];
   const visited = new Set<string>();
   while (queue.length > 0) {
@@ -608,6 +647,10 @@ export async function recomputeSubtree(
     // The traversal only discovers ids. Each write rereads its current node,
     // parent and teams, so an older traversal cannot restore revoked access.
     const docs = await db.collection("docs").where("folderId", "==", folderId).get();
+    // A folder whose reach turned public or stopped being so changes whether each document at home here may be in a public
+    // repository: one syncing through somebody else's listing asks its connection for a pass, before any document here is
+    // recomputed, so one that throws cannot lose it (ruling R61).
+    if (result.publicMoved) await moved.add(docs.docs.flatMap((d) => (viaOf(d.data()) !== null ? [String(markerOf(d.data())?.conn)] : [])));
     for (const doc of docs.docs) await persistDocMembership(db, doc.ref, undefined, undefined, opts);
     // And every document filed here by someone else that gives this folder's
     // people access (SPEC §13, ADR 0055). Its home is elsewhere, so its own
@@ -620,6 +663,7 @@ export async function recomputeSubtree(
     const children = await db.collection("folders").where("parentId", "==", folderId).get();
     for (const child of children.docs) queue.push(child.id);
   }
+  if (owned) await moved.finish();
 }
 
 /**
@@ -632,15 +676,19 @@ async function membershipChange(
   tx: admin.firestore.Transaction,
   before: admin.firestore.DocumentData,
   change?: Change,
-): Promise<{ patch: admin.firestore.DocumentData; previous: Membership; next: Membership }> {
+): Promise<{ patch: admin.firestore.DocumentData; data: admin.firestore.DocumentData; home: admin.firestore.DocumentData | null; granting: Granting[]; previous: Membership; next: Membership }> {
   const patch = (await change?.(before, (r) => tx.get(r))) ?? {};
   const data = { ...before, ...patch };
   const folderId = typeof data.folderId === "string" ? data.folderId : null;
   const parentSnap = folderId ? await tx.get(db.collection("folders").doc(folderId)) : null;
-  const parent = parentSnap?.exists ? membershipOf(parentSnap.data()) : null;
+  const home = parentSnap?.exists ? parentSnap.data() ?? null : null;
+  const parent = home ? membershipOf(home) : null;
   const grants = grantsOf(data);
   const teams = await transactionTeams(db, tx, grants);
-  const folders = await transactionFolders(db, tx, grants);
+  const records = new Map<string, admin.firestore.DocumentData>();
+  const folders = await transactionFolders(db, tx, grants, records);
+  // The listings whose folders those grants name, each with its folder as just read: where it may sync from (SPEC §27).
+  const granting = grantingListings(data).flatMap(({ folderId: id, at }) => (records.has(id) ? [{ folderId: id, data: records.get(id), at }] : []));
   const beforeFolderId = typeof before.folderId === "string" ? before.folderId : null;
   const beforeParentSnap = beforeFolderId && beforeFolderId !== folderId
     ? await tx.get(db.collection("folders").doc(beforeFolderId)) : null;
@@ -649,24 +697,27 @@ async function membershipChange(
   const beforeFolders = await transactionFolders(db, tx, grantsOf(before));
   const previous = computeMembership(String(before.ownerEmail || ""), grantsOf(before), beforeParent, beforeTeams, ownerAlone(before), beforeFolders);
   const next = computeMembership(String(data.ownerEmail || ""), grants, parent, teams, ownerAlone(data), folders);
-  return { patch, previous, next };
+  return { patch, data, home, granting, previous, next };
 }
 
 /**
  * Who could read and edit a document before and after a change, writing
  * nothing: the Move dialog's "who gains access" (SPEC §13). A refusal the
  * change throws is thrown here too, so a preview refuses what a write would.
+ * `sync` is what its marker would become, chosen as the write chooses it
+ * (`syncHome`, ruling R45) from the folders this transaction reads anyway, so
+ * a preview can say where it would sync from at no read of its own (SPEC §27).
  */
 export async function previewDocMembership(
   db: Db,
   docRef: admin.firestore.DocumentReference,
   change: Change,
-): Promise<{ previous: Membership; next: Membership }> {
+): Promise<{ previous: Membership; next: Membership; sync: Record<string, unknown> }> {
   return db.runTransaction(async (tx) => {
     const snap = await tx.get(docRef);
     if (!snap.exists || isPurged(snap.data())) throw new Error("document no longer exists");
-    const { previous, next } = await membershipChange(db, tx, snap.data() || {}, change);
-    return { previous, next };
+    const { data, home, granting, previous, next } = await membershipChange(db, tx, snap.data() || {}, change);
+    return { previous, next, sync: syncHome(docRef.id, home, granting, data) };
   });
 }
 
@@ -686,6 +737,9 @@ export async function persistDocMembership(
   opts: RecomputeOptions = {},
 ): Promise<Membership> {
   const receipt = change ? freshReceiptId() : null;
+  // The connections its copy left or went to, as any attempt found them, for a cascade gathering them: one run again after
+  // its commit's answer was lost finds nothing to move, and must not forget what the first found (ruling R62).
+  const moving = new Set<string>();
   const membership = await db.runTransaction(async (tx) => {
     const snap = await tx.get(docRef);
     if (receipt) {
@@ -698,12 +752,26 @@ export async function persistDocMembership(
     // never reused: a membership written onto it would be a record again.
     if (!snap.exists || isPurged(snap.data())) throw new Error("document no longer exists");
     const before = snap.data() || {};
-    const { patch, previous, next } = await membershipChange(db, tx, before, change);
-    tx.set(docRef, { ...patch, ...next, ...stampOf(opts) }, { merge: true });
+    const { patch, data, home, granting, previous, next } = await membershipChange(db, tx, before, change);
+    // Its sync home's marker, from the folders this transaction already read: its home's, else a listing's (SPEC §27, ruling R45).
+    const marker = syncHome(docRef.id, home, granting, data);
+    tx.set(docRef, { ...patch, ...next, ...marker, ...stampOf(opts) }, { merge: true });
+    // A request that moves its sync home asks the repository it left and the one it went to for a pass, here: once this
+    // commits, nothing says where it was, and no trigger could find that connection (ruling R54). One id per request, so a
+    // transaction run again writes the same kick; none at all while sync is off, or for a document no tree holds (O3).
+    // A cascade gathers them instead, and kicks each connection once when it is done (ruling R58).
+    if (opts.moved) for (const conn of syncHomeMoved(before, marker)) moving.add(conn);
+    else if (receipt && githubSync() !== "off") {
+      for (const conn of syncHomeMoved(before, marker)) {
+        const kick = kickRecord(db, `sync-home:${docRef.id}:${receipt.id}`, { conn, source: "doc", ref: docRef.id, type: "sync.home", at: Timestamp.now() });
+        tx.set(kick.ref, kick.data);
+      }
+    }
     for (const event of events(next, before, previous)) addEvent(tx, docRef, event);
     if (receipt) recordReceipt(tx, docRef, snap, receipt, next);
     return next;
   });
+  await opts.moved?.add(moving);
   if (receipt) await clearReceipt(docRef, receipt);
   const fresh = (await docRef.get()).data() as DocAclData;
   const docId = asDocId(docRef.id);

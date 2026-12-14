@@ -163,18 +163,20 @@ test("exactly the three services a document open waits on are kept warm", () => 
   assert.deepEqual(warm, ["contentProxy=1", "docShell=1", "session=1"]);
 });
 
-test("exactly the services that make a Markdown reading have the memory for one", () => {
+test("exactly the services that make a Markdown reading, splice a save, move an account or reconcile GitHub have the memory for it", () => {
   // At the 256 MiB default, reading a 2.2 MB page, production killed
   // docMarkdown three times in thirty seconds and mcp on the fourth page of one
-  // read (READS_PAGES). The emulator has no memory limit, so only the built
-  // endpoint can show the setting, and only a production log can show that it
-  // was enough.
+  // read (READS_PAGES), and a splice near a million characters took 70–220 MB
+  // more than the whole-file save (SAVES_DRAFTS). The emulator has no memory
+  // limit, so only the built endpoint can show the setting, and only a
+  // production log can show that it was enough. githubReconcile has the 2 GiB
+  // the outbound sync after it needs (SPEC §27), so that adds no change here.
   const built = require("../lib/index.js");
   const sized = Object.keys(built)
     .filter((n) => built[n]?.__endpoint?.availableMemoryMb !== undefined)
     .map((n) => `${n}=${built[n].__endpoint.availableMemoryMb}`)
     .sort();
-  assert.deepEqual(sized, ["docMarkdown=1024", "mcp=1024", "moveAccount=512"]);
+  assert.deepEqual(sized, ["docMarkdown=1024", "githubReconcile=2048", "mcp=1024", "moveAccount=512", "saveDraft=1024"]);
 });
 
 test("every function deploys with the runtime settings the operator manages left alone", () => {
@@ -369,7 +371,7 @@ test("every byte-serving endpoint sets a cache header before it can return", () 
   // `session` answers `POST /address` too: whether a name is free, and a
   // document's addresses, both per caller, and a check of a name cached for
   // ten minutes would say "available" after somebody took it (SPEC §4).
-  for (const name of ["contentProxy", "downloadBundle", "getDraft", "docShell", "docMarkdown", "recordView", "unlockDoc", "forkDoc", "saveThumbs", "setAccess", "setFolderAccess", "setVisibility", "organize", "session", "mcp", "oauth", "oauthConsent"]) {
+  for (const name of ["contentProxy", "downloadBundle", "getDraft", "docShell", "docMarkdown", "recordView", "unlockDoc", "forkDoc", "saveThumbs", "setAccess", "setFolderAccess", "setVisibility", "organize", "session", "github", "mcp", "oauth", "oauthConsent"]) {
     const src = sourceDeclaring(`export const ${name} = onRequest(`);
     const start = src.indexOf(`export const ${name} = onRequest(`);
     assert.ok(start > 0, `${name} not found`);
@@ -423,6 +425,32 @@ test("MCP declares its invitation secret and delegates all management writes", (
   const management = readFileSync(join(__dirname, "..", "src", "mcp", "management.ts"), "utf8");
   assert.match(index, /export const mcp = onRequest\(\{ \.\.\.MAILING,/);
   assert.match(management, /from "\.\.\/lib\/management"/);
+});
+
+test("github binds the three App secrets, and githubReconcile the private key alone", () => {
+  const index = sourceDeclaring("export const github = onRequest(");
+  assert.match(index, /export const github = onRequest\(GITHUB_FN,/);
+  const runtime = readFileSync(join(__dirname, "..", "src", "endpoints", "runtime.ts"), "utf8");
+  assert.match(runtime, /GITHUB_FN = \{ region: REGION, secrets: \[GITHUB_APP_PRIVATE_KEY, GITHUB_WEBHOOK_SECRET, GITHUB_CLIENT_SECRET\] \}/);
+  // The reconciler acts as the App and never as a person, so it needs neither the webhook's secret nor the client's.
+  const triggers = sourceDeclaring("export const githubReconcile = onDocumentCreated(");
+  assert.match(triggers, /export const githubReconcile = onDocumentCreated\(\n\s+\{ document: "githubKicks\/\{id\}", region: REGION, retry: true, timeoutSeconds: 540, memory: "2GiB", secrets: \[GITHUB_APP_PRIVATE_KEY\] \}/);
+});
+
+test("only github and githubReconcile bind the GitHub App's secrets, as they are built to deploy", () => {
+  // The source test above reads two declarations; this reads every built
+  // endpoint, so a secret bound anywhere else, through a spread option set or
+  // a module of its own, fails here. SPEC §27 and the threat model say no
+  // other function can read them.
+  const built = require("../lib/index.js");
+  const APP = ["GITHUB_APP_PRIVATE_KEY", "GITHUB_CLIENT_SECRET", "GITHUB_WEBHOOK_SECRET"];
+  const holders = {};
+  for (const name of Object.keys(built).filter((n) => built[n]?.__endpoint)) {
+    const bound = (built[name].__endpoint.secretEnvironmentVariables ?? []).map((s) => s.key).filter((k) => APP.includes(k));
+    if (bound.length > 0) holders[name] = bound.sort();
+  }
+  assert.ok(Object.keys(built).filter((n) => built[n]?.__endpoint?.secretEnvironmentVariables).length >= 2, "the built endpoints' secrets were read");
+  assert.deepEqual(holders, { github: APP, githubReconcile: ["GITHUB_APP_PRIVATE_KEY"] });
 });
 
 test("noStore is exactly private, no-store — not merely no-cache", () => {
@@ -647,10 +675,15 @@ test("the consent endpoint takes no cross-origin calls and no personal token", (
   const start = src.indexOf("export const oauthConsent = onRequest(");
   assert.ok(start > 0, "oauthConsent not found");
   assert.match(src.slice(start, start + 60), /onRequest\(PLAIN,/, "oauthConsent must not enable CORS");
+  // The consent endpoint, and the module that says who is deciding there and in POST /github.
+  for (const file of [["oauth", "consent.ts"], ["lib", "decider.ts"]]) {
+    const src = readFileSync(join(__dirname, "..", "src", ...file), "utf8");
+    // Calls and imports only: the files explain in prose why they do not use them.
+    assert.doesNotMatch(src, /\b(?:resolveCaller|verifySessionCookie|verifyToken)\s*\(/, file.join("/"));
+    assert.doesNotMatch(src, /import[^;]*\b(?:resolveCaller|verifySessionCookie|verifyToken)\b/, file.join("/"));
+  }
   const consent = readFileSync(join(__dirname, "..", "src", "oauth", "consent.ts"), "utf8");
-  // Calls and imports only: the file explains in prose why it does not use them.
-  assert.doesNotMatch(consent, /\b(?:resolveCaller|verifySessionCookie|verifyToken)\s*\(/);
-  assert.doesNotMatch(consent, /import[^;]*\b(?:resolveCaller|verifySessionCookie|verifyToken)\b/);
+  assert.match(consent, /import \{[^}]*\bdeciding\b[^}]*\} from "\.\.\/lib\/decider"/, "consent decides through the shared module");
 });
 
 test("the dev proxy sends discovery to the function and leaves mcp.json to Hosting", async () => {

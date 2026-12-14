@@ -98,9 +98,9 @@ CommonMark plus GFM: tables, task lists, strikethrough, fenced code with a langu
 
 **Editing is WYSIWYG with a restricted palette.** Controls Markdown cannot express — font family, font size, text colour, highlight colour, alignment — are **disabled with a tooltip explaining why**, not hidden. A control that appears to work and then loses your formatting is worse than one that is visibly unavailable.
 
-**Three things to expect.** The first save normalizes your Markdown: `*` bullets become `-`, setext headings become ATX, and hard-wrapped prose is joined into one line per paragraph. After that first pass it is idempotent, which is a tested contract, not a hope.
+**Three things to expect.** A save changes only what you edited ([ADR 0052](../architecture/adr/0052-a-save-changes-only-what-was-edited.md)): the blocks you did not touch keep their exact lines, front matter included, and an untouched page saves byte for byte. A block you did edit is written in the normal form: `*` bullets become `-`, a setext heading becomes ATX, and hard-wrapped prose is joined into one line per paragraph. The whole file is written that way only when a splice would read differently, or the file is over 1,000,000 characters, and from then on it is idempotent, which is a tested contract, not a hope.
 
-`~~strikethrough~~` round-trips as `~strikethrough~` — GFM accepts both, so it renders identically and is stable thereafter. It is the one lossy normalization, recorded here rather than discovered.
+`~~strikethrough~~` is written back with two tildes, as markdown-it needs; turndown's own single tilde was the one lossy normalization, and it is fixed rather than recorded.
 
 **HTML comments are preserved**, including the SPDX header the samples open with. They were not always: turndown never visits comment nodes, so an early version deleted every comment on the first save. Lossy *and* idempotent is the worst shape a normalization can have — it destroys something once and then looks stable forever — so this one is tested in six shapes, including an empty comment and one that lives beside an authored `<div>`.
 

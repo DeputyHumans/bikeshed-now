@@ -20,6 +20,8 @@ import type { Layout } from "../workspace/prefs";
 import type { RecentRow } from "../workspace/recent";
 import { givenName, usePeople, usePersonName } from "../people";
 import type { DocMeta, FolderMeta } from "../types";
+import { SyncChip } from "./SyncChip";
+import { shownFileName, type ChipWords } from "../workspace/sync";
 import type { Pick } from "../bundleInput";
 
 /** What a row says when the folder a document is filed in is not this account's to open. */
@@ -221,8 +223,11 @@ export function DocRow({
   showKind = false,
   builtIn = false,
   twinAddress = null,
+  sync = null,
 }: {
   doc: DocMeta;
+  /** Where it stands with GitHub, worked out by the page from records it already holds; none for an item with no marker. */
+  sync?: ChipWords | null;
   through: "unlisted" | "public" | null;
   menu: MenuEntry[];
   onShare?: () => void;
@@ -248,8 +253,9 @@ export function DocRow({
 }) {
   const cover = showCover ? coverUrl(doc.docId, doc.thumb) : null;
   const s = currentSummary(doc);
-  const updated = <UpdatedLine words={s.words} at={s.at} via={viaOf(s.latest)} />;
+  const updated = <UpdatedLine words={s.words} at={s.at} via={viaOf(s.latest)} channel={s.latest?.channel} />;
   const views = doc.stats?.views ?? 0;
+  const fileName = shownFileName(doc);
   return (
     <div role="row" className="doc-row">
       <Link to={`/d/${doc.docId}`} className="doc-row-thumb" tabIndex={-1} aria-hidden="true">
@@ -259,6 +265,7 @@ export function DocRow({
         <Link to={`/d/${doc.docId}`} className="doc-row-title">
           {doc.title}
         </Link>
+        {fileName ? <span className="doc-file-name mono" title={fileName}>{fileName}</span> : null}
         {twinAddress ? <span className="doc-twin-id mono">{twinAddress}</span> : null}
         {builtIn ? <BuiltInChip /> : null}
         <VisibilityChip own={doc.visibility} through={through} />
@@ -271,6 +278,7 @@ export function DocRow({
           </span>
         ) : null}
         <ExpiryChip expiresAt={doc.expiresAt} onOpen={onShare} level={doc.visibility ?? "private"} />
+        {sync ? <SyncChip words={sync} /> : null}
       </span>
       {location !== undefined ? <span role="cell" data-col="location" title={location}>{location}</span> : null}
       {reason !== undefined ? (
@@ -319,8 +327,11 @@ export function FolderRow({
   owner,
   builtIn = false,
   droppable = true,
+  sync = [],
 }: {
   folder: FolderMeta;
+  /** Its state and what needs attention beneath it, from the records the page holds. */
+  sync?: ChipWords[];
   menu: MenuEntry[];
   onFiles: (picks: Promise<Pick[]>, folderId: string) => void;
   onShare?: () => void;
@@ -350,6 +361,9 @@ export function FolderRow({
         {folder.visibility && folder.visibility !== "private" ? (
           <ExpiryChip expiresAt={folder.expiresAt ?? null} onOpen={onShare} of="folder" />
         ) : null}
+        {sync.map((words) => (
+          <SyncChip key={words.kind} words={words} />
+        ))}
       </span>
       {location !== undefined ? <span role="cell" data-col="location" title={location}>{location}</span> : null}
       <span role="cell" data-col="owner" title={builtIn ? undefined : folder.ownerEmail}>{owner}</span>
@@ -404,10 +418,10 @@ export function RecentReason({ row, me }: { row: RecentRow; me: string }) {
           {by ? ` by ${by}` : ""}
         </span>
       )}
-      {row.why === "updated" ? (
-        <ViaBadge via={via} title={`Published through ${via}, not by a person in the browser`} />
+      {row.why !== "read" ? (
+        <ViaBadge via={via} channel={latest?.channel} title={`Published through ${via}, not by a person in the browser`} />
       ) : null}
-      {row.isNew ? <span className="chip chip-accent recent-new">New since you read it</span> : null}
+      {row.isNew ? <span className="chip chip-accent recent-new">{row.why === "arrived" ? "New from GitHub" : "New since you read it"}</span> : null}
     </>
   );
 }

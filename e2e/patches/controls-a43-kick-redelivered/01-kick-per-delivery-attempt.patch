@@ -1,0 +1,11 @@
+--- a/functions/src/endpoints/github.ts
++++ b/functions/src/endpoints/github.ts
+@@ -126,7 +126,7 @@ async function webhook(req: Request, res: Response): Promise<void> {
+   }
+   const at = Timestamp.now();
+   for (const c of conns) {
+-    await kick(db(), delivery, { conn: c.id, source: "webhook", ref: String(c.repoId ?? ""), type: event, at });
++    await kick(db(), `${delivery}:${Math.random()}`, { conn: c.id, source: "webhook", ref: String(c.repoId ?? ""), type: event, at });
+   }
+   res.status(202).end();
+ }

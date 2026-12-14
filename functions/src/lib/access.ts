@@ -119,6 +119,13 @@ export function folderRef(folderId: string): string {
   return `${FOLDER_PREFIX}${folderId}`;
 }
 
+/** Every grant list without one principal. */
+export function withoutPrincipal(grants: RoleGrants, principal: string): RoleGrants {
+  const out = { ...grants };
+  for (const role of ROLES) out[GRANT_LIST[role]] = grants[GRANT_LIST[role]].filter((p) => p !== principal);
+  return out;
+}
+
 /**
  * Lowercase emails; leave a team's or a folder's id alone (Firestore ids are
  * case-sensitive, so lowercasing one would name another record, or none).

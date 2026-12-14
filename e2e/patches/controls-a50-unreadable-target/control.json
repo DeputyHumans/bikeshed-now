@@ -1,0 +1,14 @@
+{
+  "oracle": "A50.1 a link from a synced page to a synced page its reader can't read goes to the file on GitHub, never to the page here",
+  "what": "the links op opens every live record of the connection whoever asks, without the read check on its target (functions/src/lib/github/links.ts opens), so a reader of the handbook folder who can't read x.md is sent to x.md's page in Bikeshed",
+  "target": {
+    "spec": "e2e/specs/functional/a50-github-readers.spec.mjs",
+    "case": "A50.1 a synced folder reads as its repository does: its README below its list, its header and rows on GitHub's terms, a link to a page beside it opening here at its heading and one to a path with no page or a page its reader can't read going to GitHub, a file name changed in Bikeshed moving the file there, and a removal there whose banner goes to the folder"
+  },
+  "stack": [
+    "--github-fake"
+  ],
+  "expect": {
+    "message": "an unreadable target goes to GitHub"
+  }
+}

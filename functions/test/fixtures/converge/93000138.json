@@ -1,0 +1,30 @@
+{
+  "$comment": "A step list a search found failing, replayed through the convergence fuzz's runSeed(seed, steps): the seed draws the world and the answers at the end, and the steps are as they were drawn, so a change to what a seed draws never loses what this found. A pass took GitHub's move of a folder over a move Bikeshed had made of one of its documents and not yet sent. Fixed in the product: the document lands where Bikeshed's move put it in the folder GitHub moved (lib/github/inbound.ts `decisionsOf`, ruling R87).",
+  "seed": 93000138,
+  "found": "after step 23 (crash-on): g was moved by a pass from guides/g.md to auto7/g.md, over the place Bikeshed gave it since its record",
+  "steps": [
+    {"k": "gh-edit-shown", "path": "ben/img/s2.png", "tag": "t1", "hook": false},
+    {"k": "bs-edit", "id": "l1", "tok": "t2", "notes": true},
+    {"k": "bs-publish", "id": "p3", "folder": "hb", "dir": false, "tok": "t4"},
+    {"k": "bs-edit", "id": "l2", "tok": "t5", "notes": false},
+    {"k": "bs-unplace", "id": "s1", "folder": "guides"},
+    {"k": "gh-move", "id": "g", "dir": "docs", "hook": false},
+    {"k": "gh-delete", "ids": ["ba"], "hook": true},
+    {"k": "dup", "source": "webhook", "ref": "bd", "together": true, "dt": 180000},
+    {"k": "kick", "source": "op", "ref": "bm", "dt": 30000},
+    {"k": "crash-on", "key": "docs/g", "dt": 5000},
+    {"k": "gh-move", "id": "g", "dir": "docs/Guides", "hook": true},
+    {"k": "gh-dir-rename", "dir": "docs/Guides", "to": "docs/GuidesR6", "hook": false},
+    {"k": "bs-move", "id": "g", "folder": "guides"},
+    {"k": "gh-edit", "id": "l1", "tok": "t7", "hook": false},
+    {"k": "bs-edit", "id": "bm", "tok": "t8", "notes": false},
+    {"k": "crash", "after": 32, "dt": 180000},
+    {"k": "drop"},
+    {"k": "gh-delete", "ids": ["l2"], "hook": true},
+    {"k": "gh-dir-rename", "dir": "docs/GuidesR6", "to": "docs/GuidesR6M9", "moved": true, "hook": true},
+    {"k": "gh-twin", "of": "docs/bd.md", "to": "docs/Bd.md", "name": "n10", "tok": "t11", "hook": false},
+    {"k": "gh-edit", "id": "l1", "tok": "t12", "hook": true},
+    {"k": "crash", "after": 8, "dt": 5000},
+    {"k": "crash-on", "key": "folders/guides", "dt": 180000}
+  ]
+}
