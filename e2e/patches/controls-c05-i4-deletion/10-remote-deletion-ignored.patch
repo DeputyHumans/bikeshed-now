@@ -1,7 +1,9 @@
+diff --git a/app/src/crdt/sync.ts b/app/src/crdt/sync.ts
+index 00ab272c..e718a445 100644
 --- a/app/src/crdt/sync.ts
 +++ b/app/src/crdt/sync.ts
-@@ -115,7 +115,11 @@
-             else (node as Element).removeAttribute(key);
+@@ -170,7 +170,11 @@ export function bindSync(
+             if (isSectionState(node as Element, key)) noteSection(node as Element);
            }
          }
 -        if (event.changes.delta.length > 0) rebuildChildren(target, node as Element);

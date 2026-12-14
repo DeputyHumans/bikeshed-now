@@ -1,0 +1,14 @@
+{
+  "oracle": "A43.4 nothing is made on GitHub before Connect",
+  "what": "the preview Ready to connect asks for makes the new branch, so a person who goes no further has left one on GitHub",
+  "target": {
+    "spec": "e2e/specs/functional/a43-github-connect.spec.mjs",
+    "case": "A43.4 with no repository to choose the window says how to give one, Check again finds it, and Connect starts a new branch and puts the folder in one the repository has, with nothing made on GitHub before"
+  },
+  "stack": [
+    "--github-fake"
+  ],
+  "expect": {
+    "message": "nothing has been made on GitHub before Connect"
+  }
+}

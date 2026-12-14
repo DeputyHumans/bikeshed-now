@@ -81,7 +81,7 @@ import { closeAdmin, queryCollection, readDoc, readObject, readVersionObject, rt
 import { sessionsFor } from "../../lib/presence.mjs";
 import { eventually } from "../../lib/assert.mjs";
 import { commitsSince, connectionIdOf, gitBlobSha, githubFake, githubScenario, historyFile, scenarioRepo } from "../../lib/github-fake.mjs";
-import { CONNECT_ITEM, connectedLine, connectFolder, connectTitle, deliverPullRequest, deliverPush, dialogOf, folderMenu, itemOn, MANAGE_ITEM, manageTitle, openFolder, person, RECONCILE_MS, seeded, settled as settledOn, UI_MS } from "../../lib/github-case.mjs";
+import { choosePath, CONNECT_ITEM, connectedLine, connectFolder, connectTitle, deliverPullRequest, deliverPush, dialogOf, folderMenu, itemOn, MANAGE_ITEM, manageTitle, openFolder, person, RECONCILE_MS, seeded, settled as settledOn, UI_MS } from "../../lib/github-case.mjs";
 
 const target = currentTarget();
 after(() => (target ? closeAdmin(target) : undefined));
@@ -223,7 +223,7 @@ async function readyToConnect(u, fake, sid, { folderId, name, repoId, path }, th
     precondition(finished.status === 200, `finish: ${finished.status}`);
     await dialog.getByRole("heading", { name: "Where it syncs", exact: true }).waitFor({ timeout: UI_MS });
     await dialog.getByLabel("Repository", { exact: true }).selectOption(String(repoId));
-    await dialog.getByRole("textbox", { name: `Path for ${name}`, exact: true }).fill(path);
+    await choosePath(dialog, name, path);
     await dialog.getByRole("button", { name: "Next", exact: true }).click();
     await dialog.getByRole("heading", { name: "Who can read it", exact: true }).waitFor({ timeout: UI_MS });
     await dialog.getByRole("button", { name: "Next", exact: true }).click();

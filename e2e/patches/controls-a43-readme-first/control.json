@@ -1,0 +1,14 @@
+{
+  "oracle": "A43.5 an empty repository's first commit brings nothing into the folder",
+  "what": "the first commit of an empty repository holds a README.md instead of .gitkeep, which the next pass brings in as a document nobody wrote",
+  "target": {
+    "spec": "e2e/specs/functional/a43-github-connect.spec.mjs",
+    "case": "A43.5 a repository made for the folder: GitHub's page filled in, said when it can't be seen yet, then chosen whole, and an empty one gets its first commit on Connect"
+  },
+  "stack": [
+    "--github-fake"
+  ],
+  "expect": {
+    "message": "the first thing made is the repository's first commit"
+  }
+}

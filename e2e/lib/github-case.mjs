@@ -120,6 +120,37 @@ export const dialogOf = (u, title) => u.page.getByRole("dialog", { name: title, 
 
 // --- connecting -----------------------------------------------------------------
 
+/** A list of the connect window's (app/src/components/SearchList.tsx), by what it chooses: closed, a button that says what is chosen. */
+export const listButton = (dialog, label) => dialog.getByRole("button", { name: new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}: `) });
+
+/** Open such a list, once it has been read from GitHub, and answer its rows. */
+export async function openList(dialog, label) {
+  await listButton(dialog, label).click();
+  const list = dialog.getByRole("listbox", { name: label, exact: true });
+  await list.waitFor({ state: "visible", timeout: UI_MS });
+  await dialog.getByText("Reading GitHub…", { exact: true }).waitFor({ state: "detached", timeout: UI_MS });
+  return list.getByRole("option");
+}
+
+/**
+ * Choose where a folder goes in the repository: the whole of it for "", a
+ * folder the branch has from the list, and any other as a new folder, its
+ * whole path typed as its name.
+ */
+export async function choosePath(dialog, name, path) {
+  const label = `Path for ${name}`;
+  const rows = await openList(dialog, label);
+  const there = rows.filter({ has: dialog.page().getByText(path === "" ? "Whole repository" : path, { exact: true }) });
+  if ((await there.count()) > 0) {
+    await there.first().click();
+    return;
+  }
+  await rows.filter({ hasText: "New folder…" }).click();
+  await dialog.getByRole("textbox", { name: "New folder's name", exact: true }).fill(path);
+  await dialog.getByRole("button", { name: "Use this folder", exact: true }).click();
+  await dialog.getByRole("button", { name: `${label}: ${path} (new folder)`, exact: true }).waitFor({ timeout: UI_MS });
+}
+
 /**
  * Connect a folder the signed-in owner holds, as a person does: GitHub's
  * account signed in in this browser, the folder's menu, the fake's round
@@ -143,7 +174,7 @@ export async function connectFolder(u, fake, sid, { folderId, name, repoId, repo
     precondition(finished.status === 200, `finish: ${finished.status}`);
     await dialog.getByRole("heading", { name: "Where it syncs", exact: true }).waitFor({ timeout: UI_MS });
     await dialog.getByLabel("Repository", { exact: true }).selectOption(String(repoId));
-    await dialog.getByRole("textbox", { name: `Path for ${name}`, exact: true }).fill(path);
+    await choosePath(dialog, name, path);
     await dialog.getByRole("button", { name: "Next", exact: true }).click();
     await dialog.getByRole("heading", { name: "Who can read it", exact: true }).waitFor({ timeout: UI_MS });
     await dialog.getByRole("button", { name: "Next", exact: true }).click();

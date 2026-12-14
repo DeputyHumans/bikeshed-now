@@ -69,7 +69,7 @@ import { closeAdmin, queryCollection, readDoc, readVersionObject } from "../../l
 import { eventually } from "../../lib/assert.mjs";
 import { tinyPng } from "../../lib/thumbs.mjs";
 import { commitsSince, connectionIdOf, gitBlobSha, githubFake, githubScenario, scenarioRepo } from "../../lib/github-fake.mjs";
-import { CONNECT_ITEM, connectedLine, connectTitle, deliverPush, dialogOf, folderMenu, itemOn, MANAGE_ITEM, manageTitle, openFolder, person, RECONCILE_MS, settled as settledOn, UI_MS } from "../../lib/github-case.mjs";
+import { choosePath, CONNECT_ITEM, connectedLine, connectTitle, deliverPush, dialogOf, folderMenu, itemOn, listButton, MANAGE_ITEM, manageTitle, openFolder, person, RECONCILE_MS, settled as settledOn, UI_MS } from "../../lib/github-case.mjs";
 
 const target = currentTarget();
 after(() => (target ? closeAdmin(target) : undefined));
@@ -284,14 +284,14 @@ async function connectNewFolder(u, fake, sid, { fromId, fromName, repoId, repo, 
     precondition(finished.status === 200, `finish: ${finished.status}`);
     await dialog.getByRole("heading", { name: "Where it syncs", exact: true }).waitFor({ timeout: UI_MS });
     await dialog.getByLabel("Repository", { exact: true }).selectOption(String(repoId));
-    await dialog.getByRole("textbox", { name: `Path for ${fromName}`, exact: true }).fill(path);
+    await choosePath(dialog, fromName, path);
     const folder = dialog.getByLabel("Folder 1", { exact: true });
     await folder.selectOption({ label: `New folder in ${space}` });
     folderId = await eventually(async () => {
       const v = await folder.inputValue();
       return v !== "" && v !== fromId && !v.startsWith("new:") ? v : false;
     }, { timeout: UI_MS, interval: 250, message: `New folder in ${space} makes a folder and chooses it` });
-    await dialog.getByRole("textbox", { name: `Path for ${name}`, exact: true }).waitFor({ timeout: UI_MS });
+    await listButton(dialog, `Path for ${name}`).waitFor({ timeout: UI_MS });
     await dialog.getByRole("button", { name: "Next", exact: true }).click();
     await dialog.getByRole("heading", { name: "Who can read it", exact: true }).waitFor({ timeout: UI_MS });
     await dialog.getByRole("button", { name: "Next", exact: true }).click();

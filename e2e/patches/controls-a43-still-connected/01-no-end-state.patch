@@ -1,0 +1,13 @@
+diff --git a/app/src/components/GitHubManage.tsx b/app/src/components/GitHubManage.tsx
+index d1841ccb..d2c1bb58 100644
+--- a/app/src/components/GitHubManage.tsx
++++ b/app/src/components/GitHubManage.tsx
+@@ -216,7 +216,7 @@ export function ManageConnection({ folder, folders, web = GITHUB_WEB, onClose }:
+   const lines = status?.owner ? (status.mappings ?? []) : [];
+   const states = lines.map((line) => now(line).state);
+   // Nothing here syncs any more: the window says so and nothing else, whatever a read of what is gone answered.
+-  const over = status !== null && lines.length > 0 && states.every((s) => s === "disconnected");
++  const over = false && status !== null && lines.length > 0 && states.every((s) => s === "disconnected");
+   const ending = !over && lines.length > 0 && states.every((s) => s === "disconnected" || s === "removing");
+ 
+   const done = (

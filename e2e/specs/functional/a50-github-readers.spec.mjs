@@ -75,7 +75,7 @@ import { shareFolder } from "../../lib/grant.mjs";
 import { closeAdmin, queryCollection, readDoc } from "../../lib/admin.mjs";
 import { eventually } from "../../lib/assert.mjs";
 import { commitsSince, connectionIdOf, gitBlobSha, githubFake, githubScenario, historyFile, scenarioRepo } from "../../lib/github-fake.mjs";
-import { chooseAction, CONNECT_ITEM, connectedLine, connectFolder, connectTitle, deliverPush, dialogOf, folderMenu, itemOn, openFolder, person, RECONCILE_MS, seeded, settled as settledOn, UI_MS } from "../../lib/github-case.mjs";
+import { chooseAction, choosePath, CONNECT_ITEM, connectedLine, connectFolder, connectTitle, deliverPush, dialogOf, folderMenu, itemOn, openFolder, person, RECONCILE_MS, seeded, settled as settledOn, UI_MS } from "../../lib/github-case.mjs";
 
 const target = currentTarget();
 after(() => (target ? closeAdmin(target) : undefined));
@@ -542,7 +542,7 @@ scenario("A50.2 connecting a folder whose subfolder's name won't work on every c
       precondition(finished.status === 200, `finish: ${finished.status}`);
       await dialog.getByRole("heading", { name: "Where it syncs", exact: true }).waitFor({ timeout: UI_MS });
       await dialog.getByLabel("Repository", { exact: true }).selectOption(String(repo.id));
-      await dialog.getByRole("textbox", { name: `Path for ${name}`, exact: true }).fill("policies");
+      await choosePath(dialog, name, "policies");
       await dialog.getByRole("button", { name: "Next", exact: true }).click();
       await dialog.getByRole("heading", { name: "Who can read it", exact: true }).waitFor({ timeout: UI_MS });
       await dialog.getByRole("button", { name: "Next", exact: true }).click();

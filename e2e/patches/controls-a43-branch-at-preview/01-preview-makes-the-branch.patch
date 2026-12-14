@@ -1,0 +1,14 @@
+diff --git a/functions/src/lib/github/connect.ts b/functions/src/lib/github/connect.ts
+index 3ee438d7..afc0e8f7 100644
+--- a/functions/src/lib/github/connect.ts
++++ b/functions/src/lib/github/connect.ts
+@@ -1106,7 +1106,8 @@ async function ignoredBy(repo: VerifiedRepo, tree: WholeTree): Promise<(path: st
+  */
+ export async function previewMappings(ctx: ManagementContext, body: Record<string, unknown>): Promise<{ rows: PreviewRow[] }> {
+   const deadline = connectNow() + CONNECT_DEADLINE_MS;
+-  const { want, loaded, repo, paths, view } = await readied(ctx, body);
++  const { want, loaded, repo, paths, view, making } = await readied(ctx, body);
++  if (making) await make(repo, want.branch, making);
+   const nowMs = Date.now();
+   const rows: PreviewRow[] = [];
+   // One budget for the request, across every row, as connect counts it (ruling 5a-R32), and one deadline, as connect keeps it.

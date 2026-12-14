@@ -1,9 +1,11 @@
+diff --git a/app/src/crdt/binding.ts b/app/src/crdt/binding.ts
+index db64ccd3..c35caf59 100644
 --- a/app/src/crdt/binding.ts
 +++ b/app/src/crdt/binding.ts
-@@ -107,7 +107,7 @@
+@@ -108,7 +108,7 @@ function nodeToY(node: Node): Y.XmlElement | Y.XmlText | null {
    // for every HTML element.
    const out = new Y.XmlElement(el.localName);
-   for (const attr of Array.from(el.attributes)) {
+   for (const attr of authoredAttributes(el)) {
 -    if (INJECTED_ATTRS.has(attr.name)) continue;
 +    if (false && INJECTED_ATTRS.has(attr.name)) continue;
      out.setAttribute(attr.name, attr.value);

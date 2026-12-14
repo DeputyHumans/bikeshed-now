@@ -32,6 +32,17 @@
  *          link and lands on A's folder (shared with B): B's finish is
  *          refused 404, its page shows the refusal and no repository, B's
  *          code is never exchanged, and A's flow is left unclaimed
+ *   A43.4  the App may use none of the person's repositories: the window says
+ *          so and offers the way, GitHub's page opens in a tab of its own,
+ *          and once a repository is given Check again lists it. A new branch
+ *          is then started from its default and the folder put in one the
+ *          repository has: nothing is made on GitHub before Connect, and
+ *          then the branch, at the default's commit, which takes the
+ *          document while the default stays as it was
+ *   A43.5  a repository made for the folder: the window suggests its name and
+ *          opens GitHub's page filled in, says when it can't see it yet, and
+ *          once it can, chooses it, whole; it is empty, so connecting makes
+ *          its first commit, and the document lands at its root
  *
  * The order differs from the plan's list in one place: the push comes before
  * the removal, because removing the last mapping deletes the connection, and
@@ -47,7 +58,11 @@
  * `code-in-query` has the callback put the state and code in the query as
  * well as the fragment, so the flow still works and the folder's page
  * request carries the code, and A43.1 fails on "the folder's page was asked
- * for with no query".
+ * for with no query"; `still-connected` takes away the window's end state,
+ * and A43.1 fails waiting for "is disconnected"; `branch-at-preview` has the
+ * preview make the new branch, and A43.4 fails on "nothing has been made on
+ * GitHub before Connect"; `readme-first` starts an empty repository with a
+ * README.md, and A43.5 fails on the first thing made.
  *
  * When the stack does not answer: each case declares inconclusiveOnCaseTimeout
  * and inconclusiveOnRequestStall, so Hosting's cut-off ends it INCONCLUSIVE.
@@ -64,8 +79,8 @@ import { shareFolder } from "../../lib/grant.mjs";
 import { closeAdmin, queryCollection, readDoc } from "../../lib/admin.mjs";
 import { eventually } from "../../lib/assert.mjs";
 import { egressMark, readEgress } from "../../lib/egress.mjs";
-import { connectionIdOf, githubFake, githubScenario, scenarioRepo } from "../../lib/github-fake.mjs";
-import { CONNECT_ITEM, connectedLine, connectTitle, dialogOf, folderActions, folderMenu, MANAGE_ITEM, manageTitle, person, UI_MS } from "../../lib/github-case.mjs";
+import { connectionIdOf, fakeRepository, githubFake, githubScenario, scenarioRepo } from "../../lib/github-fake.mjs";
+import { choosePath, CONNECT_ITEM, connectedLine, connectTitle, dialogOf, folderActions, folderMenu, listButton, MANAGE_ITEM, manageTitle, openList, person, UI_MS } from "../../lib/github-case.mjs";
 
 const target = currentTarget();
 after(() => (target ? closeAdmin(target) : undefined));
@@ -77,8 +92,9 @@ const RECONCILE_MS = 180 * SECOND;
 const CONNECT_MS = 600 * SECOND;
 const OFFERED_MS = 240 * SECOND;
 const CROSS_MS = 360 * SECOND;
+const START_MS = 480 * SECOND;
 /** Their sum. */
-export const E2E_FILE_TIMEOUT_MS = 1200 * SECOND;
+export const E2E_FILE_TIMEOUT_MS = 2160 * SECOND;
 
 // --- what the product says, quoted from its source ------------------------------
 
@@ -203,8 +219,8 @@ scenario("A43.1 a folder's owner connects it to GitHub through the fake round tr
     ctx.step("a public repository with a folder that isn't public: the banner says so, and Next is disabled");
     const repoSelect = dialog.getByLabel("Repository", { exact: true });
     await repoSelect.selectOption(String(site.id));
-    assert.equal(await dialog.getByLabel("Branch", { exact: true }).inputValue(), "main", "the repository's default branch");
-    await dialog.getByRole("textbox", { name: `Path for ${name}`, exact: true }).fill("docs/handbook");
+    await dialog.getByRole("button", { name: "Branch: main", exact: true }).waitFor({ timeout: UI_MS });
+    await choosePath(dialog, name, "docs/handbook");
     await dialog.getByRole("button", { name: "Next", exact: true }).click();
     await dialog.getByRole("heading", { name: "Who can read it", exact: true }).waitFor({ timeout: UI_MS });
     const banner = dialog.locator(".banner-error");
@@ -291,6 +307,10 @@ scenario("A43.1 a folder's owner connects it to GitHub through the fake round tr
       return d !== null && f !== null && d.sync === undefined && f.sync === undefined && c === null && claims.length === 0 ? { doc: d.sync ?? null, folder: f.sync ?? null } : false;
     }, { timeout: RECONCILE_MS, interval: 1000, message: "the reconciler clears both markers, the claim and the connection" });
     assert.deepEqual(cleared, { doc: null, folder: null });
+    // The window, left open, says it is over, with nothing that still reads as connected.
+    await md.getByRole("heading", { name: `${name} is disconnected`, exact: true }).waitFor({ timeout: UI_MS });
+    await md.getByText("It no longer syncs with acme/handbook. Nothing was deleted: your documents are still here, and the files are still on GitHub.", { exact: true }).waitFor({ timeout: UI_MS });
+    assert.deepEqual([await md.getByText("⇄").count(), await md.getByRole("link").count(), await md.getByRole("button", { name: /Disconnect|Add a folder/ }).count()], [0, 0, 0], "no pair, no link to GitHub and nothing left to disconnect");
 
     ctx.step("GitHub was asked as the product says, and nothing reached for the real one");
     const stats = await fake.stats(sid);
@@ -397,6 +417,156 @@ scenario("A43.3 a flow one account started is never finished by another: B, a su
     assert.deepEqual([stats.counts.authorized, stats.counts.exchanged, stats.counts.refusedExchanges], [1, 0, 0], `B signed in once at GitHub, and its code never reached the token endpoint: ${JSON.stringify(stats.counts)}`);
     const after = await readDoc(target, `githubLinks/${state}`);
     assert.deepEqual([after?.uid, after?.folderId, after?.claimedAt ?? null, after?.verified ?? null], [A.uid, F.folderId, null, null], "A's flow: A's, unclaimed, nothing verified");
+  } finally {
+    await fake.forget(sid).catch(() => undefined);
+  }
+});
+
+// --- A43.4, A43.5 -----------------------------------------------------------------
+
+/** A superadmin's folder holding one document, and the window back from GitHub's sign-in, at Where it syncs. */
+async function atChoose(ctx, fake, sid, name, title) {
+  const SA = await castSuperadmin(target, { notifications: false });
+  const { u, s } = await person(ctx, SA, "superadmin");
+  const F = await createFolder(s.http, { name, ownerEmail: SA.email, timeoutMs: 150 * SECOND });
+  precondition(F.status === 200 && F.folderId, `create the folder: ${F.status}`);
+  const doc = await publish(s.http, { body: page(title), filename: "index.html", title, folderId: F.folderId, name: "a43-start", ownerEmail: SA.email, timeoutMs: 150 * SECOND });
+  precondition(doc.versionId === "v1", `publish: ${doc.status} ${JSON.stringify(doc.json)}`);
+  await fake.signIn(u, sid);
+  await openFolder(u, s, F.folderId);
+  const { menu } = await folderMenu(u, name, CONNECT_ITEM);
+  await menu.getByRole("menuitem", { name: CONNECT_ITEM, exact: true }).click();
+  const dialog = dialogOf(u, connectTitle(name));
+  await dialog.getByRole("button", { name: "Continue on GitHub", exact: true }).click();
+  await dialog.getByRole("heading", { name: "Where it syncs", exact: true }).waitFor({ timeout: UI_MS });
+  return { u, F, doc, dialog };
+}
+
+/** Next, Next and Connect, with the connected line at the end; `before` runs at Ready to connect. */
+async function throughToConnected(dialog, name, repo, branch, before) {
+  await dialog.getByRole("button", { name: "Next", exact: true }).click();
+  await dialog.getByRole("heading", { name: "Who can read it", exact: true }).waitFor({ timeout: UI_MS });
+  await dialog.getByRole("button", { name: "Next", exact: true }).click();
+  await dialog.getByRole("heading", { name: "Ready to connect", exact: true }).waitFor({ timeout: UI_MS });
+  await before();
+  await dialog.getByRole("button", { name: "Connect", exact: true }).click();
+  await dialog.getByRole("status").filter({ hasText: connectedLine(name, repo, branch) }).waitFor({ timeout: RECONCILE_MS });
+}
+
+/** Every write the App sent GitHub in this scenario, in order, as "METHOD what". */
+const writesOf = (stats) => stats.requests.filter((r) => r.as === "installation" && r.method !== "GET").map((r) => `${r.method} ${r.path.replace(/^\/repos(itories)?\/([^/]+\/[^/]+|\d+)\//, "")}`);
+
+scenario("A43.4 with no repository to choose the window says how to give one, Check again finds it, and Connect starts a new branch and puts the folder in one the repository has, with nothing made on GitHub before", { tiers: ["local"], needs: ["github-fake"], timeoutMs: START_MS, inconclusiveOnCaseTimeout: true, inconclusiveOnRequestStall: true }, async (ctx) => {
+  const fake = githubFake(target);
+  const tag = caseTag();
+  const name = `Guides ${tag}`;
+  const def = githubScenario({ login: `octo-${tag}`, owner: "acme" });
+  const { sid } = await fake.scenario(def);
+  try {
+    ctx.step("back from GitHub with nothing to choose from: a panel says so, with the way to give access");
+    const { u, doc, dialog } = await atChoose(ctx, fake, sid, name, `Start ${tag}`);
+    const panel = dialog.getByRole("group", { name: "Bikeshed can't see any of your repositories yet", exact: true });
+    await panel.waitFor({ timeout: UI_MS });
+    assert.equal(await dialog.getByLabel("Repository", { exact: true }).count(), 0, "no empty list");
+    assert.equal(await dialog.getByRole("button", { name: "Next", exact: true }).isDisabled(), true);
+
+    ctx.step("GitHub's page opens in a tab of its own, and this window stays and waits");
+    const opening = u.page.context().waitForEvent("page", { timeout: UI_MS });
+    await panel.getByRole("button", { name: "Choose repositories on GitHub", exact: true }).click();
+    const tab = await opening;
+    const installs = async () => (await fake.stats(sid)).requests.some((r) => /^\/apps\/[^/]+\/installations\/new$/.test(r.path));
+    await eventually(installs, { timeout: UI_MS, interval: 250, message: "the tab is at the App's install page" });
+    await tab.close();
+    await dialog.getByText(/come back and press Check again/).waitFor({ timeout: UI_MS });
+
+    ctx.step("the person gives one repository there; Check again lists it, and it is chosen, being the only one");
+    const repo = fakeRepository({ fullName: "acme/manual", files: ["README.md", "docs/guides/logo.png", "src/app.js"] });
+    await fake.grant(sid, def.installations[0].id, repo);
+    await panel.getByRole("button", { name: "Check again", exact: true }).click();
+    await listButton(dialog, "Branch").waitFor({ timeout: UI_MS });
+    assert.equal(await dialog.getByLabel("Repository", { exact: true }).inputValue(), String(repo.id), "the only repository is chosen");
+
+    ctx.step("a new branch, started from the default");
+    await (await openList(dialog, "Branch")).filter({ hasText: "New branch…" }).click();
+    const branch = `bikes-${tag}`;
+    await dialog.getByLabel("New branch", { exact: true }).getByRole("textbox").fill(branch);
+    await dialog.getByRole("button", { name: "Starts from: main", exact: true }).waitFor({ timeout: UI_MS });
+    const rows = await (await openList(dialog, `Path for ${name}`)).allInnerTexts();
+    assert.deepEqual(rows.map((r) => r.trim()), ["Whole repository", "docs", "docs/guides", "src", "New folder…"], "the whole repository, the folders its branch has, and a new one");
+    await u.page.keyboard.press("Escape");
+    await dialog.waitFor({ timeout: UI_MS });
+    await choosePath(dialog, name, "docs/guides");
+    await throughToConnected(dialog, name, "acme/manual", branch, async () => {
+      await dialog.getByText(`Connect creates the branch ${branch} from main.`, { exact: true }).waitFor({ timeout: UI_MS });
+      assert.deepEqual(writesOf(await fake.stats(sid)), [], "nothing has been made on GitHub before Connect");
+    });
+
+    ctx.step("the branch starts at the default's commit and takes the document; the default is as it was");
+    const start = repo.branches.main.sha;
+    const onBranch = await eventually(async () => {
+      const h = await fake.history(sid, repo.id, { branch });
+      return h.commits.length >= 2 ? h : false;
+    }, { timeout: RECONCILE_MS, interval: 1000, message: "the pass commits the document to the new branch" });
+    ctx.ev.json("history", onBranch);
+    assert.equal(onBranch.commits.at(-1).sha, start, "the new branch starts at main's commit");
+    assert.deepEqual((await fake.history(sid, repo.id, { branch: "main" })).commits.map((c) => c.sha), [start], "main has the commit it had, and no other");
+    const synced = await eventually(async () => {
+      const d = (await readDoc(target, `docs/${doc.docId}`))?.sync;
+      return d?.state === "synced" ? d.path : false;
+    }, { timeout: RECONCILE_MS, interval: 1000, message: "the document is synced" });
+    assert.equal(synced, `docs/guides/start-${tag}.html`, "in the folder the repository had");
+  } finally {
+    await fake.forget(sid).catch(() => undefined);
+  }
+});
+
+scenario("A43.5 a repository made for the folder: GitHub's page filled in, said when it can't be seen yet, then chosen whole, and an empty one gets its first commit on Connect", { tiers: ["local"], needs: ["github-fake"], timeoutMs: START_MS, inconclusiveOnCaseTimeout: true, inconclusiveOnRequestStall: true }, async (ctx) => {
+  const fake = githubFake(target);
+  const tag = caseTag();
+  const name = `Fresh ${tag}`;
+  const made = `fresh-${tag}`;
+  const def = githubScenario({ login: `octo-${tag}`, repos: [{ fullName: "acme/site", visibility: "private" }], all: true });
+  const { sid } = await fake.scenario(def);
+  try {
+    const { u, doc, dialog } = await atChoose(ctx, fake, sid, name, `First ${tag}`);
+    ctx.step("Create a new one: the folder's name, and GitHub's own page filled in with it");
+    await dialog.getByRole("radio", { name: "Create a new one", exact: true }).check();
+    assert.equal(await dialog.getByRole("textbox", { name: "Name", exact: true }).inputValue(), made, "the name comes from the folder's");
+    assert.equal(await dialog.getByRole("button", { name: "Give Bikeshed access", exact: true }).count(), 0, "the App is on all of this account's, so there is no access to give");
+    const opening = u.page.context().waitForEvent("page", { timeout: UI_MS });
+    await dialog.getByRole("link", { name: "Create it on GitHub", exact: true }).click();
+    const tab = await opening;
+    await tab.getByText(`owner: acme, name: ${made}, visibility: private`).waitFor({ timeout: UI_MS });
+    await tab.close();
+
+    ctx.step("looked for before it is there: the window says so, with its name kept");
+    await dialog.getByRole("button", { name: "I've done this", exact: true }).click();
+    await dialog.getByText(`Bikeshed can't see acme/${made} yet.`).waitFor({ timeout: UI_MS });
+
+    ctx.step("there now: chosen, the whole of it, and said to be empty");
+    const repo = fakeRepository({ fullName: `acme/${made}`, empty: true });
+    await fake.grant(sid, def.installations[0].id, repo);
+    await dialog.getByRole("button", { name: "I've done this", exact: true }).click();
+    await dialog.getByText(`acme/${made} is empty, so main starts with Bikeshed's first commit when you press Connect.`, { exact: true }).waitFor({ timeout: UI_MS });
+    await dialog.getByRole("button", { name: `Path for ${name}: Whole repository`, exact: true }).waitFor({ timeout: UI_MS });
+    await dialog.getByText(`Everything in the repository syncs with ${name}, not just one folder of it.`, { exact: true }).waitFor({ timeout: UI_MS });
+    await throughToConnected(dialog, name, `acme/${made}`, "main", async () => {
+      assert.deepEqual(writesOf(await fake.stats(sid)), [], "nothing has been made on GitHub before Connect");
+    });
+
+    ctx.step("its first commit, then the document at its root; nothing comes back into the folder");
+    const synced = await eventually(async () => {
+      const d = (await readDoc(target, `docs/${doc.docId}`))?.sync;
+      return d?.state === "synced" ? d.path : false;
+    }, { timeout: RECONCILE_MS, interval: 1000, message: "the document is synced" });
+    assert.equal(synced, `first-${tag}.html`, "at the repository's root");
+    const stats = await fake.stats(sid);
+    ctx.ev.json("github-fake", stats);
+    assert.equal(writesOf(stats)[0], "PUT contents/.gitkeep", "the first thing made is the repository's first commit");
+    const history = await fake.history(sid, repo.id, { branch: "main" });
+    assert.equal(history.commits.at(-1).message, "Start the repository");
+    const inside = await queryCollection(target, "docs", [["folderId", "==", doc.folderId ?? (await readDoc(target, `docs/${doc.docId}`)).folderId]]);
+    assert.deepEqual(inside.map((d) => d.id), [doc.docId], "the folder holds its own document and no other");
   } finally {
     await fake.forget(sid).catch(() => undefined);
   }
