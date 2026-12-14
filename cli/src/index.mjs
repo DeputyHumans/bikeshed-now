@@ -60,6 +60,15 @@ const FILES_CONVENTION_SHORT =
   "Put a page's pictures, stylesheets, scripts and fonts in files beside it, referenced by relative paths, never embedded as data: URIs or base64 unless your person asks for one self-contained file.";
 
 /**
+ * What a design system's or template's own files are for, in one sentence
+ * (SPEC §25, §26, ADR 0058): a copy of `ASSETS_CONVENTION_SHORT` in
+ * functions/src/lib/conventions.ts, which functions/test/conventions.test.js
+ * finds in this help.
+ */
+const ASSETS_CONVENTION_SHORT =
+  "A design system or template may hold any files in any folders; its AGENTS.md says what each one Bikeshed does not read itself is for.";
+
+/**
  * The paragraph every surface an agent reads states word for word (SPEC §26).
  * A copy of `AGENTS_RULE` in functions/src/lib/agentsRule.ts, because this
  * package ships alone; cli.test.mjs holds the two to each other.
@@ -228,6 +237,7 @@ What you can publish
 
 A page's files
 ${indented(FILES_CONVENTION_SHORT)}
+${indented(ASSETS_CONVENTION_SHORT)}
 
 Instructions for agents
 ${indented(AGENTS_RULE)}

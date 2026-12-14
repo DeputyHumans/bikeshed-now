@@ -70,9 +70,10 @@ Each job's steps are a file this deployment serves. Read the one your job needs 
 
 | Job | Steps |
 |---|---|
-| Publish a write-up or revise one: formats, a page's files, its id, where it is filed, handing back the link, versions, forks | `https://<deployment>/skills/bs-publish/SKILL.md` |
+| Publish a write-up or revise one: formats, its id, where it is filed, handing back the link, versions, forks | `https://<deployment>/skills/bs-publish/SKILL.md` |
 | Write a slide deck, or posts, ads and screens as artboards | `https://<deployment>/skills/bs-publish/references/decks.md` |
 | What Markdown renders, what it reads but never shows, and what shows as typed | `https://<deployment>/skills/bs-publish/references/markdown.md` |
+| What a document, template or design system holds, how its files travel, and reading one back | `https://<deployment>/skills/bs-publish/references/files.md` |
 | Watch a document and answer its comments; raise a point; suggest an edit; decide suggestions as an approver | `https://<deployment>/skills/bs-comment/SKILL.md` |
 | Choose a folder, organise a workspace, the Trash | `https://<deployment>/skills/bs-folder/SKILL.md` |
 | Who can read, suggest, edit or approve; visibility, links, expiry; embedding a document in another site | `https://<deployment>/skills/bs-share/SKILL.md` |
@@ -134,7 +135,7 @@ Each tool's description says what it takes and returns; this is what each is for
 |---|---|
 | `list_documents` | Your documents and those shared with you, newest first: metadata, with where each is filed (`filedIn`) and its space |
 | `list_templates` | The templates and design systems your person can start from: theirs, shared, used before, built in, and the designs they applied last. Look here before writing a new document |
-| `get_document` | Read a document, template or design system: its `AGENTS.md` first, under `agents`, then its content, an HTML page as a Markdown reading or `as: "source"` to revise. In a folder synced with GitHub, a member also gets its `fileName` and where it stands there (`github`) |
+| `get_document` | Read a document, template or design system: its `AGENTS.md` first, under `agents`, then its content, an HTML page as a Markdown reading or `as: "source"` to revise, or one file by `path`, a picture as an image. In a folder synced with GitHub, a member also gets its `fileName` and where it stands there (`github`) |
 | `list_versions` | Published history, newest first, each version with its pinned address |
 | `publish_document` | Create a document, from a template or not, with its files beside the page; returns its `url`, where it is filed and who can read it there |
 | `update_document` | Publish a new version: a page, files, or both. With `design` alone, restyle it |
@@ -184,7 +185,7 @@ bikeshed publish <file|folder> --as-template
 bikeshed update <id> <file|folder|files…> [--base …] [--note …] [--watch]
 bikeshed fork <id> [--version …] [--folder …] [--title …]
 bikeshed lineage <id> [--json]
-bikeshed get <id> [--source | --file <path>] [--version …]
+bikeshed get <id> [--source | --file <path>] [--version …] [--out <file|dir|-> [--force]]
 bikeshed comments <id> [--version …] [--all] [--json]
 bikeshed changes <id> --since <cursor|last|all> [--wait] [--interval …] [--timeout …]
 bikeshed comment <id> <text> --body … [--prefix …] [--suffix …]
@@ -232,9 +233,9 @@ export BIKESHED_ORIGIN=https://<deployment>
 export BIKESHED_TOKEN=bsk_...
 ```
 
-Every command takes `--json`, and where a command takes `<id>` it also takes the link you were sent. The two variables work instead of `login` where no browser will ever open, such as CI. `bikeshed --version` prints which version is installed: folders, loose files and large media need 0.24.0 or later, and templates, designs and notes 0.25.0 or later. An older one does the wrong thing quietly: before 0.24.0 it sends a stylesheet or an SVG as the page, and 0.24.0 publishes `--template invoice` as an unstyled page and reports success.
+Every command takes `--json`, and where a command takes `<id>` it also takes the link you were sent. The two variables work instead of `login` where no browser will ever open, such as CI. `bikeshed --version` prints which version is installed: folders, loose files and large media need 0.24.0 or later, templates, designs and notes 0.25.0 or later, and `get --out` 0.30.0 or later. An older one fails quietly: before 0.24.0 it sends a stylesheet as the page, and 0.24.0 publishes a template unstyled, reporting success.
 
-`bikeshed get <id>` prints an HTML document as its Markdown reading, every page of it, and `bikeshed get <id> --source > index.html` writes the whole source, however long it is. A document's `AGENTS.md` is printed first, on stderr, so stdout stays the page; `--file AGENTS.md` prints it alone.
+`bikeshed get <id>` prints an HTML document as its Markdown reading, every page of it; `--source` gives the whole source, however long, and `--file <path>` one file. `--out <file|dir>` saves what it reads as stored, a picture or a font too, replacing a file only with `--force`. A document's `AGENTS.md` is printed first, on stderr, so stdout stays the page; `--file AGENTS.md` prints it alone.
 
 ## Rules every job keeps
 
@@ -264,7 +265,7 @@ Reply in and resolve a thread before you publish the revision it asked for: a th
 
 **Decks.** A deck holds nothing but sibling `<section class="slide">` elements, each with a `data-title` and most with a heading, and their speaker notes, which take every word that is not on a slide, and its slides get Bikeshed's slide list and paging only when each fills the window, a whole window tall or 16:9 as wide as the window lets it be, never a fixed size in pixels. Speaker notes are an `<aside class="speaker-notes">` straight after their slide. The rest, with a deck that does all of it, and posts, ads and screens as artboards: `https://<deployment>/skills/bs-publish/references/decks.md`.
 
-**Templates and design systems.** A design system or template must work on any host with nothing but its own files: never make it depend on, or tell an agent to use, a particular tool, command, path or account, and never assume whoever uses it has the tools or access you had. Write placeholders in square brackets, such as [client] or [date], never in angle brackets, which Markdown and HTML read as tags. `bs-design` has both in full.
+**Templates and design systems.** A design system or template must work on any host with nothing but its own files: never make it depend on, or tell an agent to use, a particular tool, command, path or account, and never assume whoever uses it has the tools or access you had. Write placeholders in square brackets, such as [client] or [date], never in angle brackets, which Markdown and HTML read as tags. A design system or template may hold any files in any folders; its AGENTS.md says what each one Bikeshed does not read itself is for. `bs-design` has all three in full.
 
 **Scripts run only once a person trusts the document.** Everything you publish is sandboxed, like a browser upload, until a person trusts it in the app: its owner for every reader, or any reader for their own browser. A token cannot. Every new version sandboxes it again, so when you revise a document whose scripts matter, say that it needs trusting again; and if it depends on its scripts, say so in its text, and in a `<noscript>`.
 
@@ -289,10 +290,10 @@ Bikeshed has three spaces, each with its own folders: **Documents**, **Templates
 |---|---|---|
 | Markdown, `.md` or `.markdown` | `bikeshed publish`, or `publish_document` (its default) | One HTML page rendered on the server. `get_document` returns your Markdown |
 | HTML, `.html` or `.htm` | `bikeshed publish`, or `publish_document` with `"format": "html"` | Your file, byte for byte |
-| A page and its files: stylesheets, scripts, fonts, pictures, video | `publish_document` with `files` beside `content`; or a folder or a `.zip` through `bikeshed publish <folder>` | The page, with every file at the relative path it is referenced by. `index.html` or `index.md` opens, or the only page there is |
+| A page and its files, of any type | `publish_document` with `files` beside `content`; or a folder or a `.zip` through `bikeshed publish <folder>` | The page, its files at their relative paths |
 | A `DESIGN.md` | `publish_document` with `"format": "design"`; or `bikeshed publish` | A design system, compiled, with its checks |
 
-A version may be 500 MB and 2,000 files, each path at most 256 bytes. A picture, a film or a recording may be 200 MB, and everything else comes to 25 MB in all. Over MCP, `files` may come to 10 MB: text types as text, binary ones as base64 without a `data:` prefix. A folder or a zip leaves out every name starting with a dot (`.env`, `.git/`), node_modules, `__MACOSX/` and `Thumbs.db`. Markdown is CommonMark with tables, strikethrough, task lists and GitHub alerts; front matter at the top is read and never shown, and Mermaid, math and footnotes show as typed: `https://<deployment>/skills/bs-publish/references/markdown.md` has the full list.
+`https://<deployment>/skills/bs-publish/references/files.md` has which page opens, what each kind of item holds, the types and limits each way takes, and reading a file back. Markdown is CommonMark with tables, strikethrough, task lists and GitHub alerts; front matter at the top is read and never shown, and Mermaid, math and footnotes show as typed: `https://<deployment>/skills/bs-publish/references/markdown.md` has the full list.
 
 ## What you cannot do, and why
 

@@ -7,7 +7,7 @@ const { readFileSync, readdirSync, existsSync, statSync } = require("node:fs");
 const { join, relative } = require("node:path");
 const { execFileSync } = require("node:child_process");
 
-const { FILES_CONVENTION, FILES_CONVENTION_SHORT, NOTES_CONVENTION, PLACEHOLDER_CONVENTION, PLACEHOLDER_CONVENTION_SHORT, PORTABLE_CONVENTION, PORTABLE_CONVENTION_SHORT, SLIDES_CONVENTION, SLIDES_CONVENTION_SHORT, SPEAKER_NOTES_SELECTOR, UPDATE_CONVENTION, UPDATE_CONVENTION_SHORT, WATCH_CONVENTION, WATCH_CONVENTION_SHORT } = require("../lib/lib/conventions.js");
+const { ASSETS_CONVENTION, ASSETS_CONVENTION_SHORT, FILES_CONVENTION, FILES_CONVENTION_SHORT, NOTES_CONVENTION, PLACEHOLDER_CONVENTION, PLACEHOLDER_CONVENTION_SHORT, PORTABLE_CONVENTION, PORTABLE_CONVENTION_SHORT, SLIDES_CONVENTION, SLIDES_CONVENTION_SHORT, SPEAKER_NOTES_SELECTOR, UPDATE_CONVENTION, UPDATE_CONVENTION_SHORT, WATCH_CONVENTION, WATCH_CONVENTION_SHORT } = require("../lib/lib/conventions.js");
 const { designBrief } = require("../lib/lib/brief.js");
 const { TOOLS } = require("../lib/mcp/tools.js");
 const { INSTRUCTIONS } = require("../lib/mcp/server.js");
@@ -63,7 +63,25 @@ const PORTABLE_IN = [
   "app/public/skills/bs-design/references/design-rules.md",
   "docs/development/authoring-templates.md",
 ];
-const FILES_IN = ["docs/agents/agent-guide.md", "app/public/llms.txt", "claude-plugin/skills/bs-publish/SKILL.md", "app/public/skills/bs-publish/SKILL.md"];
+const FILES_IN = [
+  "docs/agents/agent-guide.md",
+  "app/public/llms.txt",
+  "claude-plugin/skills/bs-publish/SKILL.md",
+  "app/public/skills/bs-publish/SKILL.md",
+  "claude-plugin/skills/bs-publish/references/files.md",
+  "app/public/skills/bs-publish/references/files.md",
+];
+/** Where an agent learns that a design system's or template's own files are its author's, described in its AGENTS.md (ADR 0058). */
+const ASSETS_IN = [
+  "claude-plugin/skills/bs-publish/references/files.md",
+  "app/public/skills/bs-publish/references/files.md",
+  "claude-plugin/skills/bs-design/SKILL.md",
+  "app/public/skills/bs-design/SKILL.md",
+  "claude-plugin/skills/bs-design/references/design-system.md",
+  "app/public/skills/bs-design/references/design-system.md",
+  "claude-plugin/skills/bs-design/references/templates.md",
+  "app/public/skills/bs-design/references/templates.md",
+];
 
 test("each convention is one paragraph, and the short form says the files rule in one sentence", () => {
   assert.match(NOTES_CONVENTION, /^Speaker notes are an <aside class="speaker-notes">/);
@@ -214,6 +232,23 @@ test("the tools that publish, and the command line's help, say it in one sentenc
   assert.ok(plain(help).includes(plain(FILES_CONVENTION_SHORT)), "bikeshed --help");
   // Negative control: a tool that publishes nothing does not need it.
   assert.equal(TOOLS.find((t) => t.name === "list_documents").description.includes(FILES_CONVENTION_SHORT), false);
+});
+
+test("every text an agent makes a design system or template by says its own files are described in its AGENTS.md, word for word, and every other channel says it in one sentence", () => {
+  assert.equal(ASSETS_CONVENTION_SHORT.split(". ").length, 1, "one sentence");
+  for (const p of [ASSETS_CONVENTION, ASSETS_CONVENTION_SHORT]) assert.doesNotMatch(p, /`|\*\*/, "plain words, so every surface can carry them");
+  for (const rel of ASSETS_IN) assert.ok(says(read(rel), ASSETS_CONVENTION), `${rel} does not say what a design system's or template's own files are for`);
+  assert.ok(words(read("content/docs-developers/bundle/index.html")).includes(plain(ASSETS_CONVENTION)), "the developer guide");
+  const publish = TOOLS.find((t) => t.name === "publish_document").inputSchema.properties;
+  for (const field of ["kind", "format"]) assert.ok(publish[field].description.includes(ASSETS_CONVENTION_SHORT), `publish_document's ${field}`);
+  assert.ok(INSTRUCTIONS.includes(ASSETS_CONVENTION_SHORT), "the instructions a connection gives");
+  assert.ok(designBrief({ origin: "https://example.com", id: "acme", title: "Acme", description: null }).includes(ASSETS_CONVENTION_SHORT), "a design's brief");
+  const help = execFileSync(process.execPath, [join(ROOT, "cli", "src", "index.mjs"), "--help"], { encoding: "utf8" });
+  assert.ok(plain(help).includes(plain(ASSETS_CONVENTION_SHORT)), "bikeshed --help");
+  for (const rel of INDEX) assert.ok(says(read(rel), ASSETS_CONVENTION_SHORT), `${rel} does not say it`);
+  // Negative controls: a skill about comments, and a tool that publishes nothing.
+  assert.equal(says(read("claude-plugin/skills/bs-comment/SKILL.md"), ASSETS_CONVENTION), false);
+  assert.equal(TOOLS.find((t) => t.name === "list_documents").description.includes(ASSETS_CONVENTION_SHORT), false);
 });
 
 test("the app hides and leaves out the same speaker notes the convention names", () => {

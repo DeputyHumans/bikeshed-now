@@ -56,7 +56,7 @@ test("skills/list has every skill in the tree, each with a complete list of its 
   );
   assert.deepEqual(
     uris("bs-publish"),
-    ["skill://bs-publish/SKILL.md", "skill://bs-publish/references/decks.md", "skill://bs-publish/references/markdown.md"],
+    ["skill://bs-publish/SKILL.md", "skill://bs-publish/references/decks.md", "skill://bs-publish/references/files.md", "skill://bs-publish/references/markdown.md"],
     "bs-publish carries its references",
   );
   assert.equal("nextCursor" in result, false);
