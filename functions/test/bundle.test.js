@@ -138,7 +138,7 @@ test("an entry declaring more than the cap is refused before decompressing", () 
     MAX,
   );
   assert.ok("error" in result);
-  assert.match(result.error, /too large/);
+  assert.match(result.error, /^the \.zip unpacks to more than \d+ MB$/);
 });
 
 test("a genuinely empty entry is accepted", () => {
@@ -280,7 +280,7 @@ test("an empty upload is refused", () => {
 test("an oversized upload is refused before extraction", () => {
   const result = extractBundle(Buffer.from("x".repeat(100)), "x.html", 10);
   assert.ok("error" in result);
-  assert.match(result.error, /too large/);
+  assert.match(result.error, /^uploaded file is over \d+ MB$/);
 });
 
 test("the byte cap is enforced across entries, not per entry", () => {
@@ -293,7 +293,7 @@ test("the byte cap is enforced across entries, not per entry", () => {
     1000,
   );
   assert.ok("error" in result);
-  assert.match(result.error, /too large/);
+  assert.match(result.error, /^the \.zip unpacks to more than \d+ MB$/);
 });
 
 test("a bundle of more files than the cap is refused before they are read", () => {

@@ -265,9 +265,9 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
       }
       let q = ref.collection("versions").orderBy("publishedAt", "desc").orderBy(FieldPath.documentId(), "desc").limit(limit + 1);
       if (args.cursor !== undefined) {
-        if (typeof args.cursor !== "string" || !safeSegment(args.cursor)) throw new Error("invalid version cursor");
+        if (typeof args.cursor !== "string" || !safeSegment(args.cursor)) throw new Error("cursor must be the nextCursor a previous list_versions call returned");
         const cursor = await ref.collection("versions").doc(args.cursor).get();
-        if (!cursor.exists || !cursor.data()?.publishedAt) throw new Error("version cursor no longer exists; list versions again");
+        if (!cursor.exists || !cursor.data()?.publishedAt) throw new Error("the version that cursor names is gone: call list_versions again without cursor");
         q = q.startAfter(cursor.data()!.publishedAt, cursor.id);
       }
       const snap = await q.get();
@@ -348,7 +348,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
       const asked = str(args, "as");
       const path = str(args, "path");
       if (path && asked) throw new Error("ask for a file by path, or for the page as markdown or source, not both");
-      if (path && !safeRelPath(path)) throw new Error("invalid path");
+      if (path && !safeRelPath(path)) throw new Error("invalid path: give a file's path inside the document, such as img/chart.png");
       if (asked && asked !== "markdown" && asked !== "source") {
         throw new Error('as must be "markdown" or "source"');
       }
@@ -634,7 +634,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
       const sent = decodeAgentFiles(args.files, slots);
       if ("error" in sent) throw new Error(sent.error);
       const extracted = { ...page, files: [...page.files, ...sent.files] };
-      if (extracted.files.reduce((n, f) => n + f.data.length, 0) > MAX_BUNDLE_BYTES) throw new Error("bundle is too large");
+      if (extracted.files.reduce((n, f) => n + f.data.length, 0) > MAX_BUNDLE_BYTES) throw new Error(`the page and its files come to more than ${MAX_BUNDLE_BYTES / 1024 / 1024} MB; publish a folder with bikeshed publish instead`);
 
       const compiled = await compileUpload(extracted, title, { asDesign: format === "design" });
       if ("error" in compiled) throw new Error(compiled.error);
