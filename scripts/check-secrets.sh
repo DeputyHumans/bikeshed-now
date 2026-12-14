@@ -100,6 +100,12 @@ check_shape "an Analytics measurement id" 'G-[A-Z0-9]{8,}' ''
 # Documentation writes the id as a placeholder, which this does not match.
 check_shape "an organisation's identity issuer id" 'issuers/iss_[a-z0-9]{12,}' ''
 
+# A Sentry DSN (ADR 0059): a 32-digit hex key, an at sign, then an ingest host
+# whose first label is the letter o and the organisation's number. It names
+# one organisation's project, so it lives in the deployment's env files and
+# GitHub secrets. Documentation writes the key and the number as placeholders.
+check_shape "a Sentry DSN" '[0-9a-f]{32}@o[0-9]+\.ingest\.' ''
+
 # .firebaserc is the file Firebase writes unprompted on `firebase use`, and it
 # is the binding in its purest form. It is gitignored; this catches a --force.
 check_filename "a tracked .firebaserc binds this source to one project" \
@@ -114,6 +120,7 @@ check_filename "a tracked .firebaserc binds this source to one project" \
 check_shape "an OpenAI-shaped API key"  '(^|[^A-Za-z0-9])sk-[A-Za-z0-9]{20,}' ''
 check_shape "a GitHub token"            '(gh[pousr]|github_pat)_[A-Za-z0-9_]{20,}' ''
 check_shape "a Slack token"             'xox[baprs]-[A-Za-z0-9-]{10,}' ''
+check_shape "a Sentry token"            'sntry[a-z]_[A-Za-z0-9+/=_-]{20,}' ''
 check_shape "an AWS access key id"      '(^|[^A-Z0-9])AKIA[0-9A-Z]{16}([^0-9A-Z]|$)' ''
 check_shape "a private key block"       'BEGIN( [A-Z]+)? PRIVATE KEY' ''
 check_shape "a service-account key"     '"(private_key|private_key_id)"[[:space:]]*:' ''

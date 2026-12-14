@@ -66,3 +66,19 @@ test("paths that are instructions, not places on one machine, pass", () => {
   });
   assert.doesNotMatch(out, /absolute local path|sibling checkout/);
 });
+
+// Assembled at run time for the same reason as the paths above.
+const SENTRY_DSN = ["https://", "0123456789abcdef".repeat(2), "@o", "4512345678", ".ingest.us.sentry.io/", "4512345679"].join("");
+const SENTRY_TOKEN = ["sntry", "s_", "eyJpYXQiOjE3MzAwMDAwMDB9", "abcdefABCDEF0123456789"].join("");
+
+test("a tracked file naming a Sentry DSN fails", () => {
+  assert.match(run({ "app.env": `VITE_SENTRY_DSN=${SENTRY_DSN}\n` }), /a Sentry DSN/);
+});
+
+test("a tracked file naming a Sentry token fails", () => {
+  assert.match(run({ "ci.txt": `SENTRY_AUTH_TOKEN=${SENTRY_TOKEN}\n` }), /a Sentry token/);
+});
+
+test("a DSN written as a placeholder passes", () => {
+  assert.doesNotMatch(run({ "notes.md": "VITE_SENTRY_DSN=https://<key>@o<org>.ingest.sentry.io/<project>\n" }), /a Sentry DSN/);
+});
