@@ -23,7 +23,7 @@ import {
 } from "../github";
 import { ApiError } from "../api";
 import type { FolderMeta } from "../types";
-import { andMore, arrivingWords, attentionFact, attentionPull, isArriving, mappingParts, pageFact, pageFix, pathWords, pausedWords, pauseWhy, pullButton, removedLine, stateWords, type Shown } from "../workspace/sync";
+import { andMore, arrivingWords, attentionFact, attentionPull, disconnectedWords, DISCONNECTING_HINT, isArriving, mappingParts, pageFact, pageFix, pathWords, pausedWords, pauseWhy, pullButton, removedLine, stateWords, type Shown } from "../workspace/sync";
 import { Icon } from "./Icon";
 import { Modal } from "./Modal";
 import { ErrorBanner, liveState, messageOf, SyncLine } from "./GitHubParts";
@@ -213,6 +213,12 @@ export function ManageConnection({ folder, folders, web = GITHUB_WEB, onClose }:
     return liveState(live) ?? line;
   };
 
+  const lines = status?.owner ? (status.mappings ?? []) : [];
+  const states = lines.map((line) => now(line).state);
+  // Nothing here syncs any more: the window says so and nothing else, whatever a read of what is gone answered.
+  const over = status !== null && lines.length > 0 && states.every((s) => s === "disconnected");
+  const ending = !over && lines.length > 0 && states.every((s) => s === "disconnected" || s === "removing");
+
   const done = (
     <button type="button" className="btn btn-primary" onClick={onClose}>
       Done
@@ -222,6 +228,14 @@ export function ManageConnection({ folder, folders, web = GITHUB_WEB, onClose }:
   let body: ReactNode;
   if (!status) {
     body = error ? null : <p role="status">Reading where it syncs…</p>;
+  } else if (over) {
+    const { title, line } = disconnectedWords(lines.map((l) => l.name), status.repoFullName);
+    body = (
+      <div role="status">
+        <h3>{title}</h3>
+        <p>{line}</p>
+      </div>
+    );
   } else if (!status.owner) {
     // Someone who can read it but not manage it: where it syncs, and nothing
     // to change. The folder's owner always manages it, whoever connected it,
@@ -238,7 +252,6 @@ export function ManageConnection({ folder, folders, web = GITHUB_WEB, onClose }:
     );
   } else {
     const repo = status.repoFullName;
-    const lines = status.mappings ?? [];
     body = (
       <>
         <h3>{`${repo} · ${status.branch}`}</h3>
@@ -246,6 +259,18 @@ export function ManageConnection({ folder, folders, web = GITHUB_WEB, onClose }:
           {lines.map((line, i) => {
             const { state, reason } = now(line);
             const described = `${ids}-line-${i}`;
+            // Out of the connection, beside folders still in it: its name and that it is over, with no pair, link or button left to act on.
+            if (state === "disconnected") {
+              return (
+                <li key={line.folderId} className="member-row">
+                  <Icon name="folder" size={16} />
+                  <span className="share-principal">
+                    <span className="share-name">{line.name}</span>
+                    <span className="share-sub">{stateWords(state, reason, repo, line.name, true, status.branch)}</span>
+                  </span>
+                </li>
+              );
+            }
             const one = busy !== null;
             // A pause of the person's own is Resume's; one the system made, Sync now's, once its cause is put right.
             const mine = state === "paused" && reason === "by-owner";
@@ -280,8 +305,7 @@ export function ManageConnection({ folder, folders, web = GITHUB_WEB, onClose }:
                       </a>
                     )}
                   </span>
-                  {/* Once it no longer syncs, what it listed is no longer so; while it is being disconnected, it still is. */}
-                  {state !== "disconnected" ? <Attention line={line} folders={folders} link={(path) => onGitHubUrl(web, repo, status.branch, path)} pull={(n) => pullUrl(web, repo, n)} /> : null}
+                  <Attention line={line} folders={folders} link={(path) => onGitHubUrl(web, repo, status.branch, path)} pull={(n) => pullUrl(web, repo, n)} />
                 </span>
                 {listed ? <Removed count={removed.count} items={removed.items ?? []} /> : null}
                 {/* Two answers and Remove… are wider than a phone: they wrap (dialogs.css). */}
@@ -311,7 +335,7 @@ export function ManageConnection({ folder, folders, web = GITHUB_WEB, onClose }:
                       Sync now
                     </button>
                   ) : null}
-                  {state !== "removing" && state !== "disconnected" ? (
+                  {state !== "removing" ? (
                     <button type="button" className="btn btn-quiet btn-sm" aria-describedby={described} disabled={one} onClick={() => setAsking({ kind: "remove", line })}>
                       Remove…
                     </button>
@@ -344,6 +368,15 @@ export function ManageConnection({ folder, folders, web = GITHUB_WEB, onClose }:
             >
               {`${lines.length === 1 ? "Your folder stops" : `Your ${lines.length} folders stop`} syncing with ${repo} on ${status.branch}. Nothing is deleted on either side: each folder keeps its documents here, and the repository keeps its files on GitHub.`}
             </Ask>
+          ) : ending ? (
+            <>
+              <button type="button" className="btn btn-danger btn-sm" disabled aria-busy>
+                Disconnecting…
+              </button>
+              <p className="field-hint" role="status">
+                {DISCONNECTING_HINT}
+              </p>
+            </>
           ) : (
             <button type="button" className="btn btn-danger btn-sm" disabled={busy !== null} onClick={() => setAsking({ kind: "disconnect" })}>
               Disconnect…
@@ -360,9 +393,9 @@ export function ManageConnection({ folder, folders, web = GITHUB_WEB, onClose }:
       wide
       onClose={onClose}
       footer={
-        status?.owner ? (
+        status?.owner && !over ? (
           <>
-            <button type="button" className="btn" disabled={busy !== null} aria-busy={busy === "add"} onClick={addFolder}>
+            <button type="button" className="btn" disabled={busy !== null || ending} aria-busy={busy === "add"} onClick={addFolder}>
               Add a folder
             </button>
             <span className="spacer" />
@@ -373,7 +406,7 @@ export function ManageConnection({ folder, folders, web = GITHUB_WEB, onClose }:
         )
       }
     >
-      {error ? <ErrorBanner>{error}</ErrorBanner> : null}
+      {error && !over ? <ErrorBanner>{error}</ErrorBanner> : null}
       {body}
     </Modal>
   );

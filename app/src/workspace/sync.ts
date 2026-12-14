@@ -1027,6 +1027,18 @@ export function stateWords(state: Shown, reason: string | undefined, repo: strin
   return state === "paused" ? pausedWords(reason, repo, name, act, branch) : (STATE_WORDS[state] ?? state);
 }
 
+/** The GitHub… window once nothing in it syncs any more: that it is over, and that nothing was deleted on either side. */
+export function disconnectedWords(names: readonly string[], repo: string): { title: string; line: string } {
+  const one = names.length === 1;
+  return {
+    title: one ? `${names[0]} is disconnected` : `Your ${names.length} folders are disconnected`,
+    line: `${one ? "It no longer syncs" : "They no longer sync"} with ${repo}. Nothing was deleted: your documents are still here, and the files are still on GitHub.`,
+  };
+}
+
+/** While every folder in the window is being disconnected. */
+export const DISCONNECTING_HINT = "This takes a moment, and goes on if you close this window. Nothing is deleted on either side.";
+
 /** The comments banner on a version brought in from GitHub: how many open comments stayed, and on which version they were made. */
 export function leftBehindWords(count: number, base: string): string {
   return count === 1

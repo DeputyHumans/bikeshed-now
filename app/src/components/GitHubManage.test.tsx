@@ -166,6 +166,59 @@ describe("managing a connection", () => {
     expect(posted.find((p) => p.op === "disconnect")).toEqual({ op: "disconnect", folderId: "handbook" });
   });
 
+  describe("once everything is disconnected", () => {
+    const ONE = { ...STATUS, mappings: [STATUS.mappings[0]] };
+    const leaving = { ...ONE, state: "removing", mappings: [{ ...STATUS.mappings[0], state: "removing" }] };
+
+    it("goes from asking, through Disconnecting…, to saying it is over, with only Done left", async () => {
+      replies.status = () => json(ONE);
+      const { rerender, onClose } = mount({ kind: "open" }, ORIGIN, [ORIGIN]);
+      await findLine("acme/handbook · main · docs/handbook ⇄ Handbook");
+      fireEvent.click(button("Disconnect…"));
+      const going = root(HANDBOOK, "removing");
+      replies.disconnect = () => json({ mappings: [{ folderId: "handbook", state: "removing" }] });
+      replies.status = () => json(leaving);
+      fireEvent.click(within(screen.getByRole("group", { name: "Disconnect from acme/handbook?" })).getByRole("button", { name: "Disconnect" }));
+      await waitFor(() => expect(ops()).toEqual(["status", "disconnect", "status"]));
+      act(() => rerender([going], going));
+      expect(button("Disconnecting…").disabled).toBe(true);
+      expect(button("Add a folder").disabled).toBe(true);
+      expect(screen.getByText("This takes a moment, and goes on if you close this window. Nothing is deleted on either side.")).toBeTruthy();
+      expect(screen.queryByRole("heading", { name: "Handbook is disconnected" })).toBeNull();
+      // The reconciler has cleared the marker.
+      act(() => rerender([HANDBOOK], HANDBOOK));
+      expect(screen.getByRole("heading", { name: "Handbook is disconnected" })).toBeTruthy();
+      expect(screen.getByText("It no longer syncs with acme/handbook. Nothing was deleted: your documents are still here, and the files are still on GitHub.")).toBeTruthy();
+      const dialog = screen.getByRole("dialog");
+      expect(dialog.textContent).not.toContain("⇄");
+      expect(within(dialog).queryByRole("link")).toBeNull();
+      expect(within(dialog).getAllByRole("button").map((b) => b.getAttribute("aria-label") ?? b.textContent)).toEqual(["Close", "Done"]);
+      fireEvent.click(button("Done"));
+      expect(onClose).toHaveBeenCalled();
+    });
+
+    it("says it is over, not that a read failed, when the marker went before the server was asked again", async () => {
+      replies.status = () => json(ONE);
+      const { rerender } = mount({ kind: "open" }, ORIGIN, [ORIGIN]);
+      await findLine("acme/handbook · main · docs/handbook ⇄ Handbook");
+      replies.status = () => json({ error: "not found" }, 404);
+      fireEvent.click(rowButton("Handbook", "Sync now"));
+      expect(await screen.findByRole("alert")).toBeTruthy();
+      act(() => rerender([HANDBOOK], HANDBOOK));
+      expect(screen.getByRole("heading", { name: "Handbook is disconnected" })).toBeTruthy();
+      expect(screen.queryByRole("alert")).toBeNull();
+    });
+
+    it("counts several folders, and still offers Disconnect… while one of them syncs", async () => {
+      const { rerender } = await manage();
+      act(() => rerender([ORIGIN, root(POLICIES, "removing")], ORIGIN));
+      expect(button("Disconnect…").disabled).toBe(false);
+      act(() => rerender([HANDBOOK, POLICIES], HANDBOOK));
+      expect(screen.getByRole("heading", { name: "Your 2 folders are disconnected" })).toBeTruthy();
+      expect(screen.getByText(/^They no longer sync with acme\/handbook\./)).toBeTruthy();
+    });
+  });
+
   it("offers Sync now beside a pause the system made, after saying what to fix, and no Resume, which would only refuse", async () => {
     await manage(
       { ...STATUS, state: "paused", reason: "archived", mappings: [{ folderId: "handbook", name: "Handbook", path: "docs/handbook", state: "paused", reason: "archived" }] },
@@ -553,7 +606,7 @@ describe("managing a connection", () => {
     replies.status = () => json({ ...STATUS, mappings: [STATUS.mappings[0], { ...STATUS.mappings[1], state: "connected", reason: undefined, attention, attentionCount: 1 }] });
     mount({ kind: "open" }, ORIGIN, [ORIGIN, POLICIES]);
     await screen.findByText((_, el) => el?.classList.contains("share-name") === true && /^acme\/handbook · .+ ⇄ Handbook$/.test(el.textContent ?? ""));
-    const policies = lineOf("acme/handbook · main · docs/policies ⇄ Policies").closest("li") as HTMLElement;
+    const policies = screen.getByText("Policies").closest("li") as HTMLElement;
     expect(within(policies).getByText("Disconnected. It no longer syncs with GitHub.")).toBeTruthy();
     expect(within(policies).queryAllByRole("listitem")).toEqual([]);
     cleanup();
@@ -605,7 +658,7 @@ describe("managing a connection", () => {
     replies.status = () => json(status);
     const { rerender } = mount({ kind: "open" }, ORIGIN, [ORIGIN, going]);
     await findLine("acme/handbook · main · docs/policies ⇄ Policies");
-    const row = () => lineOf("acme/handbook · main · docs/policies ⇄ Policies").closest("li") as HTMLElement;
+    const row = () => screen.getByText(/(^|⇄ )Policies$/, { selector: ".share-name, .sync-pair" }).closest("li") as HTMLElement;
     expect(within(row()).getByText("Disconnecting")).toBeTruthy();
     expect(within(row()).queryAllByRole("button")).toEqual([]);
     // The reconciler has cleared its marker and deleted the mapping: the server's last answer is all that is left.
@@ -613,6 +666,9 @@ describe("managing a connection", () => {
     expect(within(row()).getByText("Disconnected. It no longer syncs with GitHub.")).toBeTruthy();
     expect(within(row()).queryByText("Disconnecting")).toBeNull();
     expect(within(row()).queryAllByRole("button")).toEqual([]);
+    // Nothing that still reads as a pair: no arrows, no path and no link to it.
+    expect(row().textContent).toBe("PoliciesDisconnected. It no longer syncs with GitHub.");
+    expect(within(row()).queryByRole("link")).toBeNull();
     // Connected again elsewhere meanwhile: its marker names another connection, and this one is still done.
     act(() => rerender([ORIGIN, { ...going, sync: { ...going.sync, conn: "c2", state: "marking" as const } }], ORIGIN));
     expect(within(row()).getByText("Disconnected. It no longer syncs with GitHub.")).toBeTruthy();
@@ -627,7 +683,7 @@ describe("managing a connection", () => {
       json({ ...STATUS, mappings: [STATUS.mappings[0], { folderId: "policies", name: "Policies", path: "docs/policies", state: "connected" }, others] });
     const { rerender } = mount({ kind: "open" }, ORIGIN, [ORIGIN, policies]);
     await findLine("acme/handbook · main · docs/policies ⇄ Policies");
-    const row = (name: string) => screen.getByText(new RegExp(`⇄ ${name}$`)).closest("li") as HTMLElement;
+    const row = (name: string) => screen.getByText(new RegExp(`(^|⇄ )${name}$`), { selector: ".share-name, .sync-pair" }).closest("li") as HTMLElement;
     expect(within(row("Policies")).getByText("Connected")).toBeTruthy();
     // Removed from another tab: the reconciler cleared its marker, and the answer this view holds still says connected.
     act(() => rerender([ORIGIN, POLICIES], ORIGIN));
