@@ -14,7 +14,7 @@ import {
   clearGeneratedContainers,
   markGeneratedContainers,
 } from "../wysiwyg/placeholders";
-import { isSectionState } from "../annotation/authoredOpen";
+import { isSectionState, noteNewSections } from "../annotation/authoredOpen";
 import { clearSourceLabel, markSourceLabel } from "../wysiwyg/sourceLabel";
 import { rewriteLegacyFontTags } from "../wysiwyg/EditToolbar";
 import { refusesListeners } from "./frameWatch";
@@ -249,7 +249,10 @@ export function useInlineEditor(options: {
     // local hints in step with those children; attribute-only decoration never
     // triggers this observer or enters the CRDT's wire representation.
     const MO = doc.defaultView?.MutationObserver ?? MutationObserver;
-    const placeholders = new MO(() => markGeneratedContainers(doc));
+    const placeholders = new MO((records) => {
+      for (const r of records) r.addedNodes.forEach(noteNewSections);
+      markGeneratedContainers(doc);
+    });
     placeholders.observe(body, { subtree: true, childList: true, characterData: true });
 
     const onInput = () => {

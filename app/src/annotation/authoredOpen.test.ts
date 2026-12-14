@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
 
 import { bindSync } from "../crdt/sync";
-import { noteSections } from "./authoredOpen";
+import { noteNewSections, noteSections } from "./authoredOpen";
 import { captureAssetTags, serializeCleanHtml } from "./highlighter";
 
 const PAGE = '<details id="shut"><summary>A</summary><p>one</p></details><details class="x" open="" id="ajar"><summary>B</summary><p>two</p></details>';
@@ -53,6 +53,29 @@ describe("a save", () => {
     const { doc, section } = loaded();
     section("shut").open = true;
     expect(serializeCleanHtml(doc)).toContain('<details id="shut" open="">');
+  });
+});
+
+describe("a section pasted in", () => {
+  it("is saved as it was pasted, opened since or not, and one that was only moved as it was written", () => {
+    const { doc, section, saved } = loaded();
+    doc.body.insertAdjacentHTML("beforeend", '<div id="in"><details id="p"><p>p</p></details></div>');
+    section("shut").open = true;
+    doc.getElementById("in")!.append(section("shut"));
+    noteNewSections(doc.getElementById("in")!);
+    section("p").open = true;
+    expect(saved()).toContain('<details id="p"><p>p</p></details><details id="shut"><summary>');
+  });
+
+  it("is the same in the shared document and in the save of whoever pasted it", async () => {
+    const { doc, section, saved } = loaded();
+    const sync = bindSync(new Y.Doc().getXmlFragment("body"), doc.body);
+    doc.body.insertAdjacentHTML("beforeend", '<details id="p"><p>p</p></details>');
+    await flush();
+    section("p").open = true;
+    await flush();
+    expect(sync.html()).toContain('<details id="p"><p>p</p></details>');
+    expect(saved()).toContain('<details id="p"><p>p</p></details>');
   });
 });
 

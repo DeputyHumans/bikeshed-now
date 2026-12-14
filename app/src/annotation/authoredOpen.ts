@@ -12,8 +12,8 @@
  * Where among its attributes `open` stood is kept too, since one taken off
  * and put back goes last, and that is a change as well.
  *
- * By element, outside the DOM, so it adds nothing to the document. One that
- * was never noted, pasted in say, keeps the state it has.
+ * By element, outside the DOM, so it adds nothing to the document. One
+ * pasted in is noted as it arrives; one never noted keeps the state it has.
  */
 const authored = new WeakMap<Element, { value: string; at: number } | null>();
 
@@ -32,6 +32,12 @@ export function noteSection(el: Element): void {
 /** Note every section beneath `root`, as a document that has just loaded has them. */
 export function noteSections(root: ParentNode): void {
   root.querySelectorAll("details").forEach(noteSection);
+}
+
+/** Note the sections in something just put in the document, itself one or not; one already noted, moved say, stays as it was written. */
+export function noteNewSections(node: Node): void {
+  if (node.nodeType !== 1) return;
+  for (const el of [node as Element, ...Array.from((node as Element).querySelectorAll("details"))]) if (!authored.has(el)) noteSection(el);
 }
 
 /** An element's attributes as its author wrote them, a section's own state and not the reader's. */

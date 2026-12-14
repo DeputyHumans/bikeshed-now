@@ -331,6 +331,14 @@ describe("a file saved by hand (the source-file editor)", () => {
     expect(doc.body.getAttribute("contenteditable")).toBe("true");
   });
 
+  it("saves a section pasted in as it was pasted, though it was opened to type in it", async () => {
+    const { view, doc } = setup(undefined, { authoredAssets: { current: new Map() } });
+    doc.body.insertAdjacentHTML("beforeend", "<details><summary>S</summary><p>in</p></details>");
+    await act(async () => {});
+    doc.querySelector("details")!.setAttribute("open", "");
+    expect(view.result.current.serialize()).toContain("<details><summary>S</summary><p>in</p></details>");
+  });
+
   it("serializes the page as a save would, without saving it, for a preview", () => {
     const saveTo = vi.fn(async (_html: string) => {});
     const { view } = setup(undefined, { saveTo });

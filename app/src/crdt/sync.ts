@@ -4,7 +4,7 @@
 import * as Y from "yjs";
 import { seedFragment } from "./binding";
 import { COMMENT_TAG } from "./binding";
-import { authoredAttributes, isSectionState, noteSection } from "../annotation/authoredOpen";
+import { authoredAttributes, isSectionState, noteNewSections, noteSection } from "../annotation/authoredOpen";
 import { EMPTY_ATTR, isHighlightWrapper, isOwnMarker } from "../brand/dom";
 
 /**
@@ -325,6 +325,7 @@ export function bindSync(
           }
           const parent = parentOf(addedNode);
           if (!parent) continue;
+          noteNewSections(addedNode);
           const y = toY(addedNode);
           if (!y) continue;
           const at = Math.max(0, Math.min(indexOf(addedNode), parent.length));
