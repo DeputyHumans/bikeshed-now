@@ -346,13 +346,13 @@ function docArgs(ref, flags) {
   if (flags === undefined) return { id, ...(k ? { k } : {}) };
   const explicit = flags.version;
   if (explicit !== undefined && (typeof explicit !== "string" || !explicit || /[\/\\?#\s]/.test(explicit))) {
-    fail("invalid version");
+    fail(`not a version: ${JSON.stringify(explicit)}; name one as bikeshed versions lists it, such as v3`);
   }
   if (explicit && linkedVersion && explicit !== linkedVersion) {
     fail(`conflicting versions: the link names ${linkedVersion}, the flag names ${explicit}`);
   }
   const version = explicit ?? linkedVersion;
-  if (version && (version === "." || version === ".." || /[\/\\?#\s]/.test(version))) fail("invalid version");
+  if (version && (version === "." || version === ".." || /[\/\\?#\s]/.test(version))) fail(`not a version: ${JSON.stringify(version)}; name one as bikeshed versions lists it, such as v3`);
   return { id, ...(k ? { k } : {}), ...(version ? { version } : {}) };
 }
 
@@ -890,7 +890,7 @@ async function versions(flags, [ref, ...rest]) {
 }
 
 async function get(flags, [ref]) {
-  if (!ref) fail("usage: bikeshed get <id> [--source]");
+  if (!ref) fail("usage: bikeshed get <id|link> [--version <v>] [--source | --file <path>] [--out <file|dir|->]");
   const file = valueOf(flags, "file", "usage: bikeshed get <id> --file <path>");
   if (file !== undefined && flags.source) fail("--file reads one file of the version and --source its page: give one");
   const dest = valueOf(flags, "out", "usage: bikeshed get <id> [--file <path>] --out <file|dir|->");
