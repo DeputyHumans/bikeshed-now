@@ -745,6 +745,30 @@ It writes one marker field to each such current version and counts nothing itsel
 
 **A Markdown renderer upgrade is a migration, not a deploy.** The rendered bytes are part of the content hash, so bumping `markdown-it`, `turndown` or `turndown-plugin-gfm` changes every Markdown document's hash and the next save mints a new version. That is correct — the rendering is part of the artifact — but it is a decision, which is why all three are pinned to exact versions and `rendererVersion` is recorded on each version record ([ADR 0003](../architecture/adr/0003-server-side-markdown.md)).
 
+### Optional error and performance reports
+
+Sentry receives the app's and the functions' errors, traces, profiles and logs, scrubbed, once a deployment names where to send them (SPEC §15, [ADR 0059](../architecture/adr/0059-errors-traces-and-releases-go-to-sentry-scrubbed.md)). Without that nothing is loaded and nothing is sent, so it is safe to skip. Two projects in one Sentry organisation, one for the browser (platform JavaScript) and one for the functions (Node.js), keep the two surfaces' issues apart.
+
+| Key | Where | What |
+|---|---|---|
+| `VITE_SENTRY_DSN` | `app/.env.local`, and CI's `PRODUCTION_APP_ENV` | the browser project's DSN |
+| `SENTRY_DSN` | `functions/.env`, and CI's `PRODUCTION_FUNCTIONS_ENV` | the functions project's DSN |
+| `PRODUCTION_SENTRY_AUTH_TOKEN` | a CI secret only | an organisation token that may write releases and upload source maps; never in a file |
+| `PRODUCTION_SENTRY_ENV` | a CI secret only | three lines, `SENTRY_ORG=`, `SENTRY_PROJECT_WEB=` and `SENTRY_PROJECT_FUNCTIONS=`, the slugs |
+
+A DSN is not a secret in the way a token is, because every browser that loads the app receives it, but it names the deployment, so it stays out of the tree like the rest (`check-secrets` refuses one by its shape). The emulator never reports, even with `functions/.env` holding a DSN.
+
+With the two CI secrets, each deploy uploads the app's source maps during the build, uploads the functions' after it, creates the release `bikeshed@<version>` with its commits, and once the smoke test passes, finalizes it and records a production deploy. Without them it does none of that and deploys as before; a Sentry failure is a warning, never a failed deploy. A hand deploy uploads nothing unless `SENTRY_AUTH_TOKEN`, `SENTRY_ORG` and `SENTRY_PROJECT_WEB` are in its environment.
+
+Then, once, in Sentry:
+
+1. **Install the GitHub integration** on the organisation and add this repository, so a frame links to its line and an issue names the commits that may have caused it.
+2. **Add two code mappings**, both on `main`: in the browser project, stack root `app/src/` to source root `app/src/`, and in the functions project, `functions/src/` to `functions/src/`. Both builds name their sources from the repository's root, so a frame already reads as the file it is.
+3. **In both projects' security and privacy settings**, turn on "Prevent storing of IP addresses", and leave Sentry's own data scrubber on. The app's scrubber is the first line, not the only one.
+4. **Create an alert** for a new issue in each project, and for a cron monitor that misses or fails.
+
+Check it after a deploy: the release is listed with its commits and a production deploy, the two cron monitors `purge-expired-trash` and `apply-expiries` have checked in within a day, `curl -sI https://<deployment>/` shows `document-policy: js-profiling`, and an issue's frames show TypeScript.
+
 ### Optional landing-page explainer
 
 Landing media lives in its own **public** bucket. The document-content bucket remains private, with public-access prevention enforced. Set `mediaBucket` in gitignored `config/deploy.json` to the separate bucket's name. Ordinary setup can provision the bucket when configured; publication remains separate, and document teardown never deletes it. The dedicated `scripts/media.mjs` command uses the installed `gcloud` CLI without adding a runtime dependency to the app or functions.
@@ -874,6 +898,8 @@ gh secret set PRODUCTION_DEPLOY_JSON < config/deploy.json
 ```
 
 When one of those files changes, set its secret again. The pipeline reads only the secret, never your disk.
+
+Two optional ones, `PRODUCTION_SENTRY_AUTH_TOKEN` and `PRODUCTION_SENTRY_ENV`, let a deploy upload source maps and track the release in Sentry ([above](#optional-error-and-performance-reports)). Without them a deploy skips those steps.
 
 Three more are read by the `report` job in `deploy.yml` and by `operations.yml`: `PRODUCTION_OPS_SERVICE_ACCOUNT`, `PRODUCTION_PUBLIC_ORIGIN` and `PRODUCTION_INCIDENT_EMAIL`. [`monitoring.md`](monitoring.md) sets up the account they name. Without them a deploy still ships, but the `report` job fails on every push and the hourly audit fails too.
 

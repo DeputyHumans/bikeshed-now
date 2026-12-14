@@ -126,8 +126,47 @@ jobs:
           fi
           echo "ORIGIN=$origin" >> "$GITHUB_ENV"
 
+      # Sentry's slugs, masked like the origin, and whether there is a token
+      # at all. Without one every Sentry step below is skipped and the build
+      # uploads nothing (ADR 0059). The token itself is given only to the
+      # steps that talk to Sentry, never to the job.
+      - name: Read this deployment's Sentry settings
+        env:
+          SENTRY_ENV: ${{ secrets.PRODUCTION_SENTRY_ENV }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.PRODUCTION_SENTRY_AUTH_TOKEN }}
+        run: |
+          printf '%s\n' "$SENTRY_ENV" | while IFS='=' read -r key value; do
+            case "$key" in
+              SENTRY_ORG|SENTRY_PROJECT_WEB|SENTRY_PROJECT_FUNCTIONS)
+                echo "::add-mask::$value"
+                echo "$key=$value" >> "$GITHUB_ENV" ;;
+            esac
+          done
+          version=$(node -p 'require("./package.json").version')
+          echo "SENTRY_RELEASE=bikeshed@$version" >> "$GITHUB_ENV"
+          if [ -n "$SENTRY_AUTH_TOKEN" ] && [ -n "$SENTRY_ENV" ]; then echo "SENTRY_ON=true" >> "$GITHUB_ENV"; fi
+
+      # With a token, the app's build uploads its source maps and creates the
+      # release with its commits (app/vite.config.ts); a Sentry failure is a
+      # warning there, never a failed build.
       - name: Build against this deployment
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.PRODUCTION_SENTRY_AUTH_TOKEN }}
         run: npm run build
+
+      # The functions' build put a debug id in every file and its map, the same
+      # id for the same bytes, so the predeploy rebuild deploys files these
+      # maps still match. Never fails the deploy: Sentry is not on its path.
+      - name: Upload the functions' source maps to Sentry
+        if: env.SENTRY_ON == 'true'
+        continue-on-error: true
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.PRODUCTION_SENTRY_AUTH_TOKEN }}
+          SENTRY_CLI_NO_TELEMETRY: "1"
+        run: |
+          sentry=functions/node_modules/.bin/sentry
+          "$sentry" release create "$SENTRY_ORG/$SENTRY_RELEASE" --project "$SENTRY_PROJECT_FUNCTIONS"
+          SENTRY_PROJECT="$SENTRY_PROJECT_FUNCTIONS" "$sentry" sourcemap upload functions/lib --release "$SENTRY_RELEASE" --no-wait
 
       # Before authenticating: a refusal here leaves nothing half-deployed.
       - name: Preflight
@@ -217,6 +256,19 @@ jobs:
           status=$(curl -s -o /dev/null -w '%{http_code}' "$ORIGIN/unlock")
           [ "$status" = "405" ] || { echo "GET /unlock answered $status, not 405"; exit 1; }
           echo "live index is this build; functions are invokable"
+
+      # Only now is the release what production runs: finalized, with a deploy,
+      # so Sentry can say which release an issue started in.
+      - name: Mark the release deployed in Sentry
+        if: env.SENTRY_ON == 'true'
+        continue-on-error: true
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.PRODUCTION_SENTRY_AUTH_TOKEN }}
+          SENTRY_CLI_NO_TELEMETRY: "1"
+        run: |
+          sentry=functions/node_modules/.bin/sentry
+          "$sentry" release finalize "$SENTRY_ORG/$SENTRY_RELEASE"
+          "$sentry" release deploy "$SENTRY_ORG/$SENTRY_RELEASE" production
 
       - name: Verify dependencies, revisions and runtime policy
         run: node scripts/ops.mjs audit --project "$PROJECT" --origin "$ORIGIN" --output /tmp/bikeshed-ops/after.json
