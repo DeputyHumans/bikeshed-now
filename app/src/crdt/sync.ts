@@ -4,6 +4,7 @@
 import * as Y from "yjs";
 import { seedFragment } from "./binding";
 import { COMMENT_TAG } from "./binding";
+import { authoredAttributes, isSectionState, noteSection } from "../annotation/authoredOpen";
 import { EMPTY_ATTR, isHighlightWrapper, isOwnMarker } from "../brand/dom";
 
 /**
@@ -92,6 +93,7 @@ export function bindSync(
     for (const [k, v] of Object.entries(y.getAttributes())) {
       if (typeof v === "string") el.setAttribute(k, v);
     }
+    noteSection(el);
     for (const child of y.toArray()) el.appendChild(materialise(child as YNode, childNs));
     link(y, el);
     return el;
@@ -165,6 +167,7 @@ export function bindSync(
             const value = attrs[key];
             if (typeof value === "string") (node as Element).setAttribute(key, value);
             else (node as Element).removeAttribute(key);
+            if (isSectionState(node as Element, key)) noteSection(node as Element);
           }
         }
         if (event.changes.delta.length > 0) rebuildChildren(target, node as Element);
@@ -209,7 +212,7 @@ export function bindSync(
     const el = node as Element;
     if (isOwnMarker(el)) return null;
     const out = new Y.XmlElement(el.localName);
-    for (const a of Array.from(el.attributes)) {
+    for (const a of authoredAttributes(el)) {
       if (!INJECTED_ATTRS.has(a.name)) out.setAttribute(a.name, a.value);
     }
     const kids: YNode[] = [];
@@ -295,7 +298,7 @@ export function bindSync(
           const el = record.target as Element;
           const y = yOf.get(el) as Y.XmlElement | undefined;
           const name = record.attributeName;
-          if (!y || !name || INJECTED_ATTRS.has(name)) continue;
+          if (!y || !name || INJECTED_ATTRS.has(name) || isSectionState(el, name)) continue;
           const value = el.getAttribute(name);
           if (value == null) y.removeAttribute(name);
           else y.setAttribute(name, value);

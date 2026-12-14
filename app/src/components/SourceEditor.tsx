@@ -3,6 +3,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { noteSections } from "../annotation/authoredOpen";
 import { captureAssetTags } from "../annotation/highlighter";
 import {
   previewSourceEdit,
@@ -141,6 +142,7 @@ export function SourceEditor({
     if (!loaded) return;
     // Before the editor attaches, as the document frame does: what is here now is authored.
     authoredAssets.current = captureAssetTags(loaded);
+    noteSections(loaded);
     setFrameDoc(loaded);
     setEpoch((n) => n + 1);
   };

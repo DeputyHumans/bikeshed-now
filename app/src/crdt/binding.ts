@@ -2,6 +2,7 @@
 // The DOM <-> CRDT binding: shared document state without a schema (SPEC §6b, §16).
 
 import * as Y from "yjs";
+import { authoredAttributes, noteSection } from "../annotation/authoredOpen";
 import { EMPTY_ATTR, isHighlightWrapper, isOwnMarker } from "../brand/dom";
 
 /**
@@ -106,7 +107,7 @@ function nodeToY(node: Node): Y.XmlElement | Y.XmlText | null {
   // (linearGradient stays linearGradient) where tagName would shout DIV at us
   // for every HTML element.
   const out = new Y.XmlElement(el.localName);
-  for (const attr of Array.from(el.attributes)) {
+  for (const attr of authoredAttributes(el)) {
     if (INJECTED_ATTRS.has(attr.name)) continue;
     out.setAttribute(attr.name, attr.value);
   }
@@ -171,6 +172,7 @@ function yToNode(y: Y.XmlElement | Y.XmlText, doc: Document, ns: string | null):
     if (key.startsWith("xlink:")) el.setAttributeNS(XLINK_NS, key, value);
     else el.setAttribute(key, value);
   }
+  noteSection(el);
   for (const child of y.toArray()) {
     el.appendChild(yToNode(child as Y.XmlElement | Y.XmlText, doc, childNs));
   }

@@ -4,6 +4,7 @@
 import { refusesListeners } from "./frameWatch";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { observeFrameFocus } from "./frameFocus";
+import { noteSections } from "../annotation/authoredOpen";
 import { captureAssetTags } from "../annotation/highlighter";
 import { describeAnchorFromSelection, rangeFromAnchor } from "../annotation/anchor";
 import type { Anchor } from "../types";
@@ -150,6 +151,7 @@ export function useDocFrame(options: {
     // inventory taken after they run would include our own nodes and therefore
     // treat them as authored.
     authoredAssets.current = captureAssetTags(frameDoc);
+    noteSections(frameDoc);
 
     if (restore.current?.docId !== docId) restore.current = null;
     const checkpoint = restore.current;

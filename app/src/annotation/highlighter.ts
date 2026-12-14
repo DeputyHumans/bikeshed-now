@@ -18,6 +18,7 @@ import { hasRetargetedLinks, restoreLinks } from "../viewer/outboundLinks";
 import { TOKENS } from "../brand/tokens";
 import { peerColor } from "../brand/tokens";
 import type { Anchor, Annotation } from "../types";
+import { restoreSections } from "./authoredOpen";
 import { createSuggestionLabels, type SuggestionLabel, type SuggestionLabels } from "./labels";
 import {
   hasPaint,
@@ -332,6 +333,8 @@ export interface SerializeOptions {
  *   - Placeholder marking, which is an ATTRIBUTE and not a node, so the
  *     authored element survives untouched once it is gone.
  *   - Asset tags absent from the authored inventory (see above).
+ *   - On the edit path, a section's `open` where a reader opened or closed it
+ *     (`authoredOpen.ts`). An export keeps what is on screen.
  *
  * The doctype is preserved by hand, because `documentElement.outerHTML` drops
  * it and a document that loses its doctype renders in quirks mode forever after.
@@ -342,6 +345,8 @@ export function serializeCleanHtml(
 ): string {
   const root = doc.documentElement.cloneNode(true) as HTMLElement;
 
+  // While the copy still matches the document element for element.
+  if (opts.authoredAssets) restoreSections(doc.documentElement, root);
   stripDecoration(root);
   const body = root.querySelector("body");
   if (body && opts.authoredBodyAttributes) {

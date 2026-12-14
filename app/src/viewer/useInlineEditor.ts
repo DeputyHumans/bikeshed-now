@@ -14,6 +14,7 @@ import {
   clearGeneratedContainers,
   markGeneratedContainers,
 } from "../wysiwyg/placeholders";
+import { isSectionState } from "../annotation/authoredOpen";
 import { clearSourceLabel, markSourceLabel } from "../wysiwyg/sourceLabel";
 import { rewriteLegacyFontTags } from "../wysiwyg/EditToolbar";
 import { refusesListeners } from "./frameWatch";
@@ -391,7 +392,7 @@ function isAuthorsChange(record: MutationRecord): boolean {
   if (isDecorationNode(record.target)) return false;
   if (record.type === "attributes") {
     const name = record.attributeName ?? "";
-    return !OWN_ATTRS.has(name) && !name.startsWith(OWN_ATTR);
+    return !OWN_ATTRS.has(name) && !name.startsWith(OWN_ATTR) && !isSectionState(record.target as Element, name);
   }
   if (record.type === "characterData") return true;
   const nodes = [...Array.from(record.addedNodes), ...Array.from(record.removedNodes)];
