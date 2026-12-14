@@ -60,7 +60,7 @@ An element marked `data-artboard="<width>x<height>"`, in CSS pixels (an `x` or a
 ```
 
 - Two or more are read as the document's slides, in document order, before any other slide rule, and page in the viewer like slides only when each fits the reader's window as a slide must, which at their exact size they seldom do and need not: they are made to be downloaded. One inside another is the outer one's content.
-- ⋮ → **Download images…** lists them with their sizes and gives each as a PNG of exactly that size, or twice it, several as one zip, whatever size the reader's window shows it at. You cannot download them for your person: tell them where it is.
+- ⋮ → **Download → Images…** lists them with their sizes and gives each as a PNG of exactly that size, or twice it, several as one zip, whatever size the reader's window shows it at. You cannot download them for your person: tell them where it is.
 - Never change the size of an artboard a template gave you. Give each its declared width and height in CSS, and size its type in pixels relative to it, never to the window.
 - Keep inside each platform's safe zone: text at least 32 px for every 1080 px of width, nothing that matters in the outer 5 per cent, and a tall story's top 14 per cent and bottom 20 per cent clear. On a phone screen, body text is 16 px and labels at least 12. Design rule D-62, in https://bikeshed.now/skills/bs-design/references/design-rules.md, has the numbers for phone and web app screens.
 - Around the artboards, a short heading and notes for the person, what each is for and where it goes, styled like any page.

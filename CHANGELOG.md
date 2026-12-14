@@ -8,6 +8,20 @@ Notable changes, newest first. This project follows [semantic versioning](https:
 
 A Markdown renderer bump is **not** breaking, but it is a migration: the rendered bytes are part of the content hash, so every Markdown document's next save mints a new version. `docs/operations/overview.md` says how to plan one.
 
+## Unreleased
+
+### Added
+
+- **A menu can drill into a submenu, one level deep.** A row that opens one ends in a chevron and is announced as opening a menu. Choosing it, or → on it, replaces the list with its rows under a row that goes back, named for where you are; ←, Escape or that row goes back onto it, and Escape at the top closes the menu as before. It works the same with a mouse, a keyboard and a finger, keeps its width on the way in, and is placed again so a menu opened upward stays by its button. A menu also no longer draws a separator first, last or beside another (ADR 0057).
+
+### Changed
+
+- **The viewer's ⋮ is five groups, with Download and Settings a step in.** For the owner of a synced Markdown document it had grown to 28 rows under three headings, about 1000 px tall, so on a laptop it scrolled inside itself. It is now 11 rows in about 400 px: reading (Download ›, the slide link and the two switches), changing it (Rename…, Upload a new version…, Settings ›), sharing and copies, about it (Details…, Activity…, Open on GitHub ↗) and the Trash, divided by separators instead of headings. Download › holds Rendered HTML (HTML for a page that isn't Markdown), Markdown source, All files (.zip), Image… or Images…, and on a phone Print or save as PDF. Settings › holds Design…, Instructions for agents… and Marking on exports…, and a reader with only one of them finds it at the top. Each row is offered to whoever it was offered to before (SPEC §7).
+- **⋮ lists no versions.** Details lists every one, with who published it, and the version chip opens it; a member's menu now calls it Details and versions….
+- **⋮ no longer repeats what the bar shows.** Share… is left out where Share is a button, Fork… where Fork is, on a phone wherever the row has room for them, and Forks… is the fork chip's. On a phone, Forks… is now listed for a document that has been forked, not only for one that is a fork.
+- **A synced document has one Open on GitHub ↗,** in the viewer and on its card, where View, Edit and History on GitHub ↗ were three. GitHub's own page has its Edit and History buttons, and a synced folder's header already said Open on GitHub ↗ (SPEC §27).
+- **Rows that open a dialog say so.** Fork…, Activity… and Copy the template… end in an ellipsis like the others.
+
 ## 0.53.1 — 2026-12-14
 
 ### Changed

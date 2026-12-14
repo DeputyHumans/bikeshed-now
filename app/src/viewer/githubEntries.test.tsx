@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// The viewer's menu offers a synced document's pages on GitHub only once it has reached there, and asks nothing before (SPEC §27).
+// The viewer's menu offers a synced document's page on GitHub only once it has reached there, and asks nothing before (SPEC §27).
 
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -27,13 +27,13 @@ beforeEach(() => {
 });
 
 describe("a synced document's entries in the viewer", () => {
-  it("lists View, Edit and History on GitHub once the document has reached there", async () => {
+  it("lists one Open on GitHub once the document has reached there, opening its page beside this one", async () => {
     const { result } = renderHook(() => useDocGitHubEntries(doc(sent), [ROOT], "me@example.com"));
-    await waitFor(() => expect(result.current.map((e) => ("label" in e ? e.label : ""))).toEqual(["View on GitHub ↗", "Edit on GitHub ↗", "History on GitHub ↗"]));
+    await waitFor(() => expect(result.current.map((e) => ("label" in e ? e.label : ""))).toEqual(["Open on GitHub ↗"]));
     const open = vi.fn();
     vi.stubGlobal("open", open);
-    act(() => (result.current[2] as { onSelect: () => void }).onSelect());
-    expect(open).toHaveBeenCalledWith("https://git.test/acme/handbook/commits/main/docs/plan.md", "_blank", "noopener,noreferrer");
+    act(() => (result.current[0] as { onSelect: () => void }).onSelect());
+    expect(open).toHaveBeenCalledWith("https://git.test/acme/handbook/blob/main/docs/plan.md", "_blank", "noopener,noreferrer");
     vi.unstubAllGlobals();
   });
 
@@ -47,10 +47,10 @@ describe("a synced document's entries in the viewer", () => {
     }
   });
 
-  it("lists them, at the server's address for GitHub, for a reader the flag leaves out: the flag gates connecting, not disclosure", async () => {
+  it("lists it, at the server's address for GitHub, for a reader the flag leaves out: the flag gates connecting, not disclosure", async () => {
     github.available.mockResolvedValue({ available: false, web: "https://git.test" });
     const { result } = renderHook(() => useDocGitHubEntries(doc(sent), [ROOT], "me@example.com"));
-    await waitFor(() => expect(result.current.map((e) => ("label" in e ? e.label : ""))).toEqual(["View on GitHub ↗", "Edit on GitHub ↗", "History on GitHub ↗"]));
+    await waitFor(() => expect(result.current.map((e) => ("label" in e ? e.label : ""))).toEqual(["Open on GitHub ↗"]));
     const open = vi.fn();
     vi.stubGlobal("open", open);
     act(() => (result.current[0] as { onSelect: () => void }).onSelect());
@@ -58,10 +58,10 @@ describe("a synced document's entries in the viewer", () => {
     vi.unstubAllGlobals();
   });
 
-  it("is what DocViewer puts under This document", () => {
+  it("is what DocViewer hands the menu, which lists it with the document's other facts", () => {
     expect(githubEntries(null)).toEqual([]);
     const source = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), "../pages/DocViewer.tsx"), "utf8");
     expect(source).toMatch(/const githubMenu = useDocGitHubEntries\(doc\.meta, folders, emailLower\)/);
-    expect(source).toMatch(/entries\.push\(\.\.\.githubMenu\)/);
+    expect(source).toMatch(/github: githubMenu,/);
   });
 });

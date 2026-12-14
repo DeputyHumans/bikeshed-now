@@ -31,14 +31,13 @@ import { useHomeTo } from "../viewer/homeLink";
 export type PhoneAction = "use" | "edit" | "share" | "fork" | "slides" | "present";
 
 /**
- * Rename… in a ⋮ menu: under the heading for this document where the menu
- * has one, else first. One entry for the desktop's menu and the phone's.
+ * The ⋮ menu less what the bar already shows as a button: Share for its
+ * members, Fork for everyone else, and on a phone whatever its row has room
+ * for. The menu lists both for everyone they apply to, because only the bar
+ * knows which it drew (ADR 0057).
  */
-export function withRename(entries: MenuEntry[], onRename: (() => void) | undefined): MenuEntry[] {
-  if (!onRename) return entries;
-  const entry: MenuEntry = { id: "rename", label: "Rename…", onSelect: onRename };
-  const at = entries.findIndex((e) => e.id === "h-doc");
-  return at < 0 ? [entry, ...entries] : [...entries.slice(0, at + 1), entry, ...entries.slice(at + 1)];
+export function withoutShown(entries: MenuEntry[], shown: readonly string[]): MenuEntry[] {
+  return shown.length === 0 ? entries : entries.filter((entry) => !shown.includes(entry.id));
 }
 
 /**
@@ -271,7 +270,6 @@ export function ViewerToolbar({
   singleColumn: boolean;
 }) {
   const condensed = useIsCondensed();
-  const more = withRename(menuEntries, onRename);
   const roomy = useMediaQuery("(min-width: 360px)");
   const wide = useMediaQuery("(min-width: 601px)");
   const navigate = useNavigate();
@@ -287,6 +285,9 @@ export function ViewerToolbar({
     hasSlides,
     canUse: Boolean(onUseTemplate ?? onUseDesign),
   });
+  // Share holds the slot for its members and Fork for everyone else (SPEC §21); on a phone, only while the row has room for it.
+  const reach = canShare ? "share" : onFork ? "fork" : null;
+  const more = withoutShown(menuEntries, reach && (!condensed || row.includes(reach)) ? [reach] : []);
   // Signed out there is no Documents to go to, but Templates and Design
   // systems are public pages of their own (SPEC §26).
   const rootTo = signedIn || kind !== "document" ? SPACE[kind].root : "/";
@@ -401,7 +402,8 @@ export function ViewerToolbar({
       ...menu.flatMap((action) => onMenu[action] ?? []),
       ...(hasSlides ? [{ id: "m-all-slides", label: "All slides", onSelect: onOverview }] : []),
       ...(handoff ? handoffEntries(agent, handoff, { id: "m-send", onPickAnother: () => setChoosingAgent(true) }) : []),
-      ...(onOpenForks && forked && !more.some((entry) => entry.id === "forks")
+      // The chip that opens the forks has no room here. Nothing to show, no entry: a document neither a fork nor forked.
+      ...(onOpenForks && (forked || (forkCount ?? 0) > 0)
         ? [{
             id: "m-forks",
             // The chip's dot says this above a phone's width, in words to anyone who cannot see it.

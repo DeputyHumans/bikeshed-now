@@ -393,8 +393,8 @@ describe("links to GitHub's pages (SPEC §27)", () => {
   const leaf = folder({ folderId: "l", name: "Q1 plans", parentId: "m", sync: { root: "r", conn: "c" } });
   const all = [root, mid, leaf];
 
-  it("builds the four forms, each segment encoded and the branch's slashes kept", () => {
-    for (const form of ["tree", "blob", "edit", "commits"] as const) {
+  it("builds both forms, each segment encoded and the branch's slashes kept", () => {
+    for (const form of ["tree", "blob"] as const) {
       expect(githubUrl(W, "acme/handbook", "release/1.0", "a b/c#d.md", form)).toBe(`${W}/acme/handbook/${form}/release/1.0/a%20b/c%23d.md`);
     }
     expect(githubUrl(W, "acme/handbook", "main", "", "tree")).toBe(`${W}/acme/handbook/tree/main`);
@@ -414,18 +414,11 @@ describe("links to GitHub's pages (SPEC §27)", () => {
   });
 
   const doc = (sync: object | undefined) => ({ sync }) as Parameters<typeof docOnGitHub>[0];
-  it("gives a document sent to GitHub its three links, and edit only for a page", () => {
+  it("gives a document sent to GitHub its one page there, a page's or a directory's", () => {
     expect(docOnGitHub(doc({ root: "r", conn: "c", state: "synced", path: "docs/a b.md", sent: true }), all, W)).toEqual({
       view: `${W}/acme/handbook/blob/main/docs/a%20b.md`,
-      edit: `${W}/acme/handbook/edit/main/docs/a%20b.md`,
-      history: `${W}/acme/handbook/commits/main/docs/a%20b.md`,
     });
-    for (const ext of ["html", "htm", "markdown", "MD"]) {
-      expect(docOnGitHub(doc({ root: "r", conn: "c", path: `docs/a.${ext}`, sent: true }), all, W)?.edit).toBeTruthy();
-    }
-    const folderPath = docOnGitHub(doc({ root: "r", conn: "c", path: "docs/deck", sent: true }), all, W);
-    expect(folderPath?.view).toBe(`${W}/acme/handbook/blob/main/docs/deck`);
-    expect(folderPath && "edit" in folderPath).toBe(false);
+    expect(docOnGitHub(doc({ root: "r", conn: "c", path: "docs/deck", sent: true }), all, W)).toEqual({ view: `${W}/acme/handbook/blob/main/docs/deck` });
   });
 
   it("gives nothing to a document never sent, one GitHub holds no file of, or one whose root can't be read", () => {
@@ -437,29 +430,24 @@ describe("links to GitHub's pages (SPEC §27)", () => {
 
   it("goes to where GitHub moved it when it holds nothing at its own place", () => {
     const got = docOnGitHub(doc({ root: "r", conn: "c", state: "held", reason: "changed-on-github", path: "docs/a.md", there: ["docs/b.md", "docs/c.md"] }), all, W);
-    expect(got?.view).toBe(`${W}/acme/handbook/blob/main/docs/b.md`);
-    expect(got?.history).toBe(`${W}/acme/handbook/commits/main/docs/b.md`);
+    expect(got).toEqual({ view: `${W}/acme/handbook/blob/main/docs/b.md` });
   });
 
   it("stays on a held document's own place while GitHub still has it there, whatever sorts before it in there", () => {
     // A loose page held for a picture GitHub changed: `there` holds the picture and the page, sorted, so the picture comes first.
     const page = docOnGitHub(doc({ root: "r", conn: "c", state: "held", reason: "changed-on-github", path: "docs/plan.md", sent: true, detail: ["docs/a.png"], there: ["docs/a.png", "docs/plan.md"] }), all, W);
-    expect(page).toEqual({
-      view: `${W}/acme/handbook/blob/main/docs/plan.md`,
-      edit: `${W}/acme/handbook/edit/main/docs/plan.md`,
-      history: `${W}/acme/handbook/commits/main/docs/plan.md`,
-    });
-    // A directory document's own place is its directory, never a file in it, so it has no Edit, as when it isn't held.
+    expect(page).toEqual({ view: `${W}/acme/handbook/blob/main/docs/plan.md` });
+    // A directory document's own place is its directory, never a file in it, as when it isn't held.
     const deck = docOnGitHub(doc({ root: "r", conn: "c", state: "held", reason: "changed-on-github", path: "docs/deck", sent: true, there: ["docs/deck/a.png", "docs/deck/index.md"] }), all, W);
-    expect(deck).toEqual({ view: `${W}/acme/handbook/blob/main/docs/deck`, history: `${W}/acme/handbook/commits/main/docs/deck` });
+    expect(deck).toEqual({ view: `${W}/acme/handbook/blob/main/docs/deck` });
   });
 
   describe("a directory document GitHub moved (Task 10's reproduction of ruling R87's race)", () => {
     // Moved on both sides in one pass: for that pass its status names the files where GitHub moved them, not the directory.
     const moved = (there: string[]) => doc({ root: "r", conn: "c", state: "held", reason: "changed-on-github", path: "docs/Guides/a", sent: true, there });
-    const toFolder = { view: `${W}/acme/handbook/tree/main/docs`, history: `${W}/acme/handbook/commits/main/docs` };
+    const toFolder = { view: `${W}/acme/handbook/tree/main/docs` };
 
-    it("opens the mapping's folder, never a file inside it, while its status names no directory: no picture, and no Edit for a page", () => {
+    it("opens the mapping's folder, never a file inside it, while its status names no directory: no picture, and no page", () => {
       expect(docOnGitHub(moved(["docs/Manuals/a/img/a.png", "docs/Manuals/a/index.md"]), all, W)).toEqual(toFolder);
       expect(docOnGitHub(moved(["docs/Manuals/a/README.md", "docs/Manuals/a/img/a.png", "docs/Manuals/a/index.md"]), all, W)).toEqual(toFolder);
       // One file named alone could be anything of it.
@@ -467,23 +455,21 @@ describe("links to GitHub's pages (SPEC §27)", () => {
       expect(placeOnGitHub({ path: "docs/Guides/a", there: ["docs/Manuals/a/README.md", "docs/Manuals/a/index.md"] })).toBe(false);
     });
 
-    it("opens its directory once its status names it, as the next pass's does, with no Edit", () => {
+    it("opens its directory once its status names it, as the next pass's does", () => {
       expect(docOnGitHub(moved(["docs/Manuals/a", "docs/Manuals/a/README.md", "docs/Manuals/a/img/a.png", "docs/Manuals/a/index.md"]), all, W)).toEqual({
         view: `${W}/acme/handbook/blob/main/docs/Manuals/a`,
-        history: `${W}/acme/handbook/commits/main/docs/Manuals/a`,
       });
     });
 
     it("opens the repository's root for a mapping there", () => {
       const top = folder({ folderId: "r", name: "Top", sync: { root: "r", conn: "c", isRoot: true, repo: "acme/site", branch: "main", path: "" } });
-      expect(docOnGitHub(moved(["Manuals/a/index.md"]), [top], W)).toEqual({ view: `${W}/acme/site/tree/main`, history: `${W}/acme/site/commits/main` });
+      expect(docOnGitHub(moved(["Manuals/a/index.md"]), [top], W)).toEqual({ view: `${W}/acme/site/tree/main` });
     });
 
-    it("never offers Edit for a directory document, wherever its place is", () => {
+    it("opens a directory document as its directory, wherever its place is", () => {
       // A directory GitHub moved to a name like a page's: still a directory, by its own path's name here, its status predating `shape`.
       expect(docOnGitHub(moved(["docs/Manuals/a.md", "docs/Manuals/a.md/index.md"]), all, W)).toEqual({
         view: `${W}/acme/handbook/blob/main/docs/Manuals/a.md`,
-        history: `${W}/acme/handbook/commits/main/docs/Manuals/a.md`,
       });
     });
   });
@@ -561,27 +547,25 @@ describe("links to GitHub's pages (SPEC §27)", () => {
   describe("a document's shape, from its status (`shape`)", () => {
     const tree = (path: string) => `${W}/acme/handbook/tree/main/${path}`;
     const blob = (path: string) => `${W}/acme/handbook/blob/main/${path}`;
-    const commits = (path: string) => `${W}/acme/handbook/commits/main/${path}`;
 
-    it("a template named notes.md is a directory document: no Edit on GitHub, and View goes to its directory", () => {
+    it("a template named notes.md is a directory document: its page on GitHub is its directory", () => {
       expect(isDirectory({ shape: "directory", path: "docs/notes.md" })).toBe(true);
       const sent = { root: "r", conn: "c", path: "docs/notes.md", shape: "directory", sent: true };
-      expect(docOnGitHub(doc({ ...sent, state: "synced" }), all, W)).toEqual({ view: blob("docs/notes.md"), history: commits("docs/notes.md") });
-      // GitHub moved it, and its status names the directory and a file in it: the directory, never the file, and still no Edit.
+      expect(docOnGitHub(doc({ ...sent, state: "synced" }), all, W)).toEqual({ view: blob("docs/notes.md") });
+      // GitHub moved it, and its status names the directory and a file in it: the directory, never the file.
       const moved = { ...sent, state: "held", reason: "changed-on-github" };
-      expect(docOnGitHub(doc({ ...moved, there: ["docs/Manuals/notes.md", "docs/Manuals/notes.md/index.md"] }), all, W)).toEqual({ view: blob("docs/Manuals/notes.md"), history: commits("docs/Manuals/notes.md") });
+      expect(docOnGitHub(doc({ ...moved, there: ["docs/Manuals/notes.md", "docs/Manuals/notes.md/index.md"] }), all, W)).toEqual({ view: blob("docs/Manuals/notes.md") });
       // Its status naming only a file in it, as in the pass that sees a move on both sides: the mapping's folder, never that file.
-      expect(docOnGitHub(doc({ ...moved, there: ["docs/Manuals/notes.md/index.md"] }), all, W)).toEqual({ view: tree("docs"), history: commits("docs") });
-      // A one-file document's page is a page whatever its status says of it.
-      expect(docOnGitHub(doc({ ...sent, shape: "file", state: "synced" }), all, W)?.edit).toBe(`${W}/acme/handbook/edit/main/docs/notes.md`);
+      expect(docOnGitHub(doc({ ...moved, there: ["docs/Manuals/notes.md/index.md"] }), all, W)).toEqual({ view: tree("docs") });
+      // A one-file document GitHub moved, its status naming only a file in that name: the file, which is the page.
+      expect(docOnGitHub(doc({ ...moved, shape: "file", there: ["docs/Manuals/notes.md/index.md"] }), all, W)).toEqual({ view: blob("docs/Manuals/notes.md/index.md") });
     });
 
     it("a status written before shape keeps today's reading", () => {
       // By its path's name: a page where it ends like one, a directory where it doesn't.
       expect(isDirectory({ path: "docs/notes.md" })).toBe(false);
       expect(isDirectory({ path: "docs/deck" })).toBe(true);
-      expect(docOnGitHub(doc({ root: "r", conn: "c", state: "synced", path: "docs/notes.md", sent: true }), all, W)?.edit).toBe(`${W}/acme/handbook/edit/main/docs/notes.md`);
-      expect(docOnGitHub(doc({ root: "r", conn: "c", state: "synced", path: "docs/deck", sent: true }), all, W)).toEqual({ view: blob("docs/deck"), history: commits("docs/deck") });
+      expect(docOnGitHub(doc({ root: "r", conn: "c", state: "synced", path: "docs/deck", sent: true }), all, W)).toEqual({ view: blob("docs/deck") });
       const moved = { root: "r", conn: "c", state: "held", reason: "changed-on-github", path: "docs/notes.md", sent: true, there: ["docs/Manuals/notes.md/index.md"] };
       expect(docOnGitHub(doc(moved), all, W)?.view).toBe(blob("docs/Manuals/notes.md/index.md"));
     });
@@ -591,17 +575,13 @@ describe("links to GitHub's pages (SPEC §27)", () => {
     const blob = (path: string) => `${W}/acme/handbook/blob/main/${path}`;
     const held = (reason: string, o: object = {}) => doc({ root: "r", conn: "c", state: "held", reason, path: "docs/Plans/Q1 plans/a.md", sent: true, detail: ["docs/Archive/a.md"], there: ["docs/Archive/a.md"], ...o });
 
-    it("a move refused expired, no-access or folder-paused carries there naming GitHub's place, and the document's View, Edit and History go there", () => {
+    it("a move refused expired, no-access or folder-paused carries there naming GitHub's place, and the document's Open on GitHub goes there", () => {
       for (const reason of ["expired", "no-access", "folder-paused", "move-refused-on-github", "link-on-github"]) {
-        expect(docOnGitHub(held(reason), all, W), reason).toEqual({
-          view: blob("docs/Archive/a.md"),
-          edit: `${W}/acme/handbook/edit/main/docs/Archive/a.md`,
-          history: `${W}/acme/handbook/commits/main/docs/Archive/a.md`,
-        });
+        expect(docOnGitHub(held(reason), all, W), reason).toEqual({ view: blob("docs/Archive/a.md") });
       }
-      // A directory document: its directory, never a file in it, with no Edit.
+      // A directory document: its directory, never a file in it.
       const deck = held("expired", { path: "docs/deck", shape: "directory", there: ["docs/Archive/deck", "docs/Archive/deck/index.md"] });
-      expect(docOnGitHub(deck, all, W)).toEqual({ view: blob("docs/Archive/deck"), history: `${W}/acme/handbook/commits/main/docs/Archive/deck` });
+      expect(docOnGitHub(deck, all, W)).toEqual({ view: blob("docs/Archive/deck") });
     });
 
     it("a folder a refused move emptied on GitHub shows no Open on GitHub", () => {

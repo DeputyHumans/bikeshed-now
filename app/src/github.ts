@@ -251,8 +251,8 @@ export function onGitHubUrl(web: string, repoFullName: string, branch: string, p
   return githubUrl(web, repoFullName, branch, path, "tree");
 }
 
-/** The pages of GitHub's website a path on a branch has: its tree, its file, its editor and its commits. */
-export type GitHubForm = "tree" | "blob" | "edit" | "commits";
+/** The pages of GitHub's website a path on a branch has that Bikeshed links: its tree and its file. */
+export type GitHubForm = "tree" | "blob";
 
 /** `{web}/{repo}/{form}/{branch}/{path}`, each segment encoded, the branch's slashes kept; an empty path leaves it off. */
 export function githubUrl(web: string, repoFullName: string, branch: string, path: string, form: GitHubForm): string {
@@ -351,18 +351,17 @@ export function heldOnGitHub(sync: Pick<DocSync, "reason" | "there" | "path" | "
 }
 
 /**
- * A synced document's pages on GitHub, once it has reached there and where it can be found: where its status says GitHub holds it
+ * A synced document's page on GitHub, once it has reached there and where it can be found: where its status says GitHub holds it
  * now (`placeOnGitHub`, none when it holds no file of it, and the mapping's folder for a directory document GitHub moved to a place
- * its status doesn't name), otherwise its path once sent, unless its reason says GitHub holds nothing there. Edit only for a page,
- * which GitHub's editor opens, so never for a document its status says is a directory (`isDirectory`), whatever its name; one whose
- * status predates `shape` is judged by its path's name. Null when the person's list lacks the root, whose marker names the
+ * its status doesn't name), otherwise its path once sent, unless its reason says GitHub holds nothing there. One page, from which
+ * GitHub's own Edit and History are a click away (ADR 0057). Null when the person's list lacks the root, whose marker names the
  * repository.
  */
 export function docOnGitHub(
   doc: Pick<DocMeta, "sync">,
   folders: readonly FolderMeta[],
   web: string,
-): { view: string; edit?: string; history: string } | null {
+): { view: string } | null {
   const sync = doc.sync;
   if (!sync || !filled(sync.root) || !filled(sync.conn)) return null;
   const place = placeOnGitHub(sync);
@@ -372,17 +371,16 @@ export function docOnGitHub(
   if (!marker || !filled(marker.repo) || !filled(marker.branch)) return null;
   const url = (path: string, form: GitHubForm) => githubUrl(web, marker.repo!, marker.branch!, path, form);
   // Somewhere GitHub moved it that its status doesn't name: the mapping's folder, which holds it, the repository's root included.
-  if (place === false) return { view: url(marker.path ?? "", "tree"), history: url(marker.path ?? "", "commits") };
+  if (place === false) return { view: url(marker.path ?? "", "tree") };
   const path = place ?? sync.path;
   if (!filled(path)) return null;
-  const edits = PAGE_FILE.test(path) && !isDirectory(sync);
-  return { view: url(path, "blob"), ...(edits ? { edit: url(path, "edit") } : {}), history: url(path, "commits") };
+  return { view: url(path, "blob") };
 }
 
 /**
  * A synced folder's own page on GitHub, `tree` at its path (`folderRepoPath`), named by that path, or at the repository's root by
  * the repository. Only where GitHub holds something at or beneath the path, as the person's list shows it: a document of the same
- * mapping that GitHub holds a file of there (`heldOnGitHub`), by the rule a document's own View on GitHub ↗ follows. Git keeps no
+ * mapping that GitHub holds a file of there (`heldOnGitHub`), by the rule a document's own Open on GitHub ↗ follows. Git keeps no
  * empty directory, so a folder just made, one none of whose documents has reached GitHub, a root before its first send, and a
  * folder renamed or moved here that no pass has sent yet, whose documents still name where GitHub has them, get none. Null too
  * where the list lacks the root or a folder between, since a path guessed is a link to nothing.

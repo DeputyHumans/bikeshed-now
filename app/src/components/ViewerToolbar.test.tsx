@@ -512,65 +512,115 @@ describe("renaming from the toolbar (SPEC §13)", () => {
     });
   afterEach(() => vi.unstubAllGlobals());
 
-  /** The viewer's own menu, as DocViewer builds it: a heading for this document, then its entries. */
-  const MENU: MenuEntry[] = [
-    { id: "download", label: "Download", onSelect: () => {} },
-    { id: "h-doc", label: "This document", heading: true },
-    { id: "details", label: "Details…", onSelect: () => {} },
-  ];
   const record = { ownerEmail: "owner@example.com", editors: ["e@example.com"], viewers: ["v@example.com"], editorMembers: ["owner@example.com", "e@example.com"], publicEdit: true };
-  /** The viewer's wiring: the toolbar is handed Rename only where the gate offers it. */
+  /** The viewer's wiring: the toolbar is handed Rename only where the gate offers it. Rename… in ⋮ is the menu's own (viewer/menu.ts). */
   const as = (who: string, viewing: typeof record | null = record) => {
     const onRename = vi.fn();
-    renderToolbar({ menuEntries: MENU, onRename: offersRename(viewing, who) ? onRename : undefined });
+    renderToolbar({ onRename: offersRename(viewing, who) ? onRename : undefined });
     return onRename;
   };
-  const menuLabels = () => {
-    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
-    const labels = Array.from(document.querySelectorAll(".menu > *")).map((el) => el.textContent);
-    fireEvent.keyDown(document, { key: "Escape" });
-    return labels;
-  };
 
-  test("an editor's title is the button that renames, and ⋮ holds Rename… under the document's heading", () => {
+  test("an editor's title is the button that renames", () => {
     const onRename = as("e@example.com");
     const title = screen.getByRole("button", { name: "Rename “Quarterly review”" });
     expect(title.textContent).toBe("Quarterly review");
     expect(title.getAttribute("aria-current")).toBe("page");
     fireEvent.click(title);
     expect(onRename).toHaveBeenCalledTimes(1);
-    expect(menuLabels()).toEqual(["Download", "This document", "Rename…", "Details…"]);
-    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Rename…" }));
-    expect(onRename).toHaveBeenCalledTimes(2);
   });
 
-  test("a reader, and an open editor who is no editor, get the title as words and no Rename… at all", () => {
+  test("a reader, and an open editor who is no editor, get the title as words", () => {
     // The reader, the open editor who holds only a read grant, and the
     // passer-by who reads the public projection and no record at all.
     for (const [who, viewing] of [["v@example.com", record], ["stranger@example.com", record], ["stranger@example.com", null]] as const) {
       as(who, viewing);
       expect(screen.queryByRole("button", { name: /^Rename/ })).toBeNull();
       expect(screen.getByText("Quarterly review").tagName).toBe("SPAN");
-      expect(menuLabels()).toEqual(["Download", "This document", "Details…"]);
       cleanup();
     }
   });
 
-  test("on a phone, the same title button, and Rename… in its one menu, for an editor alone", () => {
+  test("on a phone, the same title button, for an editor alone", () => {
     phone();
     const onRename = as("owner@example.com");
     fireEvent.click(screen.getByRole("button", { name: "Rename “Quarterly review”" }));
     expect(onRename).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Rename…" }));
-    expect(onRename).toHaveBeenCalledTimes(2);
     cleanup();
 
     as("v@example.com");
     expect(screen.queryByRole("button", { name: /^Rename/ })).toBeNull();
+  });
+});
+
+describe("what ⋮ leaves to the bar (ADR 0057)", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  /** The menu's rows that matter here, as viewerMenu lists them for everyone they apply to. */
+  const MENU: MenuEntry[] = [
+    { id: "share", label: "Share…", onSelect: () => {} },
+    { id: "fork", label: "Fork…", onSelect: () => {} },
+    { id: "details", label: "Details and versions…", onSelect: () => {} },
+  ];
+  const menuLabels = () => {
     fireEvent.click(screen.getByRole("button", { name: "More actions" }));
-    expect(screen.queryByRole("menuitem", { name: "Rename…" })).toBeNull();
+    const labels = Array.from(document.querySelectorAll(".menu .menu-item")).map((el) => el.textContent);
+    fireEvent.keyDown(document, { key: "Escape" });
+    return labels;
+  };
+  /** A phone at `width` px, which decides how many actions its row has room for. */
+  const phoneAt = (width: number) =>
+    vi.stubGlobal("matchMedia", (query: string) => {
+      const max = query.match(/^\(max-width: (\d+)px\)/);
+      const min = query.match(/^\(min-width: (\d+)px\)/);
+      return {
+        matches: max ? width <= Number(max[1]) : min ? width >= Number(min[1]) : false,
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      };
+    });
+
+  test("leaves out Share… where the bar shows Share, and keeps Fork…, which a member finds only here", () => {
+    renderToolbar({ menuEntries: MENU, canShare: true, onFork: () => {} });
+    expect(screen.getByRole("button", { name: "Share" })).toBeTruthy();
+    expect(menuLabels()).toEqual(["Fork…", "Details and versions…"]);
+  });
+
+  test("leaves out Fork… where the bar shows Fork", () => {
+    renderToolbar({ menuEntries: MENU, canShare: false, onFork: () => {} });
+    expect(screen.getByRole("button", { name: "Fork" })).toBeTruthy();
+    expect(menuLabels()).toEqual(["Share…", "Details and versions…"]);
+  });
+
+  test("keeps both where the bar shows neither, as for a copy not yet published, whose rows say why they wait", () => {
+    renderToolbar({ menuEntries: MENU, canShare: false, onFork: undefined });
+    expect(menuLabels()).toEqual(["Share…", "Fork…", "Details and versions…"]);
+  });
+
+  test("on a phone, leaves out only what its row has room for", () => {
+    // 402 px, a deck: Slides, Present, Share and More, so Share… is not listed twice.
+    phoneAt(402);
+    renderToolbar({ menuEntries: MENU, canShare: true, onFork: () => {}, hasSlides: true, singleColumn: true });
+    expect(within(document.querySelector(".viewer-toolbar-actions") as HTMLElement).getByRole("button", { name: "Share" })).toBeTruthy();
+    expect(menuLabels()).not.toContain("Share…");
+    cleanup();
+    // 359 px: Slides, Present and More; Share waits in the menu.
+    phoneAt(359);
+    renderToolbar({ menuEntries: MENU, canShare: true, onFork: () => {}, hasSlides: true, singleColumn: true });
+    expect(within(document.querySelector(".viewer-toolbar-actions") as HTMLElement).queryByRole("button", { name: "Share" })).toBeNull();
+    expect(menuLabels()).toContain("Share…");
+  });
+
+  test("on a phone, lists Forks… for a document that has been forked, not only for a fork, and not for one that is neither", () => {
+    phoneAt(402);
+    const onOpenForks = vi.fn();
+    renderToolbar({ onOpenForks, forked: false, forkCount: 2, singleColumn: true });
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Forks…" }));
+    expect(onOpenForks).toHaveBeenCalledTimes(1);
+    cleanup();
+    renderToolbar({ onOpenForks, forked: false, forkCount: 0, singleColumn: true });
+    expect(menuLabels()).not.toContain("Forks…");
   });
 });
 

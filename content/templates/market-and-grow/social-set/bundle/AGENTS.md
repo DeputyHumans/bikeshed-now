@@ -11,7 +11,7 @@
 - **Alt text and caption:** alt text for each image gives every fact and word that matters on it; the caption repeats the facts and the address.
 - **Check:** every artboard whole at its size, no word cut or crossing the outer 5%, and the story's top 14% and bottom 20% empty but for its ground; each fact the same on every card, in the alt text and in the caption; each date's weekday right.
 - **Replace every example detail:** Calder Street Night Market, Thandiwe Mokoena, the dates, counts, buses, gates and address.
-- **Hand over:** say the images download from ⋮ → Download images, a PNG each or one .zip. A built-in design's logo is a sample mark, not theirs: say so, and offer to make their own design (`bs-design`).
+- **Hand over:** say the images download from ⋮ → Download → Images, a PNG each or one .zip. A built-in design's logo is a sample mark, not theirs: say so, and offer to make their own design (`bs-design`).
 - **Offer next:** the Ad set for paid posts, or the same news as an Announcement page.
 
 </making-a-document>
@@ -36,6 +36,6 @@ The person who approves and posts it, here; then people scrolling a feed on a ph
 
 ## When you change it
 
-Say which images changed, so the person downloads those again from ⋮ → Download images, and publish with a note ("Story: start time now 6 pm").
+Say which images changed, so the person downloads those again from ⋮ → Download → Images, and publish with a note ("Story: start time now 6 pm").
 
 </working-on-the-document>
