@@ -1531,7 +1531,9 @@ test("--file belongs to get and rename alone", () => {
   const help = run(["--help"]);
   const words = (text) => text.replace(/\s+/g, " ");
   assert.match(words(help), /bikeshed rename <id> --file <name> rename a synced document's file, here and on GitHub; only its editors can/);
-  assert.match(words(help), /--file <path> with get: one file of the version; a binary one prints its size and SHA-256 instead; with rename: a synced document's new file name/);
+  assert.match(words(help), /--file <path> with get: one file of the version; a binary one prints its size and SHA-256 unless --out saves it; with rename: a synced document's new file name/);
+  assert.match(words(help), /--out <file\|dir> with get: save what it reads there, as stored, rather than print it; a folder keeps the file's own name; - writes it to stdout/);
+  assert.match(words(help), /--force with get --out: replace a file that is already there/);
 });
 
 test("--address belongs to rename alone", () => {
@@ -2285,15 +2287,132 @@ test("get prints a document's instructions for agents first, on stderr, and leav
   });
 });
 
-test("get --file prints a binary file's size and hash, never its bytes", async () => {
+test("get --file prints a binary file's size and hash, never its bytes, and says how to save it", async () => {
   const sha256 = "a".repeat(64);
   await withServer(rpcOk({ id: "plan", version: "v3", path: "img/chart.png", binary: true, size: 2048, sha256 }), async (origin, seen) => {
     const { stdout, stderr } = await runAsync(["get", "plan", "--file", "img/chart.png"], auth(origin));
     assert.deepEqual(seen[0].body.params.arguments, { id: "plan", path: "img/chart.png" });
     assert.equal(stdout, `img/chart.png  2048 bytes  sha256 ${sha256}\n`);
-    assert.match(stderr, /Not printed, because it is not a text file\. `bikeshed open plan` opens the document/);
+    assert.match(stderr, /Not printed, because it is not a text file\. `bikeshed get plan --file img\/chart\.png --out <file\|dir>` saves it/);
   });
   assert.throws(() => run(["get", "plan", "--file", "a.md", "--source"], offline), (e) => e.status === 1 && /give one/.test(e.stderr));
+});
+
+// --- get --out: what it reads, saved as stored -------------------------------
+
+/** Bytes no UTF-8 round trip survives, so a client that decodes them fails on equality. */
+const PICTURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0xff, 0xfe, 0x00, 0xc3, 0x28, 0x80]);
+
+/** A deployment holding one picture, `references/mood.png`, and a text file beside it. */
+function storedFiles(req, res, body) {
+  if (req.url.startsWith("/content/")) {
+    const files = { "/content/brand/v3/references/mood.png": PICTURE, "/content/brand/v3/notes/brief.md": Buffer.from("# Brief — é\n") };
+    if (!(req.url in files)) {
+      res.statusCode = 404;
+      return res.end();
+    }
+    return res.end(files[req.url]);
+  }
+  rpcOk(
+    body?.params?.arguments?.path === "references/mood.png"
+      ? { id: "brand", version: "v3", path: "references/mood.png", binary: true, size: PICTURE.length, sha256: "b".repeat(64) }
+      : { id: "brand", version: "v3", path: "notes/brief.md", truncated: false, total: 11, file: "# Brief — é\n" },
+  )(req, res);
+}
+
+async function withStore(body) {
+  const dir = mkdtempSync(join(tmpdir(), "bikeshed-out-"));
+  let requests = [];
+  try {
+    // withServer has read each request's body into `seen` before it asks for an answer.
+    await withServer(
+      (req, res) => storedFiles(req, res, requests[requests.length - 1]?.body),
+      async (origin, seen) => {
+        requests = seen;
+        await body(origin, dir, seen);
+      },
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/** Every argument a run sent to get_document, in order. */
+const asked = (seen) => seen.filter((r) => r.body?.params).map((r) => r.body.params.arguments);
+
+test("get --file --out saves a binary into a folder under its own name, byte for byte", async () => {
+  await withStore(async (origin, dir, seen) => {
+    const { stdout } = await runAsync(["get", "brand", "--file", "references/mood.png", "--out", `${dir}/refs/`], auth(origin));
+    const saved = join(dir, "refs", "mood.png");
+    assert.ok(readFileSync(saved).equals(PICTURE), "the saved bytes are not the stored ones");
+    assert.equal(stdout, `Saved mood.png to ${saved}, ${PICTURE.length} bytes.\n`);
+    assert.deepEqual(asked(seen), [{ id: "brand", path: "references/mood.png" }]);
+    assert.ok(seen.some((r) => r.url === "/content/brand/v3/references/mood.png"), "read at the version get_document named");
+  });
+});
+
+test("get --out names the file itself, makes its folder, and never replaces one without --force", async () => {
+  await withStore(async (origin, dir) => {
+    const target = join(dir, "new", "board.png");
+    await runAsync(["get", "brand", "--file", "references/mood.png", "--out", target], auth(origin));
+    assert.ok(readFileSync(target).equals(PICTURE));
+    writeFileSync(target, "mine");
+    await assert.rejects(
+      runAsync(["get", "brand", "--file", "references/mood.png", "--out", target], auth(origin)),
+      (e) => e.code === 1 && /is already there; --force replaces it/.test(e.stderr),
+    );
+    assert.equal(readFileSync(target, "utf8"), "mine", "a file that was there was replaced without --force");
+    await runAsync(["get", "brand", "--file", "references/mood.png", "--out", target, "--force"], auth(origin));
+    assert.ok(readFileSync(target).equals(PICTURE), "--force did not replace it");
+  });
+});
+
+test("get --out - writes the bytes alone to stdout, and --json says where a file went", async () => {
+  await withStore(async (origin, dir) => {
+    const { stdout } = await promisify(execFile)(process.execPath, [join(SRC, "index.mjs"), "get", "brand", "--file", "references/mood.png", "--out", "-"], {
+      encoding: "buffer",
+      env: { ...process.env, ...auth(origin) },
+    });
+    assert.ok(stdout.equals(PICTURE), "stdout is not the stored bytes alone");
+    const json = JSON.parse((await runAsync(["get", "brand", "--file", "notes/brief.md", "--out", `${dir}/`, "--json"], auth(origin))).stdout);
+    assert.equal(json.savedTo, join(dir, "brief.md"));
+    assert.equal(json.bytes, Buffer.byteLength("# Brief — é\n"));
+    assert.equal(json.file, undefined, "the JSON carries the file it saved");
+    assert.equal(readFileSync(join(dir, "brief.md"), "utf8"), "# Brief — é\n");
+  });
+});
+
+test("get --source --out saves the page under its own name, and a reading under the document's", async () => {
+  await withServer(rpcOk({ id: "inv", version: "v3", sourceFile: "index.html", truncated: false, total: 14, source: "<p>Invoice</p>" }), async (origin) => {
+    const dir = mkdtempSync(join(tmpdir(), "bikeshed-out-"));
+    try {
+      await runAsync(["get", "inv", "--source", "--out", `${dir}/`], auth(origin));
+      assert.equal(readFileSync(join(dir, "index.html"), "utf8"), "<p>Invoice</p>");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+  await withServer(rpcOk({ id: "inv", version: "v3", truncated: false, markdown: "# Invoice\n" }), async (origin) => {
+    const dir = mkdtempSync(join(tmpdir(), "bikeshed-out-"));
+    try {
+      await runAsync(["get", "inv", "--out", `${dir}/`], auth(origin));
+      assert.equal(readFileSync(join(dir, "inv.md"), "utf8"), "# Invoice\n");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+test("--out and --force are get's alone, --force needs --out, and --out - takes no --json", () => {
+  for (const [args, message] of [
+    [["get", "plan", "--force"], /--force replaces the file --out names: give --out/],
+    [["get", "plan", "--out", "-", "--json"], /--out - writes the file to stdout, where --json would go/],
+    [["list", "--out", "a"], /--out is not supported by list/],
+    [["publish", "a.md", "--force"], /--force is not supported by publish/],
+    [["get", "plan", "--out"], /usage: bikeshed get <id> \[--file <path>\] --out <file\|dir\|->/],
+  ]) {
+    assert.throws(() => run(args, offline), (e) => e.status === 1 && message.test(e.stderr), args.join(" "));
+  }
 });
 
 test("an unknown option is refused before anything is sent, never read as a stray argument", async () => {

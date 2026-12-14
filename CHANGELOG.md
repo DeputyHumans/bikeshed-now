@@ -13,6 +13,7 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 ### Added
 
 - **An agent can look at a picture it reads by path.** `get_document` with a `path` naming a PNG, JPEG, GIF or WebP up to 3.75 MB answers, after its JSON, with the picture as an MCP image, so an agent applying a design or a template sees the references, samples and logos it was given. Its type is read from its bytes, not its name, and its base64 is in neither the JSON nor `structuredContent`. A larger picture, or any other file that is not text, is still named by its size and hash, now with a note saying why (SPEC §19, ADR 0058).
+- **`bikeshed get … --out <file|dir>` saves what it reads,** from bikeshed-now 0.30.0. It saves a page, a picture, a font or any other file of a version as stored. A folder keeps the file's own name, a file that is already there is replaced only with `--force`, and `--out -` writes the bytes to stdout but never a binary onto a terminal. Without `--out`, a file that is not text still prints its size and hash, and now says how to save it.
 
 ## 0.54.0 — 2026-12-14
 
