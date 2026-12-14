@@ -98,6 +98,11 @@
 .menu-item-danger { color: var(--color-danger); }
 /* The one of a set that is chosen, ticked at the end of its line (ADR 0050). */
 .menu-item-check { display: inline-flex; margin-left: auto; padding-left: var(--s-2); color: var(--color-accent-strong); }
+/* A row that opens a submenu ends in a chevron; inside one, the first row goes back
+   and names where you are (ADR 0057). */
+.menu-item-more { display: inline-flex; margin-left: auto; padding-left: var(--s-2); color: var(--color-ink-muted); }
+.menu-back { font-weight: 620; }
+.menu-back svg { color: var(--color-ink-muted); }
 /* "Send to another agent…": the caret's choices, for a menu with no room for a caret (ADR 0050). */
 .agent-picker { display: grid; gap: 2px; margin: var(--s-3) 0 0; padding: 0; list-style: none; }
 .agent-picker-item {

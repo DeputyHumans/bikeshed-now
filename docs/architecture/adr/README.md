@@ -63,6 +63,7 @@ Number 0022 is unused: it was set aside for a decision that has not been made.
 | [0054](0054-a-folder-can-be-kept-in-step-with-github.md) | A folder can be kept in step with GitHub, and Bikeshed stays home | Amended in 0.53.0 |
 | [0055](0055-a-shared-document-can-be-filed-in-its-readers-folders.md) | A shared document can be filed in its readers' folders | Amended in 0.53.0 |
 | [0056](0056-a-hand-off-says-its-task-the-channel-carries-the-rules.md) | A hand-off says its task; the channel carries the rules | Accepted |
+| [0057](0057-a-menu-drills-into-its-submenus.md) | A menu drills into its submenus, one level deep | Accepted |
 
 ## Format
 

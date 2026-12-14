@@ -53,7 +53,7 @@ Before writing a new document, look for something to start from. Every account h
 What some templates make needs one more step:
 
 - **A deck** from Pitch and present has speaker notes after each slide. Keep them, and put the source of every figure there.
-- **Social posts, ads and screens** are artboards. Never change an artboard's size, and tell your person the images come from ⋮ → **Download images…**.
+- **Social posts, ads and screens** are artboards. Never change an artboard's size, and tell your person the images come from ⋮ → **Download → Images…**.
 - **A newsletter** reads in Bikeshed in its design. Asked for a copy to send by email, follow its instructions to add an email-safe `email.html` beside it, with the design's values written inline. Bikeshed sends nothing.
 - **Deep notes and Bullshit notes** analyse named people: publish them readable by your person alone, as their instructions say.
 

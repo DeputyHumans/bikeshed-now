@@ -53,8 +53,8 @@ import { homeFrom } from "../workspace/tree";
 import { itemKind } from "../workspace/spaces";
 import { builtInFolders, usePlatform, viewerTrail } from "../workspace/platform";
 import { useRailPeople } from "../viewer/railPeople";
-import { othersMenuEntry, useOthersShown } from "../viewer/othersShown";
-import { notesMenuEntry, useNotesShown } from "../viewer/notesShown";
+import { useOthersShown } from "../viewer/othersShown";
+import { useNotesShown } from "../viewer/notesShown";
 import { speakerNotesIn } from "../viewer/notes";
 import { useSpeakerNotes } from "../viewer/useSpeakerNotes";
 import { nameFromEmail, personName, shortName, usePeople } from "../people";
@@ -66,6 +66,7 @@ import { ViewerToolbar } from "../components/ViewerToolbar";
 import { ViewerBanners } from "../components/ViewerBanners";
 import { useLeftBehindBanner } from "../viewer/useLeftBehind";
 import { useDocGitHubEntries } from "../viewer/githubEntries";
+import { viewerMenu } from "../viewer/menu";
 import { useSyncNotice } from "../viewer/useSyncNotice";
 import { asksSyncedLinks, carriesMarker, githubAnchorsOf, useSyncedLinks } from "../viewer/useSyncedLinks";
 import { SelectionFab } from "../components/SelectionFab";
@@ -1238,188 +1239,87 @@ export function DocViewer({
   );
 
   const githubMenu = useDocGitHubEntries(doc.meta, folders, emailLower);
-  const menuEntries: MenuEntry[] = useMemo(() => {
-    const entries: MenuEntry[] = [
-      { id: "h-export", label: "Download", heading: true },
-      {
-        id: "html",
-        label: doc.format === "markdown" ? "Download the rendered HTML" : "Download the HTML",
-        onSelect: () => {
-          void toast
-            .during(
-              "Downloading…",
-              downloadEntry(docId, doc.currentVersion, doc.entry, doc.title, {
-                linkKey: linkKey || undefined,
-              }),
-            )
-            .catch((e) => toast.error((e as Error).message));
-          logEvent({ name: "export", params: { kind: "html" } });
+  const menuEntries: MenuEntry[] = useMemo(
+    () =>
+      viewerMenu({
+        markdown: doc.format === "markdown",
+        source: Boolean(doc.sourceEntry),
+        files: doc.fileCount,
+        artboards: artboardCount,
+        condensed,
+        deck: isDeck,
+        others: { shown: othersShown, set: setOthersShown },
+        // Hiding or showing them moves every slide below, so the reader stays on theirs.
+        notes:
+          notesCount > 0 && mode.kind !== "editing"
+            ? {
+                shown: notesShown,
+                set: (next) => {
+                  const at = deck.slides.length > 0 ? deck.locate() : -1;
+                  setNotesShown(next);
+                  if (at >= 0) requestAnimationFrame(() => deck.goTo(at));
+                },
+              }
+            : null,
+        signedIn,
+        member: Boolean(doc.meta),
+        owner: isOwner,
+        sharer: isOwner || isMember,
+        kind,
+        template: isTemplate,
+        trashed,
+        unpublished,
+        forkVersion: Boolean(forkVersion),
+        forking,
+        rename: mayRename,
+        upload: offersUpload,
+        design: offersDesign({ signedIn, editor: isDocEditor, kind, writable: canWrite }),
+        instructions: offersInstructions({ signedIn, editor: isDocEditor, version: doc.version }),
+        github: githubMenu,
+        on: {
+          html: () => {
+            void toast
+              .during("Downloading…", downloadEntry(docId, doc.currentVersion, doc.entry, doc.title, { linkKey: linkKey || undefined }))
+              .catch((e) => toast.error((e as Error).message));
+            logEvent({ name: "export", params: { kind: "html" } });
+          },
+          source: () => {
+            if (!doc.sourceEntry) return;
+            void toast
+              .during("Downloading…", downloadSource(docId, doc.currentVersion, doc.sourceEntry, doc.title, linkKey || undefined))
+              .catch((e) => toast.error((e as Error).message));
+            logEvent({ name: "export", params: { kind: "html" } });
+          },
+          zip: () => {
+            downloadZip(docId, doc.currentVersion, linkKey || undefined);
+            logEvent({ name: "export", params: { kind: "zip" } });
+          },
+          print: printCurrent,
+          image: () => setDialog("image"),
+          slideLink: () => {
+            const slide = deck.slides[deck.locate()];
+            if (slide) void copyLinkTo(slideTarget(slide));
+          },
+          rename: () => setDialog("rename"),
+          upload: () => openUpload(null),
+          design: () => {
+            setDesignStart(undefined);
+            setDialog("design");
+          },
+          instructions: () => setDialog("agents"),
+          marking: () => setDialog("marking"),
+          share: () => setDialog("share"),
+          fork,
+          makeTemplate: () => setDialog("make-template"),
+          tryDesign: () => setDialog("try-design"),
+          details: () => setDialog("details"),
+          stats: () => setDialog("stats"),
+          trash: trashThis,
+          restore: restoreTrashed,
         },
-      },
-    ];
-    if (doc.sourceEntry) {
-      entries.push({
-        id: "source",
-        label: "Download the Markdown source",
-        onSelect: () => {
-          void toast
-            .during(
-              "Downloading…",
-              downloadSource(
-                docId,
-                doc.currentVersion,
-                doc.sourceEntry!,
-                doc.title,
-                linkKey || undefined,
-              ),
-            )
-            .catch((e) => toast.error((e as Error).message));
-          logEvent({ name: "export", params: { kind: "html" } });
-        },
-      });
-    }
-    if (doc.fileCount > 1) {
-      entries.push({
-        id: "zip",
-        label: "Download everything as a .zip",
-        onSelect: () => {
-          downloadZip(docId, doc.currentVersion, linkKey || undefined);
-          logEvent({ name: "export", params: { kind: "zip" } });
-        },
-      });
-    }
-    // On a phone Print is listed here instead of on the toolbar: the bar
-    // already fills 400px, and printing from a phone is rare enough to sit one
-    // tap further away. Anywhere wider it is a button and is not listed twice.
-    if (condensed) entries.push({ id: "pdf", label: "Print or save as PDF", onSelect: printCurrent });
-    entries.push(
-      { id: "image", label: artboardCount ? "Download images…" : "Export an image…", onSelect: () => setDialog("image") },
-      { id: "sep1", separator: true },
-    );
-
-    entries.push({ id: "h-doc", label: "This document", heading: true });
-    // The address follows the slide too; this is the same link, in one step (SPEC §6e).
-    if (isDeck) {
-      entries.push({
-        id: "copy-slide-link",
-        label: "Copy link to this slide",
-        onSelect: () => {
-          const slide = deck.slides[deck.locate()];
-          if (slide) void copyLinkTo(slideTarget(slide));
-        },
-      });
-    }
-    // For every reader: how long it is and when it was updated is anyone's to
-    // know; who did it and every version is a member's (DetailsPanel).
-    entries.push({ id: "details", label: "Details…", onSelect: () => setDialog("details") });
-    // Where GitHub holds it, once it has reached there (SPEC §27).
-    entries.push(...githubMenu);
-    // Its owner's and editors', on a document or a template, on the version a restyle is made from (SPEC §25).
-    if (doc.meta && offersDesign({ signedIn, editor: isDocEditor, kind, writable: canWrite })) {
-      entries.push({
-        id: "design",
-        label: "Design…",
-        onSelect: () => {
-          setDesignStart(undefined);
-          setDialog("design");
-        },
-      });
-    }
-    // A design system's page: try it on one of your own documents (SPEC §25).
-    if (kind === "design" && signedIn && doc.meta && !unpublished) {
-      entries.push({ id: "try-design", label: "Try it on a document…", onSelect: () => setDialog("try-design") });
-    }
-    // What its readers' agents are told (SPEC §26).
-    if (offersInstructions({ signedIn, editor: isDocEditor, version: doc.version })) {
-      entries.push({ id: "agents", label: "Instructions for agents…", onSelect: () => setDialog("agents") });
-    }
-    // For every reader, alone or not: the eye beside the people is there only
-    // while somebody else is (SPEC §6, §16).
-    entries.push(othersMenuEntry(othersShown, setOthersShown));
-    // Only for a document that has notes, and not while editing them. Hiding
-    // or showing them moves every slide below, so the reader stays on theirs.
-    if (notesCount > 0 && mode.kind !== "editing") {
-      entries.push(
-        notesMenuEntry(notesShown, (next) => {
-          const at = deck.slides.length > 0 ? deck.locate() : -1;
-          setNotesShown(next);
-          if (at >= 0) requestAnimationFrame(() => deck.goTo(at));
-        }),
-      );
-    }
-    // For every reader, owner and anonymous alike — a reader who is not signed
-    // in is sent to sign in and comes back to the fork (SPEC §21).
-    // A template's fork is a copy of the template itself, for making your own version of it.
-    const forkWord = isTemplate
-      ? forkVersion ? "Copy this version of the template" : "Copy the template"
-      : forkVersion ? "Fork this version" : "Fork";
-    entries.push({
-      id: "fork",
-      label: forkWord,
-      disabled: forking || unpublished,
-      reason: unpublished ? "Publish it first: until then it can't be copied." : undefined,
-      onSelect: fork,
-    });
-    // Any document you can read can start a template: an as-is copy, or a general one your agent makes (SPEC §26).
-    if (kind === "document" && signedIn) {
-      entries.push({
-        id: "make-template",
-        label: "Make a template from this…",
-        disabled: unpublished,
-        reason: "Publish it first: until then it can't be copied.",
-        onSelect: () => setDialog("make-template"),
-      });
-    }
-    if (doc.meta) {
-      entries.push({ id: "stats", label: "Activity", onSelect: () => setDialog("stats") });
-      if (offersUpload) {
-        // Not reachable while editing: the editor's toolbar replaces this menu.
-        entries.push({ id: "upload-version", label: "Upload a new version…", onSelect: () => openUpload(null) });
-      }
-      // One entry for who has access AND who can see it: they were two, and
-      // the second was found only by reading this menu. Everyone it is shared
-      // with opens it; what they may change there is the dialog's to say (SPEC §2).
-      if ((isOwner || isMember) && !trashed) {
-        entries.push({
-          id: "share",
-          label: "Share…",
-          disabled: unpublished,
-          reason: "Publish it first: until then only you can see it.",
-          onSelect: () => setDialog("share"),
-        });
-      }
-      if (isOwner && !trashed) {
-        entries.push({ id: "marking", label: "Marking on exports…", onSelect: () => setDialog("marking") });
-      }
-      if (isOwner) {
-        entries.push(
-          { id: "forks", label: "Forks…", onSelect: () => setDialog("forks") },
-          trashed
-            ? { id: "restore", label: "Restore from Trash", onSelect: restoreTrashed }
-            : { id: "trash", label: "Move to Trash", danger: true, onSelect: trashThis },
-        );
-      }
-    }
-
-    // Version 0 is a template's copy before its first publish, never a version of this document.
-    const listed = doc.versions.filter((v) => v.versionId !== "v0");
-    if (listed.length > 1) {
-      entries.push({ id: "sep2", separator: true });
-      entries.push({ id: "h-versions", label: "Versions", heading: true });
-      for (const v of [...listed].reverse().slice(0, 8)) {
-        entries.push({
-          id: v.versionId,
-          label:
-            v.versionId === doc.meta?.currentVersion
-              ? `${v.versionId} — current`
-              : v.versionId,
-          disabled: v.versionId === doc.currentVersion,
-          onSelect: () => navigate(`/d/${docId}/${v.versionId}${linkKey ? `?k=${encodeURIComponent(linkKey)}` : ""}`),
-        });
-      }
-    }
-    return entries;
-  }, [doc, docId, linkKey, isOwner, navigate, toast, fork, forking, forkVersion, offersUpload, openUpload, condensed, printCurrent, trashed, trashThis, restoreTrashed, isDeck, deck.slides, deck.locate, copyLinkTo, othersShown, setOthersShown, notesCount, notesShown, setNotesShown, deck.goTo, mode.kind, isTemplate, unpublished, kind, signedIn, isDocEditor, canWrite, artboardCount, githubMenu]);
+      }),
+    [doc, docId, linkKey, isOwner, isMember, toast, fork, forking, forkVersion, offersUpload, openUpload, condensed, printCurrent, trashed, trashThis, restoreTrashed, isDeck, deck.slides, deck.locate, copyLinkTo, othersShown, setOthersShown, notesCount, notesShown, setNotesShown, deck.goTo, mode.kind, isTemplate, unpublished, kind, signedIn, isDocEditor, canWrite, artboardCount, githubMenu, mayRename],
+  );
 
   const showComments = commentsOpen && Boolean(doc.currentVersion) && !throughFolder;
 

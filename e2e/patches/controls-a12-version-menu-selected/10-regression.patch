@@ -1,7 +1,11 @@
---- a/app/src/pages/DocViewer.tsx
-+++ b/app/src/pages/DocViewer.tsx
-@@ -892,3 +892,3 @@
-               : v.versionId,
--          disabled: v.versionId === doc.currentVersion,
-+          disabled: v.versionId === doc.meta?.currentVersion,
-           onSelect: () => navigate(`/d/${docId}/${v.versionId}${linkKey ? `?k=${encodeURIComponent(linkKey)}` : ""}`),
+--- a/app/src/components/DetailsPanel.tsx
++++ b/app/src/components/DetailsPanel.tsx
+@@ -223,7 +223,7 @@
+               return (
+                 <li key={v.versionId} className="activity-row">
+                   <span>
+-                    {v.versionId === viewing ? (
++                    {v.versionId === meta?.currentVersion ? (
+                       <strong aria-current="page">{v.versionId}</strong>
+                     ) : (
+                       <Link to={`/d/${docId}/${v.versionId}${keyed}`} onClick={onClose}>

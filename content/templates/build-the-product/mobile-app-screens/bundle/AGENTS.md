@@ -12,7 +12,7 @@
 - **Pictures** are framed placeholders saying what goes there, `[Photo: the lake shore at dusk]`. No raster images, no device frames, no real platform's marks or payment brands.
 - **Check:** each screen renders at exactly its size with nothing hidden under the tab bar or the pay bar; dark mode reads; the onboarding words sit on the band in its own ink.
 - **Replace every example detail:** Duskwalk, Fenn Valley, the walks, guides, prices and dates.
-- **Hand over:** the person downloads every screen as a PNG from ⋮ → Download images (one image, or all in a zip). Say the logo is the design's sample mark unless their own design is applied.
+- **Hand over:** the person downloads every screen as a PNG from ⋮ → Download → Images (one image, or all in a zip). Say the logo is the design's sample mark unless their own design is applied.
 - **Offer next:** the Web app screens template for the desktop version, or a feature brief for what the screens are for.
 
 </making-a-document>

@@ -15,6 +15,15 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 - **The connect window offers what GitHub has, instead of asking for names.** With no repository to list it says so, with one button that gives access. Create a new one opens GitHub's own page filled in with the folder's name, and finds the repository afterwards. The branch is chosen from a list, or New branch… starts one when you connect. Each folder goes in the whole repository, a folder it has, or a new one. GitHub's pages open in a tab of their own, and what you chose is still there when you come back.
 - **Connecting to GitHub can start a new branch, or an empty repository.** `connect` and `preview` take `newBranch: { from }`, and a repository with no commit yet is taken as empty. The branch, or the repository's first commit, is made only when Connect is pressed and nothing refuses, and one left by a connect that failed is used when it is tried again. The App still asks for no administration permission, so a repository is made on GitHub's own page.
 - **`POST /github` lists a repository's branches and a branch's folders,** `branches` and `folders`, for the account that proved it can push to the repository, so the connect window can offer them instead of asking for a name.
+- **A menu can drill into a submenu, one level deep.** A row that opens one ends in a chevron and is announced as opening a menu. Choosing it, or → on it, replaces the list with its rows under a row that goes back, named for where you are; ←, Escape or that row goes back onto it, and Escape at the top closes the menu as before. It works the same with a mouse, a keyboard and a finger, keeps its width on the way in, and is placed again so a menu opened upward stays by its button. A menu also no longer draws a separator first, last or beside another (ADR 0057).
+
+### Changed
+
+- **The viewer's ⋮ is five groups, with Download and Settings a step in.** For the owner of a synced Markdown document it had grown to 28 rows under three headings, about 1000 px tall, so on a laptop it scrolled inside itself. It is now 11 rows in about 400 px: reading (Download ›, the slide link and the two switches), changing it (Rename…, Upload a new version…, Settings ›), sharing and copies, about it (Details…, Activity…, Open on GitHub ↗) and the Trash, divided by separators instead of headings. Download › holds Rendered HTML (HTML for a page that isn't Markdown), Markdown source, All files (.zip), Image… or Images…, and on a phone Print or save as PDF. Settings › holds Design…, Instructions for agents… and Marking on exports…, and a reader with only one of them finds it at the top. Each row is offered to whoever it was offered to before (SPEC §7).
+- **⋮ lists no versions.** Details lists every one, with who published it, and the version chip opens it; a member's menu now calls it Details and versions….
+- **⋮ no longer repeats what the bar shows.** Share… is left out where Share is a button, Fork… where Fork is, on a phone wherever the row has room for them, and Forks… is the fork chip's. On a phone, Forks… is now listed for a document that has been forked, not only for one that is a fork.
+- **A synced document has one Open on GitHub ↗,** in the viewer and on its card, where View, Edit and History on GitHub ↗ were three. GitHub's own page has its Edit and History buttons, and a synced folder's header already said Open on GitHub ↗ (SPEC §27).
+- **Rows that open a dialog say so.** Fork…, Activity… and Copy the template… end in an ellipsis like the others.
 
 ### Fixed
 
@@ -22,6 +31,12 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 - **A commit that only moves a file names who moved it,** where it said "someone in Bikeshed", when the document's change log says who renamed its file or moved it.
 - **The check for branch rules answers for a private repository on GitHub's free plan,** where GitHub answers 403 and the check failed.
 - **Opening a collapsible section while editing is no longer saved as an edit.** A browser keeps a section's state in the page, so a section opened to change a line in it, or by the viewer to show a highlight, was saved open, and everyone editing with you saw it open. Each section now keeps the state it was written with.
+
+## 0.53.1 — 2026-12-14
+
+### Changed
+
+- **The GitHub App has a logo to upload.** A manifest can't carry one, so a deployment's App showed GitHub's generated pattern, and since 0.53.0 that pattern is the face of every commit, pull request and commit status sync sends, because GitHub puts a commit with no author down to the App. `docs/assets/github-app/logo.png` is the Bikeshed mark on an opaque white square, cut for GitHub's sizes: the mark is larger and heavier than in the app icon so it is still a house at 20 px, and it sits inside the round badge GitHub sets it in. `logo.svg` beside it is the source and says how to render it again. Step 2 of the operator guide's GitHub section now says where to upload it and to set the badge colour to `#ffffff`.
 
 ## 0.53.0 — 2026-12-13
 

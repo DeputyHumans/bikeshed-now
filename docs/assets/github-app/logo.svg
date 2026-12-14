@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!--
+    The GitHub App's logo: the Bikeshed mark on its own white square, cut for
+    GitHub, which shows it as the App's avatar on every commit, pull request and
+    status a synced folder sends, most often at 20 px.
+
+    It differs from the app icon (app/public/brand/icon-square.svg) in four
+    ways, each forced by how GitHub shows it:
+
+    - The square fills the image and is opaque, with no corners drawn. GitHub
+      rounds the corners itself or sets it in a round badge, and a transparent
+      logo would let the page show through, losing the ink mark on GitHub's dark
+      theme.
+    - The mark spans 64 % of the width, against the app icon's 42 %, so it is
+      still a house at 20 px, and it stays inside the circle the square holds
+      with 11 % to spare.
+    - The roof and walls are 3.2 and the lines 2.4, the favicon's proportion
+      at a heavier weight, because GitHub scales this one file to every size.
+    - It sits 5 px above centre, because the gable's point carries less weight
+      than the walls and lines below it.
+
+    GitHub takes a PNG, not an SVG. logo.png beside this file is rendered from
+    it with:
+      rsvg-convert -w 512 -h 512 logo.svg | magick - -strip -alpha off logo.png
+    The App's badge background colour is this square's white, #ffffff.
+  -->
+  <rect width="512" height="512" fill="#ffffff"/>
+  <g transform="translate(64 59) scale(12)" fill="none"
+     stroke-linecap="round" stroke-linejoin="round">
+    <path d="M4 14 16 4l12 10" stroke="#1a1a26" stroke-width="3.2"/>
+    <path d="M6.5 15v13M25.5 15v13" stroke="#1a1a26" stroke-width="3.2"/>
+    <path d="M11 18.5h10M11 26.5h10" stroke="#1a1a26" stroke-width="2.4"/>
+    <path d="M11 22.5h7" stroke="#b5257b" stroke-width="2.4"/>
+  </g>
+</svg>

@@ -113,7 +113,7 @@ const droppedMerged = (n, login) => `dropped the draft when pull request #${n} w
 /** functions/src/lib/actor.ts githubVia: who pushed the head a pass read, when the webhook said so. */
 const pushedBy = (login, sha) => `GitHub, pushed by @${login} (${sha.slice(0, 7)})`;
 /** app/src/viewer/githubEntries.ts. */
-const VIEW_ON_GITHUB = "View on GitHub ↗";
+const OPEN_ON_GITHUB = "Open on GitHub ↗";
 
 // --- helpers --------------------------------------------------------------------
 
@@ -188,7 +188,7 @@ async function pushOn(ctx, fake, sid, repo, fullName, login, change) {
 
 // --- A51.1 ----------------------------------------------------------------------
 
-scenario("A51.1 GitHub renaming somebody else's document where it is renames its file for the folder's owner who can edit it, keeping its title, address and home, and a move to another directory waits for its owner, its View on GitHub ↗ going to GitHub's place", { tiers: ["local"], needs: ["github-fake"], timeoutMs: RENAME_MS, inconclusiveOnCaseTimeout: true, inconclusiveOnRequestStall: true }, async (ctx) => {
+scenario("A51.1 GitHub renaming somebody else's document where it is renames its file for the folder's owner who can edit it, keeping its title, address and home, and a move to another directory waits for its owner, its Open on GitHub ↗ going to GitHub's place", { tiers: ["local"], needs: ["github-fake"], timeoutMs: RENAME_MS, inconclusiveOnCaseTimeout: true, inconclusiveOnRequestStall: true }, async (ctx) => {
   const fake = githubFake(target);
   const tag = caseTag();
   const name = `Library ${tag}`;
@@ -263,7 +263,7 @@ scenario("A51.1 GitHub renaming somebody else's document where it is renames its
     );
     assert.equal(now.hist.head, moved.commit, "and nothing moves it back on GitHub");
 
-    ctx.step("the superadmin opens it: View on GitHub ↗ goes to GitHub's place");
+    ctx.step("the superadmin opens it: Open on GitHub ↗ goes to GitHub's place");
     await openDoc(u, Z.docId);
     await u.page.locator('.viewer-toolbar .sync-chip[data-sync="waiting"]').waitFor({ state: "visible", timeout: UI_MS });
     // The entry is drawn once GitHub's web address is known, which the page asks for once the record says GitHub holds the document.
@@ -271,22 +271,22 @@ scenario("A51.1 GitHub renaming somebody else's document where it is renames its
     await eventually(async () => {
       const waiting = u.context.waitForEvent("page", { timeout: 30 * SECOND }).catch(() => null);
       try {
-        await u.chooseMenu(VIEW_ON_GITHUB, { timeout: 10 * SECOND });
+        await u.chooseMenu(OPEN_ON_GITHUB, { timeout: 10 * SECOND });
       } catch {
         return false;
       }
       opened = waiting;
       return true;
-    }, { timeout: UI_MS, interval: 1000, message: `the More menu offers ${VIEW_ON_GITHUB}` });
+    }, { timeout: UI_MS, interval: 1000, message: `the More menu offers ${OPEN_ON_GITHUB}` });
     const page = await opened;
-    precondition(page, `${VIEW_ON_GITHUB} opened a page beside the viewer`);
+    precondition(page, `${OPEN_ON_GITHUB} opened a page beside the viewer`);
     let at;
     try {
       at = await eventually(async () => (page.url() !== "about:blank" && page.url() !== "" ? page.url() : false), { timeout: 30 * SECOND, interval: 200, message: "the new page has an address" });
     } finally {
       await page.close().catch(() => undefined);
     }
-    assert.equal(at, `${fake.origin}/${REPO}/blob/main/${MOVED}`, "View on GitHub ↗ goes to the file where GitHub has it now, never the place it left");
+    assert.equal(at, `${fake.origin}/${REPO}/blob/main/${MOVED}`, "Open on GitHub ↗ goes to the file where GitHub has it now, never the place it left");
   } finally {
     await fake.forget(sid).catch(() => undefined);
   }
@@ -371,7 +371,7 @@ scenario("A51.2 a merged pull request that carried a draft drops it, and the doc
 
     ctx.step("the document's Activity says the merge dropped the draft, who merged it, and links #n to the pull request");
     await openDoc(u, E.docId);
-    await u.chooseMenu("Activity", { timeout: UI_MS });
+    await u.chooseMenu("Activity…", { timeout: UI_MS });
     const dialog = u.page.getByRole("dialog", { name: /^Activity on / });
     await dialog.waitFor({ state: "visible", timeout: UI_MS });
     // The row is drawn once the activity is fetched, and its link once GitHub's web address is known, which the panel asks for then.
@@ -563,7 +563,7 @@ scenario("A51.4 a push whose sender's login holds an underscore names them in Hi
 
     ctx.step("History's GitHub badge names who pushed it");
     await openDoc(u, D.docId);
-    await u.chooseMenu("Details…", { timeout: UI_MS });
+    await u.chooseMenu("Details and versions…", { timeout: UI_MS });
     const details = dialogOf(u, `Details of “${title}”`);
     await details.waitFor({ state: "visible", timeout: UI_MS });
     const row = details.locator(".details-versions li.activity-row").filter({ hasText: /^\s*v2\b/ }).first();

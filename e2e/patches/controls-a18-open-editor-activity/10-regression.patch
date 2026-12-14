@@ -1,11 +1,11 @@
 --- a/app/src/pages/DocViewer.tsx
 +++ b/app/src/pages/DocViewer.tsx
-@@ -1258,7 +1258,7 @@
-         onSelect: () => setDialog("make-template"),
-       });
-     }
--    if (doc.meta) {
-+    if (doc.meta || doc.publicEdit) {
-       entries.push({ id: "stats", label: "Activity", onSelect: () => setDialog("stats") });
-       if (offersUpload) {
-         // Not reachable while editing: the editor's toolbar replaces this menu.
+@@ -1262,7 +1262,7 @@
+               }
+             : null,
+         signedIn,
+-        member: Boolean(doc.meta),
++        member: Boolean(doc.meta || doc.publicEdit),
+         owner: isOwner,
+         sharer: isOwner || isMember,
+         kind,

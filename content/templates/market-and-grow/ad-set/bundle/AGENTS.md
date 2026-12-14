@@ -11,7 +11,7 @@
 - **Pictures:** the week's rota is a drawing of what the product does, in the design's colours. Replace it with a drawing of the person's own product, or a picture they give you as a file of the bundle; never a screenshot you made up or one fetched from elsewhere.
 - **Check:** every artboard whole at its size, no word cut or wrapping onto a line it does not fit, nothing in the outer 5%, the story's top 14% and bottom 20% empty but for its ground; the offer, dates and price identical on every size and in The words; the landing page tagged with each size.
 - **Replace every example detail:** Oriel, Rohan Mehta, Ana Lucía Paredes, the offer, its dates, price, terms and address.
-- **Hand over:** say the images download from ⋮ → Download images, a PNG each named with its size, or one .zip. A built-in design's logo is a sample mark: say so, and offer to make their own design (`bs-design`).
+- **Hand over:** say the images download from ⋮ → Download → Images, a PNG each named with its size, or one .zip. A built-in design's logo is a sample mark: say so, and offer to make their own design (`bs-design`).
 - **Offer next:** the Social set for unpaid posts, or a Campaign brief if there is none.
 
 </making-a-document>
@@ -36,6 +36,6 @@ The person who approves and buys the ads, here; then people glancing past each o
 
 ## When you change it
 
-Say which sizes changed, so the person downloads those again from ⋮ → Download images, and publish with a note ("Offer now ends February 14").
+Say which sizes changed, so the person downloads those again from ⋮ → Download → Images, and publish with a note ("Offer now ends February 14").
 
 </working-on-the-document>

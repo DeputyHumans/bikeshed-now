@@ -33,7 +33,7 @@
  *         at its own viewport width: hostile CSS cannot hide the marking
  *   17.2c html/body transforms, filters and containment retain visible
  *         authored content and both page-edge markings
- *   17.3  "Export an image…": a section's PNG at 1×, 2× and 3× is its
+ *   17.3  Download › "Image…": a section's PNG at 1×, 2× and 3× is its
  *         border box × the scale, a diagram's PNG likewise, the SVG is the
  *         diagram as authored plus the owner's label; DECOR 0 on what was
  *         rasterized and on the SVG; the PNG carries the label's pixels
@@ -44,7 +44,7 @@
  *         highlighted: DECOR 0 on the markup html-to-image rasterized —
  *         X-a17-export-7 (class I: no SPEC sentence covers a picture's
  *         pixels; report and ask), judged on what 17.3b captured
- *   17.4  downloads: "Download the HTML" is the entry's bytes, named from
+ *   17.4  downloads: Download › "HTML" is the entry's bytes, named from
  *         the title; the .zip of a bundle passes REHASH and holds the
  *         uploaded files; a Markdown document offers the rendered HTML, its
  *         source and the zip, the source being index.md byte for byte and
@@ -1026,7 +1026,7 @@ async function borderBox(u, selector) {
 
 /** The export dialog, open; `row(text)` is the list row whose first label is `text`. */
 async function openImageDialog(u) {
-  await u.chooseMenu("Export an image…");
+  await u.chooseMenu("Image…");
   const dlg = u.page.getByRole("dialog", { name: "Export an image" });
   await dlg.waitFor({ state: "visible", timeout: 10_000 });
   const row = (text) => dlg.locator("li.activity-row").filter({ has: u.page.locator("span", { hasText: new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`) }) }).first();
@@ -1243,17 +1243,20 @@ const MEMBER_MENU_MS = 60_000;
 const LINK_MENU_SETTLE_MS = 60_000;
 
 /** What a member is offered for a Markdown document (one version, two files): A17.4 asserts it, A17.4b expects it. */
-const MD_DOWNLOADS = Object.freeze(["Download the rendered HTML", "Download the Markdown source", "Download everything as a .zip"]);
+const MD_DOWNLOADS = Object.freeze(["Rendered HTML", "Markdown source", "All files (.zip)"]);
+
+/** Download ›'s rows that save no stored bytes: the image dialog and, on a phone, Print. */
+const NOT_BYTES = /^(Images?…|Print or save as PDF)$/;
 
 /**
- * The download entries of the More menu's "Download" group (which also holds
- * Print and Export an image), read until they include `entry` or `timeout`
- * passes; a reading at the deadline is the last one.
+ * The download entries of the More menu's Download › (which also holds the
+ * image dialog, and on a phone Print), read until they include `entry` or
+ * `timeout` passes; a reading at the deadline is the last one.
  */
 async function downloadsOffered(u, entry, { timeout = LINK_MENU_SETTLE_MS } = {}) {
   const t0 = Date.now();
   for (;;) {
-    const labels = ((await u.menuGroup("Download")) ?? []).filter((l) => l.startsWith("Download "));
+    const labels = ((await u.menuGroup("Download")) ?? []).filter((l) => !NOT_BYTES.test(l));
     const ms = Date.now() - t0;
     if (labels.includes(entry)) return { offered: true, labels, ms };
     if (ms >= timeout) return { offered: false, labels, ms };
@@ -1302,37 +1305,37 @@ scenario("A17.4 downloads: the HTML is the entry's bytes named from the title, t
   const record = await readDoc(target, `docs/${up.docId}/versions/v1`);
 
   const u = await signedIn(ctx, accounts[0], "owner");
-  ctx.step("the bundle: Download the HTML, then Download everything as a .zip");
+  ctx.step("the bundle: Download › HTML, then All files (.zip)");
   await openDoc(ctx, u, up.docId);
-  const h = await u.download("Download the HTML");
+  const h = await u.download("HTML");
   assert.equal(h.filename, `${safeFilename(title)}.html`, "named from the title");
   assert.equal(sha(h.bytes), sha(Buffer.from(entries["index.html"])), "the HTML download is the entry's uploaded bytes");
-  await memberDownloads(u, "Download everything as a .zip");
-  const z = await u.download("Download everything as a .zip");
+  await memberDownloads(u, "All files (.zip)");
+  const z = await u.download("All files (.zip)");
   const rz = await rehashZip(z.bytes, { target });
   assert.equal(rz.contentHash, record.contentHash, "REHASH: the zip hashes to the version's contentHash");
   assert.deepEqual(fileMap(zipFiles(z.bytes)), fileMap(Object.entries(entries).map(([rel, data]) => ({ rel, data: Buffer.from(data) }))), "the zip holds exactly the uploaded files, byte for byte");
 
   ctx.step("the Markdown document: its source is index.md as uploaded, its rendered HTML the stored entry");
   await openDoc(ctx, u, md.docId);
-  const mdMenu = await memberDownloads(u, "Download the Markdown source");
+  const mdMenu = await memberDownloads(u, "Markdown source");
   ctx.step(`the owner's menu offered the Markdown source after ${mdMenu.ms} ms`);
   assert.deepEqual(mdMenu.labels, [...MD_DOWNLOADS], "a member is offered the rendered HTML, the Markdown source and the zip");
-  const src = await u.download("Download the Markdown source");
+  const src = await u.download("Markdown source");
   assert.equal(src.filename, `${safeFilename(mdTitle)}.md`);
   assert.equal(src.bytes.toString("utf8"), SMALL_MD, "the Markdown source is index.md, byte for byte");
   const mdFiles = (await stored(owner.http, md.docId)).files;
-  const rendered = await u.download("Download the rendered HTML");
+  const rendered = await u.download("Rendered HTML");
   assert.equal(rendered.filename, `${safeFilename(mdTitle)}.html`);
   assert.equal(rendered.bytes.toString("utf8"), entryHtml(mdFiles), "the rendered HTML is the stored index.html");
-  const mdZip = await u.download("Download everything as a .zip");
+  const mdZip = await u.download("All files (.zip)");
   assert.equal((await rehashZip(mdZip.bytes, { target })).contentHash, (await readDoc(target, `docs/${md.docId}/versions/v1`)).contentHash, "REHASH: the Markdown document's zip");
 
   const k = await unlisted(ctx, owner, up.docId);
-  ctx.step("an anonymous link holder: Download the HTML from the menu, and GET /download?k=");
+  ctx.step("an anonymous link holder: Download › HTML from the menu, and GET /download?k=");
   const anon = await ctx.users.user({ name: "link-holder" });
   await openDoc(ctx, anon, up.docId, { k });
-  const ah = await anon.download("Download the HTML");
+  const ah = await anon.download("HTML");
   assert.equal(sha(ah.bytes), sha(Buffer.from(entries["index.html"])), "the link holder's HTML download is the entry's bytes");
   const viaKey = anon.log.requests.find((r) => /\/content\/~[^/]+\//.test(r.url) && r.url.endsWith("/index.html") && r.status === 200);
   assert.ok(viaKey, "the link holder's download went through /content/~<k>/");
@@ -1374,7 +1377,7 @@ scenario("A17.4b an anonymous holder of an unlisted link is offered the Markdown
   ctx.step(`the anonymous link holder's More menu, read for up to ${LINK_MENU_SETTLE_MS} ms`);
   const anon = await ctx.users.user({ name: "link-holder" });
   await openDoc(ctx, anon, md.docId, { k });
-  const offered = await memberDownloads(anon, "Download the Markdown source");
+  const offered = await memberDownloads(anon, "Markdown source");
   ctx.ev.json("menu", offered);
   assert.deepEqual(offered.labels, [...MD_DOWNLOADS], "the link holder is offered the Markdown source and bundle permitted by the content and download endpoints");
   await privateAgain(ctx, owner, md.docId);
@@ -1426,15 +1429,15 @@ scenario("A17.5 marking is the owner's alone: POST /marking is 200 for the owner
   assert.deepEqual(rules, { ownerDoc: "DENY", editorDoc: "DENY", ownerDefault: "ALLOW", editorOwnDefault: "ALLOW", editorOnOwnersDefault: "DENY" }, "Firestore rules on the two marking layers");
   assert.deepEqual((await readDoc(target, `docs/${docId}`)).marking, want, "the rules refusals changed nothing");
 
-  ctx.step("menus: the owner's has Marking on exports…, the editor's does not, once each has the document's record (Activity shows)");
+  ctx.step("menus: the owner's has Marking on exports…, the editor's does not, once each has the document's record (Activity… shows)");
   const [o, e] = await Promise.all([signedIn(ctx, accounts[0], "owner"), signedIn(ctx, editorAcct, "editor")]);
   await Promise.all([openDoc(ctx, o, docId), openDoc(ctx, e, docId)]);
-  // DocViewer.tsx lists "This document"'s Activity, and the owner's Share…,
-  // Marking… and Forks…, only once doc.meta has arrived: a menu read before it
-  // would show the editor no marking entry for the wrong reason.
+  // viewer/menu.ts lists Activity…, and the owner's Marking on exports…, only
+  // once doc.meta has arrived: a menu read before it would show the editor no
+  // marking entry for the wrong reason.
   const menuWithRecord = (u) => eventually(async () => {
     const { labels } = await u.moreMenu();
-    if (!labels.includes("Activity")) throw new Error(`${u.name}'s menu has no record yet: ${JSON.stringify(labels)}`);
+    if (!labels.includes("Activity…")) throw new Error(`${u.name}'s menu has no record yet: ${JSON.stringify(labels)}`);
     return labels;
   }, { timeout: 60_000, interval: 1_000, message: "the menu shows the document's record" });
   const [oMenu, eMenu] = [await menuWithRecord(o), await menuWithRecord(e)];

@@ -12,7 +12,7 @@
 - **Pictures** are framed placeholders saying what goes there, `[Photo: the south roof face, from the survey]`. No raster images, no screenshots of real products, no device frames.
 - **Check:** each screen renders at exactly its size with nothing cut off at the bottom; dark mode reads; no word or logo of a real product appears.
 - **Replace every example detail:** Brightrow, Halden Solar Co-op, the people, jobs, addresses and dates.
-- **Hand over:** the person downloads every screen as a PNG from ⋮ → Download images (one image, or all in a zip). Say the logo is the design's sample mark unless their own design is applied.
+- **Hand over:** the person downloads every screen as a PNG from ⋮ → Download → Images (one image, or all in a zip). Say the logo is the design's sample mark unless their own design is applied.
 - **Offer next:** a feature brief for what the screens are for, or the Mobile app screens template for the phone version.
 
 </making-a-document>

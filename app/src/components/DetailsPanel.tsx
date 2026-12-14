@@ -17,13 +17,14 @@ import type { DocMeta, DocVersion, PublicDoc } from "../types";
 
 /**
  * Opened from the version chip, which says the short form ("v7 · 6 min"),
- * and from the More menu. A member sees the record: created, updated, any
- * unsaved draft, and every version with who published it and through what.
+ * and from the More menu, which calls it "Details and versions…" for a member.
+ * A member sees the record: created, updated, any unsaved draft, and every
+ * version with who published it and through what, each a link that opens it.
  * A reader without an account record sees what the public mirror says: how
  * long it is and when it was updated, never by whom (SPEC §17).
  *
- * The More menu's Versions list stays as the quick switcher it is; this is
- * where a version's story is told.
+ * This is the one list of versions: the More menu lists none of its own
+ * (ADR 0057).
  */
 
 const ORIGIN: Record<string, string> = { upload: "uploaded", edit: "published from the editor", fork: "made as a fork" };

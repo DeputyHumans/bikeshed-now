@@ -6,7 +6,7 @@
  * worth something only as an image of that size. A document says which of
  * its elements are artboards with `data-artboard="1080x1350"` (an `x` or a
  * `×`), and names each with `data-title` or a heading. The viewer pages
- * through them as slides, and "Download images…" renders each at its size.
+ * through them as slides, and Images…, under Download in ⋮, renders each at its size.
  *
  * The attribute is the document's own, like `class="slide"`: it is not one
  * of Bikeshed's decorations, which are stripped by value (`brand/dom.ts`).

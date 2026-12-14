@@ -1614,12 +1614,17 @@ function statusList(name, what, expect) {
 /** The viewer's More menu (app/src/components/MoreMenu.tsx): its trigger, and the menu it opens. */
 const MORE_TRIGGER = '.viewer-toolbar [aria-label="More actions"]';
 const MORE_MENU = '[role="menu"][aria-label="More actions"]';
+/** The row that goes back out of a submenu, there only while one is on show; the menu is then named for the submenu (ADR 0057). */
+const MENU_BACK = '[role="menu"] .menu-back';
+/** The open menu while it shows the submenu named `label`. */
+const submenuOf = (label) => `[role="menu"][aria-label="${label.replace(/["\\]/g, "\\$&")}"]`;
 
 /**
  * In the page, in one read: the open More menu as groups, or null when it is
  * not open. A group is a heading (`.menu-label`) and the items under it until
  * the next separator or heading; items under no heading are a group whose
- * heading is null (app/src/components/Menu.tsx).
+ * heading is null (app/src/components/Menu.tsx). A row that opens a submenu
+ * is marked `submenu: true`; the row back out of one is not read.
  */
 function readMoreMenu(sel) {
   const menu = document.querySelector(sel);
@@ -1635,21 +1640,57 @@ function readMoreMenu(sel) {
       start((el.textContent ?? "").trim());
     } else if (el.classList.contains("menu-sep")) {
       cur = null;
-    } else if (el.getAttribute("role") === "menuitem") {
+    } else if (el.getAttribute("role") === "menuitem" && !el.classList.contains("menu-back")) {
       if (!cur) start(null);
       cur.items.push({
         label: (el.textContent ?? "").trim(),
         disabled: el.disabled === true || el.getAttribute("aria-disabled") === "true",
         reason: el.getAttribute("title"),
+        ...(el.getAttribute("aria-haspopup") === "menu" ? { submenu: true } : {}),
       });
     }
   }
   return groups;
 }
 
-/** Open the More menu unless it is open (its trigger is a toggle); resolves its locator. */
+/** Into the More menu's submenu `label`, from its top, and the menu once it shows it. */
+async function enterSubmenu(user, label, timeout) {
+  await user.page.locator(MORE_MENU).first().locator('[role="menuitem"][aria-haspopup="menu"]').filter({ hasText: exactText(label) }).first().click({ timeout });
+  const sub = user.page.locator(submenuOf(label)).first();
+  await sub.waitFor({ state: "visible", timeout });
+  return sub;
+}
+
+/** Back out of whichever submenu is on show, to the More menu's top. */
+async function leaveSubmenu(user, timeout) {
+  await user.page.locator(MENU_BACK).first().click({ timeout });
+  await user.page.locator(MORE_MENU).first().waitFor({ state: "visible", timeout });
+}
+
+/**
+ * The open More menu, every row of it: its own groups as readMoreMenu reads
+ * them, then one group per submenu, headed by the row that opens it and marked
+ * `submenu: true`, read by going into it and back. Null when it is not open.
+ * Leaves it open at its top.
+ */
+async function readMoreMenuDeep(user, timeout) {
+  const top = await user.page.evaluate(readMoreMenu, MORE_MENU);
+  if (!top) return null;
+  const groups = [...top];
+  for (const row of top.flatMap((g) => g.items).filter((i) => i.submenu && !i.disabled)) {
+    await enterSubmenu(user, row.label, timeout);
+    const inside = (await user.page.evaluate(readMoreMenu, submenuOf(row.label))) ?? [];
+    groups.push({ heading: row.label, submenu: true, items: inside.flatMap((g) => g.items) });
+    await leaveSubmenu(user, timeout);
+  }
+  return groups;
+}
+
+/** Open the More menu at its top unless it is open (its trigger is a toggle); resolves its locator. */
 async function openMoreMenu(user, timeout) {
   const menu = user.page.locator(MORE_MENU).first();
+  // Open inside a submenu, it is named for that: back out rather than press the toggle shut.
+  if (await user.page.locator(MENU_BACK).first().isVisible().catch(() => false)) await leaveSubmenu(user, timeout);
   if (!(await menu.isVisible().catch(() => false))) {
     await user.page.locator(MORE_TRIGGER).first().click({ timeout });
     await menu.waitFor({ state: "visible", timeout });
@@ -1659,6 +1700,7 @@ async function openMoreMenu(user, timeout) {
 
 /** Close the More menu if it is open: Escape, or, when focus is where the menu does not listen, its trigger. */
 async function closeMoreMenu(user, timeout) {
+  if (await user.page.locator(MENU_BACK).first().isVisible().catch(() => false)) await leaveSubmenu(user, timeout);
   const menu = user.page.locator(MORE_MENU).first();
   if (!(await menu.isVisible().catch(() => false))) return;
   await user.page.keyboard.press("Escape");
@@ -4468,13 +4510,16 @@ export class User {
    * {groups: [{heading, items: [{label, disabled, reason}]}], labels}.
    * `heading` is null for items under no heading, `reason` an item's title (a
    * disabled item's explanation) or null, and `labels` every item's label in
-   * order. Opens the menu if it is closed, and leaves it closed.
+   * order. A row that opens a submenu is marked `submenu: true`, and after the
+   * menu's own groups comes one per submenu, headed by that row's label and
+   * marked `submenu: true` too (ADR 0057). Opens the menu if it is closed, and
+   * leaves it closed.
    */
   async moreMenu({ timeout = 15_000 } = {}) {
     let groups = null;
     try {
       await openMoreMenu(this, timeout);
-      groups = await this.page.evaluate(readMoreMenu, MORE_MENU);
+      groups = await readMoreMenuDeep(this, timeout);
     } finally {
       await closeMoreMenu(this, timeout).catch(() => undefined);
     }
@@ -4483,10 +4528,10 @@ export class User {
   }
 
   /**
-   * The labels of the More menu's items under `heading` (".menu-label", such
-   * as "Download" or "Versions"), in order, up to the next separator or
-   * heading; null when the menu has no such heading, [] when it has nothing
-   * under it. Leaves the menu closed.
+   * The labels of the More menu's items under `heading`, in order: the rows of
+   * the submenu it names, such as "Download" or "Settings", or the items under
+   * a ".menu-label" heading up to the next separator or heading; null when the
+   * menu has neither, [] when it has nothing under it. Leaves the menu closed.
    */
   async menuGroup(heading, { timeout = 15_000 } = {}) {
     if (typeof heading !== "string" || heading === "") throw new Error(`${this.name}: menuGroup takes a heading, got ${JSON.stringify(heading)}`);
@@ -4497,25 +4542,29 @@ export class User {
 
   /**
    * Choose the item labelled exactly `label` in the More menu (opening it
-   * unless it is open) and wait for the menu to close. An item that is not
-   * there throws with what the menu offers; a disabled one throws with its
-   * reason, and neither is pressed (Playwright's click would wait for a
-   * disabled item to become enabled). Resolves the item {label, disabled,
-   * reason, heading}.
+   * unless it is open), at its top or inside a submenu, which it goes into
+   * first, and wait for the menu to close. An item that is not there throws
+   * with what the menu offers; a disabled one throws with its reason, and so
+   * does a row that only opens a submenu, and none is pressed (Playwright's
+   * click would wait for a disabled item to become enabled). Resolves the item
+   * {label, disabled, reason, heading}, `heading` the submenu's for a row in one.
    */
   async chooseMenu(label, { timeout = 15_000 } = {}) {
     if (typeof label !== "string" || label === "") throw new Error(`${this.name}: chooseMenu takes an item's label, got ${JSON.stringify(label)}`);
     const menu = await openMoreMenu(this, timeout);
-    const groups = (await this.page.evaluate(readMoreMenu, MORE_MENU)) ?? [];
-    const items = groups.flatMap((g) => g.items.map((i) => ({ ...i, heading: g.heading })));
-    const item = items.find((i) => i.label === label);
-    if (!item || item.disabled) {
+    const groups = (await readMoreMenuDeep(this, timeout)) ?? [];
+    const items = groups.flatMap((g) => g.items.map((i) => ({ ...i, heading: g.heading, in: g.submenu ? g.heading : null })));
+    const found = items.find((i) => i.label === label && !i.submenu) ?? items.find((i) => i.label === label);
+    if (!found || found.disabled || found.submenu) {
       await closeMoreMenu(this, timeout).catch(() => undefined);
-      if (!item) throw new Error(`${this.name}: the More menu has no "${label}" (it offers ${items.map((i) => JSON.stringify(i.label)).join(", ") || "nothing"})`);
-      throw new Error(`${this.name}: "${label}" in the More menu is disabled${item.reason ? ` (${JSON.stringify(item.reason)})` : ""}`);
+      if (!found) throw new Error(`${this.name}: the More menu has no "${label}" (it offers ${items.map((i) => JSON.stringify(i.label)).join(", ") || "nothing"})`);
+      if (found.submenu) throw new Error(`${this.name}: "${label}" in the More menu opens a submenu; choose one of its rows`);
+      throw new Error(`${this.name}: "${label}" in the More menu is disabled${found.reason ? ` (${JSON.stringify(found.reason)})` : ""}`);
     }
-    await menu.locator('[role="menuitem"]').filter({ hasText: exactText(label) }).first().click({ timeout });
-    await menu.waitFor({ state: "detached", timeout });
+    const { in: inside, ...item } = found;
+    const at = inside ? await enterSubmenu(this, inside, timeout) : menu;
+    await at.locator('[role="menuitem"]').filter({ hasText: exactText(label) }).first().click({ timeout });
+    await at.waitFor({ state: "detached", timeout });
     return item;
   }
 

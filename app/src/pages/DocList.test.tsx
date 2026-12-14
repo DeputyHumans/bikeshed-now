@@ -1113,8 +1113,8 @@ describe("GitHub sync from a folder", () => {
       await openFolderAt("/folder/kid", [root(), kid()].map((f) => ({ ...f, ...theirs })), [doc]);
       await waitFor(() => expect(link()).not.toBeNull());
       expect(link()!.getAttribute("href")).toBe("https://github.com/acme/handbook/tree/main/docs/Q1");
-      expect(actionsOf()).toEqual(expect.arrayContaining(["View on GitHub ↗", "Edit on GitHub ↗", "History on GitHub ↗"]));
-      fireEvent.click(screen.getByRole("menuitem", { name: "View on GitHub ↗" }));
+      expect(actionsOf().filter((t) => /on GitHub/.test(t ?? ""))).toEqual(["Open on GitHub ↗"]);
+      fireEvent.click(screen.getByRole("menuitem", { name: "Open on GitHub ↗" }));
       expect(opened).toHaveBeenCalledWith("https://github.com/acme/handbook/blob/main/docs/Q1/plan.md", "_blank", "noopener,noreferrer");
     });
 
@@ -1127,7 +1127,7 @@ describe("GitHub sync from a folder", () => {
       await openFolderAt("/folder/plans", [root(), mine], [doc]);
       await waitFor(() => expect(link()).not.toBeNull());
       expect(link()!.getAttribute("href")).toBe("https://github.com/acme/handbook/tree/main/docs");
-      expect(actionsOf()).toEqual(expect.arrayContaining(["View on GitHub ↗", "Edit on GitHub ↗", "History on GitHub ↗"]));
+      expect(actionsOf().filter((t) => /on GitHub/.test(t ?? ""))).toEqual(["Open on GitHub ↗"]);
       fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
       expect(menuItems()).toEqual(["Rename…", "Move…", "Folder design…", "Move to Trash"]);
       cleanup();
@@ -1137,34 +1137,34 @@ describe("GitHub sync from a folder", () => {
       expect(menuItems()).toEqual(["Rename…", "Move…", "Folder design…", "Move to Trash"]);
     });
 
-    it("sends a held loose page's View on GitHub to the page itself, not a picture that sorts before it in there", async () => {
+    it("sends a held loose page's Open on GitHub to the page itself, not a picture that sorts before it in there", async () => {
       serve({ available: true });
       const held = sent({ state: "held", reason: "changed-on-github", detail: ["docs/Q1/a.png"], there: ["docs/Q1/a.png", "docs/Q1/plan.md"] });
       await openFolderAt("/folder/kid", [root(), kid()], [held]);
       await waitFor(() => expect(link()).not.toBeNull());
-      expect(actionsOf()).toEqual(expect.arrayContaining(["View on GitHub ↗", "Edit on GitHub ↗", "History on GitHub ↗"]));
-      fireEvent.click(screen.getByRole("menuitem", { name: "View on GitHub ↗" }));
+      expect(actionsOf().filter((t) => /on GitHub/.test(t ?? ""))).toEqual(["Open on GitHub ↗"]);
+      fireEvent.click(screen.getByRole("menuitem", { name: "Open on GitHub ↗" }));
       expect(opened).toHaveBeenCalledWith("https://github.com/acme/handbook/blob/main/docs/Q1/plan.md", "_blank", "noopener,noreferrer");
     });
 
     const sent = (o: object = {}) => docMeta({ docId: "d1", title: "Plan", ownerEmail: "me@example.com", folderId: "kid", sync: { root: "plans", conn: "c1", state: "synced", path: "docs/Q1/plan.md", sent: true, ...o } } as Partial<DocMeta>);
 
-    it("lists View, Edit and History on GitHub for a document sent there, each opening beside", async () => {
+    it("lists one Open on GitHub for a document sent there, opening its page beside, GitHub's Edit and History a click on from it", async () => {
       serve({ available: true });
       await openFolderAt("/folder/kid", [root(), kid()], [sent()]);
       await waitFor(() => expect(link()).not.toBeNull());
-      const items = actionsOf();
-      expect(items).toEqual(expect.arrayContaining(["View on GitHub ↗", "Edit on GitHub ↗", "History on GitHub ↗"]));
-      fireEvent.click(screen.getByRole("menuitem", { name: "History on GitHub ↗" }));
-      expect(opened).toHaveBeenCalledWith("https://github.com/acme/handbook/commits/main/docs/Q1/plan.md", "_blank", "noopener,noreferrer");
+      expect(actionsOf().filter((t) => /on GitHub/.test(t ?? ""))).toEqual(["Open on GitHub ↗"]);
+      fireEvent.click(screen.getByRole("menuitem", { name: "Open on GitHub ↗" }));
+      expect(opened).toHaveBeenCalledWith("https://github.com/acme/handbook/blob/main/docs/Q1/plan.md", "_blank", "noopener,noreferrer");
     });
 
-    it("lists no Edit for a path that is not a page, and nothing at all for a document never sent or with no file there", async () => {
+    it("opens a directory document's directory, and lists nothing for a document never sent or with no file there", async () => {
       serve({ available: true });
       await openFolderAt("/folder/kid", [root(), kid()], [sent({ path: "docs/Q1/deck" })]);
       await waitFor(() => expect(link()).not.toBeNull());
-      expect(actionsOf()).toEqual(expect.arrayContaining(["View on GitHub ↗", "History on GitHub ↗"]));
-      expect(screen.queryByRole("menuitem", { name: "Edit on GitHub ↗" })).toBeNull();
+      expect(actionsOf().filter((t) => /on GitHub/.test(t ?? ""))).toEqual(["Open on GitHub ↗"]);
+      fireEvent.click(screen.getByRole("menuitem", { name: "Open on GitHub ↗" }));
+      expect(opened).toHaveBeenCalledWith("https://github.com/acme/handbook/blob/main/docs/Q1/deck", "_blank", "noopener,noreferrer");
       cleanup();
       for (const never of [{ sent: undefined }, { state: "held", reason: "changed-on-github", there: [] }, { state: "held", reason: "removed-on-github" }]) {
         // Ready once the header shows for a document GitHub has; then the one under test takes its place in the list.

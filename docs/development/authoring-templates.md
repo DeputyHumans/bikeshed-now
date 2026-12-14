@@ -66,13 +66,13 @@ A `deck.json` holds the deck's `title`, `description` and `slides`, each with a 
 
 ### Artboards: posts, ads and screens
 
-A social post, an ad or an app screen is an artboard: an element with `data-artboard="<width>x<height>"` in CSS pixels and a `data-title`, drawn at exactly that size (SPEC §6d, ADR 0047). Two or more are read as slides, and page like them only when each fits the reader's window, which at their exact size they seldom do; ⋮ → Download images gives each as a PNG of its size either way.
+A social post, an ad or an app screen is an artboard: an element with `data-artboard="<width>x<height>"` in CSS pixels and a `data-title`, drawn at exactly that size (SPEC §6d, ADR 0047). Two or more are read as slides, and page like them only when each fits the reader's window, which at their exact size they seldom do; ⋮ → Download → Images gives each as a PNG of its size either way.
 
 - Keep a set's artboards siblings in one parent, and size their type in pixels relative to the artboard, never to the window.
 - Follow D-62: text at least 32 px for every 1080 px of width, nothing that matters in the outer 5 per cent, a story's top 14 per cent and bottom 20 per cent clear. On a phone screen, body text is 16 px and labels at least 12 px; in a web app, body at least 14 px.
 - Around the artboards, a short heading and notes for the person: what each is for and where it goes, styled like any page.
 - On paper, each artboard on a page of its own, whole, scaled to fit if it must be.
-- Its making part tells the agent never to change an artboard's size, because each size is a platform's, and tells the person the images come from ⋮ → Download images.
+- Its making part tells the agent never to change an artboard's size, because each size is a platform's, and tells the person the images come from ⋮ → Download → Images.
 
 ### A method: `METHOD.md`
 
