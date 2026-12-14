@@ -1,7 +1,7 @@
 --- a/app/src/viewer/useInlineEditor.ts
 +++ b/app/src/viewer/useInlineEditor.ts
-@@ -148,3 +148,3 @@
-     const MO = doc.defaultView?.MutationObserver ?? MutationObserver;
--    const placeholders = new MO(() => markGeneratedContainers(doc));
-+    const placeholders = new MO(() => {});
+@@ -253,4 +253,3 @@
+       for (const r of records) r.addedNodes.forEach(noteNewSections);
+-      markGeneratedContainers(doc);
+     });
      placeholders.observe(body, { subtree: true, childList: true, characterData: true });
