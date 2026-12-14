@@ -50,7 +50,7 @@
       "missing docs/:id/versions/:id"
     ],
     [
-      "object gs://acme-prod.example/docs/q3-memo/v3",
+      "object gs://demo-acme.example/docs/q3-memo/v3",
       "object gs://:id"
     ],
     [
