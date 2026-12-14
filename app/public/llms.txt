@@ -267,7 +267,7 @@ Every command takes `--json`, and where a command takes `<id>` it also takes the
 
 **Templates and design systems.** A design system or template must work on any host with nothing but its own files: never make it depend on, or tell an agent to use, a particular tool, command, path or account, and never assume whoever uses it has the tools or access you had. Write placeholders in square brackets, such as [client] or [date], never in angle brackets, which Markdown and HTML read as tags. A design system or template may hold any files in any folders; its AGENTS.md says what each one Bikeshed does not read itself is for. `bs-design` has all three in full.
 
-**Scripts run only once a person trusts the document.** Everything you publish is sandboxed, like a browser upload, until a person trusts it in the app: its owner for every reader, or any reader for their own browser. A token cannot. Every new version sandboxes it again, so when you revise a document whose scripts matter, say that it needs trusting again; and if it depends on its scripts, say so in its text, and in a `<noscript>`.
+**Scripts run only once a person trusts the document.** Everything you publish is sandboxed, like a browser upload, until a person trusts it in the app: a deployment's superadmin who owns it, for every reader, or any reader for their own browser. A token cannot. Every new version sandboxes it again, so when you revise a document whose scripts matter, say that it needs trusting again; and if it depends on its scripts, say so in its text, and in a `<noscript>`.
 
 **Dates and links.** A document with a date becomes private when it passes, within the hour, and the date is cleared; the people it was shared with, by name or through a folder, keep it, and nothing is deleted. Ask its owner for one that went private; never republish its content as a new document. An unlisted document is read with its link's key: pass `k` on every call about it, or the whole link in place of the id from a shell. `bs-share` has the rest.
 
@@ -285,4 +285,4 @@ Everything done through a token is stamped with what you are, derived from the c
 
 This is what makes it reasonable to give an agent write access at all: a reviewer can always tell which feedback came from a person, and an owner can always see what an agent did.
 
-You may also send `X-Bikeshed-Client` and `X-Bikeshed-Agent` headers naming yourself. They are stored and displayed **as self-reported**: no badge implies they were verified. Send them anyway: they are what makes an activity feed readable six months later.
+You may also send `X-Bikeshed-Client` and `X-Bikeshed-Agent` headers naming yourself; the CLI sends both, and `BIKESHED_AGENT` sets the second. They are stored and displayed **as self-reported**: no badge implies they were verified. Send them anyway: they are what makes an activity feed readable six months later.
