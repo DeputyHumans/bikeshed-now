@@ -29,7 +29,7 @@
  */
 
 import { AGENTS_RULE_GUARD, AGENTS_RULE_SHORT } from "../lib/agentsRule";
-import { WATCH_CONVENTION_SHORT } from "../lib/conventions";
+import { ASSETS_CONVENTION_SHORT, FILES_CONVENTION_SHORT, WATCH_CONVENTION_SHORT } from "../lib/conventions";
 import * as admin from "firebase-admin";
 import type { Request } from "firebase-functions/v2/https";
 import type { Response } from "express";
@@ -73,7 +73,9 @@ export const SERVER_INFO = { name: "bikeshed", version: "0.54.0" };
  * to it, because a host that defers tool schemas shows these instructions and a
  * client that drops them shows every description (ADR 0056). Watching what it
  * publishes or updates is in it too (lib/conventions.ts), because a connector
- * may be all an agent has. A test pins both budgets.
+ * may be all an agent has, and so are a page's files beside it and what a
+ * design system's or template's own files are for (ADR 0058). A test pins
+ * both budgets.
  */
 export const INSTRUCTIONS =
   "Bikeshed is where this person publishes documents for other people to read and comment on. " +
@@ -86,6 +88,8 @@ export const INSTRUCTIONS =
   "file it where only your person can read it or where they said, ask before filing where others can, and tell them where it went and who can read it. " +
   "To revise, read the source with get_document (as: \"source\") and send update_document only what changed, with the baseVersion you read; " +
   "if a newer version is current, read it again, never write over it. " +
+  FILES_CONVENTION_SHORT + " " +
+  ASSETS_CONVENTION_SHORT + " " +
   WATCH_CONVENTION_SHORT + " " +
   "Each comment comes with its passage: reply_to_comment and resolve_thread before you publish the revision, or suggest_edit if you may only suggest.";
 

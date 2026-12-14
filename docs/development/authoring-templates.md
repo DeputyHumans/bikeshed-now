@@ -19,6 +19,7 @@ A folder whose root holds a `DESIGN.md` in the [DESIGN.md format](https://github
 | `effects.css` | Optional. What the format has no words for: one `:root` block of the effect properties (`--shadow-1`…`3`, `--gradient-brand`, `--gradient-surface`, `--gradient-accent`, `--surface-raised`, `--backdrop`, `--glow`, `--rule-weight`, `--rule-style`, `--display-case`, `--logo`, `--logo-on-primary`, `--logo-dark`, `--pattern`, `--ornament`, `--motion-enter`, `--motion-ambient`, `--initial-letter`), one dark block under `@media (prefers-color-scheme: dark)`, and `@keyframes bs-…` moving only opacity, transform, filter or background-position. Every value is checked against its property's grammar (SPEC §25); anything else is an error that blocks the design |
 | `specimen.json` | Optional. The words the design's page shows its poster and its work saying (a landing page, a dashboard, three phone screens, posts and ads, a newsletter, a letter, an invoice and three slides): `business`, `tagline`, `headline`, `paragraph`, `quote` (a line from the document, never attributed to a person), `figure`, `figureLabel`, `cta`, up to four `items` of `{label, amount}` and `total`, each plain text with a length cap (SPEC §25). A field that fails is a warning, and neutral words stand in for it. A key starting with `$` is not a field, so a built-in carries its licence line as `"$comment"`. Every built-in has one, its figures adding up and its words passing the copy rules |
 | `graphics/*.svg` | Optional. Patterns, ornaments and logo variants an `effects.css` names with `url("graphics/….svg")`, under the same rules as the logo |
+| Anything else | Optional, in any folder: reference pictures, sample photographs, data. Kept with the design, shown on its page by nothing and reaching no document; an agent reads it by its path, a picture as an image. Its `AGENTS.md` says what each is for (below) |
 
 Name the type roles the vocabulary reads: `display-lg … label-sm` (Material's fifteen: `display`, `headline`, `title`, `body`, `label`, each `lg`, `md`, `sm`), or at least `headline-lg`, `body-md` and `label-md`; the rest are derived. Name colours by role: `primary`, `on-primary`, `secondary`, `on-secondary`, `tertiary`, `neutral`, `surface`, `on-surface`, `surface-variant`, `on-surface-variant`, `outline`, `error`, and the same under `dark.`. Reference colours from components, or the library reports them orphaned; colours the vocabulary reads are exempt.
 
@@ -93,6 +94,10 @@ Most built-ins need none: a picture still to be supplied is a bracketed placehol
 ### Portable, always
 
 A design system or template is applied on other hosts, by other agents, with tools you will never see, so it must work anywhere with nothing but its own files. Never make it depend on, or tell an agent to use, a particular tool, command, script, file path, plugin, connector, model or account, of the machine you make it on or of any other, and never assume whoever applies or uses it has the tools or access you had. Say what to do and what to check, not which tool does it, and ship everything it needs, its fonts, graphics and stylesheets included, as its own files.
+
+### Files of its own
+
+A design system or template may hold any files, in any folders, beside those Bikeshed reads: reference pictures, sample photographs, icons, data. Say in its AGENTS.md, a template's in its making part, what each of them is for and how an agent uses it, one line for a file or a folder of like files, because whoever applies it sees only its files and what its AGENTS.md says about them. A template's are copied into every document made from it, all but its page, `AGENTS.md`, `METHOD.md` and `_design/`; a design's stay with it (SPEC §25, §26, ADR 0058).
 
 ### Placeholders in square brackets
 

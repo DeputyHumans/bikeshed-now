@@ -17,6 +17,7 @@ Find the job, fetch its procedure, and follow it step by step.
 | Make a template, from a document or from scratch | https://<deployment>/skills/bs-design/references/templates.md |
 | Improve a template from its comments | below |
 | Review a design system or template, or build a page with no template and no design | https://<deployment>/skills/bs-design/references/design-rules.md |
+| What a design system or template holds, and how its files travel | https://<deployment>/skills/bs-publish/references/files.md |
 
 ## AGENTS.md comes first
 
@@ -27,6 +28,8 @@ A template's `AGENTS.md` has two parts, each between its tags on lines of their 
 ## Portable, always
 
 A design system or template is applied on other hosts, by other agents, with tools you will never see, so it must work anywhere with nothing but its own files. Never make it depend on, or tell an agent to use, a particular tool, command, script, file path, plugin, connector, model or account, of the machine you make it on or of any other, and never assume whoever applies or uses it has the tools or access you had. Say what to do and what to check, not which tool does it, and ship everything it needs, its fonts, graphics and stylesheets included, as its own files. A template's AGENTS.md says where its files are ("read METHOD.md, the file beside this one"), never which tool fetches them.
+
+A design system or template may hold any files, in any folders, beside those Bikeshed reads: reference pictures, sample photographs, icons, data. Say in its AGENTS.md, a template's in its making part, what each of them is for and how an agent uses it, one line for a file or a folder of like files, because whoever applies it sees only its files and what its AGENTS.md says about them.
 
 Write a template's placeholders in square brackets, such as [client], [date] or [Your logo], in its page and in its AGENTS.md alike, and never in angle brackets: Markdown and HTML read `<client>` as a tag, so the word does not show, and an edit in the browser adds a closing tag after it.
 

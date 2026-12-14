@@ -4,7 +4,7 @@
 import { isStoredLayout, storedFiles, versionObjectKey, versionStorageIdentity } from "../../lib/storage";
 import { AGENTS_FILE, readInstructions, templateAgentsWarnings } from "../../lib/instructions";
 import { AGENTS_RULE, AGENTS_RULE_CREATE, AGENTS_RULE_FOLLOW } from "../../lib/agentsRule";
-import { FILES_CONVENTION_SHORT, PLACEHOLDER_CONVENTION_SHORT, PORTABLE_CONVENTION_SHORT, SLIDES_CONVENTION_SHORT, UPDATE_CONVENTION_SHORT, WATCH_CONVENTION_SHORT } from "../../lib/conventions";
+import { ASSETS_CONVENTION_SHORT, FILES_CONVENTION_SHORT, PLACEHOLDER_CONVENTION_SHORT, PORTABLE_CONVENTION_SHORT, SLIDES_CONVENTION_SHORT, UPDATE_CONVENTION_SHORT, WATCH_CONVENTION_SHORT } from "../../lib/conventions";
 import * as admin from "firebase-admin";
 import { FieldPath } from "firebase-admin/firestore";
 import { mutationVersion, originOf, selectedVersion } from "../../lib/versions";
@@ -78,8 +78,8 @@ const FILES_SCHEMA = {
   description:
     "Files beside the page, at the relative paths it references them by: every picture, stylesheet, script and font it uses, never inlined in it as data: or base64. " +
     "Text files (css, js, mjs, json, svg, vtt, txt, csv, md, html, xml) go as text, as you would write them inline. " +
-    "Binary files (png, jpg, gif, webp, avif, ico, woff2, pdf, audio, video) go as base64, without a data: prefix. " +
-    "Up to 10 MB in all; anything larger is a folder for bikeshed publish.",
+    "Binary files (png, jpg, gif, webp, avif, ico, fonts, pdf, audio, video) go as base64, without a data: prefix. " +
+    "Up to 10 MB in all; anything larger, or of another type, is a folder for bikeshed publish.",
   items: {
     type: "object",
     required: ["path", "content"],
@@ -559,14 +559,16 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
             "template: publish this as a template, into the Templates space (a folder of templates, or its root). It may load nothing from another site. " +
             "Give it an AGENTS.md in two parts, each between its tags on lines of their own: <making-a-document> (what to ask, what never to invent, " +
             "the shape to keep; it stays with the template) and <working-on-the-document> (the lean AGENTS.md every document made from it starts with). " +
-            "Without them it is still made, and the result's `warnings` say what is missing. " + PLACEHOLDER_CONVENTION_SHORT,
+            "Without them it is still made, and the result's `warnings` say what is missing. Every file but its page, AGENTS.md, METHOD.md and _design/ is copied into each document made from it. " +
+            PLACEHOLDER_CONVENTION_SHORT + " " + ASSETS_CONVENTION_SHORT,
         },
         format: {
           type: "string",
           enum: ["markdown", "html", "design"],
           description:
-            "Default markdown. design: content is a DESIGN.md with tokens in its front matter, and `files` may add VOICE.md, AGENTS.md, " +
-            "fonts/ with fonts/fonts.css, and logo/. Bikeshed compiles it and writes its page; the result's `checks` are what its checks found, to fix and publish again.",
+            "Default markdown. design: content is a DESIGN.md with tokens in its front matter, and `files` may add VOICE.md, AGENTS.md, effects.css, specimen.json, " +
+            "fonts/ with fonts/fonts.css, logo/, the graphics effects.css names, and any other file, which is kept and reaches no document. " +
+            "Bikeshed compiles it and writes its page; the result's `checks` are what its checks found, to fix and publish again. " + ASSETS_CONVENTION_SHORT,
         },
         files: FILES_SCHEMA,
         folder: {

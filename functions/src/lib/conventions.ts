@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// The conventions every agent-facing text states word for word: a page's files beside it, speaker notes, how a deck is marked up and sized, a portable design system or template, a template's placeholders, what an update keeps and watching for comments (SPEC §6, §19, §24, §25, §26).
+// The conventions every agent-facing text states word for word: a page's files beside it, speaker notes, how a deck is marked up and sized, a portable design system or template and what its own files are for, a template's placeholders, what an update keeps and watching for comments (SPEC §6, §19, §24, §25, §26).
 
 /**
  * How a page carries its pictures, stylesheets, scripts and fonts. Each one
@@ -84,6 +84,24 @@ export const PORTABLE_CONVENTION =
 /** The same in one sentence: the publishing tools' descriptions and a design's brief. */
 export const PORTABLE_CONVENTION_SHORT =
   "A design system or template must work on any host with nothing but its own files: never make it depend on, or tell an agent to use, a particular tool, command, path or account, and never assume whoever uses it has the tools or access you had.";
+
+/**
+ * What a design system or template may hold beside the files Bikeshed reads,
+ * and how an agent that applies it learns what each is for (SPEC §25, §26,
+ * ADR 0058). Bikeshed names no folder for references or samples: the item's
+ * own AGENTS.md says. Stated in full by the bs-design skill, its design-system
+ * and template references, the files reference of bs-publish and the developer
+ * guide; in short by publish_document, the MCP instructions, a design's brief
+ * and the CLI's help.
+ */
+export const ASSETS_CONVENTION =
+  "A design system or template may hold any files, in any folders, beside those Bikeshed reads: reference pictures, sample photographs, icons, data. " +
+  "Say in its AGENTS.md, a template's in its making part, what each of them is for and how an agent uses it, one line for a file or a folder of like files, " +
+  "because whoever applies it sees only its files and what its AGENTS.md says about them.";
+
+/** The same in one sentence: publish_document, the MCP instructions, a design's brief and the CLI's help. */
+export const ASSETS_CONVENTION_SHORT =
+  "A design system or template may hold any files in any folders; its AGENTS.md says what each one Bikeshed does not read itself is for.";
 
 /**
  * How a template marks what its user fills in. Angle brackets are a tag to

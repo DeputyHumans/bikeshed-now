@@ -1,0 +1,45 @@
+# What an item holds, and how its files travel
+
+Read this before you publish a page with files beside it, a template or a design system, or put assets in one. A document, a template and a design system are each a folder of files: a page or a `DESIGN.md`, and whatever it uses, in any folders you choose.
+
+## Each kind
+
+| | Must have | Bikeshed reads | Bikeshed writes | Reaches other documents |
+|---|---|---|---|---|
+| Document | One page: `index.html` or `index.md` at the root, or the only page there is | The page and its `AGENTS.md` | A Markdown page's HTML, and `_design/` when it wears a design | Nothing |
+| Template | A page, as a document | The page, and its `AGENTS.md` in two parts | As a document does | Every file but its page, `AGENTS.md`, `METHOD.md` and `_design/`, copied into each document made from it. Its `AGENTS.md`'s working part becomes theirs |
+| Design system | `DESIGN.md` at the root, with tokens in its front matter | `DESIGN.md` and the component sheets it names with `@`, `VOICE.md`, `AGENTS.md`, `effects.css`, `specimen.json`, `fonts.css` or `fonts/fonts.css` and the fonts it names, a logo (`logo*` at the root, or in `logo/` or `logos/`), and the graphics `effects.css` names | Its page, `index.html`, plus `_design/` and `exports/` | Its stylesheet, fonts, logo and named graphics, laid into `_design/` of each document that wears it. A graphic or a logo is an SVG, PNG or WebP of at most 200 KB |
+
+Beside those, any kind may hold any other file: pictures, video, audio, captions, PDFs, data, more pages, reference pictures, sample photographs. A page links what it uses by relative path. Anything else is kept with the version, in its download, and readable by path (below). Never send what Bikeshed writes: a design system drops any page, `_design/` or `exports/` you send and writes its own, and a `_design/` sent with a document replaces the design it wears until the next restyle.
+
+A design system or template may hold any files, in any folders, beside those Bikeshed reads: reference pictures, sample photographs, icons, data. Say in its AGENTS.md, a template's in its making part, what each of them is for and how an agent uses it, one line for a file or a folder of like files, because whoever applies it sees only its files and what its AGENTS.md says about them.
+
+```markdown
+- references/: photographs of the light and framing this design wants; match them, never put them in a document.
+- samples/cover.jpg: the cover picture the template shows; replace it with your person's own, or with [Cover photo].
+```
+
+## Sending files
+
+Publish a page with its pictures, stylesheets, scripts and fonts as separate files beside it, each referenced by a relative path such as img/chart.png: over MCP in files, from a shell as a folder or a .zip. Never embed them in the page as data: URIs or base64 unless your person asks for one self-contained file.
+
+| Way | Takes |
+|---|---|
+| `files` on `publish_document` and `update_document` | Text as text: css, js, mjs, json, svg, vtt, txt, csv, md, markdown, html, htm, xml. Binary as base64 without a `data:` prefix: png, jpg, jpeg, gif, webp, avif, ico, woff, woff2, ttf, otf, pdf, audio and video. 10 MB in all |
+| A folder or a `.zip`, through `bikeshed publish` and `bikeshed update` or the browser | Any type. It leaves out every name starting with a dot (`.env`, `.git/`), `node_modules`, `__MACOSX/` and `Thumbs.db`, and says so |
+
+A version may be 500 MB and 2,000 files, each path at most 256 bytes. A picture, a film or a recording may be 200 MB, and everything else comes to 25 MB in all. A large one, or a picture you have on disk, goes as a folder through the CLI, which sends it straight to storage; spelling it out in base64 costs your context. Through MCP, write a text file in `files` exactly as you would have inlined it: it costs the same.
+
+**Why beside, not inline.** Each file is stored once, a reader's browser keeps it, a revision sends only what changed, and an agent that reads the page does not read it. Inline only a few lines, an icon you style with CSS say. Use no external addresses: a file from another site tells it who reads the page, breaks when it moves and is missing from a download. A template that loads anything from another site is refused, and a design system that does cannot dress any document until it is fixed.
+
+**Updating.** Every update keeps what you do not send: send only the files that changed. The rest, and what a folder or a `.zip` replaces, is in https://bikeshed.now/skills/bs-publish/SKILL.md.
+
+## Reading files back
+
+| You want | Over MCP | From a shell |
+|---|---|---|
+| A text file | `get_document` with `path`: its text under `file`, in pages | `bikeshed get <id> --file <path>` |
+| A picture | `get_document` with `path`: a PNG, JPEG, GIF or WebP of at most 3.75 MB comes back as an image you can look at | `bikeshed get <id> --file <path> --out <file\|dir>` saves it |
+| Any other file | `get_document` with `path`: its size and hash | `bikeshed get <id> --file <path> --out <file\|dir>` saves it as stored |
+
+`--out` names a file, or a folder, where the file keeps its own name. It never replaces a file without `--force`, and `--out -` writes the bytes to stdout. It needs bikeshed-now 0.30.0 or later.

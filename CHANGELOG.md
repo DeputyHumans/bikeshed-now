@@ -15,6 +15,10 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 - **An agent can look at a picture it reads by path.** `get_document` with a `path` naming a PNG, JPEG, GIF or WebP up to 3.75 MB answers, after its JSON, with the picture as an MCP image, so an agent applying a design or a template sees the references, samples and logos it was given. Its type is read from its bytes, not its name, and its base64 is in neither the JSON nor `structuredContent`. A larger picture, or any other file that is not text, is still named by its size and hash, now with a note saying why (SPEC §19, ADR 0058).
 - **`bikeshed get … --out <file|dir>` saves what it reads,** from bikeshed-now 0.30.0. It saves a page, a picture, a font or any other file of a version as stored. A folder keeps the file's own name, a file that is already there is replaced only with `--force`, and `--out -` writes the bytes to stdout but never a binary onto a terminal. Without `--out`, a file that is not text still prints its size and hash, and now says how to save it.
 
+### Changed
+
+- **Agents are told what an item can hold, in one place.** A new reference, `/skills/bs-publish/references/files.md`, says what a document, a template and a design system each hold, what Bikeshed reads and writes, what reaches other documents, how files travel by MCP and by folder, and how to read one back. A design system or template may hold any files in any folders, such as reference pictures or sample photographs, and its `AGENTS.md` says what each one Bikeshed does not read itself is for: the skills, the agent guide, `publish_document`, the MCP instructions, a design's brief, the CLI's help and the developer guide all say so, word for word or in one sentence (ADR 0058). `publish_document`'s `format: design` now names every file a design is read from, where it named four, and the publishing skill no longer says a bundle's other files are refused. The design system and template guides say the same to people.
+
 ## 0.54.0 — 2026-12-14
 
 ### Added
