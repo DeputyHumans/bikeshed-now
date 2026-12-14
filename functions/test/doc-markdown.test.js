@@ -184,7 +184,7 @@ test("a document's instructions for agents come first at its .md address, in fro
   const line = r.body.split("\n").find((l) => l.startsWith("brief: "));
   assert.ok(line, "a brief line in the front matter");
   const brief = JSON.parse(line.slice("brief: ".length));
-  assert.ok(brief.startsWith("This has instructions for agents, its AGENTS.md at v1. Read and follow them before you create, change, comment on or suggest an edit to it."));
+  assert.ok(brief.startsWith("This has instructions for agents, its AGENTS.md at v1, below. AGENTS.md comes first."));
   assert.ok(brief.includes(AGENTS_RULE), "with the rule");
   assert.ok(brief.endsWith(AGENTS.trim()), "and the instructions as written");
   assert.equal(afterFrontMatter(r.body), SOURCE, "the Markdown after it is the author's, byte for byte");

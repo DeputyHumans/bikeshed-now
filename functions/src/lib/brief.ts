@@ -15,7 +15,7 @@ export const CLI_PACKAGE = "bikeshed-now@latest";
  * connection reads them before the item, as `get_document` returns them (§26).
  */
 export function instructionsBrief(agents: string, version: string): string {
-  return `This has instructions for agents, its AGENTS.md at ${version}. Read and follow them before you create, change, comment on or suggest an edit to it. ${AGENTS_RULE}\n\n${agents.trim()}`;
+  return `This has instructions for agents, its AGENTS.md at ${version}, below. ${AGENTS_RULE}\n\n${agents.trim()}`;
 }
 
 /**
@@ -30,7 +30,7 @@ export function templateBrief(input: { origin: string; id: string; title: string
     `This is a template, "${input.title}", to make a new document from${input.description ? `: ${input.description}` : "."}`,
     `1. Check you are connected to Bikeshed: call list_templates, or run \`npx -y ${CLI_PACKAGE} templates\`. If you cannot, tell your person how to connect, from ${input.origin}/llms.txt, and stop there.`,
     "2. Ask your person what the template needs, and never invent anything about them, their clients or their numbers." + (making ? ` The template's own instructions for making a document:\n${making}` : ""),
-    `3. Write the page as the template's own, below, with your person's facts in place of its example, then publish it in one call: publish_document with template "${input.id}", a title and the page as content; or \`npx -y ${CLI_PACKAGE} publish page.${"md|html"} --template ${input.id}\`. It is filed in their Documents, in the folder they name, wears that folder's design unless one is chosen, and starts with the template's instructions for documents made from it.`,
+    `3. Write the page as the template's own, below, with your person's facts in place of its example, then publish it in one call: publish_document with template "${input.id}", a title and the page as content; or \`npx -y ${CLI_PACKAGE} publish page.${"md|html"} --template ${input.id}\`. It is filed in their Documents, in the folder they name, wears the design chosen for it, else that folder's, else the template's, and starts with the template's instructions for documents made from it.`,
     "4. Ask who should read it, offering \"Anyone with the link\" with a date it turns private, and give your person its address.",
     AGENTS_RULE,
   ].join("\n\n");
@@ -40,7 +40,7 @@ export function templateBrief(input: { origin: string; id: string; title: string
 export function designBrief(input: { origin: string; id: string; title: string; description: string | null }): string {
   return [
     `This is a design system, "${input.title}"${input.description ? `: ${input.description}` : "."} What follows is its DESIGN.md.`,
-    `To dress a document in it, publish with design "${input.id}" (publish_document, or \`--design ${input.id}\`), set it on a folder of documents with set_folder_design so everything published there wears it, or restyle a document with update_document design "${input.id}". A Markdown document always can; an HTML page once it is design-aware, as ${input.origin}${DESIGN_AWARE_PATH} says. A document keeps its look until it is restyled, and a restyle waits until its threads are resolved and its suggestions decided: Bikeshed lays the design's files into it at _design/. ${UPDATE_CONVENTION_SHORT}`,
+    `To dress a document in it, publish with design "${input.id}" (publish_document, or \`--design ${input.id}\`), set it on a folder of documents with set_folder_design so everything published there wears it, or, when your person asks, restyle a document with update_document design "${input.id}". A Markdown document always can; an HTML page once it is design-aware, as ${input.origin}${DESIGN_AWARE_PATH} says. A document keeps its look until it is restyled; a restyle waits until its threads are resolved and its suggestions decided, and lays the design's files into it at _design/. ${UPDATE_CONVENTION_SHORT}`,
     `To change the design, publish a new version of its DESIGN.md with a note saying what changed. ${PORTABLE_CONVENTION_SHORT} ${ASSETS_CONVENTION_SHORT} Connect from ${input.origin}/llms.txt.`,
     AGENTS_RULE,
   ].join("\n\n");
