@@ -39,6 +39,30 @@ export const TEXT_EXTENSIONS = new Set([
 /** The most an agent's `files` may decode to, in all. Larger media go through the CLI with a folder. */
 export const AGENT_FILES_BYTES = 10 * 1024 * 1024;
 
+/**
+ * The largest picture handed to an agent as an image when it reads one by
+ * path (SPEC §19, ADR 0058): 5 MB once in base64, the most a model's API takes
+ * for one image.
+ */
+export const AGENT_PICTURE_BYTES = 3.75 * 1024 * 1024;
+
+/** The pictures a model can look at, by the extension a path names them with. */
+export const PICTURE_EXTENSIONS = new Set(["png", "jpg", "jpeg", "gif", "webp"]);
+
+/**
+ * A picture's type as its bytes say it, or null when they are none of the
+ * four a model reads: the name is not trusted, because bytes sent as an image
+ * that are not one make the model's whole turn fail, not just this file.
+ */
+export function pictureType(data: Buffer): "image/png" | "image/jpeg" | "image/gif" | "image/webp" | null {
+  if (data.length >= 8 && data.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return "image/png";
+  if (data.length >= 3 && data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff) return "image/jpeg";
+  const head = data.subarray(0, 6).toString("latin1");
+  if (head === "GIF87a" || head === "GIF89a") return "image/gif";
+  if (data.length >= 12 && data.subarray(0, 4).toString("latin1") === "RIFF" && data.subarray(8, 12).toString("latin1") === "WEBP") return "image/webp";
+  return null;
+}
+
 const STRICT_BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
 
 function extensionOf(rel: string): string {

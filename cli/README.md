@@ -129,7 +129,7 @@ bikeshed publish page.html --template <template-id> --title "Acme invoice"
 
 A design never changes what is already made. `bikeshed restyle <id> <design|none>` publishes a new version with only its design changed; like `commit`, it waits until the review's threads are resolved, and prints the refusal when they are not. `bikeshed folder-design <folder> <design|none>` sets the design that documents published into a folder wear from then on, its subfolders too. `bikeshed mkdir <name> --space templates`, or `--space designs`, makes a folder in that space.
 
-`bikeshed get <id> --file AGENTS.md` prints one file of a version. A file that is not text prints its size and SHA-256 instead. A template whose instructions send an agent to a method, as the meeting-notes analyses do, keeps it beside them: `bikeshed get <template-id> --file METHOD.md`. It is never copied into a document made from the template.
+`bikeshed get <id> --file AGENTS.md` prints one file of a version. A file that is not text prints its size and SHA-256 instead, unless `--out` saves it: `bikeshed get <id> --file references/mood.png --out refs/` saves `refs/mood.png` as stored. `--out` saves whatever `get` reads, the page with `--source` too; a folder keeps the file's own name, a file that is already there is replaced only with `--force`, and `--out -` writes the bytes to stdout. A template whose instructions send an agent to a method, as the meeting-notes analyses do, keeps it beside them: `bikeshed get <template-id> --file METHOD.md`. It is never copied into a document made from the template.
 
 `--note "<line>"` on `publish`, `update`, `commit` or `restyle` says what the version is, in one line of up to 200 characters, shown wherever the version is listed.
 

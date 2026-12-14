@@ -15,6 +15,21 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 - **The connect window offers what GitHub has, instead of asking for names.** With no repository to list it says so, with one button that gives access. Create a new one opens GitHub's own page filled in with the folder's name, and finds the repository afterwards. The branch is chosen from a list, or New branch… starts one when you connect. Each folder goes in the whole repository, a folder it has, or a new one. GitHub's pages open in a tab of their own, and what you chose is still there when you come back.
 - **Connecting to GitHub can start a new branch, or an empty repository.** `connect` and `preview` take `newBranch: { from }`, and a repository with no commit yet is taken as empty. The branch, or the repository's first commit, is made only when Connect is pressed and nothing refuses, and one left by a connect that failed is used when it is tried again. The App still asks for no administration permission, so a repository is made on GitHub's own page.
 - **`POST /github` lists a repository's branches and a branch's folders,** `branches` and `folders`, for the account that proved it can push to the repository, so the connect window can offer them instead of asking for a name.
+- **An agent can look at a picture it reads by path.** `get_document` with a `path` naming a PNG, JPEG, GIF or WebP up to 3.75 MB answers, after its JSON, with the picture as an MCP image, so an agent applying a design or a template sees the references, samples and logos it was given. Its type is read from its bytes, not its name, and its base64 is in neither the JSON nor `structuredContent`. A larger picture, or any other file that is not text, is still named by its size and hash, now with a note saying why (SPEC §19, ADR 0058).
+- **`bikeshed get … --out <file|dir>` saves what it reads,** from bikeshed-now 0.30.0. It saves a page, a picture, a font or any other file of a version as stored. A folder keeps the file's own name, a file that is already there is replaced only with `--force`, and `--out -` writes the bytes to stdout but never a binary onto a terminal. Without `--out`, a file that is not text still prints its size and hash, and now says how to save it.
+
+### Fixed
+
+- **After Disconnect, the GitHub… window says the folder is disconnected.** It went on showing the repository, the pair and Disconnect…, with a small line beneath, so it read as still connected. It now says Disconnecting… while it works and then that it is over and that nothing was deleted, with only Done left. A folder taken out beside others loses its arrows and its link.
+- **A commit that only moves a file names who moved it,** where it said "someone in Bikeshed", when the document's change log says who renamed its file or moved it.
+- **The check for branch rules answers for a private repository on GitHub's free plan,** where GitHub answers 403 and the check failed.
+- **Opening a collapsible section while editing is no longer saved as an edit.** A browser keeps a section's state in the page, so a section opened to change a line in it, or by the viewer to show a highlight, was saved open, and everyone editing with you saw it open. Each section now keeps the state it was written with.
+- **Download and Settings in the viewer's ⋮ stay open.** Going into either made the browser report a scroll that moved nothing, and the menu closed on it as it would on a real one. It now closes only once the page has moved.
+
+## 0.54.0 — 2026-12-14
+
+### Added
+
 - **A menu can drill into a submenu, one level deep.** A row that opens one ends in a chevron and is announced as opening a menu. Choosing it, or → on it, replaces the list with its rows under a row that goes back, named for where you are; ←, Escape or that row goes back onto it, and Escape at the top closes the menu as before. It works the same with a mouse, a keyboard and a finger, keeps its width on the way in, and is placed again so a menu opened upward stays by its button. A menu also no longer draws a separator first, last or beside another (ADR 0057).
 
 ### Changed
@@ -24,13 +39,6 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 - **⋮ no longer repeats what the bar shows.** Share… is left out where Share is a button, Fork… where Fork is, on a phone wherever the row has room for them, and Forks… is the fork chip's. On a phone, Forks… is now listed for a document that has been forked, not only for one that is a fork.
 - **A synced document has one Open on GitHub ↗,** in the viewer and on its card, where View, Edit and History on GitHub ↗ were three. GitHub's own page has its Edit and History buttons, and a synced folder's header already said Open on GitHub ↗ (SPEC §27).
 - **Rows that open a dialog say so.** Fork…, Activity… and Copy the template… end in an ellipsis like the others.
-
-### Fixed
-
-- **After Disconnect, the GitHub… window says the folder is disconnected.** It went on showing the repository, the pair and Disconnect…, with a small line beneath, so it read as still connected. It now says Disconnecting… while it works and then that it is over and that nothing was deleted, with only Done left. A folder taken out beside others loses its arrows and its link.
-- **A commit that only moves a file names who moved it,** where it said "someone in Bikeshed", when the document's change log says who renamed its file or moved it.
-- **The check for branch rules answers for a private repository on GitHub's free plan,** where GitHub answers 403 and the check failed.
-- **Opening a collapsible section while editing is no longer saved as an edit.** A browser keeps a section's state in the page, so a section opened to change a line in it, or by the viewer to show a highlight, was saved open, and everyone editing with you saw it open. Each section now keeps the state it was written with.
 
 ## 0.53.1 — 2026-12-14
 

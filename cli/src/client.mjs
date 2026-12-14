@@ -152,14 +152,20 @@ export async function uploadBytes(origin, token, bytes, filename, { title, folde
  * read, key and expiry checks.
  */
 export async function fetchSource(origin, token, { id, version, sourceFile, k }) {
-  const path = [id, version, ...String(sourceFile).split("/")].map(encodeURIComponent).join("/");
+  return fetchFile(origin, token, { id, version, path: sourceFile, k }, (status) =>
+    `${id} is longer than one response, and reading the rest failed (${status}). Nothing was printed.`);
+}
+
+/**
+ * One file of a version, as the bytes stored, for `get --out` (SPEC §19).
+ * A video's or a recording's address answers with a link to it, which fetch
+ * follows; a picture, a font or a PDF is streamed.
+ */
+export async function fetchFile(origin, token, { id, version, path, k }, failed = (status) => `${id}: reading ${path} failed (${status}). Nothing was saved.`) {
+  const at = [id, version, ...String(path).split("/")].map(encodeURIComponent).join("/");
   const query = k ? `?${new URLSearchParams({ k })}` : "";
-  const res = await fetch(`${origin}/content/${path}${query}`, { headers: headers(token) });
-  if (!res.ok) {
-    throw new CliError(
-      `${id} is longer than one response, and reading the rest failed (${res.status}). Nothing was printed.`,
-    );
-  }
+  const res = await fetch(`${origin}/content/${at}${query}`, { headers: headers(token) });
+  if (!res.ok) throw new CliError(failed(res.status));
   return Buffer.from(await res.arrayBuffer());
 }
 

@@ -4,7 +4,7 @@
 
 import { parseArgs } from "node:util";
 import { existsSync, mkdirSync, readFileSync, statSync, watch, writeFileSync } from "node:fs";
-import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { createInterface } from "node:readline/promises";
 
 import { CONFIG_PATH, readConfig, resolveAuth, writeConfig } from "./config.mjs";
@@ -13,6 +13,7 @@ import {
   VERSION,
   callTool,
   exchangeCode,
+  fetchFile,
   fetchSkill,
   fetchSource,
   listSkills,
@@ -84,7 +85,9 @@ const USAGE = `bikeshed ${VERSION} — publish and revise documents
   bikeshed get <id> [--version <v>]    print a version: an HTML document as a
                                        Markdown reading for agents, --source
                                        for the HTML as published, --file <path>
-                                       for one file of it, such as AGENTS.md
+                                       for one file of it, such as AGENTS.md;
+                                       --out <file|dir> saves it instead, a
+                                       picture or a font too
   bikeshed versions <id>               list published history (--all for every page)
   bikeshed comments <id>               unresolved feedback, with its anchored text
                                        (--version <v> for an earlier version's)
@@ -266,8 +269,12 @@ Options
   --space <space>        with templates: templates or designs; with mkdir or
                          publish: documents, templates or designs
   --file <path>          with get: one file of the version; a binary one
-                         prints its size and SHA-256 instead; with rename:
-                         a synced document's new file name
+                         prints its size and SHA-256 unless --out saves it;
+                         with rename: a synced document's new file name
+  --out <file|dir>       with get: save what it reads there, as stored, rather
+                         than print it; a folder keeps the file's own name;
+                         - writes it to stdout
+  --force                with get --out: replace a file that is already there
   --reason <text>        with reject: why, for the suggestion's author
   --prefix <text>        with suggest: words just before a passage that repeats
   --suffix <text>        with suggest: words just after it
@@ -876,9 +883,12 @@ async function get(flags, [ref]) {
   if (!ref) fail("usage: bikeshed get <id> [--source]");
   const file = valueOf(flags, "file", "usage: bikeshed get <id> --file <path>");
   if (file !== undefined && flags.source) fail("--file reads one file of the version and --source its page: give one");
+  const dest = valueOf(flags, "out", "usage: bikeshed get <id> [--file <path>] --out <file|dir|->");
+  if (flags.force && dest === undefined) fail("--force replaces the file --out names: give --out");
+  if (dest === "-" && flags.json) fail("--out - writes the file to stdout, where --json would go: give one");
   const { origin, token } = resolveAuth(flags);
   const doc = docArgs(ref, flags);
-  if (file !== undefined) return getFile(flags, ref, doc, file, { origin, token });
+  if (file !== undefined) return getFile(flags, ref, doc, file, { origin, token }, dest);
   const result = await callTool(origin, token, "get_document", { ...doc, ...(flags.source ? { as: "source" } : {}) });
   // Its instructions for agents come before its content, as get_document puts
   // them (SPEC §26), and on stderr, so stdout stays the page a revision edits.
@@ -895,6 +905,7 @@ async function get(flags, [ref]) {
       text += page.markdown ?? "";
     }
     const { nextOffset: _next, ...rest } = result;
+    if (dest !== undefined) return save(flags, dest, `${doc.id}.md`, Buffer.from(text, "utf8"), { ...rest, truncated: false }, false);
     out(flags.json, { ...rest, truncated: false, markdown: text }, () => {
       process.stdout.write(text);
       process.stderr.write(`A Markdown reading made for agents, not the source. \`bikeshed get ${ref} --source\` prints the original.\n`);
@@ -913,11 +924,49 @@ async function get(flags, [ref]) {
         k: doc.k,
       })
     : null;
+  if (dest !== undefined) {
+    const { source: _source, nextOffset: _next, ...rest } = result;
+    return save(flags, dest, basename(result.sourceFile ?? "index.html"), whole ?? Buffer.from(result.source ?? "", "utf8"), { ...rest, truncated: false }, false);
+  }
   out(
     flags.json,
     whole ? { ...result, truncated: false, source: whole.toString("utf8") } : result,
     () => process.stdout.write(whole ?? result.source),
   );
+}
+
+/**
+ * Where `get --out` puts what it read: `-` is stdout; a folder that is there,
+ * or a path ending in a separator, takes the file under its own name, as `cp`
+ * does; any other path is the file itself.
+ */
+function outTarget(dest, name) {
+  if (dest === "-") return "-";
+  const folder = dest.endsWith("/") || dest.endsWith(sep) || (existsSync(dest) && statSync(dest).isDirectory());
+  return folder ? join(dest, name) : dest;
+}
+
+/**
+ * Write what `get` read where --out says (SPEC §19), never over a file that is
+ * there unless --force, and never a binary onto a terminal. A folder that is
+ * not there yet is made.
+ */
+function save(flags, dest, name, bytes, meta, binary) {
+  const target = outTarget(dest, name);
+  if (target === "-") {
+    if (binary && process.stdout.isTTY) fail(`${name} is not text: redirect --out - to a file, or give --out <file|dir>`);
+    process.stdout.write(bytes);
+    return;
+  }
+  mkdirSync(dirname(target), { recursive: true });
+  try {
+    writeFileSync(target, bytes, { flag: flags.force ? "w" : "wx" });
+  } catch (e) {
+    if (e?.code === "EEXIST") fail(`${target} is already there; --force replaces it`);
+    if (e?.code === "EISDIR") fail(`${target} is a folder; end --out with / to save into it`);
+    throw e;
+  }
+  out(flags.json, { ...meta, savedTo: target, bytes: bytes.length }, () => console.log(`Saved ${name} to ${target}, ${bytes.length} bytes.`));
 }
 
 /** A document's AGENTS.md, when it has one, ahead of the document, on stderr. */
@@ -934,13 +983,19 @@ function printInstructions(agents) {
  * every page of it from the first page's version; any other file as its size
  * and hash, because bytes are not something to print in a terminal.
  */
-async function getFile(flags, ref, doc, path, { origin, token }) {
+async function getFile(flags, ref, doc, path, { origin, token }, dest) {
   const first = await callTool(origin, token, "get_document", { ...doc, path });
+  // Saved, it is the bytes stored, read as a browser reads them, text or not.
+  if (dest !== undefined && (first.binary || typeof first.file === "string")) {
+    const bytes = await fetchFile(origin, token, { id: doc.id, version: first.version, path: first.path ?? path, k: doc.k });
+    const { file: _file, nextOffset: _next, ...meta } = first;
+    return save(flags, dest, basename(first.path ?? path), bytes, { ...meta, truncated: false }, !!first.binary);
+  }
   if (first.binary) {
     out(flags.json, first, () => {
       const size = typeof first.size === "number" ? `${first.size} bytes` : "size unknown";
       console.log(`${first.path ?? path}  ${size}${first.sha256 ? `  sha256 ${first.sha256}` : ""}`);
-      process.stderr.write(`Not printed, because it is not a text file. \`bikeshed open ${ref}\` opens the document, where its files can be downloaded.\n`);
+      process.stderr.write(`Not printed, because it is not a text file. \`bikeshed get ${ref} --file ${first.path ?? path} --out <file|dir>\` saves it.\n`);
     });
     return;
   }
@@ -1947,6 +2002,8 @@ const ONLY_WITH = {
   facets: ["templates"],
   in: ["templates"],
   file: ["get", "rename"],
+  out: ["get"],
+  force: ["get"],
   address: ["rename"],
   note: ["suggest", "revise", "publish", "update", "commit", "restyle"],
   from: ["mv"],
@@ -2009,6 +2066,8 @@ const OPTIONS = {
   "as-template": { type: "boolean" },
   space: { type: "string" },
   file: { type: "string" },
+  out: { type: "string" },
+  force: { type: "boolean" },
   facets: { type: "string" },
   in: { type: "string" },
 };

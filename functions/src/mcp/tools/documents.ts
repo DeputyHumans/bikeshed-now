@@ -27,7 +27,7 @@ import {
 import { readBinding } from "../../lib/design/apply";
 import { filedIn, listedIn } from "../../lib/audience";
 import { extractBundle, type BundleEntry, type ExtractedBundle } from "../../lib/bundle";
-import { decodeAgentFiles, TEXT_EXTENSIONS, type PageSlots } from "../../lib/files";
+import { AGENT_PICTURE_BYTES, decodeAgentFiles, PICTURE_EXTENSIONS, pictureType, TEXT_EXTENSIONS, type PageSlots } from "../../lib/files";
 import { BAD_DOC_ID, isValidDocId, kindOf, resolveFolderTarget, slugify, SPACE_NAME } from "../../lib/folders";
 import { forkDocument, lineageFor } from "../../lib/fork";
 import { pagePath, publishNewDocument, reviseDocument, versionNote } from "../../lib/publish";
@@ -66,6 +66,7 @@ import {
   loadDocForRead,
   refuseIfFrozen,
   recordApiRead,
+  withContent,
   withReaderAddress,
   lineageForAgent,
   designChoice,
@@ -335,7 +336,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
           type: "string",
           description:
             "One file of the version instead of its page, by its path, e.g. VOICE.md, fonts/fonts.css or img/chart.svg: " +
-            "a text file comes back as text under `file`, paged like a source; any other file as its size and hash.",
+            `a text file comes back as text under \`file\`, paged like a source; a PNG, JPEG, GIF or WebP up to ${AGENT_PICTURE_BYTES / 1024 / 1024} MB as an image you can look at; any other file as its size and hash.`,
         },
         k: {
           type: "string",
@@ -386,7 +387,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
       const extension = path ? (path.split(".").pop() ?? "").toLowerCase() : "";
       if (path && !TEXT_EXTENSIONS.has(extension)) {
         const listed = isStoredLayout(v) ? storedFiles(id, v).find((f) => f.rel === path) : undefined;
-        return {
+        const meta = {
           id: id,
           ...agents,
           ...withReaderAddress({}, { id, data }, args.version === undefined ? undefined : versionId, str(args, "k") || undefined),
@@ -395,6 +396,24 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
           binary: true,
           ...(listed ? { size: listed.size, sha256: listed.sha256 } : {}),
         };
+        // A picture comes back as one too, so an agent can look at a reference
+        // or a sample it was given (ADR 0058); anything else is named by its size.
+        const mb = `${AGENT_PICTURE_BYTES / 1024 / 1024} MB`;
+        if (!PICTURE_EXTENSIONS.has(extension)) {
+          return { ...meta, note: "Only a PNG, JPEG, GIF or WebP comes back as an image. From a shell, bikeshed get with --file and --out saves any file." };
+        }
+        const tooLarge = { ...meta, note: `Larger than ${mb}, so not shown as an image. From a shell, bikeshed get with --file and --out saves it.` };
+        if ((listed?.size ?? 0) > AGENT_PICTURE_BYTES) return tooLarge;
+        let bytes: Buffer;
+        try {
+          [bytes] = await bucket.file(fileKey as string).download();
+        } catch {
+          throw new Error(`could not read ${path} of version "${versionId}"`);
+        }
+        if (bytes.length > AGENT_PICTURE_BYTES) return { ...tooLarge, size: bytes.length };
+        const mimeType = pictureType(bytes);
+        if (!mimeType) return { ...meta, size: bytes.length, note: `${path} is not a PNG, JPEG, GIF or WebP by its bytes, whatever its name says, so it is not shown as an image.` };
+        return withContent({ ...meta, size: bytes.length, image: mimeType }, [{ type: "image", data: bytes.toString("base64"), mimeType }]);
       }
       const loadSource = async () => {
         try {

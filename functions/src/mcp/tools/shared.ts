@@ -155,6 +155,31 @@ export interface ToolDefinition {
   run: (ctx: ToolContext, args: Record<string, unknown>) => Promise<unknown>;
 }
 
+/** A picture a tool's result carries beside its JSON, as MCP's image content. */
+export interface ImageContent {
+  type: "image";
+  data: string;
+  mimeType: string;
+}
+
+/**
+ * Where a tool's output keeps the content it adds after its JSON. A symbol, so
+ * neither the JSON text nor `structuredContent` ever holds the picture's base64.
+ */
+export const EXTRA_CONTENT: unique symbol = Symbol("extraContent");
+
+/** The output, carrying `blocks` to be answered after its JSON (`tools/call`, server.ts). */
+export function withContent<T extends object>(output: T, blocks: ImageContent[]): T {
+  Object.defineProperty(output, EXTRA_CONTENT, { value: blocks, enumerable: false });
+  return output;
+}
+
+/** The content a tool's output added, or none. */
+export function extraContent(output: unknown): ImageContent[] {
+  const blocks = output && typeof output === "object" ? (output as { [EXTRA_CONTENT]?: unknown })[EXTRA_CONTENT] : undefined;
+  return Array.isArray(blocks) ? (blocks as ImageContent[]) : [];
+}
+
 export function str(args: Record<string, unknown>, key: string): string {
   const v = args[key];
   return typeof v === "string" ? v.trim() : "";
