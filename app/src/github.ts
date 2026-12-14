@@ -27,6 +27,8 @@ export interface GitHubRepo {
 export interface Verified {
   login: string;
   repos: GitHubRepo[];
+  /** Every account the App is on that the person can use, and whether on all its repositories; none from a server before it was sent. */
+  accounts?: { login: string; all: boolean }[];
   /** GitHub had more than the server reads, 1,000 to an installation, so a repository may be missing from `repos`. */
   incomplete?: true;
 }
@@ -199,8 +201,46 @@ export function verifiedRepos(state: string): Promise<Verified> {
   return op({ op: "verified", state }, FLOW);
 }
 
-export function connect(choice: { state: string; repoId: number; branch: string; mappings: MappingChoice[] }): Promise<Connected> {
-  return op({ op: "connect", state: choice.state, repoId: choice.repoId, branch: choice.branch, mappings: choice.mappings }, FLOW);
+/** What connecting, and its preview, are asked with: `newBranch` names the branch to start `branch` from when connecting is to make it. */
+export interface ConnectChoice {
+  state: string;
+  repoId: number;
+  branch: string;
+  newBranch?: { from: string };
+  mappings: MappingChoice[];
+}
+
+const chosen = ({ state, repoId, branch, newBranch, mappings }: ConnectChoice) => ({ state, repoId, branch, ...(newBranch ? { newBranch } : {}), mappings });
+
+export function connect(choice: ConnectChoice): Promise<Connected> {
+  return op({ op: "connect", ...chosen(choice) }, FLOW);
+}
+
+/** A repository's branches, its default first. `empty`: it has no commit yet. `incomplete`: it has more than these. */
+export interface RepoBranches {
+  branches: string[];
+  defaultBranch: string;
+  empty?: true;
+  incomplete?: true;
+}
+
+export function repoBranches(choice: { state: string; repoId: number }): Promise<RepoBranches> {
+  return op({ op: "branches", ...choice }, FLOW);
+}
+
+/** The folders a branch has, by path, less what sync never reads. */
+export interface RepoFolders {
+  folders: string[];
+  incomplete?: true;
+}
+
+export function repoFolders(choice: { state: string; repoId: number; branch: string }): Promise<RepoFolders> {
+  return op({ op: "folders", ...choice }, FLOW);
+}
+
+/** GitHub's own page for making a repository, filled in by the parameters it documents. */
+export function newRepositoryUrl(web: string, { owner, name }: { owner?: string; name: string }): string {
+  return `${web}/new?${new URLSearchParams({ ...(owner ? { owner } : {}), name, visibility: "private" })}`;
 }
 
 /** What a path holds, by what each comes into Bikeshed as, and what of the folder is the same there or goes, counted as the first passes after connecting would leave it. */
@@ -233,13 +273,13 @@ export interface PreviewRow {
 }
 
 /** What connecting these mappings would bring in, row by row, asked when Confirm opens; it writes nothing (functions/src/lib/github/connect.ts `previewMappings`). */
-export function preview(choice: { state: string; repoId: number; branch: string; mappings: MappingChoice[] }): Promise<{ rows: PreviewRow[] }> {
-  return op({ op: "preview", state: choice.state, repoId: choice.repoId, branch: choice.branch, mappings: choice.mappings }, FLOW);
+export function preview(choice: ConnectChoice): Promise<{ rows: PreviewRow[] }> {
+  return op({ op: "preview", ...chosen(choice) }, FLOW);
 }
 
-/** Whether GitHub holds pushes to this branch to rules, asked before connecting so Confirm can say so (functions/src/lib/github/connect.ts `branchRules`). */
-export function branchRules(choice: { state: string; repoId: number; branch: string }): Promise<{ rules: boolean }> {
-  return op({ op: "branch", state: choice.state, repoId: choice.repoId, branch: choice.branch }, FLOW);
+/** Whether GitHub holds pushes to this branch, and making it when it is new, to rules, asked before connecting so Confirm can say so (functions/src/lib/github/connect.ts `branchRules`). */
+export function branchRules(choice: { state: string; repoId: number; branch: string; newBranch?: true }): Promise<{ rules: boolean }> {
+  return op({ op: "branch", ...choice }, FLOW);
 }
 
 /**
@@ -502,9 +542,33 @@ export function disconnect(folderId: string): Promise<{ mappings: { folderId: st
  * a web page, never a script.
  */
 export function goToGitHub(url: string): void {
+  window.location.assign(webPage(url));
+}
+
+function webPage(url: string): string {
   const protocol = new URL(url).protocol;
   if (protocol !== "https:" && protocol !== "http:") throw new Error("That isn't an address on the web.");
-  window.location.assign(url);
+  return url;
+}
+
+/**
+ * A new tab for GitHub, opened in the click itself, since a browser refuses
+ * one opened once an answer has come back, and sent there when the address
+ * is known. False when the browser allowed no tab: the caller leaves this
+ * page for GitHub instead. GitHub's page is given no hold on this one.
+ */
+export function tabForGitHub(): { go: (url: string) => boolean; close: () => void } {
+  const tab = window.open("", "_blank");
+  if (tab) tab.opener = null;
+  return {
+    go: (url) => {
+      const to = webPage(url);
+      if (!tab || tab.closed) return false;
+      tab.location.replace(to);
+      return true;
+    },
+    close: () => tab?.close(),
+  };
 }
 
 const filled = (v: unknown): v is string => typeof v === "string" && v !== "";

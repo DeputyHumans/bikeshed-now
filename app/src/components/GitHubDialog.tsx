@@ -7,24 +7,30 @@ import {
   branchRules,
   connect,
   finishConnect,
+  GITHUB_WEB,
   goToGitHub,
   preview,
   startConnect,
   syncRootOf,
+  tabForGitHub,
   verifiedRepos,
   type Connected,
-  type GitHubRepo,
   type PreviewRow,
   type Verified,
 } from "../github";
 import { ApiError } from "../api";
 import { createFolder } from "../folders";
 import { readership } from "../templates";
-import type { FolderMeta, SyncMarker } from "../types";
+import type { FolderMeta } from "../types";
 import { liveReach } from "../visibility";
 import { folderParts, mappingParts, onGitHub, pauseWhy, stateWords } from "../workspace/sync";
 import { SPACE, kindOf, type Kind } from "../workspace/spaces";
 import { locationOf } from "../workspace/tree";
+import { chooseRepository, clearDraft, readDraft, saveDraft, suggestedPath, withRepoDefaults, type Draft, type DraftRow } from "./githubDraft";
+import { GitHubBranchField, newBranchProblem } from "./GitHubBranchField";
+import { GitHubPathField } from "./GitHubPathField";
+import { GitHubRepoStep } from "./GitHubRepoStep";
+import { useGitHubLists } from "./useGitHubLists";
 import { Icon } from "./Icon";
 import { ManageConnection } from "./GitHubManage";
 import { NEW_FOLDER, NewFolderOptions, madeFolder, newFolderName, normalPath } from "./GitHubNewFolder";
@@ -39,6 +45,13 @@ import { Modal } from "./Modal";
  * nothing the server does not check again, and shows the server's words for
  * whatever it refuses.
  *
+ * GitHub's other pages, the one that gives the App more repositories and the
+ * one that makes a repository, open in a tab of their own, since GitHub says
+ * nothing of coming back from them: this window stays, with Check again,
+ * which is the first round trip once more. What was chosen is kept in the
+ * browser meanwhile (githubDraft.ts), so whichever tab GitHub comes back to
+ * carries on with it. Nothing is made on GitHub until Connect.
+ *
  * Who can read it is asked before anything is made, side by side, because
  * syncing is sharing in both directions: a public repository shows a folder
  * to everyone, so it waits until the folder is public too.
@@ -47,19 +60,6 @@ import { Modal } from "./Modal";
  * connection, and both its progress and that view read each root's state
  * live from the workspace's folder list, which the reconciler writes.
  */
-
-/** One row of Choose: a folder of the person's, and its path in the repository. */
-export interface DraftRow {
-  folderId: string;
-  path: string;
-}
-
-/** What has been chosen so far, kept across a detour to Share. */
-export interface Draft {
-  repoId: number | null;
-  branch: string;
-  rows: DraftRow[];
-}
 
 /** Where the dialog opens. */
 export type GitHubStart =
@@ -91,8 +91,7 @@ export interface GitHubDialogProps {
 /** The server allows this many in one connect (functions/src/lib/github/connect.ts). */
 const MAX_ROWS = 20;
 const RETURN_FAILED = "GitHub didn't connect this folder: the sign-in was cancelled, or GitHub said no. You can try again.";
-const INCOMPLETE =
-  "Only the first 1,000 repositories in each account or organisation are listed. If yours isn't here, ask an organisation owner to give Bikeshed's GitHub App access to fewer repositories, or to yours alone.";
+const ONE_WHOLE = "The whole repository can sync with only one folder. Choose a folder on GitHub for each of these.";
 
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -119,16 +118,7 @@ export function GitHubDialog(props: GitHubDialogProps) {
 
 type Step = "intro" | "checking" | "choose" | "audience" | "confirm" | "progress";
 
-/** The repository and branch to start from: carried on, the root's own when adding to it, or the only one there is. */
-function withRepoDefaults(draft: Draft, repos: GitHubRepo[], adding: SyncMarker | null): Draft {
-  if (draft.repoId !== null && repos.some((r) => r.id === draft.repoId)) return draft;
-  const same = adding ? repos.find((r) => r.fullName === adding.repo) : undefined;
-  const pick = same ?? (repos.length === 1 ? repos[0] : undefined);
-  if (!pick) return { ...draft, repoId: null };
-  return { ...draft, repoId: pick.id, branch: same && adding?.branch ? adding.branch : pick.defaultBranch };
-}
-
-function ConnectFlow({ folder, folders, me, builtIn, start, onShare, onClose }: GitHubDialogProps) {
+function ConnectFlow({ folder, folders, me, builtIn, start, web = GITHUB_WEB, onShare, onClose: closed }: GitHubDialogProps) {
   // From a mapping's root, the flow adds another folder to a connection.
   const [adding] = useState(() => syncRootOf(folder));
   const [step, setStep] = useState<Step>(start.kind === "finish" || start.kind === "carryOn" ? "checking" : "intro");
@@ -142,8 +132,14 @@ function ConnectFlow({ folder, folders, me, builtIn, start, onShare, onClose }: 
   const [draft, setDraft] = useState<Draft>(() =>
     start.kind === "carryOn"
       ? start.draft
-      : { repoId: null, branch: "", rows: [adding ? { folderId: "", path: "" } : { folderId: folder.folderId, path: folder.slug ?? "" }] },
+      : ((start.kind === "finish" ? readDraft(me, folder.folderId) : null) ?? {
+          repoId: null,
+          branch: "",
+          rows: [adding ? { folderId: "", path: "", auto: true } : { folderId: folder.folderId, path: folder.slug ?? "", auto: true }],
+        }),
   );
+  // One of GitHub's pages is open in another tab, for something this window will look for once it is done.
+  const [waiting, setWaiting] = useState(false);
   const [made, setMade] = useState<Connected | null>(null);
   // What each row would bring in: null while Confirm asks, then the rows, or why it failed, which is said and gates nothing.
   const [previewed, setPreviewed] = useState<{ rows: PreviewRow[] } | { error: string; folders?: UnportableFolder[] } | null>(null);
@@ -191,14 +187,40 @@ function ConnectFlow({ folder, folders, me, builtIn, start, onShare, onClose }: 
   const nameOf = (id: string) => byId.get(id)?.name ?? "";
   const repo = proof?.repos.find((r) => r.id === draft.repoId) ?? null;
   const title = `Connect “${folder.name}” to GitHub`;
+  const onClose = () => {
+    clearDraft();
+    closed();
+  };
+
+  const confirmedBranch = draft.branch.trim();
+  // Where the new branch starts holds what the new branch will.
+  const lists = useGitHubLists(proof?.state ?? null, repo?.id ?? null, draft.from ?? confirmedBranch);
+  const empty = lists.branches.answer?.empty === true;
+  const suggest = (d: Draft): Draft => {
+    const rows = d.rows.map((r, i) => {
+      if (!r.auto || r.folderId === "") return r;
+      const path = suggestedPath(byId.get(r.folderId), lists.folders.answer ?? null, empty && i === 0);
+      return path === r.path ? r : { ...r, path };
+    });
+    return rows.some((r, i) => r !== d.rows[i]) ? { ...d, rows } : d;
+  };
+  useEffect(() => {
+    // Each path nobody has chosen yet follows what the repository turns out to have.
+    if (lists.folders.answer || empty) setDraft(suggest);
+  }, [lists.folders.answer, empty]);
+
+  useEffect(() => {
+    if (proof && (step === "choose" || step === "audience" || step === "confirm")) saveDraft(me, folder.folderId, draft);
+  }, [proof, step, draft, me, folder.folderId]);
 
   const confirming = step === "confirm" && proof !== null && repo !== null;
-  const confirmedBranch = draft.branch.trim();
+  // What is asked of a branch connecting is to make: where it starts, whatever is asked.
+  const newBranch = draft.from !== undefined ? { newBranch: { from: draft.from } } : {};
   useEffect(() => {
     if (!confirming || !proof || !repo) return;
     let live = true;
     setRules(null);
-    branchRules({ state: proof.state, repoId: repo.id, branch: confirmedBranch }).then(
+    branchRules({ state: proof.state, repoId: repo.id, branch: confirmedBranch, ...(draft.from !== undefined ? { newBranch: true as const } : {}) }).then(
       (answer) => {
         if (live) setRules(answer.rules === true);
       },
@@ -211,7 +233,7 @@ function ConnectFlow({ folder, folders, me, builtIn, start, onShare, onClose }: 
       live = false;
     };
     // Asked for the branch Confirm shows, once for each time it opens.
-  }, [confirming, proof?.state, repo?.id, confirmedBranch]);
+  }, [confirming, proof?.state, repo?.id, confirmedBranch, draft.from]);
 
   const choices = draft.rows.map((r) => ({ folderId: r.folderId, path: normalPath(r.path) }));
   const choicesKey = JSON.stringify(choices);
@@ -219,7 +241,7 @@ function ConnectFlow({ folder, folders, me, builtIn, start, onShare, onClose }: 
     if (!confirming || !proof || !repo) return;
     let live = true;
     setPreviewed(null);
-    preview({ state: proof.state, repoId: repo.id, branch: confirmedBranch, mappings: choices }).then(
+    preview({ state: proof.state, repoId: repo.id, branch: confirmedBranch, ...newBranch, mappings: choices }).then(
       (answer) => {
         if (live) setPreviewed({ rows: Array.isArray(answer?.rows) ? answer.rows : [] });
       },
@@ -233,15 +255,15 @@ function ConnectFlow({ folder, folders, me, builtIn, start, onShare, onClose }: 
     };
     // Asked for the rows Confirm shows, once for each time it opens: the dialog never mounts at Confirm, so even React's second
     // run of a mount in development never asks twice.
-  }, [confirming, proof?.state, repo?.id, confirmedBranch, choicesKey, renamed]);
+  }, [confirming, proof?.state, repo?.id, confirmedBranch, draft.from, choicesKey, renamed]);
 
-  const go = async (install: boolean) => {
+  const go = async () => {
     if (inFlight.current) return;
     inFlight.current = true;
-    setBusy(install ? "install" : "go");
+    setBusy("go");
     setError(null);
     try {
-      const { url } = await startConnect({ folderId: folder.folderId, install });
+      const { url } = await startConnect({ folderId: folder.folderId });
       // The page is leaving; the buttons stay as they are until it has.
       goToGitHub(url);
     } catch (e) {
@@ -249,6 +271,28 @@ function ConnectFlow({ folder, folders, me, builtIn, start, onShare, onClose }: 
       inFlight.current = false;
       setBusy(null);
     }
+  };
+
+  /** GitHub's page for which repositories the App may use, in a tab beside this one; in this one where the browser allows no tab. */
+  const giveAccess = async () => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setBusy("install");
+    setError(null);
+    const tab = tabForGitHub();
+    try {
+      const { url } = await startConnect({ folderId: folder.folderId, install: true });
+      if (!tab.go(url)) {
+        goToGitHub(url);
+        return;
+      }
+      setWaiting(true);
+    } catch (e) {
+      tab.close();
+      setError(messageOf(e));
+    }
+    inFlight.current = false;
+    setBusy(null);
   };
 
   // A folder renamed: what was refused is judged again, from the preview.
@@ -267,7 +311,8 @@ function ConnectFlow({ folder, folders, me, builtIn, start, onShare, onClose }: 
     setErrorNames([]);
     setErrorFolders([]);
     try {
-      const answer = await connect({ state: proof.state, repoId: repo.id, branch: draft.branch.trim(), mappings: choices });
+      const answer = await connect({ state: proof.state, repoId: repo.id, branch: confirmedBranch, ...newBranch, mappings: choices });
+      clearDraft();
       setMade(answer);
       setStep("progress");
     } catch (e) {
@@ -296,7 +341,7 @@ function ConnectFlow({ folder, folders, me, builtIn, start, onShare, onClose }: 
         wide
         onClose={onClose}
         footer={
-          <button type="button" className="btn btn-primary" disabled={busy !== null} aria-busy={busy === "go"} onClick={() => void go(false)}>
+          <button type="button" className="btn btn-primary" disabled={busy !== null} aria-busy={busy === "go"} onClick={() => void go()}>
             Continue on GitHub
           </button>
         }
@@ -435,7 +480,7 @@ function ConnectFlow({ folder, folders, me, builtIn, start, onShare, onClose }: 
   }
 
   if (step === "confirm" && repo) {
-    const branch = draft.branch.trim();
+    const branch = confirmedBranch;
     // The server answers in the request's order; a row it answered for another folder is none of this row's.
     const seen = draft.rows.map((r, i) => {
       const row = previewed && "rows" in previewed ? previewed.rows[i] : undefined;
@@ -485,7 +530,9 @@ function ConnectFlow({ folder, folders, me, builtIn, start, onShare, onClose }: 
             ) : null}
             {rules ? (
               <div className="banner banner-warn" role="status">
-                {`${branch} has protection rules. Bikeshed's App must be allowed to push to it, or the first push will be refused.`}
+                {draft.from !== undefined
+                  ? `${repo.fullName} has rules that cover ${branch}. Bikeshed's App must be allowed to make it and push to it, or GitHub will refuse.`
+                  : `${branch} has protection rules. Bikeshed's App must be allowed to push to it, or the first push will be refused.`}
               </div>
             ) : null}
           </div>
@@ -511,6 +558,8 @@ function ConnectFlow({ folder, folders, me, builtIn, start, onShare, onClose }: 
             );
           })}
         </ul>
+        {draft.from !== undefined ? <p>{`Connect creates the branch ${branch} from ${draft.from}.`}</p> : null}
+        {empty ? <p>{`${repo.fullName} is empty, so Connect makes its first commit, on ${branch}.`}</p> : null}
         <p>Changes here become commits there, and pushes there become new versions here. Comments, suggestions and sharing stay in Bikeshed.</p>
       </Modal>
     );
@@ -535,11 +584,13 @@ function ConnectFlow({ folder, folders, me, builtIn, start, onShare, onClose }: 
   ];
   // A row can always be added: with no folder free, its only choice is New folder.
   const canAdd = draft.rows.length < MAX_ROWS;
-  const ready = repo !== null && draft.branch.trim() !== "" && draft.rows.length > 0 && draft.rows.every((r) => r.folderId !== "");
+  const wholeTwice = draft.rows.length > 1 && choices.some((c) => c.path === "");
+  const badBranch = draft.from !== undefined && newBranchProblem(draft.branch, lists.branches.answer?.branches ?? []) !== null;
+  const ready = repo !== null && !draft.making && confirmedBranch !== "" && !badBranch && !wholeTwice && draft.rows.length > 0 && draft.rows.every((r) => r.folderId !== "");
   const setRow = (i: number, next: Partial<DraftRow>) => {
     // A change to the row clears its refusal of New folder.
     setNewFolder((n) => (n?.row === i && n.refused !== undefined ? null : n));
-    setDraft((d) => ({ ...d, rows: d.rows.map((r, j) => (j === i ? { ...r, ...next } : r)) }));
+    setDraft((d) => suggest({ ...d, rows: d.rows.map((r, j) => (j === i ? { ...r, ...next } : r)) }));
   };
   /**
    * New folder: an empty folder at the root of the space chosen, named after
@@ -556,7 +607,7 @@ function ConnectFlow({ folder, folders, me, builtIn, start, onShare, onClose }: 
     try {
       const made = await createFolder(name, null, SPACE[kind].param);
       setMadeHere((m) => [...m, madeFolder({ folderId: made.folderId, name: made.name || name }, kind, me)]);
-      setDraft((d) => ({ ...d, rows: d.rows.map((r, j) => (j === i ? { ...r, folderId: made.folderId } : r)) }));
+      setDraft((d) => ({ ...d, rows: d.rows.map((r, j) => (j === i ? { ...r, folderId: made.folderId, auto: undefined } : r)) }));
       setNewFolder(null);
     } catch (e) {
       setNewFolder({ row: i, refused: messageOf(e) });
@@ -564,14 +615,6 @@ function ConnectFlow({ folder, folders, me, builtIn, start, onShare, onClose }: 
       inFlight.current = false;
       setBusy(null);
     }
-  };
-  const chooseRepo = (value: string) => {
-    const picked = proof.repos.find((r) => String(r.id) === value) ?? null;
-    setDraft((d) => ({
-      ...d,
-      repoId: picked?.id ?? null,
-      branch: picked ? (adding && picked.fullName === adding.repo && adding.branch ? adding.branch : picked.defaultBranch) : d.branch,
-    }));
   };
   const fixedFirst = !adding;
 
@@ -597,122 +640,105 @@ function ConnectFlow({ folder, folders, me, builtIn, start, onShare, onClose }: 
       {error ? <ErrorBanner>{error}</ErrorBanner> : null}
       <h3>Where it syncs</h3>
       <p className="caption">Signed in to GitHub as @{proof.login}.</p>
-      {proof.repos.length === 0 ? (
-        <p>Bikeshed's GitHub App isn't on any repository you can push to yet. “Can't see your repository?” installs it, and brings you back here.</p>
+      <GitHubRepoStep
+        folder={folder}
+        proof={proof}
+        web={web}
+        draft={draft}
+        onChoose={(picked) => setDraft((d) => chooseRepository(d, picked, adding))}
+        onMaking={(making) => {
+          setWaiting(false);
+          setDraft((d) => ({ ...d, making }));
+        }}
+        trips={{ busy: busy !== null, access: () => void giveAccess(), check: () => void go(), waiting, waitNow: () => setWaiting(true) }}
+      />
+      {repo && !draft.making ? (
+        <>
+          <GitHubBranchField repo={repo} draft={draft} branches={lists.branches} again={lists.again} onChange={(next) => setDraft((d) => ({ ...d, from: undefined, ...next }))} />
+          <div className="field">
+            <span className="field-label">Folders, each with its place in the repository</span>
+            {draft.rows.map((row, i) => {
+              const name = nameOf(row.folderId);
+              const first = i === 0 && fixedFirst;
+              const refused = newFolder?.row === i ? newFolder.refused : undefined;
+              return (
+                <Fragment key={i}>
+                  <div className="field-row">
+                    <select
+                      // `.input` shares `.select`'s look, and takes the row's share of its width rather than a line of its own.
+                      className="input"
+                      aria-label={`Folder ${i + 1}`}
+                      value={row.folderId}
+                      disabled={busy === "folder"}
+                      aria-busy={busy === "folder" && newFolder?.row === i}
+                      onChange={(e) => {
+                        const value = e.target.value;
+                        if (value.startsWith(NEW_FOLDER)) {
+                          void makeFolder(i, value.slice(NEW_FOLDER.length) as Kind);
+                          return;
+                        }
+                        setRow(i, { folderId: value });
+                      }}
+                    >
+                      {first ? null : <option value="">Choose a folder</option>}
+                      {(first ? firstOptions() : optionsFor(i)).map((o) => (
+                        <option key={o.f.folderId} value={o.f.folderId}>
+                          {o.label}
+                        </option>
+                      ))}
+                      <NewFolderOptions named={newFolderName(row.path, repo) !== null} />
+                    </select>
+                    <Icon name="sync" size={16} />
+                    <GitHubPathField
+                      // Another repository or branch is another list, so a new folder half named for the last one goes.
+                      key={`${draft.repoId}:${draft.from ?? confirmedBranch}`}
+                      label={`Path for ${name || `folder ${i + 1}`}`}
+                      name={name}
+                      path={row.path}
+                      folders={lists.folders}
+                      empty={empty}
+                      onChange={(path) => setRow(i, { path, auto: undefined })}
+                    />
+                    {(i > 0 || !fixedFirst) && draft.rows.length > 1 ? (
+                      <button
+                        type="button"
+                        className="btn btn-quiet btn-sm"
+                        aria-label={`Remove folder ${i + 1}`}
+                        onClick={() => {
+                          setNewFolder(null);
+                          setDraft((d) => ({ ...d, rows: d.rows.filter((_, j) => j !== i) }));
+                        }}
+                      >
+                        Remove
+                      </button>
+                    ) : null}
+                  </div>
+                  {refused ? (
+                    <p className="field-error" role="alert">
+                      {refused}
+                    </p>
+                  ) : null}
+                </Fragment>
+              );
+            })}
+            {wholeTwice ? (
+              <p className="field-error" role="alert">
+                {ONE_WHOLE}
+              </p>
+            ) : null}
+            <span>
+              <button
+                type="button"
+                className="btn btn-sm"
+                disabled={!canAdd}
+                onClick={() => setDraft((d) => ({ ...d, rows: [...d.rows, { folderId: "", path: "", auto: true }] }))}
+              >
+                <Icon name="plus" size={14} /> Add a folder
+              </button>
+            </span>
+          </div>
+        </>
       ) : null}
-      {proof.incomplete ? (
-        // Installing the App again lists nothing more: it is on them already, past what the server reads (functions/src/lib/github/connect.ts).
-        <p className="field-hint">{INCOMPLETE}</p>
-      ) : null}
-      <div className="field">
-        <label className="field-label" htmlFor="github-repo">
-          Repository
-        </label>
-        <select id="github-repo" className="select" value={draft.repoId ?? ""} onChange={(e) => chooseRepo(e.target.value)}>
-          <option value="">Choose a repository</option>
-          {proof.repos.map((r) => (
-            <option key={r.id} value={r.id}>
-              {`${r.fullName} · ${r.visibility}`}
-            </option>
-          ))}
-        </select>
-        <span>
-          <button type="button" className="btn btn-quiet btn-sm" disabled={busy !== null} aria-busy={busy === "install"} onClick={() => void go(true)}>
-            Can't see your repository?
-          </button>
-        </span>
-      </div>
-      <div className="field">
-        <label className="field-label" htmlFor="github-branch">
-          Branch
-        </label>
-        <input
-          id="github-branch"
-          className="input"
-          value={draft.branch}
-          autoComplete="off"
-          spellCheck={false}
-          onChange={(e) => setDraft((d) => ({ ...d, branch: e.target.value }))}
-        />
-      </div>
-      <div className="field">
-        <span className="field-label">Folders, each with its path in the repository</span>
-        {draft.rows.map((row, i) => {
-          const name = nameOf(row.folderId);
-          const first = i === 0 && fixedFirst;
-          const refused = newFolder?.row === i ? newFolder.refused : undefined;
-          return (
-            <Fragment key={i}>
-              <div className="field-row">
-                <select
-                  // `.input` shares `.select`'s look, and takes the row's share of its width rather than a line of its own.
-                  className="input"
-                  aria-label={`Folder ${i + 1}`}
-                  value={row.folderId}
-                  disabled={busy === "folder"}
-                  aria-busy={busy === "folder" && newFolder?.row === i}
-                  onChange={(e) => {
-                    const value = e.target.value;
-                    if (value.startsWith(NEW_FOLDER)) {
-                      void makeFolder(i, value.slice(NEW_FOLDER.length) as Kind);
-                      return;
-                    }
-                    const picked = byId.get(value);
-                    setRow(i, { folderId: value, ...(row.path === "" && picked ? { path: picked.slug ?? "" } : {}) });
-                  }}
-                >
-                  {first ? null : <option value="">Choose a folder</option>}
-                  {(first ? firstOptions() : optionsFor(i)).map((o) => (
-                    <option key={o.f.folderId} value={o.f.folderId}>
-                      {o.label}
-                    </option>
-                  ))}
-                  <NewFolderOptions named={newFolderName(row.path, repo) !== null} />
-                </select>
-                <Icon name="sync" size={16} />
-                <input
-                  className="input"
-                  aria-label={`Path for ${name || `folder ${i + 1}`}`}
-                  placeholder="docs/handbook"
-                  value={row.path}
-                  autoComplete="off"
-                  spellCheck={false}
-                  onChange={(e) => setRow(i, { path: e.target.value })}
-                />
-                {(i > 0 || !fixedFirst) && draft.rows.length > 1 ? (
-                  <button
-                    type="button"
-                    className="btn btn-quiet btn-sm"
-                    aria-label={`Remove folder ${i + 1}`}
-                    onClick={() => {
-                      setNewFolder(null);
-                      setDraft((d) => ({ ...d, rows: d.rows.filter((_, j) => j !== i) }));
-                    }}
-                  >
-                    Remove
-                  </button>
-                ) : null}
-              </div>
-              {refused ? (
-                <p className="field-error" role="alert">
-                  {refused}
-                </p>
-              ) : null}
-            </Fragment>
-          );
-        })}
-        <span className="field-hint">A path is a folder in the repository, such as docs/handbook. Leave it empty for the whole repository.</span>
-        <span>
-          <button
-            type="button"
-            className="btn btn-sm"
-            disabled={!canAdd}
-            onClick={() => setDraft((d) => ({ ...d, rows: [...d.rows, { folderId: "", path: "" }] }))}
-          >
-            <Icon name="plus" size={14} /> Add a folder
-          </button>
-        </span>
-      </div>
     </Modal>
   );
 }

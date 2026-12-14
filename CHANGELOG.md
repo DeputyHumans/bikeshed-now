@@ -12,6 +12,7 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 
 ### Added
 
+- **The connect window offers what GitHub has, instead of asking for names.** With no repository to list it says so, with one button that gives access. Create a new one opens GitHub's own page filled in with the folder's name, and finds the repository afterwards. The branch is chosen from a list, or New branch… starts one when you connect. Each folder goes in the whole repository, a folder it has, or a new one. GitHub's pages open in a tab of their own, and what you chose is still there when you come back.
 - **Connecting to GitHub can start a new branch, or an empty repository.** `connect` and `preview` take `newBranch: { from }`, and a repository with no commit yet is taken as empty. The branch, or the repository's first commit, is made only when Connect is pressed and nothing refuses, and one left by a connect that failed is used when it is tried again. The App still asks for no administration permission, so a repository is made on GitHub's own page.
 - **`POST /github` lists a repository's branches and a branch's folders,** `branches` and `folders`, for the account that proved it can push to the repository, so the connect window can offer them instead of asking for a name.
 

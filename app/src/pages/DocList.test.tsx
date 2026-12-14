@@ -854,6 +854,9 @@ describe("GitHub sync from a folder", () => {
         if (url.startsWith("/github?")) return new Response(JSON.stringify({ available }), { status: 200 });
         if (url === "/github") {
           const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+          // What fills the window's lists is the dialog's own test's to judge (GitHubDialog.test.tsx).
+          if (body.op === "branches") return new Response(JSON.stringify({ branches: ["main"], defaultBranch: "main" }), { status: 200 });
+          if (body.op === "folders") return new Response(JSON.stringify({ folders: [] }), { status: 200 });
           posted.push(body);
           const reply = () => new Response(JSON.stringify(body.op === "status" ? { repoFullName: "acme/handbook", branch: "main", path: "docs", state: "connected", owner: true, mappings: [{ folderId: "plans", name: "Plans", path: "docs", state: "connected" }] } : verified), { status: 200 });
           if (body.op === "finish" && holdFinish) return new Promise<Response>((resolve) => (releaseFinish = () => resolve(reply())));

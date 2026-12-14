@@ -12,10 +12,12 @@ vi.mock("../firebase", () => ({ auth, db: {}, rtdb: null }));
 vi.mock("../github", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../github")>()),
   goToGitHub: vi.fn(),
+  tabForGitHub: vi.fn(),
 }));
 
-import { goToGitHub } from "../github";
+import { goToGitHub, tabForGitHub } from "../github";
 import type { FolderMeta } from "../types";
+import { saveDraft } from "./githubDraft";
 import { GitHubDialog, type GitHubStart } from "./GitHubDialog";
 
 const ME = "me@example.com";
@@ -44,16 +46,34 @@ const root = (f: FolderMeta, state = "connected", reason?: string): FolderMeta =
 });
 
 let posted: Array<Record<string, unknown>> = [];
+/** What fills the window's lists, apart from what decides anything: asked as the repository and the branch are chosen. */
+let lists: Array<Record<string, unknown>> = [];
+/** What GitHub's tab was sent to, and whether the browser allows one. */
+let tab: { allowed: boolean; went: string[]; closed: number };
 let replies: Record<string, () => Response | Promise<Response>> = {};
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
 beforeEach(() => {
   posted = [];
+  lists = [];
+  tab = { allowed: true, went: [], closed: 0 };
+  localStorage.clear();
+  vi.mocked(tabForGitHub).mockImplementation(() => ({
+    go: (url) => {
+      if (tab.allowed) tab.went.push(url);
+      return tab.allowed;
+    },
+    close: () => {
+      tab.closed += 1;
+    },
+  }));
   auth.currentUser = { getIdToken: async () => "id-token-u1" };
   replies = {
     start: () => json({ url: "https://github.com/login/oauth/authorize?state=x" }),
     finish: () => json(VERIFIED),
     verified: () => json(VERIFIED),
+    branches: () => json({ branches: ["main", "docs", "release/1.0"], defaultBranch: "main" }),
+    folders: () => json({ folders: ["docs", "docs/policies", "src"] }),
     connect: () => json({ repo: "acme/handbook", branch: "main", mappings: [{ folderId: "handbook", path: "docs/handbook", state: "marking" }] }),
   };
   vi.stubGlobal(
@@ -62,7 +82,7 @@ beforeEach(() => {
       const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
       // POST /folder, the app's own New folder, has no op: it is posted as `folder`.
       const op = String(url).startsWith("/folder") ? "folder" : String(body.op);
-      posted.push(op === "folder" ? { op, ...body } : body);
+      (op === "branches" || op === "folders" ? lists : posted).push(op === "folder" ? { op, ...body } : body);
       const reply = replies[op];
       return reply ? reply() : json({ state: "connected" });
     }),
@@ -104,11 +124,34 @@ const ops = () => posted.map((p) => p.op);
 /** A mapping's line, by its whole text: the part after ⇄ is a span of its own (dialogs.css .sync-pair). */
 const isLine = (text: string) => (_: string, el: Element | null) => el?.classList.contains("share-name") === true && el.textContent === text;
 
+/** A SearchList's button, which says what is chosen: `Branch: main`. */
+const chosen = (label: string) => {
+  const b = screen.getByRole("button", { name: new RegExp(`^${label}: `) });
+  return b.getAttribute("aria-label")!.slice(label.length + 2);
+};
+/** Open a SearchList, type, and press the row that reads `row`. */
+async function pick(label: string, row: string, typed?: string) {
+  fireEvent.click(screen.getByRole("button", { name: new RegExp(`^${label}: `) }));
+  const box = screen.getByRole("combobox", { name: label });
+  if (typed !== undefined) fireEvent.change(box, { target: { value: typed } });
+  fireEvent.click(await screen.findByText(row, { selector: ".search-list-text" }));
+}
+/** A path the repository may not have: one it has from the list, any other as a new folder. */
+async function setPath(label: string, path: string) {
+  fireEvent.click(screen.getByRole("button", { name: new RegExp(`^${label}: `) }));
+  fireEvent.click(await screen.findByText("New folder…", { selector: ".search-list-text" }));
+  fireEvent.change(screen.getByLabelText("New folder's name"), { target: { value: path } });
+  fireEvent.click(button("Use this folder"));
+}
+/** The lists have come, and what hangs on them has settled. */
+const listsIn = () => waitFor(() => expect(lists.map((l) => l.op)).toContain("folders")).then(() => act(async () => {}));
+
 /** Back from GitHub, on Choose, with the private repository chosen. */
 async function chooseHandbookRepo(start: GitHubStart = { kind: "finish", state: STATE, code: "CODE" }) {
   const view = mount(start);
   await heading("Where it syncs");
   fireEvent.change(screen.getByLabelText("Repository"), { target: { value: "1" } });
+  await listsIn();
   return view;
 }
 
@@ -161,8 +204,8 @@ describe("back from GitHub", () => {
     await heading("Where it syncs");
     expect(button("Next").disabled).toBe(true);
     fireEvent.change(screen.getByLabelText("Repository"), { target: { value: "2" } });
-    expect((screen.getByLabelText("Branch") as HTMLInputElement).value).toBe("trunk");
-    expect((screen.getByLabelText("Path for Handbook") as HTMLInputElement).value).toBe("handbook");
+    expect(chosen("Branch")).toBe("trunk");
+    expect(chosen("Path for Handbook")).toBe("handbook");
     expect(button("Next").disabled).toBe(false);
   });
 
@@ -176,14 +219,6 @@ describe("back from GitHub", () => {
     expect(button("Next").disabled).toBe(false);
     fireEvent.click(button("Remove folder 2"));
     expect(screen.queryByLabelText("Folder 2")).toBeNull();
-  });
-
-  it("asks GitHub's install page when the repository isn't listed", async () => {
-    mount({ kind: "finish", state: STATE, code: "CODE" });
-    await heading("Where it syncs");
-    fireEvent.click(button("Can't see your repository?"));
-    await waitFor(() => expect(goToGitHub).toHaveBeenCalled());
-    expect(posted.at(-1)).toEqual({ op: "start", folderId: "handbook", install: true });
   });
 
   it("says when GitHub's list is incomplete, and how to make room for a repository past it", async () => {
@@ -209,7 +244,7 @@ describe("back from GitHub", () => {
     mount({ kind: "finish", state: STATE, code: "CODE" }, origin, [origin, POLICIES]);
     await heading("Where it syncs");
     expect((screen.getByLabelText("Repository") as HTMLSelectElement).value).toBe("1");
-    expect((screen.getByLabelText("Branch") as HTMLInputElement).value).toBe("main");
+    expect(chosen("Branch")).toBe("main");
     const options = within(screen.getByLabelText("Folder 1")).getAllByRole("option").map((o) => o.textContent);
     expect(options).toEqual(["Choose a folder", "Policies", "New folder in Documents", "New folder in Templates", "New folder in Design systems"]);
   });
@@ -245,7 +280,7 @@ describe("who can read it", () => {
       kind: "carryOn",
       state: STATE,
       at: "audience",
-      draft: { repoId: 2, branch: "trunk", rows: [{ folderId: "handbook", path: "handbook" }] },
+      draft: { repoId: 2, branch: "trunk", rows: [{ folderId: "handbook", path: "handbook", auto: true }] },
     });
   });
 
@@ -264,11 +299,11 @@ describe("who can read it", () => {
 describe("connecting", () => {
   async function toConfirm() {
     const view = await chooseHandbookRepo();
-    fireEvent.change(screen.getByLabelText("Branch"), { target: { value: " main " } });
-    fireEvent.change(screen.getByLabelText("Path for Handbook"), { target: { value: " /docs/handbook/ " } });
+    await setPath("Path for Handbook", " /docs/handbook/ ");
     fireEvent.click(button("Add a folder"));
     fireEvent.change(screen.getByLabelText("Folder 2"), { target: { value: "policies" } });
-    fireEvent.change(screen.getByLabelText("Path for Policies"), { target: { value: "docs/policies" } });
+    // The repository has a folder of its name, so that is where it would go.
+    expect(chosen("Path for Policies")).toBe("docs/policies");
     fireEvent.click(button("Next"));
     await heading("Who can read it");
     fireEvent.click(button("Next"));
@@ -329,6 +364,7 @@ describe("connecting", () => {
     });
     expect(screen.queryByText(/protection rules/)).toBeNull();
     cleanup();
+    localStorage.clear();
     posted = [];
     replies.branch = () => json({ error: "GitHub didn't answer. Try again in a moment." }, 502);
     await toConfirm();
@@ -407,7 +443,7 @@ describe("connecting", () => {
 
   it("follows the folder's live state to the end", async () => {
     const { rerender } = await chooseHandbookRepo();
-    fireEvent.change(screen.getByLabelText("Path for Handbook"), { target: { value: "docs/handbook" } });
+    await setPath("Path for Handbook", "docs/handbook");
     fireEvent.click(button("Next"));
     await heading("Who can read it");
     fireEvent.click(button("Next"));
@@ -576,14 +612,14 @@ describe("New folder", () => {
     replies.folder = () => json({ folderId: "made-policies", name: "policies", space: "Templates" });
     await chooseHandbookRepo();
     fireEvent.click(button("Add a folder"));
-    fireEvent.change(screen.getByLabelText("Path for folder 2"), { target: { value: " /docs/policies/ " } });
+    await setPath("Path for folder 2", " /docs/policies/ ");
     fireEvent.change(screen.getByLabelText("Folder 2"), { target: { value: "new:template" } });
     await waitFor(() => expect((screen.getByLabelText("Folder 2") as HTMLSelectElement).value).toBe("made-policies"));
     expect(posted.filter((p) => p.op === "folder")).toEqual([{ op: "folder", name: "policies", parentId: null, space: "templates" }]);
-    expect((screen.getByLabelText("Path for policies") as HTMLInputElement).value).toBe(" /docs/policies/ ");
+    expect(chosen("Path for policies")).toBe("docs/policies");
     // The first row, from the folder it was opened on: the whole repository makes a folder named as the repository.
     replies.folder = () => json({ folderId: "made-root", name: "handbook", space: "Documents" });
-    fireEvent.change(screen.getByLabelText("Path for Handbook"), { target: { value: "" } });
+    await pick("Path for Handbook", "Whole repository");
     fireEvent.change(screen.getByLabelText("Folder 1"), { target: { value: "new:document" } });
     await waitFor(() => expect((screen.getByLabelText("Folder 1") as HTMLSelectElement).value).toBe("made-root"));
     expect(posted.filter((p) => p.op === "folder").at(-1)).toEqual({ op: "folder", name: "handbook", parentId: null, space: "documents" });
@@ -593,16 +629,18 @@ describe("New folder", () => {
     const second = within(screen.getByLabelText("Folder 2")).getAllByRole("option").map((o) => o.textContent);
     expect(second).toEqual(["Choose a folder", "Policies", "policies (Templates)", "New folder in Documents", "New folder in Templates", "New folder in Design systems"]);
 
+    // The whole repository and a folder of it can't both sync: said here, not at the end.
+    expect(screen.getByRole("alert").textContent).toBe("The whole repository can sync with only one folder. Choose a folder on GitHub for each of these.");
+    expect(button("Next").disabled).toBe(true);
+    fireEvent.click(button("Remove folder 2"));
+    expect(screen.queryByRole("alert")).toBeNull();
     fireEvent.click(button("Next"));
     await heading("Who can read it");
     fireEvent.click(button("Next"));
     await confirmed();
     fireEvent.click(button("Connect"));
     await heading(/^Connecting/);
-    expect(posted.filter((p) => p.op === "connect").at(-1)?.mappings).toEqual([
-      { folderId: "made-root", path: "" },
-      { folderId: "made-policies", path: "docs/policies" },
-    ]);
+    expect(posted.filter((p) => p.op === "connect").at(-1)?.mappings).toEqual([{ folderId: "made-root", path: "" }]);
   });
 
   it("Add a folder still adds a row when no folder is free, and its only choice is New folder", async () => {
@@ -614,7 +652,7 @@ describe("New folder", () => {
     const options = within(screen.getByLabelText("Folder 2")).getAllByRole("option").map((o) => o.textContent);
     expect(options).toEqual(["Choose a folder", "New folder in Documents", "New folder in Templates", "New folder in Design systems"]);
     replies.folder = () => json({ folderId: "made-policies", name: "policies", space: "Documents" });
-    fireEvent.change(screen.getByLabelText("Path for folder 2"), { target: { value: "docs/policies" } });
+    await setPath("Path for folder 2", "docs/policies");
     fireEvent.change(screen.getByLabelText("Folder 2"), { target: { value: "new:document" } });
     await waitFor(() => expect((screen.getByLabelText("Folder 2") as HTMLSelectElement).value).toBe("made-policies"));
   });
@@ -626,7 +664,7 @@ describe("New folder", () => {
     replies.folder = () => json({ error: refused }, 400);
     await chooseHandbookRepo();
     fireEvent.click(button("Add a folder"));
-    fireEvent.change(screen.getByLabelText("Path for folder 2"), { target: { value: `docs/${long}` } });
+    await setPath("Path for folder 2", `docs/${long}`);
     fireEvent.change(screen.getByLabelText("Folder 2"), { target: { value: "new:document" } });
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toBe(refused);
@@ -640,14 +678,339 @@ describe("New folder", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("offers no New folder until it has a name: a path, or a repository for the whole of it", async () => {
+  it("names a new folder after the repository when it takes the whole of it", async () => {
+    await chooseHandbookRepo();
+    await pick("Path for Handbook", "Whole repository");
+    replies.folder = () => json({ folderId: "made", name: "handbook", space: "Documents" });
+    fireEvent.change(screen.getByLabelText("Folder 1"), { target: { value: "new:document" } });
+    await waitFor(() => expect(posted.filter((p) => p.op === "folder")).toEqual([{ op: "folder", name: "handbook", parentId: null, space: "documents" }]));
+  });
+});
+
+describe("which repository", () => {
+  const onChoose = async (verified: unknown = VERIFIED) => {
+    replies.finish = () => json(verified);
+    const view = mount({ kind: "finish", state: STATE, code: "CODE" });
+    await heading("Where it syncs");
+    return view;
+  };
+  const NONE_YET = { login: "octo", repos: [], accounts: [] };
+
+  it("with none to list, says so in a panel of its own with one button that gives access, and asks for nothing else yet", async () => {
+    await onChoose(NONE_YET);
+    const panel = screen.getByRole("group", { name: "Bikeshed can't see any of your repositories yet" });
+    expect(panel.textContent).toContain("Choose which ones it may use on GitHub, then come back here.");
+    expect(button("Choose repositories on GitHub").className).toContain("btn-primary");
+    expect(screen.queryByLabelText("Repository")).toBeNull();
+    expect(screen.queryByText("Branch")).toBeNull();
+    expect(screen.queryByLabelText("Folder 1")).toBeNull();
+    expect(button("Next").disabled).toBe(true);
+  });
+
+  it("opens GitHub's page for giving access in a tab of its own, keeps this window, and then puts Check again first", async () => {
+    await onChoose(NONE_YET);
+    expect(button("Check again").className).not.toContain("btn-primary");
+    replies.start = () => json({ url: "https://github.com/apps/x/installations/new?state=y" });
+    fireEvent.click(button("Choose repositories on GitHub"));
+    await waitFor(() => expect(tab.went).toEqual(["https://github.com/apps/x/installations/new?state=y"]));
+    expect(posted.at(-1)).toEqual({ op: "start", folderId: "handbook", install: true });
+    expect(goToGitHub).not.toHaveBeenCalled();
+    await waitFor(() => expect(button("Check again").className).toContain("btn-primary"));
+    expect(screen.getByText(/come back and press Check again/)).toBeTruthy();
+    // The first trip once more, in this tab: GitHub answers at once for someone signed in.
+    replies.start = () => json({ url: "https://github.com/login/oauth/authorize?state=z" });
+    fireEvent.click(button("Check again"));
+    await waitFor(() => expect(goToGitHub).toHaveBeenCalledWith("https://github.com/login/oauth/authorize?state=z"));
+    expect(posted.at(-1)).toEqual({ op: "start", folderId: "handbook" });
+  });
+
+  it("goes there in this tab when the browser allows no other, and closes the empty tab when there is no address", async () => {
+    tab.allowed = false;
+    await onChoose();
+    fireEvent.click(button("Give Bikeshed access to more repositories"));
+    await waitFor(() => expect(goToGitHub).toHaveBeenCalledWith("https://github.com/login/oauth/authorize?state=x"));
+    cleanup();
+    vi.mocked(goToGitHub).mockClear();
+    await onChoose();
+    replies.start = () => json({ error: "No." }, 409);
+    fireEvent.click(button("Give Bikeshed access to more repositories"));
+    expect((await screen.findByRole("alert")).textContent).toBe("No.");
+    expect(tab.closed).toBe(1);
+    expect(button("Give Bikeshed access to more repositories").disabled).toBe(false);
+    expect(goToGitHub).not.toHaveBeenCalled();
+  });
+
+  it("keeps what was chosen through the trip, for this folder and account alone, and forgets it once the window closes", async () => {
+    const first = await chooseHandbookRepo();
+    await setPath("Path for Handbook", "guides/hand");
+    await pick("Branch", "docs");
+    cleanup();
+    await onChoose();
+    expect((screen.getByLabelText("Repository") as HTMLSelectElement).value).toBe("1");
+    expect(chosen("Branch")).toBe("docs");
+    expect(chosen("Path for Handbook")).toMatch(/^guides\/hand/);
+    cleanup();
+    mount({ kind: "finish", state: STATE, code: "CODE" }, POLICIES);
+    await heading("Where it syncs");
+    expect((screen.getByLabelText("Repository") as HTMLSelectElement).value).toBe("");
+    cleanup();
+    const again = await chooseHandbookRepo();
+    expect(localStorage.length).toBe(1);
+    fireEvent.click(button("Close"));
+    expect(again.onClose).toHaveBeenCalled();
+    expect(localStorage.length).toBe(0);
+    expect(first.onClose).not.toHaveBeenCalled();
+  });
+
+  it("leaves nothing behind once connected", async () => {
+    await chooseHandbookRepo();
+    fireEvent.click(button("Next"));
+    await heading("Who can read it");
+    fireEvent.click(button("Next"));
+    await confirmed();
+    expect(localStorage.length).toBe(1);
+    fireEvent.click(button("Connect"));
+    await heading(/^Connecting/);
+    expect(localStorage.length).toBe(0);
+  });
+
+  describe("creating one", () => {
+    const ACCOUNTS = [{ login: "acme", all: false }, { login: "octo", all: true }];
+    const link = () => screen.getByRole("link", { name: "Create it on GitHub" }) as HTMLAnchorElement;
+    const steps = () => screen.getAllByRole("listitem").map((li) => within(li).queryByRole("button")?.textContent ?? within(li).getByRole("link").textContent);
+
+    it("suggests the folder's name, and opens GitHub's own page with it, its owner and Private filled in", async () => {
+      await onChoose({ ...VERIFIED, accounts: ACCOUNTS });
+      fireEvent.click(screen.getByLabelText("Create a new one"));
+      expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("handbook");
+      expect((screen.getByLabelText("Owner") as HTMLSelectElement).value).toBe("octo");
+      expect(link().href).toBe("https://github.com/new?owner=octo&name=handbook&visibility=private");
+      expect([link().target, link().rel]).toEqual(["_blank", "noopener noreferrer"]);
+      // All of octo's are the App's already; acme's are chosen one by one.
+      expect(steps()).toEqual(["Create it on GitHub", "I've done this"]);
+      fireEvent.change(screen.getByLabelText("Owner"), { target: { value: "acme" } });
+      expect(steps()).toEqual(["Create it on GitHub", "Give Bikeshed access", "I've done this"]);
+      fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Our hand book!" } });
+      expect(link().href).toBe("https://github.com/new?owner=acme&name=Our-hand-book-&visibility=private");
+      expect(screen.getByText("On GitHub: Our-hand-book-")).toBeTruthy();
+      // Nothing of a repository that isn't there yet.
+      expect(screen.queryByText("Branch")).toBeNull();
+      expect(button("Next").disabled).toBe(true);
+    });
+
+    it("asks for no owner when there is one at most, and names none when the App is on no account", async () => {
+      await onChoose(NONE_YET);
+      fireEvent.click(screen.getByLabelText("Create a new one"));
+      expect(screen.queryByLabelText("Owner")).toBeNull();
+      expect(link().href).toBe("https://github.com/new?name=handbook&visibility=private");
+      expect(steps()).toEqual(["Create it on GitHub", "Give Bikeshed access", "I've done this"]);
+    });
+
+    it("finds it after the trip, whole repository chosen, with what that means beneath it", async () => {
+      await onChoose({ ...VERIFIED, accounts: ACCOUNTS });
+      fireEvent.click(screen.getByLabelText("Create a new one"));
+      fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Fresh" } });
+      fireEvent.click(button("I've done this"));
+      await waitFor(() => expect(goToGitHub).toHaveBeenCalled());
+      cleanup();
+      replies.branches = () => json({ branches: [], defaultBranch: "main", empty: true });
+      const made = { id: 3, fullName: "octo/fresh", private: true, visibility: "private", defaultBranch: "main", installationId: 8 };
+      await onChoose({ ...VERIFIED, repos: [...REPOS, { ...made, id: 4, fullName: "acme/fresh" }, made], accounts: ACCOUNTS });
+      expect((screen.getByLabelText("Repository") as HTMLSelectElement).value).toBe("3");
+      expect(await screen.findByText("octo/fresh is empty, so main starts with Bikeshed's first commit when you press Connect.")).toBeTruthy();
+      expect(chosen("Path for Handbook")).toBe("Whole repository");
+      expect(screen.getByText("Everything in the repository syncs with Handbook, not just one folder of it.")).toBeTruthy();
+      expect(lists.filter((l) => l.op === "folders")).toEqual([]);
+      fireEvent.click(button("Next"));
+      await heading("Who can read it");
+      fireEvent.click(button("Next"));
+      await confirmed();
+      expect(screen.getByText("octo/fresh is empty, so Connect makes its first commit, on main.")).toBeTruthy();
+    });
+
+    it("takes the whole of one made with a README too, where another repository's path would be a new folder", async () => {
+      const accounts = [{ login: "octo", all: true }];
+      await onChoose({ ...VERIFIED, accounts });
+      fireEvent.change(screen.getByLabelText("Repository"), { target: { value: "1" } });
+      await listsIn();
+      expect(chosen("Path for Handbook")).toBe("handbook (new folder)");
+      expect(button("Next").disabled).toBe(false);
+      fireEvent.click(screen.getByLabelText("Create a new one"));
+      // The one chosen before is out of the way, and can't be gone on with by mistake.
+      expect(screen.queryByText("Branch")).toBeNull();
+      expect(button("Next").disabled).toBe(true);
+      cleanup();
+      await onChoose({ ...VERIFIED, repos: [...REPOS, { id: 3, fullName: "octo/handbook", private: true, visibility: "private", defaultBranch: "main", installationId: 8 }], accounts });
+      expect((screen.getByLabelText("Repository") as HTMLSelectElement).value).toBe("3");
+      await act(async () => {});
+      expect(chosen("Path for Handbook")).toBe("Whole repository");
+    });
+
+    it("says it can't see it yet, keeps the name, and offers the steps again", async () => {
+      await onChoose({ ...VERIFIED, accounts: ACCOUNTS });
+      fireEvent.click(screen.getByLabelText("Create a new one"));
+      fireEvent.change(screen.getByLabelText("Owner"), { target: { value: "acme" } });
+      fireEvent.change(screen.getByLabelText("Name"), { target: { value: "fresh" } });
+      expect(screen.queryByText(/can't see/)).toBeNull();
+      cleanup();
+      await onChoose({ ...VERIFIED, accounts: ACCOUNTS });
+      expect(screen.getByText("Bikeshed can't see acme/fresh yet. Check that it's on GitHub under that name, and that Bikeshed has access to it, then check again.")).toBeTruthy();
+      expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("fresh");
+      expect(button("Give Bikeshed access")).toBeTruthy();
+      // Another name is another repository, not looked for yet.
+      fireEvent.change(screen.getByLabelText("Name"), { target: { value: "fresher" } });
+      expect(screen.queryByText(/can't see/)).toBeNull();
+      fireEvent.click(screen.getByLabelText("Use an existing repository"));
+      expect(screen.getByLabelText("Repository")).toBeTruthy();
+    });
+  });
+});
+
+describe("which branch", () => {
+  it("lists the repository's branches, the default marked, and connects the one chosen", async () => {
+    await chooseHandbookRepo();
+    expect(lists).toEqual([{ op: "branches", state: STATE, repoId: 1 }, { op: "folders", state: STATE, repoId: 1, branch: "main" }]);
+    fireEvent.click(screen.getByRole("button", { name: "Branch: main" }));
+    expect(screen.getAllByRole("option").filter((o) => o.closest(".search-list")).map((o) => o.textContent)).toEqual(["maindefault", "docs", "release/1.0", "New branch…"]);
+    fireEvent.click(screen.getByText("docs", { selector: ".search-list-text" }));
+    expect(chosen("Branch")).toBe("docs");
+    await waitFor(() => expect(lists.at(-1)).toEqual({ op: "folders", state: STATE, repoId: 1, branch: "docs" }));
+  });
+
+  it("starts a new one from the default, says when it is made, and asks every question of where it starts", async () => {
+    await chooseHandbookRepo();
+    await pick("Branch", "New branch “handbook sync”…", "handbook sync");
+    const box = screen.getByLabelText("New branch", { selector: "input" }) as HTMLInputElement;
+    expect(box.value).toBe("handbook sync");
+    expect(screen.getByText("Created when you press Connect.")).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toBe("A branch's name can't have spaces.");
+    expect(button("Next").disabled).toBe(true);
+    fireEvent.change(box, { target: { value: "docs" } });
+    expect(screen.getByRole("alert").textContent).toBe("There's already a branch docs. Choose it from the list, or use another name.");
+    expect(button("Next").disabled).toBe(true);
+    fireEvent.change(box, { target: { value: "handbook-sync" } });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(chosen("Starts from")).toBe("main");
+    await pick("Starts from", "release/1.0");
+    await waitFor(() => expect(lists.at(-1)).toEqual({ op: "folders", state: STATE, repoId: 1, branch: "release/1.0" }));
+    replies.branch = () => json({ rules: true });
+    fireEvent.click(button("Next"));
+    await heading("Who can read it");
+    fireEvent.click(button("Next"));
+    await confirmed();
+    expect(screen.getByText("Connect creates the branch handbook-sync from release/1.0.")).toBeTruthy();
+    expect(await screen.findByText("acme/handbook has rules that cover handbook-sync. Bikeshed's App must be allowed to make it and push to it, or GitHub will refuse.")).toBeTruthy();
+    fireEvent.click(button("Connect"));
+    await heading(/^Connecting/);
+    const mappings = [{ folderId: "handbook", path: "handbook" }];
+    expect(posted.filter((p) => ["branch", "preview", "connect"].includes(String(p.op)))).toEqual([
+      { op: "branch", state: STATE, repoId: 1, branch: "handbook-sync", newBranch: true },
+      { op: "preview", state: STATE, repoId: 1, branch: "handbook-sync", newBranch: { from: "release/1.0" }, mappings },
+      { op: "connect", state: STATE, repoId: 1, branch: "handbook-sync", newBranch: { from: "release/1.0" }, mappings },
+    ]);
+  });
+
+  it("goes back to the ones there are, and forgets the new one with another repository", async () => {
+    await chooseHandbookRepo();
+    await pick("Branch", "New branch…");
+    fireEvent.click(button("Use an existing branch"));
+    expect(chosen("Branch")).toBe("main");
+    await pick("Branch", "New branch…");
+    fireEvent.change(screen.getByLabelText("Repository"), { target: { value: "2" } });
+    expect(chosen("Branch")).toBe("trunk");
+  });
+
+  it("takes a typed name when the branches can't be read, and reads them again when asked", async () => {
+    replies.branches = () => json({ error: "GitHub didn't answer." }, 502);
+    await chooseHandbookRepo();
+    const box = (await screen.findByLabelText("Branch")) as HTMLInputElement;
+    fireEvent.change(box, { target: { value: "next" } });
+    expect(button("Next").disabled).toBe(false);
+    replies.branches = () => json({ branches: ["main", "next"], defaultBranch: "main" });
+    fireEvent.click(button("Try again"));
+    await waitFor(() => expect(chosen("Branch")).toBe("next"));
+  });
+
+  it("offers what was typed when the list isn't all there, and only then", async () => {
+    await chooseHandbookRepo();
+    fireEvent.click(screen.getByRole("button", { name: "Branch: main" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Branch" }), { target: { value: "far/away" } });
+    expect(screen.queryByText("Use far/away")).toBeNull();
+    cleanup();
+    localStorage.clear();
+    replies.branches = () => json({ branches: ["main"], defaultBranch: "main", incomplete: true });
+    await chooseHandbookRepo();
+    await pick("Branch", "Use far/away", "far/away");
+    expect(chosen("Branch")).toBe("far/away");
+  });
+});
+
+describe("which folder on GitHub", () => {
+  it("starts on the repository's folder of that name, and on a new one at the top when there is none", async () => {
+    replies.folders = () => json({ folders: ["docs", "docs/Handbook", "old", "old/2024", "old/2024/handbook"] });
+    await chooseHandbookRepo();
+    await waitFor(() => expect(chosen("Path for Handbook")).toBe("docs/Handbook"));
+    // Two as near as each other are a guess, so neither is taken.
+    cleanup();
+    localStorage.clear();
+    replies.folders = () => json({ folders: ["a", "a/handbook", "b", "b/handbook"] });
+    await chooseHandbookRepo();
+    await waitFor(() => expect(chosen("Path for Handbook")).toBe("handbook (new folder)"));
+    expect(screen.getByText("handbook is a new folder. It appears on GitHub with its first file.")).toBeTruthy();
+  });
+
+  it("offers the whole repository first, then its folders, then a new one, and leaves a choice alone when the branch changes", async () => {
+    await chooseHandbookRepo();
+    fireEvent.click(screen.getByRole("button", { name: /^Path for Handbook: / }));
+    expect(screen.getAllByRole("option").filter((o) => o.closest(".search-list")).map((o) => o.textContent)).toEqual(["Whole repository", "docs", "docs/policies", "src", "New folder…"]);
+    fireEvent.click(screen.getByText("src", { selector: ".search-list-text" }));
+    expect(chosen("Path for Handbook")).toBe("src");
+    replies.folders = () => json({ folders: ["handbook"] });
+    await pick("Branch", "docs");
+    await waitFor(() => expect(chosen("Path for Handbook")).toBe("src (new folder)"));
+  });
+
+  it("makes a new folder inside one the repository has", async () => {
+    await chooseHandbookRepo();
+    await pick("Path for Handbook", "New folder “hand”…", "hand");
+    expect((screen.getByLabelText("New folder's name") as HTMLInputElement).value).toBe("hand");
+    await pick("Inside", "docs");
+    expect(screen.getByText("On GitHub: docs/hand")).toBeTruthy();
+    fireEvent.click(button("Use this folder"));
+    expect(chosen("Path for Handbook")).toBe("docs/hand (new folder)");
+  });
+
+  it("takes a typed path when the folders can't be read", async () => {
+    replies.folders = () => json({ error: "GitHub didn't answer." }, 502);
+    await chooseHandbookRepo();
+    const box = (await screen.findByLabelText("Path for Handbook")) as HTMLInputElement;
+    expect(box.value).toBe("handbook");
+    fireEvent.change(box, { target: { value: "docs/hand" } });
+    expect(button("Next").disabled).toBe(false);
+  });
+});
+
+describe("a draft left by another account, another folder, too long ago, or broken", () => {
+  it("is none", async () => {
+    const draft = { repoId: 1, branch: "docs", rows: [{ folderId: "handbook", path: "x" }] };
+    const now = Date.now();
+    const leave = [
+      () => saveDraft("other@example.com", "handbook", draft),
+      () => saveDraft(ME, "policies", draft),
+      () => saveDraft(ME, "handbook", draft, now - 31 * 60 * 1000),
+      () => saveDraft(ME, "handbook", { ...draft, rows: [] }),
+      () => localStorage.setItem("bikeshed.githubDraft", "{"),
+    ];
+    for (const left of leave) {
+      left();
+      mount({ kind: "finish", state: STATE, code: "CODE" });
+      await heading("Where it syncs");
+      expect((screen.getByLabelText("Repository") as HTMLSelectElement).value).toBe("");
+      cleanup();
+    }
+    saveDraft(ME, "handbook", draft);
     mount({ kind: "finish", state: STATE, code: "CODE" });
     await heading("Where it syncs");
-    fireEvent.change(screen.getByLabelText("Path for Handbook"), { target: { value: " / " } });
-    const news = within(screen.getByLabelText("Folder 1")).getAllByRole("option").filter((o) => o.textContent?.startsWith("New folder")) as HTMLOptionElement[];
-    expect(news.map((o) => o.disabled)).toEqual([true, true, true]);
-    fireEvent.change(screen.getByLabelText("Repository"), { target: { value: "2" } });
-    const named = within(screen.getByLabelText("Folder 1")).getAllByRole("option").filter((o) => o.textContent?.startsWith("New folder")) as HTMLOptionElement[];
-    expect(named.map((o) => o.disabled)).toEqual([false, false, false]);
+    expect((screen.getByLabelText("Repository") as HTMLSelectElement).value).toBe("1");
   });
 });

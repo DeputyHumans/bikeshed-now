@@ -151,6 +151,38 @@
 .share-name.sync-line { overflow: visible; white-space: normal; overflow-wrap: anywhere; }
 .sync-pair { display: inline-block; max-width: 100%; }
 
+/* --- Connecting to GitHub (SPEC §27) --------------------------------------- */
+
+.github-which { display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-4); margin: 0 0 var(--s-3); padding: 0; border: 0; }
+.github-which legend { margin-bottom: var(--s-1); padding: 0; }
+.github-none {
+  margin-bottom: var(--s-3);
+  padding: var(--s-4);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+.github-none > * + * { margin-top: var(--s-2); }
+.github-none .member-actions { flex-wrap: wrap; }
+.github-more { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-2); }
+.github-steps { display: grid; gap: var(--s-3); margin: 0 0 var(--s-3); padding-left: var(--s-4); }
+.github-steps > li > div { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-1); }
+
+/* Beside its folder: as wide as it, with its hint beneath it, and a line of its own on a phone. */
+.path-field { display: flex; flex: 1 1 12rem; flex-direction: column; gap: var(--s-1); min-width: 0; }
+.path-field > .input { flex: none; }
+
+.search-list-button { display: flex; align-items: center; gap: var(--s-2); text-align: left; cursor: pointer; }
+.search-list-button > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.search-list-button > svg { flex: none; transform: rotate(90deg); }
+.search-list { display: grid; gap: var(--s-1); }
+.search-list-rows { max-height: 220px; overflow-y: auto; border: 1px solid var(--color-line); border-radius: var(--radius-md); }
+.search-list-rows > [data-active="true"] { background: var(--color-surface); }
+.search-list-rows > [aria-selected="true"] { color: var(--color-accent-strong); font-weight: 600; }
+.search-list-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.search-list-action > .search-list-text { color: var(--color-ink); }
+
+
 .team-expansion {
   margin: 0 0 var(--s-2) var(--s-4);
   padding: var(--s-2);
