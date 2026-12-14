@@ -240,6 +240,18 @@ describe("Menu", () => {
       expect(focusedName()).toBe("HTML");
     });
 
+    it("stays open through a scroll that moves nothing, which going in can fire, and closes once the page has moved", () => {
+      const y = vi.spyOn(window, "scrollY", "get").mockReturnValue(40);
+      const { getByRole, queryByRole } = openWithSubmenu();
+      fireEvent.click(getByRole("menuitem", { name: "Download" }));
+      fireEvent.scroll(window);
+      expect(getByRole("menuitem", { name: "Back from Download" })).toBeTruthy();
+      y.mockReturnValue(41);
+      fireEvent.scroll(window);
+      expect(queryByRole("menu")).toBeNull();
+      y.mockRestore();
+    });
+
     it("goes in from the keyboard with the right arrow too", () => {
       const { getByRole } = openWithSubmenu();
       const row = getByRole("menuitem", { name: "Download" });

@@ -220,10 +220,17 @@ export function Menu({
     };
     document.addEventListener("mousedown", onDown);
     document.addEventListener("keydown", onKey);
-    window.addEventListener("scroll", () => setOpen(false), { once: true });
+    // Only once the page has moved: going in or out of a submenu can fire a scroll that ends where it began, and closing on that
+    // took the submenu away as it opened.
+    const from = { x: window.scrollX, y: window.scrollY };
+    const onScroll = () => {
+      if (window.scrollX !== from.x || window.scrollY !== from.y) setOpen(false);
+    };
+    window.addEventListener("scroll", onScroll);
     return () => {
       document.removeEventListener("mousedown", onDown);
       document.removeEventListener("keydown", onKey);
+      window.removeEventListener("scroll", onScroll);
     };
   }, [open, fixed]);
 
