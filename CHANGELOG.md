@@ -8,6 +8,12 @@ Notable changes, newest first. This project follows [semantic versioning](https:
 
 A Markdown renderer bump is **not** breaking, but it is a migration: the rendered bytes are part of the content hash, so every Markdown document's next save mints a new version. `docs/operations/overview.md` says how to plan one.
 
+## Unreleased
+
+### Changed
+
+- **The GitHub App has a logo to upload.** A manifest can't carry one, so a deployment's App showed GitHub's generated pattern, and since 0.53.0 that pattern is the face of every commit, pull request and commit status sync sends, because GitHub puts a commit with no author down to the App. `docs/assets/github-app/logo.png` is the Bikeshed mark on an opaque white square, cut for GitHub's sizes: the mark is larger and heavier than in the app icon so it is still a house at 20 px, and it sits inside the round badge GitHub sets it in. `logo.svg` beside it is the source and says how to render it again. Step 2 of the operator guide's GitHub section now says where to upload it and to set the badge colour to `#ffffff`.
+
 ## 0.53.0 — 2026-12-13
 
 Tool results gain fields and `rename_document` gains an argument, which this file counts as breaking, so this is a minor release. Nothing is removed, and the new argument is optional.
