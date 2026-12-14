@@ -17,6 +17,7 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 
 ### Fixed
 
+- **A commit that only moves a file names who moved it,** where it said "someone in Bikeshed", when the document's change log says who renamed its file or moved it.
 - **The check for branch rules answers for a private repository on GitHub's free plan,** where GitHub answers 403 and the check failed.
 
 ## 0.53.0 — 2026-12-13

@@ -1835,6 +1835,33 @@ async function refusedWeight(p: SendPass): Promise<number> {
   return units === undefined || units === null ? 0 : storedBytes(units);
 }
 
+/** How many documents one commit moves before nobody is looked up: more at once is a folder's rename or move, which their own logs don't tell. */
+const MOVERS_READ = 50;
+/** How much of a document's log is read to find its move. */
+const MOVE_EVENTS_READ = 20;
+
+/**
+ * Who renamed a document's file or moved it, for a commit that only moves
+ * it: whoever the newest rename or move in its change log names, when that
+ * event is the one that put it where it goes, a rename to the name it has
+ * now or a move to the folder it is in, and it came after what its record
+ * last agreed. Otherwise nobody is named: a folder above it was renamed or
+ * moved, or the log says less than that.
+ */
+async function moverOf(db: Firestore, docId: string, record: ItemRecord, data: DocumentData | undefined): Promise<string | null> {
+  const since = record.at instanceof Timestamp ? record.at.toMillis() : null;
+  if (since === null || !data) return null;
+  const log = await docRef(db, asDocId(docId)).collection("events").orderBy("at", "desc").limit(MOVE_EVENTS_READ).get();
+  for (const snap of log.docs) {
+    const e = snap.data() as { type?: unknown; at?: unknown; actor?: { uid?: unknown } | null; data?: { to?: unknown } };
+    if (!(e.at instanceof Timestamp) || e.at.toMillis() <= since) return null;
+    if (e.type !== "file.renamed" && e.type !== "doc.moved") continue;
+    if (e.data?.to !== (e.type === "file.renamed" ? data.fileName : data.folderId)) return null;
+    return typeof e.actor?.uid === "string" && e.actor.uid !== "" ? e.actor.uid : null;
+  }
+  return null;
+}
+
 /**
  * This loop's commit: whole groups (`commitGroups`), in order, each taken
  * while the commit stays within 300 paths, 20 MiB of text that may go inline
@@ -1924,6 +1951,7 @@ function pack(plan: Plan, g: Gathered, onHead: Set<string>, reserved: number): L
 async function describe(s: Send, g: Gathered, plan: Plan, loop: Loop, github: Map<string, unknown>, prefix: boolean): Promise<string> {
   const carried = [...new Set(loop.writes.flatMap((w) => w.owners))].filter((d) => plan.items[d]).sort(byString);
   const lines: { docId: string; path: string; what: string; uid: string | null; addedTo?: string }[] = [];
+  const moved: typeof lines = [];
   let updated: string | null = null;
   for (const docId of carried) {
     const planned = plan.items[docId];
@@ -1952,9 +1980,15 @@ async function describe(s: Send, g: Gathered, plan: Plan, loop: Loop, github: Ma
       const was = old!.path ?? mainPath(hadPaths);
       const newVersion = old!.version !== planned.version;
       if (newVersion) updated = docId;
-      if (was !== planned.path) lines.push({ docId, path: planned.path, what: newVersion ? `moved from ${was} and updated` : `moved from ${was}`, ...who(newVersion ? publisher : null) });
-      else lines.push({ docId, path: planned.path, what: "updated", ...who(publisher) });
+      if (was !== planned.path) {
+        const line = { docId, path: planned.path, what: newVersion ? `moved from ${was} and updated` : `moved from ${was}`, ...who(newVersion ? publisher : null) };
+        lines.push(line);
+        if (!newVersion && !placed) moved.push(line);
+      } else lines.push({ docId, path: planned.path, what: "updated", ...who(publisher) });
     }
+  }
+  if (moved.length <= MOVERS_READ) {
+    for (const l of moved) l.uid = await moverOf(s.p.db, l.docId, g.records.get(l.docId)!, g.listed.get(l.docId));
   }
   const names = new Map<string, string>();
   for (const uid of new Set(lines.map((l) => l.uid).filter((u): u is string => u !== null))) {

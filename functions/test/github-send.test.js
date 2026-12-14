@@ -807,6 +807,36 @@ test("an attention entry carries its record's shape beside there, so the manage 
   assert.equal(Object.hasOwn(attentionEntry({ root: "hb", state: "refused", reason: "taken-in-bikeshed", path: "docs/x.md" }, undefined, "file"), "shape"), false);
 });
 
+test("a move alone names whoever renamed the file or moved the document, by the log entry that put it there, and nobody otherwise", async () => {
+  const { Timestamp } = require("firebase-admin/firestore");
+  const run = async (events, change) => {
+    const w = world({ maps: ["hb", "ben"] });
+    w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+    await w.pass();
+    const at = (ms) => Timestamp.fromMillis(w.clock + ms);
+    w.store.set("profiles/u-dana", { name: "Dana K" });
+    change(w.doc("plan"), w);
+    events.forEach((e, i) => w.store.set(`docs/plan/events/e${i}`, { actor: { uid: "u-dana", channel: "cli" }, ...e, at: at(e.at) }));
+    w.clock += MIN;
+    await w.pass();
+    const { message } = w.commits()[0];
+    return message.slice(message.lastIndexOf(": ") + 2);
+  };
+  const rename = (d) => { d.fileName = "roadmap.md"; };
+  const move = (d) => { d.folderId = "ben-notes"; d.sync = { ...d.sync, root: "ben-notes" }; };
+  const renamed = { type: "file.renamed", data: { from: "plan.md", to: "roadmap.md" }, at: 1000 };
+  assert.equal(await run([renamed], rename), "moved from docs/plan.md by Dana K");
+  assert.equal(await run([{ type: "doc.moved", data: { from: "handbook", to: "ben-notes" }, at: 1000 }], move), "moved from docs/plan.md by Dana K");
+  // Anything newer that isn't a move says nothing of it.
+  assert.equal(await run([renamed, { type: "doc.renamed", data: { to: "Other" }, actor: { uid: "u-ben", channel: "web" }, at: 2000 }], rename), "moved from docs/plan.md by Dana K");
+  const nobody = "moved from docs/plan.md by someone in Bikeshed";
+  assert.equal(await run([], rename), nobody, "no entry");
+  assert.equal(await run([{ ...renamed, at: -5000 }], rename), nobody, "from before what was last agreed");
+  assert.equal(await run([{ ...renamed, data: { from: "plan.md", to: "older.md" } }], rename), nobody, "a rename to another name");
+  assert.equal(await run([{ ...renamed, actor: null }], rename), nobody, "an entry with no account");
+  assert.equal(await run([renamed], (d, w) => { rename(d); w.store.get("profiles/u-dana").name = "dana@example.com"; }), nobody, "a name that could be an address");
+});
+
 test("a document moved between two mappings of one connection is one git move, and its record and status follow it", async () => {
   const w = world({ maps: ["hb", "ben"] });
   w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
