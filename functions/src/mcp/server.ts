@@ -39,6 +39,7 @@ import { isAccessTokenShaped, verifyAccessToken } from "../oauth/grants";
 import { allowedResources, challenge } from "../oauth/metadata";
 import { SKILLS_EXTENSION, getSkill, listSkillResources, listSkills, readSkillResource } from "./skills";
 import { TOOLS, toolByName, type ToolContext } from "./tools";
+import { extraContent } from "./tools/shared";
 
 /** The revision `initialize` answers with. */
 export const PROTOCOL_VERSION = "2025-06-18";
@@ -350,8 +351,10 @@ async function dispatch(message: JsonRpcRequest, ctx: ToolContext, era: Era): Pr
         // Tool failures are reported INSIDE the result with isError, not as a
         // JSON-RPC error: the protocol reserves transport errors for transport
         // problems, and an agent needs to see the message to correct itself.
+        // A picture the tool read comes after the JSON, as image content; the
+        // JSON and structuredContent never hold its base64 (tools/shared.ts).
         return ok({
-          content: [{ type: "text", text: JSON.stringify(output, null, 2) }],
+          content: [{ type: "text", text: JSON.stringify(output, null, 2) }, ...extraContent(output)],
           structuredContent: output,
           isError: false,
         });

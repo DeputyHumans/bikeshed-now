@@ -8,6 +8,12 @@ Notable changes, newest first. This project follows [semantic versioning](https:
 
 A Markdown renderer bump is **not** breaking, but it is a migration: the rendered bytes are part of the content hash, so every Markdown document's next save mints a new version. `docs/operations/overview.md` says how to plan one.
 
+## Unreleased
+
+### Added
+
+- **An agent can look at a picture it reads by path.** `get_document` with a `path` naming a PNG, JPEG, GIF or WebP up to 3.75 MB answers, after its JSON, with the picture as an MCP image, so an agent applying a design or a template sees the references, samples and logos it was given. Its type is read from its bytes, not its name, and its base64 is in neither the JSON nor `structuredContent`. A larger picture, or any other file that is not text, is still named by its size and hash, now with a note saying why (SPEC §19, ADR 0058).
+
 ## 0.54.0 — 2026-12-14
 
 ### Added
