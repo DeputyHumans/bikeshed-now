@@ -234,6 +234,25 @@ test("a cold start never loads the email renderer", () => {
   assert.ok(!loaded.some((k) => k.endsWith("/lib/email/notify.js")), "index.js imports email/notify at the top");
 });
 
+test("a cold start loads Sentry's SDK, and never its command-line tool or bundler plugins", () => {
+  // instrument.ts must run before firebase-functions loads, so @sentry/node is
+  // eager by decision (ADR 0059). @sentry/node also depends on the `sentry`
+  // CLI, a 20 MB package of its own, through its bundler plugins: installed
+  // with the functions, and never to be loaded by them.
+  const { execFileSync } = require("node:child_process");
+  const probe = `
+    require(${JSON.stringify(join(__dirname, "..", "lib", "index.js"))});
+    console.log(JSON.stringify(Object.keys(require.cache)));
+  `;
+  const loaded = JSON.parse(execFileSync(process.execPath, ["-e", probe], { encoding: "utf8", env: { ...process.env, SENTRY_DSN: "" } }));
+  const pkg = (p) => loaded.some((k) => k.includes(`/node_modules/${p}/`));
+  assert.ok(pkg("@sentry/node"), "index.js loaded without @sentry/node, so firebase-functions loaded unwrapped");
+  assert.deepEqual(["sentry", "@sentry/cli", "@sentry/bundler-plugins"].filter(pkg), [], "index.js loads Sentry's build tooling");
+  const first = loaded.findIndex((k) => k.includes("/node_modules/firebase-functions/"));
+  const sentry = loaded.findIndex((k) => k.includes("/node_modules/@sentry/node/"));
+  assert.ok(sentry >= 0 && sentry < first, "Sentry starts before firebase-functions loads");
+});
+
 test("a cold start never loads the design library or its YAML reader", () => {
   // @google/design.md is a 1.3 MB bundle and yaml a parser only VOICE.md
   // needs; both belong to the paths that handle designs (lib/design/load.ts).

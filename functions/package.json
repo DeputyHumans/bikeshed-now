@@ -9,7 +9,7 @@
     "node": "24"
   },
   "scripts": {
-    "build": "tsc",
+    "build": "tsc && SENTRY_CLI_NO_TELEMETRY=1 sentry sourcemap inject lib >/dev/null",
     "build:watch": "tsc --watch",
     "serve": "npm run build && firebase emulators:start --only functions --project demo-bikeshed",
     "typecheck": "tsc --noEmit",
@@ -20,6 +20,8 @@
     "@google/design.md": "file:vendor/design-md",
     "@react-email/components": "^0.0.25",
     "@react-email/render": "^1.0.2",
+    "@sentry/node": "^11.27.0",
+    "@sentry/profiling-node": "^11.27.0",
     "adm-zip": "^0.6.1",
     "cookie": "^0.7.2",
     "firebase-admin": "^12.7.0",
@@ -34,6 +36,7 @@
     "yaml": "2.9.1"
   },
   "devDependencies": {
+    "@sentry/cli": "^4.8.0",
     "@types/adm-zip": "^0.6.0",
     "@types/cookie": "^0.6.0",
     "@types/markdown-it": "^14.1.2",

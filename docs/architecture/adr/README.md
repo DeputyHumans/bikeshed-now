@@ -65,6 +65,7 @@ Number 0022 is unused: it was set aside for a decision that has not been made.
 | [0056](0056-a-hand-off-says-its-task-the-channel-carries-the-rules.md) | A hand-off says its task; the channel carries the rules | Accepted |
 | [0057](0057-a-menu-drills-into-its-submenus.md) | A menu drills into its submenus, one level deep | Accepted |
 | [0058](0058-a-bundles-own-files-are-its-authors.md) | A bundle's own files are its author's; a picture read by path comes back as one | Accepted |
+| [0059](0059-errors-traces-and-releases-go-to-sentry-scrubbed.md) | Errors, traces and releases go to Sentry, scrubbed | Accepted |
 
 ## Format
 

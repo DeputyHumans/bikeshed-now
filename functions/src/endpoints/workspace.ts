@@ -62,6 +62,7 @@ import {
   strParam,
 } from "../lib/http";
 import { db, bucket, refusal, MAILING, MINTING, PLAIN } from "./runtime";
+import { reportError } from "../lib/report";
 import { managementFailure } from "./sharing";
 import { fileDocument } from "../lib/placements";
 import { markerOf } from "../lib/github/marker";
@@ -485,6 +486,7 @@ export const createDoc = onRequest(MINTING, async (req, res) => {
     return;
   }
   if (result instanceof Error) {
+    await reportError(result, "create");
     res.status(500).json({ error: "could not create the document" });
     return;
   }
@@ -610,6 +612,7 @@ async function updateFromUpload(
   }).catch((e: Error) => e);
 
   if (result instanceof Error) {
+    await reportError(result, "update");
     res.status(500).json({ error: "could not publish the new version" });
     return;
   }
@@ -1045,7 +1048,8 @@ export const forkDoc = onRequest(PLAIN, async (req, res) => {
       asTemplate: body?.asTemplate === true,
       ...(body?.address !== undefined ? { address: body.address } : {}),
     });
-  } catch {
+  } catch (err) {
+    await reportError(err, "fork");
     res.status(500).json({ error: "could not create the fork" });
     return;
   }

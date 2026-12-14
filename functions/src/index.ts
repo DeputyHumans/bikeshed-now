@@ -20,6 +20,8 @@
  * them at the call, not at deploy (functions/test/wiring.test.js pins it).
  */
 
+// First, so Sentry wraps firebase-functions as it loads (instrument.ts, ADR 0059).
+import "./instrument";
 import "./lib/mcp-transport";
 
 export { health, session, appConfig } from "./endpoints/session";
