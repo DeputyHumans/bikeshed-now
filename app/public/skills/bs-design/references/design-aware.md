@@ -23,7 +23,7 @@ A design system dresses a page through CSS custom properties. A design-aware pag
 4. **Keep everything else**: every word, heading, section and `id`, which comments are anchored to; every link, image and table; the layout (grids, widths, breakpoints); the `<title>` and description; a deck's slides, their titles and speaker notes; artboards at their sizes; a template's `[placeholders]`; and every other file, its AGENTS.md included.
 5. **Paper**: keep the page's `@page` rule and its sheets, and drop any font size it fixes for print: a design sets its type in points for print.
 6. **Scripts**: in a document, keep a script your person relies on, which runs only once somebody trusts the document, and restyle what it styled with the rules above. A template keeps none.
-7. **Never write `_design/`.** Bikeshed lays the design's stylesheet, fonts and graphics there when it dresses the page; every update keeps them, and only a restyle changes them.
+7. **Never write `_design/`.** Bikeshed lays the design's stylesheet, fonts and graphics there when it dresses the page; every update keeps them; change them only with a restyle.
 
 ## Publish and check
 

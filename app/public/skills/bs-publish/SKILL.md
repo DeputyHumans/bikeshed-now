@@ -149,7 +149,7 @@ Over MCP the same two are `publish_document` and `update_document`, and they ret
 - **One `.md` or `.html` file**, through `bikeshed update` or `update_document` with `content`, replaces the entry and keeps every file beside it. Revise from the whole source, never a reading ("Reading a document", below).
 - **A folder or a `.zip`**, through `bikeshed update <id> ./deck/`, is the whole new version but for what the next paragraph says it keeps, and takes somebody the document is shared with as an editor, not open editing.
 
-Every update keeps what you do not send, so send only what changed: a page replaces the page, and files replace or add the files at their paths. A folder or a `.zip` replaces every other file, but keeps the document's `AGENTS.md` and its design when it holds none of them. The design is the `_design/` folder Bikeshed lays into a document it dresses, its stylesheet, fonts and graphics: never write, edit or send it, because only a restyle changes it. No update removes an `AGENTS.md`; send a new one to change it.
+Every update keeps what you do not send, so send only what changed: a page replaces the page, and files replace or add the files at their paths. A folder or a `.zip` replaces every other file, but keeps the document's `AGENTS.md` and its design when it holds none of them. The design is the `_design/` folder Bikeshed lays into a document it dresses, its stylesheet, fonts and graphics: never write, edit or send it, and change the design only with a restyle. No update removes an `AGENTS.md`; send a new one to change it.
 
 Each answer counts the files `changed`, `unchanged` and `removed` against the version it replaced. An update cannot switch a document between Markdown and HTML: publish a new document for that.
 
