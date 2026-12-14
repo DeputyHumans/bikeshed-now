@@ -19,7 +19,7 @@
 
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -48,6 +48,24 @@ const EXCEPTIONS = new Map([
   ],
 ]);
 
+/**
+ * One licence accepted for one publisher's packages only, never for anyone else's.
+ *
+ * Sentry's SDKs are MIT, but `@sentry/node` depends on Sentry's own CLI (`sentry`)
+ * and the Vite plugin on `@sentry/cli`, and both are FSL-1.1-Apache-2.0: source
+ * available, free for any use but a competing product, and Apache-2.0 two years
+ * after each release. Neither is linked into what a reader's browser runs, and
+ * nothing here competes with Sentry. The scope is the point: another package
+ * under the same licence still fails (ADR 0059).
+ */
+const SCOPED = [
+  {
+    license: "FSL-1.1-Apache-2.0",
+    owner: /^(sentry|@sentry\/[^/]+|@sentry-internal\/[^/]+)$/,
+    reason: "FSL-1.1-Apache-2.0 for Sentry's own CLI and tooling, and no one else's (ADR 0059).",
+  },
+];
+
 function normalize(license) {
   if (!license) return [];
   if (typeof license === "object") {
@@ -63,6 +81,14 @@ function normalize(license) {
     return parts.every((p) => ALLOWED.has(p)) ? [parts[0]] : [text];
   }
   return [text.trim()];
+}
+
+/** Whether a package with this declared licence may be installed (SPEC §12). */
+export function accepted(name, license) {
+  const options = normalize(license);
+  if (options.some((option) => ALLOWED.has(option))) return true;
+  if (EXCEPTIONS.has(name)) return true;
+  return options.some((option) => SCOPED.some((s) => s.license === option && s.owner.test(name)));
 }
 
 const found = new Map();
@@ -88,44 +114,47 @@ function walk(dir, depth = 0) {
   }
 }
 
-for (const dir of ["node_modules", "app/node_modules", "functions/node_modules"]) {
-  walk(join(ROOT, dir));
+function main() {
+  for (const dir of ["node_modules", "app/node_modules", "functions/node_modules"]) {
+    walk(join(ROOT, dir));
+  }
+
+  if (found.size === 0) {
+    console.error("no packages found — run `npm run install:all` first");
+    process.exit(1);
+  }
+
+  const problems = [];
+  const counts = new Map();
+
+  for (const [name, raw] of found) {
+    const declared = normalize(raw).join(" OR ") || "UNKNOWN";
+    counts.set(declared, (counts.get(declared) ?? 0) + 1);
+    if (!accepted(name, raw)) problems.push(`${name}: ${declared}`);
+  }
+
+  console.log(`licences: ${found.size} packages`);
+  for (const [license, count] of [...counts].sort((a, b) => b[1] - a[1]).slice(0, 8)) {
+    console.log(`  ${String(count).padStart(4)}  ${license}`);
+  }
+  for (const [name, reason] of EXCEPTIONS) {
+    if (found.has(name)) console.log(`  exception: ${name} — ${reason}`);
+  }
+  for (const scoped of SCOPED) {
+    const names = [...found].filter(([name, raw]) => normalize(raw).includes(scoped.license) && scoped.owner.test(name));
+    if (names.length > 0) console.log(`  exception: ${names.map(([name]) => name).join(", ")} — ${scoped.reason}`);
+  }
+
+  if (problems.length > 0) {
+    console.error(`\n${problems.length} package(s) outside the allowlist:`);
+    for (const problem of problems) console.error(`  ${problem}`);
+    console.error(
+      "\nAdd it to the allowlist only if it is genuinely permissive, or to EXCEPTIONS with a reason.",
+    );
+    process.exit(1);
+  }
+
+  console.log("licences: every dependency is permissive");
 }
 
-if (found.size === 0) {
-  console.error("no packages found — run `npm run install:all` first");
-  process.exit(1);
-}
-
-const problems = [];
-const counts = new Map();
-
-for (const [name, raw] of found) {
-  const options = normalize(raw);
-  const acceptable = options.some((option) => ALLOWED.has(option));
-  const declared = options.join(" OR ") || "UNKNOWN";
-  counts.set(declared, (counts.get(declared) ?? 0) + 1);
-
-  if (acceptable) continue;
-  if (EXCEPTIONS.has(name)) continue;
-  problems.push(`${name}: ${declared}`);
-}
-
-console.log(`licences: ${found.size} packages`);
-for (const [license, count] of [...counts].sort((a, b) => b[1] - a[1]).slice(0, 8)) {
-  console.log(`  ${String(count).padStart(4)}  ${license}`);
-}
-for (const [name, reason] of EXCEPTIONS) {
-  if (found.has(name)) console.log(`  exception: ${name} — ${reason}`);
-}
-
-if (problems.length > 0) {
-  console.error(`\n${problems.length} package(s) outside the allowlist:`);
-  for (const problem of problems) console.error(`  ${problem}`);
-  console.error(
-    "\nAdd it to the allowlist only if it is genuinely permissive, or to EXCEPTIONS with a reason.",
-  );
-  process.exit(1);
-}
-
-console.log("licences: every dependency is permissive");
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();

@@ -4,6 +4,7 @@
 import { onDocumentCreated, onDocumentWritten } from "firebase-functions/v2/firestore";
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import { logger } from "firebase-functions/v2";
+import { withMonitor } from "@sentry/node";
 import { GITHUB_APP_PRIVATE_KEY, REGION, RESEND_API_KEY, githubSync } from "../config";
 import { Timestamp, type DocumentReference, type Firestore } from "firebase-admin/firestore";
 import { inheritedMarker, isMappingRoot, markerOf } from "../lib/github/marker";
@@ -188,14 +189,23 @@ export const moveAccount = onDocumentWritten(
  * Its counts go to its own log as `trash_purge`, the event
  * docs/operations/monitoring.md names. Private: Cloud Scheduler calls it
  * with its own identity, and setup grants no one else the invoker role.
+ *
+ * Each run checks in with Sentry as the `purge-expired-trash` monitor, which
+ * says when a day passes with no run or a run fails (ADR 0059). Without a DSN
+ * the check-ins go nowhere and the job runs as before.
  */
 export const purgeExpiredTrash = onSchedule(
   { schedule: "every day 03:17", timeZone: "Etc/UTC", region: REGION, timeoutSeconds: 540, retryCount: 0 },
-  async () => {
-    const started = Date.now();
-    const report = await purgeExpired(db(), started);
-    logger.info("trash_purge", { event: "trash_purge", ...report, ms: Date.now() - started });
-  },
+  () =>
+    withMonitor(
+      "purge-expired-trash",
+      async () => {
+        const started = Date.now();
+        const report = await purgeExpired(db(), started);
+        logger.info("trash_purge", { event: "trash_purge", ...report, ms: Date.now() - started });
+      },
+      { schedule: { type: "crontab", value: "17 3 * * *" }, timezone: "Etc/UTC", checkinMargin: 15, maxRuntime: 10, failureIssueThreshold: 1, recoveryThreshold: 1 },
+    ),
 );
 
 // ---------------------------------------------------------------------------
@@ -210,15 +220,22 @@ export const purgeExpiredTrash = onSchedule(
  *
  * Its counts go to its own log as `expiry_applied`, the event
  * docs/operations/monitoring.md names. Private, as the Trash's job is: Cloud
- * Scheduler calls it with its own identity.
+ * Scheduler calls it with its own identity. It checks in with Sentry as the
+ * `apply-expiries` monitor, an interval of an hour rather than a minute of
+ * the hour, because Cloud Scheduler picks the minute.
  */
 export const applyExpiries = onSchedule(
   { schedule: "every 60 minutes", timeZone: "Etc/UTC", region: REGION, timeoutSeconds: 540, retryCount: 0 },
-  async () => {
-    const started = Date.now();
-    const report = await expireDue(db(), started);
-    logger.info("expiry_applied", { event: "expiry_applied", ...report, ms: Date.now() - started });
-  },
+  () =>
+    withMonitor(
+      "apply-expiries",
+      async () => {
+        const started = Date.now();
+        const report = await expireDue(db(), started);
+        logger.info("expiry_applied", { event: "expiry_applied", ...report, ms: Date.now() - started });
+      },
+      { schedule: { type: "interval", value: 1, unit: "hour" }, timezone: "Etc/UTC", checkinMargin: 15, maxRuntime: 10, failureIssueThreshold: 2, recoveryThreshold: 1 },
+    ),
 );
 
 // ---------------------------------------------------------------------------

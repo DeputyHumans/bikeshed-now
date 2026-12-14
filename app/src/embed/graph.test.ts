@@ -16,8 +16,11 @@ import { describe, expect, it } from "vitest";
 const SRC = resolve(__dirname, "..");
 const ENTRY = join(SRC, "embed", "main.ts");
 
-/** Bare packages the embed may load: Firebase's core and Analytics, and nothing that signs in or reads data. */
-const ALLOWED_PACKAGES = new Set(["firebase/app", "firebase/analytics"]);
+/**
+ * Bare packages the embed may load: Firebase's core and Analytics, Sentry's
+ * browser client (ADR 0059), and nothing that signs in or reads data.
+ */
+const ALLOWED_PACKAGES = new Set(["firebase/app", "firebase/analytics", "@sentry/browser"]);
 
 /** Modules that would make the embed page a way into the app, or start what it must not. */
 const FORBIDDEN = [/^App\.tsx$/, /^main\.tsx$/, /^firebase\.ts$/, /^auth\.tsx$/, /^firestore\.ts$/, /^pages\//, /^components\//];
@@ -69,7 +72,7 @@ describe("the embed page's imports", () => {
     expect(offending).toEqual([]);
   });
 
-  it("load only Firebase's core and Analytics", () => {
+  it("load only Firebase's core and Analytics, and Sentry's browser client", () => {
     expect(packages.filter((name) => !ALLOWED_PACKAGES.has(name))).toEqual([]);
   });
 

@@ -19,6 +19,9 @@ const calls = vi.hoisted(() => ({
   pageViews: [] as string[],
   events: [] as unknown[],
   configured: true,
+  monitoring: false,
+  monitorStarts: [] as unknown[],
+  monitorConsents: 0,
 }));
 
 vi.mock("../viewer/outboundLinks", () => ({
@@ -38,6 +41,16 @@ vi.mock("../stats", () => ({
   trackView: (...args: unknown[]) => {
     calls.tracked.push(args);
     return { markActive: () => {}, setInView: (v: boolean) => calls.inView.push(v), stop: () => {} };
+  },
+}));
+vi.mock("../monitoring", () => ({
+  monitoringConfigured: () => calls.monitoring,
+  startMonitoring: (options: unknown) => {
+    calls.monitorStarts.push(options);
+    return Promise.resolve();
+  },
+  monitoringConsentGranted: () => {
+    calls.monitorConsents += 1;
   },
 }));
 vi.mock("../analytics", () => ({
@@ -90,6 +103,9 @@ beforeEach(() => {
     list.length = 0;
   }
   calls.configured = true;
+  calls.monitoring = false;
+  calls.monitorStarts.length = 0;
+  calls.monitorConsents = 0;
   window.localStorage.clear();
   vi.stubGlobal("IntersectionObserver", FakeObserver);
 });
@@ -213,6 +229,26 @@ describe("startEmbed", () => {
     startEmbed(frame, root);
     expect(root.querySelector(".embed-consent")).toBeNull();
     expect(calls.optOut).toEqual([]);
+  });
+
+  it("starts error reports with no account to wait for", () => {
+    const { frame, root } = page();
+    startEmbed(frame, root);
+    expect(calls.monitorStarts).toEqual([{ account: false }]);
+  });
+
+  it("asks on a deployment with Sentry and no analytics, and starts its recording on Allow", () => {
+    calls.configured = false;
+    calls.monitoring = true;
+    const { frame, root } = page();
+    startEmbed(frame, root);
+    const bar = root.querySelector(".embed-consent");
+    expect(bar, "replays and timings need the visitor's yes").not.toBeNull();
+    expect(calls.monitorConsents).toBe(0);
+    const allow = Array.from(bar!.querySelectorAll("button")).find((b) => b.textContent === "Allow")!;
+    allow.click();
+    expect(calls.monitorConsents).toBe(1);
+    expect(calls.optOut, "analytics stays off where none is configured").toEqual([]);
   });
 
   it("does nothing at all on the refusal page, which has no frame data", () => {

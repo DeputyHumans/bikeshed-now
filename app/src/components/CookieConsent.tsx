@@ -5,13 +5,15 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { analyticsConfigured, initAnalytics } from "../analytics";
 import { readConsent, writeConsent, type Consent } from "../consent";
+import { monitoringConfigured, monitoringConsentGranted } from "../monitoring";
 
 /**
  * Deliberately small, and deliberately not a wall.
  *
- * It appears only when this deployment has a measurement id AND the visitor has
- * not answered. A self-hosted Bikeshed with analytics unconfigured never shows
- * it, because there would be nothing to consent to.
+ * It appears only when this deployment has a measurement id or a Sentry DSN,
+ * AND the visitor has not answered. A self-hosted Bikeshed with neither never
+ * shows it, because there would be nothing to consent to. Error reports do not
+ * wait for it; replays, page timings and console logs do (monitoring.ts).
  *
  * Declining is a real decline: analytics never initializes, so the measurement
  * script is never fetched. It is not "load it and switch it off", which leaves
@@ -34,20 +36,24 @@ export function CookieConsent() {
    */
   const [consent, setConsent] = useState<Consent>(readConsent);
 
-  if (!analyticsConfigured() || consent !== "unset") return null;
+  if (!(analyticsConfigured() || monitoringConfigured()) || consent !== "unset") return null;
 
   const answer = (value: "granted" | "denied") => {
     writeConsent(value);
     setConsent(value);
-    if (value === "granted") initAnalytics();
+    if (value === "granted") {
+      initAnalytics();
+      monitoringConsentGranted();
+    }
   };
 
   return (
     <aside className="consent" aria-label="Cookie choices">
       <p className="consent-text">
-        We would like to count page views, to see which parts of Bikeshed get
-        used. No document titles, addresses or contents are ever sent, and
-        documents work either way. See the{" "}
+        We would like to count page views, time how pages load, and keep a
+        replay of the moments before an error with every word hidden, to see
+        what gets used and what breaks. No document titles, addresses or
+        contents are ever sent, and documents work either way. See the{" "}
         <Link to="/privacy">privacy policy</Link>.
       </p>
       {/* Decline first, so it is the first of the two to take focus. Neither

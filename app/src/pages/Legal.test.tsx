@@ -5,8 +5,13 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
 import { Terms, Privacy } from "./Legal";
 vi.mock("../config", () => ({ LEGAL_CONTACT: "" }));
+const configured = vi.hoisted(() => ({ monitoring: false }));
 vi.mock("../analytics", () => ({ analyticsConfigured: () => false }));
-afterEach(cleanup);
+vi.mock("../monitoring", () => ({ monitoringConfigured: () => configured.monitoring }));
+afterEach(() => {
+  cleanup();
+  configured.monitoring = false;
+});
 it.each([["Terms of service", Terms], ["Privacy policy", Privacy]] as const)("renders %s for an anonymous reader", (heading, Component) => {
   render(<MemoryRouter><Component /></MemoryRouter>);
   expect(screen.getByRole("heading", { level: 1, name: heading })).toBeTruthy();
@@ -27,4 +32,18 @@ it("says on every deployment, anonymously and with no config, what GitHub sync s
     "Nobody else is given access to them, except that, if this deployment turned on GitHub sync, a document in a folder synced with a GitHub repository can be read by anyone who can read that repository.",
     "Email you ask for, such as a verification code or the code confirming a permanent deletion, still sends, as do invitations and, if this deployment turned on GitHub sync, the message saying Bikeshed paused syncing a folder you own.",
   ]) expect(text).toContain(sentence);
+});
+
+it("names Sentry and what it receives, and offers the device's choice where only error reports are configured", () => {
+  render(<MemoryRouter><Privacy /></MemoryRouter>);
+  const sentry = screen.getByText("Sentry").closest("li")!;
+  expect(sentry.textContent).toMatch(/without asking/);
+  expect(sentry.textContent).toMatch(/Replays and page timings reach it only if you allowed/);
+  expect(screen.getByText(/has not configured analytics/)).toBeTruthy();
+  cleanup();
+  configured.monitoring = true;
+  window.localStorage.setItem("bshd-consent", "granted");
+  render(<MemoryRouter><Privacy /></MemoryRouter>);
+  expect(screen.getByRole("button", { name: "Withdraw it" })).toBeTruthy();
+  window.localStorage.clear();
 });

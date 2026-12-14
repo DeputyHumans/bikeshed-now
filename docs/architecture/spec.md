@@ -718,6 +718,7 @@ functions/src/
   health.json                          operational marker contract
   reserved-addresses.json              names no document may move to: the /docs shortcuts and the built-in catalogue (§4)
   index.ts                 all exports (§2), each re-exported from endpoints/
+  instrument.ts            Sentry, started before anything it instruments loads (§15, ADR 0059)
   endpoints/runtime.ts     global options, the option sets, db, bucket, now, refusal
   endpoints/{session,content,sharing,editing,workspace,design,template,reading,verification,account,discovery,triggers,agents,github}.ts
   config.ts                bucket, region, limits, secrets
@@ -728,6 +729,7 @@ functions/src/
 
   lib/accountmove.ts
   lib/{prolog,draftcontent,sizedcache}.ts
+  lib/{scrub,report}.ts
   lib/github/{flag,ids,kicks,marker,client,pullio,conflicts,pulls,closes,commit,gitsha,names,layout,laidout,directories,classify,tree,branch,ignore,outbound,inbound,arrivals,arrive,shown,breaker,ingest,message,send,status,webhook,connect,compare,lease,reconcile,mappings,links,agents}.ts
   lib/{credentials,instructions,agentsRule,conventions,templates,catalogue,recent-designs,platform,describe,brief}.ts
   lib/markdown/{authored,reading,source,budget,worker,stored,render,frontmatter,serialize,trim,blocks,shown,drawnbefore,splice,slug,theme}.ts
@@ -937,7 +939,7 @@ Normalization MUST NOT be lossy, and raw text is where it most easily is: the te
 | `npm run check:secrets` | `check-secrets: clean` |
 | `npm run check:headers` | exit 0 |
 | `npm run check:content` | every sample still demonstrates what it is there for, every built-in meets the catalogue's content rules and keeps the design rules (`scripts/check-design-quality.mjs`) |
-| `npm run check:licenses` | exit 0, every dependency permissive |
+| `npm run check:licenses` | exit 0, every dependency permissive, but FSL accepted for Sentry's own packages alone (ADR 0059) |
 | `npm run check:agents` | `AGENTS.md` matches `CLAUDE.md`, `llms.txt` the agent guide, and the served skills their sources |
 | `npm run test:tools` | 0 failing |
 | `npm run test:e2e -- --self-test`, then `npm run test:e2e -- run --suite smoke` (opt-in) | 0 failing, then exit 0 |
@@ -1145,12 +1147,32 @@ So consent is now a **per-visitor** decision, held per-visitor in `localStorage`
 
 - Unanswered or declined ⇒ `resolve()` returns null and the measurement script is **never fetched**. Not fetched-then-disabled: a request nobody sends cannot be logged by anybody.
 - A corrupted or unreadable store reads as unanswered. Silence is never a yes.
-- The banner appears only when a measurement id is configured. A deployment without analytics never asks, because there would be nothing to consent to.
+- The banner appears only when a measurement id or a Sentry DSN is configured. A deployment with neither never asks, because there would be nothing to consent to.
 - The **session cookie is out of scope and needs no consent** — it is strictly necessary to serve a document to the person who asked for one, and asking permission for the thing that makes the page work teaches people to click Accept without reading.
 
 **The embed page asks again, in the embed.** A browser keeps an embedded page's storage apart for each site that frames it, so the answer a visitor gave on this deployment is not readable there, and the embed shows its own one-line bar with the same two answers, kept in the same key of that partitioned store. Nothing is fetched before Allow. No account is known inside an embed, so consent is its only gate: the account opt-out below cannot reach it. Analytics will undercount embedded reads, and §4's statistics are the ones that count them all.
 
 Account-level opt-out (`users/{uid}.analyticsOptOut` → `setAnalyticsCollectionEnabled(false)`) remains, and answers a different question: it is per-account and travels across devices, where consent is per-device. Both must be satisfied, and an account opt-out cannot re-enable what consent denied, because there is no instance to enable.
+
+### Errors and performance
+
+Sentry, initialized **only when `VITE_SENTRY_DSN` (the browser) or `SENTRY_DSN` (the functions) is present**, and never under emulators ([ADR 0059](adr/0059-errors-traces-and-releases-go-to-sentry-scrubbed.md)). Without one nothing is loaded and nothing is sent.
+
+| Sent | Browser | Functions |
+|---|---|---|
+| Errors, with release-health sessions | every visitor, without asking; held until a signed-in person's opt-out is read, and never sent once it says out | every invocation |
+| Traces and profiles | once the visitor allows them | every request, every scheduled run |
+| Console logs | once allowed: info, warn and error | info, warn and error, the operator's log lines included |
+| Replays | once allowed, and only of a session with an error | — |
+| Cron check-ins | — | `purgeExpiredTrash`, `applyExpiries` |
+
+- **What leaves is scrubbed by one rule** (`app/src/scrub.ts`, and its twin `functions/src/lib/scrub.ts`): a path keeps this app's route words and every other segment becomes `:id`; an address becomes `[email]`; `user`, cookies, query strings and the cloud project id are dropped. It runs in every hook, events, spans, logs, breadcrumbs and replay events. Its shared vectors are `functions/test/fixtures/scrub-vectors.json`.
+- **The SDKs collect nothing about a person**: no user, no cookies, no request or response bodies, no query parameters, no database queries, no stack-frame variables.
+- **A replay hides every word and the document.** Text and inputs masked, pictures and video blocked, every frame blocked whole, and attributes that carry words or addresses masked.
+- **The SDK is loaded after first paint**, from its own chunk, with what consent unlocks in a second one. Errors before it are kept, up to ten, and sent once it loads.
+- **The account opt-out turns every report off**, errors included, as it turns off analytics. The embed knows no account, so consent and the error reports are all it has.
+- **A trace crosses to the functions** through `sentry-trace` and `baggage`, sent to this origin only, never to Google's APIs. A function continues a trace only from its own organisation's client.
+- **Profiling needs `Document-Policy: js-profiling`**, which Hosting sends on every path (`firebase.json`), pinned by `functions/test/profiling-headers.test.js` because the emulator cannot show it.
 
 ---
 

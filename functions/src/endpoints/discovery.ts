@@ -54,6 +54,7 @@ import {
 import { db, bucket, PLAIN, READS_PAGES, WARM } from "./runtime";
 import { contentTypeOf, readGate, setContentCache } from "./content";
 import { addressOf, asDocId, resolveDoc } from "../lib/address";
+import { reportError } from "../lib/report";
 
 // ---------------------------------------------------------------------------
 // Public discovery
@@ -211,8 +212,9 @@ async function serveEmbed(
   // Always: the page repeats one a crawler is meant to cite at /d/.
   res.setHeader("X-Robots-Tag", "noindex");
   const template = await loadShell({ origin: publicOrigin(), path: EMBED_TEMPLATE_PATH, marker: EMBED_MARKER }).catch(
-    (err: unknown) => {
+    async (err: unknown) => {
       console.warn("docShell: no embed template to serve:", (err as { reason?: unknown })?.reason ?? (err as Error)?.name);
+      await reportError(err, "docShell.embed");
       return null;
     },
   );
@@ -296,12 +298,13 @@ export const docShell = onRequest(WARM, async (req, res) => {
     return;
   }
 
-  const template = await loadShell({ origin: publicOrigin() }).catch((err: unknown) => {
+  const template = await loadShell({ origin: publicOrigin() }).catch(async (err: unknown) => {
     // A 503 with nothing beside it is undiagnosable. The reason is
     // `loadShell`'s own wording — a status and a content type, or the fetch
     // error's class and code — never a URL or k: the fetch is to the
     // configured origin's `/`.
     console.warn("docShell: no shell to serve:", (err as { reason?: unknown })?.reason ?? (err as Error)?.name);
+    await reportError(err, "docShell.shell");
     return null;
   });
   if (template === null) {
@@ -558,6 +561,7 @@ export const docMarkdown = onRequest({ ...PLAIN, ...READS_PAGES }, async (req, r
     // A code or name only: a Storage message names the object path, which
     // holds the document id.
     console.warn("docMarkdown: failed", (err as { code?: unknown })?.code ?? (err as Error)?.name);
+    await reportError(err, "docMarkdown");
     noStore(res);
     res.removeHeader("X-Robots-Tag");
     res.removeHeader("Link");

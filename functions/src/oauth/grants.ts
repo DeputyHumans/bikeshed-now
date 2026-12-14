@@ -7,6 +7,7 @@ import { FieldValue, Timestamp, type Transaction } from "firebase-admin/firestor
 import { isAllowedEmail } from "../generated/policy";
 import { revokeToken, type VerifiedToken } from "../lib/tokens";
 import type { Registration } from "./clients";
+import { reportError } from "../lib/report";
 
 type Db = admin.firestore.Firestore;
 
@@ -319,6 +320,7 @@ export async function refreshGrant(
     g = snap.data() as GrantRecord;
   } catch (err) {
     console.error("refresh read failed:", (err as Error)?.message ?? err);
+    await reportError(err, "oauth.refresh.read");
     return { ok: false, status: 500, error: "server_error", description: "try again" };
   }
   if (g.kind !== "oauth") return invalidGrant("refresh token not recognised");
@@ -394,6 +396,7 @@ export async function refreshGrant(
     });
   } catch (err) {
     console.error("refresh rotation failed:", (err as Error)?.message ?? err);
+    await reportError(err, "oauth.refresh.rotate");
     return { ok: false, status: 500, error: "server_error", description: "try again" };
   }
 }

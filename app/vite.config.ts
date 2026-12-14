@@ -6,6 +6,7 @@
 import { defineConfig, type ViteUserConfig } from "vitest/config";
 import type { ProxyOptions } from "vite";
 import react from "@vitejs/plugin-react";
+import { sentryVitePlugin } from "@sentry/vite-plugin";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { viteProxyKeys } from "../scripts/lib/endpoints.mjs";
@@ -43,6 +44,38 @@ const FUNCTIONS_ORIGIN =
 const { version: APP_VERSION } = JSON.parse(
   readFileSync(new URL("./package.json", import.meta.url), "utf8"),
 ) as { version: string };
+
+/**
+ * Sentry's debug ids go into every build, so a local build is byte for byte
+ * what CI builds; a stack trace finds its source map by that id. Source maps
+ * are uploaded, and the release created with its commits, only where
+ * `SENTRY_AUTH_TOKEN` is set, which is the deploy job alone. A failed upload
+ * is a warning, not a failed deploy: production must not wait on Sentry, and
+ * the maps are public at their own address anyway (ADR 0059). Never in Vitest,
+ * which has nothing to upload.
+ */
+function sentry() {
+  const upload = Boolean(process.env.SENTRY_AUTH_TOKEN);
+  return sentryVitePlugin({
+    org: process.env.SENTRY_ORG,
+    project: process.env.SENTRY_PROJECT_WEB,
+    authToken: process.env.SENTRY_AUTH_TOKEN,
+    telemetry: false,
+    silent: !upload,
+    errorHandler: (error) => console.warn(`sentry: ${error.message}`),
+    sourcemaps: upload ? { assets: "./dist/**" } : { disable: "disable-upload" },
+    release: {
+      name: `bikeshed@${APP_VERSION}`,
+      // The client names its release itself (src/monitoringSdk.ts).
+      inject: false,
+      create: upload,
+      // Finalized, with its deploy, once the deploy has succeeded (deploy.yml).
+      finalize: false,
+      setCommits: upload ? { auto: true, ignoreMissing: true } : false,
+      deploy: false,
+    },
+  });
+}
 
 /**
  * Set by CI, where tools/ci-summary.mjs writes the job summary. Vitest's own
@@ -101,7 +134,7 @@ export default defineConfig({
    * root-level step would be skipped by the one command the guide prescribes.
    * The tracked copies under `public/` always keep the placeholder.
    */
-  plugins: [react(), utf8Text(), deploymentStamp()],
+  plugins: [react(), utf8Text(), deploymentStamp(), ...(process.env.VITEST ? [] : [sentry()])],
   define: { __APP_VERSION__: JSON.stringify(APP_VERSION) },
   server: { port: 5173, proxy: devProxy() },
   build: {
@@ -114,6 +147,15 @@ export default defineConfig({
      * sign-up or consent through, and no Auth or Firestore SDK.
      */
     rollupOptions: {
+      /**
+       * Source paths in the maps are the repository's, `app/src/…` as the
+       * functions' are `functions/src/…` (functions/tsconfig.json), so a Sentry
+       * frame names the file it is and one code mapping links each surface to
+       * GitHub (ADR 0059). A map's sources carry their content, so a browser's
+       * devtools still show them.
+       */
+      // Every map sits in dist/assets/, two folders below app/.
+      output: { sourcemapPathTransform: (relative) => relative.replace(/^\.\.\/\.\.\//, "app/") },
       input: {
         // Named `index`, so the app's assets keep the `index-<hash>` names
         // .github/workflows/deploy.yml looks for after a deploy.
@@ -153,6 +195,7 @@ export default defineConfig({
       VITE_EXPORT_MARK_FOOTER: "",
       VITE_LEGAL_CONTACT: "",
       VITE_LANDING_MEDIA_BASE_URL: "",
+      VITE_SENTRY_DSN: "",
     },
     coverage: {
       provider: "v8",

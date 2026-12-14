@@ -170,13 +170,15 @@ BlueOak-1.0.0 · CC0-1.0 · Unlicense
 
 **Why it hard-fails rather than warns.** Apache-2.0 is one-way incompatible with GPLv2-only: a single GPLv2 transitive dependency makes the combined work undistributable under the licence this project claims. That has to surface on the pull request that introduces it, not at release, because by release the options are "rip it out" or "relicense the project".
 
+**One scoped exception.** FSL-1.1-Apache-2.0 is accepted for Sentry's own packages, `sentry`, `@sentry/*` and `@sentry-internal/*`, and for nothing else ([ADR 0059](docs/architecture/adr/0059-errors-traces-and-releases-go-to-sentry-scrubbed.md)). It reaches the tree as Sentry's command-line tool: `@sentry/cli`, a dev dependency of the functions, and `sentry`, which `@sentry/node` depends on through its bundler plugins. It is a source-available licence that turns into Apache-2.0 two years after each release, and forbids only offering the tool as a competing service. Nothing a deployment runs loads it: the functions' build calls it to put debug ids in its files, and CI calls it to upload source maps.
+
 Run it: `npm run check:licenses`.
 
 ---
 
 ## Direct dependencies
 
-Every one is MIT, Apache-2.0 or ISC.
+Every one is MIT, Apache-2.0 or ISC, but Sentry's command-line tool, under the exception above.
 
 | Where | Package | Licence |
 |---|---|---|
@@ -184,6 +186,8 @@ Every one is MIT, Apache-2.0 or ISC.
 | app (runtime) | `firebase` | Apache-2.0 |
 | app (runtime) | `html-to-image` | MIT |
 | app (runtime) | `react`, `react-dom`, `react-router-dom` and the `react-router` it re-exports | MIT |
+| app (runtime) | `@sentry/browser` | MIT |
+| app (dev) | `@sentry/vite-plugin` | MIT |
 | app (dev) | `vite`, `vitest`, `jsdom`, `@vitejs/plugin-react`, `@vitest/coverage-v8`, `@testing-library/react` | MIT |
 | app (dev) | `typescript` | Apache-2.0 |
 | functions | `adm-zip`, `cookie`, `mime-types` | MIT |
@@ -191,6 +195,8 @@ Every one is MIT, Apache-2.0 or ISC.
 | functions | `firebase-functions` | MIT |
 | functions | `markdown-it`, `turndown`, `turndown-plugin-gfm` | MIT |
 | functions | `resend` | MIT |
+| functions | `@sentry/node`, `@sentry/profiling-node` | MIT |
+| functions (dev) | `@sentry/cli` | FSL-1.1-Apache-2.0 |
 | functions (lazy) | `react`, `react-dom`, `@react-email/components`, `@react-email/render` | MIT |
 | functions (lazy, designs) | `@google/design.md`, built from upstream commit `db977b3c` and kept in `functions/vendor/design-md/`; its bundle carries its own dependencies, MIT and ISC, listed in `NOTICE` | Apache-2.0 |
 | functions (lazy, designs) | `yaml`, pinned exactly | ISC |

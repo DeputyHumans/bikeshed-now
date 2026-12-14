@@ -483,8 +483,9 @@ export function Account() {
               {/* Worth stating, because "analytics" usually means the opposite:
                   route patterns, never document ids, titles, slugs, folder names
                   or addresses. */}
-              This deployment records which screens are used, never which
-              documents. No title, address or link is ever sent.
+              This deployment records which screens are used and the errors
+              they hit, never which documents. Checked, your browser sends
+              neither. No title, address or link is ever sent.
             </span>
           </label>
         </div>

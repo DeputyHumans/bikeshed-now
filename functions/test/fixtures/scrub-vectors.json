@@ -1,0 +1,195 @@
+{
+  "about": "Inputs and the text each must become, for app/src/scrub.ts and functions/src/lib/scrub.ts alike (ADR 0059). Change both modules and this file together.",
+  "text": [
+    [
+      "https://bikeshed.example/d/q3-acquisition-memo/v3?k=abc#comment=t1",
+      "https://bikeshed.example/d/:id/:id"
+    ],
+    [
+      "/d/q3-acquisition-memo",
+      "/d/:id"
+    ],
+    [
+      "/folder/board-papers",
+      "/folder/:id"
+    ],
+    [
+      "/embed/q3-acquisition-memo/v3",
+      "/embed/:id/:id"
+    ],
+    [
+      "/content/q3-acquisition-memo/v3/img/chart.png",
+      "/content/:id/:id/:id/:id"
+    ],
+    [
+      "/assets/index-AbC123xy.js",
+      "/assets/index-AbC123xy.js"
+    ],
+    [
+      "GET /d/q3-acquisition-memo",
+      "GET /d/:id"
+    ],
+    [
+      "Failed to fetch /publish?k=secret",
+      "Failed to fetch /publish"
+    ],
+    [
+      "https://firestore.googleapis.com/v1/projects/acme-prod/databases/(default)/documents/docs/q3-memo",
+      "https://firestore.googleapis.com/:id/:id/:id/:id/:id/:id/docs/:id"
+    ],
+    [
+      "https://api.github.com/repos/acme/secret-repo/contents/plan.md",
+      "https://api.github.com/:id/:id/:id/:id/:id"
+    ],
+    [
+      "read projects/acme-prod/databases/(default)/documents/docs/q3-memo failed",
+      "read projects/:id/databases/(default)/documents/docs/:id failed"
+    ],
+    [
+      "missing docs/q3-memo/versions/v3",
+      "missing docs/:id/versions/:id"
+    ],
+    [
+      "object gs://acme-prod.example/docs/q3-memo/v3",
+      "object gs://:id"
+    ],
+    [
+      "mail to jane.doe@example.com failed",
+      "mail to [email] failed"
+    ],
+    [
+      "uid Ab3dEfGh1jKlMnOpQrStUvWxYz12 has no profile",
+      "uid :id has no profile"
+    ],
+    [
+      "record a1B2c3D4e5F6g7H8i9J0 missing",
+      "record :id missing"
+    ],
+    [
+      "TypeError: Cannot read properties of undefined (reading 'title')",
+      "TypeError: Cannot read properties of undefined (reading 'title')"
+    ],
+    [
+      "/",
+      "/"
+    ],
+    [
+      "/signup",
+      "/signup"
+    ],
+    [
+      "/d/:id/:id",
+      "/d/:id/:id"
+    ]
+  ],
+  "deep": [
+    {
+      "in": {
+        "event_id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+        "transaction": "/d/q3-acquisition-memo",
+        "request": {
+          "url": "https://bikeshed.example/d/q3-acquisition-memo?k=1",
+          "query_string": "k=1",
+          "headers": {
+            "Referer": "https://bikeshed.example/folder/board-papers"
+          }
+        },
+        "user": {
+          "id": "Ab3dEfGh1jKlMnOpQrStUvWxYz12",
+          "email": "jane.doe@example.com"
+        },
+        "exception": {
+          "values": [
+            {
+              "type": "Error",
+              "value": "no doc q3-memo at /d/q3-memo",
+              "stacktrace": {
+                "frames": [
+                  {
+                    "filename": "https://bikeshed.example/assets/index-AbC123xy.js",
+                    "abs_path": "app:///d/q3-memo.js"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "breadcrumbs": [
+          {
+            "category": "fetch",
+            "data": {
+              "url": "/d/q3-memo/v1",
+              "status_code": 404
+            }
+          }
+        ],
+        "debug_meta": {
+          "images": [
+            {
+              "debug_id": "1f2e3d4c-5b6a-7980-1a2b-3c4d5e6f7a8b",
+              "code_file": "https://bikeshed.example/assets/x.js"
+            }
+          ]
+        },
+        "contexts": {
+          "trace": {
+            "data": {
+              "cloud.project_id": "acme-prod",
+              "faas.name": "docShell"
+            }
+          }
+        }
+      },
+      "out": {
+        "event_id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+        "transaction": "/d/:id",
+        "request": {
+          "url": "https://bikeshed.example/d/:id",
+          "headers": {
+            "Referer": "https://bikeshed.example/folder/:id"
+          }
+        },
+        "exception": {
+          "values": [
+            {
+              "type": "Error",
+              "value": "no doc q3-memo at /d/:id",
+              "stacktrace": {
+                "frames": [
+                  {
+                    "filename": "https://bikeshed.example/assets/index-AbC123xy.js",
+                    "abs_path": "app:///d/q3-memo.js"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "breadcrumbs": [
+          {
+            "category": "fetch",
+            "data": {
+              "url": "/d/:id/:id",
+              "status_code": 404
+            }
+          }
+        ],
+        "debug_meta": {
+          "images": [
+            {
+              "debug_id": "1f2e3d4c-5b6a-7980-1a2b-3c4d5e6f7a8b",
+              "code_file": "https://bikeshed.example/assets/x.js"
+            }
+          ]
+        },
+        "contexts": {
+          "trace": {
+            "data": {
+              "faas.name": "docShell"
+            }
+          }
+        }
+      }
+    }
+  ]
+}
