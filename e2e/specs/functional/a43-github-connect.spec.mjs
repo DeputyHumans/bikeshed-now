@@ -231,6 +231,9 @@ scenario("A43.1 a folder's owner connects it to GitHub through the fake round tr
     ctx.step("back, the private repository: who can read it, then Connect");
     await dialog.getByRole("button", { name: "Back", exact: true }).click();
     await repoSelect.selectOption(String(handbook.id));
+    // The branch's folders, for the list, are one read of its tree; a path's hint says they are in.
+    await listButton(dialog, `Path for ${name}`).waitFor({ timeout: UI_MS });
+    const readByList = await eventually(async () => treeReads(await fake.stats(sid)) || false, { timeout: UI_MS, interval: 250, message: "the window lists the branch's folders" });
     await dialog.getByRole("button", { name: "Next", exact: true }).click();
     await dialog.getByRole("heading", { name: "Who can read it", exact: true }).waitFor({ timeout: UI_MS });
     assert.equal(await dialog.locator(".banner-error").count(), 0, "no refusal for a private repository");
@@ -318,13 +321,17 @@ scenario("A43.1 a folder's owner connects it to GitHub through the fake round tr
     assert.deepEqual([stats.counts.authorized, stats.counts.exchanged, stats.counts.refusedExchanges, stats.counts.redirectUris, stats.counts.badJwts], [1, 1, 0, 0, 0], `one sign-in, its code exchanged once, no redirect_uri, every JWT good: ${JSON.stringify(stats.counts)}`);
     const tokens = stats.requests.filter((r) => r.as === "app" && r.status === 201);
     assert.ok(tokens.length >= 1, "the App asked for an installation token");
-    for (const r of tokens) assert.deepEqual([r.repositoryIds, r.permissions], [[handbook.id], PERMISSIONS], "one repository, the four permissions");
+    for (const r of tokens) assert.deepEqual([r.repositoryIds.length, r.permissions], [1, PERMISSIONS], "one repository, the four permissions");
+    // The public one was chosen for a moment, so its branches and folders were listed, and nothing else of it was ever asked.
+    assert.deepEqual([...new Set(tokens.flatMap((r) => r.repositoryIds))].sort(), [handbook.id, site.id].sort(), "a token for each repository chosen, and no other");
+    const ofSite = stats.requests.filter((r) => r.as === "installation" && (r.path.startsWith("/repos/acme/site") || r.path.startsWith(`/repositories/${site.id}`)));
+    assert.deepEqual(ofSite.filter((r) => r.method !== "GET" || !/\/(branches|git\/trees)\b/.test(r.path)), [], "the repository not connected was only listed from");
     // Every request the functions made: the API as the person and as the App, and the code exchange (the browser's own sign-in is Chrome's).
     const api = stats.requests.filter((r) => r.as === "user" || r.as === "installation" || r.as === "app" || (r.as === "web" && r.method === "POST"));
     assert.ok(api.some((r) => r.as === "web" && r.path === "/login/oauth/access_token"), "the code exchange is among them");
     assert.deepEqual([...new Set(api.map((r) => r.ua))], ["bikeshed"], "every request the functions sent GitHub says User-Agent: bikeshed");
     // Once per operation, never per row or per mapping: the preview's read, then connect's.
-    assert.deepEqual([readByPreview, treeReads(stats) - readByPreview], [1, 1], "the preview read the branch's whole tree once, recursively, and the one connect once more");
+    assert.deepEqual([readByList, readByPreview - readByList, treeReads(stats) - readByPreview], [1, 1, 1], "the list read the branch's whole tree once, recursively, the preview once more, and the one connect once more");
     const reached = readEgress(target, { since: egress }).filter((r) => /github/i.test(String(r.host ?? "")));
     assert.deepEqual(reached, [], "nothing tried to reach a real GitHub host");
   } finally {
