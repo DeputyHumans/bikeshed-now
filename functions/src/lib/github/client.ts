@@ -279,6 +279,7 @@ export interface GithubApi {
   /** A JSON body goes up, and the answer's JSON comes back. A body is never logged: it may hold a file. */
   post(path: string, body: unknown, options?: WriteOptions): Promise<any>;
   patch(path: string, body: unknown, options?: WriteOptions): Promise<any>;
+  put(path: string, body: unknown, options?: WriteOptions): Promise<any>;
   /** A delete: GitHub answers 204 with no body, which is success and reads as `null`. */
   del(path: string): Promise<any>;
   paged(path: string, key?: string): Promise<Paged>;
@@ -337,6 +338,9 @@ function api(authorization: () => Promise<string>): GithubApi {
     },
     async patch(path, body, options) {
       return (await fetchUrl(onApi(path), "PATCH", body ?? {}, options)).parsed;
+    },
+    async put(path, body, options) {
+      return (await fetchUrl(onApi(path), "PUT", body ?? {}, options)).parsed;
     },
     async del(path) {
       return (await fetchUrl(onApi(path), "DELETE")).parsed;

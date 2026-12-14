@@ -11,13 +11,14 @@ import { GITHUB_WEBHOOK_SECRET } from "../config";
 import { jsonBody, noStore, rejectMethod } from "../lib/http";
 import { actorFrom, resolveCaller } from "../lib/actor";
 import { NOT_OUR_PAGE, SIGN_IN, deciding, sameOrigin } from "../lib/decider";
-import { branchRules, connectFolders, finishCallback, previewMappings, returnAddress, shown, startConnect, verifiedFor } from "../lib/github/connect";
+import { branchRules, connectFolders, finishCallback, listBranches, listRepoFolders, previewMappings, returnAddress, shown, startConnect, verifiedFor } from "../lib/github/connect";
 import { webBase } from "../lib/github/client";
 import { githubAllowed, githubConfigured, secretValue } from "../lib/github/flag";
 import { disconnect, manageMapping, mappingStatus, nudge } from "../lib/github/mappings";
 import { connectionId } from "../lib/github/ids";
 import { kick } from "../lib/github/kicks";
 import { linkTargets } from "../lib/github/links";
+import { PULL_BRANCH_PREFIX } from "../lib/github/pullio";
 import { verifySignature } from "../lib/github/webhook";
 import type { ListingBucket } from "../lib/storage";
 
@@ -32,8 +33,6 @@ const FULL_SHA = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
  * `[bot]` after them. The underscore is an Enterprise Managed User's, whose login is `handle_shortcode`.
  */
 const LOGIN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,38}(?:\[bot\])?$/;
-/** The branches Bikeshed opens a conflict's pull request from; a pull request from any other is not its business. */
-const PULL_BRANCH_PREFIX = "bikeshed/";
 /** How many pull requests' closers a connection keeps, newest first. */
 const CLOSERS_KEPT = 200;
 
@@ -255,6 +254,10 @@ async function ops(req: Request, res: Response): Promise<void> {
       res.status(200).json(await previewMappings(ctx, body));
     } else if (body.op === "branch") {
       res.status(200).json(await branchRules(ctx, body));
+    } else if (body.op === "branches") {
+      res.status(200).json(await listBranches(ctx, body));
+    } else if (body.op === "folders") {
+      res.status(200).json(await listRepoFolders(ctx, body));
     } else if (body.op === "status") {
       res.status(200).json(await mappingStatus(ctx, body.folderId));
     } else if (body.op === "pause" || body.op === "resume" || body.op === "remove" || body.op === "syncNow" || body.op === "applyDeletes" || body.op === "putBack") {

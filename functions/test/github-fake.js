@@ -20,6 +20,9 @@
 //                  `target_url` null when none was sent
 //   protected:     { [repoId]: { [branch]: message } }    PATCH git/refs/heads/{branch} answers 422 with that message and the head stays
 //   ruled:         { [repoId]: { [branch]: [rule, ...] } }   what GET rules/branches/{branch} lists; a branch with none answers []
+//                  (and so does a name with no branch: GitHub answers the rules a branch of that name would have)
+//   empty:         { [repoId]: true }                     a repository with no commit yet, as GitHub makes one: it lists no branches, a branch by name is
+//                  404, and git/... and commits are 409 "Git Repository is empty." until PUT contents makes its first commit
 //   guarded:       { [repoId]: { [branch]: true } }       the `protected` flag GET branches/{branch} shows
 //   renames:       { [`${repoId}:${commitSha}`]: { [fromPath]: toPath } }   what a commit declares renamed, for compare to say so beside the moves it finds itself
 //   tokenLife:     ms an installation token lives (default one hour)
@@ -43,6 +46,9 @@
 //   GET   git/blobs/{sha}   with Accept application/vnd.github.raw+json -> 200, the bytes as `bytes`, and `body` empty; without it, {sha, content (base64), encoding}; 404 when no blob has the sha
 //   GET   compare/{base}...{head}   (a sha or a branch)  -> {status: ahead|identical when head descends from base, otherwise diverged, files: [{filename, status, previous_filename?}]}, files by name;
 //                                   a path that left and another that arrived with the same blob sha in one range is `renamed`, as is a declared rename; 404 for a ref it does not know
+//   GET   branches?per_page=&page=               -> [{name, commit: {sha}, protected}] by name, paged
+//   PUT   contents/{path} {message, content (base64), branch?} -> 201, the file added by a commit on the branch (the default one when none
+//                                                    is named): the only write an empty repository takes, and it makes the branch; 422 for a path already there
 //   GET   commits?sha=&per_page=                                               -> [{sha, commit: {message}}], newest first
 //   POST  git/refs {ref: refs/heads/<b>, sha}   -> 201; 422 "Reference already exists", or for a sha that is no commit
 //   DELETE git/refs/heads/{b}                    -> 204; 422 when the branch is gone. An open pull request whose head it was is closed, unmerged
@@ -115,6 +121,7 @@ function fakeGithub(options = {}) {
     protected: {},
     ruled: {},
     guarded: {},
+    empty: {},
     pulls: {},
     collaborators: {},
     tokenLife: 60 * 60 * 1000,
@@ -173,7 +180,7 @@ function fakeGithub(options = {}) {
       minted += 1;
       return json(201, { token: `ghs_fake_${m[1]}_${minted}`, expires_at: new Date(Date.now() + state.tokenLife).toISOString(), permissions: parsed?.permissions, repository_selection: "selected" });
     }
-    const gitWrite = (req.method === "POST" || req.method === "PATCH" || req.method === "DELETE") && /^\/(repos\/[^/]+\/[^/]+|repositories\/\d+)\//.test(url.pathname);
+    const gitWrite = (req.method === "POST" || req.method === "PATCH" || req.method === "PUT" || req.method === "DELETE") && /^\/(repos\/[^/]+\/[^/]+|repositories\/\d+)\//.test(url.pathname);
     if (req.method !== "GET" && !gitWrite) return json(404, { message: "Not Found" });
 
     if (url.pathname === "/user") {
@@ -222,11 +229,16 @@ function fakeGithub(options = {}) {
       repoId = String(found.id);
       rest = m[3];
     }
+    if (repoId && state.empty[repoId] && /^(git\/|commits\b)/.test(rest)) return json(409, { message: "Git Repository is empty." });
     if (repoId && gitWrite) return gitData(req.method, repoId, rest, parsed);
     if (req.method !== "GET") return json(404, { message: "Not Found" });
     if (repoId && (m = /^rules\/branches\/(.+)$/.exec(rest))) {
       const name = decodeURIComponent(m[1]);
-      return state.branches[repoId]?.[name] ? json(200, state.ruled[repoId]?.[name] ?? []) : json(404, { message: "Branch not found" });
+      return json(200, state.ruled[repoId]?.[name] ?? []);
+    }
+    if (repoId && rest === "branches") {
+      const names = Object.keys(state.branches[repoId] || {}).sort();
+      return paged(names.map((name) => ({ name, commit: { sha: headOf(repoId, name).sha }, protected: state.guarded[repoId]?.[name] === true })), null, req.url);
     }
     if (repoId && (m = /^branches\/(.+)$/.exec(rest))) {
       const name = decodeURIComponent(m[1]);
@@ -641,6 +653,27 @@ function fakeGithub(options = {}) {
     const b = body && typeof body === "object" ? body : {};
     const wrote = pullWrite(method, repoId, rest, b);
     if (wrote) return wrote;
+    if (method === "PUT" && (m = /^contents\/(.+)$/.exec(rest))) {
+      const path = m[1].split("/").map(decodeURIComponent).join("/");
+      if (typeof b.message !== "string" || typeof b.content !== "string") return invalid("message and content are required");
+      const name = b.branch ?? Object.values(state.repos).flat().find((r) => String(r.id) === String(repoId))?.default_branch;
+      const head = headOf(repoId, name);
+      if (!head && !state.empty[repoId]) return json(404, { message: `Branch ${name} not found` });
+      const held = head ? state.trees[`${repoId}:${head.tree}`].tree.filter((e) => e.type !== "tree") : [];
+      if (held.some((e) => e.path === path)) return invalid('Invalid request.\n\n"sha" wasn\'t supplied.');
+      const bytes = Buffer.from(b.content, "base64");
+      const sha = blobSha(bytes);
+      state.blobs[`${repoId}:${sha}`] = bytes.toString("base64");
+      const tree = [...held, { path, mode: "100644", type: "blob", sha }].sort((x, y) => (x.path < y.path ? -1 : 1));
+      const treeSha = crypto.createHash("sha1").update(`tree\n${tree.map((e) => `${e.mode} ${e.path} ${e.sha}`).join("\n")}`).digest("hex");
+      state.trees[`${repoId}:${treeSha}`] = { tree };
+      state.made = (state.made ?? 0) + 1;
+      const commit = crypto.createHash("sha1").update(`commit\n${treeSha}\n${head?.sha ?? ""}\n${b.message}\n${state.made}`).digest("hex");
+      state.commits[`${repoId}:${commit}`] = { message: b.message, tree: treeSha, parents: head ? [head.sha] : [], authorSent: "author" in b, committerSent: "committer" in b };
+      (state.branches[repoId] ??= {})[name] = { sha: commit, tree: treeSha };
+      delete state.empty[repoId];
+      return json(201, { content: { path, sha }, commit: { sha: commit } });
+    }
     if (method === "POST" && rest === "git/blobs") {
       if (typeof b.content !== "string") return invalid("content is required");
       if (b.encoding !== undefined && b.encoding !== "utf-8" && b.encoding !== "base64") return invalid("encoding is not supported");

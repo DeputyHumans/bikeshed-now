@@ -18,7 +18,7 @@ import { startAux } from "../lib/stackaux.mjs";
 import { E2E_SECOND_SUPERADMIN, E2E_SUPERADMIN } from "../lib/accounts.mjs";
 import {
   GITHUB_FAKE, GITHUB_FAKE_CONFIG_IN_TREE, GITHUB_FAKE_COOKIE, GITHUB_FAKE_ROLE, GITHUB_FAKE_SYNC, GITHUB_FAKE_SYNCS, ROOT_MESSAGE, SEED_MESSAGE, commitsSince, connectionIdOf, gitBlobSha, githubFake, githubFakeConfig,
-  githubScenario, historyFile, jwtProblem, readGithubFakeConfig, scenarioRepo, startGithubFake, withDirs, writeGithubFakeConfig,
+  fakeRepository, githubScenario, historyFile, jwtProblem, readGithubFakeConfig, scenarioRepo, startGithubFake, withDirs, writeGithubFakeConfig,
 } from "../lib/github-fake.mjs";
 import { tempDir } from "./helpers/tmp.mjs";
 
@@ -363,7 +363,8 @@ test("the Git Data API as the unit fake serves it: blobs by git's name, a tree o
   const branch = (await call("GET", `${byId}/branches/main`)).json;
   assert.deepEqual([branch.commit.sha, branch.commit.commit.tree.sha, branch.protected], [head.sha, head.tree, false], "by id: the head, its tree, not protected");
   assert.deepEqual((await call("GET", `${byName}/rules/branches/main`)).json, [], "no rules unless a case sets some");
-  assert.equal((await call("GET", `${byId}/rules/branches/nope`)).status, 404, "a branch that is not there has no rules");
+  assert.deepEqual((await call("GET", `${byId}/rules/branches/nope`)).json, [], "GitHub answers the rules a branch of that name would have, there or not");
+  assert.deepEqual((await call("GET", `${byId}/branches?per_page=100`)).json, [{ name: "main", commit: { sha: head.sha }, protected: false }], "the branches, by name");
   const roots = (await call("GET", `${byId}/commits?sha=main&per_page=30`)).json;
   assert.deepEqual(roots.map((c) => [c.sha, c.commit.message]), [[head.sha, ROOT_MESSAGE]], "the scenario's head is a root commit");
 
@@ -435,6 +436,29 @@ test("the Git Data API as the unit fake serves it: blobs by git's name, a tree o
   const patches = stats.requests.filter((r) => r.method === "PATCH").map((r) => r.status);
   assert.deepEqual(patches, [422, 422, 200, 200, 200], "every ref update is in the log with its answer");
   assert.ok(!JSON.stringify(stats.requests).includes("hello"), "no body is logged");
+});
+
+test("a repository with no commit yet, as GitHub serves one, takes PUT contents as its first; and a case gives the App one more repository", async (t) => {
+  const { f, control, sid, def } = await asApp(t);
+  const inst = def.installations[0];
+  const made = fakeRepository({ fullName: "acme/brand-new", empty: true });
+  assert.equal((await control("POST", `/scenarios/${sid}/installations/${inst.id}/repositories`, { repository: made })).status, 200);
+  assert.equal((await control("POST", `/scenarios/${sid}/installations/${inst.id}/repositories`, { repository: made })).status, 409, "once");
+  assert.equal((await control("POST", `/scenarios/${sid}/installations/${inst.id + 1}/repositories`, { repository: fakeRepository({ fullName: "acme/x" }) })).status, 400);
+  const nowSec = Math.floor(Date.now() / 1000);
+  const { token } = await (await fetch(`${f.url}/app/installations/${inst.id}/access_tokens`, { method: "POST", headers: { authorization: `Bearer ${appJwt(APP.fake.appId, APP.secrets.GITHUB_APP_PRIVATE_KEY, nowSec)}`, "content-type": "application/json" }, body: JSON.stringify({ repository_ids: [made.id] }) })).json();
+  const call = (method, path, body) => fetch(`${f.url}/repos/acme/brand-new${path}`, { method, headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: body && JSON.stringify(body) }).then(async (r) => ({ status: r.status, json: await r.json() }));
+  assert.deepEqual(await call("GET", "/branches"), { status: 200, json: [] });
+  assert.equal((await call("GET", "/branches/main")).status, 404);
+  for (const path of ["/git/trees/main", "/commits"]) assert.deepEqual(await call("GET", path), { status: 409, json: { message: "Git Repository is empty." } }, path);
+  assert.equal((await call("POST", "/git/blobs", { content: "x" })).status, 409, "nothing else writes to it");
+  assert.equal((await call("PUT", "/contents/.gitkeep", { message: "Start", content: "" })).status, 201);
+  const main = (await call("GET", "/branches/main")).json;
+  const tree = (await call("GET", `/git/trees/${main.commit.commit.tree.sha}?recursive=1`)).json.tree;
+  assert.deepEqual(tree.map((e) => [e.path, e.sha]), [[".gitkeep", gitBlobSha(Buffer.alloc(0))]]);
+  assert.equal((await call("PUT", "/contents/.gitkeep", { message: "Again", content: "" })).status, 422, "a path already there");
+  const page = await (await fetch(`${f.url}/new?owner=acme&name=handbook&visibility=private`)).text();
+  assert.match(page, /owner: acme, name: handbook, visibility: private/);
 });
 
 test("a case's own changes: a push as GitHub would make it moves the head whatever the branch refuses, the branch's flag and rules answer as set, and a repository is reached only through its own scenario", async (t) => {

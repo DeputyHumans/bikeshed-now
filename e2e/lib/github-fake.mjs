@@ -23,6 +23,9 @@
  *        GitHub's own session cookie names a person. A browser with no such
  *        cookie gets GitHub's "sign in" page instead (200), and goes no
  *        further, as a person who never signs in.
+ *   GET  /new?owner&name&visibility                GitHub's page for a new
+ *        repository: 200, showing what it was filled in with. Nothing is
+ *        made; a case makes the repository with the control route below
  *   POST /login/oauth/access_token                 a known code, once, for
  *        {access_token}; anything else {error}, 200 as GitHub answers it
  *   POST /app/installations/{id}/access_tokens     the App's RS256 JWT is
@@ -35,7 +38,9 @@
  *        /repositories/{id}/… or /repos/{o}/{r}/…, as GitHub serves both:
  *   GET  branches/{b} (with commit.sha, commit.commit.tree.sha and the
  *        branch's `protected` flag), rules/branches/{b} (the rules that
- *        apply: [] unless a case set some), git/trees/{sha}[?recursive=1]
+ *        apply, or would to a branch of that name: [] unless a case set
+ *        some), branches (by name, paged, none for an empty repository),
+ *        git/trees/{sha}[?recursive=1]
  *        (truncated honoured; a directory entry for every directory, made
  *        up where the tree holds only files, and each directory served by
  *        the sha its entry names, from that directory down, as GitHub
@@ -82,6 +87,9 @@
  *   POST git/refs {ref: refs/heads/<b>, sha}      201, the branch made at a
  *        commit; 422 when the name is taken ("Reference already exists") or
  *        the sha is no commit of the repository
+ *   PUT  contents/{path} {message, content, branch?}  201, the file added by
+ *        a commit on the branch, the default one when none is named; 422
+ *        for a path already there. The only write an empty repository takes
  *   DELETE git/refs/heads/{b}                      204; 422 when the branch
  *        is gone. An open pull request whose head it was is closed, unmerged
  *   GET  pulls?state=&base=&head=owner:branch&per_page=&page=
@@ -117,6 +125,12 @@
  *   POST   /github-fake/scenarios          {user, installations} → {sid}
  *   GET    /github-fake/scenarios/<sid>    {sid, user, counts, requests}
  *   DELETE /github-fake/scenarios/<sid>    forget it (a case's finally)
+ *   POST   /github-fake/scenarios/<sid>/installations/<id>/repositories
+ *          {repository} → {id}: the person lets the App use one more
+ *          repository on GitHub. `empty: true` on a repository, here or in
+ *          a scenario, with no branches, is one with no commit yet: it lists
+ *          no branches, and git/… and commits answer 409 until its first
+ *          commit, which PUT contents makes
  *   GET    /github-fake/stray              requests no scenario owns
  *   GET    /github-fake/scenarios/<sid>/repos/<id>/history?branch=<b>
  *          {branch, head, commits, blobs}: every commit on the branch,
@@ -366,43 +380,51 @@ export const GITHUB_SECRETS = Object.freeze([...SECRETS]);
  * `{fullName, visibility = "private", push = true, archived = false,
  * defaultBranch = "main", files = [], truncated = false}`: `files` are the
  * blob paths on the default branch, every folder above each one a tree
- * entry. Every id and sha is random.
+ * entry; `empty: true` is one with no commit yet. With no repositories the
+ * App is installed on `owner` and may use none of its repositories. `all`
+ * is an installation on every repository of its account. Every id and sha is
+ * random.
  */
-export function githubScenario({ login, userId = fakeId(), repos = [] } = {}) {
+export function githubScenario({ login, userId = fakeId(), repos = [], owner = null, all = false } = {}) {
   if (typeof login !== "string" || !/^[A-Za-z0-9-]{1,39}$/.test(login)) throw new TypeError(`githubScenario: login is a GitHub login, got ${JSON.stringify(login)}`);
-  if (!Array.isArray(repos) || repos.length === 0) throw new TypeError("githubScenario: repos is a non-empty list");
+  if (!Array.isArray(repos) || (repos.length === 0 && !owner)) throw new TypeError("githubScenario: repos is a non-empty list, or owner names the account");
   const installationId = fakeId();
-  const repositories = repos.map((r) => {
-    const fullName = String(r?.fullName ?? "");
-    if (!/^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/.test(fullName)) throw new TypeError(`githubScenario: fullName is owner/name, got ${JSON.stringify(r?.fullName)}`);
-    const visibility = r.visibility ?? "private";
-    if (!["public", "private", "internal"].includes(visibility)) throw new TypeError(`githubScenario: visibility of ${fullName}: ${JSON.stringify(visibility)}`);
-    const defaultBranch = r.defaultBranch ?? "main";
-    const tree = sha40();
-    const entries = new Map();
-    for (const path of r.files ?? []) {
-      const parts = String(path).split("/");
-      for (let i = 1; i < parts.length; i++) entries.set(parts.slice(0, i).join("/"), { path: parts.slice(0, i).join("/"), mode: "040000", type: "tree", sha: sha40() });
-      entries.set(path, { path, mode: "100644", type: "blob", sha: sha40(), size: 12 });
-    }
-    const [owner, name] = fullName.split("/");
-    return {
-      id: fakeId(),
-      name,
-      full_name: fullName,
-      owner: { login: owner },
-      private: visibility !== "public",
-      visibility,
-      archived: r.archived === true,
-      default_branch: defaultBranch,
-      permissions: { admin: false, push: r.push !== false, pull: true },
-      branches: { [defaultBranch]: { sha: sha40(), tree } },
-      trees: { [tree]: { tree: [...entries.values()].sort((a, b) => (a.path < b.path ? -1 : 1)), truncated: r.truncated === true } },
-    };
-  });
+  const repositories = repos.map(fakeRepository);
   return {
     user: { id: userId, login },
-    installations: [{ id: installationId, account: { login: repositories[0].owner.login }, repositories }],
+    installations: [{ id: installationId, account: { login: owner ?? repositories[0].owner.login }, repository_selection: all ? "all" : "selected", repositories }],
+  };
+}
+
+/** One repository of a scenario, as githubScenario describes it. */
+export function fakeRepository(r) {
+  const fullName = String(r?.fullName ?? "");
+  if (!/^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/.test(fullName)) throw new TypeError(`githubScenario: fullName is owner/name, got ${JSON.stringify(r?.fullName)}`);
+  const visibility = r.visibility ?? "private";
+  if (!["public", "private", "internal"].includes(visibility)) throw new TypeError(`githubScenario: visibility of ${fullName}: ${JSON.stringify(visibility)}`);
+  const defaultBranch = r.defaultBranch ?? "main";
+  const tree = sha40();
+  const entries = new Map();
+  for (const path of r.files ?? []) {
+    const parts = String(path).split("/");
+    for (let i = 1; i < parts.length; i++) entries.set(parts.slice(0, i).join("/"), { path: parts.slice(0, i).join("/"), mode: "040000", type: "tree", sha: sha40() });
+    entries.set(path, { path, mode: "100644", type: "blob", sha: sha40(), size: 12 });
+  }
+  const [owner, name] = fullName.split("/");
+  const empty = r.empty === true;
+  return {
+    id: fakeId(),
+    name,
+    full_name: fullName,
+    owner: { login: owner },
+    private: visibility !== "public",
+    visibility,
+    archived: r.archived === true,
+    default_branch: defaultBranch,
+    permissions: { admin: false, push: r.push !== false, pull: true },
+    branches: empty ? {} : { [defaultBranch]: { sha: sha40(), tree } },
+    ...(empty ? { empty: true } : {}),
+    trees: empty ? {} : { [tree]: { tree: [...entries.values()].sort((a, b) => (a.path < b.path ? -1 : 1)), truncated: r.truncated === true } },
   };
 }
 
@@ -444,7 +466,7 @@ function checkScenario(def) {
 
 /** The JSON GitHub gives for a repository: the scenario's own fields, less what only the fake reads. */
 function repoJson(r) {
-  const { branches, trees, ...rest } = r;
+  const { branches, trees, empty, ...rest } = r;
   return rest;
 }
 
@@ -797,9 +819,24 @@ export async function startGithubFake({ listenPort = 0, host = "127.0.0.1", conf
     return null;
   }
 
+  /** A list as GitHub pages it: `per_page` at most 100, a Link header while more follow. */
+  function pageOf(items, url, origin) {
+    const page = Math.max(1, Number(url.searchParams.get("page")) || 1);
+    const asked = Number(url.searchParams.get("per_page"));
+    const size = Number.isInteger(asked) && asked > 0 ? Math.min(asked, 100) : 30;
+    const headers = {};
+    if (page * size < items.length) {
+      const next = new URL(`${origin}${url.pathname}${url.search}`);
+      next.searchParams.set("page", String(page + 1));
+      headers.link = `<${next.toString()}>; rel="next"`;
+    }
+    return [200, items.slice((page - 1) * size, page * size), headers];
+  }
+
   /** GET under a repository. A raw blob answers its bytes, a Buffer. */
   function gitRead(r, rest, url, accept = "", origin = "") {
     let m;
+    if (r.repo.empty && /^(git\/|commits\b)/.test(rest)) return [409, { message: "Git Repository is empty." }];
     if (rest === "pulls") return pullList(r, url, origin);
     if ((m = /^pulls\/(\d+)$/.exec(rest))) {
       const p = pullOf(r, Number(m[1]));
@@ -824,7 +861,11 @@ export async function startGithubFake({ listenPort = 0, host = "127.0.0.1", conf
     if ((m = /^compare\/(.+?)\.\.\.(.+)$/.exec(rest))) return compare(r, decodeURIComponent(m[1]), decodeURIComponent(m[2]));
     if ((m = /^rules\/branches\/(.+)$/.exec(rest))) {
       const name = decodeURIComponent(m[1]);
-      return r.repo.branches[name] ? [200, protectionOf(r, name).rules.map((x) => ({ ...x }))] : [404, { message: "Branch not found" }];
+      return [200, protectionOf(r, name).rules.map((x) => ({ ...x }))];
+    }
+    if (rest === "branches") {
+      const items = Object.keys(r.repo.branches).sort().map((name) => ({ name, commit: { sha: r.repo.branches[name].sha }, protected: protectionOf(r, name).flag }));
+      return pageOf(items, url, origin);
     }
     if ((m = /^branches\/(.+)$/.exec(rest))) {
       const name = decodeURIComponent(m[1]);
@@ -871,16 +912,7 @@ export async function startGithubFake({ listenPort = 0, host = "127.0.0.1", conf
     const items = r.git.pulls
       .filter((p) => (want === "all" || p.state === want) && (!base || p.base === base) && (!head || `${owner}:${p.head}` === head || p.head === head))
       .map((p) => pullView(r, p, false));
-    const page = Math.max(1, Number(url.searchParams.get("page")) || 1);
-    const asked = Number(url.searchParams.get("per_page"));
-    const size = Number.isInteger(asked) && asked > 0 ? Math.min(asked, 100) : 30;
-    const headers = {};
-    if (page * size < items.length) {
-      const next = new URL(`${origin}${url.pathname}${url.search}`);
-      next.searchParams.set("page", String(page + 1));
-      headers.link = `<${next.toString()}>; rel="next"`;
-    }
-    return [200, items.slice((page - 1) * size, page * size), headers];
+    return pageOf(items, url, origin);
   }
   /** A pull request's own diff, as GitHub lists its files: its head against where it left the base, the merge base kept once merged. */
   function pullFiles(r, p, url, origin) {
@@ -888,16 +920,7 @@ export async function startGithubFake({ listenPort = 0, host = "127.0.0.1", conf
     const base = p.merged ? p.mergeBase : r.repo.branches[p.base]?.sha;
     const [status, body] = base && head ? compare(r, base, head) : [404];
     const items = status === 200 ? body.files.map(({ sha, filename, status: how, previous_filename }) => ({ sha, filename, status: how, ...(previous_filename ? { previous_filename } : {}) })) : [];
-    const page = Math.max(1, Number(url.searchParams.get("page")) || 1);
-    const asked = Number(url.searchParams.get("per_page"));
-    const size = Number.isInteger(asked) && asked > 0 ? Math.min(asked, 100) : 30;
-    const headers = {};
-    if (page * size < items.length) {
-      const next = new URL(`${origin}${url.pathname}${url.search}`);
-      next.searchParams.set("page", String(page + 1));
-      headers.link = `<${next.toString()}>; rel="next"`;
-    }
-    return [200, items.slice((page - 1) * size, page * size), headers];
+    return pageOf(items, url, origin);
   }
   /** The pull request stops being open, with the head it had, closed now, and merged then when it was merged. */
   function settle(r, p, merged) {
@@ -1070,6 +1093,28 @@ export async function startGithubFake({ listenPort = 0, host = "127.0.0.1", conf
   /** POST, PATCH or DELETE under a repository: the Git Data API and pull requests, as the unit fake (functions/test/github-fake.js) serves them. */
   function gitWrite(r, method, rest, b, origin = "") {
     let m;
+    if (method === "PUT") {
+      m = /^contents\/(.+)$/.exec(rest);
+      if (!m) return [404, notFound];
+      const path = m[1].split("/").map(decodeURIComponent).join("/");
+      if (typeof b.message !== "string" || typeof b.content !== "string") return invalid("message and content are required");
+      const name = b.branch ?? r.repo.default_branch;
+      const head = r.repo.branches[name];
+      if (!head && !r.repo.empty) return [404, { message: `Branch ${name} not found` }];
+      const entries = head ? flatOf(r, head.tree) : new Map();
+      if (entries.has(path)) return invalid('Invalid request.\n\n"sha" wasn\'t supplied.');
+      const bytes = Buffer.from(b.content, "base64");
+      const sha = gitBlobSha(bytes);
+      r.git.blobs.set(sha, bytes);
+      entries.set(path, { path, mode: "100644", type: "blob", sha });
+      const tree = keepTree(r, entries.values());
+      r.git.made = (r.git.made ?? 0) + 1;
+      const commit = keepCommit(r, { message: b.message, tree, parents: head ? [head.sha] : [], by: "app", authorSent: "author" in b, committerSent: "committer" in b, stamp: r.git.made });
+      r.repo.branches[name] = { sha: commit, tree };
+      delete r.repo.empty;
+      return [201, { content: { path, sha }, commit: { sha: commit } }];
+    }
+    if (r.repo.empty) return [409, { message: "Git Repository is empty." }];
     const pulled = pullWrite(r, method, rest, b, origin);
     if (pulled) return pulled;
     if (method === "POST" && rest === "git/blobs") {
@@ -1236,6 +1281,11 @@ export async function startGithubFake({ listenPort = 0, host = "127.0.0.1", conf
         sc = owner;
         return reply(status, body, headers);
       }
+      if (method === "GET" && path === "/new") {
+        row.as = "web";
+        const filled = ["owner", "name", "visibility"].map((k) => `${k}: ${(url.searchParams.get(k) ?? "").replace(/[^\w.@-]/g, "?")}`).join(", ");
+        return reply(200, page("Create a new repository", filled));
+      }
       if (method === "POST" && path === "/login/oauth/access_token") {
         row.as = "web";
         const [owner, body] = await exchange(req, row);
@@ -1265,12 +1315,12 @@ export async function startGithubFake({ listenPort = 0, host = "127.0.0.1", conf
         if (!asUser || !sc) return reply(401, { message: "Bad credentials" });
         if (path === "/user") return reply(200, { id: sc.def.user.id, login: sc.def.user.login, type: "User" });
         if (path === "/user/installations") {
-          const list = sc.def.installations.map((i) => ({ id: i.id, account: i.account, app_slug: cfg.slug, target_type: "Organization" }));
+          const list = sc.def.installations.map((i) => ({ id: i.id, account: i.account, app_slug: cfg.slug, repository_selection: i.repository_selection ?? "selected", target_type: "Organization" }));
           return reply(200, { total_count: list.length, installations: list });
         }
         const inst = sc.def.installations.find((i) => i.id === Number(m[1]));
         if (!inst) return reply(404, notFound);
-        return reply(200, { total_count: inst.repositories.length, repository_selection: "selected", repositories: inst.repositories.map(repoJson) });
+        return reply(200, { total_count: inst.repositories.length, repository_selection: inst.repository_selection ?? "selected", repositories: inst.repositories.map(repoJson) });
       }
 
       // As the App, for the repositories its installation token names, by id or by name, as GitHub serves both.
@@ -1298,7 +1348,7 @@ export async function startGithubFake({ listenPort = 0, host = "127.0.0.1", conf
           const [status, body, headers] = gitRead(r, rest, url, String(req.headers.accept ?? ""), `http://${req.headers.host ?? "127.0.0.1"}`);
           return reply(status, body, headers);
         }
-        if (method === "POST" || method === "PATCH" || method === "DELETE") {
+        if (method === "POST" || method === "PATCH" || method === "PUT" || method === "DELETE") {
           let body;
           try {
             body = JSON.parse((await readBody(req, GIT_BODY_MAX)) || "{}");
@@ -1319,6 +1369,26 @@ export async function startGithubFake({ listenPort = 0, host = "127.0.0.1", conf
 
   // --- Control ---
 
+  /** A repository the fake answers for from now on, with each head it names a root commit holding the scenario's tree. */
+  function hold(sid, inst, r) {
+    r.trees ??= {};
+    const git = { blobs: new Map(), commits: new Map(), protection: new Map(), statuses: new Map(), pulls: [] };
+    for (const b of Object.values(r.branches)) git.commits.set(b.sha, { message: ROOT_MESSAGE, tree: b.tree, parents: [], by: "scenario", authorSent: true, committerSent: true, at: new Date(now()).toISOString() });
+    repos.set(r.id, { sid, installationId: inst.id, repo: r, git });
+  }
+
+  /** The person lets the App use one more repository on GitHub. */
+  function grant(sid, installationId, repository) {
+    const sc = scenarios.get(sid);
+    const inst = sc?.def.installations.find((i) => i.id === installationId);
+    if (!inst) throw fakeError("E2E_GITHUB_FAKE", `no installation ${installationId} in the scenario`);
+    checkScenario({ user: sc.def.user, installations: [{ ...inst, repositories: [...inst.repositories, repository] }] });
+    if (repos.has(repository.id)) throw fakeError("E2E_GITHUB_FAKE_TAKEN", `repository ${repository.id} is in a scenario already`);
+    inst.repositories.push(repository);
+    hold(sid, inst, repository);
+    return repository.id;
+  }
+
   function addScenario(def) {
     checkScenario(def);
     const ids = { inst: [], repo: [] };
@@ -1336,11 +1406,7 @@ export async function startGithubFake({ listenPort = 0, host = "127.0.0.1", conf
     for (const inst of def.installations) {
       installations.set(inst.id, { sid, inst });
       for (const r of inst.repositories) {
-        r.trees ??= {};
-        const git = { blobs: new Map(), commits: new Map(), protection: new Map(), statuses: new Map(), pulls: [] };
-        // Each head the scenario names is where its branch starts: a root commit holding the scenario's tree.
-        for (const b of Object.values(r.branches)) git.commits.set(b.sha, { message: ROOT_MESSAGE, tree: b.tree, parents: [], by: "scenario", authorSent: true, committerSent: true, at: new Date(now()).toISOString() });
-        repos.set(r.id, { sid, installationId: inst.id, repo: r, git });
+        hold(sid, inst, r);
       }
     }
     log({ kind: "github-fake", scenario: sid, login: def.user.login, installations: ids.inst, repositories: ids.repo });
@@ -1376,6 +1442,13 @@ export async function startGithubFake({ listenPort = 0, host = "127.0.0.1", conf
           const sid = addScenario(JSON.parse(text));
           send(res, 200, { ok: true, sid });
         })
+        .catch((err) => send(res, err?.code === "E2E_GITHUB_FAKE_TAKEN" ? 409 : 400, { error: String(err?.message ?? err) }));
+      return true;
+    }
+    const granted = /^\/scenarios\/([0-9a-f]{32})\/installations\/(\d+)\/repositories$/.exec(rest);
+    if (granted && method === "POST") {
+      readBody(req)
+        .then((text) => send(res, 200, { ok: true, id: grant(granted[1], Number(granted[2]), JSON.parse(text).repository) }))
         .catch((err) => send(res, err?.code === "E2E_GITHUB_FAKE_TAKEN" ? 409 : 400, { error: String(err?.message ?? err) }));
       return true;
     }
@@ -1531,6 +1604,8 @@ export async function startGithubFake({ listenPort = 0, host = "127.0.0.1", conf
  *                             user's browser (the cookie, on the fake's origin)
  *   stats(sid)                {sid, user, counts, requests}
  *   forget(sid)               drop it (call it in finally)
+ *   grant(sid, installationId, repository)   let the App use one more
+ *                             repository (fakeRepository builds one) → {id}
  *   webhookSecret()           the secret the github function checks deliveries with
  *   history(sid, repoId, {branch})   {branch, head, commits, blobs}: the
  *                             branch's commits, newest first, with their
@@ -1596,6 +1671,7 @@ export function githubFake(target, { fetchImpl = fetch } = {}) {
       if (!user?.context?.addCookies) throw new TypeError("githubFake.signIn: a User of a BrowserPool");
       await user.context.addCookies([{ name: GITHUB_FAKE_COOKIE, value: sidOf(scenario), url: origin }]);
     },
+    grant: (scenario, installationId, repository) => call("POST", `/scenarios/${sidOf(scenario)}/installations/${installationId}/repositories`, { repository }),
     stats: (scenario) => call("GET", `/scenarios/${sidOf(scenario)}`),
     forget: (scenario) => call("DELETE", `/scenarios/${sidOf(scenario)}`),
     history: (scenario, repoId, { branch } = {}) => call("GET", `${repoPath(scenario, repoId)}/history${branch ? `?branch=${encodeURIComponent(branch)}` : ""}`),

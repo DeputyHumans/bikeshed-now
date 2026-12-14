@@ -2271,3 +2271,167 @@ test("the nudge is any reader's while the flag is on, whether or not they may co
   assert.deepEqual([off.status, off.body], [404, undefined]);
   assert.equal(w.snapshot(), before, "no kick");
 });
+
+// --- Choosing a branch and a folder, a new branch, and a repository with no commit yet ---
+
+const ops = (w) => async (body, opts) => answer(await w.op(body, opts));
+/** What a world was asked to change on GitHub, in order. */
+const writes = (w) => w.gh.requests.filter((r) => r.method !== "GET" && /^\/(repos|repositories)\//.test(r.path)).map((r) => [r.method, r.path, r.json]);
+const fromMain = (extra = {}) => ({ ...connect(ANA_LINK, REPO.notes, "drafts", [{ folderId: "handbook", path: "docs/handbook" }]), newBranch: { from: "main" }, ...extra });
+const CLASH = "There's already a branch drafts in ana-gh/notes. Choose it from the list, or use another name.";
+
+test("branches: every branch by name, the default first, more than one page of them, none of Bikeshed's own, and nothing written", async () => {
+  const github = GITHUB();
+  for (let i = 0; i < 140; i++) github.branches[101][`b${String(i).padStart(3, "0")}`] = { sha: "c101", tree: "t101" };
+  github.branches[101]["bikeshed/page"] = { sha: "c101", tree: "t101" };
+  const w = world({ github });
+  const before = w.snapshot();
+  const r = await ops(w)({ op: "branches", state: ANA_LINK, repoId: 101 });
+  assert.equal(r.status, 200);
+  assert.deepEqual([r.body.defaultBranch, r.body.branches.length, r.body.branches.slice(0, 3), r.body.empty, r.body.incomplete], ["main", 143, ["main", "b000", "b001"], undefined, undefined]);
+  assert.ok(!r.body.branches.some((b) => b.startsWith("bikeshed/")));
+  assert.equal(w.snapshot(), before);
+  assert.deepEqual(writes(w), []);
+});
+
+test("branches: past the client's ten pages the list says it is incomplete", async () => {
+  const github = { ...GITHUB(), perPage: 1 };
+  for (let i = 0; i < 12; i++) github.branches[101][`b${i}`] = { sha: "c101", tree: "t101" };
+  const r = await ops(world({ github }))({ op: "branches", state: ANA_LINK, repoId: 101 });
+  assert.deepEqual([r.body.branches.length, r.body.incomplete], [10, true]);
+});
+
+test("folders: a branch's folders by path, less what sync leaves alone, capped", async () => {
+  const github = GITHUB();
+  github.trees["101:t101"].tree.push(blob("docs/.drafts/plan.md"), blob("web/node_modules/x/readme.md"), blob("private/a/b.md"), { ...blob(".bikeshedignore"), sha: "ig" });
+  github.blobs = { "101:ig": Buffer.from("private/\n").toString("base64") };
+  const w = world({ github });
+  const before = w.snapshot();
+  const r = await ops(w)({ op: "folders", state: ANA_LINK, repoId: 101, branch: "main" });
+  assert.deepEqual(r, { status: 200, body: { folders: ["a", "a/b", "docs", "docs-private", "docs/guides", "docs/handbook", "long", "old", "pages", "shelf.md", "upper", "web"] } });
+  assert.equal(w.snapshot(), before);
+  const many = GITHUB();
+  for (let i = 0; i < 2001; i++) many.trees["202:t202"].tree.push(blob(`d${String(i).padStart(4, "0")}/x.txt`));
+  const capped = await ops(world({ github: many }))({ op: "folders", state: ANA_LINK, repoId: 202, branch: "main" });
+  assert.deepEqual([capped.body.folders.length, capped.body.incomplete], [2000, true]);
+  assert.deepEqual(await ops(w)({ op: "folders", state: ANA_LINK, repoId: 101, branch: "nope" }), { status: 409, body: { error: "There's no branch nope in ana-gh/notes." } });
+});
+
+test("branches and folders are for the account whose live link proved the repository, and the flag's, each refused before GitHub is asked", async () => {
+  for (const op of ["branches", "folders"]) {
+    const w = world();
+    const ask = { op, state: ANA_LINK, repoId: 101, branch: "main" };
+    assert.equal((await ops(w)(ask, { as: "ben-id" })).status, 404, `${op}: another account's link`);
+    assert.equal((await ops(w)({ ...ask, state: STATE("z") })).status, 404, `${op}: no such link`);
+    assert.equal((await ops(w)({ ...ask, state: BEN_LINK }, { as: "ben-id" })).status, 409, `${op}: a repository the link didn't prove`);
+    assert.equal((await ops(w)({ ...ask, repoId: "101" })).status, 400, op);
+    process.env.BIKESHED_GITHUB_SYNC = "superadmins";
+    assert.deepEqual(await ops(w)(ask), { status: 404, body: undefined }, `${op}: the flag's bare 404`);
+    process.env.BIKESHED_GITHUB_SYNC = "everyone";
+    assert.deepEqual(w.gh.requests, []);
+  }
+});
+
+test("a new branch is made once, at the commit of the one it starts from, when connecting and not before", async () => {
+  const w = world();
+  const before = w.snapshot();
+  const seen = await ops(w)({ ...fromMain(), op: "preview" });
+  assert.equal(seen.status, 200);
+  assert.equal(w.snapshot(), before);
+  assert.deepEqual(writes(w), [], "the preview makes nothing");
+  const r = await ops(w)(fromMain());
+  assert.deepEqual(r, { status: 200, body: { repo: "ana-gh/notes", branch: "drafts", mappings: [{ folderId: "handbook", path: "docs/handbook", state: "marking" }] } });
+  assert.deepEqual(writes(w), [["POST", "/repositories/101/git/refs", { ref: "refs/heads/drafts", sha: "c101" }]]);
+  assert.equal(w.gh.state.branches[101].drafts.sha, "c101");
+  assert.equal(w.store.get(`githubConnections/${connectionId(101, "drafts")}`).branch, "drafts");
+});
+
+test("a new branch a failed connect made already is taken as it is; one at another commit is somebody's, and refused", async () => {
+  const again = GITHUB();
+  again.branches[101].drafts = { sha: "c101", tree: "t101" };
+  const w = world({ github: again });
+  assert.equal((await ops(w)(fromMain())).status, 200);
+  assert.deepEqual(writes(w), []);
+  const theirs = GITHUB();
+  theirs.branches[101].drafts = { sha: "c9", tree: "t101" };
+  const v = world({ github: theirs });
+  const before = v.snapshot();
+  for (const op of ["preview", "connect"]) assert.deepEqual(await ops(v)({ ...fromMain(), op }), { status: 409, body: { error: CLASH } }, op);
+  assert.equal(v.snapshot(), before);
+});
+
+test("a branch that arrives between the look and the making is taken only at the same commit", async () => {
+  for (const [sha, status] of [["c101", 200], ["c9", 409]]) {
+    const github = GITHUB();
+    const w = world({ github });
+    w.gh.state.fail["/repositories/101/git/refs"] = () => {
+      w.gh.state.branches[101].drafts = { sha, tree: "t101" };
+      return { status: 422, headers: {}, body: JSON.stringify({ message: "Reference already exists" }) };
+    };
+    const r = await ops(w)(fromMain());
+    assert.equal(r.status, status, sha);
+    if (status === 409) assert.equal(r.body.error, CLASH);
+  }
+});
+
+test("whatever connecting refuses, a new branch is never made for it: what only its transaction decides included", async () => {
+  const cases = {
+    "nested on this side": [REPO.notes, [{ folderId: "synced-child", path: "x" }]],
+    "overlapping paths": [REPO.notes, [{ folderId: "handbook", path: "x" }, { folderId: "forms", path: "x/y" }]],
+    "a public repository": [REPO.site, [{ folderId: "handbook", path: "x" }]],
+    "a file in the way": [REPO.notes, [{ folderId: "handbook", path: "LICENSE" }]],
+    "a bad path": [REPO.notes, [{ folderId: "handbook", path: ".github" }]],
+  };
+  for (const [name, [repo, mappings]] of Object.entries(cases)) {
+    const w = world();
+    const before = w.snapshot();
+    const r = await ops(w)({ ...connect(ANA_LINK, repo, "drafts", mappings), newBranch: { from: "main" } });
+    assert.equal(r.status, 409, name);
+    assert.deepEqual(writes(w), [], name);
+    assert.equal(w.snapshot(), before, name);
+  }
+});
+
+test("a new branch's name and its start are checked, and GitHub refusing it is said in words that leave something to do", async () => {
+  const refused = async (extra, github) => {
+    const w = world(github ? { github } : {});
+    const r = await ops(w)(fromMain(extra));
+    assert.deepEqual(writes(w).filter(([, p]) => !p.endsWith("/git/refs")), []);
+    return [r.status, r.body.error];
+  };
+  for (const name of ["a b", "a..b", "a~1", "-x", "/x", "x/", "x.", "a//b", ".a", "a/.b", "a.lock", "a@{b", "@", "a:b", "a\\b", "a?", "a*", "a[b"]) {
+    assert.deepEqual(await refused({ branch: name }), [409, `"${name}" can't be a branch's name: use letters, numbers, - and /, with no spaces.`], name);
+  }
+  assert.deepEqual(await refused({ branch: "bikeshed/mine" }), [409, "Branches that start with bikeshed/ are for the pull requests Bikeshed opens. Use another name."]);
+  assert.deepEqual(await refused({ newBranch: { from: "nope" } }), [409, "There's no branch nope in ana-gh/notes."]);
+  for (const newBranch of [null, {}, { from: "" }, { from: 3 }, "main"]) assert.equal((await refused({ newBranch }))[0], 400, JSON.stringify(newBranch));
+  const ruled = { ...GITHUB(), fail: { "/repositories/101/git/refs": { status: 422, body: JSON.stringify({ message: "Repository rule violations found" }) } } };
+  assert.deepEqual(await refused({}, ruled), [409, "GitHub wouldn't let Bikeshed make the branch drafts in ana-gh/notes: the repository's rules may stop it, or the name clashes with another branch. Make it on GitHub and choose it from the list, or use another name."]);
+  assert.equal((await refused({}, { ...GITHUB(), fail: { "/repositories/101/git/refs": 500 } }))[0], 502);
+});
+
+const EMPTY = () => ({ ...GITHUB(), branches: { ...GITHUB().branches, 201: {} }, empty: { 201: true } });
+
+test("a repository with no commit yet says so, has no folders, and connects whole: its first commit is one dot-file, made when connecting and not before", async () => {
+  const w = world({ github: EMPTY() });
+  assert.deepEqual((await ops(w)({ op: "branches", state: ANA_LINK, repoId: 201 })).body, { branches: [], defaultBranch: "main", empty: true });
+  assert.deepEqual((await ops(w)({ op: "folders", state: ANA_LINK, repoId: 201, branch: "main" })).body, { folders: [] });
+  const whole = connect(ANA_LINK, REPO.handbook, "main", [{ folderId: "handbook", path: "" }]);
+  const seen = await ops(w)({ ...whole, op: "preview" });
+  assert.deepEqual(seen, { status: 200, body: { rows: [{ folderId: "handbook", path: "", counts: NONE, notSynced: [] }] } });
+  assert.deepEqual(writes(w), [], "nothing is made by looking");
+  assert.equal((await ops(w)(whole)).status, 200);
+  assert.deepEqual(writes(w), [["PUT", "/repos/acme/handbook/contents/.gitkeep", { message: "Start the repository", content: "" }]]);
+  assert.ok(w.gh.state.branches[201].main.sha, "the default branch is there");
+});
+
+test("an empty repository takes only its default branch, and a first commit GitHub refuses says what to do, writing nothing here", async () => {
+  const w = world({ github: EMPTY() });
+  assert.deepEqual(await ops(w)(connect(ANA_LINK, REPO.handbook, "other", [{ folderId: "handbook", path: "" }])), { status: 409, body: { error: "There's no branch other in acme/handbook." } });
+  const before = w.snapshot();
+  w.gh.state.fail["/repos/acme/handbook/contents/"] = { status: 409, body: JSON.stringify({ message: "x" }) };
+  assert.deepEqual(await ops(w)(connect(ANA_LINK, REPO.handbook, "main", [{ folderId: "handbook", path: "" }])), {
+    status: 409, body: { error: "GitHub wouldn't let Bikeshed make the first commit in acme/handbook. Add a README to it on GitHub, then try again." },
+  });
+  assert.equal(w.snapshot(), before);
+});

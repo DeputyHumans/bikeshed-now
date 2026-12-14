@@ -136,3 +136,19 @@ test("branch: refusals, each before GitHub is asked", async () => {
   assert.deepEqual(await answer(ask()), [404, undefined], "the flag's bare 404");
   assert.deepEqual(reads(w), []);
 });
+
+test("branch: GitHub's 403 where the plan has no rulesets reads as none, and the branch's own flag decides; a 403 that asks for a wait is still a 502", async () => {
+  const forbidden = { status: 403, body: JSON.stringify({ message: "Upgrade to GitHub Pro or make this repository public to enable this feature." }) };
+  const w = world(GITHUB({ fail: { "/repos/ana-gh/notes/rules/": forbidden } }));
+  assert.deepEqual(await w.post(ask({ branch: "open" })).then((r) => [r.status, r.body]), [200, { rules: false }]);
+  const flagged = world(GITHUB({ fail: { "/repos/ana-gh/notes/rules/": forbidden }, guarded: { 101: { shielded: true } } }));
+  assert.deepEqual((await flagged.post(ask({ branch: "shielded" }))).body, { rules: true });
+  const limited = world(GITHUB({ fail: { "/repos/ana-gh/notes/rules/": { status: 403, headers: { "retry-after": "60" } } } }));
+  assert.equal((await limited.post(ask({ branch: "open" }))).status, 502);
+});
+
+test("branch: a rule on making branches counts for one connecting is to make, and not for one that is there", async () => {
+  const github = GITHUB({ ruled: { 101: { drafts: [{ type: "creation" }] } } });
+  assert.deepEqual((await world(github).post(ask({ branch: "drafts", newBranch: true }))).body, { rules: true });
+  assert.deepEqual((await world(github).post(ask({ branch: "drafts" }))).body, { rules: false });
+});

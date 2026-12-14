@@ -21,6 +21,11 @@
  * each once; then one transaction decides on what it reads and writes
  * everything, or nothing. `preview` takes
  * the same body, reads as `connect` does, and writes nothing.
+ *
+ * Nothing is made on GitHub before `connect`, and then only what was asked
+ * for: a new branch, from a branch the repository has, or the first commit
+ * of a repository that has none. `branches` and `folders` read what the
+ * person chooses from, and write nothing.
  */
 
 import { randomBytes } from "node:crypto";
@@ -33,7 +38,7 @@ import { safeSegment } from "../http";
 import { folderName, foldersBeneath, load, ManagementError, mappingRootBeneath, refuseNameProblems, refuseTrashed, type ManagementContext } from "../management";
 import { platformRootAmong, platformRootOf, spaceRootId } from "../platform";
 import { classify } from "./classify";
-import { exchangeCode, GithubError, installationApi, installationToken, userApi, webBase } from "./client";
+import { exchangeCode, GithubError, installationApi, installationToken, userApi, webBase, type GithubApi, type Paged } from "./client";
 import { compared, CONNECT_DEADLINE_MS, CONNECT_TOO_LONG, connectNow, countsOf, newBudget, pastDeadline, type CompareBudget, type Judged, type PreviewCounts } from "./compare";
 import { connectionId, pathId } from "./ids";
 import { IGNORE_FILE, IGNORE_MAX_BYTES, ignoring, parseIgnore } from "./ignore";
@@ -41,6 +46,7 @@ import { IMPORTED_MODES, type InboundEntry } from "./inbound";
 import { kick } from "./kicks";
 import { isMappingRoot, markerOf } from "./marker";
 import { folderNameProblems, nameKey, type NameProblem } from "./names";
+import { createBranch, PULL_BRANCH_PREFIX } from "./pullio";
 import { eligibility, shownDirectories } from "./shown";
 
 /** How long a flow has, from start to connect. */
@@ -58,10 +64,17 @@ export interface VerifiedRepo {
   defaultBranch: string;
   installationId: number;
 }
+/** An account the App is installed on, and whether on all of its repositories, so a new one needs no more access given. */
+export interface InstalledOn {
+  login: string;
+  all: boolean;
+}
 export interface Verified {
   githubUserId: number;
   login: string;
   repos: VerifiedRepo[];
+  /** Every account the App is installed on that the person can use, one with no repository listed included; absent on a link an earlier release proved. */
+  accounts?: InstalledOn[];
   /** GitHub had more than the ten pages read of an installation's repositories, or of the installations: the list is not all there. */
   incomplete?: true;
 }
@@ -172,6 +185,7 @@ async function pushable(token: string): Promise<Verified> {
   const user = await api.get("/user");
   if (!Number.isSafeInteger(user?.id) || typeof user?.login !== "string" || user.login === "") throw malformed();
   const repos: VerifiedRepo[] = [];
+  const accounts: InstalledOn[] = [];
   const seen = new Set<number>();
   const installations = await api.paged("/user/installations?per_page=100", "installations");
   let incomplete = installations.incomplete;
@@ -179,6 +193,8 @@ async function pushable(token: string): Promise<Verified> {
     const installationId = installation?.id;
     // A number, or it never becomes part of a path.
     if (!Number.isSafeInteger(installationId) || installationId <= 0) continue;
+    const account = installation?.account?.login;
+    if (typeof account === "string" && account !== "") accounts.push({ login: account, all: installation.repository_selection === "all" });
     const listed = await api.paged(`/user/installations/${installationId}/repositories?per_page=100`, "repositories");
     incomplete ||= listed.incomplete;
     for (const repo of listed.items) {
@@ -195,12 +211,14 @@ async function pushable(token: string): Promise<Verified> {
       });
     }
   }
-  return { githubUserId: user.id, login: user.login, repos, ...(incomplete ? { incomplete: true as const } : {}) };
+  return { githubUserId: user.id, login: user.login, repos, accounts, ...(incomplete ? { incomplete: true as const } : {}) };
 }
 
-/** What `finish` and `verified` answer: who the person is on GitHub, what they can push to, and whether that list is all there. */
-export function shown(verified: Verified): { login: string; repos: VerifiedRepo[]; incomplete?: true } {
-  return { login: verified.login, repos: verified.repos, ...(verified.incomplete === true ? { incomplete: true as const } : {}) };
+type Shown = Pick<Verified, "login" | "repos" | "incomplete"> & { accounts: InstalledOn[] };
+
+/** What `finish` and `verified` answer: who the person is on GitHub, what they can push to, where the App is installed, and whether the list is all there. */
+export function shown(verified: Verified): Shown {
+  return { login: verified.login, repos: verified.repos, accounts: verified.accounts ?? [], ...(verified.incomplete === true ? { incomplete: true as const } : {}) };
 }
 
 /**
@@ -213,7 +231,7 @@ export function shown(verified: Verified): { login: string; repos: VerifiedRepo[
  * anyway. The answer to a failure names no token and no code, and neither is
  * ever logged.
  */
-export async function finishCallback(ctx: ManagementContext, state: unknown, code: unknown): Promise<{ login: string; repos: VerifiedRepo[]; incomplete?: true }> {
+export async function finishCallback(ctx: ManagementContext, state: unknown, code: unknown): Promise<Shown> {
   if (!isState(state)) throw gone();
   if (typeof code !== "string" || code === "" || code.length > MAX_CODE) throw new ManagementError(400, "code is required");
   const ref = links(ctx.db).doc(state);
@@ -268,14 +286,21 @@ interface Asked {
   state: unknown;
   repoId: number;
   branch: string;
+  /** The branch to start `branch` from, when connecting is to make it. */
+  from: string | null;
   mappings: { folderId: string; path: string }[];
 }
 
+/** A branch name as a request may give one. */
+const isBranch = (v: unknown): v is string => typeof v === "string" && v !== "" && v.length <= 255 && !CONTROL.test(v);
+
 /** The request's shape, before anything is read: what is wrong with it is a 400. */
 function asked(body: Record<string, unknown>): Asked {
-  const { repoId, branch, mappings } = body;
+  const { repoId, branch, newBranch, mappings } = body;
   if (typeof repoId !== "number" || !Number.isSafeInteger(repoId) || repoId <= 0) throw new ManagementError(400, "repoId is required");
-  if (typeof branch !== "string" || branch === "" || branch.length > 255 || CONTROL.test(branch)) throw new ManagementError(400, "branch is required");
+  if (!isBranch(branch)) throw new ManagementError(400, "branch is required");
+  const from = newBranch === undefined ? null : (newBranch as { from?: unknown } | null)?.from;
+  if (from !== null && !isBranch(from)) throw new ManagementError(400, "newBranch needs the branch to start from");
   const shaped = (m: unknown): m is { folderId?: unknown; path: string } =>
     !!m && typeof m === "object" && !Array.isArray(m) && typeof (m as { path?: unknown }).path === "string" && (m as { path: string }).path.length <= MAX_PATH;
   if (!Array.isArray(mappings) || mappings.length === 0 || mappings.length > MAX_MAPPINGS || !mappings.every(shaped)) {
@@ -285,6 +310,7 @@ function asked(body: Record<string, unknown>): Asked {
     state: body.state,
     repoId,
     branch,
+    from,
     mappings: mappings.map((m) => ({ folderId: typeof m.folderId === "string" ? m.folderId : "", path: m.path })),
   };
 }
@@ -340,15 +366,20 @@ function repoRoute(fullName: string): string {
   return `/repos/${encodeURIComponent(fullName.slice(0, at))}/${encodeURIComponent(fullName.slice(at + 1))}`;
 }
 
+/** A branch's head: its commit, and the tree that holds. */
+interface Head {
+  commit: string;
+  tree: string;
+}
+
 /**
- * The tree a branch holds, read as the App. The installation's token is asked
- * for first, so the App no longer reaching the repository is told apart from
- * a branch that is not there: through `installationApi` both are a 404. A 401
+ * Requests as the App on one repository, its installation's token asked for
+ * first, so the App no longer reaching the repository is told apart from a
+ * branch that is not there: through `installationApi` both are a 404. A 401
  * there is GitHub refusing the App's own JWT, a private key or App id set
  * wrong, which is the deployment's to fix, not the person's.
  */
-async function branchTree(repo: VerifiedRepo, branch: string): Promise<string> {
-  const route = repoRoute(repo.fullName);
+async function reaching(repo: VerifiedRepo): Promise<GithubApi> {
   try {
     await installationToken(repo.installationId, repo.id);
   } catch (error) {
@@ -357,16 +388,106 @@ async function branchTree(repo: VerifiedRepo, branch: string): Promise<string> {
     }
     throw unanswered(error);
   }
-  let found: { commit?: { commit?: { tree?: { sha?: unknown } } } } | null;
+  return installationApi(repo.installationId, repo.id);
+}
+
+/** The head of a branch, read as the App, or null for a branch that is not there. */
+async function headOf(api: GithubApi, repo: VerifiedRepo, branch: string): Promise<Head | null> {
+  let found: { commit?: { sha?: unknown; commit?: { tree?: { sha?: unknown } } } } | null;
   try {
-    found = await installationApi(repo.installationId, repo.id).get(`${route}/branches/${branchPath(branch)}`);
+    found = await api.get(`${repoRoute(repo.fullName)}/branches/${branchPath(branch)}`);
   } catch (error) {
-    if (error instanceof GithubError && error.status === 404) throw new ManagementError(409, `There's no branch ${branch} in ${repo.fullName}.`);
+    if (error instanceof GithubError && error.status === 404) return null;
     throw unanswered(error);
   }
-  const sha = found?.commit?.commit?.tree?.sha;
-  if (typeof sha !== "string" || sha === "") throw unanswered(malformed());
-  return sha;
+  const commit = found?.commit?.sha;
+  const tree = found?.commit?.commit?.tree?.sha;
+  if (typeof commit !== "string" || commit === "" || typeof tree !== "string" || tree === "") throw unanswered(malformed());
+  return { commit, tree };
+}
+
+const noBranch = (branch: string, repo: VerifiedRepo) => new ManagementError(409, `There's no branch ${branch} in ${repo.fullName}.`);
+
+/** Every branch's name, as many as the client's ten pages hold; none for a repository with no commit yet, which GitHub answers with an empty list. */
+async function branchNames(api: GithubApi, repo: VerifiedRepo): Promise<{ names: string[]; incomplete: boolean }> {
+  let listed: Paged;
+  try {
+    listed = await api.paged(`${repoRoute(repo.fullName)}/branches?per_page=100`);
+  } catch (error) {
+    throw unanswered(error);
+  }
+  return { names: listed.items.map((b) => b?.name).filter((n): n is string => typeof n === "string" && n !== ""), incomplete: listed.incomplete };
+}
+
+/** What connecting makes on GitHub, decided before anything is: nothing, the branch at a commit, or the first commit of an empty repository. */
+type Making = { kind: "branch"; commit: string } | { kind: "first" } | null;
+
+const taken = (branch: string, repo: VerifiedRepo) => new ManagementError(409, `There's already a branch ${branch} in ${repo.fullName}. Choose it from the list, or use another name.`);
+
+/**
+ * A name git takes for a branch, and not one of Bikeshed's own: its pull
+ * requests' branches start `bikeshed/`, and a close of one kicks by that.
+ */
+function refuseBranchName(branch: string): void {
+  if (branch.startsWith(PULL_BRANCH_PREFIX)) throw new ManagementError(409, `Branches that start with ${PULL_BRANCH_PREFIX} are for the pull requests Bikeshed opens. Use another name.`);
+  const bad = /[\s~^:?*[\\]|\.\.|@\{|\/\//.test(branch) || branch === "@" || branch.startsWith("-") || branch.startsWith("/") || /[/.]$/.test(branch)
+    || branch.split("/").some((s) => s.startsWith(".") || s.endsWith(".lock"));
+  if (bad) throw new ManagementError(409, `"${branch}" can't be a branch's name: use letters, numbers, - and /, with no spaces.`);
+}
+
+/**
+ * The tree a connect starts from, and what it makes to have a branch there.
+ * A new branch holds what the one it starts from does. One that is there at
+ * the same commit already is the one a connect made that then failed, so it
+ * is taken as it is; at any other, it is somebody's. A repository with no
+ * branch at all has no commit yet: nothing is on it, and its default branch
+ * starts with connecting.
+ */
+async function startingFrom(repo: VerifiedRepo, want: Pick<Asked, "branch" | "from">): Promise<{ tree: string | null; making: Making }> {
+  const api = await reaching(repo);
+  if (want.from !== null) {
+    refuseBranchName(want.branch);
+    const from = await headOf(api, repo, want.from);
+    if (!from) throw noBranch(want.from, repo);
+    const there = await headOf(api, repo, want.branch);
+    if (there && there.commit !== from.commit) throw taken(want.branch, repo);
+    return { tree: from.tree, making: there ? null : { kind: "branch", commit: from.commit } };
+  }
+  const head = await headOf(api, repo, want.branch);
+  if (head) return { tree: head.tree, making: null };
+  if (want.branch === repo.defaultBranch && (await branchNames(api, repo)).names.length === 0) return { tree: null, making: { kind: "first" } };
+  throw noBranch(want.branch, repo);
+}
+
+/** The file an empty repository's first commit holds: git keeps no empty commit's folder, and sync reads no name that starts with a dot, so it is never a page. */
+const FIRST_FILE = ".gitkeep";
+
+/** Make what `startingFrom` decided. GitHub refusing is in words that leave the person something to do, and never GitHub's own. */
+async function make(repo: VerifiedRepo, branch: string, making: NonNullable<Making>): Promise<void> {
+  const api = await reaching(repo);
+  if (making.kind === "first") {
+    try {
+      // The one write GitHub takes on a repository with no commit; it makes the default branch.
+      await api.put(`${repoRoute(repo.fullName)}/contents/${FIRST_FILE}`, { message: "Start the repository", content: "" });
+    } catch (error) {
+      if (error instanceof GithubError && error.permanent && [403, 409, 422].includes(error.status)) {
+        throw new ManagementError(409, `GitHub wouldn't let Bikeshed make the first commit in ${repo.fullName}. Add a README to it on GitHub, then try again.`);
+      }
+      throw unanswered(error);
+    }
+    return;
+  }
+  let made: "made" | "exists";
+  try {
+    made = await createBranch(api, repo.id, branch, making.commit);
+  } catch (error) {
+    if (error instanceof GithubError && error.permanent && [403, 409, 422].includes(error.status)) {
+      throw new ManagementError(409, `GitHub wouldn't let Bikeshed make the branch ${branch} in ${repo.fullName}: the repository's rules may stop it, or the name clashes with another branch. Make it on GitHub and choose it from the list, or use another name.`);
+    }
+    throw unanswered(error);
+  }
+  // Made by someone in the moment since it was looked for: theirs, unless it holds exactly what this one would.
+  if (made === "exists" && (await headOf(api, repo, branch))?.commit !== making.commit) throw taken(branch, repo);
 }
 
 /** A branch name as a path, each segment encoded, so a `/` in it stays one. */
@@ -391,36 +512,82 @@ const HARMLESS_RULES: ReadonlySet<string> = new Set(["non_fast_forward", "deleti
  * read, only the rules' types and whether anything came back.
  */
 export async function branchRules(ctx: ManagementContext, body: Record<string, unknown>): Promise<{ rules: boolean }> {
-  const { repoId, branch } = body;
+  const { branch } = body;
+  const repo = await provedRepo(ctx, body, () => {
+    if (!isBranch(branch)) throw new ManagementError(400, "branch is required");
+  });
+  if (!isBranch(branch)) throw new ManagementError(400, "branch is required");
+  const route = repoRoute(repo.fullName);
+  const api = await reaching(repo);
+  const read = async (path: string, ...none: number[]): Promise<unknown> => {
+    try {
+      return await api.get(path);
+    } catch (error) {
+      if (error instanceof GithubError && error.permanent && none.includes(error.status)) return null;
+      throw unanswered(error);
+    }
+  };
+  // GitHub's free plan has no rulesets on a private repository, and answers 403 there: none, then, and the flag below says the rest.
+  const ruled = await read(`${route}/rules/branches/${branchPath(branch)}`, 403, 404);
+  // A branch connecting is to make meets the rule on making one, which a push to one that is there never does.
+  const harmless = (type: string) => HARMLESS_RULES.has(type) && !(body.newBranch === true && type === "creation");
+  // A ruleset makes the branch read as protected too, so with rules there, their types alone decide.
+  if (Array.isArray(ruled) && ruled.length > 0) return { rules: ruled.some((r) => !harmless(String((r as { type?: unknown } | null)?.type))) };
+  const found = await read(`${route}/branches/${branchPath(branch)}`, 404);
+  return { rules: (found as { protected?: unknown } | null)?.protected === true };
+}
+
+/** The repository of the caller's live link that the request names: 400 for a bad request, 404 for a link that isn't theirs, expired or spent, 409 for a repository it didn't prove. */
+async function provedRepo(ctx: ManagementContext, body: Record<string, unknown>, shape: () => void = () => {}): Promise<VerifiedRepo> {
+  const { repoId } = body;
   if (typeof repoId !== "number" || !Number.isSafeInteger(repoId) || repoId <= 0) throw new ManagementError(400, "repoId is required");
-  if (typeof branch !== "string" || branch === "" || branch.length > 255 || CONTROL.test(branch)) throw new ManagementError(400, "branch is required");
+  shape();
   const verified = await verifiedFor(ctx.db, ctx.caller.uid, body.state);
   if (!verified) throw gone();
   const repo = verified.repos.find((r) => r.id === repoId);
   if (!repo) throw new ManagementError(409, NOT_PUSHABLE);
-  const route = repoRoute(repo.fullName);
-  try {
-    await installationToken(repo.installationId, repo.id);
-  } catch (error) {
-    if (error instanceof GithubError && error.permanent && error.status !== 401) {
-      throw new ManagementError(409, `Bikeshed's GitHub App can't reach ${repo.fullName} any more. Start again from the folder.`);
-    }
-    throw unanswered(error);
-  }
-  const api = installationApi(repo.installationId, repo.id);
-  const read = async (path: string): Promise<unknown> => {
-    try {
-      return await api.get(path);
-    } catch (error) {
-      if (error instanceof GithubError && error.status === 404) return null;
-      throw unanswered(error);
-    }
+  return repo;
+}
+
+/**
+ * `branches`: the repository's branches to choose from, the default first
+ * and the rest by name, less the ones Bikeshed's own pull requests are on.
+ * `empty` says it has no commit yet, so connecting starts its default branch.
+ */
+export async function listBranches(ctx: ManagementContext, body: Record<string, unknown>): Promise<{ branches: string[]; defaultBranch: string; empty?: true; incomplete?: true }> {
+  const repo = await provedRepo(ctx, body);
+  const { names, incomplete } = await branchNames(await reaching(repo), repo);
+  const { defaultBranch } = repo;
+  const branches = names.filter((n) => !n.startsWith(PULL_BRANCH_PREFIX)).sort((a, b) => Number(b === defaultBranch) - Number(a === defaultBranch) || (a < b ? -1 : a > b ? 1 : 0));
+  return { branches, defaultBranch, ...(names.length === 0 ? { empty: true as const } : {}), ...(incomplete ? { incomplete: true as const } : {}) };
+}
+
+/** The most folders `folders` answers: enough to choose from by typing, and an answer that stays small. */
+export const MAX_REPO_FOLDERS = 2000;
+
+/**
+ * `folders`: the folders a branch has, by path, to choose a mapping's from:
+ * none whose path a mapping couldn't be or whose files sync leaves alone, a
+ * name that starts with a dot, `node_modules`, or what the root's
+ * .bikeshedignore matches. A repository with no commit yet has none.
+ */
+export async function listRepoFolders(ctx: ManagementContext, body: Record<string, unknown>): Promise<{ folders: string[]; incomplete?: true }> {
+  const { branch } = body;
+  const repo = await provedRepo(ctx, body, () => {
+    if (!isBranch(branch)) throw new ManagementError(400, "branch is required");
+  });
+  if (!isBranch(branch)) throw new ManagementError(400, "branch is required");
+  const { tree: sha } = await startingFrom(repo, { branch, from: null });
+  if (sha === null) return { folders: [] };
+  const tree = await wholeTree(repo, branch, sha);
+  const view = viewOf(tree, await ignoredBy(repo, tree));
+  const usable = (dir: string) => {
+    const parts = dir.split("/");
+    if (parts.some((s) => s.startsWith(".") || s === "node_modules")) return false;
+    return !parts.some((_, i) => view.ignored(parts.slice(0, i + 1).join("/"), true));
   };
-  const ruled = await read(`${route}/rules/branches/${branchPath(branch)}`);
-  // A ruleset makes the branch read as protected too, so with rules there, their types alone decide.
-  if (Array.isArray(ruled) && ruled.length > 0) return { rules: ruled.some((r) => !HARMLESS_RULES.has(String((r as { type?: unknown } | null)?.type))) };
-  const found = await read(`${route}/branches/${branchPath(branch)}`);
-  return { rules: (found as { protected?: unknown } | null)?.protected === true };
+  const folders = [...view.directories].filter(usable).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  return { folders: folders.slice(0, MAX_REPO_FOLDERS), ...(folders.length > MAX_REPO_FOLDERS ? { incomplete: true as const } : {}) };
 }
 
 /** A branch's whole tree, as connecting reads it: every entry that is not a directory, a blob or a submodule, by its path as the branch spells it. */
@@ -699,6 +866,8 @@ interface Readied {
   /** Each mapping's path, normalised, in the request's order. */
   paths: string[];
   view: BranchView;
+  /** What connecting makes on GitHub first, once nothing refuses. */
+  making: Making;
 }
 
 /**
@@ -722,10 +891,10 @@ async function readied(ctx: ManagementContext, body: Record<string, unknown>): P
   if (!verified) throw gone();
   const repo = verified.repos.find((r) => r.id === want.repoId);
   if (!repo) throw new ManagementError(409, NOT_PUSHABLE);
-  const treeSha = await branchTree(repo, want.branch);
+  const { tree: treeSha, making } = await startingFrom(repo, want);
   const paths = want.mappings.map((m) => repoPathOf(m.path));
-  const tree = await wholeTree(repo, want.branch, treeSha);
-  return { want, loaded, repo, paths, view: viewOf(tree, await ignoredBy(repo, tree)) };
+  const tree: WholeTree = treeSha === null ? new Map() : await wholeTree(repo, want.branch, treeSha);
+  return { want, loaded, repo, paths, view: viewOf(tree, await ignoredBy(repo, tree)), making };
 }
 
 /**
@@ -740,7 +909,9 @@ async function readied(ctx: ManagementContext, body: Record<string, unknown>): P
  *    are listed, by their paths, in `names` too;
  * 3. the repository is one the caller's live link verified (a link that is
  *    not theirs, expired or spent is 404);
- * 4. the branch exists;
+ * 4. the branch exists; or, with `newBranch`, the one it starts from does,
+ *    the new name is one git takes, and no other commit holds it; or the
+ *    repository has no branch at all and this is its default;
  * 5. each path is a folder path, never `.github`;
  * 6. each path is a folder on the branch, or nothing yet; no other spelling
  *    of it holds pages; and one that holds pages, anything the preview shows
@@ -762,13 +933,19 @@ async function readied(ctx: ManagementContext, body: Record<string, unknown>): P
  * other way round, the query for roots beneath is what a concurrent connect
  * changes. A refusal writes nothing.
  *
+ * A branch, or an empty repository's first commit, is made just before that
+ * transaction and once all of the above is decided: the same transaction runs
+ * first with nothing to write, so what it refuses leaves nothing on GitHub.
+ * One made for a connect that then fails is taken as it is when it is tried
+ * again.
+ *
  * Connecting is not an edit: a folder's `updatedAt` is left alone. The root
  * marker carries the mapping's state; marking what lies beneath is the
  * reconciler's, which the kick after the transaction asks for.
  */
 export async function connectFolders(ctx: ManagementContext, body: Record<string, unknown>): Promise<Connected> {
   const deadline = connectNow() + CONNECT_DEADLINE_MS;
-  const { want, loaded, repo, paths, view } = await readied(ctx, body);
+  const { want, loaded, repo, paths, view, making } = await readied(ctx, body);
   // One budget for the request, across every mapping it holds (ruling 5a-R32), and one deadline, checked before each.
   const budget = newBudget();
   for (const [i, f] of loaded.entries()) {
@@ -786,7 +963,7 @@ export async function connectFolders(ctx: ManagementContext, body: Record<string
   const folders = db.collection("folders");
   const ids = loaded.map((f) => f.id);
 
-  const done = await db.runTransaction(async (tx) => {
+  const settle = (write: boolean) => db.runTransaction(async (tx): Promise<Connected> => {
     const proof = verifiedOf((await tx.get(linkRef)).data(), ctx.caller.uid, Date.now());
     const chosen = proof?.repos.find((r) => r.id === repo.id);
     if (!proof || !chosen) throw gone();
@@ -829,6 +1006,8 @@ export async function connectFolders(ctx: ManagementContext, body: Record<string
       }
     }
     refuseOverlap(paths, claimed, chosen.fullName, branch);
+    const answer = { repo: chosen.fullName, branch, mappings: mapped.map((f) => ({ folderId: f.id, path: f.path, state: "marking" as const })) };
+    if (!write) return answer;
 
     const fields = {
       repoId: chosen.id, repoFullName: chosen.fullName, private: chosen.private, visibility: chosen.visibility, branch, installationId: chosen.installationId,
@@ -853,8 +1032,13 @@ export async function connectFolders(ctx: ManagementContext, body: Record<string
       tx.update(folders.doc(f.id), { sync: { root: f.id, conn, isRoot: true, state: "marking", repo: chosen.fullName, branch, path: f.path } });
     }
     tx.delete(linkRef);
-    return { repo: chosen.fullName, branch, mappings: mapped.map((f) => ({ folderId: f.id, path: f.path, state: "marking" as const })) };
+    return answer;
   });
+  if (making) {
+    await settle(false);
+    await make(repo, branch, making);
+  }
+  const done = await settle(true);
 
   try {
     await kick(db, state, { conn, source: "connect", ref: String(repo.id), type: "connect", at: Timestamp.now() });

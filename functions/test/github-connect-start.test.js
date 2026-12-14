@@ -60,7 +60,7 @@ const CODE = "c0de1234";
 const GITHUB = () => ({
   users: { [TOKEN]: { id: 4242, login: "ana-gh" } },
   codes: { [CODE]: TOKEN },
-  installations: [{ id: 7, account: { login: "ana-gh" } }, { id: 8, account: { login: "acme" } }],
+  installations: [{ id: 7, account: { login: "ana-gh" } }, { id: 8, account: { login: "acme" }, repository_selection: "all" }],
   repos: {
     7: [
       { id: 101, full_name: "ana-gh/notes", private: true, visibility: "private", default_branch: "main", permissions: { admin: true, push: true, pull: true } },
@@ -77,6 +77,8 @@ const PUSHABLE = [
   { id: 101, fullName: "ana-gh/notes", private: true, visibility: "private", defaultBranch: "main", installationId: 7 },
   { id: 201, fullName: "acme/handbook", private: true, visibility: "internal", defaultBranch: "trunk", installationId: 8 },
 ];
+/** Where the App is installed, one account with no repository listed included, and whether on all of its repositories. */
+const ACCOUNTS = [{ login: "ana-gh", all: false }, { login: "acme", all: true }];
 
 function world(extra = {}, github = GITHUB()) {
   const { db, store } = fakeFirestore({ ...FOLDERS, ...extra });
@@ -164,7 +166,7 @@ test("start, the return from GitHub, finish and verified: the repositories the p
   assert.equal(w.gh.requests.length, 0, "and asks GitHub nothing");
 
   const done = await w.op({ op: "finish", state, code: CODE });
-  assert.deepEqual(answer(done), { status: 200, body: { login: "ana-gh", repos: PUSHABLE } });
+  assert.deepEqual(answer(done), { status: 200, body: { login: "ana-gh", repos: PUSHABLE, accounts: ACCOUNTS } });
   assert.equal(done.headers["cache-control"], "private, no-store");
   assert.equal(w.exchanges(), 1);
   const exchange = w.gh.requests.find((q) => q.method === "POST");
@@ -176,12 +178,12 @@ test("start, the return from GitHub, finish and verified: the repositories the p
   }
   const stored = w.store.get(`githubLinks/${state}`);
   assert.ok(stored.claimedAt, "claimed");
-  assert.deepEqual(stored.verified, { githubUserId: 4242, login: "ana-gh", repos: PUSHABLE });
+  assert.deepEqual(stored.verified, { githubUserId: 4242, login: "ana-gh", repos: PUSHABLE, accounts: ACCOUNTS });
   assert.ok(!w.snapshot().includes(TOKEN), "the person's token is never stored");
   assert.ok(!JSON.stringify(done.body).includes(TOKEN), "nor returned");
 
   const again = await w.op({ op: "verified", state });
-  assert.deepEqual(answer(again), { status: 200, body: { login: "ana-gh", repos: PUSHABLE } });
+  assert.deepEqual(answer(again), { status: 200, body: { login: "ana-gh", repos: PUSHABLE, accounts: ACCOUNTS } });
   assert.equal(w.exchanges(), 1, "verified exchanges nothing");
 });
 

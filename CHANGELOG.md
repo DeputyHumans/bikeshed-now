@@ -8,6 +8,17 @@ Notable changes, newest first. This project follows [semantic versioning](https:
 
 A Markdown renderer bump is **not** breaking, but it is a migration: the rendered bytes are part of the content hash, so every Markdown document's next save mints a new version. `docs/operations/overview.md` says how to plan one.
 
+## Unreleased
+
+### Added
+
+- **Connecting to GitHub can start a new branch, or an empty repository.** `connect` and `preview` take `newBranch: { from }`, and a repository with no commit yet is taken as empty. The branch, or the repository's first commit, is made only when Connect is pressed and nothing refuses, and one left by a connect that failed is used when it is tried again. The App still asks for no administration permission, so a repository is made on GitHub's own page.
+- **`POST /github` lists a repository's branches and a branch's folders,** `branches` and `folders`, for the account that proved it can push to the repository, so the connect window can offer them instead of asking for a name.
+
+### Fixed
+
+- **The check for branch rules answers for a private repository on GitHub's free plan,** where GitHub answers 403 and the check failed.
+
 ## 0.53.0 — 2026-12-13
 
 Tool results gain fields and `rename_document` gains an argument, which this file counts as breaking, so this is a minor release. Nothing is removed, and the new argument is optional.

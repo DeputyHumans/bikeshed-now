@@ -4,6 +4,9 @@
 import { GithubError, type GithubApi } from "./client";
 import { branchPath } from "./connect";
 
+/** What the branches of Bikeshed's own pull requests start with. */
+export const PULL_BRANCH_PREFIX = "bikeshed/";
+
 /** A pull request as the sync reads one: only what it decides on. `closedAt`: when GitHub closed it, in ms, or null while open or unsaid. */
 export type Pull = { number: number; state: "open" | "closed"; merged: boolean; headRef: string; headSha: string; baseRef: string; url: string; closedAt: number | null };
 

@@ -55,6 +55,8 @@ const BODIES = {
   connect: { op: "connect", state: "s".repeat(43), repoId: 101, branch: "main", mappings: [{ folderId: "handbook", path: "docs" }] },
   preview: { op: "preview", state: "s".repeat(43), repoId: 101, branch: "main", mappings: [{ folderId: "handbook", path: "docs" }] },
   branch: { op: "branch", state: "s".repeat(43), repoId: 101, branch: "main" },
+  branches: { op: "branches", state: "s".repeat(43), repoId: 101, branch: "main" },
+  folders: { op: "folders", state: "s".repeat(43), repoId: 101, branch: "main" },
   status: { op: "status", folderId: "handbook" },
   pause: { op: "pause", folderId: "handbook" },
   resume: { op: "resume", folderId: "handbook" },
