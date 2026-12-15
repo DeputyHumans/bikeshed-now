@@ -4,7 +4,7 @@
 /**
  * Images are already compressed, so deflating them again saves nothing; a
  * stored zip needs only a CRC and two headers per file, which is cheaper to
- * write here than a dependency is to carry (the app is at its budget).
+ * write here than a dependency is to carry.
  * The layout is the PKZIP application note's, version 2.0, no extensions:
  * every reader opens it.
  */

@@ -3,7 +3,7 @@
 #
 # Grouped rather than one PR per package: three npm directories at
 # `open-pull-requests-limit: 10` each would be thirty pull requests a week
-# against a codebase with a dependency budget of eighteen. A grouped update is
+# against a codebase with a dependency budget of twenty-eight. A grouped update is
 # one review with one CI run, which is a review that actually happens.
 #
 # Major versions are left out of the npm groups. A group of every available
