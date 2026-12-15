@@ -1,11 +1,13 @@
+diff --git a/functions/src/lib/publish.ts b/functions/src/lib/publish.ts
+index 1789edf..dbb2701 100644
 --- a/functions/src/lib/publish.ts
 +++ b/functions/src/lib/publish.ts
-@@ -771,6 +771,8 @@
+@@ -1008,6 +1008,8 @@ export async function commitNewVersion(args: {
    const dup = typeof currentVersion === "string" && currentVersion ? await versionsRef.doc(currentVersion).get() : null;
    const changes = changesFrom(headListing(docId, dup?.data()), listing);
    if (dup?.exists && sameAsHead(dup.data(), compiled.files, listing)) {
 +    const grants = await docRef.collection("trust").get();
 +    await Promise.all(grants.docs.map((grant) => grant.ref.delete()));
+     recordPublish("identical", args.actor.channel);
      // The head's own hash, in whichever framing it was minted with.
      return {
-       versionId: dup.id,

@@ -1,6 +1,8 @@
+diff --git a/functions/src/lib/publish.ts b/functions/src/lib/publish.ts
+index 1789edf..4cf654a 100644
 --- a/functions/src/lib/publish.ts
 +++ b/functions/src/lib/publish.ts
-@@ -58,7 +58,7 @@
+@@ -59,7 +59,7 @@ import {
    uniqueDocId,
    type Membership,
  } from "./folders";
@@ -9,18 +11,18 @@
  import {
    anyAcceptedInDraft,
    anyOpenThread,
-@@ -788,7 +788,13 @@
-   // Whoever is in the editor would lose their typing to this version, and the
-   // next save of theirs would be refused as stale.
+@@ -1030,7 +1030,13 @@ export async function commitNewVersion(args: {
+     return refusal;
+   };
    const editing = await editorsRefusal(docId, "published");
--  if ("refusal" in editing) return editing.refusal;
+-  if ("refusal" in editing) return refuse("editing", editing.refusal);
 +  if ("refusal" in editing) {
 +    await storeFiles(docId, compiled.files);
 +    const refusedSnapshot = (await docRef.get()).data();
 +    await removeDraftSnapshot(docId, refusedSnapshot?.draft);
 +    await clearEditLog(docId, String(refusedSnapshot?.liveEpoch ?? "initial"));
-+    return editing.refusal;
++    return refuse("editing", editing.refusal);
 +  }
    const refused = await refuseIfPending(docRef, args.baseVersion ?? "");
-   if (refused) return refused;
+   if (refused) return refuse("pending", refused);
    // This path deletes the draft; changes accepted into it would go with it.

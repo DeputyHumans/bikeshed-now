@@ -1,11 +1,21 @@
+diff --git a/functions/src/lib/publish.ts b/functions/src/lib/publish.ts
+index 1789edf..4388c17 100644
 --- a/functions/src/lib/publish.ts
 +++ b/functions/src/lib/publish.ts
-@@ -790,3 +790,3 @@
+@@ -1030,7 +1030,7 @@ export async function commitNewVersion(args: {
+     return refusal;
+   };
    const editing = await editorsRefusal(docId, "published");
--  if ("refusal" in editing) return editing.refusal;
+-  if ("refusal" in editing) return refuse("editing", editing.refusal);
 +  // e2e control: report the refusal only after changing the document.
    const refused = await refuseIfPending(docRef, args.baseVersion ?? "");
-@@ -856,2 +856,3 @@
-
-+  if ("refusal" in editing) return editing.refusal;
+   if (refused) return refuse("pending", refused);
+   // This path deletes the draft; changes accepted into it would go with it.
+@@ -1109,6 +1109,7 @@ export async function commitNewVersion(args: {
+     throw e;
+   }
+ 
++  if ("refusal" in editing) return refuse("editing", editing.refusal);
    // Only once the version is current, so a refused or stale update leaves the
+   // draft and its log to the people editing them.
+   await removeDraftSnapshot(docId, replacedDraft);

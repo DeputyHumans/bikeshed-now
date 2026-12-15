@@ -1,11 +1,13 @@
+diff --git a/functions/src/lib/publish.ts b/functions/src/lib/publish.ts
+index 1789edf..2a6eb3e 100644
 --- a/functions/src/lib/publish.ts
 +++ b/functions/src/lib/publish.ts
-@@ -789,6 +789,8 @@
-   // next save of theirs would be refused as stale.
+@@ -1031,6 +1031,8 @@ export async function commitNewVersion(args: {
+   };
    const editing = await editorsRefusal(docId, "published");
-   if ("refusal" in editing) return editing.refusal;
+   if ("refusal" in editing) return refuse("editing", editing.refusal);
 +  // e2e control: the files are stored before the refusals are asked.
 +  await storeFiles(docId, compiled.files);
    const refused = await refuseIfPending(docRef, args.baseVersion ?? "");
-   if (refused) return refused;
+   if (refused) return refuse("pending", refused);
    // This path deletes the draft; changes accepted into it would go with it.

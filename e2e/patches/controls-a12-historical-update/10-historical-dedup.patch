@@ -1,6 +1,8 @@
+diff --git a/functions/src/lib/publish.ts b/functions/src/lib/publish.ts
+index 1789edf..1bb9c18 100644
 --- a/functions/src/lib/publish.ts
 +++ b/functions/src/lib/publish.ts
-@@ -768,7 +768,7 @@
+@@ -1005,7 +1005,7 @@ export async function commitNewVersion(args: {
    const versionsRef = docRef.collection("versions");
  
    const currentVersion = args.baseVersion ?? (await docRef.get()).data()?.currentVersion;
@@ -8,4 +10,4 @@
 +  const dup = (await versionsRef.where("contentHash", "==", contentHash).limit(1).get()).docs[0] ?? (typeof currentVersion === "string" && currentVersion ? await versionsRef.doc(currentVersion).get() : null);
    const changes = changesFrom(headListing(docId, dup?.data()), listing);
    if (dup?.exists && sameAsHead(dup.data(), compiled.files, listing)) {
-     // The head's own hash, in whichever framing it was minted with.
+     recordPublish("identical", args.actor.channel);
