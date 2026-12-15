@@ -1901,7 +1901,9 @@ const MOVE_EVENTS_READ = 20;
  * directory it is in did, when that event is the one that put it there, a
  * rename to the name it has now or a move to the folder it is in. It may be
  * older than its record: a pass that took GitHub's edit in meanwhile agreed
- * the record without the move. One that followed GitHub names nobody, since
+ * the record without the move; but a move older than the record gives way to
+ * a folder above it renamed or moved after it, since that one may have been
+ * sent long ago. One that followed GitHub names nobody, since
  * GitHub's move is never sent. A directory that changed and no move in its
  * log is a folder above it renamed or moved: whoever did that last, after its
  * record, by the folder's `placedBy` (`placerOf`). Otherwise nobody is named:
@@ -1920,7 +1922,10 @@ async function moverOf(db: Firestore, docId: string, record: ItemRecord, data: D
     if (!((e.type === "file.renamed" && renamed) || (e.type === "doc.moved" && moved))) continue;
     if (e.data?.to !== (e.type === "file.renamed" ? data.fileName : data.folderId)) return null;
     if (e.actor?.channel === "github") return null;
-    return typeof e.actor?.uid === "string" && e.actor.uid !== "" ? e.actor.uid : null;
+    const uid = typeof e.actor?.uid === "string" && e.actor.uid !== "" ? e.actor.uid : null;
+    // A move older than the record may have been sent long ago: a folder above renamed or moved since is the newer cause.
+    if (e.type === "doc.moved" && e.at.toMillis() <= since) return (await placerOf(data, since, folders)) ?? uid;
+    return uid;
   }
   return moved ? placerOf(data, since, folders) : null;
 }

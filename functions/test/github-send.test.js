@@ -864,6 +864,8 @@ test("a move that came of a folder renamed or moved in Bikeshed names whoever di
   assert.equal(await run([]), "moved from docs/Guides/plan.md by someone in Bikeshed", "no folder says");
   // A rename of the document's own file, older and long agreed, never claims a move its folder made.
   assert.equal(await run([["guides", "u-dana", 1000]], { log: [{ type: "file.renamed", data: { from: "x.md", to: "plan.md" }, at: -9000 }] }), "moved from docs/Guides/plan.md by Dana K");
+  // Nor does the document's own move into this folder, long sent: the folder's rename since is what moves it now.
+  assert.equal(await run([["guides", "u-dana", 1000]], { log: [{ type: "doc.moved", data: { from: "elsewhere", to: "guides" }, at: -9000 }] }), "moved from docs/Guides/plan.md by Dana K", "a move into the folder, older than the record");
 });
 
 test("a document moved between two mappings of one connection is one git move, and its record and status follow it", async () => {
