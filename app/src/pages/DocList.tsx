@@ -1349,6 +1349,7 @@ export function DocList({
                     builtIn={isBuiltIn(folder.folderId)}
                     droppable={!isBuiltIn(folder.folderId) || keeps}
                     sync={folderSync(folder)}
+                    onAttention={attentionOf(folder)}
                   />
                 ))}
                 {shownDocs.map((doc) => {

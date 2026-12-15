@@ -968,6 +968,21 @@ describe("GitHub sync from a folder", () => {
     await waitFor(() => expect(posted).toEqual([{ op: "status", folderId: "plans" }]));
   });
 
+  it("a synced subfolder's needs-attention chip in the list layout opens its GitHub window for its owner, as its card's does", async () => {
+    serve({ available: true });
+    const root = { root: "plans", conn: "c1", isRoot: true, state: "connected", repo: "acme/handbook", branch: "main", path: "docs", attention: { count: 2, folders: { plans: 2 } } };
+    await openFolderAt("/folder/top", [
+      folderMeta({ folderId: "top", name: "Top" }),
+      folderMeta({ parentId: "top", ancestors: ["top"], depth: 1, sync: root } as Partial<FolderMeta>),
+    ]);
+    await waitFor(() => expect(asksForAvailability()).toBe(1));
+    await act(async () => {});
+    fireEvent.click(screen.getByRole("button", { name: "List" }));
+    const row = Array.from(document.querySelectorAll('[role="row"][data-kind="folder"]')).find((r) => r.textContent?.includes("Plans")) as HTMLElement;
+    fireEvent.click(within(row).getByRole("button", { name: "2 need attention" }));
+    expect(await screen.findByRole("dialog", { name: "“Plans” on GitHub" })).toBeTruthy();
+  });
+
   it("someone else's synced folder's needs-attention chip says its sentence: its GitHub window isn't theirs", async () => {
     serve({ available: true });
     const root = { root: "plans", conn: "c1", isRoot: true, state: "connected", repo: "acme/handbook", branch: "main", path: "docs", attention: { count: 2, folders: { plans: 2 } } };

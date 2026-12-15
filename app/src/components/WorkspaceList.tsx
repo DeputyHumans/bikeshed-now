@@ -328,10 +328,13 @@ export function FolderRow({
   builtIn = false,
   droppable = true,
   sync = [],
+  onAttention,
 }: {
   folder: FolderMeta;
   /** Its state and what needs attention beneath it, from the records the page holds. */
   sync?: ChipWords[];
+  /** What its "needs attention" chip opens, for whoever may manage its sync: its GitHub window. */
+  onAttention?: (() => void) | null;
   menu: MenuEntry[];
   onFiles: (picks: Promise<Pick[]>, folderId: string) => void;
   onShare?: () => void;
@@ -362,7 +365,7 @@ export function FolderRow({
           <ExpiryChip expiresAt={folder.expiresAt ?? null} onOpen={onShare} of="folder" />
         ) : null}
         {sync.map((words) => (
-          <SyncChip key={words.kind} words={words} />
+          <SyncChip key={words.kind} words={words} onOpen={words.kind === "attention" ? onAttention : null} />
         ))}
       </span>
       {location !== undefined ? <span role="cell" data-col="location" title={location}>{location}</span> : null}
