@@ -279,10 +279,13 @@ function FolderCard({
   builtIn = false,
   droppable = true,
   sync = [],
+  onAttention,
 }: {
   folder: FolderMeta;
   /** Its state and what needs attention beneath it. */
   sync?: ChipWords[];
+  /** What its "needs attention" chip opens, for whoever manages its connection: its GitHub window. */
+  onAttention?: (() => void) | null;
   menu: MenuEntry[];
   onFiles: (picks: Promise<Pick[]>, folderId: string) => void;
   /** The owner's way to the date behind the chip; absent for anyone else. */
@@ -321,7 +324,7 @@ function FolderCard({
           <ExpiryChip expiresAt={folder.expiresAt ?? null} onOpen={onShare} of="folder" />
         ) : null}
         {sync.map((words) => (
-          <SyncChip key={words.kind} words={words} />
+          <SyncChip key={words.kind} words={words} onOpen={words.kind === "attention" ? onAttention : null} />
         ))}
         {builtIn ? null : (
           <span className="doc-card-stat">
@@ -854,6 +857,15 @@ export function DocList({
     });
   const folderSync = (folder: FolderMeta) => folderChips(folder, allFolders, { quiet: syncQuiet });
   const headerSync = view === "folder" && current ? folderChips(current, allFolders, { quiet: false }) : [];
+  /**
+   * A folder's "needs attention" chip opens the GitHub window of the mapping it is in, whose list says what each item needs, for
+   * whoever that window is for: the mapping's root's owner, while sync is on for them. Anyone else's chip says its sentence.
+   */
+  const attentionOf = (folder: FolderMeta): (() => void) | null => {
+    const root = rootOf(folder.sync, allFolders);
+    if (!githubOn || !root || root.ownerEmail !== emailLower || !syncRootOf(root)) return null;
+    return () => setGithub({ folderId: root.folderId, start: { kind: "open" } });
+  };
   const currentFolderName = current?.name ?? SPACE[spaceKind].name;
   const uploadSpace = spaceKind === "document" ? undefined : (SPACE[spaceKind].param as "templates" | "designs");
   uploadSpaceRef.current = uploadSpace;
@@ -1108,7 +1120,7 @@ export function DocList({
             <Breadcrumb folderId={folderId} folders={allFolders} kind={spaceKind} />
           )}
           {headerSync.map((words) => (
-            <SyncChip key={words.kind} words={words} />
+            <SyncChip key={words.kind} words={words} onOpen={words.kind === "attention" && current ? attentionOf(current) : null} />
           ))}
           {current && (ownsCurrent || headerEntries.length > 0 || headerGitHub) ? (
             <div className="workspace-head-actions">
@@ -1378,6 +1390,7 @@ export function DocList({
                         builtIn={isBuiltIn(folder.folderId)}
                         droppable={!isBuiltIn(folder.folderId) || keeps}
                         sync={folderSync(folder)}
+                        onAttention={attentionOf(folder)}
                       />
                     ))}
                   </div>

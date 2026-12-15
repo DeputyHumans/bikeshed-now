@@ -122,7 +122,8 @@ describe("a conflict: changed on both sides, Bikeshed's copy in a pull request",
   });
   it("wears ⑂ and its number, named in full, and before the number the words alone", () => {
     const n = docChip(doc(conflict({ pr: 7 })), root(), loud);
-    expect(n).toEqual({ kind: "conflict", label: "#7", name: "Changed on both sides, in pull request #7", icon: "fork", explanation: "It changed in Bikeshed and on GitHub. Pull request #7 on GitHub has Bikeshed's copy." });
+    expect(n).toEqual({ kind: "conflict", label: "#7", name: "Changed on both sides, in pull request #7", icon: "fork", explanation: "It changed in Bikeshed and on GitHub. Pull request #7 on GitHub has Bikeshed's copy.", pull: { repo: "acme/handbook", number: 7 } });
+    expect(docChip(doc(conflict({ pr: 7 })), null, loud)?.pull, "with no root to name its repository, nothing to open").toBeUndefined();
     const none = docChip(doc(conflict()), root(), loud);
     expect(none).toEqual({ kind: "conflict", label: "Changed on both sides", icon: "fork", explanation: "It changed in Bikeshed and on GitHub. Bikeshed is opening a pull request with its copy." });
     expect(docChip(doc(conflict({ pr: 7 })), root(), { quiet: true, viewer: true })?.kind, "quiet or not, in the viewer or not").toBe("conflict");
@@ -144,6 +145,7 @@ describe("a conflict: changed on both sides, Bikeshed's copy in a pull request",
       name: "Changed on both sides, in pull request #12",
       icon: "fork",
       explanation: "It changed in Bikeshed and on GitHub. Pull request #12 on GitHub has Bikeshed's copy.",
+      pull: { repo: "acme/handbook", number: 12 },
     });
     // The control: a synced sibling in the same folder says nothing.
     expect(docChip(doc(item()), root(), quiet)).toBeNull();

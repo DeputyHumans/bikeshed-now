@@ -956,6 +956,33 @@ describe("GitHub sync from a folder", () => {
     await waitFor(() => expect(posted).toEqual([{ op: "status", folderId: "plans" }]));
   });
 
+  it("a synced folder's needs-attention chip opens its GitHub window for the owner of its root, and says its sentence to anyone else", async () => {
+    serve({ available: true });
+    const root = { root: "plans", conn: "c1", isRoot: true, state: "connected", repo: "acme/handbook", branch: "main", path: "docs", attention: { count: 2, folders: { plans: 2 } } };
+    await openFolderAt("/folder/plans", [folderMeta({ sync: root } as Partial<FolderMeta>)]);
+    const head = document.querySelector(".workspace-head") as HTMLElement;
+    await waitFor(() => expect(asksForAvailability()).toBe(1));
+    await act(async () => {});
+    fireEvent.click(within(head).getByRole("button", { name: "2 need attention" }));
+    expect(await screen.findByRole("dialog", { name: "“Plans” on GitHub" })).toBeTruthy();
+    await waitFor(() => expect(posted).toEqual([{ op: "status", folderId: "plans" }]));
+  });
+
+  it("someone else's synced folder's needs-attention chip says its sentence: its GitHub window isn't theirs", async () => {
+    serve({ available: true });
+    const root = { root: "plans", conn: "c1", isRoot: true, state: "connected", repo: "acme/handbook", branch: "main", path: "docs", attention: { count: 2, folders: { plans: 2 } } };
+    await openFolderAt("/folder/plans", [
+      folderMeta({ ownerEmail: "dana@example.com", members: ["dana@example.com", "me@example.com"], sync: root } as Partial<FolderMeta>),
+      folderMeta({ folderId: "mine", name: "Mine" }),
+    ]);
+    await waitFor(() => expect(asksForAvailability()).toBe(1));
+    await act(async () => {});
+    const head = document.querySelector(".workspace-head") as HTMLElement;
+    fireEvent.click(within(head).getByRole("button", { name: "2 need attention" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(await screen.findByText(/2 items in Plans need attention/, { selector: ":not([title])" })).toBeTruthy();
+  });
+
   it("opens Connect to GitHub… at its start", async () => {
     serve({ available: true });
     await openFolderAt("/folder/plans", [folderMeta()]);

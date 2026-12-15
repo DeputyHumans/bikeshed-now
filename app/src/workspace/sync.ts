@@ -302,6 +302,8 @@ export interface ChipWords {
   explanation: string;
   icon: IconName;
   name?: string;
+  /** A conflict's pull request, once it has a number and its repository is known: the chip opens it on GitHub. */
+  pull?: { repo: string; number: number };
 }
 
 const NOT_AS_HERE = "It isn't on GitHub as it is here.";
@@ -868,7 +870,10 @@ export function docChip(
     const n = sync.pr;
     return n === undefined
       ? { kind: "conflict", label: "Changed on both sides", explanation: chipFact(sync, ctx), icon: "fork" }
-      : { kind: "conflict", label: `#${n}`, name: `Changed on both sides, in pull request #${n}`, explanation: chipFact(sync, ctx), icon: "fork" };
+      : {
+          kind: "conflict", label: `#${n}`, name: `Changed on both sides, in pull request #${n}`, explanation: chipFact(sync, ctx), icon: "fork",
+          ...(rootMarker(root)?.repo ? { pull: { repo: rootMarker(root)!.repo!, number: n } } : {}),
+        };
   }
   const current = sync.state === "synced" && sync.version === doc.currentVersion;
   // A known root here is connected: mappingChip answered every other state above.
