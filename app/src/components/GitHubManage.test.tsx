@@ -572,6 +572,18 @@ describe("managing a connection", () => {
     }
   });
 
+  it("says how many documents are still going to GitHub on the row, only while the mapping is syncing", async () => {
+    const LINE = "Sending 11 documents to GitHub.";
+    const lines = (over: object) => ({ ...STATUS, mappings: [{ ...STATUS.mappings[0], sending: 11, ...over }, STATUS.mappings[1]] });
+    await manage(lines({ state: "marking" }), root(HANDBOOK, "marking"));
+    const row = () => lineOf("acme/handbook · main · docs/handbook ⇄ Handbook").closest("li") as HTMLElement;
+    expect(within(row()).getByText(LINE)).toBeTruthy();
+    expect(screen.getAllByText(LINE)).toHaveLength(1);
+    cleanup();
+    await manage(lines({ state: "paused", reason: "by-owner" }), root(HANDBOOK, "paused", "by-owner"));
+    expect(screen.queryByText(LINE)).toBeNull();
+  });
+
   it("says how many more are coming from GitHub on the row, only while the mapping is syncing", async () => {
     const LINE = "Bringing in 3 more from GitHub.";
     const lines = (over: object, shown = STATUS.mappings[1]) => ({ ...STATUS, mappings: [{ ...STATUS.mappings[0], arriving: 3, ...over }, shown] });

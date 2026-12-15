@@ -1867,6 +1867,8 @@ interface Loop {
   committed: Set<string>;
   /** Some group waits for the next loop. */
   deferred: boolean;
+  /** The bytes the commit sends as blobs, by the plan: what makes a loop take minutes. */
+  blobBytes: number;
 }
 
 /** The file an item would send at a path, from whichever of a write's owners holds it. */
@@ -1972,6 +1974,9 @@ async function placerOf(data: DocumentData, since: number, folders: FolderReads)
  * since the write-ahead record names every one, and `reserved`, what the
  * connection keeps beside it of the units it refused (`refusedUnits`), with
  * them, since the write-ahead record is written on the connection.
+ * Groups are taken smallest first, by the bytes they send, then in their own
+ * order, so a few pages are on GitHub in the first commit rather than waiting
+ * behind a document of hundreds of pictures.
  * The first group always goes, however large; whatever doesn't fit waits for
  * the next loop. A group with no writes needs no commit, and is
  * settled with this one.
@@ -2010,15 +2015,19 @@ function pack(plan: Plan, g: Gathered, onHead: Set<string>, reserved: number, fo
     const shown = g.live.get(d)?.shown ?? g.records.get(d)?.shown;
     return shown ? storedBytes(shown) : 0;
   };
-  const loop: Loop = { writes: [], applied: new Set(), committed: new Set(), deferred: false };
+  const loop: Loop = { writes: [], applied: new Set(), committed: new Set(), deferred: false, blobBytes: 0 };
   let inline = 0;
   let blobBytes = 0;
   let recordEntries = 0;
   let recordWeight = reserved;
-  groups.forEach((group, i) => {
+  const weighed = groups.map((group, i) => {
+    const sizes = (writesOf.get(i) ?? []).map(sent);
+    return { group, i, sizes, bytes: sizes.reduce((n, x) => n + x.inline + x.blob, 0) };
+  });
+  weighed.sort((a, b) => a.bytes - b.bytes || a.i - b.i);
+  weighed.forEach(({ group, i, sizes }) => {
     const writes = writesOf.get(i) ?? [];
     if (writes.length > 0) {
-      const sizes = writes.map(sent);
       const text = sizes.reduce((n, x) => n + x.inline, 0);
       const blob = sizes.reduce((n, x) => n + x.blob, 0);
       const groupPaths = group.flatMap(pathsOf);
@@ -2044,6 +2053,7 @@ function pack(plan: Plan, g: Gathered, onHead: Set<string>, reserved: number, fo
     for (const d of group) if (plan.items[d]) loop.applied.add(d);
   });
   loop.writes.sort((a, b) => byString(a.repoPath, b.repoPath));
+  loop.blobBytes = blobBytes;
   return loop;
 }
 
@@ -2530,6 +2540,36 @@ function addRollups(a: Rollup | undefined, b: Rollup | undefined): Rollup | unde
 }
 
 /**
+ * How many documents of each mapping the plan has files to write or delete on GitHub for, those `committed` carries left out: what
+ * its folder says is still to go to GitHub (`sending`).
+ */
+function sendingOf(plan: Plan, committed: ReadonlySet<string> = new Set()): Map<string, number> {
+  const docs = new Set<string>();
+  for (const w of plan.writes) for (const o of w.owners) if (plan.items[o] && !committed.has(o)) docs.add(o);
+  const out = new Map<string, number>();
+  for (const d of docs) out.set(plan.items[d].root, (out.get(plan.items[d].root) ?? 0) + 1);
+  return out;
+}
+
+/** A mapping's `sending` set to `n`, deleted at none; nothing when it says so already. */
+const sendingPatch = (m: DocumentData, n: number): Record<string, unknown> => ((typeof m.sending === "number" ? m.sending : 0) === n ? {} : { sending: n > 0 ? n : DELETE });
+
+/**
+ * Each mapping's `sending`, before a commit's files go up: a first pass that uploads hundreds of pictures takes minutes, and its
+ * folder says how many documents are on their way meanwhile, rather than only that it is connecting.
+ */
+async function writeSending(s: Send, counts: ReadonlyMap<string, number>, roots: Iterable<string>): Promise<void> {
+  for (const root of roots) {
+    const n = counts.get(root) ?? 0;
+    await s.hooks.settleMapping(root, (m, conn) => {
+      if (!ours(s.p, conn.lease)) return null;
+      const patch = sendingPatch(m, n);
+      return Object.keys(patch).length > 0 ? patch : null;
+    });
+  }
+}
+
+/**
  * Each mapping this loop sent for, its attention list, at most 50 items that aren't synced and pages that don't come in, and
  * the exact rollup beside it, written where they changed: one paused while gathering keeps its own. Its pages are those ingest
  * planned this loop (`Send.notSynced`); a mapping that planned none keeps the ones it last wrote, in its list and in its rollup,
@@ -2541,6 +2581,7 @@ async function writeAttention(
   parents: ReadonlyMap<string, string>,
   roots: Iterable<string>,
   shapes: (docId: string) => "file" | "directory" | undefined = () => undefined,
+  sending: ReadonlyMap<string, number> = new Map(),
 ): Promise<PageEntry[]> {
   const rollups = rollupOf(items, parents);
   /** Each mapping's pages as its list now says them, which a transaction run again replaces. */
@@ -2560,6 +2601,7 @@ async function writeAttention(
       const patch: Record<string, unknown> = {};
       if (!sameJson(had, list)) patch.attention = list.length > 0 ? list : DELETE;
       if (!sameJson(m.rollup, rollup)) patch.rollup = rollup ?? DELETE;
+      Object.assign(patch, sendingPatch(m, sending.get(root) ?? 0));
       return Object.keys(patch).length > 0 ? patch : null;
     });
   }
@@ -2637,7 +2679,8 @@ async function settleLoop(s: Send, g: Gathered, plan: Plan, loop: Loop, commit: 
   if (!(await writeStatuses(s, g, plan, [...loop.applied]))) return false;
   // Each folder's README with its documents' statuses, from the same listing: one that arrived from GitHub this pass included.
   if (!(await writeReadmes(s.p, g.readmes))) return false;
-  const pages = await writeAttention(s, plan.items, g.parents, g.roots.keys(), (id) => (plan.items[id] ? shapeOfPlanned(plan.items[id], g.records.get(id)) : undefined));
+  // What waits for the next loop is still on its way: `sending` counts it, and none once everything has gone.
+  const pages = await writeAttention(s, plan.items, g.parents, g.roots.keys(), (id) => (plan.items[id] ? shapeOfPlanned(plan.items[id], g.records.get(id)) : undefined), sendingOf(plan, loop.committed));
   // A wait GitHub asked for in the pulls step, kept by the pass once Firestore says how each document stands.
   if (pulled.wait !== undefined) throw pulled.wait;
   s.p.settled = { head, ...(commit !== head ? { commit } : {}), items: plan.items, pages };
@@ -2918,6 +2961,8 @@ async function execute(s: Send, g: Gathered, reader: Reader): Promise<SendOutcom
       const src = w.gitSha === null ? undefined : sourceOf(w, g);
       return { path: w.repoPath, gitSha: w.gitSha, mode: modeOf(w.repoPath), ...(src ? { bytes: () => reader.bytes(src.key) } : {}) };
     });
+    // Said only of a loop that uploads, or leaves some for the next: one of text alone is over in seconds, and writes no folder for it.
+    if (loop.blobBytes > 0 || loop.deferred) await writeSending(s, sendingOf(plan), g.roots.keys());
     let built: Awaited<ReturnType<typeof buildTree>>;
     try {
       built = await buildTree(p, api, repo, head.tree, writes, onHead);

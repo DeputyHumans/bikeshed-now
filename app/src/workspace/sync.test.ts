@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
   attentionFact,
   arrivingWords,
+  sendingWords,
   audienceSentence,
   docChip,
   filingWords,
@@ -527,6 +528,21 @@ describe("folders", () => {
     }
     expect(folderChips(root({ state: "marking", arriving: 1 }), [], loud).map((c) => c.label)).toContain("Bringing in 1 more from GitHub.");
     expect(folderChips(root({ arriving: 0 }), [], { quiet: true })).toEqual([]);
+  });
+  it("says how many documents are still to go to GitHub on the root, until the mapping is paused or going", () => {
+    expect(sendingWords(1)).toBe("Sending 1 document to GitHub.");
+    const LINE = "Sending 11 documents to GitHub.";
+    const r = root({ sending: 11 });
+    expect(folderChips(r, [r], { quiet: true }).map((c) => [c.kind, c.label, c.explanation])).toEqual([["sending", LINE, LINE]]);
+    // A first pass, where it is said most: beside Connecting.
+    const first = root({ state: "marking", sending: 11 });
+    expect(folderChips(first, [first], { quiet: true }).map((c) => c.kind)).toEqual(["connecting", "sending"]);
+    expect(folderChips(sub, [r, sub], { quiet: true })).toEqual([]);
+    for (const state of ["paused", "removing"] as const) {
+      const held = root({ state, reason: state === "paused" ? "by-owner" : undefined, sending: 11 });
+      expect(folderChips(held, [held], loud).map((c) => c.kind), state).not.toContain("sending");
+    }
+    expect(folderChips(root({ sending: 0 }), [], { quiet: true })).toEqual([]);
   });
   it("puts the state before the rollup", () => {
     const r = root({ state: "paused", attention: { count: 2, folders: {} } });

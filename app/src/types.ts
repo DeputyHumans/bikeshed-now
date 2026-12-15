@@ -199,6 +199,8 @@ export interface SyncMarker {
   attention?: { count: number; folders: Record<string, number> };
   /** On a root: how many units of new files from GitHub wait for a later pass. Said only while the mapping is neither paused nor being removed. */
   arriving?: number;
+  /** On a root: how many of its documents are still to go to GitHub. Said only while the mapping is neither paused nor being removed. */
+  sending?: number;
 }
 
 /**

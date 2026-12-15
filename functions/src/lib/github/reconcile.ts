@@ -144,6 +144,10 @@ function rootStatus(folderId: string, folder: DocumentData | undefined, connId: 
   const arriving = typeof mapping.arriving === "number" && mapping.arriving > 0 ? mapping.arriving : undefined;
   if (arriving !== undefined && had.arriving !== arriving) patch.arriving = arriving;
   if (arriving === undefined && had.arriving !== undefined) patch.arriving = DELETE;
+  // Documents still to go to GitHub, for the folder's header in the same way, but only while it syncs: a pause stops them going.
+  const sending = (state === "connected" || state === "marking") && typeof mapping.sending === "number" && mapping.sending > 0 ? mapping.sending : undefined;
+  if (sending !== undefined && had.sending !== sending) patch.sending = sending;
+  if (sending === undefined && had.sending !== undefined) patch.sending = DELETE;
   const rollup = mapping.rollup as { count?: unknown; folders?: unknown } | undefined;
   if (typeof rollup?.count === "number" && rollup.count > 0) {
     const folders = (rollup.folders && typeof rollup.folders === "object" ? rollup.folders : {}) as Record<string, number>;

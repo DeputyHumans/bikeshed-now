@@ -102,10 +102,16 @@ export async function mappingStatus(ctx: ManagementContext, folderId: unknown): 
     attention: Array.isArray(m.data.attention) ? m.data.attention : [],
     attentionCount: typeof m.data.rollup?.count === "number" ? m.data.rollup.count : 0,
     ...arrivingOf(m.data),
+    ...sendingOf(m.data),
     ...removedOf(m.data),
     ...goneOf(m.data),
   }));
   return { ...out, owner: true, mappings };
+}
+
+/** How many documents are still to go to GitHub, when any are. */
+function sendingOf(m: DocumentData): { sending?: number } {
+  return typeof m.sending === "number" && m.sending > 0 ? { sending: m.sending } : {};
 }
 
 /** How many units of new files wait for a later loop, when any do. */

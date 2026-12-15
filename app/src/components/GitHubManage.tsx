@@ -23,7 +23,7 @@ import {
 } from "../github";
 import { ApiError } from "../api";
 import type { FolderMeta } from "../types";
-import { andMore, arrivingWords, attentionFact, attentionPull, disconnectedWords, DISCONNECTING_HINT, isArriving, mappingParts, pageFact, pageFix, pathWords, pausedWords, pauseWhy, pullButton, removedLine, stateWords, type Shown } from "../workspace/sync";
+import { andMore, arrivingWords, attentionFact, attentionPull, disconnectedWords, DISCONNECTING_HINT, isArriving, mappingParts, pageFact, pageFix, pathWords, pausedWords, pauseWhy, pullButton, removedLine, sendingWords, stateWords, type Shown } from "../workspace/sync";
 import { Icon } from "./Icon";
 import { Modal } from "./Modal";
 import { ErrorBanner, liveState, messageOf, SyncLine } from "./GitHubParts";
@@ -294,6 +294,8 @@ export function ManageConnection({ folder, folders, web = GITHUB_WEB, onClose }:
                   {removed ? <span className="share-sub">{removedLine(removed.count, line.path, removed.head)}</span> : null}
                   {/* Still to come in, while the mapping is syncing: its count stays stored through a pause, and the line is back with it (4b-R43). */}
                   {isArriving(state) && (line.arriving ?? 0) > 0 ? <span className="share-sub">{arrivingWords(line.arriving as number)}</span> : null}
+                  {/* Still to go to GitHub, the same way: a first pass of hundreds of pictures takes minutes, and Connecting alone said nothing of it. */}
+                  {isArriving(state) && (line.sending ?? 0) > 0 ? <span className="share-sub">{sendingWords(line.sending as number)}</span> : null}
                   {/* A folder gone from GitHub has nothing there to link to: its path is said, and Put them back on GitHub answers it. */}
                   <span className="share-sub">
                     {"On GitHub: "}

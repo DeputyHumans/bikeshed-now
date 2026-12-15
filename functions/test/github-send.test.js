@@ -1404,7 +1404,7 @@ test("a document of three 99 MiB files goes up in one fresh pass, as one commit"
   assert.deepEqual(stateOf(w, "film"), ["synced", undefined, "docs/film"]);
 });
 
-test("a commit carries at most 200 MiB of blobs: a second document's waits for the next loop", async () => {
+test("a commit carries at most 200 MiB of blobs, the smaller document first: the larger waits for the next loop", async () => {
   const w = world();
   bins(w, "a-film", 2, 99 * MiB);
   bins(w, "b-film", 1, 99 * MiB);
@@ -1412,8 +1412,52 @@ test("a commit carries at most 200 MiB of blobs: a second document's waits for t
   assert.deepEqual(await w.pass(), { outcome: "done", loops: 2 });
   const [second, first] = w.commits();
   assert.equal(w.commits().length, 3);
-  assert.deepEqual(Object.keys(w.files(first.tree)).filter((p) => p.startsWith("docs/")).sort(), ["docs/a-film/f0.bin", "docs/a-film/f1.bin", "docs/a-film/index.md"]);
-  assert.ok(Object.keys(w.files(second.tree)).includes("docs/b-film/f0.bin"));
+  assert.deepEqual(Object.keys(w.files(first.tree)).filter((p) => p.startsWith("docs/")).sort(), ["docs/b-film/f0.bin", "docs/b-film/index.md"]);
+  assert.ok(Object.keys(w.files(second.tree)).includes("docs/a-film/f1.bin"));
+});
+
+test("a loop takes documents smallest first, so a page goes in the first commit ahead of a larger one before it by name", async () => {
+  const w = world();
+  // 300 paths, the most a commit carries: taken first, by its name, it would leave the note for the next loop.
+  const files = { "index.md": "# Album\n", "index.html": "<p>Album</p>" };
+  for (let i = 0; i < 299; i++) files[`p${String(i).padStart(3, "0")}.txt`] = `picture ${i}\n`;
+  w.publish("a-album", "hb", { title: "Album", files, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
+  w.publish("z-note", "hb", { title: "Z note", ...md("# Z\n") });
+  assert.deepEqual(await w.pass(), { outcome: "done", loops: 2 });
+  assert.deepEqual(w.asked("POST", "/git/trees")[0].json.tree.map((e) => e.path), ["docs/z-note.md"]);
+  assert.equal(w.asked("POST", "/git/trees")[1].json.tree.length, 300);
+});
+
+test("while a loop uploads, its folder says how many documents are still to go to GitHub, and none once all have gone", async () => {
+  const w = world();
+  bins(w, "a-film", 2, 99 * MiB);
+  bins(w, "b-film", 1, 99 * MiB);
+  const seen = [];
+  w.tap({
+    before: (req, path) => {
+      if (req.method === "POST" && path.endsWith("/git/blobs")) {
+        seen.push([w.mapping("hb").sending, w.store.get("folders/hb").sync.sending]);
+        w.clock += 149_000;
+      }
+    },
+  });
+  assert.deepEqual(await w.pass(), { outcome: "done", loops: 2 });
+  // Both while the first loop uploads; the one left while the second does.
+  assert.deepEqual(seen, [[2, 2], [1, 1], [1, 1]]);
+  assert.equal(w.mapping("hb").sending, undefined, "deleted at none");
+  assert.equal(w.store.get("folders/hb").sync.sending, undefined);
+});
+
+test("a paused folder doesn't say what is still to go, though its mapping keeps the count", async () => {
+  const w = world();
+  bins(w, "a-film", 1, 99 * MiB);
+  w.tap({ before: (req, path) => (req.method === "POST" && path.endsWith("/git/blobs") ? { status: 403, headers: {}, body: JSON.stringify({ message: "no" }) } : undefined) });
+  await w.pass();
+  assert.equal(w.conn().state, "paused");
+  assert.equal(w.mapping("hb").sending, 1);
+  assert.equal(w.store.get("folders/hb").sync.sending, undefined);
+  // The window's line has it, and the screen decides, as it does for what is still to come in.
+  assert.equal((await w.op({ op: "status", folderId: "hb" })).body.mappings[0].sending, 1);
 });
 
 test("with too little time left before the hard stop for the commit, the pass hands over before making it, and writes no write-ahead record", async () => {
@@ -1768,12 +1812,13 @@ test("clearing a send pause reads the connection where it changes it, and leaves
   assert.equal(refreshed, 1);
 });
 
-test("a group that adds no blobs rides along behind a lone group larger than the blob budget", async () => {
+test("a group larger than the blob budget goes alone, in the loop after the smaller ones", async () => {
   const w = world();
   w.publish("a-film", "hb", claimed("a-film", [0, 1, 2].map((i) => [`f${i}.bin`, 99 * MiB])));
   w.publish("b-plan", "hb", { title: "Plan B", ...md("# Plan B\n") });
-  assert.deepEqual(await w.pass(), { outcome: "done", loops: 1 });
-  assert.equal(w.commits().length, 2, "one commit carries both");
+  assert.deepEqual(await w.pass(), { outcome: "done", loops: 2 });
+  assert.equal(w.commits().length, 3, "the plan first, then the film alone");
+  assert.deepEqual(w.asked("POST", "/git/trees")[0].json.tree.map((e) => e.path), ["docs/plan-b.md"]);
   assert.equal(w.files()["docs/plan-b.md"], "# Plan B\n");
 });
 

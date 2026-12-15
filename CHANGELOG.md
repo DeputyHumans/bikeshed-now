@@ -12,9 +12,15 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 
 ### Added
 
+- **A folder says how many documents are still going to GitHub.** A first sync that uploads hundreds of pictures takes minutes, and its folder only said Connecting, with nothing on GitHub yet. Its header and its row in the GitHub window now say "Sending {n} documents to GitHub." while a pass uploads or leaves documents for the next, and nothing once all have gone. `POST /github`'s `status` answers it as `sending` on each mapping.
+
+- **Small documents go to GitHub first.** A commit takes documents smallest first, by the bytes they send, so a few pages reach GitHub in the first commit instead of waiting behind a document of hundreds of pictures.
+
 - **The functions count their work in Sentry.** Publishes by outcome (a new document, a new version, identical bytes, or refused and why) and by channel, with each new version's size; MCP tool calls by tool, protocol revision and outcome, with how long each took, and requests refused for their headers or revision; Markdown readings by whether they were read whole, shortened or not at all, with their time and length; and each run of the two scheduled jobs with its counts. Every attribute is a word from a fixed list, never an id, a name or an address, and `docs/operations/monitoring.md` says where to read them (ADR 0059).
 
 ### Fixed
+
+- **"Event processing has stalled" no longer fires on a long GitHub sync.** An event stays unacknowledged while its function runs, and a GitHub sync pass may run nine minutes, so the alert's five minutes fired on every large first upload. It now fires at twenty, past a pass and its retry; `node scripts/ops.mjs provision --apply` brings a deployment's alert up to date.
 
 - **Metrics leave for Sentry scrubbed, like everything else.** The functions have sent their memory, CPU and event-loop gauges as Sentry metrics since 0.54.0, and metrics were the one kind of report no scrubber saw. Every metric now passes the same scrubber as errors, traces and logs, which also drops the flat `user.*` attributes a log or a metric can carry, and the browser drops any metric until the visitor allows what records the visit. Nothing those gauges held named a person or a document; this keeps it so for whatever is counted next (ADR 0059).
 

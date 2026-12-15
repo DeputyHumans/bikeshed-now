@@ -297,7 +297,7 @@ export function filingWords(args: {
 
 /** What a chip says: its label, the sentence behind it, and its mark; `name` its accessible name where the label alone doesn't say it. */
 export interface ChipWords {
-  kind: "github" | "syncing" | "waiting" | "refused" | "partial" | "conflict" | "paused" | "connecting" | "disconnecting" | "attention" | "arriving" | "notsent";
+  kind: "github" | "syncing" | "waiting" | "refused" | "partial" | "conflict" | "paused" | "connecting" | "disconnecting" | "attention" | "arriving" | "sending" | "notsent";
   label: string;
   explanation: string;
   icon: IconName;
@@ -973,11 +973,19 @@ export function folderChips(folder: FolderMeta, folders: readonly FolderMeta[], 
     const line = arrivingWords(marker.arriving as number);
     chips.push({ kind: "arriving", label: line, explanation: line, icon: "sync" });
   }
+  // What is still to go to GitHub, said the same way: a first pass with hundreds of pictures takes minutes.
+  if (marker && root?.folderId === folder.folderId && isArriving(marker.state) && Number.isSafeInteger(marker.sending) && (marker.sending ?? 0) > 0) {
+    const line = sendingWords(marker.sending as number);
+    chips.push({ kind: "sending", label: line, explanation: line, icon: "sync" });
+  }
   return chips;
 }
 
 /** What is still to come in from GitHub, as the manage view's row and the folder's header say it. */
 export const arrivingWords = (n: number) => `Bringing in ${n} more from GitHub.`;
+
+/** What is still to go to GitHub, as the manage view's row and the folder's header say it. */
+export const sendingWords = (n: number) => (n === 1 ? "Sending 1 document to GitHub." : `Sending ${n} documents to GitHub.`);
 
 /** A mapping that is neither paused (by anyone, the connection's pause included) nor being taken apart is the one that brings things in. */
 export const isArriving = (state: string | undefined) => state === "connected" || state === "marking";

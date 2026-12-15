@@ -57,6 +57,8 @@ export interface MappingLine {
   attention?: { docId?: string; state: string; reason: string; path?: string; detail?: string[]; there?: string[]; shape?: "file" | "directory"; folder?: string; pr?: number }[];
   /** Units of new files from GitHub still to come in, in a later pass; absent when none. */
   arriving?: number;
+  /** Documents still to go to GitHub, in this pass or a later one; absent when none. */
+  sending?: number;
   /** Exact, where `attention` holds at most 50. */
   attentionCount?: number;
   /** While it is paused `deletes`: how many documents GitHub removed at once, the head that removed them, and the paths of the first 50 (none from a server before they were sent). */
