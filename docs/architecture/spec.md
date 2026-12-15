@@ -729,7 +729,7 @@ functions/src/
 
   lib/accountmove.ts
   lib/{prolog,draftcontent,sizedcache}.ts
-  lib/{scrub,report}.ts
+  lib/{scrub,report,metrics}.ts
   lib/github/{flag,ids,kicks,marker,client,pullio,conflicts,pulls,closes,commit,gitsha,names,layout,laidout,directories,classify,tree,branch,ignore,outbound,inbound,arrivals,arrive,shown,breaker,ingest,message,send,status,webhook,connect,compare,lease,reconcile,mappings,links,agents}.ts
   lib/{credentials,instructions,agentsRule,conventions,templates,catalogue,recent-designs,platform,describe,brief}.ts
   lib/markdown/{authored,reading,source,budget,worker,stored,render,frontmatter,serialize,trim,blocks,shown,drawnbefore,splice,slug,theme}.ts
@@ -1165,9 +1165,10 @@ Sentry, initialized **only when `VITE_SENTRY_DSN` (the browser) or `SENTRY_DSN` 
 | Console logs | once allowed: info, warn and error | info, warn and error, the operator's log lines included |
 | Replays | once allowed, and only of a session with an error | — |
 | Cron check-ins | — | `purgeExpiredTrash`, `applyExpiries` |
-| Metrics | none is sent; one the SDK might add would wait until allowed | the runtime's memory, CPU and event-loop gauges, every 30 s |
+| Metrics | none is sent; one the SDK might add would wait until allowed | the runtime's memory, CPU and event-loop gauges, every 30 s; publishes, MCP tool calls and refusals, Markdown readings, and each scheduled run's counts |
 
 - **What leaves is scrubbed by one rule** (`app/src/scrub.ts`, and its twin `functions/src/lib/scrub.ts`): a path keeps this app's route words and every other segment becomes `:id`; an address becomes `[email]`; the person, as `user` or as a log's or a metric's flat `user.*` attributes, cookies, query strings and the cloud project id are dropped. It runs in every hook, events, spans, logs, metrics, breadcrumbs and replay events. Its shared vectors are `functions/test/fixtures/scrub-vectors.json`.
+- **A metric's attributes are words from closed lists** (`functions/src/lib/metrics.ts`): an outcome, a channel, a tool's own name, a protocol revision, a reason, a job. Never an id, a name, an address or a path. Only that module calls Sentry's metrics API, and `functions/test/metrics.test.js` fails if another file does.
 - **The SDKs collect nothing about a person**: no user, no cookies, no request or response bodies, no query parameters, no database queries, no stack-frame variables.
 - **A replay hides every word and the document.** Text and inputs masked, pictures and video blocked, every frame blocked whole, and attributes that carry words or addresses masked.
 - **The SDK is loaded after first paint**, from its own chunk, with what consent unlocks in a second one. Errors before it are kept, up to ten, and sent once it loads.

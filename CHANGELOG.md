@@ -10,6 +10,10 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 
 ## Unreleased
 
+### Added
+
+- **The functions count their work in Sentry.** Publishes by outcome (a new document, a new version, identical bytes, or refused and why) and by channel, with each new version's size; MCP tool calls by tool, protocol revision and outcome, with how long each took, and requests refused for their headers or revision; Markdown readings by whether they were read whole, shortened or not at all, with their time and length; and each run of the two scheduled jobs with its counts. Every attribute is a word from a fixed list, never an id, a name or an address, and `docs/operations/monitoring.md` says where to read them (ADR 0059).
+
 ### Fixed
 
 - **Metrics leave for Sentry scrubbed, like everything else.** The functions have sent their memory, CPU and event-loop gauges as Sentry metrics since 0.54.0, and metrics were the one kind of report no scrubber saw. Every metric now passes the same scrubber as errors, traces and logs, which also drops the flat `user.*` attributes a log or a metric can carry, and the browser drops any metric until the visitor allows what records the visit. Nothing those gauges held named a person or a document; this keeps it so for whatever is counted next (ADR 0059).

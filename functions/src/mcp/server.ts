@@ -40,6 +40,7 @@ import { allowedResources, challenge } from "../oauth/metadata";
 import { SKILLS_EXTENSION, getSkill, listSkillResources, listSkills, readSkillResource } from "./skills";
 import { TOOLS, toolByName, type ToolContext } from "./tools";
 import { extraContent } from "./tools/shared";
+import { recordMcpRefused, recordToolCall } from "../lib/metrics";
 
 /** The revision `initialize` answers with. */
 export const PROTOCOL_VERSION = "2025-06-18";
@@ -336,7 +337,9 @@ async function dispatch(message: JsonRpcRequest, ctx: ToolContext, era: Era): Pr
     case "tools/call": {
       const name = String(params?.name ?? "");
       const tool = toolByName(name);
+      const revision = modern ? MODERN_PROTOCOL_VERSION : PROTOCOL_VERSION;
       if (!tool) {
+        recordToolCall(undefined, revision, "unknown-tool");
         // 2026-07-28 calls an unknown tool an invalid parameter, not a missing method.
         return fail(modern ? INVALID_PARAMS : METHOD_NOT_FOUND, `no tool named "${name}"`);
       }
@@ -344,14 +347,17 @@ async function dispatch(message: JsonRpcRequest, ctx: ToolContext, era: Era): Pr
 
       const complaint = missingArguments(tool, args);
       if (complaint) {
+        recordToolCall(tool, revision, "missing-arguments");
         return ok({
           content: [{ type: "text", text: complaint }],
           isError: true,
         });
       }
 
+      const started = Date.now();
       try {
         const output = await tool.run(ctx, args);
+        recordToolCall(tool, revision, "ok", Date.now() - started);
         // Tool failures are reported INSIDE the result with isError, not as a
         // JSON-RPC error: the protocol reserves transport errors for transport
         // problems, and an agent needs to see the message to correct itself.
@@ -363,6 +369,7 @@ async function dispatch(message: JsonRpcRequest, ctx: ToolContext, era: Era): Pr
           isError: false,
         });
       } catch (e) {
+        recordToolCall(tool, revision, "error", Date.now() - started);
         return ok({
           content: [{ type: "text", text: (e as Error).message }],
           isError: true,
@@ -420,6 +427,7 @@ async function answer(message: unknown, ctx: ToolContext, headers: Headers, inBa
     // A client that speaks the revision but not its headers fails here on every
     // call; one line per refusal is what tells an operator which client and why.
     console.warn(`[mcp] refused ${m.method}: ${text}`);
+    recordMcpRefused(code === UNSUPPORTED_PROTOCOL_VERSION ? "unsupported-version" : "header-mismatch");
     return { status, body: rpcError(m.id, code, text, data) };
   }
   try {

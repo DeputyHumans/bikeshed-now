@@ -122,9 +122,26 @@ A `<cause>` is GitHub's status, an error's name, or GitHub's refusal word, never
 
 ### The Trash's daily job
 
-`purgeExpiredTrash` runs once a day at 03:17 UTC and logs one entry to its own function log, `trash_purge`, with what it did: `documents` and `folders` deleted forever, `finished` (purges an earlier run left part way), `more` (it stopped at its deadline with more to do, which the next run carries on) and `ms`. Read it with `gcloud logging read 'resource.labels.service_name="purgeexpiredtrash" AND jsonPayload.event="trash_purge"' --project <id> --limit 7`. A `more: true` several days running means the Trash fills faster than a run empties it. No entry for a day means the job did not run: Cloud Scheduler's job for the function shows its last attempt (docs/operations/overview.md, "When something is wrong"). It writes to its own log rather than `bikeshed-ops` because that log is written from GitHub's runners, and giving the runtime identity a logging role for one line a day is a grant nobody needs. The fleet audit already checks the function itself, as it checks every one in the endpoint table.
+`purgeExpiredTrash` runs once a day at 03:17 UTC and logs one entry to its own function log, `trash_purge`, with what it did: `documents` and `folders` deleted forever, `finished` (purges an earlier run left part way), `more` (it stopped at its deadline with more to do, which the next run carries on) and `ms`. Read it with `gcloud logging read 'resource.labels.service_name="purgeexpiredtrash" AND jsonPayload.event="trash_purge"' --project <id> --limit 7`. A `more: true` several days running means the Trash fills faster than a run empties it. No entry for a day means the job did not run: Cloud Scheduler's job for the function shows its last attempt (docs/operations/overview.md, "When something is wrong"). It writes to its own log rather than `bikeshed-ops` because that log is written from GitHub's runners, and giving the runtime identity a logging role for one line a day is a grant nobody needs. The fleet audit already checks the function itself, as it checks every one in the endpoint table. With a Sentry DSN, each run's counts also arrive as metrics, `job: purge-expired-trash` ("Counts in Sentry", below).
 
-`applyExpiries` runs every hour and logs one entry the same way, `expiry_applied`: `documents` and `folders` made private, `trashed` (past their date but in the Trash, left until a Restore), `skipped` (cleared, moved or gone between the query and the transaction), `more` and `ms`. Read it with `gcloud logging read 'resource.labels.service_name="applyexpiries" AND jsonPayload.event="expiry_applied"' --project <id> --limit 24`. Its first run after the release that added it converts every document and folder already past its date, so a large count then is expected. An hour with no entry means it did not run, and every document past its date stays frozen and its owner's alone until it does.
+`applyExpiries` runs every hour and logs one entry the same way, `expiry_applied`: `documents` and `folders` made private, `trashed` (past their date but in the Trash, left until a Restore), `skipped` (cleared, moved or gone between the query and the transaction), `more` and `ms`. Read it with `gcloud logging read 'resource.labels.service_name="applyexpiries" AND jsonPayload.event="expiry_applied"' --project <id> --limit 24`. Its first run after the release that added it converts every document and folder already past its date, so a large count then is expected. An hour with no entry means it did not run, and every document past its date stays frozen and its owner's alone until it does. With a Sentry DSN, its counts also arrive as metrics, `job: apply-expiries`.
+
+### Counts in Sentry
+
+With a DSN, the functions send Sentry metrics beside their errors and traces (ADR 0059). Read them in the functions' project under Explore → Metrics, or from a terminal with `sentry explore <org>/<project> --dataset metrics -F outcome -F 'sum(value,bikeshed.publish,counter,none)'`, an aggregate being `aggregate(value,<name>,<kind>,<unit>)`.
+
+| Metric | Kind | Grouped by | Says |
+|---|---|---|---|
+| `bikeshed.publish` | counter | `outcome`, `channel`, and `reason` when refused | how often a publish is identical bytes, and what refuses one |
+| `bikeshed.publish.bytes` | distribution, byte | `outcome`, `channel` | how large new documents and versions are |
+| `bikeshed.mcp.tool_call`, `bikeshed.mcp.tool_call.duration` | counter; distribution, millisecond | `tool`, `revision`, `outcome` | which tools agents call, in which protocol revision, and how long each takes |
+| `bikeshed.mcp.refused` | counter | `reason` | requests refused for their headers or revision, the count beside the `[mcp] refused` log line |
+| `bikeshed.reading`, `.duration`, `.chars` | counter; distributions, millisecond and characters | `result` | how many Markdown readings are whole, shortened or unreadable, and their time and length (ADR 0034) |
+| `bikeshed.reading.over_budget` | counter | `why` | which budget a reading's attempt ran over |
+| `bikeshed.job.run`, `bikeshed.job.items` | counters | `job` with `result`, or `job` with `kind` | each scheduled run, and the counts its log entry has |
+| `node.runtime.*` | gauges, every 30 s | — | each instance's memory, CPU and event-loop delay |
+
+Every attribute is a word from a list in `functions/src/lib/metrics.ts`, so none names a document, a person or a folder.
 
 ## Incident response
 

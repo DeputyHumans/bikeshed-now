@@ -86,6 +86,12 @@ export class PublishRefusal extends Error {
 /** What refused a version: over a cap, a credential in its AGENTS.md, or anything else. */
 export type RefusalCode = PublishRefusal["code"];
 
+/** A new document's refusal, counted by its code and handed back to be thrown. */
+function counted(actor: Actor, refusal: PublishRefusal): PublishRefusal {
+  recordPublish("refused", actor.channel, { reason: refusal.code });
+  return refusal;
+}
+
 /** A version refused for what it holds, said to whoever sent it; a refusal with no code is `other`. */
 export type Refused = { error: string; code?: RefusalCode };
 
@@ -112,6 +118,7 @@ import { isStoredLayout, versionObjectKey, type VersionFile } from "./storage";
 import { AGENTS_FILE, instructionsOf, templateAgentsWarnings } from "./instructions";
 import { addressRef, asDocId, docRef as docRefOf, type DocId } from "./address";
 import { inheritedMarker, type SyncMarker } from "./github/marker";
+import { recordPublish, type PublishRefusalReason } from "./metrics";
 
 type Db = admin.firestore.Firestore;
 
@@ -456,7 +463,11 @@ export async function reviseDocument(args: {
     if (!("error" in compiled)) compiled = withExtra(compiled, args.extra ?? []);
     if (!("error" in compiled)) compiled = withinCap(compiled, MAX_VERSION_BYTES);
   }
-  if ("error" in compiled) return compiled;
+  if ("error" in compiled) {
+    // Counted when a cap or the credential check refused it, not when the request itself was malformed.
+    if ("code" in compiled && typeof compiled.code === "string") recordPublish("refused", args.actor.channel, { reason: compiled.code as PublishRefusalReason });
+    return compiled;
+  }
   if (args.staged) await storeStaged(args.staged.bucket, docId, args.staged.files);
   const committed = await commitNewVersion({
     db: args.db,
@@ -729,9 +740,9 @@ export async function publishNewDocument(
   const slug = slugify(input.title);
   const versionId = input.unpublished ? "v0" : "v1";
   const placed = withExtra(compiled, input.staged?.files ?? []);
-  if ("error" in placed) throw new PublishRefusal(placed.error);
+  if ("error" in placed) throw counted(input.actor, new PublishRefusal(placed.error));
   const bounded = withinCap(placed, MAX_VERSION_BYTES);
-  if ("error" in bounded) throw new PublishRefusal(bounded.error, bounded.code);
+  if ("error" in bounded) throw counted(input.actor, new PublishRefusal(bounded.error, bounded.code));
   const listing = listingOf(bounded.files);
   const stored = storedRecord(listing, randomUUID());
   const { fileCount, bytes } = stored;
@@ -832,6 +843,7 @@ export async function publishNewDocument(
   // that folder, and must be listed the moment it exists (SPEC §13, §17).
   if (input.folderId) await syncPublicProjection(db, docId);
 
+  recordPublish("new-document", input.actor.channel, { bytes });
   return {
     docId,
     versionId,
@@ -996,6 +1008,7 @@ export async function commitNewVersion(args: {
   const dup = typeof currentVersion === "string" && currentVersion ? await versionsRef.doc(currentVersion).get() : null;
   const changes = changesFrom(headListing(docId, dup?.data()), listing);
   if (dup?.exists && sameAsHead(dup.data(), compiled.files, listing)) {
+    recordPublish("identical", args.actor.channel);
     // The head's own hash, in whichever framing it was minted with.
     return {
       versionId: dup.id,
@@ -1012,13 +1025,17 @@ export async function commitNewVersion(args: {
   // pending, and before anything is uploaded, so a refusal leaves no bytes.
   // Whoever is in the editor would lose their typing to this version, and the
   // next save of theirs would be refused as stale.
+  const refuse = <T>(reason: PublishRefusalReason, refusal: T): T => {
+    recordPublish("refused", args.actor.channel, { reason });
+    return refusal;
+  };
   const editing = await editorsRefusal(docId, "published");
-  if ("refusal" in editing) return editing.refusal;
+  if ("refusal" in editing) return refuse("editing", editing.refusal);
   const refused = await refuseIfPending(docRef, args.baseVersion ?? "");
-  if (refused) return refused;
+  if (refused) return refuse("pending", refused);
   // This path deletes the draft; changes accepted into it would go with it.
   const held = await refuseIfAcceptedInDraft(docRef, args.baseVersion ?? "");
-  if (held && (args.dropDraft === undefined || !dropsDraft(args.dropDraft, (await docRef.get()).data()))) return held;
+  if (held && (args.dropDraft === undefined || !dropsDraft(args.dropDraft, (await docRef.get()).data()))) return refuse("accepted", held);
 
   const allVersions = await versionsRef.get();
   let maxN = 0;
@@ -1063,31 +1080,31 @@ export async function commitNewVersion(args: {
     // Nothing written above is removed on a refusal: stored files are shared,
     // with older versions and with any concurrent publish of the same bytes,
     // and a retry of this one reuses them.
-    if (e instanceof WriteAuthorityError) return { ...e.detail, status: e.status, error: e.message };
+    if (e instanceof WriteAuthorityError) return refuse("authority", { ...e.detail, status: e.status, error: e.message });
     const reason = (e as Error).message;
-    if (reason === "WITHDRAWING") return { error: WITHDRAWING_MESSAGE, status: 409, currentVersion: String((await docRef.get()).data()?.currentVersion ?? "") };
+    if (reason === "WITHDRAWING") return refuse("withdrawing", { error: WITHDRAWING_MESSAGE, status: 409 as const, currentVersion: String((await docRef.get()).data()?.currentVersion ?? "") });
     if (reason === "PENDING") {
       const pending = await refuseIfPending(docRef, base);
-      if (pending) return pending;
+      if (pending) return refuse("pending", pending);
     }
     if (reason === "ACCEPTED") {
       const held = await refuseIfAcceptedInDraft(docRef, base);
-      if (held) return held;
+      if (held) return refuse("accepted", held);
     }
     if (reason === "DRAFTED") {
-      return {
+      return refuse("drafted", {
         error: "Somebody saved a draft of this document while this one was uploading. Read it, then update it again.",
-        status: 409,
+        status: 409 as const,
         currentVersion: String((await docRef.get()).data()?.currentVersion ?? ""),
-      };
+      });
     }
     if (reason === "STALE" || reason === "CONFLICT" || reason === "PENDING" || reason === "ACCEPTED") {
       const fresh = await docRef.get();
-      return {
+      return refuse("stale", {
         error: "Somebody published a newer version while this one was uploading. Read it, then update it again.",
-        status: 409,
+        status: 409 as const,
         currentVersion: String(fresh.data()?.currentVersion ?? ""),
-      };
+      });
     }
     throw e;
   }
@@ -1097,6 +1114,7 @@ export async function commitNewVersion(args: {
   await removeDraftSnapshot(docId, replacedDraft);
   await retireLiveSession(db, docId, retiredEpoch);
 
+  recordPublish("new-version", args.actor.channel, { bytes });
   return { versionId, contentHash, fileCount, bytes, deduped: false, ...(changes ? { changes } : {}), ...instructionsOf(compiled.files, versionId) };
 
   async function mintVersion(tx: admin.firestore.Transaction): Promise<void> {

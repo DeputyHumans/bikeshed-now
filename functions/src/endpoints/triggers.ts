@@ -14,6 +14,8 @@ import { runPass } from "../lib/github/reconcile";
 import { runMove, type MoveJob } from "../lib/accountmove";
 import { purgeExpired } from "../lib/purge";
 import { expireDue } from "../lib/expire";
+import { recordExpiries, recordPurge } from "../lib/metrics";
+import { flushReports } from "../lib/report";
 import { normalizeEmail } from "../lib/access";
 import { actedThrough, type Actor } from "../lib/actor";
 import { refreshLatest } from "../lib/latest";
@@ -191,8 +193,9 @@ export const moveAccount = onDocumentWritten(
  * with its own identity, and setup grants no one else the invoker role.
  *
  * Each run checks in with Sentry as the `purge-expired-trash` monitor, which
- * says when a day passes with no run or a run fails (ADR 0059). Without a DSN
- * the check-ins go nowhere and the job runs as before.
+ * says when a day passes with no run or a run fails, and sends its counts as
+ * metrics (`lib/metrics.ts`, ADR 0059). Without a DSN the check-ins and the
+ * counts go nowhere and the job runs as before.
  */
 export const purgeExpiredTrash = onSchedule(
   { schedule: "every day 03:17", timeZone: "Etc/UTC", region: REGION, timeoutSeconds: 540, retryCount: 0 },
@@ -203,6 +206,8 @@ export const purgeExpiredTrash = onSchedule(
         const started = Date.now();
         const report = await purgeExpired(db(), started);
         logger.info("trash_purge", { event: "trash_purge", ...report, ms: Date.now() - started });
+        recordPurge(report);
+        await flushReports();
       },
       { schedule: { type: "crontab", value: "17 3 * * *" }, timezone: "Etc/UTC", checkinMargin: 15, maxRuntime: 10, failureIssueThreshold: 1, recoveryThreshold: 1 },
     ),
@@ -222,7 +227,8 @@ export const purgeExpiredTrash = onSchedule(
  * docs/operations/monitoring.md names. Private, as the Trash's job is: Cloud
  * Scheduler calls it with its own identity. It checks in with Sentry as the
  * `apply-expiries` monitor, an interval of an hour rather than a minute of
- * the hour, because Cloud Scheduler picks the minute.
+ * the hour, because Cloud Scheduler picks the minute, and sends its counts as
+ * metrics (`lib/metrics.ts`).
  */
 export const applyExpiries = onSchedule(
   { schedule: "every 60 minutes", timeZone: "Etc/UTC", region: REGION, timeoutSeconds: 540, retryCount: 0 },
@@ -233,6 +239,8 @@ export const applyExpiries = onSchedule(
         const started = Date.now();
         const report = await expireDue(db(), started);
         logger.info("expiry_applied", { event: "expiry_applied", ...report, ms: Date.now() - started });
+        recordExpiries(report);
+        await flushReports();
       },
       { schedule: { type: "interval", value: 1, unit: "hour" }, timezone: "Etc/UTC", checkinMargin: 15, maxRuntime: 10, failureIssueThreshold: 2, recoveryThreshold: 1 },
     ),

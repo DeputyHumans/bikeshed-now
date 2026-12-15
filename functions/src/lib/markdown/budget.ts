@@ -3,6 +3,7 @@
 
 import { join } from "node:path";
 import { Worker } from "node:worker_threads";
+import { recordOverBudget, recordReading, type ReadingResult } from "../metrics";
 import { noneLeftOut, READ_PARSE_CHARS, STOPS_EARLY, TOO_COMPLEX, UNREADABLE, type LeftOut, type Reading, type ReadingContext } from "./reading";
 
 /**
@@ -117,19 +118,25 @@ export async function budgetedReading(
   file: string = WORKER_FILE,
 ): Promise<Reading> {
   const seen: Seen = {};
+  const started = Date.now();
+  const done = (result: ReadingResult, reading: Reading): Reading => {
+    recordReading(result, Date.now() - started, html.length);
+    return reading;
+  };
   for (const [i, rung] of ladder.entries()) {
     // A shorter rung that would still parse the whole page fails as the last did.
     if (i > 0 && seen.length !== undefined && rung.chars >= seen.length) continue;
     const outcome = await attempt(html, ctx, rung, seen, file);
     if ("reading" in outcome) {
       const reading = outcome.reading;
-      if (i === 0) return reading;
+      if (i === 0) return done("whole", reading);
       const warnings = reading.warnings.filter((w) => w !== STOPS_EARLY && w !== TOO_COMPLEX);
-      return { ...reading, warnings: [...warnings, TOO_COMPLEX], cut: true };
+      return done("shortened", { ...reading, warnings: [...warnings, TOO_COMPLEX], cut: true });
     }
     console.warn("reading: over budget", outcome.why);
+    recordOverBudget(outcome.why);
   }
-  return { body: "", leftOut: seen.leftOut ?? noneLeftOut(), warnings: [UNREADABLE], cut: true };
+  return done("unreadable", { body: "", leftOut: seen.leftOut ?? noneLeftOut(), warnings: [UNREADABLE], cut: true });
 }
 
 let tail: Promise<unknown> = Promise.resolve();

@@ -19,6 +19,7 @@ Any reporter here has three constraints the usual setup ignores. The app renders
 7. **Errors a handler catches are reported.** Where a handler answers 500 or 503 for an error it caught, it reports it and waits up to two seconds for the report to leave first. The two scheduled jobs check in as cron monitors.
 8. **The budgets move.** `@sentry/browser` is the app's ninth runtime dependency, loaded after first paint in its own chunk, with Replay and tracing in a second chunk only consent loads. `@sentry/node` and `@sentry/profiling-node` make the functions' eager budget eleven: `instrument.ts` must run before `firebase-functions` loads, so it cannot be lazy.
 9. **FSL, for Sentry's own packages only.** Sentry's command-line tool, which `@sentry/node` itself depends on, is FSL-1.1-Apache-2.0. `check:licenses` accepts that licence for `sentry`, `@sentry/*` and `@sentry-internal/*` and for nothing else. No function loads the tool; `wiring.test.js` fails if a cold start does.
+10. **Metrics count what the server did, in words from a list.** The functions send the runtime's memory, CPU and event-loop gauges every 30 s, and count publishes by outcome and channel with each new version's size, MCP tool calls by tool, protocol revision and outcome with how long each ran, requests `/mcp` refused before any method ran, Markdown readings by what came of them with their time and length, and each scheduled run with its report's counts. One module, `functions/src/lib/metrics.ts`, names every metric and is the only caller of Sentry's metrics API. Every attribute is a word from a closed list, never a value taken from a request, and the scrubber sees them anyway. The browser sends none.
 
 ## Consequences
 
@@ -29,6 +30,7 @@ Any reporter here has three constraints the usual setup ignores. The app renders
 - A cold start loads Sentry: measured locally at 124 ms before, 203 ms after with a DSN. The functions' deploy grows by the CLI package, about 20 MB, which nothing loads.
 - Ad blockers drop some browser reports. No tunnel is built.
 - Sentry's quota bounds the full sampling.
+- Sentry holds counts a log would need a query to add up: how often a publish is identical bytes, which revision MCP clients speak, how many readings are cut short. The runtime gauges add a few data points per instance every 30 s to the quota.
 
 ## What would change this
 
@@ -36,3 +38,4 @@ Any reporter here has three constraints the usual setup ignores. The app renders
 - A slug, title, address or project id found in anything Sentry stored. Then the event type that carried it stops until the scrubber is fixed, and Replay stops for good if it was a replay.
 - The quota spent before the month ends. Then traces and profiles are sampled.
 - Sentry relicensing its SDKs away from a permissive licence. Then the scoped exception goes, and the SDK with it.
+- An attribute of a metric found holding an id, a name or an address. Then that metric stops until its list is fixed.
