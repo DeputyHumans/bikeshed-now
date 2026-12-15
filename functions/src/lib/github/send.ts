@@ -1896,24 +1896,65 @@ const MOVE_EVENTS_READ = 20;
 
 /**
  * Who renamed a document's file or moved it, for a commit that only moves
- * it: whoever the newest rename or move in its change log names, when that
- * event is the one that put it where it goes, a rename to the name it has
- * now or a move to the folder it is in, and it came after what its record
- * last agreed. Otherwise nobody is named: a folder above it was renamed or
- * moved, or the log says less than that.
+ * it from `was` to `now`: whoever the newest event in its change log of the
+ * kind this move is names, a rename when its name changed and a move when the
+ * directory it is in did, when that event is the one that put it there, a
+ * rename to the name it has now or a move to the folder it is in. It may be
+ * older than its record: a pass that took GitHub's edit in meanwhile agreed
+ * the record without the move. One that followed GitHub names nobody, since
+ * GitHub's move is never sent. A directory that changed and no move in its
+ * log is a folder above it renamed or moved: whoever did that last, after its
+ * record, by the folder's `placedBy` (`placerOf`). Otherwise nobody is named:
+ * the log says less than that.
  */
-async function moverOf(db: Firestore, docId: string, record: ItemRecord, data: DocumentData | undefined): Promise<string | null> {
+async function moverOf(db: Firestore, docId: string, record: ItemRecord, data: DocumentData | undefined, places: { was: string; now: string }, folders: FolderReads): Promise<string | null> {
   const since = record.at instanceof Timestamp ? record.at.toMillis() : null;
   if (since === null || !data) return null;
+  const nameOf = (p: string) => p.slice(p.lastIndexOf("/") + 1);
+  const renamed = nameOf(places.was) !== nameOf(places.now);
+  const moved = dirOf(places.was) !== dirOf(places.now);
   const log = await docRef(db, asDocId(docId)).collection("events").orderBy("at", "desc").limit(MOVE_EVENTS_READ).get();
   for (const snap of log.docs) {
-    const e = snap.data() as { type?: unknown; at?: unknown; actor?: { uid?: unknown } | null; data?: { to?: unknown } };
-    if (!(e.at instanceof Timestamp) || e.at.toMillis() <= since) return null;
-    if (e.type !== "file.renamed" && e.type !== "doc.moved") continue;
+    const e = snap.data() as { type?: unknown; at?: unknown; actor?: { uid?: unknown; channel?: unknown } | null; data?: { to?: unknown } };
+    if (!(e.at instanceof Timestamp)) return null;
+    if (!((e.type === "file.renamed" && renamed) || (e.type === "doc.moved" && moved))) continue;
     if (e.data?.to !== (e.type === "file.renamed" ? data.fileName : data.folderId)) return null;
+    if (e.actor?.channel === "github") return null;
     return typeof e.actor?.uid === "string" && e.actor.uid !== "" ? e.actor.uid : null;
   }
-  return null;
+  return moved ? placerOf(data, since, folders) : null;
+}
+
+/** Folders read for `placerOf`, by id, once a commit. */
+type FolderReads = { db: Firestore; read: Map<string, DocumentData | undefined> };
+
+/**
+ * Whoever renamed or moved, in Bikeshed, the folder a document is in or one
+ * above it, the newest of them after `since`, by each folder's `placedBy`
+ * (lib/management.ts): a folder renamed moves every document beneath it,
+ * none of which logs it.
+ */
+async function placerOf(data: DocumentData, since: number, folders: FolderReads): Promise<string | null> {
+  const folderId = typeof data.folderId === "string" && data.folderId !== "" ? data.folderId : null;
+  if (folderId === null) return null;
+  const read = async (ids: string[]) => {
+    const missing = ids.filter((id) => !folders.read.has(id));
+    if (missing.length === 0) return;
+    const snaps = await folders.db.getAll(...missing.map((id) => folders.db.collection("folders").doc(id)));
+    snaps.forEach((s, i) => folders.read.set(missing[i], s.data()));
+  };
+  await read([folderId]);
+  const ancestors = folders.read.get(folderId)?.ancestors;
+  const above = Array.isArray(ancestors) ? ancestors.filter((a): a is string => typeof a === "string" && a !== "") : [];
+  await read(above);
+  let best: { uid: string; at: number } | null = null;
+  for (const id of [folderId, ...above]) {
+    const placed = folders.read.get(id)?.placedBy as { uid?: unknown; at?: unknown } | undefined;
+    if (!placed || typeof placed.uid !== "string" || placed.uid === "" || !(placed.at instanceof Timestamp)) continue;
+    const at = placed.at.toMillis();
+    if (at > since && (best === null || at > best.at)) best = { uid: placed.uid, at };
+  }
+  return best?.uid ?? null;
 }
 
 /**
@@ -2004,7 +2045,7 @@ function pack(plan: Plan, g: Gathered, onHead: Set<string>, reserved: number, fo
 /** What each committed document's line says, and the subject's note and place. */
 async function describe(s: Send, g: Gathered, plan: Plan, loop: Loop, github: Map<string, unknown>, prefix: boolean): Promise<string> {
   const carried = [...new Set(loop.writes.flatMap((w) => w.owners))].filter((d) => plan.items[d]).sort(byString);
-  const lines: { docId: string; path: string; what: string; uid: string | null; addedTo?: string }[] = [];
+  const lines: { docId: string; path: string; what: string; uid: string | null; addedTo?: string; was?: string }[] = [];
   const moved: typeof lines = [];
   let updated: string | null = null;
   for (const docId of carried) {
@@ -2035,14 +2076,15 @@ async function describe(s: Send, g: Gathered, plan: Plan, loop: Loop, github: Ma
       const newVersion = old!.version !== planned.version;
       if (newVersion) updated = docId;
       if (was !== planned.path) {
-        const line = { docId, path: planned.path, what: newVersion ? `moved from ${was} and updated` : `moved from ${was}`, ...who(newVersion ? publisher : null) };
+        const line = { docId, path: planned.path, was, what: newVersion ? `moved from ${was} and updated` : `moved from ${was}`, ...who(newVersion ? publisher : null) };
         lines.push(line);
         if (!newVersion && !placed) moved.push(line);
       } else lines.push({ docId, path: planned.path, what: "updated", ...who(publisher) });
     }
   }
   if (moved.length <= MOVERS_READ) {
-    for (const l of moved) l.uid = await moverOf(s.p.db, l.docId, g.records.get(l.docId)!, g.listed.get(l.docId));
+    const folders: FolderReads = { db: s.p.db, read: new Map() };
+    for (const l of moved) l.uid = await moverOf(s.p.db, l.docId, g.records.get(l.docId)!, g.listed.get(l.docId), { was: l.was ?? l.path, now: l.path }, folders);
   }
   const names = new Map<string, string>();
   for (const uid of new Set(lines.map((l) => l.uid).filter((u): u is string => u !== null))) {

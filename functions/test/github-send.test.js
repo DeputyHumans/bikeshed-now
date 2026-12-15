@@ -831,10 +831,39 @@ test("a move alone names whoever renamed the file or moved the document, by the 
   assert.equal(await run([renamed, { type: "doc.renamed", data: { to: "Other" }, actor: { uid: "u-ben", channel: "web" }, at: 2000 }], rename), "moved from docs/plan.md by Dana K");
   const nobody = "moved from docs/plan.md by someone in Bikeshed";
   assert.equal(await run([], rename), nobody, "no entry");
-  assert.equal(await run([{ ...renamed, at: -5000 }], rename), nobody, "from before what was last agreed");
+  // Renamed, and then a pass took GitHub's edit in, agreeing the record without the rename: the rename is still what moves it.
+  assert.equal(await run([{ ...renamed, at: -5000 }], rename), "moved from docs/plan.md by Dana K", "from before what was last agreed, yet not in it");
+  assert.equal(await run([{ ...renamed, actor: { uid: "u-dana", channel: "github" } }], rename), nobody, "a rename that followed GitHub");
+  // A rename this move isn't: the file keeps its name, and the move is the folder's.
+  assert.equal(await run([renamed], move), nobody, "a rename, where only the folder changed");
   assert.equal(await run([{ ...renamed, data: { from: "plan.md", to: "older.md" } }], rename), nobody, "a rename to another name");
   assert.equal(await run([{ ...renamed, actor: null }], rename), nobody, "an entry with no account");
   assert.equal(await run([renamed], (d, w) => { rename(d); w.store.get("profiles/u-dana").name = "dana@example.com"; }), nobody, "a name that could be an address");
+});
+
+test("a move that came of a folder renamed or moved in Bikeshed names whoever did that last, by the folder's placedBy, above the document or at it", async () => {
+  const { Timestamp } = require("firebase-admin/firestore");
+  const run = async (placed, { log = [] } = {}) => {
+    const w = world();
+    w.publish("plan", "guides", { title: "Plan", ...md("# Plan\n") });
+    await w.pass();
+    w.store.set("profiles/u-dana", { name: "Dana K" });
+    w.store.set("profiles/u-ben", { name: "Ben O" });
+    const at = (ms) => Timestamp.fromMillis(w.clock + ms);
+    w.store.get("folders/guides").name = "Manuals";
+    for (const [id, uid, ms] of placed) w.store.get(`folders/${id}`).placedBy = { uid, at: at(ms) };
+    log.forEach((e, i) => w.store.set(`docs/plan/events/e${i}`, { actor: { uid: "u-ben", channel: "web" }, ...e, at: at(e.at) }));
+    w.clock += MIN;
+    await w.pass();
+    const { message } = w.commits()[0];
+    return message.slice(message.lastIndexOf(": ") + 2);
+  };
+  assert.equal(await run([["guides", "u-dana", 1000]]), "moved from docs/Guides/plan.md by Dana K", "its own folder renamed");
+  assert.equal(await run([["hb", "u-dana", 1000], ["guides", "u-ben", 2000]]), "moved from docs/Guides/plan.md by Ben O", "the newest of the folders above it");
+  assert.equal(await run([["guides", "u-dana", -5000]]), "moved from docs/Guides/plan.md by someone in Bikeshed", "placed before what was last agreed");
+  assert.equal(await run([]), "moved from docs/Guides/plan.md by someone in Bikeshed", "no folder says");
+  // A rename of the document's own file, older and long agreed, never claims a move its folder made.
+  assert.equal(await run([["guides", "u-dana", 1000]], { log: [{ type: "file.renamed", data: { from: "x.md", to: "plan.md" }, at: -9000 }] }), "moved from docs/Guides/plan.md by Dana K");
 });
 
 test("a document moved between two mappings of one connection is one git move, and its record and status follow it", async () => {

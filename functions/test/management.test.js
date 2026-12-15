@@ -235,6 +235,23 @@ test("folder editors rename; only the owner moves, and cycles and read-only dest
   assert.deepEqual({ name: renamed.name, codes, parent: moved.parent, descendants: w.store.get("folders/grandchild").ancestors, mail: invitations.length }, { name: "Reviews", codes: [403, 403, 403, 400], parent: null, descendants: ["child"], mail: 0 });
 });
 
+test("a folder renamed or moved keeps who did it and when, as placedBy, for a sync commit to name; one a sync pass renames following GitHub keeps none", async () => {
+  const w = world();
+  await recomputeSubtree(w.db, "parent");
+  await w.run("rename_folder", { id: "child", name: "Reviews" }, editor);
+  const renamed = w.store.get("folders/child").placedBy;
+  assert.equal(renamed?.uid, `u-${editor}`, "the editor who renamed it");
+  assert.ok(renamed.at !== undefined, "and when");
+  await w.run("move_folder", { id: "grandchild" }, owner);
+  assert.equal(w.store.get("folders/grandchild").placedBy?.uid, `u-${owner}`, "the owner who moved it");
+  // As a sync pass renames a folder following GitHub: its actor is GitHub's, whose move is never sent back.
+  const { organizeFolder } = require("../lib/lib/management.js");
+  const before = w.store.get("folders/parent").placedBy;
+  await organizeFolder({ db: w.db, caller: { uid: "u-owner", email: owner, emailLower: owner }, actor: { uid: "u-owner", email: owner, channel: "github", tokenId: "github:parent", via: "GitHub (1234567)" } }, "parent", "rename", { name: "From GitHub" }, { typed: false, name: "From GitHub" });
+  assert.equal(w.store.get("folders/parent").name, "From GitHub");
+  assert.equal(w.store.get("folders/parent").placedBy, before, "nothing kept for GitHub's rename");
+});
+
 test("an editor's move files it in their own folder: its home stays, and that folder's level never reaches it", async () => {
   const w = world({
     "folders/editors-own": { ownerUid: "u-editor", ownerEmail: editor, ...emptyGrants(), viewers: ["pal@example.com"], ...computeMembership(editor, { ...emptyGrants(), viewers: ["pal@example.com"] }, null, new Map()), name: "Mine", parentId: null, visibility: "public" },

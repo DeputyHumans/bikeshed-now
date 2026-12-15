@@ -45,6 +45,12 @@ export function refuseTrashed(kind: ResourceKind, data: DocumentData): void {
   if (isTrashed(data)) throw new ManagementError(409, kind === "document" ? TRASHED_WRITE : TRASHED_FOLDER, { trashed: true });
 }
 const stamp = () => FieldValue.serverTimestamp();
+/**
+ * Who last renamed or moved a folder, and when, which moves every document beneath it on GitHub without any of them logging it:
+ * a sync commit names them (lib/github/send.ts `placerOf`, SPEC §27). Never a sync pass following GitHub, whose move isn't sent.
+ */
+const placedBy = (ctx: ManagementContext): { placedBy?: { uid: string; at: FieldValue } } =>
+  ctx.actor.channel !== "github" && typeof ctx.actor.uid === "string" && ctx.actor.uid !== "" ? { placedBy: { uid: ctx.actor.uid, at: stamp() } } : {};
 /** A sync pass's judgement of what it writes, as the writing transaction reads it: words when it changed since the pass read it (ruling R87). */
 function refuseChanged(unless: ((current: DocumentData) => string | null) | undefined, current: DocumentData): void {
   const changed = unless?.(current);
@@ -702,7 +708,7 @@ export async function organizeFolder(ctx: ManagementContext, id: string, op: "re
     // Its own marker, read already, says it is inside a synced tree, so a rename outside every tree reads
     // nothing more. A mapped folder's own name is no name in the repository: its path is the mapping's (SPEC §27).
     if (markerOf(data) && !isMappingRoot(id, data) && typeof data.parentId === "string") await refuseSyncedName(ctx.db, name, data.parentId, { self: id, typed });
-    await written(ctx.db, ref, { name, slug: slugify(name), updatedAt: stamp() }, unless);
+    await written(ctx.db, ref, { name, slug: slugify(name), updatedAt: stamp(), ...placedBy(ctx) }, unless);
   } else {
     const renamed = renameTo === undefined ? undefined : typed ? renameTo.trim() : untypedName(renameTo, "a folder's name");
     if (typed && renamed !== undefined && (!renamed || renamed.length > 120)) bad("folder name is required (up to 120 characters)");
@@ -719,7 +725,7 @@ export async function organizeFolder(ctx: ManagementContext, id: string, op: "re
       if (markerOf(data)?.root !== target.marker.root) await refuseIncoming(ctx.db, id, name, target.id);
       else await refuseSyncedName(ctx.db, name, target.id, { self: id, typed: typed && renamed !== undefined });
     }
-    await written(ctx.db, ref, { parentId: target.id, ...(renamed !== undefined ? { name: renamed, slug: slugify(renamed) } : {}), updatedAt: stamp() }, unless);
+    await written(ctx.db, ref, { parentId: target.id, ...(renamed !== undefined ? { name: renamed, slug: slugify(renamed) } : {}), updatedAt: stamp(), ...placedBy(ctx) }, unless);
     await recomputeSubtree(ctx.db, id);
   }
   const fresh = await ref.get();
