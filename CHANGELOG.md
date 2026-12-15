@@ -26,6 +26,10 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 
 - **A cover keeps the pictures a stylesheet draws.** A picture in a `::before` or an `::after`, such as the graphic a design puts in the corner of a title slide, was missing from a document's cover and from a slide's thumbnail, while the page itself showed it. Both now carry it, and the images already stored are made again as their documents are next opened by somebody who can edit them. Nor does making a cover any longer fetch the pictures of frames in panels that are not showing.
 
+- **A design's component sheets can be read on its page.** Tokens & specs showed each sheet a design brings in a frame too short to see a menu open in, with nothing saying which file it was. Each now stands under its own path, tall enough to use.
+
+- **An ad's title on a design's page keeps the tails of its last line.** The sample ads cut a long title to whole lines, and cut the descenders of the last one with it.
+
 - **Metrics leave for Sentry scrubbed, like everything else.** The functions have sent their memory, CPU and event-loop gauges as Sentry metrics since 0.54.0, and metrics were the one kind of report no scrubber saw. Every metric now passes the same scrubber as errors, traces and logs, which also drops the flat `user.*` attributes a log or a metric can carry, and the browser drops any metric until the visitor allows what records the visit. Nothing those gauges held named a person or a document; this keeps it so for whatever is counted next (ADR 0059).
 
 ## 0.55.0 — 2026-12-14

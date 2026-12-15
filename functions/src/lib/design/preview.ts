@@ -124,8 +124,17 @@ const panelsCss = (tabs: readonly Tab[]) => [
 const POSTER_FRAME_CSS = `#poster iframe { display: block; width: 100%; height: calc(100vh - ${HEADER_PX + TABS_PX}px); min-height: 420px; border: 0; }
 @media print { #poster { break-before: auto !important; } #overview { break-before: page !important; } #poster iframe { height: ${POSTER_PX}px; } }`;
 
+/** The HTML sheets a DESIGN.md names with an `@`-reference, of those the design has. */
+const sheetsOf = (c: CompiledDesign, files: readonly string[]): string[] =>
+  [...new Set((c.system?.externalReferences ?? []).map((r) => r.path).filter((p) => /\.html?$/i.test(p) && files.includes(p)))];
+
+/** A component's own sheet, under the path to take it from: tall enough for a menu to open in it. */
+const SHEET_CSS = `.component.component-sheet { display: block; margin: 24px 0 0; }
+.component-sheet figcaption { margin: 0 0 8px; }
+.component.component-sheet iframe { display: block; height: 520px; }`;
+
 /** The page's stylesheet. Its comments are for whoever changes it here, so the page is served without them. */
-const previewCss = (own: boolean) => `
+const previewCss = (own: boolean, sheets: boolean) => `
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
 body { margin: 0; background: var(--color-surface); color: var(--color-on-surface); font: var(--type-body-md); }
@@ -163,7 +172,7 @@ button { margin: 0; padding: 0; border: 0; background-color: transparent; color:
 .tab { position: relative; display: inline-flex; align-items: center; flex: none; min-height: ${TABS_PX}px; padding: 0 14px; border-radius: var(--radius-sm) var(--radius-sm) 0 0; font: var(--type-label-lg); color: var(--color-on-surface-variant); white-space: nowrap; cursor: pointer; }
 .tab:has(:checked) { color: var(--color-primary); box-shadow: inset 0 -3px 0 currentColor; }
 .tab:has(:focus-visible) { outline: 2px solid var(--color-primary); outline-offset: -4px; }
-${panelsCss(tabsOf(own))}${own ? `\n${POSTER_FRAME_CSS}` : ""}
+${panelsCss(tabsOf(own))}${own ? `\n${POSTER_FRAME_CSS}` : ""}${sheets ? `\n${SHEET_CSS}` : ""}
 .panel-head { max-width: 75rem; margin: 0 auto; padding: 36px 24px 28px; }
 .panel-head h2 { margin: 0 0 6px; }
 .contents { margin: 12px 0 0; font: var(--type-label-md); color: var(--color-on-surface-variant); }
@@ -792,7 +801,6 @@ function effectsTable(c: CompiledDesign): string {
 function specs(c: CompiledDesign, input: PreviewInput, contrast: Contrast): string {
   const v = c.vocabulary;
   const derived = new Set(v?.derived ?? []);
-  const fileSet = new Set(input.files);
   const out: string[] = [];
   const contents: string[] = ["Checks"];
   const logos = logoFiles(input.files).slice(0, 6);
@@ -843,7 +851,7 @@ function specs(c: CompiledDesign, input: PreviewInput, contrast: Contrast): stri
   }
 
   const components = [...(c.system?.components ?? new Map()).entries()];
-  const sheets = (c.system?.externalReferences ?? []).map((r) => r.path).filter((p) => /\.html?$/i.test(p) && fileSet.has(p));
+  const sheets = sheetsOf(c, input.files);
   if (components.length || sheets.length) {
     contents.push("Components");
     out.push(`<section id="components"><h2>Components</h2><div class="components">`);
@@ -868,8 +876,8 @@ function specs(c: CompiledDesign, input: PreviewInput, contrast: Contrast): stri
       }
       out.push(`<div class="component"><span class="sample" style="${escapeAttr(decls.join(";"))}">${mark}${escapeText(cname)}</span><code>${escapeText(cname)}</code></div>`);
     }
-    for (const sheet of [...new Set(sheets)]) {
-      out.push(`<div class="component"><iframe sandbox="allow-same-origin" loading="lazy" src="${escapeAttr(encodeURI(sheet))}" title="${escapeAttr(sheet)}"></iframe></div>`);
+    for (const sheet of sheets) {
+      out.push(`<figure class="component component-sheet"><figcaption><code>${escapeText(sheet)}</code></figcaption><iframe sandbox="allow-same-origin" loading="lazy" src="${escapeAttr(encodeURI(sheet))}" title="${escapeAttr(sheet)}"></iframe></figure>`);
     }
     out.push(`</div></section>`);
   }
@@ -946,7 +954,7 @@ export function renderDesignPreview(input: PreviewInput): string {
 <title>${escapeText(name)}</title>
 ${c.description ? `<meta name="description" content="${escapeAttr(c.description)}">\n` : ""}<link rel="stylesheet" href="_design/design.css">
 <style id="${PREVIEW_STYLE_ID}">
-${previewCss(c.poster)}
+${previewCss(c.poster, sheetsOf(c, input.files).length > 0)}
 </style>
 <style id="${SCHEME_STYLE_ID}">
 ${schemeStyle(c)}

@@ -450,7 +450,8 @@ th[aria-sort] .sort .ic { opacity: 1; }
 .post .title { font: var(--type-title-sm); margin-top: 2px; }
 .reacts { display: flex; gap: 4px; margin: 0 -6px; }
 .ad { position: relative; isolation: isolate; display: flex; }
-.ad .big { margin: 0; font: var(--type-headline-md); line-height: 1.05; letter-spacing: var(--tracking-headline-md); text-transform: var(--display-case); }
+/* The room at its foot is for the tails of the last line: the ads clamp a title to whole lines, set tight */
+.ad .big { margin: 0; padding-bottom: 0.12em; font: var(--type-headline-md); line-height: 1.05; letter-spacing: var(--tracking-headline-md); text-transform: var(--display-case); }
 .ad .btn { min-height: 0; }
 .ad .btn.solid, .pill { white-space: nowrap; }
 .ad-square { aspect-ratio: 1; flex-direction: column; align-items: flex-start; justify-content: space-between; gap: 4cqw; padding: 8cqw; }

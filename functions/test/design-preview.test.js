@@ -138,10 +138,17 @@ test("every part a reader looks for is there, each with an id to comment on", as
   assert.match(html, /<h3>Light<\/h3>[\s\S]*<h3>Dark<\/h3>/);
   assert.match(html, /on-surface on surface/);
   assert.match(html, /passes AA/);
-  assert.match(html, /<iframe sandbox="allow-same-origin" loading="lazy" src="components\/button\.html"/);
+  assert.match(html, /<figure class="component component-sheet"><figcaption><code>components\/button\.html<\/code><\/figcaption><iframe sandbox="allow-same-origin" loading="lazy" src="components\/button\.html"/, "a component's sheet, under the path to take it from");
+  assert.ok(Number(/height: (\d+)px/.exec(ruleOf(styleOf(html), ".component.component-sheet iframe"))?.[1]) >= 480, "a menu has room to open in its sheet");
   assert.match(html, /plain, but not blunt/);
   assert.match(html, /bill, statement/);
   assert.match(html, /This invoice was due on 3 March\./, "the VOICE.md body renders");
+});
+
+test("an ad's title, clamped to whole lines, keeps the tails of its last line", async () => {
+  const css = styleOf((await preview()).html);
+  for (const ad of [".ad-square .big", ".ad-mpu .big", ".ad-leader .big"]) assert.match(ruleOf(css, ad), /line-clamp: \d; overflow: hidden/, ad);
+  assert.ok(Number(/padding-bottom: ([\d.]+)em/.exec(ruleOf(css, ".ad .big"))?.[1]) >= 0.1, "a face whose g reaches 0.35em under its line, set at 1.05, needs 0.1em");
 });
 
 test("the Tokens & specs tab holds everything the folded section held, unfolded, with a line of what is on it", async () => {
