@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // The document tools: listing, reading, publishing, forking and revising (SPEC §19, §21).
 
-import { isStoredLayout, storedFiles, versionObjectKey, versionStorageIdentity } from "../../lib/storage";
+import { isStoredLayout, storedFiles, versionFiles, versionObjectKey, versionStorageIdentity, type StoredVersionFields } from "../../lib/storage";
 import { AGENTS_FILE, readInstructions, templateAgentsWarnings } from "../../lib/instructions";
 import { AGENTS_RULE, AGENTS_RULE_CREATE, AGENTS_RULE_FOLLOW } from "../../lib/agentsRule";
 import { ASSETS_CONVENTION_SHORT, FILES_CONVENTION_SHORT, PLACEHOLDER_CONVENTION_SHORT, PORTABLE_CONVENTION_SHORT, SLIDES_CONVENTION_SHORT, UPDATE_CONVENTION_SHORT, WATCH_CONVENTION_SHORT } from "../../lib/conventions";
@@ -49,7 +49,7 @@ import { commitDraft } from "../../lib/draft";
 import { editorsRefusal } from "../../lib/presence";
 import { MAX_BUNDLE_BYTES } from "../../config";
 import { safeRelPath, safeSegment } from "../../lib/http";
-import { addressOf, asDocId, bornRecord, docRef, recordAddress, resolveDocById } from "../../lib/address";
+import { addressOf, asDocId, bornRecord, docRef, recordAddress, resolveDocById, type DocId } from "../../lib/address";
 import { documentGithub } from "../../lib/github/agents";
 import {
   LIST_LIMIT,
@@ -805,6 +805,12 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
           description: 'The page\'s new source, revised from what get_document returns with as: "source", never its Markdown reading; for a design system, its DESIGN.md. Optional when files are sent.',
         },
         files: FILES_SCHEMA,
+        name: {
+          type: "string",
+          description:
+            "With content alone: the name of the file it came from, e.g. policies.html. When the version holds a file of that name beside its page, " +
+            "the content replaces that file instead of the page, as a file laid over by its name does; any other name leaves the content the page.",
+        },
         baseVersion: {
           type: "string",
           description: "The version your content was revised from, e.g. v3, as get_document reported it.",
@@ -893,10 +899,22 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
       const filename = design ? "DESIGN.md" : format === "html" ? "index.html" : "index.md";
       const note = versionNote(args.note);
       if (typeof note === "object") throw new Error(note.error);
+      const v = vSnap.data() ?? {};
+      const slots = {
+        entry: String(v.entry ?? "index.html"),
+        format,
+        ...(typeof v.sourceEntry === "string" ? { sourceEntry: v.sourceEntry } : format === "markdown" ? { sourceEntry: "index.md" } : {}),
+      } as const;
+      // Content named after a file the version holds beside its page is that file, as a loose file is laid over by its name
+      // (SPEC §19): bikeshed update <id> policies.html once replaced the page with the policies.
+      const beside = content !== null && !sendsFiles ? await fileBesidePage(id, baseVersion, v, slots, args.name) : null;
+      if (beside && !isDocEditor(data, ctx.caller.uid, ctx.caller.emailLower)) {
+        throw new Error(`only the document's editors can change its files, and ${beside} is one beside its page; you can change its text by sending content alone, without name`);
+      }
       // The reading get_document hands out by default is Markdown. Sent back
       // here it would be published AS index.html, the document's whole page
       // replaced by its own summary, so text without a tag is refused.
-      if (content !== null && format === "html" && !design && !LOOKS_LIKE_HTML.test(content)) {
+      if (content !== null && !beside && format === "html" && !design && !LOOKS_LIKE_HTML.test(content)) {
         throw new Error(
           "this is an HTML document and that content has no HTML in it, so it looks like the Markdown reading get_document returns, which is not the source. " +
             'Read the source with get_document and as: "source" (or bikeshed get --source), revise that, and send it back',
@@ -906,23 +924,19 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
       // matter that is not part of it, and a reading opens with front matter
       // too. Sent back whole, either would become the document's first lines
       // (ADR 0042). An author's own front matter is not ours and passes.
-      if (content !== null && (format === "markdown" || design) && opensWithOwnFrontMatter(content)) {
+      if (content !== null && !beside && (format === "markdown" || design) && opensWithOwnFrontMatter(content)) {
         throw new Error(
           "that content opens with the front matter Bikeshed puts on a document's .md address, which is not part of the document. " +
             "Send only the Markdown that follows it, or read the source with get_document (or bikeshed get), revise that, and send it back",
         );
       }
 
-      const v = vSnap.data() ?? {};
-      const slots = {
-        entry: String(v.entry ?? "index.html"),
-        format,
-        ...(typeof v.sourceEntry === "string" ? { sourceEntry: v.sourceEntry } : format === "markdown" ? { sourceEntry: "index.md" } : {}),
-      } as const;
       const sent = decodeAgentFiles(args.files, slots);
       if ("error" in sent) throw new Error(sent.error);
       let input: { extracted: ExtractedBundle } | { overlay: { files: BundleEntry[] } };
-      if (sendsFiles) {
+      if (beside) {
+        input = { overlay: { files: [{ rel: beside, data: Buffer.from(content ?? "", "utf8") }] } };
+      } else if (sendsFiles) {
         // The page, when sent, and the files, each at its path; every other
         // file is carried as it is (SPEC §19).
         const pageFile = content === null ? [] : [{ rel: pagePath(slots), data: Buffer.from(content, "utf8") }];
@@ -944,7 +958,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
         authorEmail: ctx.caller.emailLower,
         ...(note ? { note } : {}),
         k: proof.k,
-        ...(sendsFiles ? { editorsOnly: true } : {}),
+        ...(sendsFiles || beside ? { editorsOnly: true } : {}),
       });
       if ("error" in committed) throw new Error(committed.error);
       // A comment thread stays on the version it was opened on, and this path
@@ -958,7 +972,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
           ).data().count;
       // The id comes from the document, not from the result: an update result is
       // about a version and does not name the document it belongs to.
-      return withReaderAddress({ ...committed, threadsLeftBehind }, { id, data });
+      return withReaderAddress({ ...committed, threadsLeftBehind, ...(beside ? { replaced: beside } : {}) }, { id, data });
     },
   },
 
@@ -1010,3 +1024,23 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
     },
   },
 ];
+
+/** A name a page could have, and so one sent as content: what else is a file sent by its own name. */
+const PAGE_NAME = /\.(html?|md|markdown)$/i;
+
+/**
+ * The one file of the version called `name` that is not its page, when content sent under that name is that file (SPEC §19), as
+ * a loose file is laid over by its name: a bare name a page could have. None, the page's own name, or a name nothing has leaves
+ * the content the page; a name two files share is refused, naming both, because guessing would replace the wrong one.
+ */
+async function fileBesidePage(docId: DocId, versionId: string, record: StoredVersionFields, slots: PageSlots, name: unknown): Promise<string | null> {
+  if (typeof name !== "string") return null;
+  const bare = name.trim();
+  if (!bare || /[\\/]/.test(bare) || !PAGE_NAME.test(bare)) return null;
+  const files = await versionFiles(docId, versionId, record, admin.storage().bucket(bucketName()));
+  const found = files.map((f) => f.rel).filter((rel) => rel.slice(rel.lastIndexOf("/") + 1) === bare);
+  const page = new Set([pagePath(slots), slots.entry]);
+  if (found.length === 0 || found.some((rel) => page.has(rel))) return null;
+  if (found.length > 1) throw new Error(`${found.length} files are called ${bare}: ${found.join(", ")}. Send it in files, at its path`);
+  return found[0];
+}

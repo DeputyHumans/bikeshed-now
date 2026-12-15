@@ -273,6 +273,45 @@ test("update_document with files alone replaces or adds them and keeps the rest,
   await assert.rejects(w.call("update_document", OWNER, { id: "d" }), /send content, files, or both/);
 });
 
+test("update_document's content named after a file beside the page replaces that file, never the page (SPEC §19)", async () => {
+  const files = { ...FILES, "policies.html": "<!doctype html><p>old policies", "docs/terms.md": "# Old terms", "a/faq.html": "<p>a", "b/faq.html": "<p>b" };
+  const w = world({ files });
+  const out = await w.call("update_document", OWNER, { id: "d", name: "policies.html", content: "<!doctype html><p>new policies" });
+  assert.equal(out.versionId, "v2");
+  assert.equal(out.replaced, "policies.html", "the answer names the file it replaced");
+  assert.equal(w.bytesOf("v2", "policies.html"), "<!doctype html><p>new policies");
+  assert.equal(w.bytesOf("v2", "index.html"), PAGE, "the page is carried, not replaced by the policies");
+
+  // A Markdown file beside an HTML page, found by its name wherever it is, and no page check asks it for HTML.
+  const md = await w.call("update_document", OWNER, { id: "d", name: "terms.md", content: "# New terms" });
+  assert.equal(md.replaced, "docs/terms.md");
+  assert.equal(w.bytesOf("v3", "docs/terms.md"), "# New terms");
+  assert.equal(w.bytesOf("v3", "index.html"), PAGE);
+
+  // The page's own name, a name nothing has, or none: the content is the page, as it always was.
+  for (const name of ["index.html", "draft-2.html", undefined]) {
+    const fresh = world({ files });
+    const page = await fresh.call("update_document", OWNER, { id: "d", ...(name ? { name } : {}), content: `<!doctype html><p>page via ${name}` });
+    assert.equal(page.replaced, undefined, String(name));
+    assert.equal(fresh.bytesOf("v2", "index.html"), `<!doctype html><p>page via ${name}`, String(name));
+    assert.equal(fresh.bytesOf("v2", "policies.html"), "<!doctype html><p>old policies", String(name));
+  }
+  // A name two files share is refused, naming both, rather than guessing.
+  await assert.rejects(world({ files }).call("update_document", OWNER, { id: "d", name: "faq.html", content: "<p>c" }), /2 files are called faq\.html: a\/faq\.html, b\/faq\.html/);
+});
+
+test("content named after a file beside the page is a file, so its editors' own; open editing still changes the page", async () => {
+  const files = { ...FILES, "policies.html": "<!doctype html><p>old policies" };
+  const w = world({ doc: { visibility: "public", publicEdit: true }, files });
+  await assert.rejects(
+    w.call("update_document", STRANGER, { id: "d", name: "policies.html", content: "<!doctype html><p>mine" }),
+    /only the document's editors can change its files, and policies\.html is one beside its page/,
+  );
+  assert.equal(w.bytesOf("v1", "policies.html"), "<!doctype html><p>old policies");
+  const page = await w.call("update_document", STRANGER, { id: "d", name: "index.html", content: "<!doctype html><p>fixed a typo" });
+  assert.equal(page.versionId, "v2");
+});
+
 test("changing a document's files is its editors' own; open editing changes its text", async () => {
   const w = world({ doc: { visibility: "public", publicEdit: true } });
   await assert.rejects(
