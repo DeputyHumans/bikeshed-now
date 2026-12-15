@@ -10,7 +10,7 @@
  * reads a record first waits until the connection holds still
  * (lib/github-case.mjs settled). The words asserted are the product's, as
  * app/src/workspace/sync.ts, app/src/pages/DocList.tsx and the dialogs say
- * them. A50.1's four steps build on one another, each on what the one before
+ * them. A50.1's five steps build on one another, each on what the one before
  * left, as a person reading the folder would meet them.
  *
  *   A50.1  reading a synced folder
@@ -40,7 +40,11 @@
  *        status naming the path GitHub removed (`detail`) with nothing of it
  *        left on GitHub (`there` is []), and nothing is put back there; its
  *        banner says it was removed, and its Open on GitHub ↗ is the tree
- *        link to the mapping's folder, never the path GitHub removed.
+ *        link to the mapping's folder, never the path GitHub removed; its
+ *        owner is offered Put it back on GitHub and Move to Trash.
+ *     5. The owner presses Put it back on GitHub: the banner says Bikeshed
+ *        puts it back on its next sync, and the next pass sends visas.md
+ *        again as its new version, synced at its path.
  *   A50.2  renaming a folder in place while connecting
  *        A folder holds a subfolder named "Notes: old", whose colon won't
  *        work on every computer. Connecting the folder, the preview refuses
@@ -59,7 +63,9 @@
  * name is the one typed"; `there` has the banner link the hold's `detail`
  * instead of `there`, so step 4 fails on "never the path GitHub removed";
  * `rename-in-place` never asks the preview again after a folder is renamed
- * in the dialog, so A50.2 fails on "the preview is asked again". Five in all.
+ * in the dialog, so A50.2 fails on "the preview is asked again"; `put-back`
+ * never lets the asked document's record go of its files, so step 5 fails on
+ * "puts visas.md back on GitHub". Six in all.
  *
  * When the stack does not answer: each case declares inconclusiveOnCaseTimeout
  * and inconclusiveOnRequestStall, so Hosting's cut-off ends it INCONCLUSIVE.
@@ -101,6 +107,10 @@ const headerName = (path) => `Open on GitHub: ${path}`;
 /** app/src/workspace/sync.ts itemWords, `changed-on-github` with nothing left on GitHub (`there` is []). */
 const removedFact = (path) => `${path} was removed on GitHub after Bikeshed last sent it, and this document has changed here since. Bikeshed doesn't put back on its own what was removed there, so its newer versions stay here for now.`;
 const REMOVED_FIX = "To keep it, put it back on GitHub. To let it go, move this document to the Trash.";
+/** sync.ts PUT_BACK_BUTTON, MOVE_TO_TRASH_BUTTON and PUT_BACK_ASKED: the held banner's two ways out, and what Put back says once asked. */
+const PUT_BACK_BUTTON = "Put it back on GitHub";
+const MOVE_TO_TRASH_BUTTON = "Move to Trash";
+const PUT_BACK_ASKED = "Bikeshed puts it back on GitHub on its next sync.";
 /** functions/src/lib/github/names.ts renameFirst, for one folder whose name holds a colon. */
 const renameFirstWords = (path) => `Some folder names won't work on every computer that clones the repository. Rename these first: ${path} — can't contain “:”.`;
 const COLON = "can't contain “:”";
@@ -491,8 +501,29 @@ scenario("A50.1 a synced folder reads as its repository does: its README below i
     }, { timeout: 15 * SECOND, interval: 250, message: "the banner's link to GitHub" }).catch(() => []);
     assert.deepEqual(
       { words: squash(await banner.innerText()), links },
-      { words: `${removedFact(`${HANDBOOK}/visas.md`)} ${REMOVED_FIX} ${OPEN_ON_GITHUB}`, links: [{ name: OPEN_ON_GITHUB, href: onGitHub(fake, REPO, "tree", HANDBOOK) }] },
-      "its banner says GitHub removed it after Bikeshed last sent it, and Open on GitHub ↗ is the tree link to the mapping's folder, never the path GitHub removed",
+      { words: `${removedFact(`${HANDBOOK}/visas.md`)} ${REMOVED_FIX} ${OPEN_ON_GITHUB} ${PUT_BACK_BUTTON} ${MOVE_TO_TRASH_BUTTON}`, links: [{ name: OPEN_ON_GITHUB, href: onGitHub(fake, REPO, "tree", HANDBOOK) }] },
+      "its banner says GitHub removed it after Bikeshed last sent it, Open on GitHub ↗ is the tree link to the mapping's folder, never the path GitHub removed, and its owner may put it back or move it to the Trash",
+    );
+
+    // --- 5 ---
+    ctx.step("Put it back on GitHub: the banner says what comes next, and the next pass puts visas.md back on GitHub as its new version, synced there");
+    const posts = u.capture({ paths: ["/github"] });
+    let putBackAsked;
+    try {
+      await banner.getByRole("button", { name: PUT_BACK_BUTTON, exact: true }).click();
+      putBackAsked = await posts.waitFor({ path: "/github", op: "putBackDoc" }, { timeout: UI_MS });
+    } finally {
+      posts.stop();
+    }
+    assert.equal(putBackAsked.status, 200, `Put it back on GitHub: ${putBackAsked.status} ${JSON.stringify(putBackAsked.json)}`);
+    await banner.getByText(PUT_BACK_ASKED, { exact: true }).waitFor({ state: "visible", timeout: UI_MS });
+    await eventually(async () => historyFile(await history(), `${HANDBOOK}/visas.md`) !== null, { timeout: RECONCILE_MS, interval: 1000, message: "visas.md is back on GitHub" }).catch(() => undefined);
+    now = await settled(ctx, fake, sid, repo.id, conn, [readme.docId, travel.docId, visas.docId, x.docId], "the put back's pass");
+    const back = await readDoc(target, `docs/${visas.docId}`);
+    assert.deepEqual(
+      { file: historyFile(now.hist, `${HANDBOOK}/visas.md`), state: back?.sync?.state, reason: back?.sync?.reason ?? null, path: back?.sync?.path, version: back?.currentVersion, trashed: Boolean(back?.trashed) },
+      { file: V2, state: "synced", reason: null, path: `${HANDBOOK}/visas.md`, version: "v2", trashed: false },
+      "the next pass puts visas.md back on GitHub with its new version's bytes, and it is synced there, at the version it had",
     );
   } finally {
     await fake.forget(sid).catch(() => undefined);

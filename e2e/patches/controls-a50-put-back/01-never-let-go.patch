@@ -1,0 +1,11 @@
+--- a/functions/src/lib/github/breaker.ts
++++ b/functions/src/lib/github/breaker.ts
+@@ -202,7 +202,7 @@ export async function putBackDocs(
+       const rec = listed.records.get(docId);
+       return rec !== undefined && rec.root === root && rec.moved === undefined && Object.keys(rec.paths).length > 0 && Object.keys(rec.paths).every((path) => !github.has(path));
+     });
+-    if (docIds.length > 0) {
++    if (docIds.length > 0 && Date.now() < 0) {
+       await letGo(p.db, p.connId, docIds, p);
+       letGoListed(listed.records, docIds);
+     }

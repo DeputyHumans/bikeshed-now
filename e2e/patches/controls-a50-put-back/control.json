@@ -1,0 +1,14 @@
+{
+  "oracle": "A50.1 Put it back on GitHub sends a document GitHub removed after it changed here",
+  "what": "the pass never lets the asked document's record go of its files (functions/src/lib/github/breaker.ts putBackDocs), so the ask is spent and nothing is sent: visas.md stays held and off GitHub",
+  "target": {
+    "spec": "e2e/specs/functional/a50-github-readers.spec.mjs",
+    "case": "A50.1 a synced folder reads as its repository does: its README below its list, its header and rows on GitHub's terms, a link to a page beside it opening here at its heading and one to a path with no page or a page its reader can't read going to GitHub, a file name changed in Bikeshed moving the file there, and a removal there whose banner goes to the folder"
+  },
+  "stack": [
+    "--github-fake"
+  ],
+  "expect": {
+    "message": "puts visas.md back on GitHub"
+  }
+}
