@@ -46,10 +46,12 @@ export const THUMB_CACHE_SECONDS = 86_400;
  *      capturing browser prefers
  *   4  a slide cropped to its content, in its own shape: a letterboxed stage
  *      alone, a CV's page portrait (SPEC §6d)
+ *   5  the pictures a stylesheet puts in a `::before` or an `::after`, such
+ *      as a design's graphic in the corner of a title slide
  *
  * The app holds the same number (`app/src/thumbs.ts`), pinned by a test.
  */
-export const THUMB_REVISION = 4;
+export const THUMB_REVISION = 5;
 
 export type ThumbKind = "cover" | "slides";
 

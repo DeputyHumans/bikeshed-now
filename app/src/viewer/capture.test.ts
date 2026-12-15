@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { backgroundOf, cropOnCanvas, embedFontCss, fontsFor, framesShown, inlineSvgStyles, isUniform, lightColorScheme, settleFrame, standIn } from "./capture";
+import { backgroundOf, cropOnCanvas, embedFontCss, fontsFor, framesShown, inlinePseudoPictures, inlineSvgStyles, isUniform, lightColorScheme, onCover, settleFrame, standIn } from "./capture";
 
 /** An RGBA buffer of `n` pixels, each from `colour(i)`. */
 function pixels(n: number, colour: (i: number) => [number, number, number]): Uint8ClampedArray {
@@ -164,6 +164,69 @@ describe("inlineSvgStyles", () => {
   });
 });
 
+describe("inlinePseudoPictures", () => {
+  /** jsdom computes no pseudo-element, so what one computes to is given here, by the element's id. */
+  function computes(styles: Record<string, Record<string, string>>) {
+    const real = window.getComputedStyle.bind(window);
+    vi.spyOn(window, "getComputedStyle").mockImplementation((el, pseudo) =>
+      pseudo
+        ? ({ getPropertyValue: (name: string) => styles[`${el.id}${pseudo}`]?.[name] ?? (name === "content" ? "none" : "") } as CSSStyleDeclaration)
+        : real(el),
+    );
+  }
+  const written = () => document.head.querySelector("style")?.textContent ?? "";
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.head.innerHTML = "";
+    document.body.innerHTML = "";
+  });
+
+  it("gives a ::before or ::after the same pictures as data, leaving the rest of the value", async () => {
+    document.body.innerHTML = '<div id="water"></div><div id="plain"></div>';
+    computes({
+      "water::after": { content: '""', "background-image": 'linear-gradient(red, blue), url("https://docs.example.com/d/assets/water.svg")', "mask-image": "linear-gradient(black, transparent)" },
+      "water::before": { content: '""', "mask-image": 'url("https://docs.example.com/d/assets/water.svg")' },
+      // Negative control: a pseudo-element that is not there draws nothing, whatever it is told to.
+      "plain::before": { content: "none", "background-image": 'url("https://docs.example.com/d/assets/never.svg")' },
+    });
+    const asked: string[] = [];
+    await inlinePseudoPictures(document, undefined, async (url) => (asked.push(url), "data:image/svg+xml;base64,AAAA"));
+    expect(asked).toEqual(["https://docs.example.com/d/assets/water.svg"]);
+    expect(written()).toContain('[data-capture-picture="0"]::after{background-image:linear-gradient(red, blue), url("data:image/svg+xml;base64,AAAA")!important}');
+    expect(written()).toContain('[data-capture-picture="0"]::before{mask-image:url("data:image/svg+xml;base64,AAAA")!important}');
+    expect(document.getElementById("water")!.getAttribute("data-capture-picture")).toBe("0");
+    expect(document.getElementById("plain")!.hasAttribute("data-capture-picture")).toBe(false);
+  });
+
+  it("leaves a picture that will not load, and fetches none below a cover's first screen", async () => {
+    document.body.innerHTML = '<div id="gone"></div><div id="below"></div>';
+    const picture = (name: string) => ({ content: '""', "background-image": `url("https://docs.example.com/d/${name}.png")` });
+    computes({ "gone::before": picture("gone"), "below::before": picture("below") });
+    document.getElementById("below")!.getBoundingClientRect = () => ({ top: 900 }) as DOMRect;
+    const asked: string[] = [];
+    await inlinePseudoPictures(document, 720, async (url) => (asked.push(url), null));
+    expect(asked).toEqual(["https://docs.example.com/d/gone.png"]);
+    expect(written()).toContain('url("https://docs.example.com/d/gone.png")');
+  });
+
+  it("writes nothing into a page whose pseudo-elements have no pictures", async () => {
+    document.body.innerHTML = '<div id="water"></div>';
+    computes({ "water::before": { content: '"\u201c"', "background-image": "none" } });
+    await inlinePseudoPictures(document);
+    expect(document.head.querySelector("style")).toBeNull();
+  });
+
+  it("runs on every capture, and on every frame a cover shows, before the image is drawn", () => {
+    const src = readFileSync(join(__dirname, "capture.ts"), "utf8");
+    const capture = src.slice(src.indexOf("async function capture("));
+    expect(capture.indexOf("await inlinePseudoPictures(doc")).toBeGreaterThan(capture.indexOf("lightColorScheme(doc"));
+    expect(capture.indexOf("toCanvas(doc.body")).toBeGreaterThan(capture.indexOf("await inlinePseudoPictures(doc"));
+    const settle = src.slice(src.indexOf("export async function settleFrame("), src.indexOf("export function standIn("));
+    expect(settle).toContain("await inlinePseudoPictures(inner");
+  });
+});
+
 describe("lightColorScheme", () => {
   afterEach(() => {
     document.head.innerHTML = "";
@@ -238,6 +301,10 @@ describe("a page's frames on its cover", () => {
     const inner = placed(108, 612).contentDocument!;
     inner.head.innerHTML = "<style>@media (prefers-color-scheme: dark){body{color:white}}</style>";
     inner.body.innerHTML = '<nav id="menu" style="opacity:0">Menu</nav>';
+    // jsdom computes no pseudo-element, and says so on every one it is asked for.
+    const view = inner.defaultView!;
+    const real = view.getComputedStyle.bind(view);
+    vi.spyOn(view, "getComputedStyle").mockImplementation((el) => real(el));
     await settleFrame(inner);
     expect((inner.styleSheets[0].cssRules[0] as CSSMediaRule).media.mediaText).toBe("(max-width: 0px)");
     expect(inner.querySelectorAll("style")[1]?.textContent).toMatch(/^html,body\{overflow:hidden\}.*animation-duration:0s!important.*transition:none!important/);
@@ -253,6 +320,13 @@ describe("a page's frames on its cover", () => {
     expect(backgroundOf(inner)).toBe("rgb(18, 88, 70)");
     inner.body.style.backgroundColor = "rgb(226, 148, 30)";
     expect(backgroundOf(inner)).toBe("rgb(226, 148, 30)");
+  });
+
+  it("are not copied from a hidden panel, nor is anything below the first screen", () => {
+    const hidden = document.createElement("div");
+    hidden.getBoundingClientRect = () => ({ top: 0, width: 0 }) as DOMRect;
+    // A hidden element that is not a frame costs nothing to copy, and keeps the page's shape.
+    expect([placed(108, 612), placed(0, 0, 0), placed(720, 300), hidden, document.createTextNode("words")].map(onCover)).toEqual([true, false, false, true, true]);
   });
 
   it("leave a box of their size in their place", () => {

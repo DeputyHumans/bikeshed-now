@@ -340,6 +340,63 @@ export function inlineSvgStyles(doc: Document, firstScreen?: number): void {
   }
 }
 
+/** What can put a picture in a `::before` or an `::after`. */
+const PSEUDO_PICTURES = ["background-image", "mask-image", "border-image-source", "content"] as const;
+const CSS_URL = /url\((["']?)(.+?)\1\)/g;
+
+/**
+ * Put the pictures of `::before` and `::after` into the capture's own copy as
+ * data, so the image keeps them.
+ *
+ * html-to-image fetches a picture an element's own styles name, but a
+ * pseudo-element has no styles of its own to write to: it copies one as a rule,
+ * addresses and all, and an image may load nothing. So a printed ground or the
+ * water behind a menu, which a stylesheet draws in a `::before`, was missing
+ * from every cover while the page showed it. Here each such element is given a
+ * rule naming the same pictures as data, which the library then copies.
+ *
+ * A picture that will not load is left as it was, and so is one already data.
+ * `firstScreen` limits it to what a cover shows.
+ */
+export async function inlinePseudoPictures(
+  doc: Document,
+  firstScreen?: number,
+  load: (url: string) => Promise<string | null> = dataUrl,
+): Promise<void> {
+  const view = doc.defaultView;
+  if (!view) return;
+  const found: { el: Element; pseudo: string; name: string; value: string; urls: string[] }[] = [];
+  for (const el of Array.from(doc.body.querySelectorAll("*")).concat(doc.body)) {
+    if (firstScreen !== undefined && el.getBoundingClientRect().top >= firstScreen) continue;
+    for (const pseudo of ["::before", "::after"]) {
+      const computed = view.getComputedStyle(el, pseudo);
+      if (["", "none", "normal"].includes(computed.getPropertyValue("content"))) continue;
+      for (const name of PSEUDO_PICTURES) {
+        const value = computed.getPropertyValue(name);
+        const urls = Array.from(value.matchAll(CSS_URL), (m) => m[2]).filter((url) => !/^(data:|#)/.test(url));
+        if (urls.length) found.push({ el, pseudo, name, value, urls });
+      }
+    }
+  }
+  if (found.length === 0) return;
+
+  const pictures = new Map(
+    await Promise.all(
+      Array.from(new Set(found.flatMap((f) => f.urls)), async (url) => [url, await load(new URL(url, doc.baseURI).href)] as const),
+    ),
+  );
+  const marks = new Map<Element, number>();
+  const rules = found.map(({ el, pseudo, name, value }) => {
+    if (!marks.has(el)) marks.set(el, marks.size);
+    const held = value.replace(CSS_URL, (whole, _quote, url: string) => (pictures.get(url) ? `url("${pictures.get(url)}")` : whole));
+    return `[data-capture-picture="${marks.get(el)}"]${pseudo}{${name}:${held}!important}`;
+  });
+  for (const [el, n] of marks) el.setAttribute("data-capture-picture", String(n));
+  const style = doc.createElement("style");
+  style.textContent = rules.join("\n");
+  (doc.head ?? doc.documentElement).appendChild(style);
+}
+
 /** The colour behind the content, since html-to-image draws the body and not the canvas; null where the document paints none. */
 export function backgroundOf(doc: Document): string | null {
   const view = doc.defaultView;
@@ -397,6 +454,23 @@ export function framesShown(doc: Document): ShownFrame[] {
 }
 
 /**
+ * Whether a page's cover copies this node. The cover is the first screen: what
+ * lies below it is not drawn, so its images are not worth fetching. Nor is a
+ * frame in a hidden panel, such as a design's component sheets: html-to-image
+ * would copy the document in it whole, and ask for its pictures at addresses
+ * resolved against the wrong page.
+ *
+ * `nodeType`, because the nodes belong to the frame's window and fail an
+ * `instanceof` from this one.
+ */
+export function onCover(node: Node): boolean {
+  if (node.nodeType !== 1) return true;
+  const el = node as Element;
+  const box = el.getBoundingClientRect();
+  return box.top < THUMB_STAGE.height && !(el.localName === "iframe" && box.width === 0);
+}
+
+/**
  * Settle what a frame shows as the page around it is settled: light whatever
  * this browser prefers, its motion finished, its fonts and first images in.
  * Nothing hidden is revealed, because a reader whose scripts are blocked sees
@@ -410,6 +484,7 @@ export async function settleFrame(inner: Document): Promise<void> {
   await Promise.race([inner.fonts?.ready, timeout(SETTLE_TIMEOUT_MS, undefined)]);
   await firstScreenImages(inner);
   inlineSvgStyles(inner, THUMB_STAGE.height);
+  await inlinePseudoPictures(inner, THUMB_STAGE.height);
 }
 
 /**
@@ -517,6 +592,7 @@ export function createCapturer(host: Document = document): Capturer {
     if (opts.page) await firstScreenImages(doc);
     // Last, once the reveal pass has settled what everything computes to.
     inlineSvgStyles(doc, opts.page ? THUMB_STAGE.height : undefined);
+    await inlinePseudoPictures(doc, opts.page ? THUMB_STAGE.height : undefined);
     const frames = opts.page ? await drawFrames(doc) : [];
 
     // A slide is laid out as large as its content needs and stored as that
@@ -547,14 +623,7 @@ export function createCapturer(host: Document = document): Capturer {
       imagePlaceholder: PLACEHOLDER,
       fontEmbedCSS: await fonts,
       cacheBust: false,
-      // A page's cover is its first screen: what lies below it is not drawn,
-      // so its images are not worth fetching. `nodeType`, because the nodes
-      // belong to the frame's window and fail an `instanceof` from this one.
-      filter: opts.page
-        ? (node) =>
-            node.nodeType !== 1 ||
-            (node as Element).getBoundingClientRect().top < THUMB_STAGE.height
-        : undefined,
+      filter: opts.page ? onCover : undefined,
     });
 
     const onPage = frames.length ? drawn.getContext("2d") : null;
