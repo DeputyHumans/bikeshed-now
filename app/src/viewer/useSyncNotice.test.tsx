@@ -89,7 +89,7 @@ describe("a document changed on both sides on the viewer", () => {
     const opening = { ...conflict, sync: { ...conflict.sync, pr: undefined } } as unknown as DocMeta;
     const { result } = renderHook(() => useSyncNotice(opening, [ROOT], "ana@example.com"));
     expect(result.current.chip?.label).toBe("Changed on both sides");
-    expect(result.current.banner).toEqual({ fact: "It changed in Bikeshed and on GitHub. Bikeshed is opening a pull request with its copy.", fix: "", link: null, pull: null });
+    expect(result.current.banner).toEqual({ fact: "It changed in Bikeshed and on GitHub. Bikeshed is opening a pull request with its copy.", fix: "", link: null, pull: null, removed: false });
     expect(github.available).not.toHaveBeenCalled();
   });
 });

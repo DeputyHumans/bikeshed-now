@@ -173,7 +173,7 @@ import { planArrivals, type ArrivalPlan } from "./arrivals";
 import { closedMark, closedPull, closerOf, currentDraftOf, keptCloser, markedFor, openPull as pullIsOpen, pullRefusedLately, samePull, type PullRecord } from "./conflicts";
 import { pullFiles, readCommit, readPull, type Pull } from "./pullio";
 import { compareCommits, descent, Paused, readMappingTrees, type TreeEntry } from "./branch";
-import { answers, leaveOut, letGo, letGoListed, putBackEvery, settleGone, spend, tripBreaker, verdict, type Verdict } from "./breaker";
+import { answers, leaveOut, letGo, letGoListed, putBackDocs, putBackEvery, settleGone, spend, tripBreaker, verdict, type Verdict } from "./breaker";
 import { classify, directoryReading } from "./classify";
 import { repoMayHold } from "./connect";
 import { GithubError, installationApi, type GithubApi } from "./client";
@@ -494,6 +494,8 @@ async function ingest(s: IngestPass): Promise<Ingested> {
   const read: BranchRead = { paths, ...branch };
   // Put them back on GitHub for a folder still gone from GitHub: its records let go of their files before anything is decided.
   await putBackEvery(s.p, s.hooks, s.mappings, listed, branch.folders);
+  // And for each document asked for one at a time, still gone from GitHub.
+  await putBackDocs(s.p, s.hooks, s.mappings, listed, branch.github);
   // A mapping whose folder is gone from GitHub is planned no part of: none of its documents reads as removed. But one GitHub moved
   // into another mapping of the same owner follows it from there, since nothing else could ever answer that move (ruling 5a-R15): so
   // its tree, as listed, and its records stay with the loop, for the plan to decide only that.

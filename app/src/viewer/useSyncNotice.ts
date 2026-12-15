@@ -24,7 +24,7 @@ export function useSyncNotice(
   folders: readonly FolderMeta[],
   emailLower: string,
   uid?: string | null,
-): { chip: ChipWords | null; banner: { fact: string; fix: string; link: string | null; pull: { url: string; label: string } | null } | null } {
+): { chip: ChipWords | null; banner: { fact: string; fix: string; link: string | null; pull: { url: string; label: string } | null; removed: boolean } | null } {
   const docId = meta?.docId;
   const synced = Boolean(meta?.sync?.conn);
   // Once per opening: the record changing under the reader, or flickering without its marker for a moment, is not another one.
@@ -65,6 +65,7 @@ export function useSyncNotice(
           fix: banner.fix,
           link: link && web ? onGitHubUrl(web, link.repo, link.branch, link.path) : null,
           pull: pull && web ? { url: pullUrl(web, pull.repo, pull.number), label: pull.label } : null,
+          removed: banner.removed === true,
         }
       : null,
   };

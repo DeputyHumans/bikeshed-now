@@ -163,6 +163,30 @@ describe("the sync banner", () => {
     expect(link.getAttribute("href")).toBe(SYNC.link);
   });
 
+  test("a document removed on GitHub and changed here has Put it back on GitHub and Move to Trash, each only when given, and says what comes next once asked", () => {
+    const words = { fact: "docs/plan.md was removed on GitHub after Bikeshed last sent it.", fix: "To keep it, put it back on GitHub. To let it go, move this document to the Trash.", link: null };
+    const onPutBack = vi.fn();
+    const onTrash = vi.fn();
+    const { rerender } = render(<ViewerBanners sync={{ ...words, onPutBack, onTrash }} />);
+    const banner = screen.getByRole("status");
+    const put = screen.getByRole("button", { name: "Put it back on GitHub" });
+    const trash = screen.getByRole("button", { name: "Move to Trash" });
+    expect([put.parentElement, trash.parentElement]).toEqual([banner, banner]);
+    expect(put.className).toBe("btn btn-sm");
+    fireEvent.click(put);
+    fireEvent.click(trash);
+    expect([onPutBack.mock.calls.length, onTrash.mock.calls.length]).toEqual([1, 1]);
+    // An editor who isn't its owner: Put it back on GitHub alone.
+    rerender(<ViewerBanners sync={{ ...words, onPutBack, onTrash: null }} />);
+    expect(screen.queryByRole("button", { name: "Move to Trash" })).toBeNull();
+    // Asked: the button gives way to what comes next.
+    rerender(<ViewerBanners sync={{ ...words, onPutBack, onTrash, asked: true }} />);
+    expect(screen.queryByRole("button", { name: "Put it back on GitHub" })).toBeNull();
+    expect(screen.getByRole("status").textContent).toContain("Bikeshed puts it back on GitHub on its next sync.");
+    rerender(<ViewerBanners sync={words} />);
+    expect(screen.queryAllByRole("button")).toHaveLength(0);
+  });
+
   test("opens a conflict's pull request in a new tab, by its number, and nothing else", () => {
     const pull = { url: "https://ghe.example.com/acme/handbook/pull/12", label: "Open pull request #12" };
     render(<ViewerBanners sync={{ fact: "It changed in Bikeshed and on GitHub. Pull request #12 on GitHub has Bikeshed's copy.", fix: "Merge it to keep Bikeshed's changes, or close it to keep GitHub's.", link: null, pull }} />);

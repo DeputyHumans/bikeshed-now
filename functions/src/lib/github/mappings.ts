@@ -21,7 +21,7 @@
 import { randomBytes } from "node:crypto";
 import type { DocumentData } from "firebase-admin/firestore";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
-import { canManageFolder, canReadFolder, type FolderAclData } from "../acl";
+import { canEdit, canManageFolder, canReadFolder, type DocAclData, type FolderAclData } from "../acl";
 import { folderName, load, ManagementError, type ManagementContext } from "../management";
 import { DELETES_LISTED, resumed } from "./breaker";
 import { kick, kickRecord, type Kick } from "./kicks";
@@ -211,6 +211,41 @@ export async function manageMapping(ctx: ManagementContext, op: ManageOp, folder
   if (!mapping) throw notSynced();
   if (op !== "pause") await kickFor(ctx, f.connId, f.conn, op);
   return effectiveState(f.conn, mapping);
+}
+
+/** How many documents a mapping holds asked to be put back at once: each is spent by the next pass. */
+export const PUT_BACK_DOCS_MAX = 200;
+
+/**
+ * `putBackDoc`: a document GitHub removed whole after Bikeshed last sent it,
+ * changed here since, so held `changed-on-github` with nothing of it on
+ * GitHub (`there` empty), goes back to GitHub. Whoever may edit it asks; the
+ * mapping keeps the ask (`putBackDocs`), and the next pass, under its lease,
+ * lets the document's record go of its files while GitHub still holds none
+ * of them, so the send adds them again from its current version, as Put them
+ * back on GitHub does for a folder (lib/github/breaker.ts `putBackDocs`). 404
+ * to anyone who can't read it, 403 to a reader who can't edit it, and a 409
+ * whose `reason` the app words for one that isn't held so.
+ */
+export async function putBackDoc(ctx: ManagementContext, docId: unknown): Promise<{ asked: true }> {
+  const { id, data } = await load(ctx, "document", typeof docId === "string" ? docId : "", false);
+  if (!canEdit(data as DocAclData, ctx.caller)) throw new ManagementError(403, "only someone who can edit this document can put it back on GitHub");
+  const marker = markerOf(data);
+  if (!marker) throw new ManagementError(404, "this document isn't synced with GitHub");
+  const sync = data.sync as { state?: unknown; reason?: unknown; there?: unknown } | undefined;
+  const removed = sync?.state === "held" && sync.reason === "changed-on-github" && Array.isArray(sync.there) && sync.there.length === 0;
+  if (!removed) throw new ManagementError(409, "Only a document removed on GitHub and changed here since can be put back there.", { reason: "not-removed" });
+  const ref = mappingRef(ctx.db, marker.conn, marker.root);
+  await ctx.db.runTransaction(async (tx) => {
+    const m = await tx.get(ref);
+    if (!m.exists) throw notSynced();
+    const asked = (m.data()?.putBackDocs ?? {}) as Record<string, unknown>;
+    if (!Object.hasOwn(asked, id) && Object.keys(asked).length >= PUT_BACK_DOCS_MAX) throw new ManagementError(409, "Too many documents wait to be put back on GitHub. Try again in a minute.", { reason: "busy" });
+    tx.update(ref, { [`putBackDocs.${id}`]: Timestamp.now() });
+  });
+  const conn = await connectionRef(ctx.db, marker.conn).get();
+  await kickFor(ctx, marker.conn, conn.data() ?? {}, "putBackDoc");
+  return { asked: true };
 }
 
 /**

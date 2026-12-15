@@ -3,6 +3,7 @@
 
 import { Icon } from "./Icon";
 import { Person } from "./Person";
+import { MOVE_TO_TRASH_BUTTON, PUT_BACK_ASKED, PUT_BACK_BUTTON } from "../workspace/sync";
 import { SPACE, type Kind } from "../workspace/spaces";
 
 /**
@@ -53,8 +54,18 @@ export function ViewerBanners(props: {
    * A document that is not on GitHub as it is here, said to the people who can
    * put it right: what is wrong, then what to do, and where it has a place to look (SPEC §27).
    * `pull` is a conflict's pull request, its address and the words of its button, which comes before Open on GitHub ↗ to GitHub's copy.
+   * `onPutBack` and `onTrash` are the two ways out for a document GitHub removed whole and that changed here since, each given only
+   * to whoever may take it; `asked` once Put it back on GitHub was asked, which then says what comes next instead of its button.
    */
-  sync?: { fact: string; fix: string; link: string | null; pull?: { url: string; label: string } | null } | null;
+  sync?: {
+    fact: string;
+    fix: string;
+    link: string | null;
+    pull?: { url: string; label: string } | null;
+    onPutBack?: (() => void) | null;
+    onTrash?: (() => void) | null;
+    asked?: boolean;
+  } | null;
 
   /**
    * A version brought in from GitHub replaced one with open comments, which stay on it (SPEC §27).
@@ -223,6 +234,16 @@ export function ViewerBanners(props: {
           <a className="btn btn-sm" href={props.sync.link} target="_blank" rel="noreferrer">
             Open on GitHub ↗
           </a>
+        ) : null}
+        {props.sync.asked ? <span className="banner-aside">{PUT_BACK_ASKED}</span> : props.sync.onPutBack ? (
+          <button type="button" className="btn btn-sm" onClick={props.sync.onPutBack}>
+            {PUT_BACK_BUTTON}
+          </button>
+        ) : null}
+        {props.sync.onTrash ? (
+          <button type="button" className="btn btn-quiet btn-sm" onClick={props.sync.onTrash}>
+            {MOVE_TO_TRASH_BUTTON}
+          </button>
         ) : null}
       </div>,
     );

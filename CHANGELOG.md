@@ -10,6 +10,10 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 
 ## Unreleased
 
+### Added
+
+- **A document removed on GitHub and changed here can be put back from its banner.** Its banner said to put the file back on GitHub or move the document to the Trash, and offered neither. It now has **Put it back on GitHub**, for whoever can edit it, which the next sync sends from the current version, and **Move to Trash** for its owner. `POST /github` takes `putBackDoc { docId }` for it.
+
 ### Fixed
 
 - **A page that came in from GitHub alone takes its files with it when its folder moves.** Renaming or moving its folder in Bikeshed moved the page on GitHub but left its stylesheet, pictures and scripts where they were, so every reference in it broke there. The files it writes now move with it, in the same commit. A file another page also shows stays where it is for that page, and so does one GitHub changed meanwhile.

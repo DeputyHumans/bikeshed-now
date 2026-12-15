@@ -477,8 +477,8 @@ export function itemWords(
       const place = placeOnGitHub(sync);
       if (place === null) {
         return {
-          fact: `${(!ctx.pathShown && (sync.path || file)) || "It"} was removed on GitHub after Bikeshed last sent it, and this document has changed here since. Bikeshed doesn't put back what was removed there, so its newer versions stay here for now.`,
-          fix: "To keep it, put the file back on GitHub. To let it go, move this document to the Trash.",
+          fact: `${(!ctx.pathShown && (sync.path || file)) || "It"} was removed on GitHub after Bikeshed last sent it, and this document has changed here since. Bikeshed doesn't put back on its own what was removed there, so its newer versions stay here for now.`,
+          fix: "To keep it, put it back on GitHub. To let it go, move this document to the Trash.",
         };
       }
       const own = sync.path;
@@ -732,7 +732,7 @@ export function syncBanner(
   root: FolderMeta | null,
   canFix: boolean,
   names: { folders?: readonly FolderMeta[]; uid?: string; nameOf?: (uid: string) => string | null } = {},
-): { fact: string; fix: string; link: { repo: string; branch: string; path: string } | null; pull?: { repo: string; number: number; label: string } } | null {
+): { fact: string; fix: string; link: { repo: string; branch: string; path: string } | null; pull?: { repo: string; number: number; label: string }; removed?: true } | null {
   const sync = doc.sync;
   if (!canFix || !sync || doc.unpublished || isTrashed(doc)) return null;
   if (sync.state !== "held" && sync.state !== "refused" && sync.state !== "partial" && sync.state !== "conflict") return null;
@@ -763,7 +763,22 @@ export function syncBanner(
   const repo = marker?.repo && marker.branch ? { repo: marker.repo, branch: marker.branch } : null;
   const link = !repo ? null : sync.state === "conflict" ? (pr !== undefined ? { ...repo, path: copy } : null) : fromGitHub ? { ...repo, path: at } : null;
   const pull = pr !== undefined && marker?.repo ? { pull: { repo: marker.repo, number: pr, label: pullButton(pr) } } : {};
-  return { ...words, link, ...pull };
+  // Removed whole on GitHub and changed here since: its fix, putting it back or letting it go, is two buttons on the banner.
+  const removed = sync.state === "held" && sync.reason === "changed-on-github" && placeOnGitHub(sync) === null ? { removed: true as const } : {};
+  return { ...words, link, ...pull, ...removed };
+}
+
+/** The banner's buttons for a document removed whole on GitHub and changed here since (`syncBanner`'s `removed`). */
+export const PUT_BACK_BUTTON = "Put it back on GitHub";
+export const MOVE_TO_TRASH_BUTTON = "Move to Trash";
+/** What the banner says once Put it back on GitHub is asked: the pass that does it comes next. */
+export const PUT_BACK_ASKED = "Bikeshed puts it back on GitHub on its next sync.";
+
+/** A Put it back on GitHub the server refused, by its code, in the app's words; null for a code it doesn't know, whose sentence is shown. */
+export function putBackRefused(reason: string | undefined): string | null {
+  if (reason === "not-removed") return "This document isn't waiting to be put back on GitHub any more.";
+  if (reason === "busy") return "Too many documents are waiting to be put back on GitHub. Try again in a minute.";
+  return null;
 }
 
 const GITHUB_ON = (repo: string | undefined) => (repo ? `On GitHub in ${repo}.` : "On GitHub.");

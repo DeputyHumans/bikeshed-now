@@ -105,7 +105,9 @@ import type { Handoff } from "../agent/send";
 import { UsePanel } from "../components/UsePanel";
 import { UseDesignDialog } from "../components/UseDesignDialog";
 import { useFirstPublishNotice } from "../viewer/firstPublish";
-import { itemAudience, renameFileProps, repoOf, rootOf } from "../workspace/sync";
+import { itemAudience, putBackRefused, renameFileProps, repoOf, rootOf } from "../workspace/sync";
+import { putBackDoc } from "../github";
+import { ApiError } from "../api";
 import { signUpFor, useIntents } from "../viewer/intents";
 import { MakeTemplateDialog } from "../components/MakeTemplateDialog";
 import { DesignDialog } from "../components/DesignDialog";
@@ -1066,6 +1068,14 @@ export function DocViewer({
   // banner that says so carries Restore, as the toast's Undo does (SPEC §4).
   const restoreTrashed = useCallback(() => void restoreFromTrash(toast, "doc", docId, doc.title), [toast, docId, doc.title]);
   const trashThis = useCallback(() => void moveToTrash(toast, "doc", docId, doc.title), [toast, docId, doc.title]);
+  // Put it back on GitHub, for a document GitHub removed whole and that changed here since: asked once, the banner then says the
+  // pass that does it comes next. A refusal is said in the app's words for a code it knows (app/src/workspace/sync.ts).
+  const [putBackAsked, setPutBackAsked] = useState<string | null>(null);
+  const putBackThis = useCallback(() => {
+    void putBackDoc(docId)
+      .then(() => setPutBackAsked(docId))
+      .catch((e: unknown) => toast.error((e instanceof ApiError && e.status === 409 && putBackRefused(e.reason)) || (e instanceof Error ? e.message : "Could not put it back on GitHub.")));
+  }, [docId, toast]);
 
   // The browser's print, both ways it is reached. Cmd+P is the export above;
   // File → Print, which no event can redirect, prints this page with the
@@ -1531,7 +1541,16 @@ export function DocViewer({
         </div>
       ) : null}
       <ViewerBanners
-        sync={syncBannerShown}
+        sync={
+          syncBannerShown
+            ? {
+                ...syncBannerShown,
+                onPutBack: syncBannerShown.removed && canEdit ? putBackThis : null,
+                onTrash: syncBannerShown.removed && isOwner ? trashThis : null,
+                asked: syncBannerShown.removed && putBackAsked === docId,
+              }
+            : null
+        }
         leftBehind={leftBehind}
         trashed={trashed && isOwner ? { onRestore: restoreTrashed, kind } : null}
         unpublished={

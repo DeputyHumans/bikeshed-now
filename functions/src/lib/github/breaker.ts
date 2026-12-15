@@ -178,6 +178,42 @@ export async function putBackEvery(
   }
 }
 
+/**
+ * Put it back on GitHub for one document at a time (lib/github/mappings.ts
+ * `putBackDoc`): each a listed mapping's `putBackDocs` names, still in that
+ * mapping, that GitHub hasn't moved and holds none of the files of in `github`,
+ * the branch as read now, lets go of its files under the lease, so the send
+ * adds them again. One GitHub holds anything of by now is left as it is, to be
+ * weighed again. Every ask read is spent either way.
+ */
+export async function putBackDocs(
+  p: LeaseRun & { db: Firestore; connId: string },
+  hooks: SendHooks,
+  mappings: [string, DocumentData][],
+  listed: Listed,
+  github: ReadonlyMap<string, unknown>,
+): Promise<void> {
+  for (const [root, m] of mappings) {
+    const asked = m.putBackDocs;
+    if (asked === null || typeof asked !== "object") continue;
+    const ids = Object.keys(asked as Record<string, unknown>);
+    if (ids.length === 0) continue;
+    const docIds = ids.filter((docId) => {
+      const rec = listed.records.get(docId);
+      return rec !== undefined && rec.root === root && rec.moved === undefined && Object.keys(rec.paths).length > 0 && Object.keys(rec.paths).every((path) => !github.has(path));
+    });
+    if (docIds.length > 0) {
+      await letGo(p.db, p.connId, docIds, p);
+      letGoListed(listed.records, docIds);
+    }
+    await settleUnderLease(p, hooks, root, (now) => {
+      const still = now.putBackDocs as Record<string, unknown> | undefined;
+      const spent = ids.filter((id) => still !== undefined && still !== null && Object.hasOwn(still, id));
+      return spent.length > 0 ? Object.fromEntries(spent.map((id) => [`putBackDocs.${id}`, DELETE])) : null;
+    });
+  }
+}
+
 /** Whether GitHub moved a record's document out of its mapping's folder at `path`: its `moved` is somewhere else (ruling R85). */
 const movedOut = (rec: ItemRecord, path: string) => rec.moved !== undefined && path !== "" && rec.moved !== path && !rec.moved.startsWith(`${path}/`);
 

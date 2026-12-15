@@ -482,7 +482,7 @@ describe("managing a connection", () => {
       "docs/handbook/film: docs/handbook/film/film.mp4 is over GitHub's 100 MB limit, so it stays in Bikeshed. The rest of the document is on GitHub.",
       "docs/handbook/deep: Its files' paths on GitHub are too long for Bikeshed to keep track of, so none of it goes there.",
       "docs/handbook/new.md: It isn't on GitHub as it is here.",
-      "docs/handbook/plan.md: It was removed on GitHub after Bikeshed last sent it, and this document has changed here since. Bikeshed doesn't put back what was removed there, so its newer versions stay here for now.",
+      "docs/handbook/plan.md: It was removed on GitHub after Bikeshed last sent it, and this document has changed here since. Bikeshed doesn't put back on its own what was removed there, so its newer versions stay here for now.",
       "docs/handbook/road.md: It was renamed on GitHub to docs/handbook/roadmap.md after Bikeshed last sent it, and this document has changed here since. Bikeshed never overwrites a change made there, so its newer versions stay here for now.",
     ]);
     expect(screen.queryByText(/and \d+ more/)).toBeNull();

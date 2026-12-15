@@ -310,7 +310,7 @@ describe("every reason", () => {
 
   it("a manager's attention entry says removed or renamed when there says so, and what it always said without it", () => {
     // The view prints the entry's path before its fact, so the words that would start with that path say "It" (GitHubManage.test.tsx says the same lines).
-    const removed = "It was removed on GitHub after Bikeshed last sent it, and this document has changed here since. Bikeshed doesn't put back what was removed there, so its newer versions stay here for now.";
+    const removed = "It was removed on GitHub after Bikeshed last sent it, and this document has changed here since. Bikeshed doesn't put back on its own what was removed there, so its newer versions stay here for now.";
     const renamed = "It was renamed on GitHub to docs/roadmap.md after Bikeshed last sent it, and this document has changed here since. Bikeshed never overwrites a change made there, so its newer versions stay here for now.";
     const changed = "docs/plan.md was changed on GitHub after Bikeshed last sent it. Bikeshed never overwrites a change made there, so this document's newer versions stay here for now.";
     const held = { state: "held", reason: "changed-on-github", path: "docs/plan.md", detail: ["docs/plan.md"] };
@@ -594,12 +594,16 @@ describe("the banner, for the people who can fix it", () => {
   it("the removed words say removed, never changed", () => {
     // GitHub removed it whole while it waited, changed here: nothing of it there to open, so Open on GitHub ↗ goes to the mapping's folder.
     const removed = {
-      fact: "docs/plan.md was removed on GitHub after Bikeshed last sent it, and this document has changed here since. Bikeshed doesn't put back what was removed there, so its newer versions stay here for now.",
-      fix: "To keep it, put the file back on GitHub. To let it go, move this document to the Trash.",
+      fact: "docs/plan.md was removed on GitHub after Bikeshed last sent it, and this document has changed here since. Bikeshed doesn't put back on its own what was removed there, so its newer versions stay here for now.",
+      fix: "To keep it, put it back on GitHub. To let it go, move this document to the Trash.",
     };
     const b = syncBanner(held({ detail: ["docs/plan.md"], there: [] }), root({ path: "docs" }), true)!;
     expect({ fact: b.fact, fix: b.fix }).toEqual(removed);
     expect(b.link).toEqual({ repo: "acme/handbook", branch: "main", path: "docs" });
+    expect(b.removed, "its fix is the banner's two buttons").toBe(true);
+    expect(syncBanner(held({ detail: ["docs/plan.md"], there: ["docs/roadmap.md"] }), root(), true)?.removed, "renamed on GitHub: nothing to put back").toBeUndefined();
+    expect(syncBanner(held({ detail: ["docs/plan.md"] }), root(), true)?.removed, "a status that doesn't say where GitHub has it").toBeUndefined();
+    expect(syncBanner(held({ reason: "removed-on-github", detail: ["docs/plan.md"], there: [] }), root(), true)?.removed, "removed and unchanged here: it goes to the Trash on its own").toBeUndefined();
     expect(b.fact).not.toMatch(/changed on GitHub/);
     expect(docChip(held({ detail: ["docs/plan.md"], there: [] }), root(), { quiet: false, viewer: true })?.explanation, "every reader's chip says it too").toBe(removed.fact);
     // A directory names itself, never the first of its files, and so does a loose page, never a file it writes beside it.

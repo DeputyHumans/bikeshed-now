@@ -529,6 +529,14 @@ export function putBack(folderId: string): Promise<{ state: SyncState; reason?: 
   return op({ op: "putBack", folderId }, MANAGING);
 }
 
+/**
+ * Put it back on GitHub, for one document GitHub removed whole and that changed here since: the next pass sends it again from its
+ * current version. For whoever may edit it; a 409 carries a code `putBackRefused` words (app/src/workspace/sync.ts).
+ */
+export function putBackDoc(docId: string): Promise<{ asked: true }> {
+  return op({ op: "putBackDoc", docId }, { notFound: NOT_SYNCED, forbidden: "Only someone who can edit this document can put it back on GitHub." });
+}
+
 /** Every mapping of this connection that the caller manages, and nobody else's. */
 export function disconnect(folderId: string): Promise<{ mappings: { folderId: string; state: string }[] }> {
   return op({ op: "disconnect", folderId }, MANAGING);

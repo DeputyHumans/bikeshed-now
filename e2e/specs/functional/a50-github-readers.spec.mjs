@@ -99,8 +99,8 @@ const READING_SANDBOX = "allow-same-origin allow-popups allow-popups-to-escape-s
 const OPEN_ON_GITHUB = "Open on GitHub ↗";
 const headerName = (path) => `Open on GitHub: ${path}`;
 /** app/src/workspace/sync.ts itemWords, `changed-on-github` with nothing left on GitHub (`there` is []). */
-const removedFact = (path) => `${path} was removed on GitHub after Bikeshed last sent it, and this document has changed here since. Bikeshed doesn't put back what was removed there, so its newer versions stay here for now.`;
-const REMOVED_FIX = "To keep it, put the file back on GitHub. To let it go, move this document to the Trash.";
+const removedFact = (path) => `${path} was removed on GitHub after Bikeshed last sent it, and this document has changed here since. Bikeshed doesn't put back on its own what was removed there, so its newer versions stay here for now.`;
+const REMOVED_FIX = "To keep it, put it back on GitHub. To let it go, move this document to the Trash.";
 /** functions/src/lib/github/names.ts renameFirst, for one folder whose name holds a colon. */
 const renameFirstWords = (path) => `Some folder names won't work on every computer that clones the repository. Rename these first: ${path} — can't contain “:”.`;
 const COLON = "can't contain “:”";
