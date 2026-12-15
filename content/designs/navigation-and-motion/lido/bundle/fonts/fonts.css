@@ -1,0 +1,23 @@
+/* SPDX-License-Identifier: Apache-2.0
+ * Bikeshed Lido Display and Text, renamed subsets of Hammersmith One and Wix Madefor Text. OFL 1.1: see OFL.txt. */
+
+@font-face {
+  font-family: "Bikeshed Lido Display";
+  src: url("lido-display.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Lido Text";
+  src: url("lido-text.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Lido Text";
+  src: url("lido-text-italic.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: italic;
+}

@@ -1,0 +1,37 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Lido's timetable: the week as swimming lanes. Each row is a lane, each session a float in it, and a rope runs between
+   this lane and the next. The colour says what kind of session it is and the words always say it too.
+   Link _design/design.css before this file. */
+
+.timetable { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
+.timetable caption { padding-bottom: var(--spacing-md); font: var(--type-title-lg); text-align: left; }
+/* A day's name starts where the words in its sessions do */
+.timetable thead th { padding: 12px 4px 12px 16px; background: var(--color-surface-variant); color: var(--color-on-surface-variant); font: var(--type-label-md); text-align: left; }
+.timetable thead th:first-child { width: 84px; border-radius: var(--radius-md) 0 0 var(--radius-md); }
+.timetable thead th:last-child { border-radius: 0 var(--radius-md) var(--radius-md) 0; }
+.timetable tbody tr { position: relative; }
+.timetable tbody :is(th, td) { height: 48px; padding: 12px 4px 20px 0; vertical-align: middle; }
+.timetable tbody th { padding-left: 16px; font: var(--type-title-md); text-align: left; white-space: nowrap; }
+/* The rope: one length of it across the whole lane, its floats fitted so none is cut at the end */
+.timetable tbody tr:not(:last-child) th::after { content: ""; position: absolute; inset: auto 0 -3px; height: 12px; background: url("../../assets/lane.svg") 0 0 / 48px 12px round no-repeat; }
+.timetable td > span { display: flex; align-items: center; box-sizing: border-box; min-height: 48px; padding: 8px 12px 8px 16px; border-radius: var(--radius-lg); font: var(--type-label-lg); text-wrap: balance; }
+.timetable .is-lanes { background: var(--color-primary); color: var(--color-on-primary); }
+.timetable .is-open { background: var(--color-band); color: var(--color-on-band); }
+.timetable .is-lessons { background: var(--color-buoy); color: var(--color-on-buoy); }
+.timetable .is-club { background: var(--color-secondary); color: var(--color-on-secondary); }
+.timetable .is-closed { border: 2px dashed var(--color-outline); color: var(--color-on-surface-variant); }
+
+@media (prefers-color-scheme: dark) { .timetable tbody tr:not(:last-child) th::after { background-image: url("../../assets/lane-dark.svg"); } }
+/* One lane after another: the time, then its sessions, each with its days */
+@media (max-width: 760px) {
+  .timetable, .timetable :is(caption, tbody, tr, th, td) { display: block; }
+  .timetable thead { display: none; }
+  .timetable tbody tr { padding-bottom: 28px; }
+  .timetable tbody tr + tr { padding-top: 16px; }
+  .timetable tbody :is(th, td) { height: auto; padding: 0; }
+  .timetable tbody th { padding-bottom: 8px; font: var(--type-headline-sm); }
+  .timetable td { display: grid !important; grid-template-columns: 8.5em minmax(0, 1fr); align-items: center; gap: var(--spacing-sm); margin-top: var(--spacing-sm); }
+  .timetable td::before { content: attr(data-days); color: var(--color-on-surface-variant); font: var(--type-body-sm); }
+  .timetable td > span { min-height: 44px; }
+}
+@media print { .timetable tr { break-inside: avoid; } .timetable { print-color-adjust: exact; -webkit-print-color-adjust: exact; } }

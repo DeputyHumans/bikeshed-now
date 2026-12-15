@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Sample logo">
+  <!-- SPDX-License-Identifier: Apache-2.0
+     Lido's sample logo for the aqua band: the same door between darker posts. -->
+  <path d="M20 32V41.500Q20 44 17.500 44H14.500M28 32V41.500Q28 44 30.500 44H33.500" fill="none" stroke="#11164d" stroke-width="4" stroke-linecap="round"/>
+  <path d="M8 3.500H40V34.500H8Z" fill="#c93a17"/>
+  <path d="M14 10H34M14 15H34" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round"/>
+  <circle cx="34.500" cy="24.500" r="2.2" fill="#ffffff"/>
+  <path d="M4 2V45M44 2V45" stroke="#11164d" stroke-width="3" stroke-linecap="round"/>
+</svg>

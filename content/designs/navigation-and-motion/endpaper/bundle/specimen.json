@@ -1,0 +1,17 @@
+{
+  "$comment": "SPDX-License-Identifier: Apache-2.0",
+  "business": "Marrow Lane Books",
+  "tagline": "New books, chosen by the six people who sell them.",
+  "headline": "Four readers, one harbour light, and a very long winter",
+  "paragraph": "This month the shop is reading The Salt Almanac, a novel kept like a logbook by the last keeper of a harbour light. Ines finished it on the bus and missed her stop. We have thirty copies on the table by the door, and the author is coming on Thursday.",
+  "quote": "If you read one chapter standing up in the shop, make it the fourth.",
+  "figure": "$61.50",
+  "figureLabel": "Order 2217, ready to collect",
+  "cta": "Reserve a copy",
+  "items": [
+    { "label": "The Salt Almanac, hardback", "amount": "$27.00" },
+    { "label": "A Notebook of Fog, paperback", "amount": "$16.50" },
+    { "label": "Orchard Sums, paperback", "amount": "$18.00" }
+  ],
+  "total": "$61.50"
+}

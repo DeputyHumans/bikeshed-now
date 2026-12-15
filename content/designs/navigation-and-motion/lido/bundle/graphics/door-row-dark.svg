@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1600" width="1600" height="1600">
+  <!-- SPDX-License-Identifier: Apache-2.0
+     Lido's pattern by night: the same row under the pool lamps. -->
+  <path d="M1128 0H1600V112H1128Z" fill="#0b3441"/>
+  <path d="M1140 0H1246V100H1140Z" fill="#3a3bb0"/><path d="M1160 52H1226M1160 66H1226M1160 80H1226" stroke="#282990" stroke-width="5" stroke-linecap="round"/>
+  <path d="M1258 0H1364V100H1258Z" fill="#1f7f84"/><path d="M1278 52H1344M1278 66H1344M1278 80H1344" stroke="#155f64" stroke-width="5" stroke-linecap="round"/>
+  <path d="M1376 0H1482V100H1376Z" fill="#2f9d9a"/><path d="M1396 52H1462M1396 66H1462M1396 80H1462" stroke="#1f7a78" stroke-width="5" stroke-linecap="round"/>
+  <path d="M1494 0H1600V100H1494Z" fill="#3a3bb0"/><path d="M1514 52H1580M1514 66H1580M1514 80H1580" stroke="#282990" stroke-width="5" stroke-linecap="round"/>
+</svg>

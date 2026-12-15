@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 12" width="48" height="12">
+  <!-- SPDX-License-Identifier: Apache-2.0
+     The rope on the water: it is paid out under a link in the menu, by day and by night. -->
+  <path d="M0 6H48" stroke="#9fd9d8" stroke-width="1.5"/>
+  <rect x="4" y="1.500" width="16" height="9" rx="4" fill="#ff9c7c"/><rect x="28" y="1.500" width="16" height="9" rx="4" fill="#ffffff"/>
+</svg>

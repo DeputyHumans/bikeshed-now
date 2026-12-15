@@ -1,0 +1,37 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Cut Beet's menu on a page of its own: copy the bar and the nav, with menu.css and menu.js, and the slices it shows from assets/. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Menu</title>
+<link rel="stylesheet" href="../../_design/design.css">
+<link rel="stylesheet" href="menu.css">
+<style>
+  body { box-sizing: border-box; margin: 0; padding: 32px; background: var(--color-surface); color: var(--color-on-surface); font: var(--type-body-md); }
+  h1, h2, h3 { text-wrap: balance; }
+  p { text-wrap: pretty; }
+</style>
+</head>
+<body>
+<p>Choose the pill, then press Escape.</p>
+
+<div class="foot-bar">
+  <button class="foot-pill" type="button" popovertarget="menu"><span class="foot-mark" aria-hidden="true"></span> Tansy Street <span class="foot-word">Menu</span></button>
+</div>
+
+<nav class="foot-menu" id="menu" popover aria-label="Menu">
+  <div class="foot-card">
+    <ul class="foot-links">
+      <li><a href="#box"><img src="../../assets/cut-beet.svg" alt="" width="44" height="44"><span>This week’s box</span> <small>6 things</small></a></li>
+      <li><a href="#recipes"><img src="../../assets/cut-leek.svg" alt="" width="44" height="44"><span>Recipes</span> <small>2 new</small></a></li>
+      <li class="is-plain"><a href="#shifts"><span>Shifts</span> <small>Two open</small></a></li>
+      <li class="is-plain"><a href="#account"><span>Your account</span> <small>$16.28</small></a></li>
+    </ul>
+    <button class="foot-pill" type="button" popovertarget="menu" popovertargetaction="hide"><span class="foot-mark" aria-hidden="true"></span> Tansy Street <span class="foot-word">Close</span></button>
+  </div>
+</nav>
+<script src="menu.js"></script>
+</body>
+</html>

@@ -1,0 +1,102 @@
+/* SPDX-License-Identifier: Apache-2.0
+   The layout of Cut Beet's poster and nothing else: its cover, its parts and its foot. The components have stylesheets of
+   their own in components/. */
+
+html { scroll-behavior: smooth; scroll-padding-top: 24px; }
+body { margin: 0; background: var(--color-surface); color: var(--color-on-surface); font: var(--type-body-md); -webkit-text-size-adjust: 100%; }
+h1, h2, h3 { margin: 0; text-wrap: balance; }
+p { margin: 0; text-wrap: pretty; }
+code { padding: 2px 8px; border-radius: var(--radius-sm); background: var(--color-surface-variant); font: inherit; font-weight: 600; overflow-wrap: anywhere; }
+:focus-visible { outline: 3px solid var(--color-primary); outline-offset: 3px; }
+
+.button { display: inline-flex; align-items: center; box-sizing: border-box; min-height: 52px; padding: 0 28px; border: 0; border-radius: var(--radius-full); background: var(--color-primary); color: var(--color-on-primary); font: var(--type-label-lg); text-decoration: none; cursor: pointer; }
+.button:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px; }
+
+/* On a wide screen the pill keeps to the right, on the beet and off the words. */
+@media (min-width: 640px) { :root { --foot-end: max(40px, calc(50% - 540px)); } }
+
+/* The cover: the name on plain beet pink and a beet bigger than the page. The menu is the real one, at rest at the foot. */
+.cover { position: relative; isolation: isolate; box-sizing: border-box; min-height: max(560px, 100vh); overflow: hidden; background: var(--gradient-brand); color: var(--color-on-band); }
+.cover-beet { position: absolute; z-index: -1; top: 50%; left: 52%; width: max(880px, 74vw); aspect-ratio: 1; transform: translateY(-52%); background: url("beet.svg") center / contain no-repeat; }
+.cover-words { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; box-sizing: border-box; width: 52%; min-height: inherit; padding: 84px 0 40px clamp(20px, 4.7vw, 72px); }
+.cover-shop { position: absolute; top: 28px; left: clamp(20px, 4.7vw, 72px); display: flex; align-items: center; gap: 12px; font: var(--type-title-md); }
+.cover-shop .mark { width: 40px; height: 40px; background: var(--logo-on-primary) center / contain no-repeat; }
+.cover h1 { width: min-content; font: var(--type-display-lg); font-size: clamp(120px, 14.4vw, 210px); line-height: 0.82; letter-spacing: 0; }
+.cover .cover-lead { max-width: 22em; margin: 32px 0 24px; font: var(--type-body-lg); }
+.cover .button { background: var(--color-on-band); color: var(--color-band); }
+.cover .cover-words :focus-visible { outline-color: var(--color-on-band); }
+
+/* A part: its heading and what the piece is for at the left, then the piece */
+.part { box-sizing: border-box; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--spacing-lg) clamp(32px, 6vw, 88px); align-items: center; padding: clamp(64px, 8vw, 104px) max(24px, calc(50% - 560px)); }
+.part.wide { grid-template-columns: minmax(0, 1fr); }
+.part h2 { font: var(--type-display-md); letter-spacing: var(--tracking-display-md); }
+.part-words > p { max-width: 34em; margin-top: var(--spacing-md); }
+.part .built { color: var(--color-on-surface-variant); font: var(--type-body-sm); }
+.part-words .built { margin-top: var(--spacing-lg); }
+
+.shelf-part, #pill { background: var(--color-surface-variant); }
+:is(.shelf-part, #pill) code { background: var(--surface-raised); }
+/* The shelf the labels clip to */
+.shelf { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; padding-bottom: 24px; border-bottom: 16px solid var(--color-secondary); border-radius: 0 0 var(--radius-sm) var(--radius-sm); }
+.counter { display: grid; justify-items: center; padding: 48px 24px; border-radius: var(--radius-lg); background: var(--gradient-brand); }
+.counter .receipt { width: 100%; transform: rotate(-1.5deg); }
+
+/* The menu in three stills: where it starts, how far past it goes, where it settles */
+.stills { display: grid; grid-template-columns: repeat(3, minmax(0, 250px)); justify-content: space-between; gap: var(--spacing-lg); margin: 0; padding: 0; list-style: none; }
+.phone { --card: 52px; position: relative; box-sizing: border-box; height: 400px; overflow: hidden; border: 6px solid var(--color-pill); border-radius: 34px; background: var(--color-surface); font: var(--type-title-sm); }
+.phone > i { display: block; height: 110px; background: var(--color-band); }
+.phone > b { display: block; width: 74%; height: 12px; margin: 16px 0 0 20px; border-radius: 6px; background: var(--color-outline); opacity: 0.45; }
+.phone > b + b { width: 60%; }
+.phone-card { position: absolute; inset: auto 8px 8px; display: grid; align-content: start; gap: 8px; box-sizing: border-box; height: var(--card); padding: 12px 12px 0; overflow: hidden; border-radius: 24px; background: var(--surface-raised); }
+.phone-card span { display: flex; align-items: center; gap: 12px; font: var(--type-title-md); }
+.phone-card img { width: 32px; height: 32px; }
+.phone-pill { position: absolute; inset: auto 16px 16px; display: flex; align-items: center; justify-content: flex-end; box-sizing: border-box; height: 44px; padding: 0 20px; border-radius: 22px; background: var(--color-pill); color: var(--color-on-pill); }
+.still:not(.at-rest) .phone::before { content: ""; position: absolute; inset: 0; background: rgb(36 8 22 / 0.5); }
+.still.at-rest .phone-card { display: none; }
+.still.past .phone { --card: 214px; }
+.still.settled .phone { --card: 198px; }
+/* Where it will settle */
+.still.past .phone::after { content: ""; position: absolute; inset: auto 8px 204px; border-top: 2px dashed var(--color-primary); }
+.still > p { margin-top: var(--spacing-md); font: var(--type-label-md); }
+.facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--spacing-lg); max-width: 860px; margin: 0; padding: 0; list-style: none; text-wrap: pretty; }
+
+/* What to take, listed as the box is: the piece, how much it holds, and what for */
+:is(#box, #take) .this-week { justify-self: end; width: 100%; }
+.pack li { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name amount" "from from"; row-gap: 4px; }
+.pack .this-week-name { font: var(--type-title-md); }
+.pack .this-week-amount { font: var(--type-label-md); color: var(--color-on-surface-variant); }
+
+.foot { position: relative; padding: 72px max(24px, calc(50% - 560px)) 152px; overflow: hidden; background: var(--gradient-brand); color: var(--color-on-band); }
+.foot p { max-width: 25em; font: var(--type-body-lg); }
+
+@media (max-width: 899px) {
+  .part { grid-template-columns: minmax(0, 1fr); padding-inline: 16px; }
+  .part h2 { font: var(--type-display-sm); letter-spacing: var(--tracking-display-sm); }
+}
+/* Upright, and on paper: the words, then the top of the beet under them, in room of its own so no word is on a ring */
+@media (max-width: 639px), print {
+  .cover { display: flex; flex-direction: column; padding-bottom: max(248px, 54vw); }
+  .cover-words { width: auto; min-height: 0; justify-content: flex-start; padding: 88px 20px 0; }
+  .cover-shop { top: 20px; left: 20px; }
+  .cover h1 { font-size: clamp(104px, 33vw, 220px); }
+  .cover .cover-lead { margin: 24px 0 20px; font: var(--type-body-md); }
+  .cover-beet { top: auto; bottom: 0; left: 50%; width: max(560px, 120vw); transform: translate(-50%, 56%); }
+}
+@media (max-width: 480px) {
+  .pack li { grid-template-columns: minmax(0, 1fr); grid-template-areas: "name" "from" "amount"; }
+  .pack code { white-space: nowrap; }
+}
+@media (max-width: 760px) {
+  .shelf { grid-template-columns: minmax(0, 1fr); }
+  .shelf-label { max-width: none; }
+  .stills { grid-template-columns: minmax(0, 250px); justify-content: center; }
+  .facts { grid-template-columns: minmax(0, 1fr); }
+  .counter { padding: 36px 16px; }
+}
+@media (prefers-color-scheme: dark) { .phone-card { box-shadow: inset 0 0 0 1.5px var(--color-outline); } .cover-beet { background-image: url("beet-dark.svg"); } .cover .button { color: var(--color-on-primary); } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+@media print {
+  .cover, .foot, .counter, .phone { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .part { break-inside: avoid; padding-block: 32px; }
+  .button { display: none; }
+}

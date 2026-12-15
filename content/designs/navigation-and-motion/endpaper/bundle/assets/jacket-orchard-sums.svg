@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 360" width="240" height="360">
+  <!-- SPDX-License-Identifier: Apache-2.0
+     The jacket of an invented book, Orchard Sums: five windfalls in the endpaper's own comma, coming down from one bough. -->
+  <rect width="240" height="360" fill="#a9a73c"/>
+  <path d="M-10 30C60 52 130 18 250 44" fill="none" stroke="#271d23" stroke-width="9" stroke-linecap="round"/>
+  <path transform="translate(30 42) rotate(48)" d="M0 0C14-16 40-16 54 0 40 14 14 14 0 0Z" fill="#271d23"/><path transform="translate(96 34) rotate(118)" d="M0 0C14-16 40-16 54 0 40 14 14 14 0 0Z" fill="#271d23"/><path transform="translate(150 30) rotate(52)" d="M0 0C14-16 40-16 54 0 40 14 14 14 0 0Z" fill="#271d23"/><path transform="translate(206 38) rotate(110)" d="M0 0C14-16 40-16 54 0 40 14 14 14 0 0Z" fill="#271d23"/>
+  <path transform="translate(64 134) rotate(20) scale(1.35 1.35)" d="M10-6C10 10 2 22-10 28-11 28-12 26-11 25-4 18-1 11-1 3.9A10 10 0 1 1 10-6Z" fill="#45263f"/><path transform="translate(176 120) rotate(-30) scale(1.2 1.2)" d="M10-6C10 10 2 22-10 28-11 28-12 26-11 25-4 18-1 11-1 3.9A10 10 0 1 1 10-6Z" fill="#f4f5e6"/><path transform="translate(122 206) rotate(60) scale(1.5 1.5)" d="M10-6C10 10 2 22-10 28-11 28-12 26-11 25-4 18-1 11-1 3.9A10 10 0 1 1 10-6Z" fill="#45263f"/><path transform="translate(48 262) rotate(110) scale(1.25 1.25)" d="M10-6C10 10 2 22-10 28-11 28-12 26-11 25-4 18-1 11-1 3.9A10 10 0 1 1 10-6Z" fill="#f4f5e6"/><path transform="translate(186 268) rotate(-70) scale(1.4 1.4)" d="M10-6C10 10 2 22-10 28-11 28-12 26-11 25-4 18-1 11-1 3.9A10 10 0 1 1 10-6Z" fill="#45263f"/>
+  <path d="M0 318H240V360H0Z" fill="#45263f"/>
+</svg>

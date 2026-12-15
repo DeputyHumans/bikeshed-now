@@ -1,0 +1,21 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Cut Beet's receipt: a narrow strip torn off at the foot, figures of one width, the shift discount on its own line. On
+   paper it is the 80 mm of a till roll.
+   Link _design/design.css before this file. */
+
+.receipt { box-sizing: border-box; max-width: 352px; padding: 24px 24px 40px; background: var(--surface-raised); color: var(--color-on-surface); font: var(--type-body-sm); -webkit-mask: conic-gradient(from -45deg at bottom, transparent, black 1deg 89deg, transparent 90deg) 50% 100% / 16px calc(100% + 1px) repeat-x; mask: conic-gradient(from -45deg at bottom, transparent, black 1deg 89deg, transparent 90deg) 50% 100% / 16px calc(100% + 1px) repeat-x; }
+.receipt-mark { display: block; width: 48px; height: 48px; background: var(--logo) center / contain no-repeat; }
+.receipt-title { margin: 8px 0 4px; font: var(--type-headline-sm); text-wrap: balance; }
+.receipt p { margin: 0; color: var(--color-on-surface-variant); text-wrap: pretty; }
+.receipt table { width: 100%; margin: 16px 0; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.receipt :is(th, td) { padding: 8px 0; vertical-align: top; font-weight: 400; text-align: left; }
+.receipt td { padding-left: 12px; text-align: right; white-space: nowrap; }
+.receipt tbody th { font-weight: 700; }
+.receipt tbody th span { display: block; color: var(--color-on-surface-variant); font-weight: 400; }
+.receipt tfoot tr:first-child :is(th, td) { border-top: var(--rule-weight) var(--rule-style) var(--color-outline); padding-top: 12px; }
+.receipt .receipt-shift :is(th, td) { color: var(--color-secondary); font-weight: 700; }
+.receipt .receipt-total th { font: var(--type-headline-sm); vertical-align: baseline; }
+.receipt .receipt-total td { font: var(--type-headline-lg); vertical-align: baseline; }
+.receipt .receipt-next { padding-top: 12px; border-top: var(--rule-weight) var(--rule-style) var(--color-outline); color: var(--color-on-surface); font: var(--type-title-sm); }
+
+@media print { .receipt { max-width: 80mm; break-inside: avoid; -webkit-mask: none; mask: none; border: var(--rule-weight) var(--rule-style) var(--color-outline); } }

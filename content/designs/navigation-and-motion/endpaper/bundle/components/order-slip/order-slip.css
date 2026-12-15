@@ -1,0 +1,19 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Endpaper's order slip: what was ordered, what it costs and until when the shop keeps it. Narrow, like the slip tucked
+   into a book. Link _design/design.css before this file. */
+
+.order-slip { box-sizing: border-box; width: 100%; max-width: 420px; padding: var(--spacing-lg); border-radius: var(--radius-md); background: var(--surface-raised); box-shadow: var(--shadow-2); color: var(--color-on-surface); }
+.order-slip p { margin: 0; text-wrap: pretty; }
+.order-slip-title { margin: 0; color: var(--color-primary); font: var(--type-headline-lg); text-wrap: balance; }
+.order-slip .order-slip-for { margin-top: var(--spacing-xs); color: var(--color-on-surface-variant); font: var(--type-body-sm); }
+.order-slip table { width: 100%; margin-top: var(--spacing-md); border-collapse: collapse; font: var(--type-body-sm); font-variant-numeric: lining-nums tabular-nums; }
+.order-slip th, .order-slip td { padding: var(--spacing-sm) 0; text-align: left; vertical-align: baseline; }
+.order-slip :is(th, td):last-child { padding-left: var(--spacing-md); text-align: right; white-space: nowrap; }
+.order-slip thead th { color: var(--color-on-surface-variant); font: var(--type-label-md); }
+.order-slip tbody td { border-top: var(--rule-weight) var(--rule-style) var(--color-outline); }
+.order-slip tfoot :is(th, td) { border-top: 2px solid var(--color-on-surface); font: var(--type-title-md); font-variant-numeric: lining-nums tabular-nums; }
+.order-slip cite { font-style: italic; }
+.order-slip .order-slip-until { margin-top: var(--spacing-md); font: var(--type-body-sm); }
+
+@media (max-width: 480px) { .order-slip { padding: 20px; } }
+@media print { .order-slip { break-inside: avoid; box-shadow: none; border: var(--rule-weight) var(--rule-style) var(--color-outline); } }

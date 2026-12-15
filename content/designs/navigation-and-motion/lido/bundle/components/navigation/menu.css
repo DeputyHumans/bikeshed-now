@@ -1,0 +1,72 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Lido's menu: the whole page slides aside and the water was underneath it. Put everything but the menu in one
+   .push-page, with the menu straight after it. It opens on the browser's own popover, so it needs no script. Link
+   _design/design.css before this file. */
+
+:root { --push: 360px; --push-time: 380ms; --push-ease: cubic-bezier(0.6, 0, 0.4, 1); }
+:root:has(.push-menu:popover-open) { --push-time: 520ms; --push-ease: cubic-bezier(0.6, 0, 0.2, 1); }
+@media (max-width: 480px) { :root { --push: min(300px, 80vw); } }
+
+/* The page. It moves, and goes darker as it does. */
+body { overflow-x: clip; }
+.push-page { position: relative; min-height: 100vh; background: var(--color-surface); transition: transform var(--push-time) var(--push-ease); }
+.push-page::after { content: ""; position: absolute; inset: 0; z-index: 20; background: rgb(6 14 48 / 0.46); opacity: 0; pointer-events: none; transition: opacity var(--push-time) linear; }
+body:has(> .push-menu:popover-open) .push-page { transform: translateX(var(--push)); }
+body:has(> .push-menu:popover-open) .push-page::after { opacity: 1; }
+
+.push-button { display: inline-flex; align-items: center; gap: 12px; box-sizing: border-box; height: 48px; padding: 0 20px; border: 0; border-radius: var(--radius-md); background: var(--surface-raised); color: var(--color-on-surface); font: var(--type-label-lg); cursor: pointer; }
+/* Two painted lines, the page's edge and where it will go */
+.push-button::before { content: ""; width: 14px; height: 18px; border: solid var(--color-secondary); border-width: 0 3px; transition: width var(--duration-fast) var(--ease-standard); }
+.push-button:hover::before { width: 20px; }
+.push-button:hover { color: var(--color-primary); }
+.push-button:focus-visible { outline: 3px solid var(--color-on-band); outline-offset: 3px; }
+
+/* The water. Only as much of it shows as the page has uncovered, and it moves a quarter as far. */
+.push-menu {
+  position: fixed;
+  inset: 0 auto 0 0;
+  box-sizing: border-box;
+  width: var(--push);
+  height: 100vh;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  background: var(--color-water);
+  color: var(--color-on-water);
+  clip-path: inset(0 100% 0 0);
+  transition: clip-path var(--push-time) var(--push-ease), display var(--push-time) allow-discrete, overlay var(--push-time) allow-discrete;
+}
+.push-menu:popover-open { clip-path: inset(0); }
+.push-menu-water { box-sizing: border-box; display: flex; flex-direction: column; height: 100%; padding: 24px 28px 28px; overflow: hidden auto; transform: translateX(-96px); transition: transform var(--push-time) var(--push-ease); }
+.push-menu:popover-open .push-menu-water { transform: none; }
+/* The light on the bottom has the room the words leave, so none of them is ever on it */
+.push-menu-water::after { content: ""; flex: 1 0 88px; margin: 16px -28px -28px; background: url("../../assets/water.svg") 50% 0 / 480px 640px; -webkit-mask-image: linear-gradient(to bottom, transparent, black 56px); mask-image: linear-gradient(to bottom, transparent, black 56px); }
+/* The shadow of the page's edge, crossing the water with it */
+.push-menu::after { content: ""; position: absolute; inset: 0 0 0 auto; width: 44px; background: linear-gradient(to left, rgb(3 20 30 / 0.5), transparent); pointer-events: none; transform: translateX(calc(-1 * var(--push))); transition: transform var(--push-time) var(--push-ease); }
+.push-menu:popover-open::after { transform: none; }
+@starting-style {
+  .push-menu:popover-open { clip-path: inset(0 100% 0 0); }
+  .push-menu:popover-open .push-menu-water { transform: translateX(-96px); }
+  .push-menu:popover-open::after { transform: translateX(calc(-1 * var(--push))); }
+}
+
+.push-menu-head { display: flex; align-items: center; justify-content: space-between; min-height: 48px; font: var(--type-label-lg); }
+.push-menu-head p { margin: 0; text-wrap: pretty; }
+.push-menu-close { height: 48px; margin-right: -12px; padding: 0 12px; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px; cursor: pointer; }
+.push-menu-links { margin: 24px 0 0; padding: 0; list-style: none; }
+.push-menu-links a { position: relative; display: block; padding: 8px 0 16px; color: inherit; font: var(--type-headline-lg); text-decoration: none; }
+/* A lane rope is paid out under the link pointed at */
+.push-menu-links a::after { content: ""; position: absolute; inset: auto 0 4px; height: 12px; background: url("../../assets/lane-water.svg") 0 0 / 48px 12px round no-repeat; clip-path: inset(0 100% 0 0); transition: clip-path 260ms cubic-bezier(0.2, 0.7, 0.2, 1); }
+.push-menu-links a:is(:hover, :focus-visible)::after { clip-path: inset(0); }
+.push-menu :focus-visible { outline: 3px solid var(--color-on-water); outline-offset: 2px; }
+.push-menu-foot { margin: 24px 0 0; font: var(--type-body-sm); text-wrap: pretty; }
+
+@media (max-height: 560px) { .push-menu-links { margin-top: 8px; } .push-menu-links a { padding: 4px 0 12px; font: var(--type-headline-md); } }
+@media (prefers-color-scheme: dark) { .push-menu-water::after { background-image: url("../../assets/water-dark.svg"); } }
+@media (prefers-reduced-motion: reduce) {
+  .push-page, .push-page::after, .push-button::before, .push-menu, .push-menu::after, .push-menu-water, .push-menu-links a::after { transition: none; }
+}
+@media print { .push-menu, .push-button { display: none; } .push-page { transform: none !important; } }

@@ -1,0 +1,115 @@
+/* SPDX-License-Identifier: Apache-2.0
+   The layout of Endpaper's poster and nothing else: its cover, its chapters and its colophon. The components have
+   stylesheets of their own in components/. */
+
+html { scroll-behavior: smooth; scroll-padding-top: 24px; }
+body { margin: 0; background: var(--color-surface); color: var(--color-on-surface); font: var(--type-body-md); -webkit-text-size-adjust: 100%; }
+h1, h2, h3 { margin: 0; text-wrap: balance; }
+p { margin: 0; text-wrap: pretty; }
+a { color: var(--color-primary); text-underline-offset: 4px; }
+code { padding: 1px 4px; border-radius: var(--radius-sm); background: var(--color-surface-variant); font: inherit; font-weight: 600; overflow-wrap: anywhere; }
+:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 3px; }
+
+.button { display: inline-flex; align-items: center; box-sizing: border-box; min-height: 46px; padding: 0 24px; border: 0; border-radius: var(--radius-md); background: var(--color-primary); color: var(--color-on-primary); font: var(--type-label-lg); text-decoration: none; cursor: pointer; }
+.button:hover { text-decoration: underline; }
+
+/* The Contents button keeps one corner of the window, and the leaf opens from it. */
+body > .contents-button { position: fixed; top: 16px; right: 16px; z-index: 5; }
+
+/* The cover: the cloth at the left and the inside of the board at the right, its endpaper showing and the shop's bookplate
+   pasted on it. The contents page is not there until somebody opens it. */
+.cover { display: grid; grid-template-columns: minmax(0, 11fr) minmax(0, 9fr); min-height: clamp(560px, 100vh, 820px); background: var(--gradient-brand); color: var(--color-on-band); }
+.cover-words { display: flex; flex-direction: column; align-items: flex-start; box-sizing: border-box; padding: 40px 24px 48px clamp(24px, 4.7vw, 72px); }
+.cover .shop { display: flex; align-items: center; gap: 12px; font: var(--type-title-md); }
+.cover .mark { width: 40px; height: 40px; background: var(--logo-on-primary) center / contain no-repeat; }
+.cover h1 { margin: auto 0 0; font: var(--type-display-lg); font-size: clamp(72px, 11.9vw, 172px); line-height: 0.95; letter-spacing: -0.03em; }
+.cover .cover-lead { max-width: 27em; margin: 24px 0 28px; font: var(--type-body-lg); }
+.cover .cover-words > p:last-child { margin-bottom: auto; }
+.cover :focus-visible { outline-color: var(--color-on-band); }
+.cover .inside-cover { padding: calc(var(--turn-in) + 40px); background: none; }
+/* A bookplate: the shop's own label, inside a printed rule */
+.bookplate { box-sizing: border-box; display: grid; justify-items: center; gap: 12px; width: min(288px, 100%); padding: 32px 24px 28px; background: var(--surface-raised); color: var(--color-on-surface); box-shadow: 0 0 0 1px rgb(32 16 25 / 0.2), var(--shadow-2); outline: var(--rule-weight) var(--rule-style) var(--color-primary); outline-offset: -12px; text-align: center; }
+/* The block itself, large: a comma hangs under its line, so it is drawn up into the place above the words */
+.bookplate span { height: 100px; color: var(--color-primary); font: var(--type-display-lg); font-size: 320px; line-height: 0; translate: 0 -52px; }
+.bookplate b { display: block; white-space: nowrap; font: var(--type-headline-sm); color: var(--color-primary); }
+
+/* A chapter: its number, its title, and what the piece is for; then the piece */
+.chapter { box-sizing: border-box; padding: clamp(64px, 9vw, 112px) max(24px, calc(50% - 560px)); }
+.chapter.tinted { background: var(--color-surface-variant); }
+.chapter-head { display: grid; grid-template-columns: 1.1em minmax(0, 1fr) minmax(0, 1.1fr); align-items: baseline; column-gap: var(--spacing-md); margin-bottom: var(--spacing-xl); font-size: 45px; }
+.chapter-head h2 { font: var(--type-display-sm); letter-spacing: var(--tracking-display-sm); }
+.chapter-number { color: var(--color-primary); font: var(--type-display-sm); font-style: italic; }
+.chapter-head p:last-child { max-width: 34em; color: var(--color-on-surface-variant); font: var(--type-body-md); }
+.built { margin-top: var(--spacing-xl); padding-top: var(--spacing-md); border-top: var(--rule-weight) var(--rule-style) var(--color-outline); color: var(--color-on-surface-variant); font: var(--type-body-sm); }
+.tinted code { background: var(--color-surface); }
+h3 { font: var(--type-headline-sm); }
+
+.staff-pick.is-lead img { max-width: 400px; box-shadow: var(--shadow-3); }
+.also { display: grid; grid-template-columns: 1fr 1fr; gap: var(--spacing-xl); margin-top: clamp(56px, 8vw, 96px); }
+
+.evenings { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: var(--spacing-xl); align-items: center; }
+.later { margin: 0; padding: 0; list-style: none; }
+.later li { padding: 16px 0; border-top: var(--rule-weight) var(--rule-style) var(--color-outline); text-wrap: pretty; }
+.later li:last-child { border-bottom: var(--rule-weight) var(--rule-style) var(--color-outline); }
+.later b { display: block; color: var(--color-primary); font: var(--type-title-md); }
+
+/* The menu in three stills: the same leaf, held at three moments of the same two moves */
+.stills { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--spacing-lg); margin: 0; padding: 0; list-style: none; }
+.still { display: grid; grid-template-rows: 1fr auto; gap: var(--spacing-md); }
+.still .contents-leaf { box-sizing: border-box; height: 300px; overflow: hidden; }
+/* The size the leaf will reach, so a button and a strip read as the start of it */
+.still { position: relative; }
+.still::before { content: ""; position: absolute; inset: 0 0 auto; box-sizing: border-box; height: 300px; border: var(--rule-weight) dashed var(--color-outline); border-radius: var(--radius-md); }
+.still.down::before { display: none; }
+.still .contents-leaf { position: relative; }
+.still > p { padding-top: var(--spacing-sm); border-top: var(--rule-weight) var(--rule-style) var(--color-outline); font: var(--type-label-md); }
+.still .contents-close { display: inline-flex; align-items: center; }
+.still .contents-list a { font: var(--type-headline-md); }
+.still.at-rest { --leaf-across: 124px; --leaf-down: 46px; }
+.still.across { --leaf-across: 100%; --leaf-down: 46px; }
+.how { display: grid; grid-template-columns: 1fr 1fr; gap: var(--spacing-xl); margin-top: var(--spacing-xl); }
+.how p { max-width: 32em; margin-top: var(--spacing-sm); }
+.how p + p { margin-top: 20px; }
+
+.take { width: 100%; border-collapse: collapse; }
+.take :is(th, td) { padding: 16px var(--spacing-md) 16px 0; border-bottom: var(--rule-weight) var(--rule-style) var(--color-outline); text-align: left; vertical-align: baseline; }
+.take thead th { color: var(--color-on-surface-variant); font: var(--type-label-md); }
+.take tbody th { font: var(--type-headline-sm); }
+/* A path is one word: the column beside it gives way */
+.take code { white-space: nowrap; }
+
+.colophon { padding: clamp(56px, 8vw, 96px) max(24px, calc(50% - 560px)); background: var(--gradient-brand); color: var(--color-on-band); }
+.colophon p { max-width: 30em; font: var(--type-body-lg); }
+
+@media (max-width: 860px) {
+  .cover { grid-template-columns: minmax(0, 1fr); min-height: 0; }
+  .cover-words { padding: 24px 24px 0; }
+  .cover h1 { margin-top: 64px; font-size: clamp(64px, 21.4vw, 160px); }
+  .cover .cover-lead { margin: 16px 0 24px; font: var(--type-body-md); }
+  .cover .inside-cover { margin-top: 36px; padding: calc(var(--turn-in) + 32px); }
+  .chapter-head { grid-template-columns: 1.1em minmax(0, 1fr); row-gap: var(--spacing-sm); }
+  .chapter-head p:last-child { grid-column: 1 / -1; }
+  .also, .evenings, .how { grid-template-columns: minmax(0, 1fr); }
+  .stills { grid-template-columns: minmax(0, 440px); }
+  .still .contents-leaf, .still::before { height: 240px; }
+}
+@media (max-width: 379px) { .bookplate b { white-space: normal; text-wrap: balance; } }
+@media (max-width: 560px) {
+  /* The shop's name keeps clear of the button in the corner */
+  .cover .shop { max-width: calc(100% - 136px); }
+  .take thead { display: none; }
+  .take tr { display: grid; padding: 16px 0; border-bottom: var(--rule-weight) var(--rule-style) var(--color-outline); }
+  .take :is(th, td) { padding: 4px 0; border: 0; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+@media print {
+  .cover, .colophon { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .chapter { break-inside: avoid; padding-block: 32px; }
+  .button { display: none; }
+  /* One still is the menu on paper: the leaf open. */
+  .stills { display: block; }
+  .still:not(.down) { display: none; }
+  .still.down { width: 392px; }
+  .also { margin-top: 40px; }
+  .also, .how { grid-template-columns: 1fr 1fr; break-inside: avoid; }
+}

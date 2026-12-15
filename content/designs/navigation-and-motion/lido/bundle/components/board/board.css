@@ -1,0 +1,19 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Lido's board: the sign by the gate, hung between two posts. One large figure, when it was read, and three short facts.
+   Link _design/design.css before this file. */
+
+.board { position: relative; box-sizing: border-box; max-width: 620px; margin: 0 24px 44px; padding: 36px 40px; border-radius: var(--radius-sm); background: var(--gradient-brand); color: var(--color-on-band); }
+/* The posts it is bolted to, longer than the board at both ends, and a painted line just inside its edge */
+.board::before { content: ""; position: absolute; inset: -20px -10px -44px; border: solid var(--color-on-surface-variant); border-width: 0 10px; pointer-events: none; }
+.board::after { content: ""; position: absolute; inset: 12px; border: 2px solid; border-radius: inherit; opacity: 0.9; pointer-events: none; }
+.board p, .board dl, .board dd { margin: 0; text-wrap: pretty; }
+.board-title { margin: 0; font: var(--type-headline-md); text-wrap: balance; }
+.board .board-figure { display: flex; align-items: flex-start; margin: 12px 0 4px; font: var(--type-display-lg); font-size: clamp(120px, 17vw, 208px); line-height: 0.95; letter-spacing: -0.03em; }
+.board-figure span { margin: 0.16em 0 0 0.12em; font-size: 0.34em; line-height: 1; letter-spacing: 0; }
+.board .board-when { font: var(--type-body-lg); }
+.board .board-facts { display: grid; gap: 0; margin-top: 24px; }
+.board-facts div { display: grid; grid-template-columns: 7.5em minmax(0, 1fr); gap: var(--spacing-md); padding: 12px 0; border-top: 2px solid; }
+.board-facts dt { font: var(--type-title-md); }
+
+@media (max-width: 480px) { .board { margin-inline: 12px; padding: 28px 28px 24px; } .board::before { inset-inline: -8px; border-width: 0 8px; } .board-facts div { grid-template-columns: 6em minmax(0, 1fr); } }
+@media print { .board { break-inside: avoid; print-color-adjust: exact; -webkit-print-color-adjust: exact; } }

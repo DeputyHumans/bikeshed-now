@@ -1,0 +1,67 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- The season ring on a page of its own: copy the section, with season-ring.css and the slices it shows from assets/. Months run clockwise from the top, 25 degrees each. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Season ring</title>
+<link rel="stylesheet" href="../../_design/design.css">
+<link rel="stylesheet" href="season-ring.css">
+<style>
+  body { box-sizing: border-box; margin: 0; padding: 32px; background: var(--color-surface); color: var(--color-on-surface); font: var(--type-body-md); }
+  h1, h2, h3 { text-wrap: balance; }
+  p { text-wrap: pretty; }
+</style>
+</head>
+<body>
+<section class="season">
+  <svg class="season-ring" viewBox="0 0 480 480" role="img" aria-label="A ring for each crop, filled in the months it is in season. The list beside it says the same in words.">
+    <path class="season-track" d="M248.0 44.2A196 196 0 1 1 66.4 149.0"/>
+    <path class="season-run is-apple" d="M249.1 435.8A196 196 0 0 1 66.4 149.0"/>
+    <text class="season-name" x="228" y="49">Apples</text>
+    <path class="season-track" d="M248.0 66.2A174 174 0 1 1 85.5 160.0"/>
+    <path class="season-run is-squash" d="M173.0 400.6A174 174 0 0 1 85.5 160.0"/>
+    <text class="season-name" x="228" y="71">Squash</text>
+    <path class="season-track" d="M248.0 88.2A152 152 0 1 1 104.5 171.0"/>
+    <path class="season-run is-leek" d="M248.0 88.2A152 152 0 0 1 384.5 193.0"/>
+    <path class="season-run is-leek" d="M180.6 379.9A152 152 0 0 1 104.5 171.0"/>
+    <text class="season-name" x="228" y="93">Leeks</text>
+    <path class="season-track" d="M248.0 110.2A130 130 0 1 1 123.6 182.0"/>
+    <path class="season-run is-carrot" d="M248.0 110.2A130 130 0 0 1 334.3 150.5"/>
+    <path class="season-run is-carrot" d="M341.7 321.0A130 130 0 0 1 123.6 182.0"/>
+    <text class="season-name" x="228" y="115">Carrots</text>
+    <path class="season-track" d="M248.0 132.3A108 108 0 1 1 142.7 193.1"/>
+    <path class="season-run is-beet" d="M323.6 308.3A108 108 0 0 1 132.0 238.6"/>
+    <text class="season-name" x="228" y="137">Beets</text>
+    <path class="season-track" d="M248.0 154.4A86 86 0 1 1 161.8 204.1"/>
+    <path class="season-run is-radish" d="M324.8 225.6A86 86 0 0 1 289.7 310.2"/>
+    <path class="season-run is-radish" d="M203.2 317.7A86 86 0 0 1 154.0 240.5"/>
+    <text class="season-name" x="228" y="159">Radishes</text>
+    <text class="season-month" x="286.1" y="30.2">Jan</text>
+    <text class="season-month is-right" x="369.7" y="70.5">Feb</text>
+    <text class="season-month is-right" x="428.9" y="143.4">Mar</text>
+    <text class="season-month is-right" x="452.8" y="235.4">Apr</text>
+    <text class="season-month is-right" x="436.8" y="329.2">May</text>
+    <text class="season-month is-right" x="383.9" y="407.2">Jun</text>
+    <text class="season-month is-right" x="304.1" y="454.8">Jul</text>
+    <text class="season-month" x="212.2" y="463.1">Aug</text>
+    <text class="season-month is-left" x="125.6" y="430.5">Sep</text>
+    <text class="season-month is-left" x="60.4" y="363.2">Oct</text>
+    <text class="season-month is-left" x="28.8" y="273.7">Nov</text>
+    <text class="season-month is-left" x="36.9" y="178.8">Dec</text>
+  </svg>
+  <div class="season-words">
+    <h2 class="season-title">In season near Tansy Street</h2>
+    <ul>
+      <li><img src="../../assets/cut-apple.svg" alt="" width="40" height="40"><b>Apples</b> <span>August to December</span></li>
+      <li><img src="../../assets/cut-squash.svg" alt="" width="40" height="40"><b>Squash</b> <span>September to December</span></li>
+      <li><img src="../../assets/cut-leek.svg" alt="" width="40" height="40"><b>Leeks</b> <span>September to March</span></li>
+      <li><img src="../../assets/cut-carrot.svg" alt="" width="40" height="40"><b>Carrots</b> <span>June to February</span></li>
+      <li><img src="../../assets/cut-beet.svg" alt="" width="40" height="40"><b>Beets</b> <span>June to November</span></li>
+      <li><img src="../../assets/cut-radish.svg" alt="" width="40" height="40"><b>Radishes</b> <span>April to June and September to November</span></li>
+    </ul>
+  </div>
+</section>
+</body>
+</html>

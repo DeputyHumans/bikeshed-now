@@ -1,0 +1,31 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Cut Beet's season ring: the year goes around clockwise from the top, a ring to each crop, filled in the months it is in
+   season, and the same facts in words beside it. Link _design/design.css before this file. */
+
+.season { display: grid; grid-template-columns: minmax(0, 480px) minmax(260px, 1fr); gap: var(--spacing-lg) clamp(32px, 6vw, 80px); align-items: center; }
+.season-ring { display: block; width: 100%; height: auto; overflow: visible; }
+.season-track, .season-run { fill: none; stroke-width: 16; stroke-linecap: round; }
+.season-track { stroke: var(--color-surface-variant); }
+/* Each ring has its vegetable's own colour, the same by day and by night */
+.season-run { stroke: #d8356c; }
+.season-run.is-apple { stroke: #b3261e; }
+.season-run.is-squash { stroke: #e0a22c; }
+.season-run.is-leek { stroke: #6a9c3c; }
+.season-run.is-carrot { stroke: #e2741c; }
+.season-run.is-radish { stroke: #ee86ac; }
+.season-ring text { fill: var(--color-on-surface); font: var(--type-label-md); font-size: 15px; }
+.season-name { text-anchor: end; }
+/* A month's name starts at the ring on the right and ends at it on the left */
+.season-month { text-anchor: middle; fill: var(--color-on-surface-variant) !important; }
+.season-month.is-right { text-anchor: start; }
+.season-month.is-left { text-anchor: end; }
+.season-title { margin: 0 0 var(--spacing-sm); font: var(--type-headline-sm); text-wrap: balance; }
+.season-words ul { margin: 0; padding: 0; list-style: none; }
+.season-words li { display: grid; grid-template-columns: 40px 5.2em minmax(0, 1fr); align-items: center; gap: 12px; padding: 8px 0; }
+.season-words b { font: var(--type-title-md); }
+.season-words span { color: var(--color-on-surface-variant); text-wrap: pretty; }
+
+@media (max-width: 820px) { .season { grid-template-columns: minmax(0, 1fr); } .season-ring { max-width: 480px; } }
+@media (max-width: 480px) { .season-ring text { font-size: 19px; } .season-words li { grid-template-columns: 36px 4.6em minmax(0, 1fr); gap: 12px; } }
+/* On paper the words stay beside the ring, so the two fit under their heading. */
+@media print { .season { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--spacing-lg); break-inside: avoid; print-color-adjust: exact; -webkit-print-color-adjust: exact; } }

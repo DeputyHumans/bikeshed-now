@@ -1,0 +1,17 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Cut Beet's weekly box: a slice beside each line, what it is, how much, and whose field it came out of.
+   Link _design/design.css before this file. */
+
+.this-week { box-sizing: border-box; max-width: 620px; padding: 24px 28px 28px; border-radius: var(--radius-lg); background: var(--surface-raised); box-shadow: var(--shadow-1); }
+.this-week-title { margin: 0 0 8px; font: var(--type-headline-sm); text-wrap: balance; }
+.this-week ul { margin: 0; padding: 0; list-style: none; }
+.this-week li { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; grid-template-areas: "cut name amount" "cut from from"; align-items: center; gap: 0 16px; padding: 12px 0; }
+.this-week li + li { border-top: var(--rule-weight) var(--rule-style) var(--color-surface-variant); }
+.this-week img { grid-area: cut; }
+.this-week-name { grid-area: name; align-self: end; font: var(--type-title-lg); }
+.this-week-amount { grid-area: amount; align-self: end; font: var(--type-title-md); font-variant-numeric: tabular-nums; }
+.this-week-from { grid-area: from; align-self: start; color: var(--color-on-surface-variant); font: var(--type-body-sm); }
+.this-week-pickup { margin: 16px 0 0; padding: 16px 20px; border-radius: var(--radius-md); background: var(--color-surface-variant); text-wrap: pretty; }
+
+@media (max-width: 480px) { .this-week { padding: 24px 20px 20px; } .this-week li { column-gap: 12px; } .this-week-name { font: var(--type-title-md); } }
+@media print { .this-week { break-inside: avoid; box-shadow: none; border: var(--rule-weight) var(--rule-style) var(--color-outline); } }

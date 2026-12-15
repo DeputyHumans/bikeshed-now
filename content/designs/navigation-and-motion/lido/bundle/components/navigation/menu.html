@@ -1,0 +1,41 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Lido's menu on a page of its own: copy the nav, with menu.css and menu.js, and wrap everything else in one .push-page. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Menu</title>
+<link rel="stylesheet" href="../../_design/design.css">
+<link rel="stylesheet" href="menu.css">
+<style>
+  body { box-sizing: border-box; margin: 0; color: var(--color-on-surface); font: var(--type-body-md); }
+  h1, h2, h3 { text-wrap: balance; }
+  p { text-wrap: pretty; }
+</style>
+</head>
+<body>
+<div class="push-page" style="padding: 24px; box-sizing: border-box;">
+<button class="push-button" type="button" popovertarget="menu">Menu</button>
+<p>Everything on the page goes in here. Choose Menu, then press Escape.</p>
+</div>
+
+<nav class="push-menu" id="menu" popover aria-label="Menu">
+  <div class="push-menu-water">
+    <div class="push-menu-head">
+      <p>Merrow Bay Lido</p>
+      <button class="push-menu-close" type="button" popovertarget="menu" popovertargetaction="hide">Close</button>
+    </div>
+    <ul class="push-menu-links">
+      <li><a href="#hours">Opening hours</a></li>
+      <li><a href="#passes">Passes</a></li>
+      <li><a href="#lessons">Lessons</a></li>
+      <li><a href="#cafe">The café</a></li>
+      <li><a href="#getting-here">Getting here</a></li>
+    </ul>
+    <p class="push-menu-foot"><b>64°F</b> at 6 am, flat calm. Open until 8 pm.</p>
+  </div>
+</nav>
+<script src="menu.js"></script>
+</body>
+</html>

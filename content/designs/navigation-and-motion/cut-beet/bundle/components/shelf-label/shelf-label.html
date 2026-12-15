@@ -1,0 +1,26 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- A shelf label on a page of its own: copy the article, with shelf-label.css and its slice from assets/. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shelf label</title>
+<link rel="stylesheet" href="../../_design/design.css">
+<link rel="stylesheet" href="shelf-label.css">
+<style>
+  body { box-sizing: border-box; margin: 0; padding: 32px; background: var(--color-surface); color: var(--color-on-surface); font: var(--type-body-md); }
+  h1, h2, h3 { text-wrap: balance; }
+  p { text-wrap: pretty; }
+</style>
+</head>
+<body>
+<article class="shelf-label">
+  <img src="../../assets/cut-beet.svg" alt="" width="148" height="148">
+  <h2 class="shelf-label-name">Chioggia beets</h2>
+  <p class="shelf-label-price"><b>$2.50</b> a lb</p>
+  <p class="shelf-label-guest">$2.95 for guests</p>
+  <p class="shelf-label-from">Long Row Farm, 18 miles north</p>
+</article>
+</body>
+</html>

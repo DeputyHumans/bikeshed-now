@@ -1,0 +1,181 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Lido's poster: how an outdoor pool's pages are built in it. Every component here is a folder in components/. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lido, shown by Merrow Bay Lido</title>
+<meta name="description" content="How an open-air pool's board, timetable and season passes are built in the Lido design system.">
+<link rel="stylesheet" href="_design/design.css">
+<link rel="stylesheet" href="components/navigation/menu.css">
+<link rel="stylesheet" href="components/doors/doors.css">
+<link rel="stylesheet" href="components/board/board.css">
+<link rel="stylesheet" href="components/timetable/timetable.css">
+<link rel="stylesheet" href="components/season-pass/season-pass.css">
+<link rel="stylesheet" href="assets/poster.css">
+<script src="components/navigation/menu.js" defer></script>
+</head>
+<body>
+<div class="push-page">
+<header class="bar">
+  <button class="push-button" type="button" popovertarget="menu">Menu</button>
+  <p><span class="mark" aria-hidden="true"></span> Merrow Bay Lido</p>
+</header>
+
+<main>
+<section class="cover" id="top">
+  <div class="cover-words">
+    <h1>Lido</h1>
+    <p class="cover-lead">For an open-air pool’s season passes, timetables and daily board, painted as plainly as its doors.</p>
+    <p><a class="button" href="#week">See this week’s swims</a></p>
+  </div>
+  <div class="doors" aria-hidden="true"><i class="door is-coral"></i><i class="door is-yellow is-taken"></i><i class="door is-blue"></i><i class="door is-coral"></i></div>
+  <div class="cover-pool" aria-hidden="true"></div>
+</section>
+
+<section class="part" id="board">
+  <div class="part-words">
+    <h2>The board by the gate</h2>
+    <p>One figure is the reason people look, so it is the size of a hand. The rest is three short facts, in the order a swimmer asks for them.</p>
+    <p class="built">From <code>components/board</code></p>
+  </div>
+  <section class="board">
+    <h3 class="board-title">Today at the pool</h3>
+    <p class="board-figure">64<span>°F</span></p>
+    <p class="board-when">In the water at 6 am, flat calm</p>
+    <dl class="board-facts">
+      <div><dt>Air</dt><dd>71°F by noon</dd></div>
+      <div><dt>Lanes</dt><dd>Six, until 9 am</dd></div>
+      <div><dt>Lifeguards</dt><dd>On from 6 am to 8 pm</dd></div>
+    </dl>
+  </section>
+</section>
+
+<section class="part wide" id="week">
+  <div class="part-words">
+    <h2>The week, lane by lane</h2>
+    <p>Each time of day is a lane and each session floats in it, with a rope between this lane and the next. The colour says what kind of session it is, and the words say it too.</p>
+  </div>
+  <table class="timetable">
+    <caption>The week from May 25</caption>
+    <thead><tr><th scope="col">From</th><th scope="col">Mon</th><th scope="col">Tue</th><th scope="col">Wed</th><th scope="col">Thu</th><th scope="col">Fri</th><th scope="col">Sat</th><th scope="col">Sun</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">6 am</th><td colspan="5" data-days="Monday to Friday"><span class="is-lanes">Lane swim</span></td><td colspan="2" data-days="Saturday and Sunday"><span class="is-lanes">Lane swim, slow lanes only</span></td></tr>
+      <tr><th scope="row">9 am</th><td colspan="3" data-days="Monday to Wednesday"><span class="is-open">Open swim</span></td><td colspan="2" data-days="Thursday and Friday"><span class="is-lessons">Lessons, steps end</span></td><td colspan="2" data-days="Saturday and Sunday"><span class="is-open">Open swim</span></td></tr>
+      <tr><th scope="row">12 pm</th><td colspan="7" data-days="Every day"><span class="is-open">Open swim</span></td></tr>
+      <tr><th scope="row">4 pm</th><td colspan="4" data-days="Monday to Thursday"><span class="is-lessons">After-school lessons</span></td><td colspan="3" data-days="Friday to Sunday"><span class="is-open">Open swim</span></td></tr>
+      <tr><th scope="row">6:30 pm</th><td colspan="1" data-days="Monday"><span class="is-club">Club</span></td><td colspan="1" data-days="Tuesday"><span class="is-lanes">Lanes</span></td><td colspan="1" data-days="Wednesday"><span class="is-club">Club</span></td><td colspan="2" data-days="Thursday and Friday"><span class="is-lanes">Lane swim</span></td><td colspan="2" data-days="Saturday and Sunday"><span class="is-closed">Closed at 6 pm</span></td></tr>
+    </tbody>
+  </table>
+  <p class="built">From <code>components/timetable</code>. On a phone each lane becomes a short list.</p>
+</section>
+
+<section class="part passes" id="passes">
+  <div class="part-words">
+    <h2>A pass is a door with your number on it</h2>
+    <p>The door’s colour is the kind of pass, so whoever is on the gate can tell from a few yards away.</p>
+    <table class="prices">
+      <thead><tr><th scope="col">Season pass</th><th scope="col">Price</th></tr></thead>
+      <tbody>
+        <tr><td>Adult, every session</td><td>$148.00</td></tr>
+        <tr><td>Under 16, every session</td><td>$62.00</td></tr>
+        <tr><td>Early swimmer, 6 to 9 am</td><td>$96.00</td></tr>
+      </tbody>
+    </table>
+    <p class="built">From <code>components/season-pass</code></p>
+  </div>
+  <div class="pile">
+    <article class="season-pass is-blue">
+      <p class="season-pass-number">31</p>
+      <div>
+        <h3 class="season-pass-who">Bashir Cole</h3>
+        <p>Early swimmer, 6 to 9 am</p>
+        <p class="season-pass-when">May 23 to September 13, 2026</p>
+      </div>
+    </article>
+    <article class="season-pass is-yellow">
+      <p class="season-pass-number">377</p>
+      <div>
+        <h3 class="season-pass-who">Iris Quist</h3>
+        <p>Under 16, every session</p>
+        <p class="season-pass-when">May 23 to September 13, 2026</p>
+      </div>
+    </article>
+    <article class="season-pass is-coral">
+      <p class="season-pass-number">214</p>
+      <div>
+        <h3 class="season-pass-who">Ada Quist</h3>
+        <p>Adult, every session</p>
+        <p class="season-pass-when">May 23 to September 13, 2026</p>
+      </div>
+    </article>
+  </div>
+</section>
+
+<section class="part under" id="aside">
+  <div class="part-words">
+    <h2>The page goes aside</h2>
+    <p>The menu is not laid over the page. It was under it, like the water, and the page slides off it like a door on a rail.</p>
+  </div>
+  <figure class="halfway">
+    <div class="halfway-frame" aria-hidden="true">
+      <div class="halfway-water"><span>The board</span><span>The week</span><span>Passes</span></div>
+      <div class="halfway-page">
+        <b>Lido</b>
+        <div class="doors"><i class="door is-coral"></i><i class="door is-yellow is-taken"></i><i class="door is-blue"></i></div>
+        <div class="cover-pool"></div>
+      </div>
+    </div>
+    <figcaption>Halfway, a quarter of a second in</figcaption>
+  </figure>
+  <ul class="facts">
+    <li><b>The page</b> goes 360 px in 520 ms and darkens as it goes. On a phone it goes 300 px and leaves a strip to tap.</li>
+    <li><b>The water</b> moves 96 px in the same time, which is what puts it underneath.</li>
+    <li><b>With no script</b> it opens, closes on Escape or a tap on the page, and comes back.</li>
+    <li><b>With its script</b> the Tab key stays in the menu, and a finger can push the page back.</li>
+  </ul>
+  <p><button class="button" type="button" popovertarget="menu">Open the menu</button></p>
+  <p class="built">From <code>components/navigation</code>. Reduced motion puts the page aside at once.</p>
+</section>
+
+<section class="part wide" id="pieces">
+  <div class="part-words">
+    <h2>What to take</h2>
+    <p>Each piece is a folder with its markup and its styles. Copy the folder, keep <code>assets/</code> beside it, and link the design’s stylesheet first.</p>
+  </div>
+  <dl class="pieces">
+    <div><dt><code>components/navigation</code></dt><dd>For a site’s menu. Everything but the menu goes in one wrapper, because the wrapper is what moves.</dd></div>
+    <div><dt><code>components/doors</code></dt><dd>For a cover or the foot of a page. Keep the three colours in order; one door may have somebody behind it.</dd></div>
+    <div><dt><code>components/board</code></dt><dd>For the one figure people check daily.</dd></div>
+    <div><dt><code>components/timetable</code></dt><dd>For a week of sessions, up to six lanes.</dd></div>
+    <div><dt><code>components/season-pass</code></dt><dd>For a pass, a locker tag or a swimmer’s number.</dd></div>
+    <div><dt><code>assets/water.svg</code></dt><dd>For a large area with no words on it. It repeats every 480 by 640 px.</dd></div>
+  </dl>
+</section>
+</main>
+
+<footer class="foot">
+  <p>Merrow Bay Lido is invented. Set in Bikeshed Lido Display and Bikeshed Lido Text, from Hammersmith One and Wix Madefor Text.</p>
+  <div class="doors" aria-hidden="true"><i class="door is-coral"></i><i class="door is-yellow"></i><i class="door is-blue"></i><i class="door is-coral"></i><i class="door is-yellow"></i><i class="door is-blue"></i><i class="door is-coral"></i><i class="door is-yellow"></i><i class="door is-blue"></i><i class="door is-coral"></i><i class="door is-yellow"></i><i class="door is-blue"></i></div>
+</footer>
+</div>
+
+<nav class="push-menu" id="menu" popover aria-label="Menu">
+  <div class="push-menu-water">
+    <div class="push-menu-head">
+      <p>Merrow Bay Lido</p>
+      <button class="push-menu-close" type="button" popovertarget="menu" popovertargetaction="hide">Close</button>
+    </div>
+    <ul class="push-menu-links">
+      <li><a href="#board">The board</a></li>
+      <li><a href="#week">The week</a></li>
+      <li><a href="#passes">Passes</a></li>
+      <li><a href="#aside">This menu</a></li>
+      <li><a href="#pieces">What to take</a></li>
+    </ul>
+    <p class="push-menu-foot"><b>64°F</b> at 6 am, flat calm. Open until 8 pm.</p>
+  </div>
+</nav>
+</body>
+</html>

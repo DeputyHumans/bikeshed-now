@@ -1,0 +1,33 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- An order slip on a page of its own: copy the article, with order-slip.css. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Order slip</title>
+<link rel="stylesheet" href="../../_design/design.css">
+<link rel="stylesheet" href="order-slip.css">
+<style>
+  body { box-sizing: border-box; margin: 0; padding: 32px; background: var(--color-surface-variant); color: var(--color-on-surface); font: var(--type-body-md); }
+  h1, h2, h3 { text-wrap: balance; }
+  p { text-wrap: pretty; }
+</style>
+</head>
+<body>
+<article class="order-slip">
+  <h2 class="order-slip-title">Ready to collect</h2>
+  <p class="order-slip-for">Order 2217, for M. Okafor</p>
+  <table>
+    <thead><tr><th scope="col">Book</th><th scope="col">Price</th></tr></thead>
+    <tbody>
+      <tr><td><cite>The Salt Almanac</cite>, hardback</td><td>$27.00</td></tr>
+      <tr><td><cite>A Notebook of Fog</cite>, paperback</td><td>$16.50</td></tr>
+      <tr><td><cite>Orchard Sums</cite>, paperback</td><td>$18.00</td></tr>
+    </tbody>
+    <tfoot><tr><th scope="row">To pay at the till</th><td>$61.50</td></tr></tfoot>
+  </table>
+  <p class="order-slip-until">We keep it for 14 days, until April 2.</p>
+</article>
+</body>
+</html>

@@ -1,0 +1,24 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Endpaper's staff pick: a jacket, the book, why, and who says so. Add is-lead for the one large pick of a page.
+   Link _design/design.css before this file. */
+
+.staff-pick { display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: var(--spacing-lg); align-items: start; }
+.staff-pick img { display: block; width: 100%; height: auto; box-shadow: var(--shadow-2); }
+.staff-pick p { margin: 0; text-wrap: pretty; }
+.staff-pick-title { margin: 0; font: var(--type-headline-md); text-wrap: balance; }
+.staff-pick-title cite { font-style: italic; }
+.staff-pick .staff-pick-book { margin-top: var(--spacing-xs); color: var(--color-on-surface-variant); font: var(--type-body-sm); }
+.staff-pick .staff-pick-why { max-width: 34em; margin-top: var(--spacing-md); font: var(--type-body-md); }
+.staff-pick .staff-pick-who { margin-top: var(--spacing-md); color: var(--color-tertiary); font: var(--type-title-md); }
+
+.staff-pick.is-lead { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--spacing-xl); align-items: center; }
+.staff-pick.is-lead .staff-pick-title { font: var(--type-display-md); letter-spacing: var(--tracking-display-md); }
+.staff-pick.is-lead .staff-pick-why { font: var(--type-body-lg); }
+
+@media (max-width: 640px) {
+  .staff-pick { grid-template-columns: 96px minmax(0, 1fr); gap: 20px; }
+  .staff-pick.is-lead { grid-template-columns: minmax(0, 1fr); gap: var(--spacing-lg); }
+  .staff-pick.is-lead img { width: min(240px, 70%); }
+  .staff-pick.is-lead .staff-pick-title { font: var(--type-display-sm); }
+}
+@media print { .staff-pick { break-inside: avoid; } .staff-pick.is-lead img { max-width: 220px; } .staff-pick img { box-shadow: none; } }

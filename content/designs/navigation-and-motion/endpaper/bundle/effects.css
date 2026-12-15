@@ -1,0 +1,85 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Endpaper's effects (SPEC §25):
+   - every cover is greengage bookcloth, its weave two sets of fine threads, a little darker toward its edges
+     (`--gradient-brand`, `--gradient-accent`); by night the same cloth in lamplight;
+   - the desk under every sheet is the inside of a book's cover: the cloth turned in over all four edges and the paper
+     pasted between them (`--gradient-surface`);
+   - a cover's top-right corner is turned back to show the block-printed endpaper behind it (`--pattern`), and the block's
+     comma and its mirror sit in the rule under a title (`--ornament`);
+   - a leaf lies on the desk with one soft shadow; every other edge is a fine rule;
+   - one page settles as a section arrives, and nothing moves after it. */
+
+:root {
+  --shadow-1: none;
+  --shadow-2: 0 1px 2px rgb(32 16 25 / 0.14), 0 6px 16px rgb(32 16 25 / 0.08);
+  --shadow-3: 0 2px 4px rgb(32 16 25 / 0.16), 0 18px 40px rgb(32 16 25 / 0.2);
+
+  --rule-weight: 1px;
+  --rule-style: solid;
+  --display-case: none;
+  --initial-letter: 2;
+
+  /* The cloth: greengage, its weft and warp drawn 1 px in 3 and faint, so they read as cloth and never as a grid, its edges a shade darker */
+  --gradient-brand:
+    repeating-linear-gradient(0deg, rgb(32 16 25 / 0.03) 0 1px, rgb(32 16 25 / 0) 1px 3px),
+    repeating-linear-gradient(90deg, rgb(250 251 242 / 0.04) 0 1px, rgb(250 251 242 / 0) 1px 3px),
+    radial-gradient(130% 120% at 36% 38%, rgb(32 16 25 / 0) 45%, rgb(32 16 25 / 0.1) 100%),
+    linear-gradient(#a9a73c, #a9a73c);
+  --gradient-accent:
+    repeating-linear-gradient(0deg, rgb(32 16 25 / 0.03) 0 1px, rgb(32 16 25 / 0) 1px 3px),
+    repeating-linear-gradient(90deg, rgb(250 251 242 / 0.04) 0 1px, rgb(250 251 242 / 0) 1px 3px),
+    radial-gradient(130% 120% at 50% 34%, rgb(32 16 25 / 0) 45%, rgb(32 16 25 / 0.1) 100%),
+    linear-gradient(#a9a73c, #a9a73c);
+  /* The inside of the cover: the cloth turned in over each edge, a shadow where the pasted paper starts */
+  --gradient-surface:
+    linear-gradient(90deg, #a9a73c 0 18px, #85832c 18px 20px, rgb(169 167 60 / 0) 20px),
+    linear-gradient(270deg, #a9a73c 0 18px, #85832c 18px 20px, rgb(169 167 60 / 0) 20px),
+    linear-gradient(180deg, #a9a73c 0 18px, #85832c 18px 20px, rgb(169 167 60 / 0) 20px),
+    linear-gradient(0deg, #a9a73c 0 18px, #85832c 18px 20px, var(--color-surface-variant) 20px);
+  --surface-raised: #fafbf2;
+
+  --logo: url("logo/endpaper.svg");
+  --logo-dark: url("graphics/endpaper-dark.svg");
+  --logo-on-primary: url("graphics/endpaper-on-primary.svg");
+  --pattern: url("graphics/turned-corner.svg");
+  --ornament: url("graphics/comma-rule.svg");
+
+  --motion-enter: bs-page-settles 420ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  --motion-ambient: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --shadow-2: 0 1px 2px rgb(8 4 6 / 0.5), 0 6px 16px rgb(8 4 6 / 0.35);
+    --shadow-3: 0 2px 4px rgb(8 4 6 / 0.5), 0 18px 40px rgb(8 4 6 / 0.5);
+
+    /* By lamplight the cloth goes deep, and pale type reads on it */
+    --gradient-brand:
+      repeating-linear-gradient(0deg, rgb(12 6 9 / 0.1) 0 1px, rgb(12 6 9 / 0) 1px 3px),
+      repeating-linear-gradient(90deg, rgb(12 6 9 / 0.05) 0 1px, rgb(12 6 9 / 0) 1px 3px),
+      radial-gradient(130% 120% at 36% 38%, rgb(12 6 9 / 0) 45%, rgb(12 6 9 / 0.22) 100%),
+      linear-gradient(#5b5c1c, #5b5c1c);
+    --gradient-accent:
+      repeating-linear-gradient(0deg, rgb(12 6 9 / 0.1) 0 1px, rgb(12 6 9 / 0) 1px 3px),
+      repeating-linear-gradient(90deg, rgb(12 6 9 / 0.05) 0 1px, rgb(12 6 9 / 0) 1px 3px),
+      radial-gradient(130% 120% at 50% 34%, rgb(12 6 9 / 0) 45%, rgb(12 6 9 / 0.22) 100%),
+      linear-gradient(#5b5c1c, #5b5c1c);
+    --gradient-surface:
+      linear-gradient(90deg, #5b5c1c 0 18px, #3d3e11 18px 20px, rgb(91 92 28 / 0) 20px),
+      linear-gradient(270deg, #5b5c1c 0 18px, #3d3e11 18px 20px, rgb(91 92 28 / 0) 20px),
+      linear-gradient(180deg, #5b5c1c 0 18px, #3d3e11 18px 20px, rgb(91 92 28 / 0) 20px),
+      linear-gradient(0deg, #5b5c1c 0 18px, #3d3e11 18px 20px, var(--color-surface) 20px);
+    --surface-raised: #2b1f25;
+
+    --logo: url("graphics/endpaper-dark.svg");
+    --logo-on-primary: url("graphics/endpaper-dark.svg");
+    --pattern: url("graphics/turned-corner-dark.svg");
+    --ornament: url("graphics/comma-rule-dark.svg");
+  }
+}
+
+/* A section arrives as a page laid down: a short fade and a small settle */
+@keyframes bs-page-settles {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}

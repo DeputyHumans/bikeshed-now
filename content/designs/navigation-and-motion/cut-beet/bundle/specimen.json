@@ -1,0 +1,17 @@
+{
+  "$comment": "SPDX-License-Identifier: Apache-2.0",
+  "business": "Tansy Street Food Co-op",
+  "tagline": "A grocery store owned by the people who shop in it.",
+  "headline": "This week’s box has the striped beets in it",
+  "paragraph": "Long Row Farm pulled the Chioggia beets on Monday, so everybody gets two pounds. Leeks are back, the apples are the sharp ones, and there are six things in all. Pick up on Thursday from 3 to 7 pm, and bring last week’s crate.",
+  "quote": "I joined for the bread. I stayed because I know who grew the carrots.",
+  "figure": "$41.75",
+  "figureLabel": "Your order, ready Thursday",
+  "cta": "See this week’s box",
+  "items": [
+    { "label": "Weekly box, half share", "amount": "$28.00" },
+    { "label": "Eggs, one dozen", "amount": "$6.50" },
+    { "label": "Seeded loaf", "amount": "$7.25" }
+  ],
+  "total": "$41.75"
+}

@@ -1,0 +1,234 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Cut Beet's poster: how a food co-op's pages are built in it. Every component here is a folder in components/. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cut Beet, shown by Tansy Street Food Co-op</title>
+<meta name="description" content="How a food co-op's weekly box, season chart, shelf labels and receipts are built in the Cut Beet design system.">
+<link rel="stylesheet" href="_design/design.css">
+<link rel="stylesheet" href="components/navigation/menu.css">
+<link rel="stylesheet" href="components/this-week/this-week.css">
+<link rel="stylesheet" href="components/season-ring/season-ring.css">
+<link rel="stylesheet" href="components/shelf-label/shelf-label.css">
+<link rel="stylesheet" href="components/receipt/receipt.css">
+<link rel="stylesheet" href="assets/poster.css">
+<script src="components/navigation/menu.js" defer></script>
+</head>
+<body>
+<main>
+<section class="cover" id="top">
+  <div class="cover-beet" aria-hidden="true"></div>
+  <div class="cover-words">
+    <p class="cover-shop"><span class="mark" aria-hidden="true"></span> Tansy Street Food Co-op</p>
+    <h1>Cut Beet</h1>
+    <p class="cover-lead">For a food co-op’s weekly box, receipts and member app, where everything is shown by its first slice.</p>
+    <p><a class="button" href="#box">See this week’s box</a></p>
+  </div>
+</section>
+
+<section class="part wide" id="pill">
+  <div class="part-words">
+    <h2>A menu where the thumb is</h2>
+    <p>The pill at the foot of this page never moves. The card grows up out of it, goes a little past its height, and settles; the same thumb closes it without reaching.</p>
+  </div>
+  <ol class="stills">
+    <li class="still at-rest">
+      <div class="phone" aria-hidden="true"><i></i><b></b><b></b><b></b><div class="phone-card"><span><img src="assets/cut-beet.svg" alt="">This week’s box</span><span><img src="assets/cut-leek.svg" alt="">In season</span><span><img src="assets/cut-carrot.svg" alt="">On the shelf</span></div><div class="phone-pill">Menu</div></div>
+      <p>At rest, 60 px high</p>
+    </li>
+    <li class="still past">
+      <div class="phone" aria-hidden="true"><i></i><b></b><b></b><b></b><div class="phone-card"><span><img src="assets/cut-beet.svg" alt="">This week’s box</span><span><img src="assets/cut-leek.svg" alt="">In season</span><span><img src="assets/cut-carrot.svg" alt="">On the shelf</span></div><div class="phone-pill">Close</div></div>
+      <p>A third of a second in, 16 px past its height</p>
+    </li>
+    <li class="still settled">
+      <div class="phone" aria-hidden="true"><i></i><b></b><b></b><b></b><div class="phone-card"><span><img src="assets/cut-beet.svg" alt="">This week’s box</span><span><img src="assets/cut-leek.svg" alt="">In season</span><span><img src="assets/cut-carrot.svg" alt="">On the shelf</span></div><div class="phone-pill">Close</div></div>
+      <p>Settled, half a second after the tap</p>
+    </li>
+  </ol>
+  <ul class="facts">
+    <li><b>With no script</b> it opens, closes on Escape or a tap outside, and dims the page.</li>
+    <li><b>With its script</b> the Tab key stays inside, the arrows move along the places, and a finger can pull the card down.</li>
+  </ul>
+  <p><button class="button" type="button" popovertarget="menu">Open the menu</button></p>
+  <p class="built">From <code>components/navigation</code>. Reduced motion shows the card at once.</p>
+</section>
+
+<section class="part" id="box">
+  <div class="part-words">
+    <h2>This week’s box</h2>
+    <p>Six lines, each with the slice, the name, how much and whose field it came out of. Nobody has to know what a Delicata looks like.</p>
+    <p class="built">From <code>components/this-week</code></p>
+  </div>
+  <section class="this-week">
+    <h3 class="this-week-title">Box 41, for the week of October 12</h3>
+    <ul>
+      <li><img src="assets/cut-beet.svg" alt="" width="56" height="56"><span class="this-week-name">Chioggia beets</span> <span class="this-week-amount">2 lb</span> <span class="this-week-from">Long Row Farm, 18 miles north</span></li>
+      <li><img src="assets/cut-carrot.svg" alt="" width="56" height="56"><span class="this-week-name">Carrots, with their tops</span> <span class="this-week-amount">1 bunch</span> <span class="this-week-from">Long Row Farm, 18 miles north</span></li>
+      <li><img src="assets/cut-leek.svg" alt="" width="56" height="56"><span class="this-week-name">Leeks</span> <span class="this-week-amount">3</span> <span class="this-week-from">Pell and Daughters, 9 miles east</span></li>
+      <li><img src="assets/cut-radish.svg" alt="" width="56" height="56"><span class="this-week-name">Watermelon radishes</span> <span class="this-week-amount">1 lb</span> <span class="this-week-from">Pell and Daughters, 9 miles east</span></li>
+      <li><img src="assets/cut-squash.svg" alt="" width="56" height="56"><span class="this-week-name">Delicata squash</span> <span class="this-week-amount">2</span> <span class="this-week-from">Hollow Acre, 31 miles west</span></li>
+      <li><img src="assets/cut-apple.svg" alt="" width="56" height="56"><span class="this-week-name">Sharp apples</span> <span class="this-week-amount">3 lb</span> <span class="this-week-from">Vance orchard, 22 miles south</span></li>
+    </ul>
+    <p class="this-week-pickup"><b>Pick up Thursday, October 15,</b> from 3 to 7 pm. Bring last week’s crate.</p>
+  </section>
+</section>
+
+<section class="part wide" id="season">
+  <div class="part-words">
+    <h2>In season, ring by ring</h2>
+    <p>The rings of a beet make a good calendar: a ring to a crop, the year going around clockwise, filled in the months it is grown near here.</p>
+  </div>
+  <section class="season">
+    <svg class="season-ring" viewBox="0 0 480 480" role="img" aria-label="A ring for each crop, filled in the months it is in season. The list beside it says the same in words.">
+      <path class="season-track" d="M248.0 44.2A196 196 0 1 1 66.4 149.0"/>
+      <path class="season-run is-apple" d="M249.1 435.8A196 196 0 0 1 66.4 149.0"/>
+      <text class="season-name" x="228" y="49">Apples</text>
+      <path class="season-track" d="M248.0 66.2A174 174 0 1 1 85.5 160.0"/>
+      <path class="season-run is-squash" d="M173.0 400.6A174 174 0 0 1 85.5 160.0"/>
+      <text class="season-name" x="228" y="71">Squash</text>
+      <path class="season-track" d="M248.0 88.2A152 152 0 1 1 104.5 171.0"/>
+      <path class="season-run is-leek" d="M248.0 88.2A152 152 0 0 1 384.5 193.0"/>
+      <path class="season-run is-leek" d="M180.6 379.9A152 152 0 0 1 104.5 171.0"/>
+      <text class="season-name" x="228" y="93">Leeks</text>
+      <path class="season-track" d="M248.0 110.2A130 130 0 1 1 123.6 182.0"/>
+      <path class="season-run is-carrot" d="M248.0 110.2A130 130 0 0 1 334.3 150.5"/>
+      <path class="season-run is-carrot" d="M341.7 321.0A130 130 0 0 1 123.6 182.0"/>
+      <text class="season-name" x="228" y="115">Carrots</text>
+      <path class="season-track" d="M248.0 132.3A108 108 0 1 1 142.7 193.1"/>
+      <path class="season-run is-beet" d="M323.6 308.3A108 108 0 0 1 132.0 238.6"/>
+      <text class="season-name" x="228" y="137">Beets</text>
+      <path class="season-track" d="M248.0 154.4A86 86 0 1 1 161.8 204.1"/>
+      <path class="season-run is-radish" d="M324.8 225.6A86 86 0 0 1 289.7 310.2"/>
+      <path class="season-run is-radish" d="M203.2 317.7A86 86 0 0 1 154.0 240.5"/>
+      <text class="season-name" x="228" y="159">Radishes</text>
+      <text class="season-month" x="286.1" y="30.2">Jan</text>
+      <text class="season-month is-right" x="369.7" y="70.5">Feb</text>
+      <text class="season-month is-right" x="428.9" y="143.4">Mar</text>
+      <text class="season-month is-right" x="452.8" y="235.4">Apr</text>
+      <text class="season-month is-right" x="436.8" y="329.2">May</text>
+      <text class="season-month is-right" x="383.9" y="407.2">Jun</text>
+      <text class="season-month is-right" x="304.1" y="454.8">Jul</text>
+      <text class="season-month" x="212.2" y="463.1">Aug</text>
+      <text class="season-month is-left" x="125.6" y="430.5">Sep</text>
+      <text class="season-month is-left" x="60.4" y="363.2">Oct</text>
+      <text class="season-month is-left" x="28.8" y="273.7">Nov</text>
+      <text class="season-month is-left" x="36.9" y="178.8">Dec</text>
+    </svg>
+    <div class="season-words">
+      <h3 class="season-title">In season near Tansy Street</h3>
+      <ul>
+        <li><img src="assets/cut-apple.svg" alt="" width="40" height="40"><b>Apples</b> <span>August to December</span></li>
+        <li><img src="assets/cut-squash.svg" alt="" width="40" height="40"><b>Squash</b> <span>September to December</span></li>
+        <li><img src="assets/cut-leek.svg" alt="" width="40" height="40"><b>Leeks</b> <span>September to March</span></li>
+        <li><img src="assets/cut-carrot.svg" alt="" width="40" height="40"><b>Carrots</b> <span>June to February</span></li>
+        <li><img src="assets/cut-beet.svg" alt="" width="40" height="40"><b>Beets</b> <span>June to November</span></li>
+        <li><img src="assets/cut-radish.svg" alt="" width="40" height="40"><b>Radishes</b> <span>April to June and September to November</span></li>
+      </ul>
+    </div>
+  </section>
+  <p class="built">From <code>components/season-ring</code>. The list says the same in words, and on a phone it comes after the rings.</p>
+</section>
+
+<section class="part wide shelf-part" id="shelf">
+  <div class="part-words">
+    <h2>On the shelf</h2>
+    <p>A label is read from a step away with a basket on one arm: the price first, then the name, then who grew it.</p>
+  </div>
+  <div class="shelf">
+    <article class="shelf-label">
+      <img src="assets/cut-beet.svg" alt="" width="148" height="148">
+      <h3 class="shelf-label-name">Chioggia beets</h3>
+      <p class="shelf-label-price"><b>$2.50</b> a lb</p>
+      <p class="shelf-label-guest">$2.95 for guests</p>
+      <p class="shelf-label-from">Long Row Farm, 18 miles north</p>
+    </article>
+    <article class="shelf-label">
+      <img src="assets/cut-squash.svg" alt="" width="148" height="148">
+      <h3 class="shelf-label-name">Delicata squash</h3>
+      <p class="shelf-label-price"><b>$2.90</b> each</p>
+      <p class="shelf-label-guest">$3.40 for guests</p>
+      <p class="shelf-label-from">Hollow Acre, 31 miles west</p>
+    </article>
+    <article class="shelf-label">
+      <img src="assets/cut-apple.svg" alt="" width="148" height="148">
+      <h3 class="shelf-label-name">Sharp apples</h3>
+      <p class="shelf-label-price"><b>$1.85</b> a lb</p>
+      <p class="shelf-label-guest">$2.20 for guests</p>
+      <p class="shelf-label-from">Vance orchard, 22 miles south</p>
+    </article>
+  </div>
+  <p class="built">From <code>components/shelf-label</code>. The slice runs off a label’s corner as the beet runs off a cover’s.</p>
+</section>
+
+<section class="part" id="receipt">
+  <div class="part-words">
+    <h2>A receipt that thanks you</h2>
+    <p>Figures line up, the shift discount has a line of its own, and the last thing on the paper is when you are next on.</p>
+    <p class="built">From <code>components/receipt</code></p>
+  </div>
+  <div class="counter">
+    <section class="receipt">
+      <span class="receipt-mark" aria-hidden="true"></span>
+      <h3 class="receipt-title">Tansy Street Food Co-op</h3>
+      <p>Thursday, October 15, 5:42 pm. Member 412.</p>
+      <table>
+        <tbody>
+          <tr><th scope="row">Chioggia beets <span>2.1 lb at $2.50</span></th><td>$5.25</td></tr>
+          <tr><th scope="row">Carrots, with their tops <span>1 bunch</span></th><td>$2.95</td></tr>
+          <tr><th scope="row">Leeks <span>3 at $1.50</span></th><td>$4.50</td></tr>
+          <tr><th scope="row">Delicata squash <span>2 at $2.90</span></th><td>$5.80</td></tr>
+        </tbody>
+        <tfoot>
+          <tr><th scope="row">Subtotal</th><td>$18.50</td></tr>
+          <tr class="receipt-shift"><th scope="row">You worked your shift, 12% off</th><td>−$2.22</td></tr>
+          <tr class="receipt-total"><th scope="row">Total</th><td>$16.28</td></tr>
+        </tfoot>
+      </table>
+      <p class="receipt-next">Your next shift is Saturday, November 7, 9 am.</p>
+    </section>
+  </div>
+</section>
+
+<section class="part" id="take">
+  <div class="part-words">
+    <h2>What to take</h2>
+    <p>Each piece is a folder with its markup and its styles. Copy the folder, keep <code>assets/</code> beside it, and link the design’s stylesheet first.</p>
+  </div>
+  <div class="this-week pack">
+    <h3 class="this-week-title">In the design, six things</h3>
+    <ul>
+      <li><span class="this-week-name"><code>components/navigation</code></span> <span class="this-week-amount">5 places</span> <span class="this-week-from">A menu for an app or a site used on a phone. Leave 108 px clear at the foot of the page.</span></li>
+      <li><span class="this-week-name"><code>components/this-week</code></span> <span class="this-week-amount">Any length</span> <span class="this-week-from">A short list of food: a box, an order slip, a recipe’s shopping. This list is one.</span></li>
+      <li><span class="this-week-name"><code>components/season-ring</code></span> <span class="this-week-amount">6 crops</span> <span class="this-week-from">What is in season. Months are 25 degrees each, clockwise from the top.</span></li>
+      <li><span class="this-week-name"><code>components/shelf-label</code></span> <span class="this-week-amount">2 prices</span> <span class="this-week-from">One thing, what it costs a member and what it costs a guest.</span></li>
+      <li><span class="this-week-name"><code>components/receipt</code></span> <span class="this-week-amount">80 mm on paper</span> <span class="this-week-from">A receipt, or a member’s month.</span></li>
+      <li><span class="this-week-name"><code>assets/cut-*.svg</code></span> <span class="this-week-amount">6 slices</span> <span class="this-week-from">Draw the next one the same way: flat, wobbled rings, the rind its only edge.</span></li>
+    </ul>
+  </div>
+</section>
+</main>
+
+<footer class="foot">
+  <p>Tansy Street Food Co-op is invented. Set in Bikeshed Cut Beet Display and Bikeshed Cut Beet Text, from Sansita and Familjen Grotesk.</p>
+</footer>
+
+<div class="foot-bar">
+  <button class="foot-pill" type="button" popovertarget="menu"><span class="foot-mark" aria-hidden="true"></span> Tansy Street <span class="foot-word">Menu</span></button>
+</div>
+
+<nav class="foot-menu" id="menu" popover aria-label="Menu">
+  <div class="foot-card">
+    <ul class="foot-links">
+      <li><a href="#box"><img src="assets/cut-beet.svg" alt="" width="44" height="44"><span>This week’s box</span> <small>6 things</small></a></li>
+      <li><a href="#season"><img src="assets/cut-leek.svg" alt="" width="44" height="44"><span>In season</span> <small>October</small></a></li>
+      <li><a href="#shelf"><img src="assets/cut-carrot.svg" alt="" width="44" height="44"><span>On the shelf</span> <small>3 labels</small></a></li>
+      <li class="is-plain"><a href="#receipt"><span>The receipt</span> <small>$16.28</small></a></li>
+      <li class="is-plain"><a href="#pill"><span>This menu</span> <small>How it grows</small></a></li>
+    </ul>
+    <button class="foot-pill" type="button" popovertarget="menu" popovertargetaction="hide"><span class="foot-mark" aria-hidden="true"></span> Tansy Street <span class="foot-word">Close</span></button>
+  </div>
+</nav>
+</body>
+</html>

@@ -1,0 +1,21 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Lido's season pass: a numbered door and the swimmer it belongs to. The door's colour is the kind of pass.
+   Link _design/design.css before this file. */
+
+.season-pass { --door: url("../../assets/door-coral.svg"); display: grid; grid-template-columns: 132px minmax(0, 1fr); max-width: 520px; min-height: 196px; overflow: hidden; border-radius: var(--radius-md); background: var(--surface-raised); box-shadow: var(--shadow-2); }
+.season-pass p { margin: 0; text-wrap: pretty; }
+.season-pass .season-pass-number { padding-top: 60%; background: var(--door) 50% 0 / cover no-repeat; color: var(--color-on-water); font: var(--type-display-sm); letter-spacing: -0.01em; text-align: center; }
+.season-pass.is-yellow { --door: url("../../assets/door-yellow.svg"); }
+.season-pass.is-yellow .season-pass-number { color: var(--color-on-buoy); }
+.season-pass.is-blue { --door: url("../../assets/door-blue.svg"); }
+.season-pass > div { display: flex; flex-direction: column; padding: 24px 28px 20px; }
+.season-pass-who { margin: 0 0 4px; font: var(--type-headline-lg); text-wrap: balance; }
+.season-pass .season-pass-when { margin-top: auto; padding-top: 12px; border-top: var(--rule-weight) var(--rule-style) var(--color-outline); color: var(--color-on-surface-variant); font: var(--type-body-sm); }
+
+@media (prefers-color-scheme: dark) {
+  .season-pass { --door: url("../../assets/door-coral-dark.svg"); }
+  .season-pass.is-yellow { --door: url("../../assets/door-yellow-dark.svg"); }
+  .season-pass.is-blue { --door: url("../../assets/door-blue-dark.svg"); }
+}
+@media (max-width: 480px) { .season-pass { grid-template-columns: 96px minmax(0, 1fr); } .season-pass > div { padding: 20px 20px 16px; } .season-pass .season-pass-number { font: var(--type-headline-lg); } .season-pass-who { font: var(--type-headline-md); } }
+@media print { .season-pass { break-inside: avoid; box-shadow: none; border: var(--rule-weight) var(--rule-style) var(--color-outline); print-color-adjust: exact; -webkit-print-color-adjust: exact; } }

@@ -1,0 +1,17 @@
+{
+  "$comment": "SPDX-License-Identifier: Apache-2.0",
+  "business": "Merrow Bay Lido",
+  "tagline": "Fifty yards of sea-filled pool, open from May to September.",
+  "headline": "The water is 64 degrees and the gate opens at six",
+  "paragraph": "The season starts on Saturday, May 23. Early swimmers have the pool to themselves until nine, in six roped lanes, and then the ropes come out and everybody gets in. Showers are hot from six, and the café has coffee from half past.",
+  "quote": "If you are cold getting in, you did it right. Give it three minutes.",
+  "figure": "$246.00",
+  "figureLabel": "Two season passes, paid May 2",
+  "cta": "Choose a season pass",
+  "items": [
+    { "label": "Season pass, adult", "amount": "$148.00" },
+    { "label": "Season pass, under 16", "amount": "$62.00" },
+    { "label": "Locker for the season", "amount": "$36.00" }
+  ],
+  "total": "$246.00"
+}

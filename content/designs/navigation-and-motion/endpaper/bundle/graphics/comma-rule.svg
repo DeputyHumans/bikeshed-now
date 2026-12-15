@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 20" width="300" height="20">
+  <!-- SPDX-License-Identifier: Apache-2.0
+     Endpaper's ornament: the block's comma and its mirror facing each other across a dot, between two fine rules, set under a title. -->
+  <path d="M0 10H112M188 10H300" stroke="#848355" stroke-width="1.5"/>
+  <path transform="translate(139 7.4) rotate(0) scale(0.38 0.38)" d="M10-6C10 10 2 22-10 28-11 28-12 26-11 25-4 18-1 11-1 3.9A10 10 0 1 1 10-6Z" fill="#45263f"/>
+  <path transform="translate(161 7.4) rotate(0) scale(-0.38 0.38)" d="M10-6C10 10 2 22-10 28-11 28-12 26-11 25-4 18-1 11-1 3.9A10 10 0 1 1 10-6Z" fill="#45263f"/>
+  <circle cx="150" cy="9" r="2.2" fill="#848355"/>
+</svg>

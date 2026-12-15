@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Sample logo">
+  <!-- SPDX-License-Identifier: Apache-2.0
+     Endpaper's sample logo for the greengage band: the same board bound in aubergine cloth, so it stands off the band. -->
+  <rect x="3" y="3" width="42" height="42" rx="1.6" fill="#45263f"/>
+  <rect x="11" y="11" width="26" height="26" fill="#f4f5e6"/>
+  <path d="M3.8 3.8L11 11M44.2 3.8L37 11M44.2 44.2L37 37M3.8 44.2L11 37" stroke="#a9a73c" stroke-width="1.8"/>
+  <path transform="translate(25.2 21) scale(.52)" d="M10-6C10 10 2 22-10 28-11 28-12 26-11 25-4 18-1 11-1 3.9A10 10 0 1 1 10-6Z" fill="#45263f"/>
+</svg>

@@ -1,0 +1,191 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Endpaper's poster: how a bookshop's pages are built in it. Every component here is a folder in components/. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Endpaper, shown by Marrow Lane Books</title>
+<meta name="description" content="How an independent bookshop's newsletter, event cards and order slips are built in the Endpaper design system.">
+<link rel="stylesheet" href="_design/design.css">
+<link rel="stylesheet" href="components/navigation/menu.css">
+<link rel="stylesheet" href="components/inside-cover/inside-cover.css">
+<link rel="stylesheet" href="components/staff-pick/staff-pick.css">
+<link rel="stylesheet" href="components/event-card/event-card.css">
+<link rel="stylesheet" href="components/order-slip/order-slip.css">
+<link rel="stylesheet" href="assets/poster.css">
+<script src="components/navigation/menu.js" defer></script>
+</head>
+<body>
+
+<button class="contents-button" type="button" popovertarget="contents">Contents</button>
+<nav class="contents" id="contents" popover aria-label="Contents">
+  <div class="contents-leaf">
+    <div class="contents-head">
+      <p>Contents</p>
+      <button class="contents-close" type="button" popovertarget="contents" popovertargetaction="hide">Close</button>
+    </div>
+    <ol class="contents-list">
+      <li><a href="#picks">Staff picks</a></li>
+      <li><a href="#events">Events</a></li>
+      <li><a href="#orders">Order slips</a></li>
+      <li><a href="#leaf">The menu itself</a></li>
+      <li><a href="#take">What to take</a></li>
+    </ol>
+    <p class="contents-foot">Marrow Lane Books is invented. So are its books.</p>
+  </div>
+</nav>
+
+<main>
+<header class="cover" id="top">
+  <div class="cover-words">
+    <p class="shop"><span class="mark" aria-hidden="true"></span> Marrow Lane Books</p>
+    <h1>Endpaper</h1>
+    <p class="cover-lead">For an independent bookshop’s newsletters, event cards and order slips, set like the first pages of a book.</p>
+    <p><a class="button" href="#picks">See this month’s picks</a></p>
+  </div>
+  <div class="inside-cover">
+    <div class="bookplate">
+      <span aria-hidden="true">,</span>
+      <p>From the shelves of <b>Marrow Lane Books</b></p>
+    </div>
+  </div>
+</header>
+
+<section class="chapter" id="picks">
+  <div class="chapter-head">
+    <p class="chapter-number" aria-hidden="true">1</p>
+    <h2>Staff picks</h2>
+    <p>The monthly newsletter opens on its picks, one book large and the others small. Each carries the name of somebody who works in the shop, and a reason instead of praise.</p>
+  </div>
+  <article class="staff-pick is-lead">
+    <img src="assets/jacket-salt-almanac.svg" width="240" height="360" alt="The jacket of The Salt Almanac: one great pale comma, the lamp and its beam, over a sea of small ones.">
+    <div>
+      <h3 class="staff-pick-title"><cite>The Salt Almanac</cite></h3>
+      <p class="staff-pick-book">Wren Adeyemi, hardback, $27.00</p>
+      <p class="staff-pick-why">It is a logbook, so you get one day at a time, and by March you are counting the oil with her. If you read one chapter standing up in the shop, make it the fourth.</p>
+      <p class="staff-pick-who">Ines, who read it on the bus and missed her stop</p>
+    </div>
+  </article>
+  <div class="also">
+    <article class="staff-pick">
+      <img src="assets/jacket-fog-notebook.svg" width="240" height="360" alt="The jacket of A Notebook of Fog: a pale sun, and roofs going under a fog of commas.">
+      <div>
+        <h3 class="staff-pick-title"><cite>A Notebook of Fog</cite></h3>
+        <p class="staff-pick-book">Tomas Reyes-Lind, paperback, $16.50</p>
+        <p class="staff-pick-why">Ninety mornings in one valley. I started noticing the weather out of the shop window.</p>
+        <p class="staff-pick-who">Dara, Saturdays</p>
+      </div>
+    </article>
+    <article class="staff-pick">
+      <img src="assets/jacket-orchard-sums.svg" width="240" height="360" alt="The jacket of Orchard Sums: five windfalls coming down from one bough.">
+      <div>
+        <h3 class="staff-pick-title"><cite>Orchard Sums</cite></h3>
+        <p class="staff-pick-book">Pilar Voss, paperback, $18.00</p>
+        <p class="staff-pick-why">Two sisters, one cider orchard, and an argument about fractions that lasts forty years.</p>
+        <p class="staff-pick-who">Edwin, who does the window</p>
+      </div>
+    </article>
+  </div>
+  <p class="built">Built from <code>components/staff-pick</code>. Add <code>is-lead</code> to the one large pick of a page.</p>
+</section>
+
+<section class="chapter tinted" id="events">
+  <div class="chapter-head">
+    <p class="chapter-number" aria-hidden="true">2</p>
+    <h2>Events</h2>
+    <p>The date is what people look for, so it is the largest thing on the card, and everything else on it is text.</p>
+  </div>
+  <div class="evenings">
+    <article class="event-card">
+      <p class="event-card-date"><span>Thursday</span> <b>19</b> <span>March</span></p>
+      <div>
+        <h3 class="event-card-title">Wren Adeyemi reads from <cite>The Salt Almanac</cite></h3>
+        <p>The first chapter, then questions, then the kettle. 6:30 pm, about an hour. Free, with 30 chairs.</p>
+        <p class="event-card-how"><a href="#events">Save a seat</a> by noon on the day</p>
+      </div>
+    </article>
+    <ul class="later">
+      <li><b>March 24</b> Tuesday translation group, on the first forty pages of whatever Dara brings</li>
+      <li><b>March 28</b> First chapters, read aloud to anybody under eight, 10 am</li>
+      <li><b>April 2</b> Pilar Voss on keeping an orchard and a novel going at once, 6:30 pm</li>
+    </ul>
+  </div>
+  <p class="built">Built from <code>components/event-card</code>. Later dates are a ruled list, not more cards.</p>
+</section>
+
+<section class="chapter" id="orders">
+  <div class="chapter-head">
+    <p class="chapter-number" aria-hidden="true">3</p>
+    <h2>Order slips</h2>
+    <p>The slip tucked into a book behind the till. It says what is there, what it costs and how long it waits.</p>
+  </div>
+  <div class="inside-cover">
+    <article class="order-slip">
+      <h3 class="order-slip-title">Ready to collect</h3>
+      <p class="order-slip-for">Order 2217, for M. Okafor</p>
+      <table>
+        <thead><tr><th scope="col">Book</th><th scope="col">Price</th></tr></thead>
+        <tbody>
+          <tr><td><cite>The Salt Almanac</cite>, hardback</td><td>$27.00</td></tr>
+          <tr><td><cite>A Notebook of Fog</cite>, paperback</td><td>$16.50</td></tr>
+          <tr><td><cite>Orchard Sums</cite>, paperback</td><td>$18.00</td></tr>
+        </tbody>
+        <tfoot><tr><th scope="row">To pay at the till</th><td>$61.50</td></tr></tfoot>
+      </table>
+      <p class="order-slip-until">We keep it for 14 days, until April 2.</p>
+    </article>
+  </div>
+  <p class="built">Built from <code>components/order-slip</code>, lying on <code>components/inside-cover</code>. The print never runs behind words: the slip brings its own paper.</p>
+</section>
+
+<section class="chapter tinted" id="leaf">
+  <div class="chapter-head">
+    <p class="chapter-number" aria-hidden="true">4</p>
+    <h2>The menu itself</h2>
+    <p>A leaf unfolds across, then down. The button grows wider for 260 ms, then taller for 400 ms, and each line rises as the paper reaches it.</p>
+  </div>
+  <ol class="stills">
+    <li class="still at-rest"><div class="contents-leaf" aria-hidden="true" inert><div class="contents-head"><p></p><span class="contents-close">Contents</span></div></div><p>At rest, a button</p></li>
+    <li class="still across"><div class="contents-leaf" aria-hidden="true" inert><div class="contents-head"><p>Contents</p><span class="contents-close">Close</span></div></div><p>Wider, with the top edge fixed</p></li>
+    <li class="still down"><div class="contents-leaf" aria-hidden="true" inert><div class="contents-head"><p>Contents</p><span class="contents-close">Close</span></div><ol class="contents-list"><li class="is-pointed"><a>Staff picks</a></li><li><a>Events</a></li><li><a>Order slips</a></li></ol></div><p>Down, and one line pointed at</p></li>
+  </ol>
+  <div class="how">
+    <div>
+      <h3>With no script</h3>
+      <p>The browser’s own popover opens it, closes it on Escape or a click outside, and gives the keyboard back to the button.</p>
+      <p><button class="button" type="button" popovertarget="contents">Open the contents</button></p>
+    </div>
+    <div>
+      <h3>With its script</h3>
+      <p>The Tab key stays inside the leaf, the up and down arrows move along its links, and choosing a place on the same page closes it.</p>
+    </div>
+  </div>
+  <p class="built">Built from <code>components/navigation</code>. Reduced motion opens it at once.</p>
+</section>
+
+<section class="chapter" id="take">
+  <div class="chapter-head">
+    <p class="chapter-number" aria-hidden="true">5</p>
+    <h2>What to take</h2>
+    <p>Each piece is a folder: its markup, its styles and, for the menu, its script. Copy the folder and link the design’s stylesheet before it.</p>
+  </div>
+  <table class="take">
+    <thead><tr><th scope="col">For</th><th scope="col">Take</th><th scope="col">Keep in mind</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">A site’s menu</th><td><code>components/navigation</code></td><td>Five to seven links. More than that is a site map.</td></tr>
+      <tr><th scope="row">One large thing</th><td><code>components/inside-cover</code></td><td>One thing on it, and never words.</td></tr>
+      <tr><th scope="row">A recommendation</th><td><code>components/staff-pick</code></td><td>A name and a reason, every time.</td></tr>
+      <tr><th scope="row">A date</th><td><code>components/event-card</code></td><td>The next one is a card. The rest are a list.</td></tr>
+      <tr><th scope="row">Something owed</th><td><code>components/order-slip</code></td><td>Say until when.</td></tr>
+      <tr><th scope="row">The print</th><td><code>assets/endpaper-print.svg</code></td><td>It repeats every 96 px, with a dark one beside it.</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<footer class="colophon">
+  <p>Set in Bikeshed Endpaper Display and Bikeshed Endpaper Text, from Ibarra Real Nova and Ysabeau Office. The cloth is greengage, the ink is aubergine, and the block is a comma.</p>
+</footer>
+</main>
+</body>
+</html>

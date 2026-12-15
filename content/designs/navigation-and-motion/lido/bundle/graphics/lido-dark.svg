@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Sample logo">
+  <!-- SPDX-License-Identifier: Apache-2.0
+     Lido's sample logo for a dark ground and the night band: a paler door, its feet and posts near white. -->
+  <path d="M20 32V41.500Q20 44 17.500 44H14.500M28 32V41.500Q28 44 30.500 44H33.500" fill="none" stroke="#eef8f7" stroke-width="4" stroke-linecap="round"/>
+  <path d="M8 3.500H40V34.500H8Z" fill="#ff9c7c"/>
+  <path d="M14 10H34M14 15H34" stroke="#05202c" stroke-width="2.6" stroke-linecap="round"/>
+  <circle cx="34.500" cy="24.500" r="2.2" fill="#05202c"/>
+  <path d="M4 2V45M44 2V45" stroke="#eef8f7" stroke-width="3" stroke-linecap="round"/>
+</svg>

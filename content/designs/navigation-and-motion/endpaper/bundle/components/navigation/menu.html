@@ -1,0 +1,43 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Endpaper's contents menu on a page of its own: copy what is between the two comments, with menu.css and menu.js. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Contents menu</title>
+<link rel="stylesheet" href="../../_design/design.css">
+<link rel="stylesheet" href="menu.css">
+<style>
+  body { box-sizing: border-box; min-height: 100vh; margin: 0; padding: 16px; background: var(--gradient-surface); color: var(--color-on-surface); font: var(--type-body-md); }
+  .bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  .bar p { margin: 0 0 0 20px; text-wrap: pretty; }
+  h1, h2 { text-wrap: balance; }
+</style>
+</head>
+<body>
+<div class="bar">
+<p>Open the contents, then press Escape.</p>
+<!-- The contents menu -->
+<button class="contents-button" type="button" popovertarget="contents">Contents</button>
+<nav class="contents" id="contents" popover aria-label="Contents">
+  <div class="contents-leaf">
+    <div class="contents-head">
+      <p>Contents</p>
+      <button class="contents-close" type="button" popovertarget="contents" popovertargetaction="hide">Close</button>
+    </div>
+    <ol class="contents-list">
+      <li><a href="#new">New this week</a></li>
+      <li><a href="#picks">Staff picks</a></li>
+      <li><a href="#events">Events</a></li>
+      <li><a href="#orders">Orders</a></li>
+      <li><a href="#shop">Find the shop</a></li>
+    </ol>
+    <p class="contents-foot">Open until 7 pm today, 12 Marrow Lane</p>
+  </div>
+</nav>
+<!-- End of the contents menu -->
+</div>
+<script src="menu.js"></script>
+</body>
+</html>

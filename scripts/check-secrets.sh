@@ -412,6 +412,16 @@ content/designs/playful/airmail/bundle/fonts/airmail-text.woff2
 content/designs/retro-and-period/flash-sheet/bundle/fonts/flash-sheet-display-bold.woff2
 content/designs/retro-and-period/flash-sheet/bundle/fonts/flash-sheet-text-italic.woff2
 content/designs/retro-and-period/flash-sheet/bundle/fonts/flash-sheet-text.woff2
+content/designs/navigation-and-motion/cut-beet/bundle/fonts/cut-beet-display.woff2
+content/designs/navigation-and-motion/cut-beet/bundle/fonts/cut-beet-text-italic.woff2
+content/designs/navigation-and-motion/cut-beet/bundle/fonts/cut-beet-text.woff2
+content/designs/navigation-and-motion/endpaper/bundle/fonts/endpaper-display-italic.woff2
+content/designs/navigation-and-motion/endpaper/bundle/fonts/endpaper-display.woff2
+content/designs/navigation-and-motion/endpaper/bundle/fonts/endpaper-text-italic.woff2
+content/designs/navigation-and-motion/endpaper/bundle/fonts/endpaper-text.woff2
+content/designs/navigation-and-motion/lido/bundle/fonts/lido-display.woff2
+content/designs/navigation-and-motion/lido/bundle/fonts/lido-text-italic.woff2
+content/designs/navigation-and-motion/lido/bundle/fonts/lido-text.woff2
 docs/assets/github-app/logo.png
 docs/assets/readme/comment-thread.png
 docs/assets/readme/deck.png

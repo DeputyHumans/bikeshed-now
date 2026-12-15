@@ -1,0 +1,38 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- A receipt on a page of its own: copy the section, with receipt.css. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Receipt</title>
+<link rel="stylesheet" href="../../_design/design.css">
+<link rel="stylesheet" href="receipt.css">
+<style>
+  body { box-sizing: border-box; margin: 0; padding: 32px; background: var(--color-surface); color: var(--color-on-surface); font: var(--type-body-md); }
+  h1, h2, h3 { text-wrap: balance; }
+  p { text-wrap: pretty; }
+</style>
+</head>
+<body>
+<section class="receipt">
+  <span class="receipt-mark" aria-hidden="true"></span>
+  <h2 class="receipt-title">Tansy Street Food Co-op</h2>
+  <p>Thursday, October 15, 5:42 pm. Member 412.</p>
+  <table>
+    <tbody>
+      <tr><th scope="row">Chioggia beets <span>2.1 lb at $2.50</span></th><td>$5.25</td></tr>
+      <tr><th scope="row">Carrots, with their tops <span>1 bunch</span></th><td>$2.95</td></tr>
+      <tr><th scope="row">Leeks <span>3 at $1.50</span></th><td>$4.50</td></tr>
+      <tr><th scope="row">Delicata squash <span>2 at $2.90</span></th><td>$5.80</td></tr>
+    </tbody>
+    <tfoot>
+      <tr><th scope="row">Subtotal</th><td>$18.50</td></tr>
+      <tr class="receipt-shift"><th scope="row">You worked your shift, 12% off</th><td>−$2.22</td></tr>
+      <tr class="receipt-total"><th scope="row">Total</th><td>$16.28</td></tr>
+    </tfoot>
+  </table>
+  <p class="receipt-next">Your next shift is Saturday, November 7, 9 am.</p>
+</section>
+</body>
+</html>

@@ -1,0 +1,45 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Endpaper's inside cover: a sheet of the block-printed endpaper with the cloth turned in round it, mitred at each
+   corner. Lay one large thing on it, never words. Link _design/design.css before this file. */
+
+.inside-cover {
+  --turn-in: 36px;
+  position: relative;
+  isolation: isolate;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  padding: calc(var(--turn-in) + var(--spacing-lg));
+  background: var(--gradient-brand);
+}
+/* The pasted paper, and the edge where it meets the cloth */
+.inside-cover::before {
+  content: "";
+  position: absolute;
+  inset: var(--turn-in);
+  z-index: -1;
+  background-image: url("../../assets/endpaper-print.svg");
+  background-size: 96px 96px;
+  box-shadow: 0 0 0 1px rgb(32 16 25 / 0.28);
+}
+/* The four mitres */
+.inside-cover::after {
+  --fold: color-mix(in oklab, var(--color-on-band) 42%, transparent);
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    linear-gradient(to bottom left, transparent calc(50% - 0.7px), var(--fold) calc(50% - 0.7px) calc(50% + 0.7px), transparent calc(50% + 0.7px)) left top / var(--turn-in) var(--turn-in) no-repeat,
+    linear-gradient(to bottom right, transparent calc(50% - 0.7px), var(--fold) calc(50% - 0.7px) calc(50% + 0.7px), transparent calc(50% + 0.7px)) right top / var(--turn-in) var(--turn-in) no-repeat,
+    linear-gradient(to bottom left, transparent calc(50% - 0.7px), var(--fold) calc(50% - 0.7px) calc(50% + 0.7px), transparent calc(50% + 0.7px)) right bottom / var(--turn-in) var(--turn-in) no-repeat,
+    linear-gradient(to bottom right, transparent calc(50% - 0.7px), var(--fold) calc(50% - 0.7px) calc(50% + 0.7px), transparent calc(50% + 0.7px)) left bottom / var(--turn-in) var(--turn-in) no-repeat;
+}
+@media (prefers-color-scheme: dark) {
+  .inside-cover::before { background-image: url("../../assets/endpaper-print-dark.svg"); }
+}
+@media (max-width: 480px) {
+  .inside-cover { --turn-in: 20px; padding: calc(var(--turn-in) + 20px); }
+}
+@media print { .inside-cover { print-color-adjust: exact; -webkit-print-color-adjust: exact; } }

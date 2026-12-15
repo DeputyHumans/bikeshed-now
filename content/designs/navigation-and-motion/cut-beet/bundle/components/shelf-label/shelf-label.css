@@ -1,0 +1,15 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Cut Beet's shelf label: one thing, its price to members and to guests, and who grew it. The slice runs off its corner,
+   and the price starts under it, so a narrow label never hides one behind the other. Link _design/design.css before this file. */
+
+.shelf-label { position: relative; box-sizing: border-box; display: grid; align-content: end; container-type: inline-size; max-width: 360px; padding: 120px 24px 24px; overflow: hidden; border-radius: var(--radius-lg); background: var(--surface-raised); box-shadow: var(--shadow-1); }
+.shelf-label img { position: absolute; top: -32px; right: -32px; }
+.shelf-label p { margin: 0; text-wrap: pretty; }
+.shelf-label-name { order: 2; margin: 12px 0 4px; font: var(--type-headline-sm); text-wrap: balance; }
+.shelf-label .shelf-label-price { color: var(--color-primary); font: var(--type-title-lg); }
+.shelf-label-price b { margin-right: 4px; font: var(--type-display-lg); letter-spacing: var(--tracking-display-lg); }
+.shelf-label .shelf-label-guest { font: var(--type-title-md); }
+.shelf-label .shelf-label-from { order: 3; color: var(--color-on-surface-variant); font: var(--type-body-sm); }
+
+@container (max-width: 240px) { .shelf-label-price b { font: var(--type-display-sm); } }
+@media print { .shelf-label { break-inside: avoid; box-shadow: none; border: var(--rule-weight) var(--rule-style) var(--color-outline); print-color-adjust: exact; -webkit-print-color-adjust: exact; } }

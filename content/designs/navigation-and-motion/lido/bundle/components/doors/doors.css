@@ -1,0 +1,37 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Lido's doors: a row of painted changing cubicles between white posts, a gap under each door and the paving at their feet.
+   `is-taken` has somebody behind it, two bare feet in the gap. Link _design/design.css before this file. */
+
+.doors {
+  --post: 12px;
+  --paving: 32px;
+  --under-door: 32px;
+  --inside: #b4d8d8;
+  display: flex;
+  gap: var(--post);
+  box-sizing: border-box;
+  min-height: 300px;
+  padding: 0 var(--post) calc(var(--paving) + var(--under-door));
+  overflow: hidden;
+  background: linear-gradient(to top, var(--color-paving) var(--paving), transparent var(--paving)), var(--surface-raised);
+}
+.door {
+  --door-coral: url("../../assets/door-coral.svg");
+  --door-yellow: url("../../assets/door-yellow.svg");
+  --door-blue: url("../../assets/door-blue.svg");
+  position: relative;
+  flex: 1 1 84px;
+  min-width: 0;
+  background: var(--door-coral) 50% 0 / cover no-repeat;
+  box-shadow: 0 var(--under-door) 0 var(--inside);
+}
+.door.is-yellow { background-image: var(--door-yellow); }
+.door.is-blue { background-image: var(--door-blue); }
+.door.is-taken::after { content: ""; position: absolute; inset: 100% 0 auto; height: var(--under-door); background: url("../../assets/feet.svg") 50% 100% / auto 100% no-repeat; }
+
+@media (prefers-color-scheme: dark) {
+  .doors { --inside: rgb(3 15 21); }
+  .door { --door-coral: url("../../assets/door-coral-dark.svg"); --door-yellow: url("../../assets/door-yellow-dark.svg"); --door-blue: url("../../assets/door-blue-dark.svg"); }
+  .door.is-taken::after { background-image: url("../../assets/feet-dark.svg"); }
+}
+@media print { .doors { break-inside: avoid; print-color-adjust: exact; -webkit-print-color-adjust: exact; } }

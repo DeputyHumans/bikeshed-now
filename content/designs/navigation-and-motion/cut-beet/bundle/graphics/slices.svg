@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 112 32" width="112" height="32">
+  <!-- SPDX-License-Identifier: Apache-2.0
+     Cut Beet's ornament: four slices of one beet, turning edge on, set under a title. -->
+  <ellipse cx="15" cy="16" rx="14" ry="14" fill="#8f1546"/>
+  <ellipse cx="15" cy="16" rx="12" ry="12" fill="#ffe3ea"/>
+  <ellipse cx="15" cy="16" rx="8.7" ry="8.7" fill="#d8356c"/>
+  <ellipse cx="15" cy="16" rx="5" ry="5" fill="#fff3f2"/>
+  <ellipse cx="44.9" cy="16" rx="10.9" ry="14" fill="#8f1546"/>
+  <ellipse cx="44.9" cy="16" rx="9.4" ry="12" fill="#ffe3ea"/>
+  <ellipse cx="44.9" cy="16" rx="6.8" ry="8.7" fill="#d8356c"/>
+  <ellipse cx="44.9" cy="16" rx="3.9" ry="5" fill="#fff3f2"/>
+  <ellipse cx="70.9" cy="16" rx="7" ry="14" fill="#8f1546"/>
+  <ellipse cx="70.9" cy="16" rx="6" ry="12" fill="#ffe3ea"/>
+  <ellipse cx="70.9" cy="16" rx="4.3" ry="8.7" fill="#d8356c"/>
+  <ellipse cx="70.9" cy="16" rx="2.5" ry="5" fill="#fff3f2"/>
+  <ellipse cx="93" cy="16" rx="3.1" ry="14" fill="#8f1546"/>
+  <ellipse cx="93" cy="16" rx="2.6" ry="12" fill="#ffe3ea"/>
+  <ellipse cx="93" cy="16" rx="1.9" ry="8.7" fill="#d8356c"/>
+  <ellipse cx="93" cy="16" rx="1.1" ry="5" fill="#fff3f2"/>
+</svg>

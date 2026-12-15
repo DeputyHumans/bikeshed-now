@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="96" height="96">
+  <!-- SPDX-License-Identifier: Apache-2.0
+     The endpaper: one comma cut in a block and printed four times a tile, each a quarter turn on, in aubergine and greengage, with a dot where
+     the blocks meet. It repeats every 96 px on both axes. -->
+  <rect width="96" height="96" fill="#e5e7cf"/>
+  <path transform="translate(26 18) rotate(0) scale(0.62 0.62)" d="M10-6C10 10 2 22-10 28-11 28-12 26-11 25-4 18-1 11-1 3.9A10 10 0 1 1 10-6Z" fill="#6d3f62"/>
+  <path transform="translate(22 78) rotate(180) scale(0.62 0.62)" d="M10-6C10 10 2 22-10 28-11 28-12 26-11 25-4 18-1 11-1 3.9A10 10 0 1 1 10-6Z" fill="#6d3f62"/>
+  <path transform="translate(66 26) rotate(90) scale(0.62 0.62)" d="M10-6C10 10 2 22-10 28-11 28-12 26-11 25-4 18-1 11-1 3.9A10 10 0 1 1 10-6Z" fill="#97952f"/>
+  <path transform="translate(72 72) rotate(270) scale(0.62 0.62)" d="M10-6C10 10 2 22-10 28-11 28-12 26-11 25-4 18-1 11-1 3.9A10 10 0 1 1 10-6Z" fill="#97952f"/>
+  <circle cx="0" cy="0" r="3" fill="#6d3f62"/>
+  <circle cx="96" cy="0" r="3" fill="#6d3f62"/>
+  <circle cx="0" cy="96" r="3" fill="#6d3f62"/>
+  <circle cx="96" cy="96" r="3" fill="#6d3f62"/>
+  <circle cx="48" cy="48" r="3" fill="#6d3f62"/>
+</svg>

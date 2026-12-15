@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Sample logo">
+  <!-- SPDX-License-Identifier: Apache-2.0
+     Cut Beet's sample logo for the beet band: white with the band's own red between its rings. -->
+  <path d="M21.500 15C20.500 10 17 6 11.500 4M26.500 15C27.500 9.500 31 5 37.500 3" fill="none" stroke="#d9ecb9" stroke-width="4" stroke-linecap="round"/>
+  <path d="M24 45C23 41 20 39.500 15.500 37.500C8 34.200 4.500 29.500 4.500 24.500C4.500 17.500 12 13.500 24 13.500S43.500 17.500 43.500 24.500C43.500 29.500 40 34.200 32.500 37.500C28 39.500 25 41 24 45Z" fill="#ffffff"/>
+  <path d="M24 37C15 35.500 8.500 30.500 8.500 25.200C8.500 20 14.500 17 24 17S39.500 20 39.500 25.200C39.500 30.500 33 35.500 24 37Z" fill="#c62f63"/>
+  <path d="M24 33C17.500 32 13 28.800 13 25.200C13 22 17 20.300 24 20.300S35 22 35 25.200C35 28.800 30.500 32 24 33Z" fill="#ffffff"/>
+  <path d="M24 29.300C20 28.900 17.800 27.200 17.800 25.300C17.800 23.800 20 23 24 23S30.200 23.800 30.200 25.300C30.200 27.200 28 28.900 24 29.300Z" fill="#c62f63"/>
+</svg>

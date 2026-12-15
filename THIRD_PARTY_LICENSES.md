@@ -150,6 +150,12 @@ Derivatives of upstream faces under the **SIL Open Font License 1.1**, each take
 | Apiary | Bikeshed Apiary Text (roman, italic; 400–700) | Gelasio, version 1.008 | © 2022 The Gelasio Project Authors | none |
 | Flash Sheet | Bikeshed Flash Sheet Display (700) | Passion One, version 1.002 | © 2011 Fontstage | "Passion" |
 | Flash Sheet | Bikeshed Flash Sheet Text (roman, italic; 400–700) | Radio Canada, version 2.104 | © 2017 The Radio-Canada Project Authors | none |
+| Endpaper | Bikeshed Endpaper Display (roman, italic; 400–700) | Ibarra Real Nova, version 2.000 | © 2007 The Ibarra Real Nova Project Authors | none |
+| Endpaper | Bikeshed Endpaper Text (roman, italic; 400–700) | Ysabeau Office, version 2.002 | © 2023 The Ysabeau Project Authors | none |
+| Lido | Bikeshed Lido Display (400) | Hammersmith One, version 1.003 | © 2011, Sorkin Type Co (www.sorkintype.com) | "Hammersmith" |
+| Lido | Bikeshed Lido Text (roman, italic; 400–700) | Wix Madefor Text, version 3.100 | © 2023 The Wix Madefor Project Authors | none |
+| Cut Beet | Bikeshed Cut Beet Display (800) | Sansita, version 1.006 | © 2016 The Sansita Project Authors | none |
+| Cut Beet | Bikeshed Cut Beet Text (roman, italic; 400–700) | Familjen Grotesk, version 2.002 | © 2021 The Familjen Grotesk Project Authors | none |
 
 Where the upstream declares a Reserved Font Name, the OFL forbids a modified version to carry it; where it declares none, the rename is made for the same reason as Bikeshed Sans's. Each design's `fonts/OFL.txt` names the exact upstream files, the changes and the `tools/build-font.py` command that rebuilds each file byte for byte, followed by the upstream licence verbatim. **The OFL applies to the font files only** — it does not extend to the designs or any other part of this work.
 

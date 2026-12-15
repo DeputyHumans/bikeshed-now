@@ -1,0 +1,149 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Endpaper's contents menu: a button that grows into a tall leaf, wider and then down, with numbered serif links.
+   It opens on the browser's own popover, so it needs no script. Link _design/design.css before this file. */
+
+/* How much of the leaf shows. Registered, so each can move on its own clock. */
+@property --leaf-across { syntax: "<length-percentage>"; inherits: true; initial-value: 100%; }
+@property --leaf-down { syntax: "<length-percentage>"; inherits: true; initial-value: 100%; }
+
+.contents-button {
+  box-sizing: border-box;
+  min-width: 124px;
+  height: 46px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  color: var(--color-on-surface);
+  font: var(--type-label-lg);
+  box-shadow: var(--shadow-2);
+  cursor: pointer;
+}
+.contents-button:hover { color: var(--color-primary); text-decoration: underline; text-underline-offset: 4px; }
+.contents-button:focus-visible,
+.contents-leaf :focus-visible { outline: 2px solid var(--color-primary); outline-offset: 3px; }
+
+/* The leaf's place on the page: its top-right corner is the button's. */
+.contents {
+  position: fixed;
+  inset: 16px 16px auto auto;
+  box-sizing: border-box;
+  width: min(440px, calc(100vw - 32px));
+  height: auto;
+  max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: visible;
+  background: none;
+  color: var(--color-on-surface);
+  /* --shadow-3, drawn as a filter: the leaf is clipped while it grows, and a clip takes a box's own shadow with it. */
+  filter: drop-shadow(0 2px 4px rgb(32 16 25 / 0.16)) drop-shadow(0 18px 40px rgb(32 16 25 / 0.2));
+
+  /* Closed: up first, then narrow, and gone. */
+  --leaf-across: 124px;
+  --leaf-down: 46px;
+  transition:
+    --leaf-down 260ms cubic-bezier(0.4, 0, 0.6, 1),
+    --leaf-across 170ms cubic-bezier(0.4, 0, 0.6, 1) 220ms,
+    display 400ms allow-discrete,
+    overlay 400ms allow-discrete;
+}
+/* Open: wider first, then down. */
+.contents:popover-open {
+  --leaf-across: 100%;
+  --leaf-down: 100%;
+  transition:
+    --leaf-across 260ms cubic-bezier(0.2, 0.7, 0.2, 1),
+    --leaf-down 400ms cubic-bezier(0.2, 0.7, 0.2, 1) 220ms,
+    display 640ms allow-discrete,
+    overlay 640ms allow-discrete;
+}
+@starting-style {
+  .contents:popover-open { --leaf-across: 124px; --leaf-down: 46px; }
+}
+
+.contents-leaf {
+  box-sizing: border-box;
+  max-height: inherit;
+  padding: 0 var(--spacing-lg) var(--spacing-lg);
+  overflow: auto;
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  color: var(--color-on-surface);
+  clip-path: inset(0 0 calc(100% - var(--leaf-down)) calc(100% - var(--leaf-across)) round 2px);
+}
+.contents-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 46px;
+  margin: 0 0 var(--spacing-md);
+  font: var(--type-label-lg);
+  color: var(--color-on-surface-variant);
+}
+.contents-head p { margin: 0; font: inherit; text-wrap: pretty; }
+.contents-close {
+  height: 46px;
+  margin-right: calc(-1 * var(--spacing-lg));
+  padding: 0 20px;
+  border: 0;
+  background: none;
+  color: var(--color-on-surface);
+  font: inherit;
+  cursor: pointer;
+}
+.contents-close:hover { color: var(--color-primary); text-decoration: underline; text-underline-offset: 4px; }
+
+.contents-list { margin: 0; padding: 0; list-style: none; counter-reset: leaf; }
+.contents-list li { counter-increment: leaf; border-top: var(--rule-weight) var(--rule-style) var(--color-outline); }
+.contents-list a {
+  display: grid;
+  grid-template-columns: 1.5em 1fr;
+  align-items: baseline;
+  padding: 12px 0;
+  color: var(--color-on-surface);
+  font: var(--type-headline-lg);
+  text-decoration: none;
+  transition: color var(--duration-fast) var(--ease-standard);
+}
+.contents-list a::before {
+  content: counter(leaf);
+  content: counter(leaf) / "";
+  color: var(--color-primary);
+  font-style: italic;
+  font-size: 0.72em;
+}
+/* The one pointed at turns italic; the rest soften, and still read at 4.5:1. */
+.contents-list a:is(:hover, :focus-visible) { font-style: italic; color: var(--color-primary); }
+.contents-list:has(a:is(:hover, :focus-visible)) a:not(:hover, :focus-visible) { color: color-mix(in oklab, var(--color-on-surface) 68%, var(--surface-raised)); }
+/* A still of that moment, for a page that shows the leaf open: put is-pointed on one link's li. */
+.contents-list:has(.is-pointed):not(:has(a:is(:hover, :focus-visible))) a { color: color-mix(in oklab, var(--color-on-surface) 68%, var(--surface-raised)); }
+.contents-list:not(:has(a:is(:hover, :focus-visible))) .is-pointed a { font-style: italic; color: var(--color-primary); }
+
+.contents-foot { margin: var(--spacing-md) 0 0; padding-top: var(--spacing-md); border-top: var(--rule-weight) var(--rule-style) var(--color-outline); color: var(--color-on-surface-variant); font: var(--type-body-sm); text-wrap: pretty; }
+
+/* Each line rises as the paper reaches it. */
+.contents li, .contents .contents-foot { opacity: 0; transform: translateY(10px); transition: opacity 120ms linear, transform 120ms linear; }
+.contents:popover-open li, .contents:popover-open .contents-foot { opacity: 1; transform: none; transition: opacity 260ms linear var(--wait), transform 320ms cubic-bezier(0.2, 0.7, 0.2, 1) var(--wait); }
+.contents li:nth-child(1) { --wait: 260ms; }
+.contents li:nth-child(2) { --wait: 310ms; }
+.contents li:nth-child(3) { --wait: 360ms; }
+.contents li:nth-child(4) { --wait: 410ms; }
+.contents li:nth-child(5) { --wait: 460ms; }
+.contents li:nth-child(n + 6) { --wait: 500ms; }
+.contents .contents-foot { --wait: 540ms; }
+@starting-style {
+  .contents:popover-open li, .contents:popover-open .contents-foot { opacity: 0; transform: translateY(10px); }
+}
+
+@media (max-width: 480px) {
+  .contents-leaf { padding: 0 20px 20px; }
+  .contents-close { margin-right: -20px; }
+  .contents-list a { font: var(--type-headline-md); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .contents, .contents:popover-open, .contents li, .contents:popover-open li, .contents .contents-foot, .contents:popover-open .contents-foot, .contents-list a { transition: none; }
+}
+@media print { .contents, .contents-button { display: none; } }

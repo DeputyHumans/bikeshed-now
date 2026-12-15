@@ -1,0 +1,30 @@
+/* SPDX-License-Identifier: Apache-2.0
+ * Bikeshed Endpaper Display and Text, renamed subsets of Ibarra Real Nova and Ysabeau Office. OFL 1.1: see OFL.txt. */
+
+@font-face {
+  font-family: "Bikeshed Endpaper Display";
+  src: url("endpaper-display.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Endpaper Display";
+  src: url("endpaper-display-italic.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: italic;
+}
+
+@font-face {
+  font-family: "Bikeshed Endpaper Text";
+  src: url("endpaper-text.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Endpaper Text";
+  src: url("endpaper-text-italic.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: italic;
+}

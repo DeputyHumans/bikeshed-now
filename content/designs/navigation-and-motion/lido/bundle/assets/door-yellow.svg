@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 800" width="120" height="800">
+  <!-- SPDX-License-Identifier: Apache-2.0
+     A cubicle door in buoy yellow, with a dark knob. -->
+  <rect width="120" height="800" fill="#f2b632"/>
+  <path d="M30 132V800M60 132V800M90 132V800" stroke="#c98d12" stroke-width="1.5"/>
+  <path d="M22 26H98" stroke="#c98d12" stroke-width="5" stroke-linecap="round"/><path d="M22 40H98" stroke="#c98d12" stroke-width="5" stroke-linecap="round"/><path d="M22 54H98" stroke="#c98d12" stroke-width="5" stroke-linecap="round"/>
+  <circle cx="104" cy="330" r="5.5" fill="#11164d"/>
+</svg>

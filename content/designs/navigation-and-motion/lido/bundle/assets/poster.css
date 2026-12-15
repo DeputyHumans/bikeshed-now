@@ -1,0 +1,112 @@
+/* SPDX-License-Identifier: Apache-2.0
+   The layout of Lido's poster and nothing else: its cover, its parts and its foot. The components have stylesheets of
+   their own in components/. */
+
+html { scroll-behavior: smooth; scroll-padding-top: 24px; }
+body { margin: 0; background: var(--color-surface); color: var(--color-on-surface); font: var(--type-body-md); -webkit-text-size-adjust: 100%; }
+h1, h2, h3 { margin: 0; text-wrap: balance; }
+p { margin: 0; text-wrap: pretty; }
+code { padding: 0 4px; border-radius: var(--radius-sm); background: var(--color-surface-variant); font: inherit; font-weight: 600; overflow-wrap: anywhere; }
+:focus-visible { outline: 3px solid var(--color-primary); outline-offset: 3px; }
+
+.button { display: inline-flex; align-items: center; box-sizing: border-box; min-height: 48px; padding: 0 24px; border: 0; border-radius: var(--radius-md); background: var(--color-primary); color: var(--color-on-primary); font: var(--type-label-lg); text-decoration: none; cursor: pointer; }
+.button:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+
+/* The bar lies on the cover's aqua, over its words */
+.bar { position: absolute; inset: 24px auto auto clamp(20px, 4.4vw, 64px); z-index: 2; display: flex; align-items: center; gap: 20px; color: var(--color-on-band); font: var(--type-title-md); }
+.bar p { display: flex; align-items: center; gap: 12px; }
+.bar .mark { width: 34px; height: 34px; background: var(--logo-on-primary) center / contain no-repeat; }
+
+/* The cover: the name on aqua, a row of changing cubicles beside it, and the pool along the foot of both */
+.cover { --side: clamp(20px, 4.4vw, 64px); display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) minmax(0, 1fr); min-height: clamp(560px, 100vh, 820px); background: var(--gradient-brand); color: var(--color-on-band); }
+.cover-words { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; box-sizing: border-box; padding: 96px 32px 24px var(--side); }
+.cover h1 { margin-left: -0.04em; font: var(--type-display-lg); font-size: clamp(120px, 15vw, 240px); line-height: 0.86; letter-spacing: -0.03em; }
+.cover .cover-lead { max-width: 24em; margin: 24px 0; font: var(--type-body-lg); }
+.cover :focus-visible { outline-color: var(--color-on-band); }
+.cover .doors { --post: 16px; --paving: 0px; --under-door: 48px; min-height: 0; }
+/* The edge of the pool, then the water with one rope on it, deeper toward the front */
+.cover-pool { position: relative; isolation: isolate; overflow: hidden; grid-column: 1 / -1; box-sizing: border-box; height: clamp(120px, 24vh, 184px); border-top: 24px solid var(--color-paving); background: linear-gradient(color-mix(in oklab, var(--color-water), #5ed6d0 34%), var(--color-water) 46%, color-mix(in oklab, var(--color-water), #03143c 46%)); }
+/* Light on the open water, the doors on the water in front of them, and the rope over both */
+.cover-pool::before { content: ""; position: absolute; inset: 0; background: url("water.svg") 0 0 / 480px 640px; opacity: 0.7; -webkit-mask-image: linear-gradient(90deg, #000 34%, transparent 52%); mask-image: linear-gradient(90deg, #000 34%, transparent 52%); }
+.cover-pool::after { content: ""; position: absolute; inset: 0; background: url("lane-water.svg") 0 50% / 64px 16px round no-repeat, url("reflection.svg") 100% 0 / 50% 100% no-repeat; }
+.halfway-page .cover-pool::after { background-size: 64px 16px, 66.7% 100%; background-position: 0 50%, 300% 0; }
+
+/* A part: its heading and what the piece is for at the left, then the piece */
+.part { box-sizing: border-box; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--spacing-lg) clamp(32px, 6vw, 88px); align-items: center; padding: clamp(72px, 9vw, 120px) max(24px, calc(50% - 580px)); }
+.part.wide { grid-template-columns: minmax(0, 1fr); }
+.part h2 { font: var(--type-display-sm); letter-spacing: var(--tracking-display-sm); }
+.part-words > p { max-width: 34em; margin-top: var(--spacing-md); }
+.part.wide .part-words { max-width: 44em; }
+.part .built { margin-top: var(--spacing-lg); color: var(--color-on-surface-variant); font: var(--type-body-sm); }
+.part.wide .built { margin-top: 0; }
+.part.passes { background: var(--color-surface-variant); }
+.passes code { background: var(--color-surface); }
+/* This part is about the water, so it stands on it */
+.part.under { background: var(--color-water); color: var(--color-on-water); }
+.under code { background: color-mix(in srgb, var(--color-on-water) 14%, transparent); }
+.under .button { background: var(--color-on-water); color: var(--color-water); }
+.under :focus-visible { outline-color: var(--color-on-water); }
+
+.prices { width: 100%; margin-top: var(--spacing-lg); border-collapse: collapse; }
+.prices :is(th, td) { padding: 12px 0; border-bottom: var(--rule-weight) var(--rule-style) var(--color-outline); text-align: left; }
+.prices th { color: var(--color-on-surface-variant); font: var(--type-label-md); }
+.prices :is(th, td):last-child { text-align: right; }
+.prices td:last-child { font: var(--type-title-md); }
+.pile { display: grid; gap: 20px; }
+.pile .season-pass { box-sizing: border-box; }
+.pile .season-pass:nth-child(2) { margin-left: clamp(0px, 4vw, 56px); }
+.pile .season-pass:nth-child(3) { margin-left: clamp(0px, 8vw, 112px); }
+
+/* The menu halfway: this poster's own cover, small, with the water it is leaving. The shadow is the page's left edge
+   and nothing else, as it is in the menu. */
+.halfway { margin: 0; }
+.halfway-frame { position: relative; box-sizing: border-box; height: 344px; overflow: hidden; border: 2px solid color-mix(in srgb, var(--color-on-water) 40%, transparent); border-radius: var(--radius-md); }
+.halfway-water { display: flex; flex-direction: column; gap: 12px; box-sizing: border-box; height: 100%; padding: 44px 0 0 12px; font: var(--type-headline-md); }
+.halfway-water::after { content: ""; flex: 1; margin: 4px 0 0 -12px; background: url("water.svg") 0 0 / 480px 640px; -webkit-mask-image: linear-gradient(to bottom, transparent, black 56px); mask-image: linear-gradient(to bottom, transparent, black 56px); }
+.halfway-page { position: absolute; inset: 0 -34% 0 34%; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); background: var(--color-band); color: var(--color-on-band); }
+.halfway-page::before { content: ""; position: absolute; inset: 0 100% 0 auto; width: 44px; background: linear-gradient(to left, rgb(3 20 30 / 0.5), transparent); }
+.halfway-page::after { content: ""; position: absolute; inset: 0; background: rgb(6 14 48 / 0.24); }
+.halfway-page { grid-template-rows: minmax(0, 1fr) auto; }
+.halfway-page b { align-self: center; padding-left: 20px; font: var(--type-display-lg); font-size: clamp(64px, 8vw, 104px); line-height: 1; letter-spacing: -0.03em; }
+.halfway-page .doors { --post: 8px; --paving: 0px; --under-door: 24px; min-height: 0; }
+.halfway-page .cover-pool { height: 84px; border-top-width: 12px; }
+.halfway figcaption { margin-top: var(--spacing-sm); font: var(--type-body-sm); }
+.facts { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--spacing-lg); margin: 0; padding: 0; list-style: none; }
+.facts li { padding-top: var(--spacing-md); border-top: var(--rule-weight) var(--rule-style) color-mix(in srgb, var(--color-on-water) 45%, transparent); text-wrap: pretty; }
+.part.under .built { margin-top: 0; color: inherit; text-align: right; }
+
+.pieces { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--spacing-lg); margin: 0; }
+.pieces div { padding-top: var(--spacing-md); border-top: var(--rule-weight) var(--rule-style) var(--color-outline); }
+.pieces dd { margin: 12px 0 0; text-wrap: pretty; }
+
+.foot { background: var(--gradient-brand); color: var(--color-on-band); }
+.foot > p { max-width: 30em; margin-inline: max(24px, calc(50% - 580px)); padding: 64px 0 56px; font: var(--type-body-lg); }
+.foot .doors { min-height: 190px; }
+
+@media (max-width: 900px) {
+  .cover { grid-template: none / minmax(0, 1fr); min-height: 0; }
+  .bar { top: 16px; gap: 12px; }
+  .cover-words { padding: 96px 20px 28px; }
+  .cover h1 { font-size: clamp(120px, 42vw, 300px); }
+  .cover .cover-lead { margin: 20px 0; font: var(--type-body-md); }
+  .cover .doors { --post: 12px; --under-door: 36px; min-height: 232px; }
+  .cover-pool { height: 136px; }
+  .cover-pool::before { content: none; }
+  .cover-pool::after { background-size: 64px 16px, 100% 100%; }
+  .part { grid-template-columns: minmax(0, 1fr); }
+  .facts, .pieces { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .part.under .built { text-align: left; }
+}
+@media (max-width: 560px) {
+  .facts, .pieces { grid-template-columns: minmax(0, 1fr); gap: var(--spacing-md); }
+  .foot .door:nth-child(n + 6) { display: none; }
+}
+@media (prefers-color-scheme: dark) { .halfway-water::after { background-image: url("water-dark.svg"); } .cover-pool::before { background-image: url("water-dark.svg"); } .cover-pool::after { background-image: url("lane-water.svg"), url("reflection-dark.svg"); } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+@media print {
+  .cover, .foot, .halfway { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .part { break-inside: avoid; padding-block: 32px; }
+  /* Three passes to the sheet they are explained on */
+  .pile .season-pass { min-height: 148px; }
+  .button { display: none; }
+}

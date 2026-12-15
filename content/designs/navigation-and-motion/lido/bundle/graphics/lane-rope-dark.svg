@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 20" width="300" height="20">
+  <!-- SPDX-License-Identifier: Apache-2.0
+     Lido's ornament by night. -->
+  <path d="M0 10H300" stroke="#05202c" stroke-width="2"/>
+  <rect x="4" y="4" width="17" height="12" rx="5" fill="#7df1cb" stroke="#05202c" stroke-width="1.5"/>
+  <rect x="29" y="4" width="17" height="12" rx="5" fill="#7df1cb" stroke="#05202c" stroke-width="1.5"/>
+  <rect x="54" y="4" width="17" height="12" rx="5" fill="#7df1cb" stroke="#05202c" stroke-width="1.5"/>
+  <rect x="79" y="4" width="17" height="12" rx="5" fill="#7df1cb" stroke="#05202c" stroke-width="1.5"/>
+  <rect x="104" y="4" width="17" height="12" rx="5" fill="#eef8f7" stroke="#05202c" stroke-width="1.5"/>
+  <rect x="129" y="4" width="17" height="12" rx="5" fill="#eef8f7" stroke="#05202c" stroke-width="1.5"/>
+  <rect x="154" y="4" width="17" height="12" rx="5" fill="#eef8f7" stroke="#05202c" stroke-width="1.5"/>
+  <rect x="179" y="4" width="17" height="12" rx="5" fill="#eef8f7" stroke="#05202c" stroke-width="1.5"/>
+  <rect x="204" y="4" width="17" height="12" rx="5" fill="#ff9c7c" stroke="#05202c" stroke-width="1.5"/>
+  <rect x="229" y="4" width="17" height="12" rx="5" fill="#ff9c7c" stroke="#05202c" stroke-width="1.5"/>
+  <rect x="254" y="4" width="17" height="12" rx="5" fill="#ff9c7c" stroke="#05202c" stroke-width="1.5"/>
+  <rect x="279" y="4" width="17" height="12" rx="5" fill="#ff9c7c" stroke="#05202c" stroke-width="1.5"/>
+</svg>

@@ -1,0 +1,21 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Endpaper's event card: the date large at the left, then who, when and how to come.
+   Link _design/design.css before this file. */
+
+.event-card { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: var(--spacing-lg); max-width: 720px; padding: var(--spacing-lg); border-radius: var(--radius-md); background: var(--surface-raised); box-shadow: var(--shadow-2); }
+.event-card p { margin: 0; text-wrap: pretty; }
+.event-card .event-card-date { display: grid; align-content: start; justify-items: start; padding-right: var(--spacing-md); border-right: var(--rule-weight) var(--rule-style) var(--color-outline); color: var(--color-on-surface-variant); font: var(--type-label-lg); }
+.event-card-date b { color: var(--color-primary); font: var(--type-display-lg); font-size: 93px; line-height: 1; }
+.event-card-title { margin: 0 0 var(--spacing-sm); font: var(--type-headline-md); text-wrap: balance; }
+.event-card-title cite { font-style: italic; }
+.event-card .event-card-how { margin-top: var(--spacing-md); font: var(--type-title-md); }
+.event-card a { color: var(--color-primary); text-underline-offset: 4px; }
+/* The way in is 44 px tall to a finger, and takes no more room on the card. */
+.event-card-how a { display: inline-block; margin-block: -12px; padding-block: 12px; }
+
+@media (max-width: 640px) {
+  .event-card { grid-template-columns: minmax(0, 1fr); gap: var(--spacing-md); padding: 20px; }
+  .event-card .event-card-date { display: flex; align-items: baseline; gap: var(--spacing-sm); padding: 0 0 var(--spacing-sm); border-right: 0; border-bottom: var(--rule-weight) var(--rule-style) var(--color-outline); }
+  .event-card-date b { font-size: 54px; }
+}
+@media print { .event-card { break-inside: avoid; box-shadow: none; border: var(--rule-weight) var(--rule-style) var(--color-outline); } }
