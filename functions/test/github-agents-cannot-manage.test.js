@@ -64,6 +64,7 @@ const BODIES = {
   syncNow: { op: "syncNow", folderId: "handbook" },
   applyDeletes: { op: "applyDeletes", folderId: "handbook" },
   putBack: { op: "putBack", folderId: "handbook" },
+  putBackDoc: { op: "putBackDoc", docId: "plan" },
   nudge: { op: "nudge", docId: "plan" },
   links: { op: "links", docId: "plan", entry: "index.md", hrefs: ["other.md"] },
   disconnect: { op: "disconnect", folderId: "handbook" },
