@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Connect to GitHub…: a folder's owner pairs folders with paths on a branch, sees who reads what on each side, and manages the connection once made (SPEC §27).
 
-import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
   branchRules,
@@ -334,7 +334,7 @@ function ConnectFlow({ folder, folders, me, builtIn, start, web = GITHUB_WEB, on
 
   if (step === "checking") {
     return (
-      <Modal title={title} wide onClose={onClose}>
+      <Modal title={title} wide className="github-window" onClose={onClose}>
         <h3>Back from GitHub</h3>
         <p role="status">Checking which repositories you can push to…</p>
       </Modal>
@@ -346,6 +346,7 @@ function ConnectFlow({ folder, folders, me, builtIn, start, web = GITHUB_WEB, on
       <Modal
         title={title}
         wide
+        className="github-window"
         onClose={onClose}
         footer={
           <button type="button" className="btn btn-primary" disabled={busy !== null} aria-busy={busy === "go"} onClick={() => void go()}>
@@ -398,6 +399,7 @@ function ConnectFlow({ folder, folders, me, builtIn, start, web = GITHUB_WEB, on
       <Modal
         title={title}
         wide
+        className="github-window"
         onClose={onClose}
         footer={
           <button type="button" className="btn btn-primary" onClick={onClose}>
@@ -430,19 +432,20 @@ function ConnectFlow({ folder, folders, me, builtIn, start, web = GITHUB_WEB, on
       <Modal
         title={title}
         wide
+        className="github-window"
         onClose={onClose}
         footer={
           <>
-            <button type="button" className="btn btn-primary" disabled={blocked.length > 0} onClick={() => setStep("confirm")}>
-              Next
-            </button>
-            <span className="spacer" />
             <button type="button" className="btn btn-quiet" onClick={() => {
                 // A branch or a folder may have been made on GitHub since, to get past what Connect refused.
                 lists.again();
                 setStep("choose");
               }}>
               Back
+            </button>
+            <span className="spacer" />
+            <button type="button" className="btn btn-primary" disabled={blocked.length > 0} onClick={() => setStep("confirm")}>
+              Next
             </button>
           </>
         }
@@ -504,9 +507,14 @@ function ConnectFlow({ folder, folders, me, builtIn, start, web = GITHUB_WEB, on
       <Modal
         title={title}
         wide
+        className="github-window"
         onClose={onClose}
         footer={
           <>
+            <button type="button" className="btn btn-quiet" disabled={busy !== null} onClick={() => setStep("audience")}>
+              Back
+            </button>
+            <span className="spacer" />
             <button
               type="button"
               className="btn btn-primary"
@@ -515,10 +523,6 @@ function ConnectFlow({ folder, folders, me, builtIn, start, web = GITHUB_WEB, on
               onClick={() => void connectNow()}
             >
               Connect
-            </button>
-            <span className="spacer" />
-            <button type="button" className="btn btn-quiet" disabled={busy !== null} onClick={() => setStep("audience")}>
-              Back
             </button>
           </>
         }
@@ -633,6 +637,7 @@ function ConnectFlow({ folder, folders, me, builtIn, start, web = GITHUB_WEB, on
     <Modal
       title={title}
       wide
+      className="github-window"
       onClose={onClose}
       footer={
         <button
@@ -673,7 +678,7 @@ function ConnectFlow({ folder, folders, me, builtIn, start, web = GITHUB_WEB, on
               const first = i === 0 && fixedFirst;
               const refused = newFolder?.row === i ? newFolder.refused : undefined;
               return (
-                <Fragment key={row.id ?? `first-${i}`}>
+                <div key={row.id ?? `first-${i}`} className="github-folder">
                   <div className="field-row github-row">
                     <select
                       // `.input` shares `.select`'s look, and takes the row's share of its width rather than a line of its own.
@@ -730,7 +735,7 @@ function ConnectFlow({ folder, folders, me, builtIn, start, web = GITHUB_WEB, on
                       {refused}
                     </p>
                   ) : null}
-                </Fragment>
+                </div>
               );
             })}
             {wholeTwice ? (

@@ -16,6 +16,8 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 
 - **A conflict's "#n" chip opens its pull request, and "needs attention" opens the GitHub window.** On folder rows, cards and the viewer, a conflict's chip only said its sentence, so the way to the pull request was the banner or the GitHub window; it now opens the pull request on GitHub. A synced folder's "N need attention" chip opens the folder's GitHub window, with its list of what each item needs, for the folder's owner.
 
+- **The GitHub windows are laid out to one set of rules.** Each step's heading has room under it, Next, Connect and Continue on GitHub stand at the bottom right with Back at the left, each folder and its place in the repository is one block set apart from the next, and on a phone a mapping's mark stays beside its words and no ⇄ points at nothing.
+
 ### Fixed
 
 - **`bikeshed update <id> policies.html` replaced the page.** One `.md` or `.html` was always sent as the page, so a site's `policies.html` beside its `index.html` became the index, and the policies were never changed. `update_document` now takes the `name` of the file its content came from, and a name the version holds beside its page replaces that file alone, said as `replaced`; any other name, or none, is the page as before. The CLI sends the name from bikeshed-now 0.31.0, and says which file it replaced. This changes what the command does: anyone who relied on it replacing the page with a namesake of another file should name `index.html`.

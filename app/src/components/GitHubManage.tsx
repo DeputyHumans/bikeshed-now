@@ -391,6 +391,7 @@ export function ManageConnection({ folder, folders, web = GITHUB_WEB, onClose }:
     <Modal
       title={`“${folder.name}” on GitHub`}
       wide
+      className="github-window"
       onClose={onClose}
       footer={
         status?.owner && !over ? (

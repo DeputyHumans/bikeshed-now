@@ -178,6 +178,33 @@
 .github-not-yet { margin-bottom: var(--s-3); }
 .github-none .member-actions { flex-wrap: wrap; gap: var(--s-2); }
 
+/* The GitHub windows' layout (SPEC §27), the same in every step: a step's heading, then its one explanation, then its fields,
+   each a field-block apart; a hint directly under its control; the primary action at the bottom right, Back at the left. */
+.github-window .modal-body > h3 { margin: 0 0 var(--s-2); }
+.github-window .modal-body > h3 + .caption { margin: calc(-1 * var(--s-1)) 0 var(--s-3); }
+.github-window .modal-body > p { margin: 0 0 var(--s-3); }
+.github-window .modal-body > p:last-child,
+.github-window .modal-body > .member-list:last-child { margin-bottom: 0; }
+.github-window .modal-foot { justify-content: flex-end; }
+.github-window .field-hint { display: block; }
+.github-window .share-sub { overflow-wrap: anywhere; }
+/* Each folder and its place in the repository is one block, its error inside it, set apart from the next by a rule. */
+.github-folder { display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-2) 0; border-bottom: 1px solid var(--color-line); }
+.github-folder:first-of-type { padding-top: 0; }
+.github-folder + span { margin-top: var(--s-2); }
+/* A mapping's mark stands level with its first line, however many lines follow. */
+.github-window .member-row { align-items: flex-start; }
+.github-window .member-row > svg { flex: none; margin-top: 4px; }
+@media (max-width: 600px) {
+  /* The mark stays beside the words on a phone, and the buttons start under the words, not under the mark. */
+  .github-window .member-row .share-principal { flex: 1 1 calc(100% - 16px - var(--s-2)); }
+  .github-window .member-row > .member-actions { flex: 1 0 100%; padding-left: calc(16px + var(--s-2)); }
+  /* The folder and its place stack, so ⇄ between them would point at nothing: the block says they belong together. */
+  .github-row > svg { display: none; }
+  .github-row > select, .github-row > .path-field { flex: 1 0 100%; }
+  .github-row > .btn { margin-left: auto; }
+}
+
 /* A row's controls stand level at the top, since a place in the repository may have a hint beneath it. */
 .github-row { align-items: flex-start; }
 .github-row > svg { flex: none; margin-top: 10px; }
