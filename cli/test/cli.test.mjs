@@ -2191,6 +2191,15 @@ test("update --note goes with the version, by either path", async () => {
   assert.equal((await updateWithZip("deck")).seen[0].url.searchParams.has("note"), false);
 });
 
+test("update sends a page-like file's name, and says when it replaced a file beside the page rather than the page", async () => {
+  await withServer(rpcOk({ versionId: "v3", deduped: false, changes: { changed: 1, unchanged: 4, removed: 0 }, replaced: "legal/policies.html" }), async (origin, seen) => {
+    const { stdout } = await withFiles({ "policies.html": "<!doctype html><p>new" }, (dir) => runAsync(["update", "site", join(dir, "policies.html")], auth(origin)));
+    assert.equal(seen[0].body.params.name, "update_document");
+    assert.equal(seen[0].body.params.arguments.name, "policies.html", "only its name, never the path it was read from");
+    assert.equal(stdout, "published v3 — 1 file(s) changed, 4 unchanged\n  legal/policies.html replaced; the page is as it was\n");
+  });
+});
+
 test("commit --note goes with the version", async () => {
   await withServer(rpcOk({ versionId: "v3", deduped: false }), async (origin, seen) => {
     await runAsync(["commit", "plan", "--base", "v2", "--note", "Accepted the review"], auth(origin));

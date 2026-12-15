@@ -221,7 +221,8 @@ What you can publish
   and a version 500 MB. An update keeps the format. A folder or a .zip
   replaces every file but the document's AGENTS.md and its design, each kept
   unless it brings its own. One .md or .html replaces the page and keeps the
-  files beside it.
+  files beside it, unless it is named as one of them (policies.html beside
+  index.html): then it replaces that file, and the page stays.
   Other files, or several, each replace the file of the same name (a path such
   as img/chart.png names exactly one) or are added; the rest stay. Each file is
   stored once, so an update sends and stores only what changed.
@@ -453,6 +454,7 @@ function describeUpdate(result) {
     ? `${c.changed} file(s) changed, ${c.unchanged} unchanged${c.removed ? `, ${c.removed} removed` : ""}`
     : `${result.fileCount} file(s), ${result.bytes} bytes`;
   const lines = [`published ${result.versionId} — ${counts}`];
+  if (result.replaced) lines.push(`  ${result.replaced} replaced; the page is as it was`);
   for (const p of result.placed ?? []) lines.push(`  ${p.sent === p.at ? p.at : `${p.sent} → ${p.at}`}${p.added ? " (added)" : ""}`);
   lines.push(...describeDesign(result));
   return lines.join("\n");
@@ -857,6 +859,8 @@ async function update(flags, [ref, ...paths]) {
         : await callTool(origin, token, "update_document", {
             ...doc,
             content: bytes.toString("utf8"),
+            // Its name, so a page-like file beside the page replaces that file, not the page (SPEC §19).
+            name: basename(file),
             ...(base ? { baseVersion: base } : {}),
             ...(note !== undefined ? { note } : {}),
           });
