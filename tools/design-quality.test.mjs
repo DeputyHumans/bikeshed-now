@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { knownRules } from "../scripts/check-design-quality.mjs";
-import { FONT_BUDGET_BYTES, NEVER, RULES_CITED, animationRun, checkCopy, checkDesign, checkDistinct, checkTemplate, contrastRatio, cssRules, deltaOk, fontFaces, keyframeEnds, oklch, overshoots, readBlocks, readFrontMatter, readerText, upstreamFaces } from "../scripts/lib/design-quality.mjs";
+import { FONT_BUDGET_BYTES, NEVER, RULES_CITED, animationRun, checkCopy, checkDesign, checkDistinct, checkPoster, checkTemplate, contrastRatio, cssRules, deltaOk, fontFaces, keyframeEnds, oklch, overshoots, readBlocks, readFrontMatter, readerText, upstreamFaces } from "../scripts/lib/design-quality.mjs";
 
 const RULES = knownRules();
 
@@ -234,6 +234,42 @@ test("templates: words filled with a gradient, running text in capitals, justifi
   assert.deepEqual(checkTemplate("# Notes\n\n```\n### not a heading\n```\n\n## Detail\n", "markdown"), [], "a fenced block holds no headings");
   assert.deepEqual(checkTemplate(page("", "<h2>A</h2><h3>B</h3><h2>C</h2><h3>D</h3><h4>E</h4><h2>F</h2>"), "html"), [], "climbing back up any number of levels is fine");
   assert.deepEqual(cssRules("@media print { .a { color: red } } .b{x:y}").map((r) => [r.selector, r.within.length]), [[".a", 1], [".b", 0]]);
+});
+
+test("a design's own poster: held to a template's page, its scripts in files, and everything it uses there and described", () => {
+  const POSTER = '<!doctype html><html lang="en"><head><title>Fixture</title><link rel="stylesheet" href="_design/design.css"><link rel="stylesheet" href="components/navigation/menu.css"></head><body><h1>Fixture</h1><h2>The menu</h2><p>Bread by the week.</p><img src="assets/loaf.svg" alt=""><svg><use href="#m"/></svg><a href="https://example.com/">Visit the shop</a><script src="components/navigation/menu.js" defer></script></body></html>';
+  const CSS = "h1, h2 { text-wrap: balance } p { text-wrap: pretty } .menu { transition: transform 300ms cubic-bezier(0.2, 0.7, 0.2, 1); background: url(../../assets/grain.svg) } @media (prefers-reduced-motion: reduce) { .menu { transition: none } }";
+  const AGENTS = "# Fixture\n\n- poster.html: the design at work; read it first.\n- components/navigation/menu.html, components/navigation/menu.css and components/navigation/menu.js: the menu.\n- assets/: its drawings.\n";
+  const bundle = { "DESIGN.md": DESIGN, "poster.html": POSTER, "components/navigation/menu.html": "<nav></nav>", "components/navigation/menu.css": CSS, "components/navigation/menu.js": "// menu", "assets/loaf.svg": "<svg/>", "assets/grain.svg": "<svg/>" };
+  const poster = (over = {}, agents = AGENTS, design = DESIGN) => checkPoster({ design, agents, files: Object.fromEntries(Object.entries({ ...bundle, ...over }).filter(([, v]) => v !== undefined)) });
+  assert.deepEqual(poster(), []);
+  assert.deepEqual(poster({ "poster.html": undefined }), [], "a design without one has nothing to hold");
+  const cases = [
+    ["D-97", { "poster.html": POSTER.replace("</body>", "<script>open()</script></body>") }, AGENTS, /written into the page/],
+    ["D-97", { "poster.html": POSTER.replace("<h1>", '<h1 onclick="open()">') }, AGENTS, /written into the page/],
+    ["D-97", { "components/navigation/menu.js": undefined }, AGENTS, /does not have: components\/navigation\/menu\.js \(from poster\.html\)/],
+    ["D-97", { "assets/grain.svg": undefined }, AGENTS, /does not have: assets\/grain\.svg \(from components\/navigation\/menu\.css\)/],
+    ["D-97", {}, AGENTS.replace("- assets/: its drawings.\n", ""), /nothing about assets\/grain\.svg, assets\/loaf\.svg$/],
+    ["D-97", { "components/card/card.css": "" }, AGENTS, /nothing about components\/card\/card\.css$/],
+    ["D-97", {}, AGENTS.replace("poster.html", "the poster"), /nothing about poster\.html$/],
+    ["D-91", { "components/navigation/menu.css": CSS.replace("0.2, 0.7, 0.2, 1", "0.34, 1.56, 0.64, 1") }, AGENTS, /overshoots/],
+    ["D-72", { "components/navigation/menu.css": CSS.replace(/@media.*/, "") }, AGENTS, /prefers-reduced-motion/],
+    ["D-23", { "components/navigation/menu.css": CSS.replace("p { text-wrap: pretty }", "") }, AGENTS, /paragraphs/],
+    ["D-94", { "poster.html": POSTER.replace(/h2>/g, "h3>") }, AGENTS, /skip/],
+    ["D-54", { "poster.html": POSTER.replace("Visit the shop", "Learn more") }, AGENTS, /learn more/],
+    ["D-55", { "poster.html": POSTER.replace("Bread by the week.", "Bread — weekly.") }, AGENTS, /em dash/],
+  ];
+  for (const [rule, over, agents, says] of cases) {
+    const found = poster(over, agents);
+    assert.deepEqual(rules(found), [rule], `${rule}: ${JSON.stringify(found)}`);
+    assert.match(found[0].message, says);
+  }
+  // A folder's line covers it; a longer path that starts with its name does not stand for it.
+  assert.deepEqual(poster({}, AGENTS.replace(/- components.*\n/, "- components/navigation/: the menu.\n")), []);
+  assert.deepEqual(rules(poster({}, AGENTS.replace("- assets/: its drawings.\n", "- assets/loaf.svg: a loaf.\n"))), ["D-97"]);
+  // What its Decisions waive for the design is waived for its poster; a Never is not.
+  const springy = { "components/navigation/menu.css": CSS.replace("0.2, 0.7, 0.2, 1", "0.34, 1.56, 0.64, 1").replace(/@media.*/, "") };
+  assert.deepEqual(rules(poster(springy, AGENTS, decide("Waives D-91 and D-72: the menu lands like a trampoline."))), ["D-72"]);
 });
 
 test("contrast is held to AAA when a design declares it, and an immersed design may sit on a ground of colour", () => {

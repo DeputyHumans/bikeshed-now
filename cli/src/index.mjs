@@ -66,7 +66,7 @@ const FILES_CONVENTION_SHORT =
  * finds in this help.
  */
 const ASSETS_CONVENTION_SHORT =
-  "A design system or template may hold any files in any folders; its AGENTS.md says what each one Bikeshed does not read itself is for.";
+  "A design system or template may hold any files in any folders; its AGENTS.md says what each one Bikeshed does not read itself is for, and a design's poster.html, if it has one, is its author's own page made in it, to read first.";
 
 /**
  * The paragraph every surface an agent reads states word for word (SPEC §26).

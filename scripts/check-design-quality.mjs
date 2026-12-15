@@ -13,7 +13,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { checkCopy, checkDesign, checkDistinct, checkTemplate, readerText } from "./lib/design-quality.mjs";
+import { checkCopy, checkDesign, checkDistinct, checkPoster, checkTemplate, readerText } from "./lib/design-quality.mjs";
 import { catalogueCategories } from "./lib/catalogue-tree.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -25,6 +25,15 @@ export function knownRules(text = readFileSync(RULES, "utf8")) {
 }
 
 const read = (p) => (existsSync(p) ? readFileSync(p, "utf8") : null);
+
+/** Every file of a bundle by its path, as text, or null for one that is not. */
+function bundleFiles(dir, at = "") {
+  return Object.assign({}, ...readdirSync(join(dir, at), { withFileTypes: true }).map((e) => {
+    const rel = at ? `${at}/${e.name}` : e.name;
+    if (e.isDirectory()) return bundleFiles(dir, rel);
+    return { [rel]: /\.(?:html?|css|js|md|svg|json|txt)$/i.test(e.name) ? readFileSync(join(dir, rel), "utf8") : null };
+  }));
+}
 
 /** Every built-in of a space, at any depth: {name, dir, bundle}. */
 function items(space) {
@@ -53,6 +62,9 @@ export function run({ only = null } = {}) {
     };
     designs.push({ name: it.name, design: files.design, ofl: files.ofl });
     for (const f of checkDesign(files)) findings.push({ item: it.name, ...f });
+    if (existsSync(join(it.bundle, "poster.html"))) {
+      for (const f of checkPoster({ design: files.design, agents: read(join(it.bundle, "AGENTS.md")), files: bundleFiles(it.bundle) })) findings.push({ item: it.name, ...f });
+    }
   }
   for (const f of checkDistinct(designs)) findings.push({ item: "designs", ...f });
   for (const it of items("templates")) {

@@ -37,14 +37,16 @@ Each rule is `D-NN`, labelled **Do**, **Avoid** or **Never**. A built-in may bre
 | D-45 | the three logo properties |
 | D-53 to D-56 | the words a reader sees: `specimen.json`, and each template's page without its head, styles, scripts and code |
 | D-23, D-84, D-86, D-87, D-94 | each template's styles and markup: an HTML page that does not balance its headings or wrap its paragraphs pretty (the Markdown theme does both for a Markdown page), words filled through `background-clip: text`, capitals on paragraphs, list items, quotes and cells, justified text outside print, and heading levels that skip. A template has no Decisions, so these are fixed, never waived |
+| D-23, D-53 to D-56, D-72, D-84, D-86, D-87, D-91, D-94, D-97 | a design's own `poster.html`, with the stylesheets it loads: what a template's page is held to, motion that answers reduced motion and does not overshoot, no script written into the page, every file it loads there, and every file of its `components/` and `assets/` described in `AGENTS.md`, by its own line or its folder's. Its design's Decisions waive what they may |
 | D-08 | across all designs: no shared display and text pair, no two closer than 0.08 in OKLab on primary plus ground by day or by night, no two bands closer than 0.05, no repeated calling card |
 
 `tools/design-quality.test.mjs` breaks each rule once against a fixture that keeps them all, and holds that every id the check cites is defined in the rules, with each Never labelled as one.
 
 ## What a render decides
 
-Some rules cannot be checked from files: an accent's share of the screen (D-14), the focal point (D-32), the blank-label check (D-09), the scored review (D-80), and most of the list of tells (D-95), such as a stripe down one side of a card, a heading nearer the block above, words against an edge or a picture under a wash. A built-in is reviewed by someone who did not make it. The reviewer works from renders of:
+Some rules cannot be checked from files: an accent's share of the screen (D-14), the focal point (D-32), the blank-label check (D-09), a poster's first screen (D-96), the scored review (D-80), and most of the list of tells (D-95), such as a stripe down one side of a card, a heading nearer the block above, words against an edge or a picture under a wash. A built-in is reviewed by someone who did not make it. The reviewer works from renders of:
 - the design's page at 1440 × 900 and 390 × 844, light and dark;
+- its own poster, where it has one, at 1280 × 720 and 390 × 844, light and dark, with scripts off and then on;
 - an invoice, a CV, a deck, an artboard and the Markdown reference worn in the design, on screen and in print.
 
 The verdict is recorded with the design's review.

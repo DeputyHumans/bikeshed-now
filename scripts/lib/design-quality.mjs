@@ -14,11 +14,13 @@
  * review) is judged from the design's page, not here.
  */
 
+import { posix } from "node:path";
+
 /** Every rule id this file can report, for the test that holds them to the reference. */
-export const RULES_CITED = Object.freeze(["D-01", "D-02", "D-03", "D-04", "D-05", "D-08", "D-13", "D-15", "D-16", "D-17", "D-20", "D-21", "D-22", "D-23", "D-24", "D-25", "D-30", "D-38", "D-42", "D-43", "D-44", "D-45", "D-53", "D-54", "D-55", "D-56", "D-67", "D-78", "D-83", "D-84", "D-85", "D-86", "D-87", "D-90", "D-91", "D-94"]);
+export const RULES_CITED = Object.freeze(["D-01", "D-02", "D-03", "D-04", "D-05", "D-08", "D-13", "D-15", "D-16", "D-17", "D-20", "D-21", "D-22", "D-23", "D-24", "D-25", "D-30", "D-38", "D-42", "D-43", "D-44", "D-45", "D-53", "D-54", "D-55", "D-56", "D-67", "D-72", "D-78", "D-83", "D-84", "D-85", "D-86", "D-87", "D-90", "D-91", "D-94", "D-97"]);
 
 /** Rules that are Never: a waiver does not silence them. */
-export const NEVER = Object.freeze(new Set(["D-43", "D-44", "D-56", "D-67", "D-94"]));
+export const NEVER = Object.freeze(new Set(["D-43", "D-44", "D-56", "D-67", "D-72", "D-94"]));
 
 /** Words that choose nothing on their own (D-02). */
 export const EMPTY_DIRECTION_WORDS = Object.freeze(["clean", "modern", "professional", "sleek", "minimal", "elegant"]);
@@ -622,6 +624,75 @@ export function checkTemplate(source, format) {
     const missing = [!wraps("balance", /^h[1-6]\b/i) && "headings set to text-wrap: balance", !wraps("pretty", /^p\b/i) && "paragraphs set to text-wrap: pretty"].filter(Boolean);
     if (missing.length) findings.push({ rule: "D-23", message: `no ${missing.join(" and no ")}` });
   }
+  return findings;
+}
+
+/** Each address a page or a stylesheet loads as it opens, as written: its scripts, stylesheets, pictures and frames, and every url(). */
+function loads(text, kind) {
+  const css = [...text.matchAll(/url\(\s*["']?([^"')]+)["']?\s*\)|@import\s+["']([^"']+)["']/gi)].map((m) => m[1] ?? m[2]);
+  if (kind === "css") return css;
+  const attributes = [...text.matchAll(/<(?:script|img|source|iframe|video|audio|track|embed)\b[^>]*?\s(?:src|poster)\s*=\s*["']([^"']+)["']/gi), ...text.matchAll(/<link\b[^>]*?\shref\s*=\s*["']([^"']+)["']/gi)].map((m) => m[1]);
+  return [...attributes, ...css];
+}
+
+/** `address` from a file at `from`, as a path in the bundle; null for a part of the page, data: and the like, and what the compiler writes. */
+function bundlePath(address, from) {
+  if (/^(?:#|[a-z][a-z0-9+.-]*:|\/\/)/i.test(address)) return null;
+  const path = posix.normalize(posix.join(posix.dirname(from), decodeURI(address.split(/[?#]/, 1)[0])));
+  return path.startsWith("_design/") ? null : path;
+}
+
+/**
+ * Findings in a built-in design's own poster, {design, agents, files}, `files`
+ * every file of its bundle by path, as text or null for one that is not text.
+ * It is held to what a template's page is, its stylesheets read with it, and
+ * to what makes it worth copying from (D-97): its scripts are files, every
+ * file it loads is there, and every component and picture it has is described
+ * in AGENTS.md. Its motion answers a reader who asked for less (D-72). The
+ * design's own Decisions waive what they may, as they do for its tokens.
+ */
+export function checkPoster({ design, agents, files }) {
+  const poster = files["poster.html"];
+  if (typeof poster !== "string") return [];
+  const { waivers } = readBlocks(design);
+  const findings = [];
+  const find = (rule, message) => {
+    if (NEVER.has(rule) || !waivers.has(rule)) findings.push({ rule, message: `poster.html: ${message}` });
+  };
+  const markup = poster.replace(/<!--[\s\S]*?-->/g, "");
+  if ([...markup.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)].some((m) => m[2].trim() && !/type\s*=\s*["']application\/(?:ld\+)?json/i.test(m[1])) || /<[^>]+\son[a-z]+\s*=/i.test(markup)) {
+    find("D-97", "a script is written into the page; give it a file of its own");
+  }
+  const seen = new Set();
+  const missing = [];
+  const sheets = [];
+  const follow = (path, from) => {
+    if (path === null || seen.has(path)) return;
+    seen.add(path);
+    if (!(path in files)) missing.push(`${path} (from ${from})`);
+    else if (path.endsWith(".css")) {
+      sheets.push(files[path]);
+      for (const a of loads(files[path], "css")) follow(bundlePath(a, path), path);
+    }
+  };
+  for (const a of loads(markup, "html")) follow(bundlePath(a, "poster.html"), "poster.html");
+  if (missing.length) find("D-97", `loads what the design does not have: ${missing.join(", ")}`);
+  // A folder's line covers what is in it, and a file's line only itself.
+  const named = (path) => {
+    const says = String(agents ?? "");
+    const parts = path.split("/");
+    return says.includes(path) || parts.slice(0, -1).some((_, i) => new RegExp(`(^|[^\\w/.-])${parts.slice(0, i + 1).join("/").replace(/[.+]/g, "\\$&")}/(?![\\w.-])`, "m").test(says));
+  };
+  const own = new Set(["poster.html", ...[...seen].filter((p) => p in files), ...Object.keys(files).filter((p) => /^(?:components|assets)\//.test(p))]);
+  const silent = [...own].filter((p) => !named(p)).sort();
+  if (silent.length) find("D-97", `AGENTS.md says nothing about ${silent.join(", ")}`);
+
+  const css = [...sheets, ...[...markup.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)].map((m) => m[1])].join("\n");
+  const bouncy = [...new Set(overshoots(css))];
+  if (bouncy.length) find("D-91", `motion that overshoots: ${bouncy.join(", ")}`);
+  if (/(^|[;{\s])(?:transition|animation)(?:-[a-z]+)?\s*:(?!\s*none)/i.test(css) && !/prefers-reduced-motion/i.test(css)) find("D-72", "moves, and nothing answers prefers-reduced-motion");
+  const whole = markup.replace(/<link\b[^>]*>/gi, "").replace(/<\/head>/i, () => `<style>${sheets.join("\n")}</style></head>`);
+  for (const f of [...checkCopy(readerText(poster, "html")), ...checkTemplate(whole, "html")]) find(f.rule, f.message);
   return findings;
 }
 

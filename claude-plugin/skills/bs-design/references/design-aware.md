@@ -6,7 +6,7 @@ A design system dresses a page through CSS custom properties. A design-aware pag
 
 - Read its AGENTS.md, which `get_document` returns first, and follow it.
 - Read the page's HTML with `get_document` and `as: "source"` (`bikeshed get <id> --source`), never the Markdown reading, and note its version.
-- Ask your person which design it should wear, unless they named one.
+- Ask your person which design it should wear, unless they named one. If that design has a `poster.html`, read it, and the files it uses, to see how its author uses the design: `get_document` with the design's id and a `path`, or `bikeshed get <design> --out <folder>` for all of it.
 - If threads are open on it, say so: your update leaves them on the version it replaces, and the restyle waits until every thread is resolved and every suggestion decided.
 
 ## Change the page

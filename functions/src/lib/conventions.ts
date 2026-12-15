@@ -89,7 +89,9 @@ export const PORTABLE_CONVENTION_SHORT =
  * What a design system or template may hold beside the files Bikeshed reads,
  * and how an agent that applies it learns what each is for (SPEC §25, §26,
  * ADR 0058). Bikeshed names no folder for references or samples: the item's
- * own AGENTS.md says. Stated in full by the bs-design skill, its design-system
+ * own AGENTS.md says. A design's poster.html is the one of them it does name,
+ * because it is the author's own implementation, which an agent working in the
+ * design copies from rather than guesses at (ADR 0060). Stated in full by the bs-design skill, its design-system
  * and template references, the files reference of bs-publish and the developer
  * guide; in short by publish_document, the MCP instructions, a design's brief
  * and the CLI's help.
@@ -97,11 +99,14 @@ export const PORTABLE_CONVENTION_SHORT =
 export const ASSETS_CONVENTION =
   "A design system or template may hold any files, in any folders, beside those Bikeshed reads: reference pictures, sample photographs, icons, data. " +
   "Say in its AGENTS.md, a template's in its making part, what each of them is for and how an agent uses it, one line for a file or a folder of like files, " +
-  "because whoever applies it sees only its files and what its AGENTS.md says about them.";
+  "because whoever applies it sees only its files and what its AGENTS.md says about them. " +
+  "A design system's poster.html is its author's own page made in it: before you make anything in that design, read it and the files it uses, and build with its components, scripts and pictures instead of inventing your own. " +
+  "Copy the ones you use beside your page, because a document that wears a design gets only its look. " +
+  "In a design you make, keep what its poster uses as files in folders named for what they are, and describe each in its AGENTS.md.";
 
 /** The same in one sentence: publish_document, the MCP instructions, a design's brief and the CLI's help. */
 export const ASSETS_CONVENTION_SHORT =
-  "A design system or template may hold any files in any folders; its AGENTS.md says what each one Bikeshed does not read itself is for.";
+  "A design system or template may hold any files in any folders; its AGENTS.md says what each one Bikeshed does not read itself is for, and a design's poster.html, if it has one, is its author's own page made in it, to read first.";
 
 /**
  * How a template marks what its user fills in. Angle brackets are a tag to
