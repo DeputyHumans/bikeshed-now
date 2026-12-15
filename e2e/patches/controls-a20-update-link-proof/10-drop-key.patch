@@ -1,10 +1,12 @@
+diff --git a/functions/src/mcp/tools/documents.ts b/functions/src/mcp/tools/documents.ts
+index 8f707f93..87d0e757 100644
 --- a/functions/src/mcp/tools/documents.ts
 +++ b/functions/src/mcp/tools/documents.ts
-@@ -855,7 +855,6 @@
+@@ -957,7 +957,6 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
          actor: ctx.actor,
          authorEmail: ctx.caller.emailLower,
          ...(note ? { note } : {}),
 -        k: proof.k,
-         ...(sendsFiles ? { editorsOnly: true } : {}),
+         ...(sendsFiles || beside ? { editorsOnly: true } : {}),
        });
        if ("error" in committed) throw new Error(committed.error);

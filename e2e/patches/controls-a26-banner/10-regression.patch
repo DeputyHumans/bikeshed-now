@@ -1,8 +1,10 @@
+diff --git a/app/src/pages/DocViewer.tsx b/app/src/pages/DocViewer.tsx
+index 43e3ef5b..ff06f8c9 100644
 --- a/app/src/pages/DocViewer.tsx
 +++ b/app/src/pages/DocViewer.tsx
-@@ -1602,7 +1602,7 @@ export function DocViewer({
-       <ViewerBanners
-         sync={syncBannerShown}
+@@ -1552,7 +1552,7 @@ export function DocViewer({
+             : null
+         }
          leftBehind={leftBehind}
 -        trashed={trashed && isOwner ? { onRestore: restoreTrashed, kind } : null}
 +        trashed={null}

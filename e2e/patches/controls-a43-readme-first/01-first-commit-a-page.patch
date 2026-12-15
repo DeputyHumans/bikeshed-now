@@ -1,8 +1,8 @@
 diff --git a/functions/src/lib/github/connect.ts b/functions/src/lib/github/connect.ts
-index 3ee438d7..b5654326 100644
+index 6889f9af..09b9893e 100644
 --- a/functions/src/lib/github/connect.ts
 +++ b/functions/src/lib/github/connect.ts
-@@ -460,7 +460,7 @@ async function startingFrom(repo: VerifiedRepo, want: Pick<Asked, "branch" | "fr
+@@ -461,7 +461,7 @@ async function startingFrom(repo: VerifiedRepo, want: Pick<Asked, "branch" | "fr
  }
  
  /** The file an empty repository's first commit holds: git keeps no empty commit's folder, and sync reads no name that starts with a dot, so it is never a page. */
@@ -10,4 +10,4 @@ index 3ee438d7..b5654326 100644
 +const FIRST_FILE = "README.md";
  
  /** Make what `startingFrom` decided. GitHub refusing is in words that leave the person something to do, and never GitHub's own. */
- async function make(repo: VerifiedRepo, branch: string, making: NonNullable<Making>): Promise<void> {
+ async function make(repo: VerifiedRepo, branch: string, making: NonNullable<Making>): Promise<GitFormat | null> {

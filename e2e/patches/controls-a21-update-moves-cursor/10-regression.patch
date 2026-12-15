@@ -1,6 +1,8 @@
+diff --git a/functions/src/mcp/tools/documents.ts b/functions/src/mcp/tools/documents.ts
+index 8f707f93..0be1b02a 100644
 --- a/functions/src/mcp/tools/documents.ts
 +++ b/functions/src/mcp/tools/documents.ts
-@@ -912,2 +912,3 @@
+@@ -974,2 +974,3 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
        // about a version and does not name the document it belongs to.
 +      await startingCursor(ctx, ref, "always");
-       return withReaderAddress({ ...committed, threadsLeftBehind }, { id, data });
+       return withReaderAddress({ ...committed, threadsLeftBehind, ...(beside ? { replaced: beside } : {}) }, { id, data });

@@ -1,8 +1,10 @@
+diff --git a/app/src/workspace/sync.ts b/app/src/workspace/sync.ts
+index d59b6500..8ade087d 100644
 --- a/app/src/workspace/sync.ts
 +++ b/app/src/workspace/sync.ts
-@@ -772,7 +772,7 @@
-       ? { kind: "conflict", label: "Changed on both sides", explanation: chipFact(sync, ctx), icon: "fork" }
-       : { kind: "conflict", label: `#${n}`, name: `Changed on both sides, in pull request #${n}`, explanation: chipFact(sync, ctx), icon: "fork" };
+@@ -875,7 +875,7 @@ export function docChip(
+           ...(rootMarker(root)?.repo ? { pull: { repo: rootMarker(root)!.repo!, number: n } } : {}),
+         };
    }
 -  const current = sync.state === "synced" && sync.version === doc.currentVersion;
 +  const current = sync.state === "synced";
