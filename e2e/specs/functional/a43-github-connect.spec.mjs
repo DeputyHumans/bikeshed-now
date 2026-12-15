@@ -43,6 +43,11 @@
  *          opens GitHub's page filled in, says when it can't see it yet, and
  *          once it can, chooses it, whole; it is empty, so connecting makes
  *          its first commit, and the document lands at its root
+ *   A43.6  a SHA-256 repository, as GitHub makes one when asked: an empty
+ *          one, chosen whole, connects; its connection is kept as SHA-256,
+ *          the document is sent under its SHA-256 name, an edit pushed on
+ *          GitHub comes in as the next version, synced and not held
+ *          unreadable, and nothing goes back
  *
  * The order differs from the plan's list in one place: the push comes before
  * the removal, because removing the last mapping deletes the connection, and
@@ -62,7 +67,9 @@
  * and A43.1 fails waiting for "is disconnected"; `branch-at-preview` has the
  * preview make the new branch, and A43.4 fails on "nothing has been made on
  * GitHub before Connect"; `readme-first` starts an empty repository with a
- * README.md, and A43.5 fails on the first thing made.
+ * README.md, and A43.5 fails on the first thing made; `sha1-only` has ingest
+ * check GitHub's bytes against their name with SHA-1 alone, and A43.6 fails
+ * on "GitHub's edit comes in".
  *
  * When the stack does not answer: each case declares inconclusiveOnCaseTimeout
  * and inconclusiveOnRequestStall, so Hosting's cut-off ends it INCONCLUSIVE.
@@ -79,8 +86,8 @@ import { shareFolder } from "../../lib/grant.mjs";
 import { closeAdmin, queryCollection, readDoc } from "../../lib/admin.mjs";
 import { eventually } from "../../lib/assert.mjs";
 import { egressMark, readEgress } from "../../lib/egress.mjs";
-import { connectionIdOf, fakeRepository, githubFake, githubScenario, scenarioRepo } from "../../lib/github-fake.mjs";
-import { choosePath, CONNECT_ITEM, connectedLine, connectTitle, dialogOf, folderActions, folderMenu, listButton, MANAGE_ITEM, manageTitle, openList, person, UI_MS } from "../../lib/github-case.mjs";
+import { connectionIdOf, fakeRepository, gitBlobSha, githubFake, githubScenario, scenarioRepo } from "../../lib/github-fake.mjs";
+import { choosePath, CONNECT_ITEM, connectedLine, connectTitle, deliverPush, dialogOf, folderActions, folderMenu, listButton, MANAGE_ITEM, manageTitle, openList, person, UI_MS } from "../../lib/github-case.mjs";
 
 const target = currentTarget();
 after(() => (target ? closeAdmin(target) : undefined));
@@ -93,8 +100,10 @@ const CONNECT_MS = 600 * SECOND;
 const OFFERED_MS = 240 * SECOND;
 const CROSS_MS = 360 * SECOND;
 const START_MS = 480 * SECOND;
+/** A43.6: A43.5's sign-ins and seeding, and two passes, one of them on a delivered push. */
+const SHA256_MS = 480 * SECOND;
 /** Their sum. */
-export const E2E_FILE_TIMEOUT_MS = 2160 * SECOND;
+export const E2E_FILE_TIMEOUT_MS = 2640 * SECOND;
 
 // --- what the product says, quoted from its source ------------------------------
 
@@ -574,6 +583,49 @@ scenario("A43.5 a repository made for the folder: GitHub's page filled in, said 
     assert.equal(history.commits.at(-1).message, "Start the repository");
     const inside = await queryCollection(target, "docs", [["folderId", "==", doc.folderId ?? (await readDoc(target, `docs/${doc.docId}`)).folderId]]);
     assert.deepEqual(inside.map((d) => d.id), [doc.docId], "the folder holds its own document and no other");
+  } finally {
+    await fake.forget(sid).catch(() => undefined);
+  }
+});
+
+scenario("A43.6 a SHA-256 repository connects, keeps its format, takes the document under its SHA-256 name, and an edit pushed on GitHub comes in as the next version and goes nowhere back", { tiers: ["local"], needs: ["github-fake"], timeoutMs: SHA256_MS, inconclusiveOnCaseTimeout: true, inconclusiveOnRequestStall: true }, async (ctx) => {
+  const fake = githubFake(target);
+  const tag = caseTag();
+  const name = `Hashes ${tag}`;
+  const login = `octo-${tag}`;
+  const def = githubScenario({ login, repos: [{ fullName: "acme/hashes", visibility: "private", empty: true, objectFormat: "sha256" }], all: true });
+  const repo = scenarioRepo(def, "acme/hashes");
+  const { sid } = await fake.scenario(def);
+  try {
+    const { doc, dialog } = await atChoose(ctx, fake, sid, name, `Hashed ${tag}`);
+    ctx.step("the only repository, empty and SHA-256, chosen whole, and connected");
+    await dialog.getByText("acme/hashes is empty, so main starts with Bikeshed's first commit when you press Connect.", { exact: true }).waitFor({ timeout: UI_MS });
+    await throughToConnected(dialog, name, "acme/hashes", "main", async () => {});
+
+    ctx.step("its connection is kept as SHA-256, and the document goes under its SHA-256 name");
+    const path = `hashed-${tag}.html`;
+    const synced = await eventually(async () => {
+      const d = (await readDoc(target, `docs/${doc.docId}`))?.sync;
+      return d?.state === "synced" ? d.path : false;
+    }, { timeout: RECONCILE_MS, interval: 1000, message: "the document is synced" });
+    assert.equal(synced, path);
+    const conn = await readDoc(target, `githubConnections/${connectionIdOf(repo.id, "main")}`);
+    assert.equal(conn?.objectFormat, "sha256", "the connection says how the repository names its objects");
+    const sent = await fake.history(sid, repo.id, { branch: "main" });
+    ctx.ev.json("history", sent);
+    assert.equal(sent.head.length, 64, "a SHA-256 commit");
+    const item = await readDoc(target, `githubConnections/${connectionIdOf(repo.id, "main")}/items/${doc.docId}`);
+    assert.deepEqual(item?.paths, { [path]: gitBlobSha(Buffer.from(page(`Hashed ${tag}`)), "sha256") }, "the record agrees the page by its SHA-256 name");
+
+    ctx.step("an edit pushed on GitHub comes in as v2, synced, and nothing is sent back");
+    const edited = page(`Hashed ${tag}, edited on GitHub`);
+    const made = await fake.push(sid, repo.id, { files: { [path]: edited }, message: "Edit on GitHub" });
+    await deliverPush(ctx, fake, { repoId: repo.id, installationId: repo.installationId, fullName: "acme/hashes", before: sent.head, after: made.commit, login });
+    await eventually(async () => (await readDoc(target, `docs/${doc.docId}`))?.currentVersion === "v2", { timeout: RECONCILE_MS, interval: 1000, message: "GitHub's edit comes in" });
+    const after = (await readDoc(target, `docs/${doc.docId}`)).sync;
+    assert.equal(after?.state, "synced", `synced, not held: ${JSON.stringify(after)}`);
+    const final = await fake.history(sid, repo.id, { branch: "main" });
+    assert.equal(final.head, made.commit, "no commit of Bikeshed's after GitHub's: nothing echoed");
   } finally {
     await fake.forget(sid).catch(() => undefined);
   }

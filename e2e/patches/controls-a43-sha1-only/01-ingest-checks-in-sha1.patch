@@ -1,0 +1,22 @@
+diff --git a/functions/src/lib/github/ingest.ts b/functions/src/lib/github/ingest.ts
+index e1c2386b..4ecd1ee0 100644
+--- a/functions/src/lib/github/ingest.ts
++++ b/functions/src/lib/github/ingest.ts
+@@ -177,7 +177,7 @@ import { answers, leaveOut, letGo, letGoListed, putBackEvery, settleGone, spend,
+ import { classify, directoryReading } from "./classify";
+ import { repoMayHold } from "./connect";
+ import { GithubError, installationApi, type GithubApi } from "./client";
+-import { formatOf, gitBlobSha, isBlob, isUtf8Text } from "./gitsha";
++import { formatOf, gitBlobSha, isUtf8Text } from "./gitsha";
+ import { IMPORTED_MODES, leftOut, planInbound, UNAGREED, type InboundAction, type InboundDoc, type InboundHold, type InboundHoldEntry, type InboundInput, type InboundPlan } from "./inbound";
+ import { directoryOf } from "./layout";
+ import { asUnit, layoutOfVersion } from "./laidout";
+@@ -2212,7 +2212,7 @@ class Run {
+       }
+       const data = blob.data;
+       bytes += size ?? data.length;
+-      if (!isBlob(data, f.sha)) {
++      if (gitBlobSha(data, "sha1") !== f.sha) {
+         console.warn(`[github] ${log.where}: a file is not the blob named, ${named}`);
+         // Nor is one it served as other bytes, which it would serve so again.
+         await this.remember(`blob:${f.sha}`);
