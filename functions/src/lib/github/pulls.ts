@@ -334,7 +334,7 @@ async function workingCopy(run: Run, docId: string, live: Live, data: DocumentDa
     try {
       const bytes = await run.reader.bytes(`${versionStoragePrefix(asDocId(docId), "draft", draft)}/${pageOfVersion(live.version)}`);
       inHand.set(live.page, bytes);
-      files.set(live.page, gitBlobSha(bytes));
+      files.set(live.page, gitBlobSha(bytes, run.s.p.format));
       laid = draft.storagePrefix;
     } catch (error) {
       if (!missing(error)) throw error;

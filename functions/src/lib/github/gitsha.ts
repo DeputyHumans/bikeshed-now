@@ -4,14 +4,41 @@
 import { createHash } from "node:crypto";
 
 /**
- * The SHA git gives a blob: SHA-1 over `blob <byte length>\0` and the bytes,
- * as lower-case hex. It is upstream git's behaviour, which GitHub does not
- * document; a test pins it to what `git hash-object` prints. The length is of
- * bytes, never characters.
+ * How a repository names its objects: SHA-1, git's default, or SHA-256, which
+ * GitHub offers when a repository is made. A name's length says which: 40 hex
+ * characters or 64.
  */
-export function gitBlobSha(bytes: Uint8Array): string {
-  return createHash("sha1").update(`blob ${bytes.byteLength}\0`).update(bytes).digest("hex");
+export type GitFormat = "sha1" | "sha256";
+
+/**
+ * The SHA git gives a blob: the format's hash over `blob <byte length>\0` and
+ * the bytes, as lower-case hex. It is upstream git's behaviour, which GitHub
+ * does not document; a test pins each format to what `git hash-object` prints.
+ * The length is of bytes, never characters.
+ */
+export function gitBlobSha(bytes: Uint8Array, format: GitFormat): string {
+  return createHash(format === "sha256" ? "sha256" : "sha1").update(`blob ${bytes.byteLength}\0`).update(bytes).digest("hex");
 }
+
+/** The format a full object name is in, by its length, or null for anything that isn't one. */
+export function formatOf(sha: unknown): GitFormat | null {
+  if (typeof sha !== "string") return null;
+  if (/^[0-9a-f]{40}$/.test(sha)) return "sha1";
+  if (/^[0-9a-f]{64}$/.test(sha)) return "sha256";
+  return null;
+}
+
+/** A full object name, in either format. */
+export const isGitSha = (sha: unknown): sha is string => formatOf(sha) !== null;
+
+/** Whether `bytes` are the blob GitHub named `sha`, hashed in the format the name itself is in. */
+export const isBlob = (bytes: Uint8Array, sha: string): boolean => {
+  const format = formatOf(sha);
+  return format !== null && gitBlobSha(bytes, format) === sha;
+};
+
+/** A connection's format as its record keeps it: SHA-1 unless it says SHA-256 (lib/github/reconcile.ts learns it). */
+export const formatOfConnection = (conn: { objectFormat?: unknown } | undefined): GitFormat => (conn?.objectFormat === "sha256" ? "sha256" : "sha1");
 
 const strict = new TextDecoder("utf-8", { fatal: true });
 

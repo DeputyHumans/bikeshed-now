@@ -14,6 +14,8 @@
  * document ids: only the file's name and the connected branch's.
  */
 
+import { isGitSha } from "./gitsha";
+
 /** The item record's `pr`: the pull request a conflict is carried in. */
 export interface PullRecord {
   /** `bikeshed/<stem>[-n]`. */
@@ -74,23 +76,22 @@ export const BRANCH_SUFFIXES = 20;
 /** The most bytes of a ref-safe stem. */
 const STEM_BYTES = 100;
 
-const GIT_SHA = /^[0-9a-f]{40}$/;
 const isMap = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object" && !Array.isArray(v);
 
 /** A record's `pr` as stored, or none when it isn't one. */
 export function pullRecordOf(v: unknown): PullRecord | undefined {
   if (!isMap(v)) return undefined;
   const { branch, base, kind, number, head, next, paths, carried, closed, owed, closing, at } = v;
-  if (typeof branch !== "string" || !branch.startsWith("bikeshed/") || typeof base !== "string" || !GIT_SHA.test(base)) return undefined;
+  if (typeof branch !== "string" || !branch.startsWith("bikeshed/") || typeof base !== "string" || !isGitSha(base)) return undefined;
   if (kind !== "changed" && kind !== "taken") return undefined;
   const out: PullRecord = { branch, base, kind, at: at ?? null };
   if (typeof number === "number" && Number.isSafeInteger(number) && number > 0) out.number = number;
-  if (typeof head === "string" && GIT_SHA.test(head)) out.head = head;
-  if (typeof next === "string" && GIT_SHA.test(next)) out.next = next;
-  if (isMap(paths)) out.paths = Object.fromEntries(Object.entries(paths).filter((e): e is [string, string] => typeof e[1] === "string" && GIT_SHA.test(e[1])));
+  if (typeof head === "string" && isGitSha(head)) out.head = head;
+  if (typeof next === "string" && isGitSha(next)) out.next = next;
+  if (isMap(paths)) out.paths = Object.fromEntries(Object.entries(paths).filter((e): e is [string, string] => typeof e[1] === "string" && isGitSha(e[1])));
   if (isMap(carried) && typeof carried.version === "string" && carried.version !== "") out.carried = { version: carried.version, ...(typeof carried.draft === "string" && carried.draft !== "" ? { draft: carried.draft } : {}) };
   if (isMap(closed) && typeof closed.merged === "boolean" && typeof closed.at === "number" && typeof closed.bot === "boolean") {
-    out.closed = { merged: closed.merged, at: closed.at, bot: closed.bot, ...(closed.merged && typeof closed.head === "string" && GIT_SHA.test(closed.head) ? { head: closed.head } : {}) };
+    out.closed = { merged: closed.merged, at: closed.at, bot: closed.bot, ...(closed.merged && typeof closed.head === "string" && isGitSha(closed.head) ? { head: closed.head } : {}) };
   }
   if (Array.isArray(owed)) {
     const left = OWED.filter((o) => owed.includes(o));

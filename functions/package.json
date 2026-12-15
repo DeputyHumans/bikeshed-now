@@ -14,7 +14,8 @@
     "serve": "npm run build && firebase emulators:start --only functions --project demo-bikeshed",
     "typecheck": "tsc --noEmit",
     "pretest": "npm run build",
-    "test": "node --test $BIKESHED_NODE_TEST_FLAGS test/*.test.js"
+    "test": "node --test $BIKESHED_NODE_TEST_FLAGS test/*.test.js && npm run test:sha256",
+    "test:sha256": "BIKESHED_TEST_GIT_FORMAT=sha256 node --test $BIKESHED_NODE_TEST_FLAGS test/github-*.test.js"
   },
   "dependencies": {
     "@google/design.md": "file:vendor/design-md",

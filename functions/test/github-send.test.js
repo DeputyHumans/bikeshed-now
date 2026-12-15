@@ -10,7 +10,7 @@ const { fakeGithub } = require("./github-fake.js");
 const { setTransport } = require("../lib/lib/github/client.js");
 const { connectionId, pathId } = require("../lib/lib/github/ids.js");
 const http = require("../lib/index.js");
-const { useWorldEnv, world, fakeBucket, md, html, gitSha, sha256, C, CONN, T0, MIN, at, grants, owned, folder, ROOT, IN, mapping, REPO, ANA, account, README, BASE, TREE0 } = require("./github-world.js");
+const { useWorldEnv, world, fakeBucket, md, html, gitSha, sha256, GIT, C, CONN, T0, MIN, at, grants, owned, folder, ROOT, IN, mapping, REPO, ANA, account, README, BASE, TREE0 } = require("./github-world.js");
 
 /** Required when a test runs, so a missing module fails the tests that use it and not the whole file. */
 const reconcile = () => require("../lib/lib/github/reconcile.js");
@@ -2062,9 +2062,10 @@ test("a commit carries documents whose records hold at most 4,000 entries and 51
   const pendings = [];
   w.tap({ before: (req) => { if (req.method === "PATCH") pendings.push(structuredClone(w.conn().pending)); } });
   for (let k = 0; k < 5 && (k === 0 || w.conn().dirty); k++) await w.pass();
-  assert.equal(w.commits().length, exported + 2, "two commits, 31 decks then 10");
+  assert.equal(w.commits().length, exported + 2, "two commits, 31 decks then 10 (27 then 14 in SHA-256)");
   const entries = pendings.map((p) => p.items.reduce((n, it) => n + Object.keys(it.paths).length, 0));
-  assert.deepEqual(entries, [3100, 1000]);
+  // A SHA-256 repository's entries weigh 24 bytes more each, so fewer go in the first.
+  assert.deepEqual(entries, GIT === "sha256" ? [2700, 1400] : [3100, 1000]);
   for (const p of pendings) assert.ok(storedBytes(p) < 1024 * 1024, `the write-ahead record weighs ${storedBytes(p)} bytes`);
   assert.equal(Object.values(w.files()).filter((t) => t.includes("rev 2")).length, N);
 });
@@ -2784,7 +2785,7 @@ test("a lasting refusal of the branch or a tree read pauses read-refused, tried 
 });
 
 test("the record estimate counts gitOf: a version stored under its own prefix, with as many long paths as the estimate admits, keeps its record inside Firestore's 1 MiB", async () => {
-  const { itemRecordBytes, MAX_ITEM_RECORD_BYTES } = require("../lib/lib/github/send.js");
+  const { itemRecordBytes, maxItemRecordBytes } = require("../lib/lib/github/send.js");
   const w = world();
   // Each file's path in the version is 256 bytes, the most a version holds (§24), and gitOf keeps it by its Storage key, which holds that path too.
   const deep = ["a", "b", "c"].map((c) => c.repeat(60)).join("/");
@@ -2793,7 +2794,7 @@ test("the record estimate counts gitOf: a version stored under its own prefix, w
   const paths = (n) => ["docs/big/index.html", ...Array.from({ length: n }, (_, i) => `docs/big/${rel(i)}`)];
   const keys = (n) => ["docs/big/v1/index.html", ...Array.from({ length: n }, (_, i) => `docs/big/v1/${rel(i)}`)];
   let n = 1999;
-  while (itemRecordBytes(paths(n), keys(n)) > MAX_ITEM_RECORD_BYTES) n -= 1;
+  while (itemRecordBytes(paths(n), keys(n), GIT) > maxItemRecordBytes(GIT)) n -= 1;
   const files = { "index.html": "<!doctype html><title>Big</title>\n" };
   for (let i = 0; i < n; i++) files[rel(i)] = `${i}\n`;
   w.publish("big", "hb", { title: "Big", files, format: "html", entry: "index.html", legacy: true });
@@ -2806,7 +2807,7 @@ test("the record estimate counts gitOf: a version stored under its own prefix, w
   const name = ["githubConnections", C, "items", "big"].reduce((s, part) => s + Buffer.byteLength(part) + 1, 16);
   const weight = storedBytes(record) + name + 32;
   assert.ok(weight < 1024 * 1024, `the record weighs ${weight} bytes, for ${n} files`);
-  assert.ok(weight - itemRecordBytes(paths(n), keys(n)) < 4096, "the estimate is the record but for its few other fields");
+  assert.ok(weight - itemRecordBytes(paths(n), keys(n), GIT) < 4096, "the estimate is the record but for its few other fields");
 });
 
 test("a document of 2,000 files with paths of 200 bytes, each kept by its SHA-256, is not refused paths-too-long", async () => {
@@ -2846,7 +2847,7 @@ test("a commit's write-ahead weighs its items' shown copies and the connection's
   const { recordBytes, MAX_COMMIT_RECORD_BYTES } = require("../lib/lib/github/send.js");
   /** What the write-ahead record and the refused units beside it on the connection weigh, as the budget counts them. */
   const weighed = ([pending, refusedUnits]) =>
-    pending.items.reduce((n, it) => n + recordBytes(Object.keys(it.paths)) + recordBytes([it.path]) + (it.shown ? storedBytes(it.shown) : 0), 0) + (refusedUnits ? storedBytes(refusedUnits) : 0);
+    pending.items.reduce((n, it) => n + recordBytes(Object.keys(it.paths), GIT) + recordBytes([it.path], GIT) + (it.shown ? storedBytes(it.shown) : 0), 0) + (refusedUnits ? storedBytes(refusedUnits) : 0);
   /** Each write-ahead record as the branch moves, with the connection's refused units then. */
   const watch = (w) => {
     const seen = [];

@@ -81,7 +81,7 @@ import { NameTaken, PublishRefusal, publishNewDocument } from "../publish";
 import { templateRefusal } from "../templates";
 import type { ArrivalPlan } from "./arrivals";
 import { fileNameOf, type Space, type Unit } from "./classify";
-import { gitBlobSha, isUtf8Text } from "./gitsha";
+import { gitBlobSha, isBlob, isUtf8Text } from "./gitsha";
 import { IMPORTED_MODES } from "./inbound";
 import { directoryOf, layoutOf } from "./layout";
 import { connectionRef, ours, stillOurs } from "./lease";
@@ -388,7 +388,7 @@ async function bringOne(run: ArriveContext, unit: Unit, reserved: string | undef
   for (const { repoPath, rel } of layout.paths) {
     const data = inHandAt.get(rel);
     const e = run.read.github.get(repoPath);
-    if (!data || !imported(e) || gitBlobSha(data) !== e!.sha) return lasting(invalid(`It would send ${repoPath} back to GitHub changed.`));
+    if (!data || !imported(e) || !isBlob(data, e!.sha)) return lasting(invalid(`It would send ${repoPath} back to GitHub changed.`));
     gitOf[createHash("sha256").update(data).digest("hex")] = { gitSha: e!.sha, text: isUtf8Text(data) };
   }
   // A copy's bytes are known as the send keys them too, so it reads none of them back to compare.
@@ -510,7 +510,7 @@ async function bringOne(run: ArriveContext, unit: Unit, reserved: string | undef
     run.wrote();
     for (const rel of [...layout.paths.map((x) => x.rel), ...read.copies.map((path) => relIn(base, path))]) {
       const data = inHandAt.get(rel)!;
-      run.hashed(createHash("sha256").update(data).digest("hex"), { gitSha: gitBlobSha(data), text: isUtf8Text(data) });
+      run.hashed(createHash("sha256").update(data).digest("hex"), { gitSha: gitBlobSha(data, run.p.format), text: isUtf8Text(data) });
     }
     if (loose) {
       // A later page in the loop finds what this one writes and shows.

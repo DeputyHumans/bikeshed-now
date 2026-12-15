@@ -67,6 +67,7 @@ import { clearSendPause, forgetItems, GATHER_STOP_MS, HARD_STOP_MS, holdPausedWi
 import { closeRemoved } from "./closes";
 import { runPulls } from "./pulls";
 import { reportStatus, type Report } from "./status";
+import { formatOfConnection, type GitFormat } from "./gitsha";
 
 export { connectionRef, LEASE_MS, LeaseHeldElsewhere } from "./lease";
 
@@ -461,6 +462,8 @@ const walkOf = (v: unknown): Walk | null => {
 
 /** One attempt of a pass: the lease it holds (lib/github/lease.ts), and its own clock and progress. */
 interface Pass extends LeasePass {
+  /** How the repository names its objects: as the connection's record keeps it, until the branch's head says otherwise (`readBranch`). */
+  format: GitFormat;
   deadline: number;
   /** Whether this pass has walked or sent at all: each pass settles at least one record, so a chunk always makes progress. */
   worked: boolean;
@@ -849,6 +852,7 @@ export async function runPass(db: Firestore, connId: string, deps: PassDeps = {}
     now,
     deadline: started + (deps.deadlineMs ?? BUDGET_MS),
     leaseMs: deps.leaseMs ?? LEASE_MS,
+    format: formatOfConnection(before),
     worked: false,
     restarts: 0,
     hardStop: started + HARD_STOP_MS,

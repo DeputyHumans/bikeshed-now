@@ -2425,6 +2425,36 @@ test("a repository with no commit yet says so, has no folders, and connects whol
   assert.ok(w.gh.state.branches[201].main.sha, "the default branch is there");
 });
 
+test("a SHA-256 repository is kept as one on its connection, from the tree connecting reads, and a SHA-1 one says nothing", async () => {
+  const conn = connectionId(101, "main");
+  const whole = connect(ANA_LINK, REPO.notes, "main", [{ folderId: "handbook", path: "" }]);
+  // GitHub names a SHA-256 repository's commits and trees in 64 hex characters, and nothing else on its API says which it is.
+  const github = GITHUB();
+  const tree = "e".repeat(64);
+  github.branches[101] = { ...github.branches[101], main: { sha: "c".repeat(64), tree } };
+  github.trees[`101:${tree}`] = github.trees["101:t101"];
+  const w = world({ github });
+  assert.equal((await ops(w)(whole)).status, 200);
+  assert.equal(w.store.get(`githubConnections/${conn}`).objectFormat, "sha256");
+  // A SHA-1 one: 40 characters, and no field, which is what a connection made before this was kept reads as.
+  const one = GITHUB();
+  one.branches[101] = { ...one.branches[101], main: { sha: "c".repeat(40), tree: "f".repeat(40) } };
+  one.trees[`101:${"f".repeat(40)}`] = one.trees["101:t101"];
+  const v = world({ github: one });
+  assert.equal((await ops(v)(whole)).status, 200);
+  assert.equal(Object.hasOwn(v.store.get(`githubConnections/${conn}`), "objectFormat"), false);
+});
+
+test("an empty SHA-256 repository is known to be one by the first commit connecting makes in it", async () => {
+  const w = world({ github: { ...EMPTY(), objectFormat: "sha256" } });
+  assert.equal((await ops(w)(connect(ANA_LINK, REPO.handbook, "main", [{ folderId: "handbook", path: "" }]))).status, 200);
+  assert.equal(w.gh.state.branches[201].main.sha.length, 64, "the fake made it as GitHub would");
+  assert.equal(w.store.get(`githubConnections/${connectionId(201, "main")}`).objectFormat, "sha256");
+  const v = world({ github: { ...EMPTY(), objectFormat: "sha1" } });
+  assert.equal((await ops(v)(connect(ANA_LINK, REPO.handbook, "main", [{ folderId: "handbook", path: "" }]))).status, 200);
+  assert.equal(Object.hasOwn(v.store.get(`githubConnections/${connectionId(201, "main")}`), "objectFormat"), false);
+});
+
 test("an empty repository takes only its default branch, and a first commit GitHub refuses says what to do, writing nothing here", async () => {
   const w = world({ github: EMPTY() });
   assert.deepEqual(await ops(w)(connect(ANA_LINK, REPO.handbook, "other", [{ folderId: "handbook", path: "" }])), { status: 409, body: { error: "There's no branch other in acme/handbook." } });

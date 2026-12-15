@@ -8,6 +8,12 @@ Notable changes, newest first. This project follows [semantic versioning](https:
 
 A Markdown renderer bump is **not** breaking, but it is a migration: the rendered bytes are part of the content hash, so every Markdown document's next save mints a new version. `docs/operations/overview.md` says how to plan one.
 
+## Unreleased
+
+### Fixed
+
+- **GitHub sync works with a SHA-256 repository.** A repository made with SHA-256 names its files in 64 hex characters, which sync read as files that weren't what they said they were, so everything GitHub held there stayed "unreadable on GitHub" and nothing came in. Each file is now named in the repository's own format, which the connection keeps once connecting or a pass sees it, and a name kept in the other format is worked out again rather than trusted.
+
 ## 0.54.0 — 2026-12-14
 
 ### Added

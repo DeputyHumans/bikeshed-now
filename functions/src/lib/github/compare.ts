@@ -35,7 +35,7 @@ import { planArrivals, type ArrivalInput } from "./arrivals";
 import { classify, directoryReading, type Classified, type Unit, type UnitKind } from "./classify";
 import type { BranchView, VerifiedRepo } from "./connect";
 import { perDirectory, SortedPaths } from "./directories";
-import { gitBlobSha } from "./gitsha";
+import { isBlob } from "./gitsha";
 import { IMPORTED_MODES, type InboundEntry } from "./inbound";
 import { asUnit, fileNameIn, formatOf, layoutOfVersion, MAX_FILE_BYTES, pageOfVersion, seededNames } from "./laidout";
 import { directoryOf } from "./layout";
@@ -585,7 +585,7 @@ export async function compared(
         return;
       }
       budget.read += bytes.length;
-      if (gitBlobSha(bytes) !== r.entry.sha) r.c.differs = true;
+      if (!isBlob(bytes, r.entry.sha)) r.c.differs = true;
     },
     () => budget.read > CONNECT_COMPARE_BYTES || pastDeadline(deadline),
   );

@@ -53,6 +53,7 @@ import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { publicOrigin } from "../../config";
 import { GithubError, installationApi, type GithubApi } from "./client";
 import { readHead } from "./branch";
+import { isGitSha } from "./gitsha";
 import { connectionRef, ours } from "./lease";
 import { POST_SPACING_MS, writeTimeoutMs, type SendPass, type Settled } from "./send";
 
@@ -164,7 +165,6 @@ export function statusFor(t: Tally): CommitStatus {
   return { state: "success", description: fit("Synced with Bikeshed", ...left) };
 }
 
-const SHA = /^[0-9a-f]{40}$/;
 const millis = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 /** GitHub refused a status within the hour, so it isn't asked. */
 const refusedLately = (conn: DocumentData, nowMs: number): boolean => {
@@ -178,7 +178,7 @@ const refusedLately = (conn: DocumentData, nowMs: number): boolean => {
  * throws: what GitHub answers is kept on the connection, a refusal for good as `statusRefusedAt`, and anything else logged.
  */
 export async function postStatus(p: SendPass, api: GithubApi, conn: DocumentData, sha: string, status: CommitStatus & { targetUrl?: string }): Promise<void> {
-  if (!SHA.test(sha) || conn.state === "paused" || !ours(p, conn.lease) || refusedLately(conn, p.now())) return;
+  if (!isGitSha(sha) || conn.state === "paused" || !ours(p, conn.lease) || refusedLately(conn, p.now())) return;
   const had = conn.status as { sha?: unknown; state?: unknown; description?: unknown } | undefined;
   if (had?.sha === sha && had.state === status.state && had.description === status.description) return;
   const body = { state: status.state, description: status.description, context: STATUS_CONTEXT, ...(status.targetUrl ? { target_url: status.targetUrl } : {}) };

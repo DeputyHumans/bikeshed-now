@@ -7,7 +7,7 @@ const { createHash, randomBytes } = require("node:crypto");
 const { readFileSync } = require("node:fs");
 const { join } = require("node:path");
 const { Timestamp } = require("firebase-admin/firestore");
-const { useWorldEnv, world, md, html, gitSha, sha256, C, CONN, MIN, at, IN, folder, owned, account } = require("./github-world.js");
+const { useWorldEnv, world, md, html, gitSha, sha256, GIT, C, CONN, MIN, at, IN, folder, owned, account } = require("./github-world.js");
 const { setTransport } = require("../lib/lib/github/client.js");
 const { UNREADABLE_KEPT, rememberUnreadable, skipsUnreadable } = require("../lib/lib/github/ingest.js");
 
@@ -2157,7 +2157,7 @@ const answer = (r) => ({ status: r.status, body: r.body });
 /** The SHA the fake GitHub lists for a top-level directory of the branch's head: it names a directory by what is under it. */
 const treeOf = (w, dir) => {
   const under = w.gh.state.trees[`101:${w.head().tree}`].tree.filter((e) => e.type !== "tree" && e.path.startsWith(`${dir}/`)).map((e) => `${e.path.slice(dir.length + 1)} ${e.sha}`);
-  return createHash("sha1").update(`dir\n${under.join("\n")}`).digest("hex");
+  return createHash(GIT).update(`dir\n${under.join("\n")}`).digest("hex");
 };
 const ids = (n, from = 0) => Array.from({ length: n }, (_, i) => `d${String(from + i).padStart(2, "0")}`);
 const removing = (docs) => Object.fromEntries(docs.map((d) => [`docs/${d}.md`, null]));

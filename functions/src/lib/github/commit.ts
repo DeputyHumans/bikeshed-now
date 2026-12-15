@@ -32,7 +32,7 @@ import { Timestamp } from "firebase-admin/firestore";
 import { GithubError, type GithubApi } from "./client";
 import { Paused, readHead } from "./branch";
 import { branchPath } from "./connect";
-import { gitBlobSha, isUtf8Text } from "./gitsha";
+import { isBlob, isUtf8Text } from "./gitsha";
 import { connectionRef, ours, stillOurs } from "./lease";
 import type { SendPass } from "./send";
 
@@ -252,7 +252,7 @@ export async function buildTree(
     }
     const bytes = w.bytes ? await w.bytes() : undefined;
     if (!bytes) throw new TreeFault("no-source");
-    if (gitBlobSha(bytes) !== w.gitSha) throw new TreeFault("bytes-changed");
+    if (!isBlob(bytes, w.gitSha)) throw new TreeFault("bytes-changed");
     if (bytes.length <= INLINE_FILE_BYTES && inline + bytes.length <= MAX_INLINE_BYTES && isUtf8Text(bytes)) {
       inline += bytes.length;
       entries.push({ ...at, content: bytes.toString("utf8") });

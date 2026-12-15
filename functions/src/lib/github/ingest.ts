@@ -177,7 +177,7 @@ import { answers, leaveOut, letGo, letGoListed, putBackEvery, settleGone, spend,
 import { classify, directoryReading } from "./classify";
 import { repoMayHold } from "./connect";
 import { GithubError, installationApi, type GithubApi } from "./client";
-import { gitBlobSha, isUtf8Text } from "./gitsha";
+import { formatOf, gitBlobSha, isBlob, isUtf8Text } from "./gitsha";
 import { IMPORTED_MODES, leftOut, planInbound, UNAGREED, type InboundAction, type InboundDoc, type InboundHold, type InboundHoldEntry, type InboundInput, type InboundPlan } from "./inbound";
 import { directoryOf } from "./layout";
 import { asUnit, layoutOfVersion } from "./laidout";
@@ -1748,7 +1748,7 @@ class Run {
       if (!f?.sha256 || (f.size ?? 0) > MAX_FILE_BYTES) continue;
       try {
         const [data] = await bucket.file(f.key).download();
-        out[f.sha256] = { gitSha: gitBlobSha(data), text: isUtf8Text(data) };
+        out[f.sha256] = { gitSha: gitBlobSha(data, this.p.format), text: isUtf8Text(data) };
       } catch (error) {
         if ((error as { code?: unknown } | null)?.code !== 404) throw error;
       }
@@ -1771,7 +1771,7 @@ class Run {
     const unknown = never.flatMap((p) => {
       const rel = rels.get(p);
       const key = rel === undefined ? undefined : keyOf(rel);
-      return rel !== undefined && key !== undefined && !Object.hasOwn(gitOf, key) ? [rel] : [];
+      return rel !== undefined && key !== undefined && !(Object.hasOwn(gitOf, key) && formatOf(gitOf[key].gitSha) === this.p.format) ? [rel] : [];
     });
     return unknown.length === 0 ? gitOf : { ...gitOf, ...(await this.keptHashes(docId, v, unknown)) };
   }
@@ -1800,7 +1800,8 @@ class Run {
     for (const [p, sha] of [...Object.entries(rec.paths), ...Object.entries(rec.shown?.copies ?? {})]) {
       const rel = file ? (p === path ? pageOf(v) : loose?.get(p)) : p.startsWith(`${path}/`) ? p.slice(path.length + 1) : undefined;
       const key = rel === undefined ? undefined : keyOf(rel);
-      const now = key !== undefined && Object.hasOwn(gitOf, key) ? gitOf[key].gitSha : undefined;
+      // One worked out before the repository's format was known says nothing about these bytes there.
+      const now = key !== undefined && Object.hasOwn(gitOf, key) && formatOf(gitOf[key].gitSha) === this.p.format ? gitOf[key].gitSha : undefined;
       // A file nothing was agreed for, which a pull request let go of left on GitHub, is no file Bikeshed changed (call 6).
       if (sha === UNAGREED) continue;
       if (now !== undefined ? now !== sha : rel !== undefined && tooLarge.has(rel) && this.read.github.get(p)?.sha !== sha) out.push(p);
@@ -2211,7 +2212,7 @@ class Run {
       }
       const data = blob.data;
       bytes += size ?? data.length;
-      if (gitBlobSha(data) !== f.sha) {
+      if (!isBlob(data, f.sha)) {
         console.warn(`[github] ${log.where}: a file is not the blob named, ${named}`);
         // Nor is one it served as other bytes, which it would serve so again.
         await this.remember(`blob:${f.sha}`);
@@ -2613,7 +2614,7 @@ class Run {
     });
     if ("versionId" in result) {
       if (!result.deduped) this.wrote = this.p.worked = true;
-      for (const f of ready.overlay) this.hashes.set(createHash("sha256").update(f.data).digest("hex"), { gitSha: gitBlobSha(f.data), text: isUtf8Text(f.data) });
+      for (const f of ready.overlay) this.hashes.set(createHash("sha256").update(f.data).digest("hex"), { gitSha: gitBlobSha(f.data, this.p.format), text: isUtf8Text(f.data) });
       // Settled with the bytes it has already: no version, and the record agrees GitHub all the same (call 6).
       if (a.settle && result.deduped) {
         await this.agree(a, rec, ready, result.versionId);
@@ -2743,7 +2744,7 @@ class Run {
     // Bikeshed's bytes for each never-sent file kept from a newer version, beside the hash GitHub still has for it, so the next
     // pass reads it as Bikeshed's change (ruling 4b-R35).
     for (const [key, hashed] of Object.entries(ready.kept ?? {})) gitOf[key] = hashed;
-    for (const f of ready.overlay) gitOf[createHash("sha256").update(f.data).digest("hex")] = { gitSha: gitBlobSha(f.data), text: isUtf8Text(f.data) };
+    for (const f of ready.overlay) gitOf[createHash("sha256").update(f.data).digest("hex")] = { gitSha: gitBlobSha(f.data, this.p.format), text: isUtf8Text(f.data) };
     // Which head its mapping compared from: until it compares from another, this import is unfinished (ruling R73).
     const over = this.baseOf(rec.root);
     // Who added the listing at the place this record names, whom its removal names (ruling R77): the record's own, unless the

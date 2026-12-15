@@ -48,6 +48,7 @@ import { isMappingRoot, markerOf } from "./marker";
 import { folderNameProblems, nameKey, type NameProblem } from "./names";
 import { createBranch, PULL_BRANCH_PREFIX } from "./pullio";
 import { eligibility, shownDirectories } from "./shown";
+import { formatOf, type GitFormat } from "./gitsha";
 
 /** How long a flow has, from start to connect. */
 export const LINK_TTL_MS = 30 * 60 * 1000;
@@ -463,19 +464,20 @@ async function startingFrom(repo: VerifiedRepo, want: Pick<Asked, "branch" | "fr
 const FIRST_FILE = ".gitkeep";
 
 /** Make what `startingFrom` decided. GitHub refusing is in words that leave the person something to do, and never GitHub's own. */
-async function make(repo: VerifiedRepo, branch: string, making: NonNullable<Making>): Promise<void> {
+async function make(repo: VerifiedRepo, branch: string, making: NonNullable<Making>): Promise<GitFormat | null> {
   const api = await reaching(repo);
   if (making.kind === "first") {
     try {
-      // The one write GitHub takes on a repository with no commit; it makes the default branch.
-      await api.put(`${repoRoute(repo.fullName)}/contents/${FIRST_FILE}`, { message: "Start the repository", content: "" });
+      // The one write GitHub takes on a repository with no commit; it makes the default branch, and its commit's name says the
+      // repository's format, which nothing else on GitHub's API does.
+      const made = await api.put(`${repoRoute(repo.fullName)}/contents/${FIRST_FILE}`, { message: "Start the repository", content: "" });
+      return formatOf((made as { commit?: { sha?: unknown } } | null)?.commit?.sha);
     } catch (error) {
       if (error instanceof GithubError && error.permanent && [403, 409, 422].includes(error.status)) {
         throw new ManagementError(409, `GitHub wouldn't let Bikeshed make the first commit in ${repo.fullName}. Add a README to it on GitHub, then try again.`);
       }
       throw unanswered(error);
     }
-    return;
   }
   let made: "made" | "exists";
   try {
@@ -488,6 +490,7 @@ async function make(repo: VerifiedRepo, branch: string, making: NonNullable<Maki
   }
   // Made by someone in the moment since it was looked for: theirs, unless it holds exactly what this one would.
   if (made === "exists" && (await headOf(api, repo, branch))?.commit !== making.commit) throw taken(branch, repo);
+  return formatOf(making.commit);
 }
 
 /** A branch name as a path, each segment encoded, so a `/` in it stays one. */
@@ -868,6 +871,8 @@ interface Readied {
   view: BranchView;
   /** What connecting makes on GitHub first, once nothing refuses. */
   making: Making;
+  /** How the repository names its objects, by the tree read; null for one with no commit yet. */
+  format: GitFormat | null;
 }
 
 /**
@@ -892,9 +897,11 @@ async function readied(ctx: ManagementContext, body: Record<string, unknown>): P
   const repo = verified.repos.find((r) => r.id === want.repoId);
   if (!repo) throw new ManagementError(409, NOT_PUSHABLE);
   const { tree: treeSha, making } = await startingFrom(repo, want);
+  // How the repository names its objects, by its tree's name; one with no commit yet says so only once connecting makes one.
+  const format = formatOf(treeSha);
   const paths = want.mappings.map((m) => repoPathOf(m.path));
   const tree: WholeTree = treeSha === null ? new Map() : await wholeTree(repo, want.branch, treeSha);
-  return { want, loaded, repo, paths, view: viewOf(tree, await ignoredBy(repo, tree)), making };
+  return { want, loaded, repo, paths, view: viewOf(tree, await ignoredBy(repo, tree)), making, format };
 }
 
 /**
@@ -945,7 +952,8 @@ async function readied(ctx: ManagementContext, body: Record<string, unknown>): P
  */
 export async function connectFolders(ctx: ManagementContext, body: Record<string, unknown>): Promise<Connected> {
   const deadline = connectNow() + CONNECT_DEADLINE_MS;
-  const { want, loaded, repo, paths, view, making } = await readied(ctx, body);
+  const { want, loaded, repo, paths, view, making, format: read } = await readied(ctx, body);
+  let format = read;
   // One budget for the request, across every mapping it holds (ruling 5a-R32), and one deadline, checked before each.
   const budget = newBudget();
   for (const [i, f] of loaded.entries()) {
@@ -1011,6 +1019,8 @@ export async function connectFolders(ctx: ManagementContext, body: Record<string
 
     const fields = {
       repoId: chosen.id, repoFullName: chosen.fullName, private: chosen.private, visibility: chosen.visibility, branch, installationId: chosen.installationId,
+      // SHA-1 is what a connection is without a word (lib/github/gitsha.ts).
+      ...(format === "sha256" ? { objectFormat: "sha256" } : {}),
     };
     if (!had.exists) {
       tx.create(connRef, { ...fields, state: "active", createdAt: FieldValue.serverTimestamp(), claimsVersion: 1 });
@@ -1036,7 +1046,7 @@ export async function connectFolders(ctx: ManagementContext, body: Record<string
   });
   if (making) {
     await settle(false);
-    await make(repo, branch, making);
+    format = (await make(repo, branch, making)) ?? format;
   }
   const done = await settle(true);
 

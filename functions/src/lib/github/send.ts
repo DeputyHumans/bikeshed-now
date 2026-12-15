@@ -107,7 +107,7 @@ import { descendsFrom, entryIn, Paused, READ_PAUSES, readHead, readMappingTrees,
 import { closedPull, openPull as pullIsOpen, pullRecordOf, pullRefusedLately, type PullRecord } from "./conflicts";
 import { publicByHome, publicNow, repoMayHold, visibilityOf } from "./connect";
 import { perDirectory } from "./directories";
-import { gitBlobSha, isUtf8Text } from "./gitsha";
+import { formatOf as gitFormatOf, gitBlobSha, isGitSha, isUtf8Text, type GitFormat } from "./gitsha";
 import { IGNORE_FILE, IGNORE_MAX_BYTES, ignoring, parseIgnore, type IgnoreRules } from "./ignore";
 import { directoryReading, isReadme } from "./classify";
 import { IMPORTED_MODES, pageOfRecord, recordLeftAlone, shapeOf, type InboundHold } from "./inbound";
@@ -189,17 +189,28 @@ export const MAX_COMMIT_RECORD_BYTES = 512 * 1024;
  */
 export const MAX_ITEM_RECORD_BYTES = 768 * 1024;
 /**
+ * The same budget in a repository's format. A SHA-256 one names each file by
+ * 24 more characters, in `paths` and in `gitOf` alike, so its budget is more
+ * by that for the 2,000 files a version holds at most (§24), 96,000 bytes:
+ * the same document fits in either format, and the record stays well inside
+ * Firestore's 1 MiB.
+ */
+export const maxItemRecordBytes = (format: GitFormat): number => MAX_ITEM_RECORD_BYTES + (format === "sha256" ? 2000 * 2 * 24 : 0);
+/** A git SHA's length in hex: 40 for SHA-1, 64 for SHA-256. */
+const shaLength = (format: GitFormat) => (format === "sha256" ? 64 : 40);
+/**
  * What an entry of `paths` weighs besides its path, in an item's record and in
  * the write-ahead record alike, as `storedBytes` counts it: the path is a key,
- * its bytes and 1, and its value a git SHA, 40 hex characters and 1, so 42.
+ * its bytes and 1, and its value a git SHA, its hex characters and 1: 42 for
+ * SHA-1, 66 for SHA-256.
  */
-const RECORD_ENTRY_OVERHEAD = 42;
-/** What an entry of `gitOf` weighs besides its key's bytes: the key's 1, and `{ gitSha, text }`, 7 + 41 + 5 + 1 = 54, so 55. */
-const GIT_OF_ENTRY_OVERHEAD = 55;
-/** The weight of the `paths` entries naming these repository paths: each path's UTF-8 bytes and `RECORD_ENTRY_OVERHEAD`. */
-export const recordBytes = (paths: Iterable<string>): number => {
+const recordEntryOverhead = (format: GitFormat) => shaLength(format) + 2;
+/** What an entry of `gitOf` weighs besides its key's bytes: the key's 1, and `{ gitSha, text }`, 7 + the SHA and 1 + 5 + 1, so 55 for SHA-1 and 79 for SHA-256. */
+const gitOfEntryOverhead = (format: GitFormat) => shaLength(format) + 15;
+/** The weight of the `paths` entries naming these repository paths: each path's UTF-8 bytes and its entry's overhead in `format`. */
+export const recordBytes = (paths: Iterable<string>, format: GitFormat): number => {
   let n = 0;
-  for (const p of paths) n += Buffer.byteLength(p) + RECORD_ENTRY_OVERHEAD;
+  for (const p of paths) n += Buffer.byteLength(p) + recordEntryOverhead(format);
   return n;
 };
 /**
@@ -210,9 +221,9 @@ export const recordBytes = (paths: Iterable<string>): number => {
  * 111 bytes of prefix (`docs/<60-character id>/bundles/<uuid>/`) and the 256
  * of its path in the version (§24): too long and too varied to estimate.
  */
-export function itemRecordBytes(paths: Iterable<string>, gitOfKeys: Iterable<string>): number {
-  let n = recordBytes(paths);
-  for (const k of gitOfKeys) n += Buffer.byteLength(k) + GIT_OF_ENTRY_OVERHEAD;
+export function itemRecordBytes(paths: Iterable<string>, gitOfKeys: Iterable<string>, format: GitFormat): number {
+  let n = recordBytes(paths, format);
+  for (const k of gitOfKeys) n += Buffer.byteLength(k) + gitOfEntryOverhead(format);
   return n;
 }
 /** Writes per transaction: well inside what Firestore takes in one. */
@@ -224,7 +235,6 @@ const STATUS_CHUNK = 100;
 const KEPT_BYTES = 64 * 1024 * 1024;
 
 const DELETE = FieldValue.delete();
-const GIT_SHA = /^[0-9a-f]{40}$/;
 const byString = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 /** Repository path parts joined with single slashes, as the layout joins them. */
 const joinRepo = (...parts: string[]) => parts.flatMap((p) => p.split("/")).filter((p) => p !== "").join("/");
@@ -245,6 +255,8 @@ export interface SendBucket extends ListingBucket {
 export interface SendPass extends LeaseRun {
   db: Firestore;
   connId: string;
+  /** How the repository names its objects, which every git SHA worked out from bytes is in (lib/github/gitsha.ts). */
+  format: GitFormat;
   /** Whether the pass has done a chunk of work, so its deadline counts. */
   worked: boolean;
   /** How often this pass has started again from a head that moved. */
@@ -516,7 +528,7 @@ export function recordOf(data: DocumentData | undefined): ItemRecord | null {
     for (const [k, v] of Object.entries(data.gitOf as Record<string, unknown>)) {
       const h = v as { gitSha?: unknown; text?: unknown } | null;
       // Anything else, a bare SHA an earlier build wrote among them, is a miss: worked out again, and written in this shape.
-      if (h && typeof h.gitSha === "string" && GIT_SHA.test(h.gitSha) && typeof h.text === "boolean") gitOf[k] = { gitSha: h.gitSha, text: h.text };
+      if (h && typeof h.gitSha === "string" && isGitSha(h.gitSha) && typeof h.text === "boolean") gitOf[k] = { gitSha: h.gitSha, text: h.text };
     }
   }
   return {
@@ -547,7 +559,7 @@ function shownOf(v: unknown): { shown?: ItemRecord["shown"] } {
   const x = v as { base?: unknown; copies?: unknown } | null | undefined;
   if (!x || typeof x !== "object" || typeof x.base !== "string") return {};
   const copies: Record<string, string> = {};
-  if (x.copies && typeof x.copies === "object") for (const [k, sha] of Object.entries(x.copies as Record<string, unknown>)) if (typeof sha === "string" && GIT_SHA.test(sha)) copies[k] = sha;
+  if (x.copies && typeof x.copies === "object") for (const [k, sha] of Object.entries(x.copies as Record<string, unknown>)) if (typeof sha === "string" && isGitSha(sha)) copies[k] = sha;
   return { shown: { base: x.base, copies } };
 }
 
@@ -560,7 +572,9 @@ const sameGitOf = (a: Record<string, Hashed>, b: Record<string, Hashed>) => {
   return x.length === Object.keys(b).length && x.every((k) => Object.hasOwn(b, k) && b[k].gitSha === a[k].gitSha && b[k].text === a[k].text);
 };
 /** What an item's record says a file is, by the key its cache keeps it under. */
-const cachedIn = (record: ItemRecord | undefined, key: string): Hashed | undefined => (record?.gitOf && Object.hasOwn(record.gitOf, key) ? record.gitOf[key] : undefined);
+/** A git SHA kept for `key` in the record's `gitOf`, when it is in the repository's format: one worked out before the format was known is worked out again. */
+const cachedIn = (record: ItemRecord | undefined, key: string, format: GitFormat): Hashed | undefined =>
+  record?.gitOf && Object.hasOwn(record.gitOf, key) && gitFormatOf(record.gitOf[key].gitSha) === format ? record.gitOf[key] : undefined;
 
 /**
  * How an item's record has it on GitHub (inbound.ts's `shapeOf`): what the
@@ -641,12 +655,14 @@ class Hashes {
       const snaps = await this.db.getAll(...chunk.map((k) => this.ref(k)));
       snaps.forEach((snap, j) => {
         const v = snap.data();
-        if (snap.exists && typeof v?.gitSha === "string" && GIT_SHA.test(v.gitSha) && typeof v.text === "boolean") this.known.set(chunk[j], { gitSha: v.gitSha, text: v.text });
+        if (snap.exists && typeof v?.gitSha === "string" && isGitSha(v.gitSha) && typeof v.text === "boolean") this.known.set(chunk[j], { gitSha: v.gitSha, text: v.text });
       });
     }
   }
-  get(key: string): Hashed | undefined {
-    return this.known.get(key);
+  /** The one kept for `key`, when it is in the repository's format. */
+  get(key: string, format: GitFormat): Hashed | undefined {
+    const h = this.known.get(key);
+    return h && gitFormatOf(h.gitSha) === format ? h : undefined;
   }
   async put(key: string, value: Hashed): Promise<void> {
     this.known.set(key, value);
@@ -959,7 +975,7 @@ async function gather(s: Send, reader: Reader, hashes: Hashes): Promise<Gathered
     const byRel = new Map(files.map((f) => [f.rel, f]));
     for (const rel of [...layout.paths.map((x) => x.rel), ...layout.copyAt.keys()]) {
       const f = byRel.get(rel)!;
-      if ((f.size === undefined || f.size <= MAX_FILE_BYTES) && !cachedIn(record, cacheKeyOf(f))) unknown.push(hashKey(f));
+      if ((f.size === undefined || f.size <= MAX_FILE_BYTES) && !cachedIn(record, cacheKeyOf(f), p.format)) unknown.push(hashKey(f));
     }
   }
   await hashes.load(unknown);
@@ -1575,7 +1591,7 @@ async function laidOut(
   // One document's record is a whole path per file and a key per file's bytes; past this it would not fit in the write-ahead record
   // with anything else, nor in Firestore's megabyte. A file too large to send is kept by no key.
   const keys = new Set(layout.paths.map(({ rel }) => byRel.get(rel)!).filter((f) => f.size === undefined || f.size <= MAX_FILE_BYTES).map(cacheKeyOf));
-  if (!refuse && itemRecordBytes(layout.paths.map((x) => x.repoPath), keys) > MAX_ITEM_RECORD_BYTES) refuse = { reason: "paths-too-long" };
+  if (!refuse && itemRecordBytes(layout.paths.map((x) => x.repoPath), keys, p.format) > maxItemRecordBytes(p.format)) refuse = { reason: "paths-too-long" };
   try {
     for (const { repoPath, rel } of layout.paths) {
       const f = byRel.get(rel)!;
@@ -1590,7 +1606,7 @@ async function laidOut(
       }
       const cacheKey = cacheKeyOf(f);
       const key = hashKey(f);
-      let hashed = cachedIn(record, cacheKey) ?? hashes.get(key);
+      let hashed = cachedIn(record, cacheKey, p.format) ?? hashes.get(key, p.format);
       let size = f.size;
       if (!hashed) {
         // Past the reading's stop, with something kept already: the next pass carries on from here.
@@ -1601,7 +1617,7 @@ async function laidOut(
           tooLarge.push(repoPath);
           continue;
         }
-        hashed = { gitSha: gitBlobSha(bytes), text: isUtf8Text(bytes) };
+        hashed = { gitSha: gitBlobSha(bytes, p.format), text: isUtf8Text(bytes) };
         await hashes.put(key, hashed);
       }
       const gitSha = hashed.gitSha;
@@ -1623,11 +1639,11 @@ async function laidOut(
         copies.set(repoPath, null);
         continue;
       }
-      let hashed = cachedIn(record, cacheKeyOf(f)) ?? hashes.get(hashKey(f));
+      let hashed = cachedIn(record, cacheKeyOf(f), p.format) ?? hashes.get(hashKey(f), p.format);
       if (!hashed) {
         if (hashes.computed > 0 && p.now() >= p.gatherStop) throw new HandOver();
         const bytes = await reader.bytes(f.key);
-        hashed = { gitSha: gitBlobSha(bytes), text: isUtf8Text(bytes) };
+        hashed = { gitSha: gitBlobSha(bytes, p.format), text: isUtf8Text(bytes) };
         await hashes.put(hashKey(f), hashed);
       }
       gitOf[cacheKeyOf(f)] = { gitSha: hashed.gitSha, text: hashed.text };
@@ -1692,6 +1708,13 @@ export async function readBranch(s: Pick<Send, "p" | "conn" | "hooks">, api: Git
   const head = await readHead(api, conn.repoId, String(conn.branch));
   if (!head) throw new Paused("branch-gone");
   if (p.unmatchable === head.tree) throw new Paused("ignore-too-large");
+  // How the repository names its objects, by its head's name. SHA-1 is what a connection is without a word; SHA-256 is kept on it.
+  const format = gitFormatOf(head.sha);
+  if (format !== null && format !== p.format) p.format = format;
+  if (format === "sha256" && conn.objectFormat !== "sha256") {
+    if (!(await patchConnection(p, { objectFormat: "sha256" }))) throw new LeaseLost();
+    conn.objectFormat = "sha256";
+  }
   const github = new Map<string, TreeEntry>();
   const folders = new Map<string, string>();
   const list = treeLister(api, conn.repoId);
@@ -1876,7 +1899,7 @@ async function moverOf(db: Firestore, docId: string, record: ItemRecord, data: D
  * the next loop. A group with no writes needs no commit, and is
  * settled with this one.
  */
-function pack(plan: Plan, g: Gathered, onHead: Set<string>, reserved: number): Loop {
+function pack(plan: Plan, g: Gathered, onHead: Set<string>, reserved: number, format: GitFormat): Loop {
   const groups = commitGroups(plan);
   const groupOf = new Map<string, number>();
   groups.forEach((group, i) => group.forEach((d) => groupOf.set(d, i)));
@@ -1923,7 +1946,7 @@ function pack(plan: Plan, g: Gathered, onHead: Set<string>, reserved: number): L
       const blob = sizes.reduce((n, x) => n + x.blob, 0);
       const groupPaths = group.flatMap(pathsOf);
       const entries = groupPaths.length;
-      const weight = recordBytes(groupPaths) + recordBytes(group.flatMap(mainOf)) + group.reduce((n, d) => n + shownOf(d), 0);
+      const weight = recordBytes(groupPaths, format) + recordBytes(group.flatMap(mainOf), format) + group.reduce((n, d) => n + shownOf(d), 0);
       // A budget a group adds nothing to never keeps it out, even behind a lone group larger than the budget.
       const full =
         loop.writes.length + writes.length > MAX_PATHS ||
@@ -2804,7 +2827,7 @@ async function execute(s: Send, g: Gathered, reader: Reader): Promise<SendOutcom
     const orphans = plan.orphans.filter((d) => g.roots.has(g.records.get(d)?.root ?? ""));
     if (orphans.length > 0) console.warn(`[github] outbound: ${orphans.length} records name no document here, on ${p.connId}`);
     const onHead = new Set([...github.values()].map((e) => e.sha));
-    const loop = pack(plan, g, onHead, plan.writes.length > 0 ? await refusedWeight(p) : 0);
+    const loop = pack(plan, g, onHead, plan.writes.length > 0 ? await refusedWeight(p) : 0, p.format);
     if (loop.writes.length === 0) {
       s.planned = { g, plan, head: head.sha, tree: head.tree, github };
       if (!(await settleLoop(s, g, plan, loop, head.sha, head.sha))) throw new LeaseLost();
