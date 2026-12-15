@@ -8,6 +8,12 @@ Notable changes, newest first. This project follows [semantic versioning](https:
 
 A Markdown renderer bump is **not** breaking, but it is a migration: the rendered bytes are part of the content hash, so every Markdown document's next save mints a new version. `docs/operations/overview.md` says how to plan one.
 
+## Unreleased
+
+### Fixed
+
+- **Metrics leave for Sentry scrubbed, like everything else.** The functions have sent their memory, CPU and event-loop gauges as Sentry metrics since 0.54.0, and metrics were the one kind of report no scrubber saw. Every metric now passes the same scrubber as errors, traces and logs, which also drops the flat `user.*` attributes a log or a metric can carry, and the browser drops any metric until the visitor allows what records the visit. Nothing those gauges held named a person or a document; this keeps it so for whatever is counted next (ADR 0059).
+
 ## 0.55.0 — 2026-12-14
 
 ### Added

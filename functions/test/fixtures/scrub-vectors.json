@@ -190,6 +190,34 @@
           }
         }
       }
+    },
+    {
+      "in": {
+        "name": "bikeshed.publish",
+        "value": 1,
+        "type": "counter",
+        "attributes": {
+          "outcome": "refused",
+          "note": "over the cap at /d/q3-acquisition-memo",
+          "sentry.release": "bikeshed@9.9.9",
+          "server.address": "localhost",
+          "user.id": "Ab3dEfGh1jKlMnOpQrStUvWxYz12",
+          "user.email": "jane.doe@example.com",
+          "user.name": "Jane Doe",
+          "user.username": "jane"
+        }
+      },
+      "out": {
+        "name": "bikeshed.publish",
+        "value": 1,
+        "type": "counter",
+        "attributes": {
+          "outcome": "refused",
+          "note": "over the cap at /d/:id",
+          "sentry.release": "bikeshed@9.9.9",
+          "server.address": "localhost"
+        }
+      }
     }
   ]
 }

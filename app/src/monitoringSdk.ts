@@ -61,8 +61,14 @@ function gatedTransport(gate: EnvelopeGate): BrowserOptions["transport"] {
   };
 }
 
-/** Exported for the test, which checks the options without starting a client. */
-export function sentryOptions(dsn: string, gate: EnvelopeGate): BrowserOptions {
+/**
+ * Exported for the test, which checks the options without starting a client.
+ *
+ * `consented` says whether the visitor has allowed what records the visit.
+ * Nothing here sends a metric, but a metric counts the visit as a trace does,
+ * so one the SDK might start sending of its own is dropped until then.
+ */
+export function sentryOptions(dsn: string, gate: EnvelopeGate, consented: () => boolean = () => false): BrowserOptions {
   return {
     dsn,
     release: `bikeshed@${APP_VERSION}`,
@@ -87,19 +93,20 @@ export function sentryOptions(dsn: string, gate: EnvelopeGate): BrowserOptions {
     beforeSend: (event) => scrubDeep(event),
     beforeSendSpan: (span) => scrubDeep(span),
     beforeSendLog: (log) => scrubDeep(log),
+    beforeSendMetric: (metric) => (consented() ? scrubDeep(metric) : null),
     beforeBreadcrumb: (breadcrumb) => scrubDeep(breadcrumb),
   };
 }
 
 export function startSdk(dsn: string, gate: EnvelopeGate): SdkHandle {
-  init(sentryOptions(dsn, gate));
+  let consented: Promise<void> | null = null;
+  init(sentryOptions(dsn, gate, () => consented !== null));
   // A replay's own event, with its list of pages, passes no `beforeSend`: this
   // hook sees every event after the SDK has added to it, replays included.
   getClient()?.on("postprocessEvent", (event) => {
     scrubEventInPlace(event as unknown as Record<string, unknown>);
   });
 
-  let consented: Promise<void> | null = null;
   return {
     captureEarly(error) {
       captureException(error, { mechanism: { type: "onerror", handled: false } });

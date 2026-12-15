@@ -21,9 +21,10 @@ import { scrubDeep, scrubEventInPlace } from "./lib/scrub";
  *
  * Every request is traced, for every caller: the server cannot see a visitor's
  * consent, and what it records is its own work, as its request log is. What
- * leaves is scrubbed by `lib/scrub.ts` in every hook there is, and the SDK is
- * told to collect nothing about the person, no bodies, no queries, no cookies,
- * no database payloads and no local variables, which would carry documents.
+ * leaves is scrubbed by `lib/scrub.ts` in every hook there is (events, spans,
+ * logs, metrics and breadcrumbs), and the SDK is told to collect nothing about
+ * the person, no bodies, no queries, no cookies, no database payloads and no
+ * local variables, which would carry documents.
  */
 
 export const DATA_COLLECTION = {
@@ -87,6 +88,7 @@ export function sentryOptions(dsn: string, env: NodeJS.ProcessEnv): Sentry.NodeO
     beforeSend: (event) => scrubDeep(event),
     beforeSendSpan: (span) => scrubDeep(span),
     beforeSendLog: (log) => scrubDeep(log),
+    beforeSendMetric: (metric) => scrubDeep(metric),
     beforeBreadcrumb: (breadcrumb) => scrubDeep(breadcrumb),
   };
 }

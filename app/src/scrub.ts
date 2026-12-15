@@ -130,8 +130,13 @@ const KEEP_KEYS = new Set([
 /**
  * Keys dropped whole: who the person is, their cookies, a request's query, and
  * the Google Cloud project the functions run in, which names the deployment.
+ * A log or a metric carries the person as flat attributes rather than a `user`
+ * object, so those keys are named too.
  */
-const DROP_KEYS = new Set(["user", "cookies", "query_string", "cloud.project_id"]);
+const DROP_KEYS = new Set([
+  "user", "user.id", "user.email", "user.name", "user.username",
+  "cookies", "query_string", "cloud.project_id",
+]);
 
 /** Deeper than any payload the SDK sends; a structure past it is replaced, never passed through. */
 const MAX_DEPTH = 16;

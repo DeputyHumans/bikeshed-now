@@ -84,6 +84,14 @@ test("every hook that sees a payload scrubs it", () => {
   assert.equal(options.beforeSendSpan({ name: "GET /d/q3-memo" }).name, "GET /d/:id");
   assert.equal(options.beforeSendLog({ message: "read /d/q3-memo" }).message, "read /d/:id");
   assert.equal(options.beforeBreadcrumb({ message: "to /d/q3-memo" }).message, "to /d/:id");
+  // A metric names the person in flat attributes, never a `user` object.
+  const metric = options.beforeSendMetric({
+    name: "bikeshed.publish",
+    value: 1,
+    type: "counter",
+    attributes: { outcome: "refused", note: "at /d/q3-memo for jane.doe@example.com", "user.id": "u1", "user.email": "jane.doe@example.com" },
+  });
+  assert.deepEqual(metric, { name: "bikeshed.publish", value: 1, type: "counter", attributes: { outcome: "refused", note: "at /d/:id for [email]" } });
   // Ignored while spans stream, and Sentry warns at start if it is set.
   assert.equal(options.beforeSendTransaction, undefined);
 });

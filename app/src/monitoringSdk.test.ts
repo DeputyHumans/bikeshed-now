@@ -78,6 +78,22 @@ describe("sentryOptions", () => {
     expect(log).toMatchObject({ message: "opened /folder/:id" });
   });
 
+  it("drops a metric until the visitor allows what records the visit, and scrubs it after", () => {
+    const metric = () => ({
+      name: "page.opened",
+      value: 1,
+      type: "counter" as const,
+      attributes: { page: "/d/q3-memo", "user.email": "jane.doe@example.com" },
+    });
+    expect(sentryOptions(DSN, new EnvelopeGate()).beforeSendMetric!(metric())).toBeNull();
+    expect(sentryOptions(DSN, new EnvelopeGate(), () => true).beforeSendMetric!(metric())).toEqual({
+      name: "page.opened",
+      value: 1,
+      type: "counter",
+      attributes: { page: "/d/:id" },
+    });
+  });
+
   it("sends nothing until the account's preference is known, and nothing for a person who opted out", async () => {
     const gate = new EnvelopeGate();
     const transport = sentryOptions(DSN, gate).transport!({} as never);
@@ -92,6 +108,15 @@ describe("sentryOptions", () => {
 });
 
 describe("startSdk", () => {
+  it("lets metrics through once consent starts the consented integrations, in the same page", async () => {
+    const handle = startSdk(DSN, new EnvelopeGate());
+    const options = sdk.init.mock.calls[0]![0] as ReturnType<typeof sentryOptions>;
+    const metric = { name: "page.opened", value: 1, type: "counter" as const };
+    expect(options.beforeSendMetric!(metric)).toBeNull();
+    await handle.startConsented();
+    expect(options.beforeSendMetric!(metric)).toEqual(metric);
+  });
+
   it("scrubs a replay's own event, which no beforeSend sees", () => {
     startSdk(DSN, new EnvelopeGate());
     const replayEvent = { type: "replay_event", urls: ["https://bikeshed.example/d/q3-acquisition-memo", "/folder/board-papers"] };
