@@ -11,7 +11,7 @@ import { kindOf } from "../folders";
 import type { ListedFile } from "../hash";
 import { linkProofFor } from "../linkgrant";
 import { renderMarkdown, titleFromMarkdown } from "../markdown/render";
-import { DESIGN_STYLESHEET, designHref } from "../markdown/theme";
+import { DESIGN_STYLESHEET, designHref, linksDesign } from "../markdown/theme";
 import { loadReadAccess } from "../reach";
 import { storedFiles, type VersionFile } from "../storage";
 import { isDesignVersion } from "./bundle";
@@ -117,11 +117,6 @@ export async function resolveDesign(
     if (!("status" in d)) return { design: d, reason: "template" };
   }
   return { design: null };
-}
-
-/** True when an HTML page links the design stylesheet, so a design can be applied to it. */
-export function linksDesign(html: string): boolean {
-  return /<link\b[^>]*\bhref\s*=\s*["']?(?:\.\/|(?:\.\.\/)+)?_design\/design\.css["'\s>]/i.test(html);
 }
 
 /**

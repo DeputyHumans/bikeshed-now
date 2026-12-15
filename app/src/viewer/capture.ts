@@ -4,7 +4,7 @@
 import { toCanvas } from "html-to-image";
 
 import type { Box, StageSize } from "./deck";
-import { buildPagePreviewDoc, fitPreview, revealHidden } from "./preview";
+import { buildPagePreviewDoc, FINAL_STATE_CSS, fitPreview, revealHidden } from "./preview";
 import { THUMB_MAX_IMAGE_BYTES, THUMB_PIXEL_RATIO, THUMB_QUALITY, THUMB_STAGE } from "../thumbs";
 
 /**
@@ -340,14 +340,14 @@ export function inlineSvgStyles(doc: Document, firstScreen?: number): void {
   }
 }
 
-/** The colour behind the content, since html-to-image draws the body and not the canvas. */
-function backgroundOf(doc: Document): string {
+/** The colour behind the content, since html-to-image draws the body and not the canvas; null where the document paints none. */
+export function backgroundOf(doc: Document): string | null {
   const view = doc.defaultView;
   for (const el of [doc.body, doc.documentElement]) {
     const bg = view?.getComputedStyle(el).backgroundColor;
     if (bg && bg !== "transparent" && bg !== "rgba(0, 0, 0, 0)") return bg;
   }
-  return "#ffffff";
+  return null;
 }
 
 /** Images within the first screen that have not finished, waited for up to a limit. */
@@ -366,6 +366,98 @@ async function firstScreenImages(doc: Document): Promise<void> {
     ),
   );
   await Promise.race([settled, timeout(SETTLE_TIMEOUT_MS, undefined)]);
+}
+
+/** What a page shows in a frame on its first screen: the frame, the document in it, and where it stands. */
+interface ShownFrame {
+  frame: HTMLIFrameElement;
+  inner: Document;
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * The frames a page's first screen shows, each with a document of the page's
+ * own origin: a design system's own poster above all, which is the whole of
+ * its cover under the tabs (SPEC §25). Another site's frame has no document to
+ * read, and one in a hidden panel takes no room; both are left as they are.
+ */
+export function framesShown(doc: Document): ShownFrame[] {
+  return Array.from(doc.querySelectorAll("iframe")).flatMap((frame) => {
+    const inner = frame.contentDocument;
+    const box = frame.getBoundingClientRect();
+    const left = box.left + frame.clientLeft;
+    const top = box.top + frame.clientTop;
+    const width = frame.clientWidth;
+    const height = Math.min(frame.clientHeight, THUMB_STAGE.height - top);
+    return inner?.body && width >= 1 && height >= 1 && box.bottom > 0 ? [{ frame, inner, left, top, width, height }] : [];
+  });
+}
+
+/**
+ * Settle what a frame shows as the page around it is settled: light whatever
+ * this browser prefers, its motion finished, its fonts and first images in.
+ * Nothing hidden is revealed, because a reader whose scripts are blocked sees
+ * it hidden too, and a menu that waits transparent would open over the cover.
+ */
+export async function settleFrame(inner: Document): Promise<void> {
+  lightColorScheme(inner);
+  const style = inner.createElement("style");
+  style.textContent = "html,body{overflow:hidden}" + FINAL_STATE_CSS;
+  (inner.head ?? inner.documentElement).appendChild(style);
+  await Promise.race([inner.fonts?.ready, timeout(SETTLE_TIMEOUT_MS, undefined)]);
+  await firstScreenImages(inner);
+  inlineSvgStyles(inner, THUMB_STAGE.height);
+}
+
+/**
+ * An empty box standing where a frame stood, so nothing after it moves up.
+ *
+ * html-to-image draws a frame as its document's body wearing the FRAME's
+ * styles, so the page in it lost its background and padding, and everything
+ * in it was copied twice. A frame is therefore drawn on its own and laid over
+ * the page where it stands; this keeps its place in the page.
+ */
+export function standIn(frame: HTMLIFrameElement): HTMLElement {
+  const computed = frame.ownerDocument.defaultView?.getComputedStyle(frame);
+  const box = frame.ownerDocument.createElement("div");
+  for (const name of Array.from(computed ?? [])) box.style.setProperty(name, computed!.getPropertyValue(name));
+  // A frame is sized even where it is inline; a box is not.
+  if (computed?.display === "inline") box.style.display = "inline-block";
+  return box;
+}
+
+/** Each frame's picture, with a stand-in left in its place; one that cannot be drawn is left to html-to-image. */
+async function drawFrames(doc: Document): Promise<{ picture: HTMLCanvasElement; left: number; top: number }[]> {
+  const drawn = await Promise.all(
+    framesShown(doc).map(async ({ frame, inner, left, top, width, height }) => {
+      try {
+        await settleFrame(inner);
+        const picture = await toCanvas(inner.body, {
+          width,
+          height,
+          pixelRatio: THUMB_PIXEL_RATIO,
+          // None, where it paints none, so the page shows through it as it does to a reader.
+          backgroundColor: backgroundOf(inner) ?? undefined,
+          imagePlaceholder: PLACEHOLDER,
+          fontEmbedCSS: await embedFontCss(inner),
+          cacheBust: false,
+          filter: (node) => node.nodeType !== 1 || (node as Element).getBoundingClientRect().top < height,
+        });
+        return { frame, picture, left, top };
+      } catch {
+        return null;
+      }
+    }),
+  );
+  // Only once every frame is drawn: one taken out of the page loses its document.
+  return drawn.flatMap((d) => {
+    if (!d) return [];
+    d.frame.replaceWith(standIn(d.frame));
+    return [{ picture: d.picture, left: d.left, top: d.top }];
+  });
 }
 
 function toJpeg(canvas: HTMLCanvasElement, quality: number): Promise<Blob | null> {
@@ -425,6 +517,7 @@ export function createCapturer(host: Document = document): Capturer {
     if (opts.page) await firstScreenImages(doc);
     // Last, once the reveal pass has settled what everything computes to.
     inlineSvgStyles(doc, opts.page ? THUMB_STAGE.height : undefined);
+    const frames = opts.page ? await drawFrames(doc) : [];
 
     // A slide is laid out as large as its content needs and stored as that
     // content alone (`fitPreview`), as the slide list shows it. A page's cover
@@ -450,7 +543,7 @@ export function createCapturer(host: Document = document): Capturer {
       width: layout.width,
       height: layout.height,
       pixelRatio: THUMB_PIXEL_RATIO,
-      backgroundColor: backgroundOf(doc),
+      backgroundColor: backgroundOf(doc) ?? "#ffffff",
       imagePlaceholder: PLACEHOLDER,
       fontEmbedCSS: await fonts,
       cacheBust: false,
@@ -463,6 +556,9 @@ export function createCapturer(host: Document = document): Capturer {
             (node as Element).getBoundingClientRect().top < THUMB_STAGE.height
         : undefined,
     });
+
+    const onPage = frames.length ? drawn.getContext("2d") : null;
+    for (const f of frames) onPage?.drawImage(f.picture, Math.round(f.left * THUMB_PIXEL_RATIO), Math.round(f.top * THUMB_PIXEL_RATIO));
 
     let canvas = drawn;
     if (crop) {

@@ -497,3 +497,16 @@ test("a design applied is Recent, newest first and once: chosen, restyled or set
   assert.equal(recent().length, RECENT_DESIGNS);
   assert.equal(recent()[0], `d${RECENT_DESIGNS + 2}`);
 });
+
+test("a design's own poster and its files stay in the design: a document wearing it carries only _design/", async () => {
+  const w = world();
+  const poster = '<!doctype html><html><head><link rel="stylesheet" href="_design/design.css"></head><body><h1>Acme</h1><script src="components/menu.js"></script></body></html>';
+  const files = [{ path: "poster.html", content: poster }, { path: "components/menu.js", content: "// menu" }];
+  const design = await w.call("publish_document", { title: "Acme", content: ACME, format: "design", folder: "brands", id: "acme", files });
+  assert.equal(design.checks.errors, 0, JSON.stringify(design.checks));
+  assert.ok(filesOf(w, "acme").includes("poster.html") && filesOf(w, "acme").includes("components/menu.js"), filesOf(w, "acme").join(", "));
+  assert.match(page(w, "acme"), /<iframe src="poster\.html"/);
+  const made = await w.call("publish_document", { title: "Q3 plan", content: MEMO, design: "acme" });
+  assert.deepEqual(filesOf(w, made.docId).filter((f) => !f.startsWith("_design/")).sort(), ["index.html", "index.md"]);
+  assert.deepEqual(filesOf(w, made.docId).filter((f) => /poster|menu/.test(f)), []);
+});

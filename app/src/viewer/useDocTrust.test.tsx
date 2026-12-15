@@ -16,7 +16,7 @@ const trust = vi.hoisted(() => ({
 vi.mock("../trust", () => trust);
 
 import { useDocFrame } from "./useDocFrame";
-import { PERSONAL_TRUST_WAIT_MS, useDocTrust } from "./useDocTrust";
+import { holdsScripts, PERSONAL_TRUST_WAIT_MS, useDocTrust } from "./useDocTrust";
 
 interface Listener {
   uid: string;
@@ -166,6 +166,37 @@ describe("useDocTrust offers trust", () => {
     answer("u1", false);
 
     expect(result.current.shouldOffer).toBe(true);
+  });
+
+  /** A page in a live frame showing one more page in a frame, as a design's page shows its poster. */
+  function pageShowing(inner: string, attrs: Record<string, string> = {}): Document {
+    const reading = document.createElement("iframe");
+    document.body.appendChild(reading);
+    const page = reading.contentDocument!;
+    const frame = page.createElement("iframe");
+    for (const [name, value] of Object.entries(attrs)) frame.setAttribute(name, value);
+    page.body.appendChild(frame);
+    frame.contentDocument!.body.innerHTML = inner;
+    return page;
+  }
+
+  it("for a design whose poster has scripts, though its own page has none", () => {
+    const doc = pageShowing('<h1>Acme</h1><script src="components/menu.js"></script>');
+    expect(doc.querySelector("script")).toBeNull();
+    const { result } = trustHook({ uid: "u1", docTrusted: false, doc });
+    answer("u1", false);
+    expect(result.current.shouldOffer).toBe(true);
+  });
+
+  it("never for a poster with none, or for a sheet whose own sandbox keeps them off", () => {
+    const { result } = trustHook({ uid: "u1", docTrusted: false, doc: pageShowing("<h1>Acme</h1>") });
+    answer("u1", false);
+    expect(result.current.settled).toBe(true);
+    expect(result.current.shouldOffer).toBe(false);
+
+    const script = "<script>1</script>";
+    expect(holdsScripts(pageShowing(script, { sandbox: "allow-same-origin" }))).toBe(false);
+    expect(holdsScripts(pageShowing(script, { sandbox: "allow-same-origin allow-scripts" }))).toBe(true);
   });
 });
 

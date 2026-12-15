@@ -17,8 +17,27 @@ import { isEffectivelyTrusted } from "./frameMode";
 export const PERSONAL_TRUST_WAIT_MS = 1500;
 
 /**
+ * Whether trusting the page would run anything: a script of its own, or one in
+ * a page it shows in a frame. A design system's page has no script and shows
+ * the author's poster, which may (SPEC §25): the frame carries no sandbox of
+ * its own, so it runs what this page's reading frame may run. A frame whose own
+ * sandbox allows no scripts never runs any, trusted or not, and another site's
+ * page has no document to read and is under no lock of ours.
+ */
+export function holdsScripts(doc: Document): boolean {
+  if (doc.querySelector("script")) return true;
+  return Array.from(doc.querySelectorAll("iframe")).some((frame) => {
+    const own = frame.getAttribute("sandbox");
+    if (own !== null && !/(?:^|\s)allow-scripts(?:\s|$)/i.test(own)) return false;
+    const inner = frame.contentDocument;
+    return !!inner && holdsScripts(inner);
+  });
+}
+
+/**
  * Trust is surfaced ONLY when it would change something: the document is still
- * sandboxed for THIS reader AND its loaded DOM actually contains a script tag.
+ * sandboxed for THIS reader AND its loaded DOM actually contains a script tag,
+ * its own or a page's that it shows in a frame (holdsScripts).
  *
  * The sandbox blocks execution but leaves the tags parseable, so "does this
  * document have scripts" is answerable from the rendered DOM. Without that
@@ -59,7 +78,7 @@ export function useDocTrust(options: {
 
   useEffect(() => {
     if (!doc) return;
-    setHasScripts(doc.querySelector("script") != null);
+    setHasScripts(holdsScripts(doc));
   }, [doc, epoch]);
 
   const answered = asking !== null && answer?.for === asking;

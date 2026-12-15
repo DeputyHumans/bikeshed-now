@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { cropOnCanvas, embedFontCss, fontsFor, inlineSvgStyles, isUniform, lightColorScheme } from "./capture";
+import { backgroundOf, cropOnCanvas, embedFontCss, fontsFor, framesShown, inlineSvgStyles, isUniform, lightColorScheme, settleFrame, standIn } from "./capture";
 
 /** An RGBA buffer of `n` pixels, each from `colour(i)`. */
 function pixels(n: number, colour: (i: number) => [number, number, number]): Uint8ClampedArray {
@@ -204,6 +204,75 @@ describe("lightColorScheme", () => {
     document.head.innerHTML = `<style>@media (max-width: 600px){.a{color:red}} @media print{.b{color:black}}</style>`;
     lightColorScheme(document);
     expect(media()).toEqual(["(max-width: 600px)", "print"]);
+  });
+});
+
+describe("a page's frames on its cover", () => {
+  afterEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  /** A frame in this page, placed and sized as a browser would lay it out, which jsdom does not. */
+  function placed(top: number, height: number, width = 1280): HTMLIFrameElement {
+    const frame = document.createElement("iframe");
+    document.body.appendChild(frame);
+    frame.getBoundingClientRect = () => ({ left: 0, top, width, height, right: width, bottom: top + height, x: 0, y: top, toJSON: () => "" });
+    Object.defineProperty(frame, "clientWidth", { value: width });
+    Object.defineProperty(frame, "clientHeight", { value: height });
+    return frame;
+  }
+
+  it("are those the first screen shows, cut at its foot", () => {
+    const poster = placed(108, 612);
+    const tall = placed(400, 5000);
+    placed(720, 300); // below the first screen
+    placed(0, 0, 0); // in a panel that is not shown
+    placed(-400, 300); // above it
+    expect(framesShown(document).map(({ frame, top, width, height }) => [frame === poster ? "poster" : frame === tall ? "tall" : "other", top, width, height])).toEqual([
+      ["poster", 108, 1280, 612],
+      ["tall", 400, 1280, 320],
+    ]);
+  });
+
+  it("are settled as the page is: light, and with their motion finished, and nothing hidden shown", async () => {
+    const inner = placed(108, 612).contentDocument!;
+    inner.head.innerHTML = "<style>@media (prefers-color-scheme: dark){body{color:white}}</style>";
+    inner.body.innerHTML = '<nav id="menu" style="opacity:0">Menu</nav>';
+    await settleFrame(inner);
+    expect((inner.styleSheets[0].cssRules[0] as CSSMediaRule).media.mediaText).toBe("(max-width: 0px)");
+    expect(inner.querySelectorAll("style")[1]?.textContent).toMatch(/^html,body\{overflow:hidden\}.*animation-duration:0s!important.*transition:none!important/);
+    expect(inner.getElementById("menu")!.getAttributeNames()).toEqual(["id", "style"]);
+    // Negative control: the page around it is not the frame's to settle.
+    expect(document.head.querySelector("style")).toBeNull();
+  });
+
+  it("show the page through them where they paint no ground of their own", () => {
+    const inner = placed(108, 612).contentDocument!;
+    expect(backgroundOf(inner)).toBeNull();
+    inner.documentElement.style.backgroundColor = "rgb(18, 88, 70)";
+    expect(backgroundOf(inner)).toBe("rgb(18, 88, 70)");
+    inner.body.style.backgroundColor = "rgb(226, 148, 30)";
+    expect(backgroundOf(inner)).toBe("rgb(226, 148, 30)");
+  });
+
+  it("leave a box of their size in their place", () => {
+    const frame = placed(108, 612);
+    frame.style.cssText = "display:inline;width:400px;height:300px;margin-top:8px";
+    const box = standIn(frame);
+    expect([box.tagName, box.style.width, box.style.height, box.style.marginTop, box.style.display]).toEqual(["DIV", "400px", "300px", "8px", "inline-block"]);
+  });
+
+  it("are drawn before the page, for a cover alone, and laid on it before its image is made", () => {
+    const src = readFileSync(join(__dirname, "capture.ts"), "utf8");
+    const body = src.slice(src.indexOf("async function capture("));
+    const frames = body.indexOf("opts.page ? await drawFrames(doc) : []");
+    const page = body.indexOf("toCanvas(doc.body");
+    const laid = body.indexOf("drawImage(f.picture");
+    const read = body.indexOf("isUniform(");
+    expect(frames).toBeGreaterThan(0);
+    expect(page).toBeGreaterThan(frames);
+    expect(laid).toBeGreaterThan(page);
+    expect(read).toBeGreaterThan(laid);
   });
 });
 

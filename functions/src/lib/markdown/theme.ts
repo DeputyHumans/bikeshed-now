@@ -29,6 +29,11 @@ export function designHref(entry: string): string {
   return `${"../".repeat(depth)}${DESIGN_STYLESHEET}`;
 }
 
+/** True when an HTML page links the design stylesheet, so a design can be applied to it. */
+export function linksDesign(html: string): boolean {
+  return /<link\b[^>]*\bhref\s*=\s*["']?(?:\.\/|(?:\.\.\/)+)?_design\/design\.css["'\s>]/i.test(html);
+}
+
 /**
  * The same theme, for a document that wears a design (§25): every rule
  * restated through the vocabulary `_design/design.css` defines, each falling

@@ -11,10 +11,10 @@ import type { ListedFile } from "../hash";
 import { commitNewVersion, type CompiledBundle, type UpdateResult } from "../publish";
 import { blobKey, type VersionFile } from "../storage";
 import { safeBundleRelPath } from "../bundle";
+import { linksDesign } from "../markdown/theme";
 import {
   contentBucket,
   dressBundle,
-  linksDesign,
   readBinding,
   readDesign,
   resolveDesign,

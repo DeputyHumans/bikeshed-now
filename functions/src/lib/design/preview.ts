@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-// A design's own page: its poster and plain words, the design worn in six kinds of work, and its tokens and checks, each behind a tab, script-free (SPEC §25).
+// A design's own page: the author's poster where there is one, its poster and plain words, the design worn in six kinds of work, and its tokens and checks, each behind a tab, script-free (SPEC §25).
 
 import { typeKind } from "./facets";
 import { escapeAttr, escapeText } from "../html";
 import { renderMarkdownFragment } from "../markdown/render";
 import { COLOR_ROLES, type ColorRole, EFFECT_DEFAULTS, EFFECT_PROPERTIES, mix, resolved, SPACES, RADII, SWATCH_ROLES, TYPE_ROLES, wcagContrast, type Contrast } from "./vocabulary";
 import { GRAPHICS_DIR, logoFiles } from "./graphics";
+import { POSTER_SOURCE } from "./poster";
 import { splitFrontMatter } from "./voice";
 import { dashboardScene, documentsScene, emailScene, landingScene, mobileScene, SCENES_CSS, SCENES_NARROW_CSS, type SceneContext, socialPost, socialScene, tip } from "./preview-scenes";
 import type { CompiledDesign } from "./compile";
@@ -32,6 +33,14 @@ import type { ResolvedValue } from "./types";
  * lift, rows mark the one pointed at, and tooltips name what an icon, a bar or
  * a colour is. Its panels and sections carry ids, so a comment anchors to the
  * part it is about.
+ *
+ * A design that brings a poster of its own (poster.ts) opens on it instead:
+ * one more tab, first and chosen, holding the author's page in a frame, which
+ * is then the cover. The frame carries no `sandbox` of its own on purpose, so
+ * its scripts are governed as this page's would be: it inherits the reading
+ * frame's sandbox, its response is locked like any other, and a relative
+ * address inherits the `!run` variant a trusted reader is given (SPEC §6c).
+ * This page still runs nothing, and without a poster it is the same bytes.
  */
 
 export const PREVIEW_STYLE_ID = "bshd-design-preview";
@@ -49,6 +58,11 @@ export const TABS = [
   ["documents", "Documents"],
   ["specs", "Tokens & specs"],
 ] as const;
+
+/** The tab a design's own poster adds before the others. */
+export const POSTER_TAB = ["poster", "Poster"] as const;
+type Tab = (typeof TABS)[number] | typeof POSTER_TAB;
+const tabsOf = (own: boolean): readonly Tab[] => (own ? [POSTER_TAB, ...TABS] : TABS);
 
 /** The first screen is the cover, 1280 by 720: the header and the tabs over the whole poster. */
 const HEADER_PX = 60;
@@ -100,14 +114,18 @@ export const NAME_SIZES = [104, 94, 84, 74, 66, 58, 52];
 const nameSize = (px: number) => `min(${px}px, ${Math.round((px / 6) * 100) / 100}cqi)`;
 const fitCss = NAME_SIZES.slice(1).map((px, i) => `.hero.fit-${i + 2} h1 { font-size: ${nameSize(px)}; }`).join("\n");
 
-const panelsCss = [
+const panelsCss = (tabs: readonly Tab[]) => [
   `.panel { display: none; }`,
-  `${TABS.map(([id]) => `main:has(#show-${id}:checked) #${id}`).join(", ")} { display: block; }`,
-  `@supports not selector(:has(*)) { #overview { display: block; } }`,
+  `${tabs.map(([id]) => `main:has(#show-${id}:checked) #${id}`).join(", ")} { display: block; }`,
+  `@supports not selector(:has(*)) { #${tabs[0][0]} { display: block; } }`,
 ].join("\n");
 
+/** The author's poster fills the screen under the tabs, 612 of the cover's 720 pixels, and scrolls inside itself. */
+const POSTER_FRAME_CSS = `#poster iframe { display: block; width: 100%; height: calc(100vh - ${HEADER_PX + TABS_PX}px); min-height: 420px; border: 0; }
+@media print { #poster { break-before: auto !important; } #overview { break-before: page !important; } #poster iframe { height: ${POSTER_PX}px; } }`;
+
 /** The page's stylesheet. Its comments are for whoever changes it here, so the page is served without them. */
-const PREVIEW_CSS = `
+const previewCss = (own: boolean) => `
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
 body { margin: 0; background: var(--color-surface); color: var(--color-on-surface); font: var(--type-body-md); }
@@ -145,7 +163,7 @@ button { margin: 0; padding: 0; border: 0; background-color: transparent; color:
 .tab { position: relative; display: inline-flex; align-items: center; flex: none; min-height: ${TABS_PX}px; padding: 0 14px; border-radius: var(--radius-sm) var(--radius-sm) 0 0; font: var(--type-label-lg); color: var(--color-on-surface-variant); white-space: nowrap; cursor: pointer; }
 .tab:has(:checked) { color: var(--color-primary); box-shadow: inset 0 -3px 0 currentColor; }
 .tab:has(:focus-visible) { outline: 2px solid var(--color-primary); outline-offset: -4px; }
-${panelsCss}
+${panelsCss(tabsOf(own))}${own ? `\n${POSTER_FRAME_CSS}` : ""}
 .panel-head { max-width: 75rem; margin: 0 auto; padding: 36px 24px 28px; }
 .panel-head h2 { margin: 0 0 6px; }
 .contents { margin: 12px 0 0; font: var(--type-label-md); color: var(--color-on-surface-variant); }
@@ -904,11 +922,12 @@ export function renderDesignPreview(input: PreviewInput): string {
   const banner = problems
     ? `<label class="problems" for="show-specs">This design has ${problems} ${problems === 1 ? "problem" : "problems"} to fix before it can be applied. See them under Tokens &amp; specs.</label>`
     : "";
-  const tabs = `<div class="tabs" role="radiogroup" aria-label="Show">${TABS.map(([id, label], i) => `<label class="tab"><input class="tab-input" type="radio" name="bshd-show" id="show-${id}"${i === 0 ? " checked" : ""}${id === "specs" ? ` aria-label="${escapeAttr(label)}"` : ""}>${escapeText(label)}</label>`).join("")}</div>`;
+  const tabs = `<div class="tabs" role="radiogroup" aria-label="Show">${tabsOf(c.poster).map(([id, label], i) => `<label class="tab"><input class="tab-input" type="radio" name="bshd-show" id="show-${id}"${i === 0 ? " checked" : ""}${id === "specs" ? ` aria-label="${escapeAttr(label)}"` : ""}>${escapeText(label)}</label>`).join("")}</div>`;
   const panel = (id: string, body: string, label?: string) => `<div class="panel" id="${id}" role="region" ${label ? `aria-label="${escapeAttr(label)}"` : `aria-labelledby="${id}-title"`}>${body}</div>`;
   const body = [
     `<header class="top"><p class="brand">${hasLogo ? `<span class="logo-small" role="img" aria-label="${escapeAttr(`${name} sample logo`)}"></span>` : ""}<span>${escapeText(name)}</span></p>${banner}<div class="schemes" role="radiogroup" aria-label="Show the design in"><label for="scheme-auto">As your system</label><label for="scheme-light">Light</label><label for="scheme-dark">Dark</label></div></header>`,
     tabs,
+    ...(c.poster ? [panel("poster", `<iframe src="${POSTER_SOURCE}" title="${escapeAttr(`${name}, shown by its author`)}"></iframe>`, "Poster")] : []),
     panel("overview", `${poster(c, name, purpose)}<div class="overview-words">${plainWords(c)}</div>`, "Overview"),
     panel("landing", landingScene(ctx)),
     panel("dashboard", dashboardScene(ctx)),
@@ -927,7 +946,7 @@ export function renderDesignPreview(input: PreviewInput): string {
 <title>${escapeText(name)}</title>
 ${c.description ? `<meta name="description" content="${escapeAttr(c.description)}">\n` : ""}<link rel="stylesheet" href="_design/design.css">
 <style id="${PREVIEW_STYLE_ID}">
-${PREVIEW_CSS}
+${previewCss(c.poster)}
 </style>
 <style id="${SCHEME_STYLE_ID}">
 ${schemeStyle(c)}

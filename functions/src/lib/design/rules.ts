@@ -12,7 +12,7 @@ export const VOCABULARY_CONTRAST = "bikeshed/vocabulary-contrast";
 export interface RuleContext {
   /** The DESIGN.md as written, prose included. */
   source: string;
-  /** The other text files read with it (VOICE.md, AGENTS.md, fonts.css), by path. */
+  /** The other text files read with it (VOICE.md, AGENTS.md, poster.html, fonts.css), by path. */
   texts: ReadonlyMap<string, string>;
   /** Font families the design ships, lower-cased. */
   shipped: ReadonlySet<string>;

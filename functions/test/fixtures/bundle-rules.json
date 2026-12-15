@@ -118,6 +118,14 @@
     },
     {
       "files": [
+        "DESIGN.md",
+        "poster.html",
+        "components/menu.html"
+      ],
+      "entry": "DESIGN.md"
+    },
+    {
+      "files": [
         "design.md",
         "index.html"
       ],

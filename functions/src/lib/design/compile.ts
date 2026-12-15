@@ -9,6 +9,7 @@ import { FONT_SHEETS, fontFaceCss, readFontSheet, type ShippedFont } from "./fon
 import { looksLikeAddress } from "./fetches";
 import { bikeshedRules, EXTERNAL_URL, FONT_NOT_SHIPPED } from "./rules";
 import { readVoice, type Voice } from "./voice";
+import { POSTER_RULE, POSTER_SOURCE, readPoster } from "./poster";
 import { readSpecimen, SPECIMEN_SOURCE, type Specimen } from "./specimen";
 import {
   COLOR_ROLES,
@@ -75,6 +76,8 @@ export interface CompiledDesign {
   voice: Voice | null;
   /** The sample words its page shows documents saying (specimen.json), neutral where it gives none. */
   specimen: Specimen;
+  /** Whether it brings a poster of its own (poster.html) that its page opens on. */
+  poster: boolean;
   documentSections: Array<{ heading: string; content: string }>;
   lib: string;
   compiler: number;
@@ -244,7 +247,7 @@ export async function compileDesign(input: DesignInput): Promise<CompiledDesign>
     fonts.push(...read.fonts.filter((f) => !fonts.some((g) => g.file === f.file)));
     for (const p of read.problems) findings.push({ severity: p.severity, rule: p.severity === "error" ? EXTERNAL_URL : FONT_NOT_SHIPPED, path: sheet, message: p.message });
   }
-  for (const rel of [VOICE_SOURCE, AGENTS_SOURCE]) {
+  for (const rel of [VOICE_SOURCE, AGENTS_SOURCE, POSTER_SOURCE]) {
     const t = textOf(rel);
     if (t !== undefined) texts.set(rel, t);
   }
@@ -269,7 +272,7 @@ export async function compileDesign(input: DesignInput): Promise<CompiledDesign>
     });
   } catch (e) {
     findings.unshift({ severity: "error", rule: "bikeshed/unreadable", path: DESIGN_SOURCE, message: `This DESIGN.md could not be read: ${(e as Error).message.split("\n")[0].slice(0, 300)}` });
-    return { ...base, name: "", description: null, findings, summary: summarize(findings), blocking: true, hasTokens: false, system: null, vocabulary: null, css: "", output: [], swatch: null, facets: null, purpose: null, exports: [], documentSections: [] };
+    return { ...base, name: "", description: null, findings, summary: summarize(findings), blocking: true, hasTokens: false, system: null, vocabulary: null, css: "", output: [], swatch: null, facets: null, purpose: null, exports: [], poster: false, documentSections: [] };
   }
   const ds = report.designSystem;
   const vocabulary = deriveVocabulary(ds, lib.contrastRatio);
@@ -316,6 +319,11 @@ export async function compileDesign(input: DesignInput): Promise<CompiledDesign>
     }),
     ...graphics,
   ];
+  // Last, because a poster may use what was compiled as well as what the author wrote.
+  const posterFile = input.files.get(POSTER_SOURCE);
+  const written = new Set(output.map((f) => f.rel));
+  const poster = Buffer.isBuffer(posterFile) ? readPoster(posterFile, (path) => fileSet.has(path) || written.has(path)) : null;
+  for (const p of poster?.problems ?? []) findings.push({ severity: "warning", rule: POSTER_RULE, path: POSTER_SOURCE, message: p });
   const downloads: Array<{ rel: string; data: Buffer }> = [];
   if (hasTokens) {
     const json = (v: unknown) => Buffer.from(`${JSON.stringify(v, null, 2)}\n`, "utf8");
@@ -342,6 +350,7 @@ export async function compileDesign(input: DesignInput): Promise<CompiledDesign>
     swatch: swatchOf(vocabulary),
     facets: facetsOf(vocabulary, input.source),
     purpose: purposeOf(input.source),
+    poster: poster?.shown ?? false,
     documentSections: report.documentSections,
   };
 }
