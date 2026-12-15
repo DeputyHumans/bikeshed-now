@@ -154,7 +154,7 @@ import * as admin from "firebase-admin";
 import type { DocumentData, DocumentSnapshot, Firestore } from "firebase-admin/firestore";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { createHash } from "node:crypto";
-import { bucketName, MAX_BUNDLE_BYTES, MAX_BUNDLE_FILES, MAX_VERSION_BYTES } from "../../config";
+import { bucketName, githubAppSlug, MAX_BUNDLE_BYTES, MAX_BUNDLE_FILES, MAX_VERSION_BYTES } from "../../config";
 import { canManageSharing, frozenWrite, isPurged, isTrashed, isUnpublished, type DocAclData } from "../acl";
 import { githubActor, githubVia } from "../actor";
 import { asDocId, docRef } from "../address";
@@ -184,6 +184,12 @@ import { asUnit, layoutOfVersion } from "./laidout";
 import { assignWriters, eligibility, placedAt, rootOf, scanShown, shownAgain, shownDirectories, textKindOf, versionRoom, writesOf } from "./shown";
 import { connectionRef, ours, stillOurs } from "./lease";
 import { isOtherRoot } from "./marker";
+
+/** Whether a login is this deployment's own App's bot, `<slug>[bot]`, as GitHub spells it in any case. */
+const isOwnBot = (login: string): boolean => {
+  const slug = githubAppSlug();
+  return slug !== "" && login.toLowerCase() === `${slug.toLowerCase()}[bot]`;
+};
 import { askedBeside, HASH_MEMORY_MS, LeaseLost, listMapped, mainPath, MAX_FILE_BYTES, ownedByRecords, pauseConnection, readBranch, recordOf, recordShape, restingOf, seedListed, writeTimeoutMs, type BranchRead, type ItemRecord, type Listed, type SendBucket, type SendHooks, type SendPass } from "./send";
 
 /** The most documents, a folder counting as one, a loop of ingest takes; the rest wait for the next loop. */
@@ -699,7 +705,10 @@ class Run {
       for (const d of listing.docs) if (!this.docs.has(d.id)) this.docs.set(d.id, { data: d.data, folderId: d.folderId, root, ...(d.placed ? { placed: true as const } : {}) });
     }
     const push = s.conn.lastPush as { login?: unknown; after?: unknown } | undefined;
-    this.via = githubVia(push?.after === this.head.sha && typeof push.login === "string" && push.login !== "" ? push.login : null, this.head.sha);
+    // The head's pusher, unless it is this App's bot: what Bikeshed itself pushed brings nothing in, so an edit taken in at its head
+    // was pushed by somebody before it, whom the push doesn't name.
+    const pusher = push?.after === this.head.sha && typeof push.login === "string" && push.login !== "" && !isOwnBot(push.login) ? push.login : null;
+    this.via = githubVia(pusher, this.head.sha);
     const remembered = s.conn.unreadable as Record<string, number> | undefined;
     this.unreadable = { ...(remembered !== null && typeof remembered === "object" ? remembered : {}) };
     const refused = s.conn.refusedUnits as Record<string, RefusedUnit> | undefined;

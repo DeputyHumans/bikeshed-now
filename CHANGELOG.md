@@ -13,6 +13,7 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 ### Fixed
 
 - **A page that came in from GitHub alone takes its files with it when its folder moves.** Renaming or moving its folder in Bikeshed moved the page on GitHub but left its stylesheet, pictures and scripts where they were, so every reference in it broke there. The files it writes now move with it, in the same commit. A file another page also shows stays where it is for that page, and so does one GitHub changed meanwhile.
+- **An edit taken in at Bikeshed's own head no longer says it was pushed by Bikeshed's bot.** When the head a pass read was Bikeshed's own commit, the edit before it read "pushed by @…[bot]"; it now reads "GitHub" with the commit, as any push the webhook didn't name does.
 - **GitHub sync works with a SHA-256 repository.** A repository made with SHA-256 names its files in 64 hex characters, which sync read as files that weren't what they said they were, so everything GitHub held there stayed "unreadable on GitHub" and nothing came in. Each file is now named in the repository's own format, which the connection keeps once connecting or a pass sees it, and a name kept in the other format is worked out again rather than trusted.
 
 ## 0.54.0 — 2026-12-14

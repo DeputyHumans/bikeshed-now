@@ -1929,6 +1929,18 @@ test("moveDocument logs file.renamed with the full SHA: GitHub's move with a new
   }
 });
 
+test("an edit taken in at a head Bikeshed's own App pushed names no pusher: the App's bot pushed the head, not the edit; another bot is named as any pusher is", async () => {
+  for (const [login, named] of [["bikeshed-test[bot]", false], ["Bikeshed-Test[bot]", false], ["dependabot[bot]", true], ["dana-gh", true]]) {
+    const w = await sentPlan();
+    w.push({ "docs/plan.md": "# Plan, edited on GitHub\n" });
+    const head = w.head().sha;
+    w.store.get(CONN).lastPush = { login, after: head, at };
+    await w.pass();
+    const via = named ? `GitHub, pushed by @${login} (${head.slice(0, 7)})` : `GitHub (${head.slice(0, 7)})`;
+    assert.equal(w.store.get(`docs/plan/versions/v2`).publishedBy.via, via, login);
+  }
+});
+
 /** Run `act` with the folder's id the moment a pass makes a folder named `name`; answers that id once it has. */
 function onceMade(w, name, act) {
   let made;
