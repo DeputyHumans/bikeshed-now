@@ -22,7 +22,7 @@ import { randomBytes } from "node:crypto";
 import type { DocumentData } from "firebase-admin/firestore";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { canEdit, canManageFolder, canReadFolder, type DocAclData, type FolderAclData } from "../acl";
-import { folderName, load, ManagementError, type ManagementContext } from "../management";
+import { folderName, load, ManagementError, refuseTrashed, type ManagementContext } from "../management";
 import { DELETES_LISTED, resumed } from "./breaker";
 import { kick, kickRecord, type Kick } from "./kicks";
 import { markerOf } from "./marker";
@@ -230,6 +230,7 @@ export const PUT_BACK_DOCS_MAX = 200;
 export async function putBackDoc(ctx: ManagementContext, docId: unknown): Promise<{ asked: true }> {
   const { id, data } = await load(ctx, "document", typeof docId === "string" ? docId : "", false);
   if (!canEdit(data as DocAclData, ctx.caller)) throw new ManagementError(403, "only someone who can edit this document can put it back on GitHub");
+  refuseTrashed("document", data);
   const marker = markerOf(data);
   if (!marker) throw new ManagementError(404, "this document isn't synced with GitHub");
   const sync = data.sync as { state?: unknown; reason?: unknown; there?: unknown } | undefined;

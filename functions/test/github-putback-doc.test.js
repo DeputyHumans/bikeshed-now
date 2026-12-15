@@ -67,3 +67,11 @@ test("Put it back on GitHub is refused for a document that isn't held as removed
   assert.equal((await w.op({ op: "putBackDoc", docId: "nope" })).status, 404);
   assert.equal(w.mapping("hb").putBackDocs, undefined, "nothing asked");
 });
+
+test("Put it back on GitHub is refused for a document in the Trash, which is restored first", async () => {
+  const w = await removedThere();
+  w.doc("plan").trashed = { at: new Date(w.clock), by: "ana@example.com" };
+  const r = await w.op({ op: "putBackDoc", docId: "plan" });
+  assert.deepEqual([r.status, r.body.trashed], [409, true]);
+  assert.equal(w.mapping("hb").putBackDocs, undefined, "nothing asked");
+});
