@@ -32,7 +32,7 @@ Every read the deploy evidence and the audit make (one Cloud Run read per functi
 | Availability budget | One region's hosted health probe failing for two minutes within an hour: a burn rate over 25 across 3600 s against its 99.9% objective |
 | Backend errors | At least five server errors in five minutes |
 | Startup/readiness | Ready condition changes to false in Cloud Run system-event logs |
-| Event delivery | Eventarc subscription oldest unacknowledged message over five minutes for two minutes |
+| Event delivery | Eventarc subscription oldest unacknowledged message over twenty minutes for two minutes. An event stays unacknowledged while its function runs, and a GitHub sync pass may run nine minutes |
 | Deployment/audit | Failed production workflow or failed/drifting audit |
 | Provider | New or materially changed, active confirmed incident with `IMPACTED` or `RELATED` relevance |
 | Runtime maintenance | Monday 16 UTC: actual function build older than fourteen days |

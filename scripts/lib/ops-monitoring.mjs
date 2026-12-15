@@ -98,7 +98,9 @@ export function alertDefinitions({ project, channel, checks }) {
     base("startup_failed", [{ displayName: "A revision or service became unready", conditionMatchedLog: {
       filter: 'resource.type="cloud_run_revision" AND protoPayload.serviceName="run.googleapis.com" AND severity>=ERROR AND protoPayload.status.message:"Ready condition status changed to False"',
     } }], true),
-    base("event_backlog", [{ displayName: "Event processing has stalled", conditionThreshold: threshold(metric("pubsub.googleapis.com/subscription/oldest_unacked_message_age", "pubsub_subscription", 'resource.labels.subscription_id=monitoring.regex.full_match("eventarc-.*")'), 300, "120s",
+    // Twenty minutes: an event stays unacknowledged while its function runs, and a GitHub sync pass may run nine (githubReconcile's
+    // timeout), so a threshold below that fired on every long first upload. Past twenty, a pass and its retry have both outlived it.
+    base("event_backlog", [{ displayName: "Event processing has stalled", conditionThreshold: threshold(metric("pubsub.googleapis.com/subscription/oldest_unacked_message_age", "pubsub_subscription", 'resource.labels.subscription_id=monitoring.regex.full_match("eventarc-.*")'), 1200, "120s",
       [{ alignmentPeriod: "60s", perSeriesAligner: "ALIGN_MAX", crossSeriesReducer: "REDUCE_MAX" }]) }]),
     base("operations_attention", [{ displayName: "Deployment, audit or runtime maintenance needs attention", conditionMatchedLog: {
       filter: 'log_id("bikeshed-ops") AND (jsonPayload.event="deployment_failed" OR (jsonPayload.event="ops_audit" AND jsonPayload.result="failed") OR jsonPayload.event="runtime_patch_due")',

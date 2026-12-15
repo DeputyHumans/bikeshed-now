@@ -2,6 +2,7 @@
 // Negative-path coverage for cloud credentials, ownership, runtime audits and health (SPEC §12).
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { cloudClient, READ_RETRY_DELAYS_MS } from "../scripts/lib/ops-cloud.mjs";
 import { alertDefinitions, availabilitySlos, dashboardDefinition, owned, provisionMonitoring, reconcileResource, sloDefinitions, uptimeDefinitions, AVAILABILITY_GOAL, BURN, HEARTBEAT, OWNER, SERVICE_ID } from "../scripts/lib/ops-monitoring.mjs";
 import { matchesShape } from "../scripts/lib/ops-cloud.mjs";
@@ -118,6 +119,15 @@ test("availability requires two failing regions for two minutes and includes rep
     assert.equal(policy.alertStrategy.notificationChannelStrategy[0].renotifyInterval, "1800s");
     assert.deepEqual(policy.alertStrategy.notificationPrompts, ["OPENED", "CLOSED"]);
   }
+});
+
+test("the stalled-events alert waits out the longest event trigger twice, a run and its retry, so a long run is no stall", () => {
+  const triggers = readFileSync(new URL("../functions/src/endpoints/triggers.ts", import.meta.url), "utf8");
+  const longest = Math.max(...[...triggers.matchAll(/timeoutSeconds:\s*(\d+)/g)].map((m) => Number(m[1])));
+  assert.ok(longest >= 540, `githubReconcile's 540 s at least: ${longest}`);
+  const policies = alertDefinitions({ project: "demo-bikeshed", channel: "channels/test", checks: [] });
+  const stalled = policies.flatMap((p) => p.conditions).find((c) => c.displayName === "Event processing has stalled");
+  assert.ok(stalled.conditionThreshold.thresholdValue >= 2 * longest, `${stalled.conditionThreshold.thresholdValue} s against ${longest} s`);
 });
 
 test("runtime maintenance patches only the policy and skips functions already using it", async () => {
