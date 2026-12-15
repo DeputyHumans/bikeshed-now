@@ -860,7 +860,15 @@ function observe(w, M) {
   for (const [parent, tree] of walked.reverse()) {
     const was = filesIn(w, w.gh.state.commits[`101:${parent}`].tree);
     const now = filesIn(w, tree);
-    for (const p of new Set([...was.keys(), ...now.keys()])) if (was.get(p) !== now.get(p)) M.commits.push({ path: p, from: was.get(p) ?? null, to: now.get(p) ?? null });
+    // A file this commit removed and added elsewhere under the same name, its bytes the same or Bikeshed's edit, may be a move, which
+    // a loose page makes of what it writes when it leaves its folder in Bikeshed: the end says whether its record took it there.
+    const nameOf = (p) => p.slice(p.lastIndexOf("/") + 1);
+    const added = [...now.keys()].filter((p) => !was.has(p));
+    for (const p of new Set([...was.keys(), ...now.keys()])) {
+      if (was.get(p) === now.get(p)) continue;
+      const movedTo = now.has(p) ? undefined : added.filter((q) => nameOf(q) === nameOf(p)).sort((x, y) => (now.get(y) === was.get(p)) - (now.get(x) === was.get(p)))[0];
+      M.commits.push({ path: p, from: was.get(p) ?? null, to: now.get(p) ?? null, ...(movedTo ? { movedTo } : {}) });
+    }
   }
   M.arrivedNow = [];
   for (const k of w.items()) {
@@ -2496,8 +2504,12 @@ function checkStep(w, M, s, before, after) {
     // What GitHub alone has, a page not yet in, a copy moved across mappings, a picture no record holds, a pass never touches.
     for (const [p, sha] of before.protect) if (after.shas[p] !== sha) out.push(`${p} was GitHub's alone, yet a pass ${after.shas[p] === undefined ? "removed" : "changed"} it`);
     for (const c of M.commits) {
-      // A loose page's other files are never deleted by Bikeshed: another page, or a person's own link, may use one.
-      if (c.to === null && M.keptEver.has(c.path)) out.push(`a pass removed ${c.path}, which a loose page keeps`);
+      // A loose page's other files are never deleted by Bikeshed: another page, or a person's own link, may use one. The one
+      // exception is a file a page writes, moved with it when its folder moved in Bikeshed: added in the same commit where the page
+      // now is, which its record then writes, and which no other page shows.
+      const moved = c.movedTo !== undefined && [...after.records].some(([, r]) => r?.shown && Object.hasOwn(r.paths ?? {}, c.movedTo) && !Object.hasOwn(r.paths ?? {}, c.path));
+      const shownElsewhere = [...after.records].some(([, r]) => Object.hasOwn(r?.shown?.copies ?? {}, c.path));
+      if (c.to === null && M.keptEver.has(c.path) && (!moved || shownElsewhere)) out.push(`a pass removed ${c.path}, which a loose page keeps`);
       // A file several pages show is written by one, and a copy's bytes never reach GitHub: what is committed there is the bytes of a
       // page that holds it as no copy, its writer, or one Put back let go of its files and that sends them again (a pass dead before
       // its records were written leaves no record naming it yet).

@@ -929,6 +929,9 @@ async function gather(s: Send, reader: Reader, hashes: Hashes): Promise<Gathered
   const writtenBy = new Map<string, { docId: string; sha?: string }>();
   for (const docId of [...records.keys()].sort(byString)) for (const [path, sha] of Object.entries(records.get(docId)!.paths)) if (!writtenBy.has(path)) writtenBy.set(path, { docId, sha });
   for (const [path, docId] of claims) if (!writtenBy.has(path)) writtenBy.set(path, { docId, ...(s.read?.github.has(path) ? { sha: s.read.github.get(path)!.sha } : {}) });
+  // Which pages show each path as a copy: a file one of them writes stays where it is for the others when its page moves (`layoutFor`).
+  const copiedBy = new Map<string, string[]>();
+  for (const [docId, rec] of records) for (const path of Object.keys(rec.shown?.copies ?? {})) copiedBy.set(path, [...(copiedBy.get(path) ?? []), docId]);
   /**
    * The base a loose page's marker keeps (`sync.base`), for one whose record keeps none, back from the Trash say: within its own
    * mapping's path (ruling 4b-R47). A base in another mapping, kept since GitHub moved the page into this one (ruling R85), is the
@@ -962,7 +965,7 @@ async function gather(s: Send, reader: Reader, hashes: Hashes): Promise<Gathered
   const pageAt = (x: { c: Candidate; fileName: string }) => joinRepo(x.c.doc.dir, x.fileName);
   const layouts = new Map<string, Laid>();
   for (const x of [...listedFiles.filter((x) => !back(x)), ...listedFiles.filter(back).sort((a, b) => byString(pageAt(a), pageAt(b)) || byString(a.c.doc.id, b.c.doc.id))]) {
-    const layout = layoutFor(x.c, versions.get(x.c.doc.id)!, x.fileName, x.files, records.get(x.c.doc.id), restoredBase(x.c), writtenBy);
+    const layout = layoutFor(x.c, versions.get(x.c.doc.id)!, x.fileName, x.files, records.get(x.c.doc.id), restoredBase(x.c), writtenBy, copiedBy, s.read?.github);
     layouts.set(x.c.doc.id, layout);
     for (const path of layout.adopted ?? []) if (!writtenBy.has(path)) writtenBy.set(path, { docId: x.c.doc.id, ...(s.read?.github.has(path) ? { sha: s.read.github.get(path)!.sha } : {}) });
   }
@@ -1327,15 +1330,17 @@ function withCopies(items: PlanItem[], g: Gathered, github: ReadonlyMap<string, 
     const rec = g.records.get(it.docId);
     const live = g.live.get(it.docId);
     if (it.state !== "live" || !rec?.shown || rec.root !== it.root || !live) return it;
+    // Its base as the layout agreed it: the record's, or beside the page once its folder moved and its files with it (`layoutFor`).
+    const base = live.shown?.base ?? rec.shown.base;
     // One Put back let go of its files is sent again whatever became of what it holds as copies, which are weighed once its record
     // names its page again (ruling 4b-R46): GitHub may have removed one with the folder, and nothing writes it until then.
     if (Object.keys(rec.paths).length === 0) {
-      live.shown = { base: rec.shown.base, copies: rec.shown.copies };
+      live.shown = { base, copies: rec.shown.copies };
       return it;
     }
     shas ??= new Map([...github].map(([path, e]) => [path, e.sha]));
     const { shared, changed, copies } = copyStates(rec.shown.copies, live.copies, shas, ignored);
-    live.shown = { base: rec.shown.base, copies };
+    live.shown = { base, copies };
     if (it.refuse || it.withheld || it.hold) return it;
     // Where GitHub has it: the copies GitHub changed that it still holds, beside its page, which the plan adds from its record; none
     // once its page is gone, since a loose page is its page (ruling 4b-R50), and GitHub then holds nothing of it (ruling 5a-R57).
@@ -1474,7 +1479,7 @@ function withHold(item: PlanItem, holds: Send["holds"]): PlanItem {
 }
 
 /** A layout, and for a loose page where its version's root sits now and the repository path of each copy, by its path in the version. */
-type Laid = LayoutOutput & { root?: string; copyAt: Map<string, string>; restored?: Map<string, string | undefined>; adopted?: string[] };
+type Laid = LayoutOutput & { root?: string; copyAt: Map<string, string>; restored?: Map<string, string | undefined>; adopted?: string[]; movedFrom?: string[] };
 
 /** Whether a version's file is the rendering of its Markdown page, which the layout never sends. */
 const renderedIn = (version: DocumentData, rel: string) =>
@@ -1486,9 +1491,12 @@ const renderedIn = (version: DocumentData, rel: string) =>
  * shrank to its page never moves its file there. A page that came loose
  * stays one file at its path (ruling 4b-R19): its version's root sits where
  * its record laid it out from, or beside the page wherever Bikeshed moved it
- * when the page is at that root (lib/github/shown.ts `rootOf`); each file its
- * record writes stays where it is, and each copy is found in its version and
- * never sent (`placedAt`).
+ * when the page is at that root (lib/github/shown.ts `rootOf`). A file its
+ * record writes moves with the page when the root moves, from its place beside
+ * the old root to the same place beside the new, so what the page shows still
+ * resolves on GitHub; one another page shows as a copy (`copiedBy`) stays where
+ * it is for that page, and so does one the record has anywhere else. Each copy
+ * is found in its version and never sent (`placedAt`).
  */
 function layoutFor(
   c: Candidate,
@@ -1498,12 +1506,15 @@ function layoutFor(
   record: ItemRecord | undefined,
   restoredBase?: string,
   writtenBy: ReadonlyMap<string, { docId: string; sha?: string }> = new Map(),
+  copiedBy: ReadonlyMap<string, readonly string[]> = new Map(),
+  github?: ReadonlyMap<string, TreeEntry>,
 ): Laid {
   const shape = recordShape(record);
   let loose: { base: string; copies: string[]; at: Record<string, string> } | undefined;
   const copyAt = new Map<string, string>();
   let restored: Map<string, string | undefined> | undefined;
   let adopted: string[] | undefined;
+  let movedFrom: string[] | undefined;
   if (restoredBase !== undefined) {
     // Back from the Trash, its record gone, or settled without its `shown` by a pass that died: loose again from the base its marker
     // keeps, so it goes back to its old path with what it shows where it was. A file another record writes now is its copy, at the
@@ -1541,12 +1552,27 @@ function layoutFor(
     const copies = Object.keys(record.shown.copies);
     const placed = placedAt([...writes, ...copies], files.map((f) => f.rel).filter((rel) => rel !== page), [record.shown.base, root]);
     for (const p of copies) if (placed.has(p)) copyAt.set(placed.get(p)!, p);
-    const at = Object.fromEntries(writes.flatMap((p) => (placed.has(p) ? [[placed.get(p)!, p]] : [])));
+    const at: Record<string, string> = Object.fromEntries(writes.flatMap((p) => (placed.has(p) ? [[placed.get(p)!, p]] : [])));
+    const pageNow = joinRepo(c.doc.dir, fileName);
+    if (github && !record.pr && root !== record.shown.base && recordedPage !== pageNow && record.moved !== pageNow && record.followed !== pageNow) {
+      // The page leaves its root in this send, its folder moved or renamed in Bikeshed: each file it writes beside the old root goes
+      // to the same place beside the new one, unless another page shows it there. One GitHub moved is where GitHub put it already
+      // (`moved`, `followed`), and what it left behind stays. Only a file GitHub holds as agreed moves, to a place GitHub has nothing
+      // at: one GitHub changed is weighed where it is, as a page in a pull request is, and the move never carries GitHub's edit.
+      movedFrom = [];
+      for (const [rel, p] of Object.entries(at)) {
+        if (p !== joinRepo(record.shown.base, rel) || (copiedBy.get(p) ?? []).some((id) => id !== c.doc.id)) continue;
+        if (github.get(p)?.sha !== record.paths[p] || github.has(joinRepo(root, rel))) continue;
+        delete at[rel];
+        movedFrom.push(p);
+      }
+      if (movedFrom.length === 0) movedFrom = undefined;
+    }
     loose = { base: root, copies: [...copyAt.keys()], at };
   }
   // The one reading of a version connecting and ingest share (lib/github/laidout.ts); a gathered version always names its entry.
   const { layout } = layoutOfVersion({ kind: kindOf(c.doc.data), version, fileName, dir: c.doc.dir, files, ...(shape ? { shape } : {}), ...(loose ? { loose } : {}) })!;
-  return { ...layout, ...(loose ? { root: loose.base } : {}), copyAt, ...(restored ? { restored } : {}), ...(adopted ? { adopted } : {}) };
+  return { ...layout, ...(loose ? { root: loose.base } : {}), copyAt, ...(restored ? { restored } : {}), ...(adopted ? { adopted } : {}), ...(movedFrom ? { movedFrom } : {}) };
 }
 
 /**
@@ -1658,7 +1684,9 @@ async function laidOut(
   const left = [...tooLarge, ...named].sort(byString);
   const partial: PlanItem["partial"] = left.length > 0 ? { reason: tooLarge.length > 0 ? "too-large" : "name", files: left } : undefined;
   // A loose page writes every file it sends but its page, and never deletes one, nor one its record writes (lib/github/shown.ts).
-  const keeps = record?.shown || layout.restored ? [...new Set([...planFiles.map((f) => f.repoPath).filter((x) => x !== path), ...keptBy(record)])].sort(byString) : [];
+  // One it moved with its page (`layoutFor`) is deleted where it was.
+  const moved = new Set(layout.movedFrom ?? []);
+  const keeps = record?.shown || layout.restored ? [...new Set([...planFiles.map((f) => f.repoPath).filter((x) => x !== path), ...keptBy(record).filter((x) => !moved.has(x))])].sort(byString) : [];
   const item: PlanItem = {
     docId: c.doc.id,
     root: c.root,
@@ -1678,7 +1706,10 @@ async function laidOut(
       ? { shown: { base: layout.root, copies: Object.fromEntries([...layout.restored].flatMap(([at, sha]) => { const agreed = sha ?? copies.get(at); return agreed ? [[at, agreed]] : []; }).sort(([a], [b]) => byString(a, b))) } }
       : record?.shown && record.root !== c.root && layout.root !== undefined
         ? { shown: { base: layout.root, copies: {} } }
-        : {};
+        : record?.shown && layout.movedFrom && layout.root !== undefined
+          ? // Its root moved with its page, and so did the files it writes: its base follows, and its copies stay where they are.
+            { shown: { base: layout.root, copies: record.shown.copies } }
+          : {};
   return { item, live: { docId: c.doc.id, root: c.root, kind: kindOf(c.doc.data), version, sources, gitOf, page: placeOf(page), credentials, copies, ...shown } };
 }
 
@@ -2054,7 +2085,7 @@ function nextRecord(docId: string, plan: Plan, g: Gathered, commit: string, now:
   const by = g.placed.get(docId)?.by ?? undefined;
   const changed =
     !old || old.root !== planned.root || old.path !== planned.path || old.version !== planned.version || !sameMap(old.paths, planned.paths) || old.by !== by;
-  // A loose page's `shown` as the pass agrees it (`withCopies`, `laidOut`): its base never moves within its folder.
+  // A loose page's `shown` as the pass agrees it (`withCopies`, `laidOut`): its base moves within its folder only with its page's root.
   const shown = g.live.get(docId)?.shown ?? old?.shown;
   const next: ItemRecord = {
     root: planned.root,

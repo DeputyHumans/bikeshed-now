@@ -5853,7 +5853,7 @@ test("dropping a file from a loose page's version in Bikeshed deletes nothing on
   await sendsNothing(w);
 });
 
-test("a loose page moved in Bikeshed moves alone: its files stay, and a file added after the move lands beside it", async () => {
+test("a loose page moved in Bikeshed takes the files it writes with it, so what it shows still resolves, and a file added after the move lands beside it", async () => {
   const w = world();
   const text = "# Notes\n\n![A](img/a.png)\n";
   w.push({ "docs/notes.md": text, "docs/img/a.png": PNG });
@@ -5863,16 +5863,57 @@ test("a loose page moved in Bikeshed moves alone: its files stay, and a file add
   await w.pass();
   assert.equal(w.files()["docs/Guides/notes.md"], text, "the page moves");
   assert.equal(w.files()["docs/notes.md"], undefined);
-  assert.deepEqual(onGithub(w, "docs/img/a.png"), PNG, "its picture stays where it is");
-  assert.equal(onGithub(w, "docs/Guides/img/a.png"), undefined, "and isn't sent again beside it");
-  assert.deepEqual(w.item("notes").paths, { "docs/Guides/notes.md": gitSha(text), "docs/img/a.png": gitSha(PNG) });
+  assert.deepEqual(onGithub(w, "docs/Guides/img/a.png"), PNG, "its picture moves with it, where its reference finds it");
+  assert.equal(onGithub(w, "docs/img/a.png"), undefined, "and is gone from where it was");
+  assert.deepEqual(w.item("notes").paths, { "docs/Guides/notes.md": gitSha(text), "docs/Guides/img/a.png": gitSha(PNG) });
+  assert.equal(w.item("notes").shown.base, "docs/Guides", "its record's base follows the page");
+  assert.equal(w.doc("notes").sync.base, "docs/Guides", "and so does its marker's");
+  await sendsNothing(w);
   w.publish("notes", "guides", loosePage(text, { "img/a.png": PNG, "img/later.png": PNG2 }));
   w.clock += MIN;
   await w.pass();
   assert.deepEqual(onGithub(w, "docs/Guides/img/later.png"), PNG2, "a file added after the move lands beside it");
-  assert.deepEqual(onGithub(w, "docs/img/a.png"), PNG);
-  assert.deepEqual(Object.keys(w.item("notes").paths).sort(), ["docs/Guides/img/later.png", "docs/Guides/notes.md", "docs/img/a.png"]);
+  assert.deepEqual(Object.keys(w.item("notes").paths).sort(), ["docs/Guides/img/a.png", "docs/Guides/img/later.png", "docs/Guides/notes.md"]);
   assert.deepEqual(stateOf(w, "notes"), ["synced", undefined, "docs/Guides/notes.md"]);
+  await sendsNothing(w);
+});
+
+test("a loose page whose folder is renamed in Bikeshed moves with its stylesheet and picture, at the same paths beside it, in one commit", async () => {
+  const w = world();
+  const page = "<!doctype html><title>Plan</title><link rel=stylesheet href=plan.css><img src=img/hero.png>\n";
+  w.push({ "docs/Guides/plan.html": page, "docs/Guides/plan.css": "body { margin: 0 }\n", "docs/Guides/img/hero.png": PNG });
+  await w.pass();
+  assert.deepEqual(Object.keys(w.item("plan").paths).sort(), ["docs/Guides/img/hero.png", "docs/Guides/plan.css", "docs/Guides/plan.html"]);
+  const commits = w.commits().length;
+  w.store.get("folders/guides").name = "Launch 2027";
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.commits().length, commits + 1, "one commit");
+  const files = w.files();
+  assert.deepEqual(Object.keys(files).filter((f) => f.startsWith("docs/")).sort(), ["docs/Launch 2027/img/hero.png", "docs/Launch 2027/plan.css", "docs/Launch 2027/plan.html"], "nothing left behind in the old folder");
+  assert.equal(files["docs/Launch 2027/plan.css"], "body { margin: 0 }\n");
+  assert.deepEqual(onGithub(w, "docs/Launch 2027/img/hero.png"), PNG);
+  assert.equal(w.item("plan").shown.base, "docs/Launch 2027");
+  assert.deepEqual(stateOf(w, "plan"), ["synced", undefined, "docs/Launch 2027/plan.html"]);
+  assert.equal(w.doc("plan").currentVersion, "v1", "no version: nothing of it changed");
+  await sendsNothing(w);
+});
+
+test("a loose page moved in Bikeshed leaves a file another page shows where it is, for that page, and moves the rest", async () => {
+  const w = world();
+  w.push({ ...SHARED, "docs/alpha.css": "p { color: red }\n", "docs/alpha.md": "# Alpha\n\n![Map](img/map.png)\n\n<link rel=stylesheet href=alpha.css>\n" });
+  await w.pass();
+  assert.deepEqual(w.item("beta").shown.copies, { "docs/img/map.png": gitSha(PNG) }, "beta shows alpha's picture");
+  assert.ok(w.item("alpha").paths["docs/alpha.css"], "alpha writes its stylesheet");
+  w.doc("alpha").folderId = "guides";
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(onGithub(w, "docs/img/map.png"), PNG, "the picture beta shows stays");
+  assert.equal(onGithub(w, "docs/Guides/img/map.png"), undefined, "and isn't written twice");
+  assert.equal(w.files()["docs/Guides/alpha.css"], "p { color: red }\n", "alpha's own stylesheet moves with it");
+  assert.equal(w.files()["docs/alpha.css"], undefined);
+  assert.deepEqual(Object.keys(w.item("alpha").paths).sort(), ["docs/Guides/alpha.css", "docs/Guides/alpha.md", "docs/img/map.png"]);
+  assert.deepEqual(w.item("beta").shown.copies, { "docs/img/map.png": gitSha(PNG) }, "beta still shows it there");
   await sendsNothing(w);
 });
 
