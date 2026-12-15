@@ -12,11 +12,13 @@ const R = "/repos/acme/docs";
 let fake;
 let api;
 beforeEach(() => {
+  // SHA-1, whatever BIKESHED_TEST_GIT_FORMAT says: these pin the fake's names to git's own.
   fake = fakeGithub({
+    objectFormat: "sha1",
     installations: [{ id: 7, account: { login: "acme" } }],
     repos: { 7: [{ id: 99, full_name: "acme/docs", private: true, default_branch: "main", permissions: { push: true } }] },
     branches: { 99: { main: { sha: "c0", tree: "t0" } } },
-    trees: { "99:t0": { tree: [{ path: "a.md", type: "blob", mode: "100644", sha: gitBlobSha(Buffer.from("old a\n")) }, { path: "dir/b.md", type: "blob", mode: "100644", sha: gitBlobSha(Buffer.from("old b\n")) }] } },
+    trees: { "99:t0": { tree: [{ path: "a.md", type: "blob", mode: "100644", sha: gitBlobSha(Buffer.from("old a\n"), "sha1") }, { path: "dir/b.md", type: "blob", mode: "100644", sha: gitBlobSha(Buffer.from("old b\n"), "sha1") }] } },
     commits: { "99:c0": { message: "initial", tree: "t0", parents: [] } },
   });
   gh.setTransport(fake.transport);
@@ -54,8 +56,8 @@ test("a round trip: build a tree on the head, commit, move the ref, and read it 
   const listing = await api.get(`${R}/git/trees/${h.commit.tree.sha}?recursive=1`);
   const byPath = Object.fromEntries(listing.tree.filter((e) => e.type === "blob").map((e) => [e.path, e.sha]));
   assert.deepEqual(byPath, {
-    "a.md": gitBlobSha(Buffer.from("new a\n")),
-    "c/d.md": gitBlobSha(Buffer.from("d\n")),
+    "a.md": gitBlobSha(Buffer.from("new a\n"), "sha1"),
+    "c/d.md": gitBlobSha(Buffer.from("d\n"), "sha1"),
   });
   const log = await api.get(`${R}/commits?sha=main&per_page=30`);
   assert.deepEqual(log.map((x) => x.commit.message), ["docs: change things", "initial"]);
@@ -75,7 +77,7 @@ test("a tree entry may name a blob made beforehand by its sha", async () => {
 test("a tree refuses deleting a path that does not exist, and both a sha and content, with 422", async () => {
   const gone = await api.post(`${R}/git/trees`, { base_tree: "t0", tree: [entry({ path: "nope.md", sha: null })] }).catch((e) => e);
   assert.deepEqual([gone.status, gone.permanent], [422, true]);
-  const both = await api.post(`${R}/git/trees`, { base_tree: "t0", tree: [entry({ path: "a.md", sha: gitBlobSha(Buffer.from("old a\n")), content: "x" })] }).catch((e) => e);
+  const both = await api.post(`${R}/git/trees`, { base_tree: "t0", tree: [entry({ path: "a.md", sha: gitBlobSha(Buffer.from("old a\n"), "sha1"), content: "x" })] }).catch((e) => e);
   assert.equal(both.status, 422);
   const noBase = await api.post(`${R}/git/trees`, { base_tree: "nope", tree: [entry({ path: "a.md", content: "x" })] }).catch((e) => e);
   assert.equal(noBase.status, 422);
@@ -152,9 +154,22 @@ test("the commit list is newest first, honours per_page, and ends in seeded hist
   assert.equal(none.status, 404);
 });
 
+test("a SHA-256 repository names a blob by git's SHA-256 formula", async () => {
+  const fake256 = fakeGithub({
+    objectFormat: "sha256",
+    installations: [{ id: 7, account: { login: "acme" } }],
+    repos: { 7: [{ id: 99, full_name: "acme/docs", private: true, default_branch: "main", permissions: { push: true } }] },
+  });
+  gh.setTransport(fake256.transport);
+  const blob = await gh.userApi("ghu_test").post(`${R}/git/blobs`, { content: "hello\n", encoding: "utf-8" });
+  // What `git hash-object` prints in a repository made with --object-format=sha256.
+  assert.equal(blob.sha, "2cf8d83d9ee29543b34a87727421fdecb7e3f3a183d337639025de576db9ebb4");
+  gh.setTransport(fake.transport);
+});
+
 test("the writes are served by repository id as well as by name", async () => {
   const blob = await api.post("/repositories/99/git/blobs", { content: "q", encoding: "utf-8" });
-  assert.equal(blob.sha, gitBlobSha(Buffer.from("q")));
+  assert.equal(blob.sha, gitBlobSha(Buffer.from("q"), "sha1"));
   assert.equal(crypto.createHash("sha1").update("blob 1\0q").digest("hex"), blob.sha);
 });
 
@@ -198,6 +213,7 @@ test("a commit several ahead of the head is a fast-forward, and one off a side b
 
 test("a tree may name only blobs its own repository holds", async () => {
   const other = fakeGithub({
+    objectFormat: "sha1",
     installations: [{ id: 7, account: { login: "acme" } }],
     repos: { 7: [{ id: 99, full_name: "acme/docs" }, { id: 100, full_name: "acme/other" }] },
     branches: { 99: { main: { sha: "c0", tree: "t0" } } },

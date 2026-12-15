@@ -40,7 +40,9 @@ function useWorldEnv() {
 }
 
 // Git's and Bikeshed's names for bytes, written out here so the code under test cannot be wrong with them.
-const gitSha = (b) => createHash("sha1").update(`blob ${Buffer.from(b).length}\0`).update(Buffer.from(b)).digest("hex");
+// In the format the fake names objects in: SHA-1, or SHA-256 when BIKESHED_TEST_GIT_FORMAT says so (github-fake.js).
+const GIT = process.env.BIKESHED_TEST_GIT_FORMAT === "sha256" ? "sha256" : "sha1";
+const gitSha = (b) => createHash(GIT).update(`blob ${Buffer.from(b).length}\0`).update(Buffer.from(b)).digest("hex");
 const sha256 = (b) => createHash("sha256").update(Buffer.from(b)).digest("hex");
 
 const C = connectionId(101, "main");
@@ -66,8 +68,10 @@ const ANA = { uid: "u-ana", email: "ana@example.com", email_verified: true };
 const account = (who) => ({ uid: `u-${who}`, email: `${who}@example.com`, emailVerified: true, disabled: false });
 
 const README = "# Notes\n";
-const BASE = "b".repeat(40);
-const TREE0 = "a".repeat(40);
+// A made-up commit or tree name, as long as the format's.
+const SHA_LENGTH = GIT === "sha256" ? 64 : 40;
+const BASE = "b".repeat(SHA_LENGTH);
+const TREE0 = "a".repeat(SHA_LENGTH);
 
 /** Storage as far as a version's files: a listing, a download, each download counted, and a create-only save, as a version is minted. */
 function fakeBucket() {
@@ -135,7 +139,7 @@ function world({ maps = ["hb"], conn = {}, history = [], branch = "main" } = {})
   }
   records[CONN] = {
     repoId: 101, repoFullName: "ana-gh/notes", private: true, visibility: "private", branch, installationId: 7,
-    state: "active", createdAt: at, claimsVersion: maps.length, ...conn,
+    state: "active", createdAt: at, claimsVersion: maps.length, ...(GIT === "sha256" ? { objectFormat: "sha256" } : {}), ...conn,
   };
   const { db, store } = fakeFirestore(records);
   // GitHub closes a pull request at the world's own time, as a pass reads it.
@@ -289,9 +293,9 @@ function world({ maps = ["hb"], conn = {}, history = [], branch = "main" } = {})
         }
       }
       const tree = [...entries.values()].sort((x, y) => (x.path < y.path ? -1 : 1));
-      const treeSha = createHash("sha1").update(`pushed ${JSON.stringify(tree)}`).digest("hex");
+      const treeSha = createHash(GIT).update(`pushed ${JSON.stringify(tree)}`).digest("hex");
       gh.state.trees[`101:${treeSha}`] = { tree };
-      const sha = createHash("sha1").update(`push ${h.sha} ${treeSha} ${message}`).digest("hex");
+      const sha = createHash(GIT).update(`push ${h.sha} ${treeSha} ${message}`).digest("hex");
       gh.state.commits[`101:${sha}`] = { message, tree: treeSha, parents: [h.sha] };
       if (renames) gh.state.renames[`101:${sha}`] = renames;
       gh.state.branches[101][onto] = { sha, tree: treeSha };
@@ -330,6 +334,6 @@ function world({ maps = ["hb"], conn = {}, history = [], branch = "main" } = {})
 
 
 module.exports = {
-  useWorldEnv, world, fakeBucket, md, html, gitSha, sha256,
+  useWorldEnv, world, fakeBucket, md, html, gitSha, sha256, GIT, SHA_LENGTH,
   C, CONN, T0, MIN, at, grants, owned, folder, ROOT, IN, mapping, REPO, ANA, account, README, BASE, TREE0,
 };

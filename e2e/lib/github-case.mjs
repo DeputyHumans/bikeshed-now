@@ -209,7 +209,7 @@ export const NO_COMMIT = "0".repeat(40);
  * once the function took it with its 202.
  */
 export async function deliverPush(ctx, fake, { repoId, installationId, fullName, branch = "main", before, after, login, deleted = false }) {
-  for (const [k, v] of Object.entries({ before, after })) if (typeof v !== "string" || !/^[0-9a-f]{40}$/.test(v)) throw new TypeError(`deliverPush: ${k} is a commit's full sha, got ${JSON.stringify(v)}`);
+  for (const [k, v] of Object.entries({ before, after })) if (typeof v !== "string" || !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(v)) throw new TypeError(`deliverPush: ${k} is a commit's full sha, SHA-1 or SHA-256, got ${JSON.stringify(v)}`);
   const raw = Buffer.from(JSON.stringify({
     ref: `refs/heads/${branch}`,
     before,

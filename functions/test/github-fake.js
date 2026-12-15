@@ -70,13 +70,19 @@
 // where both sides changed a path, which is otherwise refused; a resolution for a path in no conflict is refused too. A path one side
 // renamed and the other changed in place is merged where it went, as git's rename detection merges it.
 // A branch moves to the commit and its tree, so `branches/{b}` and `git/trees/{sha}?recursive=1` show the result. A tree is stored as flat blob paths, and listed as GitHub lists one: a `type: "tree"` entry (mode 040000) for every directory, so a directory is gone when its last file is.
-// Tree and commit shas are not real git hashes; only `blobSha` is.
+// Tree and commit shas are not real git hashes, though each is as long as the format's; only `blobSha` is.
 // A request the fake does not know answers 404.
 
 const crypto = require("node:crypto");
 
+// How the repository names its objects: `objectFormat` among the options, else BIKESHED_TEST_GIT_FORMAT, which runs a whole suite
+// against a SHA-256 repository (`npm run test:github:sha256`), else SHA-1, git's default. Every name the fake makes is in it.
+const FORMAT = process.env.BIKESHED_TEST_GIT_FORMAT === "sha256" ? "sha256" : "sha1";
+let format = FORMAT;
+const hash = () => crypto.createHash(format);
+
 // Git's name for a blob, written out here and not imported, so the fake and the code under test cannot be wrong together.
-const blobSha = (bytes) => crypto.createHash("sha1").update(`blob ${bytes.length}\0`).update(bytes).digest("hex");
+const blobSha = (bytes) => hash().update(`blob ${bytes.length}\0`).update(bytes).digest("hex");
 
 // A listing's entries with a directory entry for every ancestor of a path that has none, as GitHub's has. A directory's sha stands for
 // what is in it, by name, a folder in it by its own sha, as git names a tree by what it holds: a folder and its only folder never
@@ -97,7 +103,7 @@ function withDirs(entries) {
   const made = [];
   for (const path of [...dirs.keys()].sort((a, b) => b.length - a.length)) {
     if (path === "") continue;
-    const sha = crypto.createHash("sha1").update(`dir\n${dirs.get(path).sort().join("\n")}`).digest("hex");
+    const sha = hash().update(`dir\n${dirs.get(path).sort().join("\n")}`).digest("hex");
     const [dir, name] = within(path);
     dirs.get(dir).push(`${name}/ ${sha}`);
     if (!have.has(path)) made.push({ path, mode: "040000", type: "tree", sha });
@@ -106,6 +112,7 @@ function withDirs(entries) {
 }
 
 function fakeGithub(options = {}) {
+  format = options.objectFormat === "sha256" || options.objectFormat === "sha1" ? options.objectFormat : FORMAT;
   const state = {
     users: {},
     codes: {},
@@ -438,7 +445,7 @@ function fakeGithub(options = {}) {
     p.closedAt = new Date(state.now ? state.now() : Date.now()).toISOString();
     if (merged) p.mergedAt = p.closedAt;
   }
-  const treeSha = (tree) => crypto.createHash("sha1").update(`tree\n${tree.map((e) => `${e.mode} ${e.path} ${e.sha}`).join("\n")}`).digest("hex");
+  const treeSha = (tree) => hash().update(`tree\n${tree.map((e) => `${e.mode} ${e.path} ${e.sha}`).join("\n")}`).digest("hex");
   /** Someone merges the pull request on GitHub: the base branch's new head, which a test reads as the result. */
   function mergePull(repoId, n, { method = "merge", files = {} } = {}) {
     repoId = String(repoId);
@@ -453,7 +460,7 @@ function fakeGithub(options = {}) {
     state.trees[`${repoId}:${tsha}`] = { tree };
     const parents = method === "merge" ? [baseHead.sha, prHead.sha] : [baseHead.sha];
     const message = method === "merge" ? `Merge pull request #${n} from ${p.head}` : `${p.title} (#${n})`;
-    const sha = crypto.createHash("sha1").update(`commit\n${tsha}\n${parents.join(",")}\n${message}`).digest("hex");
+    const sha = hash().update(`commit\n${tsha}\n${parents.join(",")}\n${message}`).digest("hex");
     state.commits[`${repoId}:${sha}`] = { message, tree: tsha, parents, authorSent: false, committerSent: false };
     state.branches[repoId][p.base] = { sha, tree: tsha };
     p.mergeBase = start;
@@ -475,7 +482,7 @@ function fakeGithub(options = {}) {
     state.trees[`${repoId}:${tsha}`] = { tree };
     const parents = [prHead.sha, baseHead.sha];
     const message = `Merge branch '${p.base}' into ${p.head}`;
-    const sha = crypto.createHash("sha1").update(`commit\n${tsha}\n${parents.join(",")}\n${message}`).digest("hex");
+    const sha = hash().update(`commit\n${tsha}\n${parents.join(",")}\n${message}`).digest("hex");
     state.commits[`${repoId}:${sha}`] = { message, tree: tsha, parents, authorSent: false, committerSent: false };
     state.branches[repoId][p.head] = { sha, tree: tsha };
     return sha;
@@ -665,10 +672,10 @@ function fakeGithub(options = {}) {
       const sha = blobSha(bytes);
       state.blobs[`${repoId}:${sha}`] = bytes.toString("base64");
       const tree = [...held, { path, mode: "100644", type: "blob", sha }].sort((x, y) => (x.path < y.path ? -1 : 1));
-      const treeSha = crypto.createHash("sha1").update(`tree\n${tree.map((e) => `${e.mode} ${e.path} ${e.sha}`).join("\n")}`).digest("hex");
+      const treeSha = hash().update(`tree\n${tree.map((e) => `${e.mode} ${e.path} ${e.sha}`).join("\n")}`).digest("hex");
       state.trees[`${repoId}:${treeSha}`] = { tree };
       state.made = (state.made ?? 0) + 1;
-      const commit = crypto.createHash("sha1").update(`commit\n${treeSha}\n${head?.sha ?? ""}\n${b.message}\n${state.made}`).digest("hex");
+      const commit = hash().update(`commit\n${treeSha}\n${head?.sha ?? ""}\n${b.message}\n${state.made}`).digest("hex");
       state.commits[`${repoId}:${commit}`] = { message: b.message, tree: treeSha, parents: head ? [head.sha] : [], authorSent: "author" in b, committerSent: "committer" in b };
       (state.branches[repoId] ??= {})[name] = { sha: commit, tree: treeSha };
       delete state.empty[repoId];
@@ -709,7 +716,7 @@ function fakeGithub(options = {}) {
         entries.set(e.path, { path: e.path, mode: e.mode || "100644", type: e.type || "blob", sha });
       }
       const tree = [...entries.values()].map(({ path, mode, type, sha }) => ({ path, mode, type, sha })).sort((x, y) => (x.path < y.path ? -1 : 1));
-      const sha = crypto.createHash("sha1").update(`tree\n${tree.map((e) => `${e.mode} ${e.path} ${e.sha}`).join("\n")}`).digest("hex");
+      const sha = hash().update(`tree\n${tree.map((e) => `${e.mode} ${e.path} ${e.sha}`).join("\n")}`).digest("hex");
       state.trees[`${repoId}:${sha}`] = { tree };
       return json(201, { sha, tree });
     }
@@ -723,7 +730,7 @@ function fakeGithub(options = {}) {
       // again, the same tree on the same parents with the same message, is a new one, as a pull request opened again after a merge
       // commit took the first needs it to be.
       state.made = (state.made ?? 0) + 1;
-      const sha = crypto.createHash("sha1").update(`commit\n${b.tree}\n${parents.join(",")}\n${b.message}\n${state.made}`).digest("hex");
+      const sha = hash().update(`commit\n${b.tree}\n${parents.join(",")}\n${b.message}\n${state.made}`).digest("hex");
       state.commits[`${repoId}:${sha}`] = { message: b.message, tree: b.tree, parents, authorSent: "author" in b, committerSent: "committer" in b };
       return json(201, { sha, tree: { sha: b.tree }, parents: parents.map((p) => ({ sha: p })), message: b.message });
     }

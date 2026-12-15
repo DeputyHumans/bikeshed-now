@@ -66,7 +66,8 @@
  *        the way chain (a→b, then b→c, is a→c). 404 for a ref it doesn't
  *        know, or two commits with no common ancestor
  *   POST git/blobs {content, encoding}             201 {sha}, the git name
- *        of the bytes: sha1("blob <length>\0" + bytes)
+ *        of the bytes in the repository's format: sha1, or sha256 for one
+ *        made with `objectFormat: "sha256"`, over "blob <length>\0" + bytes
  *   POST git/trees {base_tree?, tree: [{path, mode, type, sha | content}]}
  *        201 {sha}; `sha: null` deletes, and a path that isn't there is 422;
  *        `sha` and `content` together are 422, and so is a sha the
@@ -268,13 +269,20 @@ function fakeError(code, message) {
 }
 
 /**
- * Git's name for a blob: sha1 over "blob <byte length>\0" and the bytes, in
- * lower-case hex. Written out here, not imported from the product, so the
- * fake and the code under test cannot be wrong together.
+ * How a repository names its objects: SHA-1, git's default, unless the
+ * scenario made it with `objectFormat: "sha256"`, as GitHub lets a person
+ * choose. Every name the fake makes for it is in that format.
  */
-export function gitBlobSha(bytes) {
+const formatOf = (repo) => (repo?.objectFormat === "sha256" ? "sha256" : "sha1");
+
+/**
+ * Git's name for a blob: the format's hash over "blob <byte length>\0" and
+ * the bytes, in lower-case hex. Written out here, not imported from the
+ * product, so the fake and the code under test cannot be wrong together.
+ */
+export function gitBlobSha(bytes, format = "sha1") {
   const b = Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes);
-  return createHash("sha1").update(`blob ${b.length}\0`).update(b).digest("hex");
+  return createHash(format).update(`blob ${b.length}\0`).update(b).digest("hex");
 }
 
 const byPath = (x, y) => (x.path < y.path ? -1 : x.path > y.path ? 1 : 0);
@@ -287,7 +295,7 @@ const byPath = (x, y) => (x.path < y.path ? -1 : x.path > y.path ? 1 : 0);
  * one, and two folders holding the same files do. So a directory goes with
  * its last file.
  */
-export function withDirs(entries) {
+export function withDirs(entries, format = "sha1") {
   const have = new Set(entries.map((e) => e.path));
   const dirs = new Map();
   for (const e of entries) {
@@ -298,15 +306,15 @@ export function withDirs(entries) {
       if (!have.has(d)) dirs.set(d, [...(dirs.get(d) ?? []), `${parts.slice(i).join("/")} ${e.sha}`]);
     }
   }
-  const made = [...dirs].map(([path, under]) => ({ path, mode: "040000", type: "tree", sha: createHash("sha1").update(`dir\n${under.join("\n")}`).digest("hex") }));
+  const made = [...dirs].map(([path, under]) => ({ path, mode: "040000", type: "tree", sha: createHash(format).update(`dir\n${under.join("\n")}`).digest("hex") }));
   return [...entries, ...made].sort(byPath);
 }
 
 /** A tree's files, by path: what is not a directory. */
 const filesOf = (tree) => Object.fromEntries((tree?.tree ?? []).filter((e) => e.type !== "tree").map((e) => [e.path, e.sha]));
 
-const treeSha = (entries) => createHash("sha1").update(`tree\n${entries.map((e) => `${e.mode} ${e.path} ${e.sha}`).join("\n")}`).digest("hex");
-const commitSha = (tree, parents, message, stamp) => createHash("sha1").update(`commit\n${tree}\n${parents.join(",")}\n${message}${stamp === undefined ? "" : `\n${stamp}`}`).digest("hex");
+const treeSha = (entries, format) => createHash(format).update(`tree\n${entries.map((e) => `${e.mode} ${e.path} ${e.sha}`).join("\n")}`).digest("hex");
+const commitSha = (tree, parents, message, stamp, format) => createHash(format).update(`commit\n${tree}\n${parents.join(",")}\n${message}${stamp === undefined ? "" : `\n${stamp}`}`).digest("hex");
 
 // --- Configuration ------------------------------------------------------------------
 
@@ -403,12 +411,14 @@ export function fakeRepository(r) {
   const visibility = r.visibility ?? "private";
   if (!["public", "private", "internal"].includes(visibility)) throw new TypeError(`githubScenario: visibility of ${fullName}: ${JSON.stringify(visibility)}`);
   const defaultBranch = r.defaultBranch ?? "main";
-  const tree = sha40();
+  const sha256 = r.objectFormat === "sha256";
+  const shaOf = sha256 ? () => hex(32) : sha40;
+  const tree = shaOf();
   const entries = new Map();
   for (const path of r.files ?? []) {
     const parts = String(path).split("/");
-    for (let i = 1; i < parts.length; i++) entries.set(parts.slice(0, i).join("/"), { path: parts.slice(0, i).join("/"), mode: "040000", type: "tree", sha: sha40() });
-    entries.set(path, { path, mode: "100644", type: "blob", sha: sha40(), size: 12 });
+    for (let i = 1; i < parts.length; i++) entries.set(parts.slice(0, i).join("/"), { path: parts.slice(0, i).join("/"), mode: "040000", type: "tree", sha: shaOf() });
+    entries.set(path, { path, mode: "100644", type: "blob", sha: shaOf(), size: 12 });
   }
   const [owner, name] = fullName.split("/");
   const empty = r.empty === true;
@@ -422,7 +432,8 @@ export function fakeRepository(r) {
     archived: r.archived === true,
     default_branch: defaultBranch,
     permissions: { admin: false, push: r.push !== false, pull: true },
-    branches: empty ? {} : { [defaultBranch]: { sha: sha40(), tree } },
+    ...(sha256 ? { objectFormat: "sha256" } : {}),
+    branches: empty ? {} : { [defaultBranch]: { sha: shaOf(), tree } },
     ...(empty ? { empty: true } : {}),
     trees: empty ? {} : { [tree]: { tree: [...entries.values()].sort((a, b) => (a.path < b.path ? -1 : 1)), truncated: r.truncated === true } },
   };
@@ -682,14 +693,14 @@ export async function startGithubFake({ listenPort = 0, host = "127.0.0.1", conf
   /** A tree from flat entries (no directories), kept and named. A size a scenario gave a file it holds no bytes of is kept with it. */
   function keepTree(r, entries) {
     const tree = [...entries].map(({ path, mode, type, sha, size }) => ({ path, mode, type, sha, ...(Number.isSafeInteger(size) ? { size } : {}) })).sort(byPath);
-    const sha = treeSha(tree);
+    const sha = treeSha(tree, formatOf(r.repo));
     r.repo.trees[sha] = { tree, truncated: false };
     return sha;
   }
 
   /** A commit, kept with how it came, and the renames a case's push declared in it. */
   function keepCommit(r, { message, tree, parents, by, authorSent, committerSent, renames = null, stamp }) {
-    const sha = commitSha(tree, parents, message, stamp);
+    const sha = commitSha(tree, parents, message, stamp, formatOf(r.repo));
     r.git.commits.set(sha, { message, tree, parents: [...parents], by, authorSent, committerSent, at: new Date(now()).toISOString(), renames: renames && Object.keys(renames).length > 0 ? { ...renames } : null });
     return sha;
   }
@@ -808,9 +819,9 @@ export async function startGithubFake({ listenPort = 0, host = "127.0.0.1", conf
   /** A tree by its sha, listed in full: a stored one, or a directory inside one, its paths from that directory down, truncated as the tree it is in. */
   function treeBySha(r, sha) {
     const stored = r.repo.trees?.[sha];
-    if (stored) return { all: withDirs(stored.tree), truncated: stored.truncated === true };
+    if (stored) return { all: withDirs(stored.tree, formatOf(r.repo)), truncated: stored.truncated === true };
     for (const t of Object.values(r.repo.trees ?? {})) {
-      const all = withDirs(t.tree);
+      const all = withDirs(t.tree, formatOf(r.repo));
       const dir = all.find((e) => e.type === "tree" && e.sha === sha);
       if (!dir) continue;
       const under = `${dir.path}/`;
@@ -1001,7 +1012,7 @@ export async function startGithubFake({ listenPort = 0, host = "127.0.0.1", conf
   }
   function resolved(r, base64) {
     const bytes = Buffer.from(String(base64), "base64");
-    const sha = gitBlobSha(bytes);
+    const sha = gitBlobSha(bytes, formatOf(r.repo));
     r.git.blobs.set(sha, bytes);
     return { sha, mode: "100644" };
   }
@@ -1104,7 +1115,7 @@ export async function startGithubFake({ listenPort = 0, host = "127.0.0.1", conf
       const entries = head ? flatOf(r, head.tree) : new Map();
       if (entries.has(path)) return invalid('Invalid request.\n\n"sha" wasn\'t supplied.');
       const bytes = Buffer.from(b.content, "base64");
-      const sha = gitBlobSha(bytes);
+      const sha = gitBlobSha(bytes, formatOf(r.repo));
       r.git.blobs.set(sha, bytes);
       entries.set(path, { path, mode: "100644", type: "blob", sha });
       const tree = keepTree(r, entries.values());
@@ -1121,7 +1132,7 @@ export async function startGithubFake({ listenPort = 0, host = "127.0.0.1", conf
       if (typeof b.content !== "string") return invalid("content is required");
       if (b.encoding !== undefined && b.encoding !== "utf-8" && b.encoding !== "base64") return invalid("encoding is not supported");
       const bytes = b.encoding === "base64" ? Buffer.from(b.content, "base64") : Buffer.from(b.content, "utf8");
-      const sha = gitBlobSha(bytes);
+      const sha = gitBlobSha(bytes, formatOf(r.repo));
       r.git.blobs.set(sha, bytes);
       return [201, { sha }];
     }
@@ -1145,7 +1156,7 @@ export async function startGithubFake({ listenPort = 0, host = "127.0.0.1", conf
         if (e.content !== undefined) {
           if (typeof e.content !== "string") return invalid("content must be a string");
           const bytes = Buffer.from(e.content, "utf8");
-          sha = gitBlobSha(bytes);
+          sha = gitBlobSha(bytes, formatOf(r.repo));
           made.push([sha, bytes]);
         } else if (typeof sha !== "string" || !known.has(sha)) return invalid(`${e.path} names a sha that does not exist`);
         entries.set(e.path, { path: e.path, mode: e.mode || "100644", type: e.type || "blob", sha });
@@ -1153,7 +1164,7 @@ export async function startGithubFake({ listenPort = 0, host = "127.0.0.1", conf
       // Nothing is kept from a tree GitHub refuses.
       for (const [sha, bytes] of made) r.git.blobs.set(sha, bytes);
       const sha = keepTree(r, entries.values());
-      return [201, { sha, tree: withDirs(r.repo.trees[sha].tree), truncated: false }];
+      return [201, { sha, tree: withDirs(r.repo.trees[sha].tree, formatOf(r.repo)), truncated: false }];
     }
     if (method === "POST" && rest === "git/commits") {
       if (typeof b.message !== "string" || !Array.isArray(b.parents) || typeof b.tree !== "string" || !r.repo.trees[b.tree]) return invalid("a commit needs a message, a tree and parents");
@@ -1221,7 +1232,7 @@ export async function startGithubFake({ listenPort = 0, host = "127.0.0.1", conf
       }
       if (typeof content !== "string") throw fakeError("E2E_GITHUB_FAKE", `${path}: base64 or null`);
       const bytes = Buffer.from(content, "base64");
-      const sha = gitBlobSha(bytes);
+      const sha = gitBlobSha(bytes, formatOf(r.repo));
       r.git.blobs.set(sha, bytes);
       entries.set(path, { path, mode: entries.get(path)?.mode ?? "100644", type: "blob", sha });
     }
