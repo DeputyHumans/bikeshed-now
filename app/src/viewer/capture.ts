@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Turn a preview document into the JPEG a stored thumbnail is, in an editor's browser (SPEC §2, §6d).
 
-import { toCanvas } from "html-to-image";
+import { toCanvas, toSvg } from "html-to-image";
 
 import type { Box, StageSize } from "./deck";
 import { buildPagePreviewDoc, FINAL_STATE_CSS, fitPreview, revealHidden } from "./preview";
@@ -26,6 +26,11 @@ const PLACEHOLDER =
 /** No preview waits longer than this to load, nor its fonts or first images. */
 const LOAD_TIMEOUT_MS = 15_000;
 const SETTLE_TIMEOUT_MS = 4_000;
+
+/** How often a drawing is made again in Safari's engine, for how long at least, and at most. */
+const REDRAW_EVERY_MS = 100;
+const REDRAW_MIN_MS = 300;
+const REDRAW_MAX_MS = 3_000;
 
 /**
  * The part of a rasterised preview a slide's image is: its content box, in the
@@ -340,6 +345,21 @@ export function inlineSvgStyles(doc: Document, firstScreen?: number): void {
   }
 }
 
+/**
+ * Whether an element is switched off, `display: none`, so that neither it nor
+ * anything in it is drawn. It still measures as a point at the top of the page,
+ * so a test of where it lies keeps it: a closed menu whose every part draws a
+ * large picture went into the image whole, and one such cover was 118 MB of
+ * text before anything was drawn. A `style` is never drawn and still counts.
+ *
+ * The namespace, not `instanceof`, because the nodes belong to a frame's
+ * window; and HTML alone, because an SVG `defs` is used without being shown.
+ */
+function switchedOff(el: Element): boolean {
+  if (el.namespaceURI !== "http://www.w3.org/1999/xhtml" || el.localName === "style") return false;
+  return el.ownerDocument.defaultView?.getComputedStyle(el).display === "none";
+}
+
 /** What can put a picture in a `::before` or an `::after`. */
 const PSEUDO_PICTURES = ["background-image", "mask-image", "border-image-source", "content"] as const;
 const CSS_URL = /url\((["']?)(.+?)\1\)/g;
@@ -356,6 +376,7 @@ const CSS_URL = /url\((["']?)(.+?)\1\)/g;
  * rule naming the same pictures as data, which the library then copies.
  *
  * A picture that will not load is left as it was, and so is one already data.
+ * An element that is switched off, or inside one that is, is passed over.
  * `firstScreen` limits it to what a cover shows.
  */
 export async function inlinePseudoPictures(
@@ -366,7 +387,10 @@ export async function inlinePseudoPictures(
   const view = doc.defaultView;
   if (!view) return;
   const found: { el: Element; pseudo: string; name: string; value: string; urls: string[] }[] = [];
-  for (const el of Array.from(doc.body.querySelectorAll("*")).concat(doc.body)) {
+  const drawn = doc.createTreeWalker(doc.body, NodeFilter.SHOW_ELEMENT, (node) =>
+    switchedOff(node as Element) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
+  );
+  for (let el: Element | null = doc.body; el; el = drawn.nextNode() as Element | null) {
     if (firstScreen !== undefined && el.getBoundingClientRect().top >= firstScreen) continue;
     for (const pseudo of ["::before", "::after"]) {
       const computed = view.getComputedStyle(el, pseudo);
@@ -395,6 +419,53 @@ export async function inlinePseudoPictures(
   const style = doc.createElement("style");
   style.textContent = rules.join("\n");
   (doc.head ?? doc.documentElement).appendChild(style);
+}
+
+/**
+ * Draw again and again until two drawings agree, at least `REDRAW_MIN_MS` after
+ * the first. Safari's engine calls an SVG ready, and decoded, before the
+ * pictures inside a heavy one are: the first drawing leaves them out, and is
+ * what starts them decoding. `draw` returns something equal only for equal drawings.
+ */
+export async function drawUntilSettled(
+  draw: () => string,
+  wait: (ms: number) => Promise<unknown> = (ms) => timeout(ms, undefined),
+): Promise<void> {
+  let last = draw();
+  for (let waited = REDRAW_EVERY_MS; waited <= REDRAW_MAX_MS; waited += REDRAW_EVERY_MS) {
+    await wait(REDRAW_EVERY_MS);
+    const next = draw();
+    if (next === last && waited >= REDRAW_MIN_MS) return;
+    last = next;
+  }
+}
+
+/** html-to-image's `toCanvas`, and in Safari's engine the same picture drawn until it holds everything. */
+async function toPicture(node: HTMLElement, options: NonNullable<Parameters<typeof toCanvas>[1]> & { width: number; height: number }): Promise<HTMLCanvasElement> {
+  if (!("GestureEvent" in window)) return toCanvas(node, options);
+  const img = new Image();
+  img.src = await toSvg(node, options);
+  await img.decode();
+  const canvas = document.createElement("canvas");
+  canvas.width = options.width * THUMB_PIXEL_RATIO;
+  canvas.height = options.height * THUMB_PIXEL_RATIO;
+  const small = document.createElement("canvas");
+  small.width = 64;
+  small.height = 36;
+  const [full, sample] = [canvas.getContext("2d"), small.getContext("2d", { willReadFrequently: true })];
+  if (!full || !sample) return canvas;
+  await drawUntilSettled(() => {
+    full.clearRect(0, 0, canvas.width, canvas.height);
+    if (options.backgroundColor) {
+      full.fillStyle = options.backgroundColor;
+      full.fillRect(0, 0, canvas.width, canvas.height);
+    }
+    full.drawImage(img, 0, 0, canvas.width, canvas.height);
+    sample.clearRect(0, 0, 64, 36);
+    sample.drawImage(canvas, 0, 0, 64, 36);
+    return sample.getImageData(0, 0, 64, 36).data.join();
+  });
+  return canvas;
 }
 
 /** The colour behind the content, since html-to-image draws the body and not the canvas; null where the document paints none. */
@@ -458,16 +529,17 @@ export function framesShown(doc: Document): ShownFrame[] {
  * lies below it is not drawn, so its images are not worth fetching. Nor is a
  * frame in a hidden panel, such as a design's component sheets: html-to-image
  * would copy the document in it whole, and ask for its pictures at addresses
- * resolved against the wrong page.
+ * resolved against the wrong page. Nor is anything switched off. `height` is
+ * where the first screen ends, less for a frame that starts part way down it.
  *
  * `nodeType`, because the nodes belong to the frame's window and fail an
  * `instanceof` from this one.
  */
-export function onCover(node: Node): boolean {
+export function onCover(node: Node, height: number = THUMB_STAGE.height): boolean {
   if (node.nodeType !== 1) return true;
   const el = node as Element;
   const box = el.getBoundingClientRect();
-  return box.top < THUMB_STAGE.height && !(el.localName === "iframe" && box.width === 0);
+  return box.top < height && !(el.localName === "iframe" && box.width === 0) && !switchedOff(el);
 }
 
 /**
@@ -510,7 +582,7 @@ async function drawFrames(doc: Document): Promise<{ picture: HTMLCanvasElement; 
     framesShown(doc).map(async ({ frame, inner, left, top, width, height }) => {
       try {
         await settleFrame(inner);
-        const picture = await toCanvas(inner.body, {
+        const picture = await toPicture(inner.body, {
           width,
           height,
           pixelRatio: THUMB_PIXEL_RATIO,
@@ -519,7 +591,7 @@ async function drawFrames(doc: Document): Promise<{ picture: HTMLCanvasElement; 
           imagePlaceholder: PLACEHOLDER,
           fontEmbedCSS: await embedFontCss(inner),
           cacheBust: false,
-          filter: (node) => node.nodeType !== 1 || (node as Element).getBoundingClientRect().top < height,
+          filter: (node) => onCover(node, height),
         });
         return { frame, picture, left, top };
       } catch {
@@ -615,7 +687,7 @@ export function createCapturer(host: Document = document): Capturer {
     // Read once per document, not once per slide (fontsFor).
     const fonts = fontsOf(doc);
 
-    const drawn = await toCanvas(doc.body, {
+    const drawn = await toPicture(doc.body, {
       width: layout.width,
       height: layout.height,
       pixelRatio: THUMB_PIXEL_RATIO,
@@ -623,7 +695,7 @@ export function createCapturer(host: Document = document): Capturer {
       imagePlaceholder: PLACEHOLDER,
       fontEmbedCSS: await fonts,
       cacheBust: false,
-      filter: opts.page ? onCover : undefined,
+      filter: opts.page ? (node) => onCover(node) : undefined,
     });
 
     const onPage = frames.length ? drawn.getContext("2d") : null;

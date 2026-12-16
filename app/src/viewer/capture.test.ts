@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { backgroundOf, cropOnCanvas, embedFontCss, fontsFor, framesShown, inlinePseudoPictures, inlineSvgStyles, isUniform, lightColorScheme, onCover, settleFrame, standIn } from "./capture";
+import { backgroundOf, cropOnCanvas, drawUntilSettled, embedFontCss, fontsFor, framesShown, inlinePseudoPictures, inlineSvgStyles, isUniform, lightColorScheme, onCover, settleFrame, standIn } from "./capture";
 
 /** An RGBA buffer of `n` pixels, each from `colour(i)`. */
 function pixels(n: number, colour: (i: number) => [number, number, number]): Uint8ClampedArray {
@@ -149,7 +149,7 @@ describe("inlineSvgStyles", () => {
     const scheme = body.indexOf("lightColorScheme(doc)");
     const reveal = body.indexOf("revealHidden(doc)");
     const inline = body.indexOf("inlineSvgStyles(doc");
-    const draw = body.indexOf("toCanvas(");
+    const draw = body.indexOf("toPicture(");
     expect(scheme).toBeGreaterThan(0);
     expect(reveal).toBeGreaterThan(scheme);
     expect(inline).toBeGreaterThan(reveal);
@@ -210,6 +210,16 @@ describe("inlinePseudoPictures", () => {
     expect(written()).toContain('url("https://docs.example.com/d/gone.png")');
   });
 
+  it("passes over what is switched off, and all inside it", async () => {
+    document.body.innerHTML = '<div id="shown"></div><nav style="display: none"><div id="closed"></div></nav>';
+    const picture = (name: string) => ({ content: '""', "background-image": `url("https://docs.example.com/d/${name}.webp")` });
+    computes({ "shown::before": picture("shown"), "closed::before": picture("closed") });
+    const asked: string[] = [];
+    await inlinePseudoPictures(document, 720, async (url) => (asked.push(url), "data:image/webp;base64,AAAA"));
+    expect(asked).toEqual(["https://docs.example.com/d/shown.webp"]);
+    expect(document.getElementById("closed")!.hasAttribute("data-capture-picture")).toBe(false);
+  });
+
   it("writes nothing into a page whose pseudo-elements have no pictures", async () => {
     document.body.innerHTML = '<div id="water"></div>';
     computes({ "water::before": { content: '"\u201c"', "background-image": "none" } });
@@ -221,7 +231,7 @@ describe("inlinePseudoPictures", () => {
     const src = readFileSync(join(__dirname, "capture.ts"), "utf8");
     const capture = src.slice(src.indexOf("async function capture("));
     expect(capture.indexOf("await inlinePseudoPictures(doc")).toBeGreaterThan(capture.indexOf("lightColorScheme(doc"));
-    expect(capture.indexOf("toCanvas(doc.body")).toBeGreaterThan(capture.indexOf("await inlinePseudoPictures(doc"));
+    expect(capture.indexOf("toPicture(doc.body")).toBeGreaterThan(capture.indexOf("await inlinePseudoPictures(doc"));
     const settle = src.slice(src.indexOf("export async function settleFrame("), src.indexOf("export function standIn("));
     expect(settle).toContain("await inlinePseudoPictures(inner");
   });
@@ -325,8 +335,20 @@ describe("a page's frames on its cover", () => {
   it("are not copied from a hidden panel, nor is anything below the first screen", () => {
     const hidden = document.createElement("div");
     hidden.getBoundingClientRect = () => ({ top: 0, width: 0 }) as DOMRect;
-    // A hidden element that is not a frame costs nothing to copy, and keeps the page's shape.
-    expect([placed(108, 612), placed(0, 0, 0), placed(720, 300), hidden, document.createTextNode("words")].map(onCover)).toEqual([true, false, false, true, true]);
+    // An empty box that is not a frame costs nothing to copy, and keeps the page's shape.
+    expect([placed(108, 612), placed(0, 0, 0), placed(720, 300), hidden, document.createTextNode("words")].map((node) => onCover(node))).toEqual([true, false, false, true, true]);
+  });
+
+  it("leaves out what is switched off, which measures as a point at the top, but never a style or an SVG's defs", () => {
+    document.body.innerHTML = '<nav style="display: none"></nav><p>shown</p><style>p { color: red }</style><svg><defs style="display: none"></defs></svg>';
+    const [nav, p, style] = Array.from(document.body.children);
+    expect([nav, p, style, document.querySelector("defs")!].map((el) => onCover(el))).toEqual([false, true, true, true]);
+  });
+
+  it("ends a frame's first screen where the page's does, not a whole screen down the frame", () => {
+    const at = (top: number) => Object.assign(document.createElement("div"), { getBoundingClientRect: () => ({ top, width: 10 }) as DOMRect });
+    expect([at(600), at(612), at(700)].map((el) => onCover(el, 612))).toEqual([true, false, false]);
+    expect(readFileSync(join(__dirname, "capture.ts"), "utf8")).toContain("filter: (node) => onCover(node, height)");
   });
 
   it("leave a box of their size in their place", () => {
@@ -340,13 +362,42 @@ describe("a page's frames on its cover", () => {
     const src = readFileSync(join(__dirname, "capture.ts"), "utf8");
     const body = src.slice(src.indexOf("async function capture("));
     const frames = body.indexOf("opts.page ? await drawFrames(doc) : []");
-    const page = body.indexOf("toCanvas(doc.body");
+    const page = body.indexOf("toPicture(doc.body");
     const laid = body.indexOf("drawImage(f.picture");
     const read = body.indexOf("isUniform(");
     expect(frames).toBeGreaterThan(0);
     expect(page).toBeGreaterThan(frames);
     expect(laid).toBeGreaterThan(page);
     expect(read).toBeGreaterThan(laid);
+  });
+});
+
+describe("drawUntilSettled", () => {
+  /** Draws that come out as `drawings`, the last of them from then on, and how long was waited in all. */
+  async function settle(drawings: string[]) {
+    let drawn = 0;
+    let waited = 0;
+    await drawUntilSettled(
+      () => drawings[Math.min(drawn++, drawings.length - 1)],
+      async (ms) => (waited += ms),
+    );
+    return { drawn, waited };
+  }
+
+  it("draws again until a picture that came late is there", async () => {
+    // Empty twice over, so two equal drawings in a row are not enough on their own this soon.
+    expect(await settle(["empty", "empty", "empty", "half", "whole"])).toEqual({ drawn: 6, waited: 500 });
+  });
+
+  it("waits a moment even where the first drawing had everything", async () => {
+    expect(await settle(["whole"])).toEqual({ drawn: 4, waited: 300 });
+  });
+
+  it("gives up on a drawing that never settles", async () => {
+    let n = 0;
+    let waited = 0;
+    await drawUntilSettled(() => String(n++), async (ms) => (waited += ms));
+    expect(waited).toBe(3_000);
   });
 });
 
