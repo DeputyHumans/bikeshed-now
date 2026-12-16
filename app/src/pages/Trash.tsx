@@ -4,6 +4,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../auth";
+import { GuideLink } from "../components/GuideLink";
 import { expiryMs, formatDay } from "../expiry";
 import { formatRelative, formatTimestamp, listMyDocs, listMyFolders } from "../firestore";
 import { listTrash, type OrganizeKind, type TrashedLine } from "../folders";
@@ -201,7 +202,7 @@ export function Trash() {
           ) : null}
         </div>
         <p className="field-hint trash-hint">
-          What you move here is yours alone and read-only: its links and its sharing stop working until you restore it, and Restore gives them back. Anything still here {purge.retentionDays} days after it arrived is deleted forever{purge.available ? ", or sooner if you delete it yourself" : ""}.
+          What you move here is yours alone and read-only: its links and its sharing stop working until you restore it, and Restore gives them back. Anything still here {purge.retentionDays} days after it arrived is deleted forever{purge.available ? ", or sooner if you delete it yourself" : ""}. <GuideLink guide="trash" />
         </p>
         {rows === null ? (
           <Loading label="Opening the Trash" />

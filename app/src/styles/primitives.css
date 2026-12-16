@@ -138,6 +138,8 @@
 .field-row .input { flex: 1 1 12rem; min-width: 0; }
 
 .field-hint { font-size: var(--fs-caption); color: var(--color-ink-muted); }
+/* Its arrow stays with its words. */
+.guide-link { white-space: nowrap; }
 .field-error { font-size: var(--fs-caption); color: var(--color-danger); }
 
 .checkbox-row {

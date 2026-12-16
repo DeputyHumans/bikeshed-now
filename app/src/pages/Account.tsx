@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../auth";
 import { setAnalyticsOptOut } from "../analytics";
+import { GuideLink } from "../components/GuideLink";
 import { formatRelative, listMyTeams, saveUserProfile, watchMyTokens, watchUser } from "../firestore";
 import { createToken, isUnused, revokeToken, type TokenChannel } from "../tokens";
 import { clampMarking, SUGGESTED_FOOTER, SUGGESTED_LABEL } from "../export/labels";
@@ -205,7 +206,7 @@ function ConnectSection() {
       <h2>Connect an app</h2>
       <p className="field-hint">
         Add Bikeshed to Claude, ChatGPT or your editor with this address. You sign
-        in and approve once, and there's nothing to paste after that.
+        in and approve once, and there's nothing to paste after that. <GuideLink guide="connect" />
       </p>
       <div className="connect-url">
         <span className="token-value mono">{url}</span>

@@ -2,6 +2,7 @@
 // Creating teams and managing who is in them (SPEC §18).
 
 import { useCallback, useMemo, useState } from "react";
+import { GuideLink } from "./GuideLink";
 import { Modal } from "./Modal";
 import { Icon } from "./Icon";
 import { Spinner } from "./Spinner";
@@ -374,7 +375,7 @@ export function TeamsSection({
             team is an access grant, so adding somebody grants them everything
             the team already holds. */}
         A team is something you share with. Adding somebody gives them
-        everything the team has been granted, immediately.
+        everything the team has been granted, immediately. <GuideLink guide="teams" />
       </p>
 
       {teams === null ? (

@@ -2,6 +2,7 @@
 // Browser upload of a page, a zip or a folder, with real progress and a marking default (SPEC §2, §11, §20).
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { GuideLink } from "./GuideLink";
 import { Modal } from "./Modal";
 import { FileDropzone } from "./FileDropzone";
 import { PlanSummary } from "./PlanSummary";
@@ -97,6 +98,9 @@ export function UploadDialog({
       }
     >
       <FileDropzone pick={pick} onPick={setPick} />
+      <p className="field-hint" style={{ marginTop: "var(--s-2)" }}>
+        <GuideLink guide="upload" />
+      </p>
 
       {plan && pick ? <PlanSummary plan={plan} pick={pick} version={false} /> : null}
 

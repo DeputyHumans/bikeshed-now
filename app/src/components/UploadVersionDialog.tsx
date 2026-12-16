@@ -2,6 +2,7 @@
 // Files from disk as a document's next version, for people who iterate outside the app (SPEC §2, §6a).
 
 import { useEffect, useMemo, useState } from "react";
+import { GuideLink } from "./GuideLink";
 import { Modal } from "./Modal";
 import { Person } from "./Person";
 import { FileDropzone } from "./FileDropzone";
@@ -134,7 +135,7 @@ export function UploadVersionDialog({
       }
     >
       <p>
-        What you upload becomes the next version of <strong>{title}</strong>, after {baseVersion || "the current one"}, at the same address.
+        What you upload becomes the next version of <strong>{title}</strong>, after {baseVersion || "the current one"}, at the same address. <GuideLink guide="uploadVersion" />
       </p>
 
       <FileDropzone pick={pick} onPick={setPick} />

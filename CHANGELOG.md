@@ -10,6 +10,10 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 
 ## Unreleased
 
+### Added
+
+- **The app links to the guide where the question comes up.** The Share window, both upload windows, the Trash, and Teams and Connect an app in Account each link to the section that explains them. It opens in a new tab, so nothing half filled in is lost. A deployment of your own needs the guides published first: `docs/operations/overview.md` has the list and the order.
+
 ### Changed
 
 - **The user guides are short, and there is one for each job.** `/docs` had grown to 26 minutes of reading. It is now a 3-minute start page that links to a guide for each thing people come to do: publish and update, review, share and organise, work with an agent, present and export, and get meeting notes. The templates, design systems and embed guides are cut to the steps and what is worth knowing. `/docs/developers` is a how-to, and the tables of tools and commands are a reference of their own at `/d/docs-reference`. Links to the old sections still land on what replaced them.
@@ -20,7 +24,7 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 
 ### For maintainers
 
-- `npm run check:content` holds the guides to a word limit each, to 45 words a bullet, to the design's stylesheet, to its voice, to links that land on a section that exists and to labels a crawler reads as separate words. `docs/development/writing-guides.md` says which guide owns which fact.
+- `npm run check:content` holds the guides to a word limit each, to 45 words a bullet, to the design's stylesheet, to its voice, to links that land on a section that exists and to labels a crawler reads as separate words. `app/src/guides.ts` lists every guide the app links to, and its test fails when a section is renamed. `docs/development/writing-guides.md` says which guide owns which fact.
 
 ## 0.56.0 — 2026-12-15
 

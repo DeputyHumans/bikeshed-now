@@ -2,6 +2,7 @@
 // Private, unlisted, or public — and until when — as a section of Share (SPEC §17).
 
 import { useState } from "react";
+import { GuideLink } from "./GuideLink";
 import { Icon } from "./Icon";
 import { Spinner } from "./Spinner";
 import { useToast } from "./Toast";
@@ -155,6 +156,7 @@ function GeneralAccess({
     <section aria-labelledby="visibility-heading" className="visibility-section" data-read-only="">
       <div className="visibility-heading">
         <h3 id="visibility-heading">Who can see it</h3>
+        <GuideLink guide="sharing" />
       </div>
       <p className="visibility-summary">
         <Icon name={option.icon} /> <strong>{option.title}</strong>. {READS_AS[state.visibility]}
@@ -255,6 +257,7 @@ export function VisibilitySection({
       <div className="visibility-heading">
         <h3 id="visibility-heading">Who can see it</h3>
         {busy ? <Spinner label="Saving" /> : null}
+        <GuideLink guide="sharing" />
       </div>
       <div className="visibility-options">
         {(isFolder ? FOLDER_OPTIONS : OPTIONS).map((option) => (

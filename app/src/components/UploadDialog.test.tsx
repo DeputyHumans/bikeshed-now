@@ -66,6 +66,13 @@ beforeEach(() => {
   uploadDoc.mockClear();
 });
 
+describe("UploadDialog's guide", () => {
+  it("links to what can be uploaded, beside the place to drop it", () => {
+    renderDialog();
+    expect(screen.getByRole("link", { name: /^What you can upload/ }).getAttribute("href")).toBe("/d/docs-publish#limits");
+  });
+});
+
 describe("UploadDialog's title field", () => {
   it("stays empty once a file is chosen", () => {
     // The server now defaults an untitled upload's title to the document's own

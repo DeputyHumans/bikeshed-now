@@ -71,6 +71,11 @@ beforeEach(() => {
 });
 
 describe("UploadVersionDialog", () => {
+  it("links to what an upload replaces", () => {
+    dialog();
+    expect(screen.getByRole("link", { name: /^What an upload replaces/ }).getAttribute("href")).toBe("/d/docs-publish#update");
+  });
+
   it("sends the chosen page on top of the version that was current when it opened", async () => {
     const { onPublished } = dialog();
     expect(publish().disabled).toBe(true);

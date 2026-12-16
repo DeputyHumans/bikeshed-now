@@ -315,6 +315,7 @@
   gap: var(--s-2);
   margin-bottom: var(--s-2);
 }
+.visibility-heading .guide-link { margin-left: auto; font-size: var(--fs-caption); }
 .visibility-options { display: grid; gap: var(--s-2); }
 .modal-wide .visibility-options { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .visibility-option {

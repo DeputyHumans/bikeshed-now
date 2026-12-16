@@ -60,3 +60,5 @@ The voice is Bikeshed's own, in the design's `VOICE.md`. Read it before you writ
 ## Publishing
 
 `docs/operations/overview.md`, "The guides at /docs". Read a guide's open comments first: they stay with the version they were written about.
+
+The app links to some sections from the window they explain. `app/src/guides.ts` lists them, and its test fails when one of those sections is renamed or removed, so change both together.

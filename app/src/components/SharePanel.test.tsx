@@ -131,6 +131,16 @@ afterEach(() => {
 });
 
 describe("who can see it, inside the share dialog", () => {
+  test("links to how sharing works, for its owner and for somebody it is shared with", () => {
+    const guide = () => screen.getByRole("link", { name: /^How sharing works/ }).getAttribute("href");
+    const { unmount } = renderShare({ visibility: UNLISTED });
+    expect(guide()).toBe("/d/docs-sharing#who");
+    unmount();
+    renderShare({ visibility: UNLISTED, isOwner: false });
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(guide()).toBe("/d/docs-sharing#who");
+  });
+
   test("a document gets the three levels and the date, under the people", () => {
     renderShare({ visibility: UNLISTED });
     expect(screen.getByRole("heading", { name: "Who can see it" })).toBeTruthy();

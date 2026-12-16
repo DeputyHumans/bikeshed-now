@@ -70,6 +70,11 @@ function deliver({ docs = [] as DocMeta[], folders = [] as FolderMeta[] }) {
 }
 
 describe("the Trash page", () => {
+  it("links to how the Trash works", () => {
+    mount();
+    expect(screen.getByRole("link", { name: /^How the Trash works/ }).getAttribute("href")).toBe("/d/docs-sharing#trash");
+  });
+
   it("lists folders and documents together, newest first, each saying where it came from, and a document opens", () => {
     mount();
     deliver({

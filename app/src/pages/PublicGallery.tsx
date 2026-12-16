@@ -9,6 +9,7 @@ import { AgentButton } from "../agent/AgentButton";
 import { Icon } from "../components/Icon";
 import { CardSkeletons } from "../components/Spinner";
 import { useToast } from "../components/Toast";
+import { GUIDES } from "../guides";
 import { USE_INTENT, type Catalogue, type CatalogueItem, type PlatformFolder } from "../templates";
 import { coverUrl } from "../thumbs";
 import { usePlatform } from "../workspace/platform";
@@ -21,15 +22,14 @@ const PAGE = {
     lead: "Documents worth starting from: decks for every occasion, meeting notes your agent writes from a transcript, invoices, plans and reports. Each one tells an agent what to ask you before it writes a word.",
     search: "Search templates",
     other: { to: "/designs", label: "Design systems" },
-    // The public guide, an ordinary document filed in the deployment's Docs folder.
-    guide: { to: "/d/docs-templates", label: "How templates work" },
+    guide: GUIDES.templates,
   },
   design: {
     title: "Design systems",
     lead: "A look for your documents: colours, type and a logo, the same on screen, on a slide and on paper, and a voice for the words. Open one to see documents in it.",
     search: "Search design systems",
     other: { to: "/templates", label: "Templates" },
-    guide: { to: "/d/docs-design-systems", label: "How design systems work" },
+    guide: GUIDES.designs,
   },
 } as const;
 

@@ -135,6 +135,11 @@ const row = (name: string) => {
 };
 
 describe("connect an app", () => {
+  it("links to the steps for each app", () => {
+    renderAccount();
+    expect(screen.getByRole("link", { name: /^Steps for each app/ }).getAttribute("href")).toBe("/d/docs-agents#connect");
+  });
+
   it("gives the address at the live origin", () => {
     renderAccount();
     // jsdom's origin, read the same way the page reads it. A literal host here
