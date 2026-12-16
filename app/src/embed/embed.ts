@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-// The embed page's script, around the frame the server made: links, the reading clock and consent (SPEC §2 "GET /embed/…", §4, §15).
+// The embed page's script, around the frame the server made: links, speaker notes, the reading clock and consent (SPEC §2 "GET /embed/…", §4, §6, §15).
 
 import { analyticsConfigured, logEvent, logPageView, setAnalyticsOptOut } from "../analytics";
+import { frameSheet } from "../annotation/paint";
+import { NOTES_STYLE_ID } from "../brand/dom";
 import { readConsent, writeConsent } from "../consent";
 import { monitoringConfigured, monitoringConsentGranted, startMonitoring } from "../monitoring";
 import { trackView } from "../stats";
 import { watchActivity } from "../viewer/frameWatch";
+import { NOTES_HIDDEN_CSS } from "../viewer/notes";
 import { attachOutboundLinks, openBeside } from "../viewer/outboundLinks";
 import { showConsentBar } from "./consentBar";
 
@@ -13,7 +16,8 @@ import { showConsentBar } from "./consentBar";
  * `docShell` renders the frame into the page (`functions/src/lib/embed.ts`),
  * so the document shows before this script arrives, and if it never does.
  * This module only adds what a script must: the viewer's handling of a link
- * that leaves the document, the reading clock, and the consent bar.
+ * that leaves the document, a deck's speaker notes hidden, the reading clock,
+ * and the consent bar.
  *
  * It imports no router, no page, and nothing that starts Auth, Firestore or the
  * Realtime Database. A framing page must not be able to reach the app through
@@ -61,6 +65,40 @@ export function watchInView(el: Element, onChange: (inView: boolean) => void): (
   return () => observer.disconnect();
 }
 
+/** The frame's document, or null while it still holds the empty one before the version's entry commits. */
+function documentIn(frame: HTMLIFrameElement): Document | null {
+  const doc = frame.contentDocument;
+  return doc && doc.URL !== "about:blank" ? doc : null;
+}
+
+/**
+ * Keeps speaker notes out of the embed, and returns the stop.
+ *
+ * They are the presenter's words, and a host page's visitors are an audience:
+ * presenting and print leave them out too (SPEC §6). Done as soon as the
+ * document has a root, because `load` waits for a deck's last picture and the
+ * notes would show until then. A further page of a bundle waits for its own
+ * `load`, which is rare enough not to keep looking for. It is not a way to keep them secret: the link
+ * under the embed opens the document, where a reader can show them.
+ */
+function keepNotesOut(frame: HTMLIFrameElement): { apply: () => void; stop: () => void } {
+  let done: Document | null = null;
+  let waiting = 0;
+  const apply = () => {
+    const doc = documentIn(frame);
+    if (!doc?.documentElement || doc === done) return;
+    done = doc;
+    frameSheet(doc, NOTES_STYLE_ID, "notes-style").set(NOTES_HIDDEN_CSS);
+  };
+  const look = () => {
+    apply();
+    // No document to reach at all is a browser's own error page: nothing to wait for.
+    waiting = done || !frame.contentDocument ? 0 : requestAnimationFrame(look);
+  };
+  look();
+  return { apply, stop: () => cancelAnimationFrame(waiting) };
+}
+
 /**
  * Analytics, and Sentry's replays and timings, only with this embed's own consent.
  *
@@ -103,13 +141,15 @@ export function startEmbed(frame: HTMLIFrameElement, root: HTMLElement): () => v
   const tracker = trackView(info.docId, info.versionId, info.k, { surface: "embed", inView: false });
   const stopView = watchInView(frame, (inView) => tracker.setInView(inView));
 
+  const notes = keepNotesOut(frame);
+
   let detach: (() => void) | null = null;
   const attach = () => {
     detach?.();
     detach = null;
-    const doc = frame.contentDocument;
-    // Before the version's entry commits, the frame holds an empty document.
-    if (!doc || doc.URL === "about:blank") return;
+    const doc = documentIn(frame);
+    if (!doc) return;
+    notes.apply();
     const stops = [attachOutboundLinks(doc, openBeside), watchActivity(doc, () => tracker.markActive())];
     detach = () => {
       for (const stop of stops) stop();
@@ -125,6 +165,7 @@ export function startEmbed(frame: HTMLIFrameElement, root: HTMLElement): () => v
   return () => {
     frame.removeEventListener("load", attach);
     detach?.();
+    notes.stop();
     stopView();
     stopConsent();
     tracker.stop();

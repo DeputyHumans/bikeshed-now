@@ -20,6 +20,8 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 
 - **The guides wear the Bikeshed design system, in light and dark.** The design gains a guide component, with every piece a step-by-step page is made of, and its voice says how a step is written. Its text now runs the full width of one column beside its tables and figures, in place of a line of about 70 characters. Nothing already wearing the design changes.
 
+- **An embedded deck no longer shows its speaker notes.** They sat under each slide on the host page, so embedding a deck put its presenter's notes in front of every visitor. They are hidden in the embed now, as they are while presenting and in print. Anyone who opens the document from there still sees them.
+
 - **The install steps for the Claude plugin are in one place for people,** the guide to working with an agent. The README and the command line's README link to it instead of repeating them.
 
 ### For maintainers

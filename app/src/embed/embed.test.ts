@@ -62,6 +62,8 @@ vi.mock("../analytics", () => ({
   logEvent: (event: unknown) => calls.events.push(event),
 }));
 
+import { NOTES_STYLE_ID } from "../brand/dom";
+import { NOTES_HIDDEN_CSS } from "../viewer/notes";
 import { readFrame, startEmbed } from "./embed";
 
 /** What docShell writes, as far as the script reads it. */
@@ -80,10 +82,25 @@ function page(attrs: Record<string, string> = {}): { root: HTMLElement; frame: H
 
 /** A frame whose document is the version's entry, loaded. */
 function loaded(frame: HTMLIFrameElement, url = "https://bikeshed.example/content/memo/v3/index.html") {
-  const doc = { URL: url, readyState: "complete" } as unknown as Document;
+  return holds(frame, url, "<!doctype html><title>Memo</title><p>One.</p>", "complete");
+}
+
+/** Puts a real document in the frame, as far as it has got. */
+function holds(frame: HTMLIFrameElement, url: string, html: string, readyState: DocumentReadyState) {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  Object.defineProperty(doc, "URL", { value: url });
+  Object.defineProperty(doc, "readyState", { value: readyState, configurable: true });
   Object.defineProperty(frame, "contentDocument", { value: doc, configurable: true });
   return doc;
 }
+
+const DECK = `<!doctype html><title>Deck</title>
+<section class="slide"><h2>One</h2><aside class="notes">Inside, as other tools write them.</aside></section>
+<aside class="speaker-notes"><p>After, as the deck kit writes them.</p></aside>
+<section class="slide"><h2>Two</h2></section>`;
+
+/** The embed's rule in a document, where no adopted sheet can hold it. */
+const notesRule = (doc: Document) => doc.getElementById(NOTES_STYLE_ID)?.textContent ?? "";
 
 /** An IntersectionObserver the test moves, as a reader scrolling the host page would. */
 let observerCallback: ((entries: Array<{ isIntersecting: boolean }>) => void) | null = null;
@@ -173,6 +190,63 @@ describe("startEmbed", () => {
     const stop = startEmbed(frame, root);
     expect(calls.attached).toEqual([doc]);
     stop();
+  });
+
+  it("hides a deck's speaker notes, on the page it opens and on every page after it", () => {
+    const { frame, root } = page();
+    const doc = holds(frame, "https://bikeshed.example/content/memo/v3/index.html", DECK, "complete");
+    const stop = startEmbed(frame, root);
+    expect(notesRule(doc)).toBe(NOTES_HIDDEN_CSS);
+
+    const next = holds(frame, "https://bikeshed.example/content/memo/v3/two.html", DECK, "complete");
+    frame.dispatchEvent(new Event("load"));
+    expect(notesRule(next)).toBe(NOTES_HIDDEN_CSS);
+    stop();
+  });
+
+  it("hides them while the deck is still loading, not only once its last picture is in", () => {
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => frames.push(cb));
+    vi.stubGlobal("cancelAnimationFrame", () => {
+      frames.length = 0;
+    });
+    const tick = () => frames.splice(0).forEach((cb) => cb(0));
+    const { frame, root } = page();
+    const empty = holds(frame, "about:blank", "", "complete");
+    const stop = startEmbed(frame, root);
+    tick();
+    expect(notesRule(empty), "the frame's first, empty document is left alone").toBe("");
+
+    const doc = holds(frame, "https://bikeshed.example/content/memo/v3/index.html", DECK, "loading");
+    tick();
+    expect(notesRule(doc)).toBe(NOTES_HIDDEN_CSS);
+    expect(calls.attached, "the rest still waits for the whole document").toEqual([]);
+    expect(frames, "and it stops looking").toHaveLength(0);
+
+    Object.defineProperty(doc, "readyState", { value: "complete" });
+    frame.dispatchEvent(new Event("load"));
+    expect(doc.querySelectorAll(`#${NOTES_STYLE_ID}`)).toHaveLength(1);
+    stop();
+  });
+
+  it("gives up on a frame that holds a browser's error page", () => {
+    const asked = vi.fn(() => 7);
+    vi.stubGlobal("requestAnimationFrame", asked);
+    const { frame, root } = page();
+    Object.defineProperty(frame, "contentDocument", { value: null, configurable: true });
+    const stop = startEmbed(frame, root);
+    expect(asked).not.toHaveBeenCalled();
+    stop();
+  });
+
+  it("stops looking for a document when it is taken down first", () => {
+    const frames = new Map<number, FrameRequestCallback>();
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => (frames.set(7, cb), 7));
+    vi.stubGlobal("cancelAnimationFrame", (id: number) => frames.delete(id));
+    const { frame, root } = page();
+    holds(frame, "about:blank", "", "complete");
+    startEmbed(frame, root)();
+    expect(frames.size).toBe(0);
   });
 
   it("asks for consent, and starts analytics on Allow in the same page", async () => {

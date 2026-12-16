@@ -24,6 +24,7 @@ The obvious alternative, letting another site frame `/d/<id>`, is the one thing 
 - Google Analytics will undercount embedded reads, because most people ignore a consent bar inside a widget. Bikeshed's own view statistics count every read.
 - An embedded deck is one long page: slide navigation is the viewer's, and the viewer cannot be framed. A document's own script never runs in an embed, trusted or not, because the run variant may only be framed by this origin.
 - Comments are not shown. The embed links to the document, where they are.
+- Speaker notes are not shown either, since 2026-12-15: a host page's visitors are an audience, and presenting leaves notes out too. The embed's script hides them in the frame, so the bytes still carry them and the linked document still shows them. It keeps them out of sight, not secret.
 - Whether Hosting applies the frame headers to `/embed/**` as intended can only be seen on a real deployment: its glob handling differs from the emulator's.
 
 ## What would change this
