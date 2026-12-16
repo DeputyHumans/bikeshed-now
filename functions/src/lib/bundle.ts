@@ -132,6 +132,25 @@ export function resolveEntry(
 }
 
 /**
+ * The page a document's next version opens with, sent as a folder or a zip.
+ *
+ * `found` is what the files would open with as a new document. When that is
+ * another format and the files hold the document's own page at its path, the
+ * page it is: a Markdown document's download carries the HTML made from its
+ * Markdown, which a new document would open with, and a web page may keep a
+ * DESIGN.md beside it. Without that page, another format stays one, and
+ * `compileRevision` refuses it.
+ */
+export function resolveNextEntry(
+  files: ReadonlyArray<{ rel: string }>,
+  found: { entry: string; format: BundleFormat } | null,
+  page: { entry: string; format: BundleFormat },
+): { entry: string; format: BundleFormat } | null {
+  if (!found || found.format === page.format) return found;
+  return files.some((f) => f.rel === page.entry) ? page : found;
+}
+
+/**
  * Turn an uploaded file into a validated bundle. `filename` decides the mode,
  * with a zip-magic sniff as a fallback for a mislabelled upload.
  */

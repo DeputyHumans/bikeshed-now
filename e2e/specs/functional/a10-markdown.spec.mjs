@@ -53,6 +53,11 @@
  *        draft's index.md and v2's are v1's but for the words typed, byte for
  *        byte, though the second session edits the old body under the head of
  *        a draft today's renderer drew
+ *   10.7 the zip "All files (.zip)" gives is the document's next version when
+ *        it is sent back (SPEC §24 "What a folder or a zip opens with"): as it
+ *        came it is deduplicated; with index.md changed it mints v2, still
+ *        Markdown, its page drawn again; with index.md taken out it is an
+ *        HTML page, and refused
  *
  * Expected behaviour is SPEC §2 (POST /commit), §6a and §11, ADR 0003 and
  * 0007, docs/development/verification.md §2, §8 and §9, and the product
@@ -73,7 +78,7 @@ import { isDeepStrictEqual } from "node:util";
 import { currentTarget, precondition, scenario } from "../../lib/test.mjs";
 import { cast, rand4, runTag } from "../../lib/accounts.mjs";
 import { mintToken, openSession } from "../../lib/session.mjs";
-import { publish, readFixture, readSample } from "../../lib/seed.mjs";
+import { publish, readFixture, readSample, updateUpload, zipBundle } from "../../lib/seed.mjs";
 import { adminFor, readDraftObject, draftStoragePrefix, closeAdmin, listObjects, readCollection, readDoc, readObject, versionObjects } from "../../lib/admin.mjs";
 import { eventually, lineHunks } from "../../lib/assert.mjs";
 import { rehashZip } from "../../lib/bytes.mjs";
@@ -776,4 +781,33 @@ scenario("A10.6 a version an earlier renderer drew, edited, left with Done, open
   assert.ok(!page.slice(page.indexOf("<body>")).includes("status: draft"), "the front matter is hidden");
   assert.equal(page.split('class="markdown-alert-title"').length - 1, 2, "both alerts are callouts");
   assert.ok(page.includes("[^1]: Source."), "a footnote's text is on the page");
+});
+
+scenario("A10.7 a Markdown document's own zip is its next version: sent back as it came it is deduplicated, with index.md changed it is v2, still Markdown and drawn again, and without index.md it is refused", { tiers: ["local", "prod"], timeoutMs: 90_000 }, async (ctx) => {
+  const { session } = await castOwner();
+  const up = await publish(session.http, { body: await zipBundle({ "index.md": "# First\n\n![A dot](dot.svg)\n", "dot.svg": '<svg xmlns="http://www.w3.org/2000/svg"/>' }, target), filename: "notes.zip", title: "Sent back", name: "a107" });
+  precondition(up.versionId === "v1", "the Markdown bundle published as v1");
+  const docId = up.docId;
+  const v1 = await stored(session.http, docId, "v1");
+  precondition(v1.record.format === "markdown" && v1.files["index.html"], "the zip holds the Markdown and the page drawn from it");
+
+  ctx.step("the zip GET /download gave, sent back as it came");
+  const same = await updateUpload(session.http, docId, { body: v1.zip, filename: `${docId}-v1.zip`, baseVersion: "v1" });
+  assert.deepEqual({ status: same.status, versionId: same.json?.versionId, deduped: same.json?.deduped }, { status: 200, versionId: "v1", deduped: true }, `the document's own zip is taken back: ${JSON.stringify(same.json)}`);
+
+  ctx.step("the same files with index.md changed");
+  const source = "# Second\n\n![A dot](dot.svg)\n";
+  const edited = await updateUpload(session.http, docId, { body: await zipBundle({ ...v1.files, "index.md": source }, target), filename: "edited.zip", baseVersion: "v1" });
+  assert.deepEqual({ status: edited.status, versionId: edited.json?.versionId, deduped: edited.json?.deduped }, { status: 200, versionId: "v2", deduped: false }, `the changed zip is the next version: ${JSON.stringify(edited.json)}`);
+  const v2 = await stored(session.http, docId, "v2");
+  assert.deepEqual({ format: v2.record.format, entry: v2.record.entry, sourceEntry: v2.record.sourceEntry, files: Object.keys(v2.files).sort() }, { format: "markdown", entry: "index.html", sourceEntry: "index.md", files: ["dot.svg", "index.html", "index.md"] });
+  assert.equal(v2.files["index.md"].toString("utf8"), source);
+  const page = v2.files["index.html"].toString("utf8");
+  assert.ok(page.includes("Second") && !page.includes("First"), "the page is drawn from the new Markdown, not taken from the zip");
+
+  ctx.step("without index.md the files are an HTML page, which a Markdown document does not take");
+  const { "index.md": _source, ...rest } = v1.files;
+  const refused = await updateUpload(session.http, docId, { body: await zipBundle(rest, target), filename: "page.zip", baseVersion: "v2" });
+  assert.deepEqual({ status: refused.status, error: refused.json?.error }, { status: 400, error: "This document is Markdown, so an update to it cannot be HTML." });
+  assert.equal((await readDoc(target, `docs/${docId}`)).currentVersion, "v2", "the refusal minted nothing");
 });

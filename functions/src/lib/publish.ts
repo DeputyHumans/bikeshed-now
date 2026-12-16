@@ -48,7 +48,7 @@ import {
   type NextFile,
   type StoreBucket,
 } from "./blobs";
-import { safeBundleRelPath, type BundleEntry, type ExtractedBundle } from "./bundle";
+import { resolveNextEntry, safeBundleRelPath, type BundleEntry, type ExtractedBundle } from "./bundle";
 import { resolveLoose } from "./files";
 import { HEAD_SCAN_BYTES, titleFromHtml } from "./head";
 import { renderMarkdown, titleFromMarkdown } from "./markdown/render";
@@ -230,6 +230,8 @@ export function versionNote(raw: unknown): string | undefined | { error: string 
  *
  *   - A `.zip` is the whole new bundle. A file it leaves out is gone, but
  *     for the design and the AGENTS.md `reviseDocument` keeps (§24).
+ *     It opens with the document's own page when it holds it
+ *     (`resolveNextEntry`), so a version's download can be sent back.
  *   - One file replaces the ENTRY, at the base version's own path, and every
  *     other file is carried forward. The base's path rather than `index.*`,
  *     so a nested entry's relative references still resolve and the old entry
@@ -246,6 +248,7 @@ export function compileRevision(
   /** For an archive: whether the version will carry a design's stylesheet the archive does not bring. */
   designed?: boolean,
 ): CompiledBundle | Refused {
+  if (extracted.archive) extracted = { ...extracted, ...resolveNextEntry(extracted.files, extracted, { entry: pagePath(base), format: base.format }) };
   if (extracted.format !== base.format) {
     return {
       error: `this document is ${FORMAT_NAME[base.format]}, so an update to it cannot be ${FORMAT_NAME[extracted.format]}`,

@@ -5,6 +5,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 
 const { claimDocument, compileBundle, compileRevision, placeNewDocument } = require("../lib/lib/publish.js");
+const { extractBundle, zipBundle } = require("../lib/lib/bundle.js");
 const { HEAD_SCAN_BYTES } = require("../lib/lib/head.js");
 const { hashBundleFiles } = require("../lib/lib/hash.js");
 
@@ -131,6 +132,45 @@ test("an update in the other format is refused rather than converted", () => {
   assert.ok("error" in refused, "a Markdown update to an HTML document went through");
   assert.match(refused.error, /HTML/);
   assert.match(refused.error, /Markdown/);
+});
+
+/** A published Markdown version, as `GET /download` zips it and as an update is laid over it. */
+function markdownVersion(source, rel = "index.md") {
+  const made = compileBundle({ files: [file(rel, source), file("img/fig.png", "png")], entry: rel, format: "markdown" }, "T");
+  return { base: { entry: made.entry, sourceEntry: made.sourceEntry, format: "markdown", files: made.files }, zip: (files = made.files) => extractBundle(zipBundle(files), "all-files.zip", MAX) };
+}
+
+test("a Markdown document's own download is its next version, made again from the Markdown", () => {
+  // The zip holds the Markdown and the HTML made from it. A new document opens
+  // the HTML, so the download was read as an HTML page and refused.
+  for (const rel of ["index.md", "notes.md"]) {
+    const { base, zip } = markdownVersion("# Old\n", rel);
+    const same = compileRevision(base, zip(), "T", MAX);
+    assert.ok(!("error" in same), same.error);
+    assert.equal(hashBundleFiles(same.files).contentHash, hashBundleFiles(base.files).contentHash, `${rel}: unchanged, so nothing is published`);
+
+    const edited = base.files.map((f) => (f.rel === rel ? file(rel, "# New\n") : f));
+    const revised = compileRevision(base, zip(edited), "T", MAX);
+    assert.ok(!("error" in revised), revised.error);
+    assert.equal(revised.format, "markdown");
+    assert.equal(revised.sourceEntry, rel);
+    assert.equal(revised.entry, base.entry);
+    assert.deepEqual(rels(revised.files), rels(base.files));
+    assert.match(text(revised.files, base.entry), /<h1>New<\/h1>/, "the HTML in the zip is made again, not kept");
+  }
+});
+
+test("a .zip in the other format that does not hold the document's page is still refused", () => {
+  const { base } = markdownVersion("# Old\n", "notes.md");
+  const refused = compileRevision(base, extractBundle(zipBundle([file("index.html", "<h1>x</h1>"), file("readme.md", "# Read me\n")]), "site.zip", MAX), "T", MAX);
+  assert.equal(refused.error, "this document is Markdown, so an update to it cannot be HTML");
+});
+
+test("a web page that keeps a DESIGN.md beside it takes its own download back", () => {
+  const base = { entry: "index.html", format: "html", files: [file("index.html", "<h1>v1</h1>"), file("DESIGN.md", "# Notes on the look\n")] };
+  const revised = compileRevision(base, extractBundle(zipBundle(base.files), "all-files.zip", MAX), "T", MAX);
+  assert.ok(!("error" in revised), revised.error);
+  assert.equal(hashBundleFiles(revised.files).contentHash, hashBundleFiles(base.files).contentHash);
 });
 
 test("files carried from the base count toward the size cap", () => {

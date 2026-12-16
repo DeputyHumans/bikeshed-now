@@ -92,6 +92,29 @@ export function resolveEntry(paths: readonly string[]): string | null {
   return mds.find((p) => /(^|\/)index\.(md|markdown)$/i.test(p)) ?? null;
 }
 
+/** What a page is written in: a design system's is its DESIGN.md (`lib/bundle.ts BundleFormat`). */
+export type PageFormat = "html" | "markdown" | "design";
+
+/** A document's own page: where it is, and what it is written in. */
+export interface NextPage {
+  path: string;
+  format: PageFormat;
+}
+
+const formatOf = (path: string): PageFormat => (path.toLowerCase() === "design.md" ? "design" : MD_RE.test(path) ? "markdown" : "html");
+
+/**
+ * The page a document's next version opens with, by the server's rule
+ * (`lib/bundle.ts resolveNextEntry`): the document's own page, when the files
+ * hold it and would open with a page of another format as a new document. A
+ * Markdown document's download holds the HTML made from its Markdown too.
+ */
+export function resolveNextEntry(paths: readonly string[], page: NextPage): string | null {
+  const found = resolveEntry(paths);
+  if (!found || formatOf(found) === page.format) return found;
+  return paths.includes(page.path) ? page.path : found;
+}
+
 // --- Reading what was dropped or chosen ---------------------------------------
 
 /**
@@ -207,6 +230,19 @@ export function baseFilesOf(version: { files?: string[]; entry: string; sourceEn
   };
 }
 
+/** Where a version's page is, its source rather than what is made from it (`lib/publish.ts pagePath`). */
+function pageOf(base: BaseFiles): NextPage {
+  const path = base.sourceEntry ?? (base.format === "markdown" ? "index.md" : base.entry);
+  return { path, format: base.format === "html" && formatOf(path) === "design" ? "design" : base.format };
+}
+
+/** The page Bikeshed makes from that source, which is never anybody's file: null for a web page, which is its own. */
+function madePage(base: BaseFiles): string | null {
+  return pageOf(base).path === base.entry ? null : base.entry;
+}
+
+const FORMAT_NAME = { html: "HTML", markdown: "Markdown" } as const;
+
 export type Plan =
   /** One page: a new document, or the page of the next version, every other file kept. */
   | { action: "page"; file: File; bytes: number; problems: string[]; keeps: number }
@@ -263,23 +299,25 @@ function asBundle(pick: Pick, base: BaseFiles | null): Plan {
   const files = pick.files.map((f, i) => ({ path: paths[i], file: f.file }));
   const bytes = bytesOf(files);
   const problems = limitProblems(files, bytes);
-  const entry = resolveEntry(paths);
+  const page = base ? pageOf(base) : null;
+  const entry = page ? resolveNextEntry(paths, page) : resolveEntry(paths);
   if (files.length === 0) problems.push("There’s nothing in it to publish.");
   else if (!entry) {
     const pages = paths.filter(isPagePath);
     problems.push(pages.length > 1
       ? `${pages.length} pages could open first: ${pages.slice(0, 3).join(", ")}${pages.length > 3 ? ", …" : ""}. Rename the one you want to open as index.html.`
       : "There’s no page to open. Add an index.html or index.md.");
-  } else if (base && (MD_RE.test(entry) ? "markdown" : "html") !== base.format) {
-    const kind = base.format === "markdown" ? "Markdown" : "HTML";
-    problems.push(`This document is ${kind}, so its next version has to be ${kind} too.`);
+  } else if (page && formatOf(entry) !== page.format) {
+    problems.push(page.format === "design"
+      ? "This is a design system, so its next version needs its DESIGN.md."
+      : `This document is ${FORMAT_NAME[page.format]}, so its next version has to be ${FORMAT_NAME[page.format]} too.`);
   }
   const kept = new Set(paths);
   // The server keeps the document's design and its AGENTS.md when the folder
   // brings none of either (`reviseDocument`, SPEC §24), so neither is dropped.
   const bringsDesign = paths.some((p) => p.startsWith(`${DESIGN_DIR}/`));
   const keeps = (p: string) => p === AGENTS_FILE || (p.startsWith(`${DESIGN_DIR}/`) && !bringsDesign);
-  const drops = base ? base.files.filter((p) => !kept.has(p) && !keeps(p) && !(base.format === "markdown" && p === base.entry)) : [];
+  const drops = base ? base.files.filter((p) => !kept.has(p) && !keeps(p) && p !== madePage(base)) : [];
   return { action: "bundle", name: pick.folder ?? "files", files, entry, bytes, problems, drops };
 }
 
@@ -303,16 +341,17 @@ export function planNew(pick: Pick): Plan {
  * loose files each replace the file of their name or are added.
  */
 export function planVersion(pick: Pick, base: BaseFiles): Plan {
-  const page = base.sourceEntry ?? (base.format === "markdown" ? "index.md" : base.entry);
-  const others = base.files.filter((p) => p !== page && !(base.format === "markdown" && p === base.entry)).length;
+  const page = pageOf(base);
+  const others = base.files.filter((p) => p !== page.path && p !== madePage(base)).length;
   if (!pick.fromFolder && pick.files.length === 1) {
     const { file } = pick.files[0];
     if (ZIP_RE.test(file.name)) return { action: "zip", file, bytes: file.size, problems: bodyProblems(file) };
     if (isPagePath(file.name)) {
       const problems = bodyProblems(file);
-      if (MD_RE.test(file.name) !== (base.format === "markdown")) {
-        const kind = base.format === "markdown" ? "Markdown" : "HTML";
-        problems.push(`This document is ${kind}, so its page has to be ${kind} too.`);
+      if (page.format === "design") {
+        if (!MD_RE.test(file.name)) problems.push("This is a design system, so its page has to be its DESIGN.md.");
+      } else if (MD_RE.test(file.name) !== (page.format === "markdown")) {
+        problems.push(`This document is ${FORMAT_NAME[page.format]}, so its page has to be ${FORMAT_NAME[page.format]} too.`);
       }
       return { action: "page", file, bytes: file.size, problems, keeps: others };
     }
@@ -328,7 +367,7 @@ function asMerge(files: readonly PickedFile[], base: BaseFiles): Plan {
     const name = p.slice(p.lastIndexOf("/") + 1);
     byName.set(name, [...(byName.get(name) ?? []), p]);
   }
-  const page = base.sourceEntry ?? (base.format === "markdown" ? "index.md" : base.entry);
+  const page = pageOf(base).path;
   const problems = limitProblems(files, bytesOf(files));
   const placements: Placement[] = [];
   const seen = new Set<string>();

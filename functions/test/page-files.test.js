@@ -397,7 +397,7 @@ test("dotfiles, node_modules and other junk are left out of a zip; an unsafe pat
 });
 
 test("the server leaves out and opens what the shared table says", () => {
-  const { isLeftOut, resolveEntry, stripCommonPrefix } = require("../lib/lib/bundle.js");
+  const { isLeftOut, resolveEntry, resolveNextEntry, stripCommonPrefix } = require("../lib/lib/bundle.js");
   const rules = JSON.parse(require("node:fs").readFileSync(require("node:path").join(__dirname, "fixtures", "bundle-rules.json"), "utf8"));
   for (const rel of rules.leftOut.kept) assert.equal(isLeftOut(rel), false, rel);
   for (const rel of rules.leftOut.out) assert.equal(isLeftOut(rel), true, rel);
@@ -408,5 +408,10 @@ test("the server leaves out and opens what the shared table says", () => {
     const stripped = stripCommonPrefix(c.files.map((rel) => ({ rel })));
     if (c.stripped) assert.deepEqual(stripped.map((f) => f.rel), c.stripped, c.files.join(","));
     assert.equal(resolveEntry(stripped)?.entry ?? null, c.entry, c.files.join(","));
+  }
+  assert.ok(rules.next.length > 0);
+  for (const c of rules.next) {
+    const files = c.files.map((rel) => ({ rel }));
+    assert.equal(resolveNextEntry(files, resolveEntry(files), { entry: c.page.path, format: c.page.format })?.entry ?? null, c.entry, c.why);
   }
 });

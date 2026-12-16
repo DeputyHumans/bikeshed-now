@@ -1,5 +1,5 @@
 {
-  "comment": "What a folder or a zip leaves out, which page opens first (a root DESIGN.md before anything; AGENTS.md and VOICE.md never), and what may go up on its own through an upload session. The server (lib/bundle.ts, lib/staging.ts), the CLI (cli/src/folder.mjs) and the browser (app/src/bundleInput.ts) are each held to this table (SPEC §2, §24).",
+  "comment": "What a folder or a zip leaves out, which page opens first (a root DESIGN.md before anything; AGENTS.md and VOICE.md never), which page a document's next version opens with, and what may go up on its own through an upload session. The server (lib/bundle.ts, lib/staging.ts), the CLI (cli/src/folder.mjs) and the browser (app/src/bundleInput.ts) are each held to this table (SPEC §2, §24).",
   "leftOut": {
     "kept": [
       "index.html",
@@ -164,6 +164,56 @@
         "AGENTS.md",
         "VOICE.md"
       ],
+      "entry": null
+    }
+  ],
+  "next": [
+    {
+      "why": "a Markdown document's own download: its page is the Markdown, and the HTML is made from it",
+      "page": { "path": "index.md", "format": "markdown" },
+      "files": ["index.md", "index.html", "img/a.png"],
+      "entry": "index.md"
+    },
+    {
+      "why": "the same for a page with a name of its own",
+      "page": { "path": "notes.md", "format": "markdown" },
+      "files": ["notes.md", "notes.html", "img/a.png"],
+      "entry": "notes.md"
+    },
+    {
+      "why": "a web page that keeps a DESIGN.md beside it",
+      "page": { "path": "index.html", "format": "html" },
+      "files": ["index.html", "DESIGN.md"],
+      "entry": "index.html"
+    },
+    {
+      "why": "a Markdown document that keeps a DESIGN.md beside it",
+      "page": { "path": "index.md", "format": "markdown" },
+      "files": ["index.md", "index.html", "DESIGN.md"],
+      "entry": "index.md"
+    },
+    {
+      "why": "a design system's own download",
+      "page": { "path": "DESIGN.md", "format": "design" },
+      "files": ["DESIGN.md", "VOICE.md", "index.html", "_design/design.css"],
+      "entry": "DESIGN.md"
+    },
+    {
+      "why": "another page of the document's format opens as it would in a new one",
+      "page": { "path": "report.html", "format": "html" },
+      "files": ["index.html", "report.html"],
+      "entry": "index.html"
+    },
+    {
+      "why": "without the document's page, another format is another format",
+      "page": { "path": "notes.md", "format": "markdown" },
+      "files": ["index.html", "readme.md"],
+      "entry": "index.html"
+    },
+    {
+      "why": "nothing says which page opens",
+      "page": { "path": "a.html", "format": "html" },
+      "files": ["a.html", "b.html"],
       "entry": null
     }
   ],

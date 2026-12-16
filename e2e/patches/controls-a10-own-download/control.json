@@ -1,0 +1,13 @@
+{
+  "oracle": "A10.7 a version's own download is its next version",
+  "what": "compileRevision opens a zip with what a new document would open with, so a Markdown document's own zip is read as the HTML made from its Markdown and refused",
+  "target": {
+    "spec": "e2e/specs/functional/a10-markdown.spec.mjs",
+    "case": "A10.7 a Markdown document's own zip is its next version: sent back as it came it is deduplicated, with index.md changed it is v2, still Markdown and drawn again, and without index.md it is refused",
+    "suite": "functional"
+  },
+  "stack": [],
+  "expect": {
+    "message": "^the document's own zip is taken back"
+  }
+}

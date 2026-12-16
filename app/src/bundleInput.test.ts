@@ -6,8 +6,8 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import {
-  combine, describeLeftOut, formatBytes, isLeftOut, isStageable, pickFromInput, planNew, planVersion, resolveEntry, stripCommonFolder,
-  type BaseFiles, type Pick,
+  combine, describeLeftOut, formatBytes, isLeftOut, isStageable, pickFromInput, planNew, planVersion, resolveEntry, resolveNextEntry, stripCommonFolder,
+  type BaseFiles, type NextPage, type Pick,
 } from "./bundleInput";
 
 const RULES = JSON.parse(readFileSync(join(__dirname, "..", "..", "functions", "test", "fixtures", "bundle-rules.json"), "utf8"));
@@ -33,6 +33,11 @@ describe("the deployment's rules, held to the shared table", () => {
       if (c.stripped) expect(stripped, c.files.join(",")).toEqual(c.stripped);
       expect(resolveEntry(stripped), c.files.join(",")).toBe(c.entry);
     }
+  });
+
+  it("opens a document's next version with the page the server opens it with", () => {
+    expect(RULES.next.length).toBeGreaterThan(0);
+    for (const c of RULES.next) expect(resolveNextEntry(c.files, c.page as NextPage), c.why).toBe(c.entry);
   });
 });
 
@@ -93,6 +98,20 @@ describe("planning the next version", () => {
   it("a Markdown document's HTML is made, so it cannot be replaced on its own", () => {
     const md: BaseFiles = { files: ["index.md", "index.html", "a.png"], entry: "index.html", sourceEntry: "index.md", format: "markdown" };
     expect(planVersion(loose("index.html", "a.png"), md).problems[0]).toMatch(/made from the Markdown/);
+  });
+
+  it("a Markdown document's own download, unzipped, is its next version", () => {
+    const md: BaseFiles = { files: ["index.md", "index.html", "a.png"], entry: "index.html", sourceEntry: "index.md", format: "markdown" };
+    expect(planVersion(folder("mine-v3", ["index.md", "index.html", "a.png"]), md)).toMatchObject({ action: "bundle", entry: "index.md", problems: [], drops: [] });
+    expect(planVersion(folder("site", ["index.html", "a.png"]), md).problems).toEqual(["This document is Markdown, so its next version has to be Markdown too."]);
+  });
+
+  it("a design system takes its DESIGN.md, alone or in a folder, and nothing else as its page", () => {
+    const design: BaseFiles = { files: ["DESIGN.md", "index.html", "_design/design.css"], entry: "index.html", sourceEntry: "DESIGN.md", format: "html" };
+    expect(planVersion(loose("DESIGN.md"), design)).toMatchObject({ action: "page", keeps: 1, problems: [] });
+    expect(planVersion(folder("acme", ["DESIGN.md", "VOICE.md"]), design)).toMatchObject({ action: "bundle", entry: "DESIGN.md", problems: [], drops: [] });
+    expect(planVersion(loose("page.html"), design).problems).toEqual(["This is a design system, so its page has to be its DESIGN.md."]);
+    expect(planVersion(folder("site", ["index.html", "a.css"]), design).problems).toEqual(["This is a design system, so its next version needs its DESIGN.md."]);
   });
 
   it("a folder is the whole next version, and names what it drops", () => {

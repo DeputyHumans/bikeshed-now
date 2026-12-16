@@ -1,0 +1,11 @@
+--- a/functions/src/lib/publish.ts
++++ b/functions/src/lib/publish.ts
+@@ -248,7 +248,7 @@
+   /** For an archive: whether the version will carry a design's stylesheet the archive does not bring. */
+   designed?: boolean,
+ ): CompiledBundle | Refused {
+-  if (extracted.archive) extracted = { ...extracted, ...resolveNextEntry(extracted.files, extracted, { entry: pagePath(base), format: base.format }) };
++  if (extracted.archive && false) extracted = { ...extracted, ...resolveNextEntry(extracted.files, extracted, { entry: pagePath(base), format: base.format }) };
+   if (extracted.format !== base.format) {
+     return {
+       error: `this document is ${FORMAT_NAME[base.format]}, so an update to it cannot be ${FORMAT_NAME[extracted.format]}`,
