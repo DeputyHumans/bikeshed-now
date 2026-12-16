@@ -312,10 +312,10 @@ async function ownerSuggests(ctx, owner, docId, passage) {
   return r.json.annId;
 }
 
-/** A refusal: the status and the exact body (an error sentence, or nothing at all). */
-function assertRefusal(r, want, label) {
-  assert.equal(r.status, want.status, `${label}: expected ${want.status}, got ${r.status} ${r.text.slice(0, 200)}`);
-  if (want.error !== undefined) assert.deepEqual(r.json, { error: want.error }, `${label}: the body`);
+/** A refusal: the status and the exact body (an error sentence, with `expired` where a date froze the document, or nothing at all). */
+function assertRefusal(r, { status, ...body }, label) {
+  assert.equal(r.status, status, `${label}: expected ${status}, got ${r.status} ${r.text.slice(0, 200)}`);
+  if (body.error !== undefined) assert.deepEqual(r.json, body, `${label}: the body`);
   else assert.equal(r.text, "", `${label}: an empty body`);
 }
 
@@ -720,7 +720,7 @@ cell("A2.c7.Exp-E an editor may not create a suggestion on an expired document: 
     precondition(r.status === 200, `control: before the expiry the editor's suggestion is created (${r.status})`);
   });
   const r = await w.actor.http.postJson("/suggestion", createBody(w.docId), slow);
-  assertRefusal(r, { status: 409, error: MSG.expired }, "c7 Exp-E");
+  assertRefusal(r, { status: 409, expired: true, error: MSG.expired }, "c7 Exp-E");
   assert.equal((await readCollection(target, `docs/${w.docId}/versions/v1/annotations`)).length, 1, "c7 Exp-E: only the suggestion from before the expiry exists");
 });
 
@@ -728,7 +728,7 @@ cell("A2.c7.Exp-O the owner may not create a suggestion on an expired document: 
   ctx.step("expected 409: SPEC §17 \"Writing is refused for everyone, the owner included\"");
   const w = await expiredWorld(ctx);
   const r = await w.owner.http.postJson("/suggestion", createBody(w.docId), slow);
-  assertRefusal(r, { status: 409, error: MSG.expired }, "c7 Exp-O");
+  assertRefusal(r, { status: 409, expired: true, error: MSG.expired }, "c7 Exp-O");
   assert.equal((await readCollection(target, `docs/${w.docId}/versions/v1/annotations`)).length, 0, "c7 Exp-O: no annotation was written");
 });
 
@@ -740,7 +740,7 @@ for (const who of ["O", "E"]) {
     for (const op of ["claim", "accept", "reject"]) {
       const r = await http.postJson("/suggestion", { op, docId: w.docId, versionId: "v1", annId: w.pre }, slow);
       ctx.step(`${who} ${op}: ${r.status}`);
-      assertRefusal(r, { status: 409, error: MSG.expired }, `c8 Exp-${who} ${op}`);
+      assertRefusal(r, { status: 409, expired: true, error: MSG.expired }, `c8 Exp-${who} ${op}`);
     }
     await assertUndecided(w.docId, w.pre, `c8 Exp-${who}`);
   });

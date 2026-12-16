@@ -808,6 +808,6 @@ scenario("A10.7 a Markdown document's own zip is its next version: sent back as 
   ctx.step("without index.md the files are an HTML page, which a Markdown document does not take");
   const { "index.md": _source, ...rest } = v1.files;
   const refused = await updateUpload(session.http, docId, { body: await zipBundle(rest, target), filename: "page.zip", baseVersion: "v2" });
-  assert.deepEqual({ status: refused.status, error: refused.json?.error }, { status: 400, error: "This document is Markdown, so an update to it cannot be HTML." });
+  assert.deepEqual({ status: refused.status, error: refused.json?.error }, { status: 400, error: "this document is Markdown, so an update to it cannot be HTML" });
   assert.equal((await readDoc(target, `docs/${docId}`)).currentVersion, "v2", "the refusal minted nothing");
 });

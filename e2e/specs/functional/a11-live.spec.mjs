@@ -806,9 +806,9 @@ scenario("A11.5 a suggester gets no Edit button, never touches the live log from
   await o.typeInFrame("#e2e-3", token("o"));
   await logSettled(w.docId, { min: 2 });
 
-  ctx.step("the suggester signs in and opens the document; the toolbar is complete when its Fork button shows");
+  ctx.step("the suggester signs in and opens the document; the toolbar is complete when its Share button shows (SPEC §13: a member's slot holds Share, and Fork is in ⋮)");
   await s.open(w.docId);
-  await s.page.locator('.viewer-toolbar [aria-label="Fork"]').first().waitFor({ state: "visible", timeout: 15_000 });
+  await s.page.locator('.viewer-toolbar [aria-label="Share"]').first().waitFor({ state: "visible", timeout: 15_000 });
   await o.typeInFrame("#e2e-4", token("o"));
   await eventually(async () => (await chipFor(s, w.ownerAcct.email))?.mode === "edit" || false, { timeout: 10_000, message: "the suggester sees the owner editing (presence works for them)" });
   const editButtons = await s.page.locator('.viewer-toolbar [aria-label="Edit"]').count();
