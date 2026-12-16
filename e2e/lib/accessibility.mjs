@@ -13,6 +13,8 @@ export function inspectUiInPage({ tap = 44 } = {}) {
   const label = (el) => `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ''}.${String(el.className?.baseVal ?? el.className).trim().replace(/\s+/g, '.')}`;
   const hidden = (el, visual = true) => {
     if (el.closest('[hidden], [inert], [aria-hidden="true"]')) return true;
+    // What a closed <details> holds keeps its box, laid over whatever follows it, and is never painted.
+    if (!el.checkVisibility()) return true;
     for (let p = el; p; p = p.parentElement) {
       const cs = getComputedStyle(p);
       if (cs.display === 'none' || cs.visibility !== 'visible' || Number(cs.opacity) === 0) return true;

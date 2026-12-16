@@ -159,6 +159,9 @@ const FAKE = (n, extra) => ({ uid: `fake-${n}`, email: `fake-${n}@example.com`, 
 
 // --- Following --------------------------------------------------------------
 
+/** Wide enough for two people's names beside an editor's buttons on a deck: at 1280 the second folds into "+1" (SPEC §16). */
+const TWO_NAMES = { reader: { width: 1600, height: 1000 } };
+
 scenario("A29.1 on a trusted stacked deck the reader follows the leader to their slide, and on", { tiers: ["local"], timeoutMs: CASE_MS, ...ON_STACK }, async (ctx) => {
   const { docId, leader, reader, leaderAcct } = await deckWorld(ctx);
   await pressKeys(leader, "ArrowRight", 6);
@@ -172,7 +175,7 @@ scenario("A29.1 on a trusted stacked deck the reader follows the leader to their
 });
 
 scenario("A29.2 following a tab that shares no slide says so, and leaves the deck where it is", { tiers: ["local"], timeoutMs: CASE_MS, ...ON_STACK }, async (ctx) => {
-  const { docId, reader } = await deckWorld(ctx);
+  const { docId, reader } = await deckWorld(ctx, { devices: TWO_NAMES });
   // A tab on an app from before slides were shared: a fraction, always 0 on a stacked deck.
   await writePeer(docId, "old-tab", FAKE(1, { viewport: 0 }));
   const c = reader.page.locator(".presence-bar .presence-chip", { hasText: "Fake" });
@@ -183,7 +186,7 @@ scenario("A29.2 following a tab that shares no slide says so, and leaves the dec
 });
 
 scenario("A29.3 following a leader who shares a place and no slide takes the reader to the slide holding it", { tiers: ["local"], timeoutMs: CASE_MS, ...ON_STACK }, async (ctx) => {
-  const { docId, reader } = await deckWorld(ctx);
+  const { docId, reader } = await deckWorld(ctx, { devices: TWO_NAMES });
   // A leader whose viewer did not page the deck: a place in the text, no slide.
   await writePeer(docId, "flowing-tab", FAKE(2, { viewport: 0.6, place: { a: "p-6", b: "slide-7", at: 0.2 } }));
   const c = reader.page.locator(".presence-bar .presence-chip", { hasText: "Fake" });

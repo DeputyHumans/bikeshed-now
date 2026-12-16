@@ -62,6 +62,16 @@ test('two controls in one layer may not overlap; a floating layer may cover the 
   assert.deepEqual((await inspectUi(u.page)).issues.overlap, []);
 });
 
+test('what a closed <details> holds covers nothing, though its box lies over the next control; opened over it, it does', async () => {
+  const page = (open) => `<main><details ${open}><summary>More</summary><a href="/a.zip" style="display:block;height:44px">Download</a></details><input aria-label="Name" style="display:block;margin-top:-30px;width:300px;height:40px"></main>`;
+  const boxes = () => u.page.evaluate(() => { const a = document.querySelector('a').getBoundingClientRect(); const b = document.querySelector('input').getBoundingClientRect(); return Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top); });
+  await u.page.setContent(page(''));
+  assert.ok(await boxes() > 1, 'the boxes themselves overlap, so only the closed section clears them');
+  assert.deepEqual((await inspectUi(u.page)).issues.overlap.filter((o) => o.a === 'a.'), []);
+  await u.page.setContent(page('open'));
+  assert.equal((await inspectUi(u.page)).issues.overlap.filter((o) => o.a === 'a.').length, 1);
+});
+
 test('a control past the screen or cut by a box is clipped; one inside a scroller is not', async () => {
   await u.page.setContent(html('<div style="width:600px"><button style="margin-left:380px">Sign out</button></div>'));
   assert.equal((await inspectUi(u.page)).issues.clipped[0]?.by, 'the viewport', 'negative: an action off the edge of the screen');
