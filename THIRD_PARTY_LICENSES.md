@@ -156,6 +156,8 @@ Derivatives of upstream faces under the **SIL Open Font License 1.1**, each take
 | Lido | Bikeshed Lido Text (roman, italic; 400–700) | Wix Madefor Text, version 3.100 | © 2023 The Wix Madefor Project Authors | none |
 | Cut Beet | Bikeshed Cut Beet Display (800) | Sansita, version 1.006 | © 2016 The Sansita Project Authors | none |
 | Cut Beet | Bikeshed Cut Beet Text (roman, italic; 400–700) | Familjen Grotesk, version 2.002 | © 2021 The Familjen Grotesk Project Authors | none |
+| Vitrine | Bikeshed Vitrine Display (600) | Mona Sans, version 2.000 | © 2022 The Mona Sans Project Authors | "Mona" |
+| Vitrine | Bikeshed Vitrine Text (roman, italic; 400–700) | Mona Sans, version 2.000 | © 2022 The Mona Sans Project Authors | "Mona" |
 
 Where the upstream declares a Reserved Font Name, the OFL forbids a modified version to carry it; where it declares none, the rename is made for the same reason as Bikeshed Sans's. Each design's `fonts/OFL.txt` names the exact upstream files, the changes and the `tools/build-font.py` command that rebuilds each file byte for byte, followed by the upstream licence verbatim. **The OFL applies to the font files only** — it does not extend to the designs or any other part of this work.
 

@@ -422,6 +422,16 @@ content/designs/navigation-and-motion/endpaper/bundle/fonts/endpaper-text.woff2
 content/designs/navigation-and-motion/lido/bundle/fonts/lido-display.woff2
 content/designs/navigation-and-motion/lido/bundle/fonts/lido-text-italic.woff2
 content/designs/navigation-and-motion/lido/bundle/fonts/lido-text.woff2
+content/designs/navigation-and-motion/vitrine/bundle/assets/agate.webp
+content/designs/navigation-and-motion/vitrine/bundle/assets/ammonite-soft.webp
+content/designs/navigation-and-motion/vitrine/bundle/assets/ammonite.webp
+content/designs/navigation-and-motion/vitrine/bundle/assets/dome-light.webp
+content/designs/navigation-and-motion/vitrine/bundle/assets/dome-shadow.webp
+content/designs/navigation-and-motion/vitrine/bundle/assets/malachite.webp
+content/designs/navigation-and-motion/vitrine/bundle/assets/petrified-wood.webp
+content/designs/navigation-and-motion/vitrine/bundle/fonts/vitrine-display.woff2
+content/designs/navigation-and-motion/vitrine/bundle/fonts/vitrine-text-italic.woff2
+content/designs/navigation-and-motion/vitrine/bundle/fonts/vitrine-text.woff2
 docs/assets/github-app/logo.png
 docs/assets/readme/comment-thread.png
 docs/assets/readme/deck.png

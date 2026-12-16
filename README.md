@@ -81,7 +81,7 @@ It is for anything written for other people to read carefully: a plan, a spec, a
 
 Start from a template instead of a blank page: a deck for a pitch, a sales call or an all-hands, meeting notes your agent writes from a transcript, an invoice, a proposal, a plan or a report, and social posts and app screens that download as images at their exact size. Each template tells your agent what to ask you first, and never to make anything up about you, your clients or your numbers. Two of the meeting notes go further: one reads what lay beneath the words, and one checks every claim a decision could rest on.
 
-Dress any document in a design system: its colours, type, logo and voice, the same on screen, on a slide and on paper. Pick one of 65 built-in designs, in eleven families from quiet and classic to playful and experimental, or ask your agent to make one from your website. Each design's page shows it at work: a landing page, a dashboard, a phone app, social posts, an email and printed documents. Set it on a folder, and everything filed there wears it.
+Dress any document in a design system: its colours, type, logo and voice, the same on screen, on a slide and on paper. Pick one of 66 built-in designs, in eleven families from quiet and classic to playful and experimental, or ask your agent to make one from your website. Each design's page shows it at work: a landing page, a dashboard, a phone app, social posts, an email and printed documents. Set it on a folder, and everything filed there wears it.
 
 Browse both without an account, at [bikeshed.now/templates](https://bikeshed.now/templates) and [bikeshed.now/designs](https://bikeshed.now/designs).
 

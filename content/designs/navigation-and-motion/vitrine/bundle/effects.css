@@ -1,0 +1,57 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Vitrine's effects (SPEC §25):
+   - every cover is slate lit from its top left, the light falling away toward the foot (`--gradient-brand`,
+     `--gradient-accent`);
+   - five chambers of a fossil shell sit in a cover's top-right corner (`--pattern`), and the shell unrolled,
+     chamber after chamber, runs under a title (`--ornament`);
+   - the desk under every sheet is lit from the same corner (`--gradient-surface`);
+   - a card casts one soft shade on the case floor;
+   - a section fades in once, where it stands. */
+
+:root {
+  --shadow-1: 0 1px 2px rgb(11 17 16 / 0.1), 0 6px 16px -4px rgb(11 17 16 / 0.12);
+  --shadow-2: 0 1px 2px rgb(11 17 16 / 0.12), 0 12px 24px -6px rgb(11 17 16 / 0.18);
+  --shadow-3: 0 2px 3px rgb(11 17 16 / 0.24), 0 24px 48px -12px rgb(11 17 16 / 0.4);
+
+  --rule-weight: 1px;
+  --rule-style: solid;
+  --display-case: none;
+  --initial-letter: normal;
+
+  --gradient-brand: linear-gradient(168deg, #2d463c 0%, #10271f 46%, #081610 100%);
+  --gradient-accent: linear-gradient(168deg, #2d463c 0%, #10271f 46%, #081610 100%);
+  --gradient-surface: linear-gradient(168deg, #e1e9e5 0%, var(--color-surface-variant) 60%);
+  --surface-raised: #f6f9f7;
+
+  --logo: url("logo/vitrine.svg");
+  --logo-dark: url("graphics/vitrine-dark.svg");
+  --logo-on-primary: url("graphics/vitrine-on-primary.svg");
+  --pattern: url("graphics/chambers-corner.svg");
+  --ornament: url("graphics/seam.svg");
+
+  --motion-enter: bs-lights-up 400ms cubic-bezier(0.2, 0, 0.2, 1) both;
+  --motion-ambient: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --shadow-1: 0 1px 2px rgb(0 0 0 / 0.5), 0 6px 16px -4px rgb(0 0 0 / 0.4);
+    --shadow-2: 0 1px 2px rgb(0 0 0 / 0.5), 0 12px 24px -6px rgb(0 0 0 / 0.5);
+    --shadow-3: 0 2px 3px rgb(0 0 0 / 0.5), 0 24px 48px -12px rgb(0 0 0 / 0.7);
+
+    --gradient-brand: linear-gradient(168deg, #233b31 0%, #0c2119 46%, #06110c 100%);
+    --gradient-accent: linear-gradient(168deg, #233b31 0%, #0c2119 46%, #06110c 100%);
+    --gradient-surface: linear-gradient(168deg, #16201c 0%, #0a100e 60%);
+    --surface-raised: #19231f;
+
+    --logo: url("graphics/vitrine-dark.svg");
+    --pattern: url("graphics/chambers-corner-dark.svg");
+    --ornament: url("graphics/seam-dark.svg");
+  }
+}
+
+/* A section comes up like the light in a case: it does not move */
+@keyframes bs-lights-up {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}

@@ -1,0 +1,83 @@
+/* SPDX-License-Identifier: Apache-2.0
+   The layout of Vitrine's poster and nothing else: the words on its cover, its rooms and its foot. The components have
+   stylesheets of their own in components/. */
+
+html { scroll-behavior: smooth; scroll-padding-top: 24px; }
+body { margin: 0; background: var(--color-surface); color: var(--color-on-surface); font: var(--type-body-md); -webkit-text-size-adjust: 100%; }
+h1, h2, h3 { margin: 0; text-wrap: balance; }
+p { margin: 0; text-wrap: pretty; }
+code { font: inherit; font-weight: 600; overflow-wrap: anywhere; }
+:focus-visible { outline: 3px solid var(--color-primary); outline-offset: 3px; }
+
+.button { display: inline-flex; align-items: center; box-sizing: border-box; min-height: 52px; padding: 0 28px; border: 0; border-radius: var(--radius-full); background: var(--color-primary); color: var(--color-on-primary); font: var(--type-label-lg); text-decoration: none; cursor: pointer; }
+.button:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px; }
+
+/* The cover: words on slate at the left, the fossil lit at the right */
+.museum { position: absolute; top: 34px; left: var(--case-edge); display: flex; align-items: center; gap: 12px; font: var(--type-title-md); }
+.mark { width: 36px; height: 36px; background: var(--logo-on-primary) center / contain no-repeat; }
+.cover-words { position: absolute; inset: auto var(--case-edge) clamp(32px, 8vh, 72px); pointer-events: none; }
+.cover-words > * { max-width: 440px; }
+.cover-words a { pointer-events: auto; }
+.cover-words .case-label { position: absolute; right: 0; bottom: 0; }
+.cover-words h1 { font: var(--type-display-lg); font-size: clamp(72px, 12.4vw, 184px); line-height: 0.88; letter-spacing: -0.03em; }
+.cover-words .cover-lead { max-width: 21em; margin: 20px 0 24px; font: var(--type-body-lg); }
+.case .button { background: var(--color-on-band); color: var(--color-band); }
+.case :focus-visible { outline-color: var(--color-on-band); }
+
+/* The rooms slide up over the case, which stays where it is */
+.room { position: relative; z-index: 1; box-sizing: border-box; display: grid; gap: var(--spacing-xl); padding: clamp(72px, 9vw, 120px) max(24px, calc(50% - 560px)); background: var(--color-surface); }
+.room.tinted { background: var(--color-surface-variant); }
+.room-words { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--spacing-md) var(--spacing-xl); align-items: end; }
+.room h2 { font: var(--type-display-lg); letter-spacing: var(--tracking-display-lg); }
+.room-words p { max-width: 30em; } /* and so clear of the menu, which stays in its corner as the page goes by */
+.built { color: var(--color-on-surface-variant); font: var(--type-body-sm); }
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--spacing-xl); }
+
+/* The glass in three stills, then what it does without a script, with one, and at rest */
+.stills { display: grid; grid-template-columns: repeat(3, minmax(0, 320px)); justify-content: space-between; gap: var(--spacing-lg); margin: 0; padding: 0; list-style: none; }
+.stills p { max-width: 300px; margin-top: var(--spacing-md); font: var(--type-body-sm); }
+.stills b { display: block; font: var(--type-title-md); }
+.stills .glass { cursor: default; transition: none; }
+.still-word { position: absolute; inset: 0 0 auto auto; display: grid; place-items: center; width: 128px; height: 56px; }
+.still-list { position: absolute; inset: 64px 28px auto; display: grid; }
+.still-list span { padding: 10px 0; border-top: 1px solid rgb(255 253 244 / 0.24); font: var(--type-headline-sm); }
+.facts { display: grid; grid-template-columns: repeat(3, minmax(0, 320px)); justify-content: space-between; gap: var(--spacing-lg); margin: 0; padding: 0; list-style: none; text-wrap: pretty; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 24px; }
+
+/* The drawers: what is in each, two to a row */
+.drawers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--spacing-xl); margin: 0; }
+.drawers div { padding: 20px 0; border-top: var(--rule-weight) var(--rule-style) var(--color-on-surface); }
+.drawers dt { font: var(--type-title-md); }
+.drawers dd { max-width: 34em; margin: 4px 0 0; text-wrap: pretty; }
+
+.foot { position: relative; z-index: 1; padding: 64px max(24px, calc(50% - 560px)) 72px; background: var(--gradient-brand); color: var(--color-on-band); }
+.foot p { max-width: 36em; }
+
+@media (max-width: 899px) {
+  .room-words, .pair, .facts, .drawers { grid-template-columns: minmax(0, 1fr); }
+  .room h2 { font: var(--type-display-sm); letter-spacing: var(--tracking-display-sm); }
+  .stills { grid-template-columns: minmax(0, 1fr); }
+  .stills li { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: var(--spacing-lg); align-items: end; }
+  .cover-words { bottom: 32px; }
+}
+@media (max-width: 700px) {
+  .museum { max-width: calc(100% - 2 * var(--case-edge) - 144px); min-height: 56px; top: 24px; font: var(--type-title-sm); line-height: 1.2; }
+  .cover-words h1 { font-size: clamp(72px, 23vw, 104px); }
+  .cover-words .case-label { inset: 2px 0 auto auto; }
+  .cover-words .cover-lead { margin: 14px 0 20px; font: var(--type-body-md); }
+  .room { gap: var(--spacing-lg); padding-inline: 20px; }
+  .foot { padding-inline: 20px; }
+  .stills li { grid-template-columns: minmax(0, 320px); gap: 0; }
+  html { scroll-padding-top: 96px; } /* below the menu, which keeps its corner */
+}
+/* The name in two lines, so that the shell can come up under the menu beside it */
+@media (max-width: 480px) { .museum { max-width: 142px; } }
+@media (prefers-color-scheme: dark) { .case .button { color: var(--color-on-primary); } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+@media print {
+  .room { padding-block: 32px; }
+  .room-words { break-after: avoid; }
+  .stills li, .drawers div { break-inside: avoid; }
+  .foot { print-color-adjust: exact; -webkit-print-color-adjust: exact; break-inside: avoid; }
+  .button { display: none; }
+}

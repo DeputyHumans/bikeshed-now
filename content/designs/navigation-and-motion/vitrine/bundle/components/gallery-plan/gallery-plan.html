@@ -1,0 +1,30 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- A gallery plan on a page of its own: copy the section, with gallery-plan.css, and redraw the rooms. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gallery plan</title>
+<link rel="stylesheet" href="../../_design/design.css">
+<link rel="stylesheet" href="gallery-plan.css">
+<style>
+  body { box-sizing: border-box; margin: 0; padding: 32px; background: var(--color-surface); color: var(--color-on-surface); font: var(--type-body-md); }
+  h1, h2, h3 { text-wrap: balance; }
+  p { text-wrap: pretty; }
+</style>
+</head>
+<body>
+<section class="plan">
+  <div class="plan-floors"><figure><svg viewBox="6 6 308 268" role="img" aria-label="First floor. The list beside the plan names each room."><path class="plan-wall" d="M8 8H312V272H8Z"/><rect class="plan-room is-fossils" x="16" y="16" width="176" height="152" rx="4"/><rect class="plan-room is-minerals" x="200" y="16" width="104" height="152" rx="4"/><rect class="plan-room" x="200" y="176" width="104" height="88" rx="4"/><text class="plan-number" x="104" y="92">1</text><text class="plan-number" x="252" y="92">2</text><text class="plan-number" x="252" y="220">3</text><rect class="plan-lift" x="152" y="176" width="40" height="40" rx="4"/><path class="plan-arrows" d="M160 199l5-7 5 7zM174 193l5 7 5-7z"/><path class="plan-door" d="M56 272h64"/><circle class="plan-here" cx="88" cy="234" r="9"/><path class="plan-way" d="M88 217V174"/></svg><figcaption>First floor</figcaption></figure><figure><svg viewBox="6 6 308 268" role="img" aria-label="Second floor. The list beside the plan names each room."><path class="plan-wall" d="M8 8H312V272H8Z"/><rect class="plan-room" x="16" y="16" width="128" height="248" rx="4"/><rect class="plan-room" x="152" y="16" width="152" height="152" rx="4"/><rect class="plan-room" x="200" y="176" width="104" height="88" rx="4"/><text class="plan-number" x="80" y="140">4</text><text class="plan-number" x="228" y="92">5</text><text class="plan-number" x="252" y="220">6</text><rect class="plan-lift" x="152" y="176" width="40" height="40" rx="4"/><path class="plan-arrows" d="M160 199l5-7 5 7zM174 193l5 7 5-7z"/></svg><figcaption>Second floor</figcaption></figure><ul class="plan-signs"><li><svg viewBox="0 0 24 24" aria-hidden="true"><circle class="plan-here" cx="12" cy="12" r="8"/></svg> You are here</li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path class="plan-way" d="M12 21V2"/></svg> The way to the ammonite</li><li><svg viewBox="0 0 24 24" aria-hidden="true"><rect class="plan-lift" x="1" y="1" width="22" height="22" rx="3"/><path class="plan-arrows" d="M3.5 14.5l4-6 4 6zM12.5 9.5l4 6 4-6z"/></svg> Elevator</li></ul></div>
+  <ol class="plan-key">
+    <li><b>Fossils</b> <span>The ammonite is in case 4</span></li>
+    <li><b>Minerals</b> <span>Twelve cases, lit from above</span></li>
+    <li><b>Shop</b> <span>Beside the elevator</span></li>
+    <li><b>Birds</b> <span>Every species seen in the county</span></li>
+    <li><b>The deep sea</b> <span>Kept dark; give your eyes a minute</span></li>
+    <li><b>Workroom</b> <span>Bring something you found, Saturdays from 10 am</span></li>
+  </ol>
+</section>
+</body>
+</html>

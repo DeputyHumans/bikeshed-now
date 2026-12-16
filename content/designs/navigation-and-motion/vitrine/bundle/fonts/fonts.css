@@ -1,0 +1,23 @@
+/* SPDX-License-Identifier: Apache-2.0
+ * Bikeshed Vitrine Display and Text, renamed subsets of Mona Sans. OFL 1.1: see OFL.txt. */
+
+@font-face {
+  font-family: "Bikeshed Vitrine Display";
+  src: url("vitrine-display.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Vitrine Text";
+  src: url("vitrine-text.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Vitrine Text";
+  src: url("vitrine-text-italic.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: italic;
+}

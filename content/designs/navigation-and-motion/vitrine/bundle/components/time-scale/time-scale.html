@@ -1,0 +1,29 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- A time scale on a page of its own: copy the section, with time-scale.css and the two pictures it cuts its bars from. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Time scale</title>
+<link rel="stylesheet" href="../../_design/design.css">
+<link rel="stylesheet" href="time-scale.css">
+<style>
+  body { box-sizing: border-box; margin: 0; padding: 32px; background: var(--color-surface); color: var(--color-on-surface); font: var(--type-body-md); }
+  h1, h2, h3 { text-wrap: balance; }
+  p { text-wrap: pretty; }
+</style>
+</head>
+<body>
+<section class="time">
+  <ol class="time-lives">
+    <li style="--start: 24.07%; --end: 87.78%"><p><b>Ammonites and their kin</b> about 410 to 66 million years ago</p><span class="time-bar is-ammonite" aria-hidden="true"></span></li>
+    <li style="--start: 42.59%; --end: 100.00%"><p><b>Trees with cones</b> about 310 million years ago to today</p><span class="time-bar is-wood" aria-hidden="true"></span></li>
+    <li style="--start: 57.41%; --end: 100.00%"><p><b>Dinosaurs, birds included</b> about 230 million years ago to today</p><span class="time-bar" aria-hidden="true"></span></li>
+    <li style="--start: 75.93%; --end: 100.00%"><p><b>Flowers</b> about 130 million years ago to today</p><span class="time-bar" aria-hidden="true"></span></li>
+    <li style="--start: 99.78%; --end: 100.00%"><p><b>People</b> about 300,000 years ago to today: the last line on the right, drawn four times too wide so that you can see it</p><span class="time-bar is-people" aria-hidden="true"></span></li>
+  </ol>
+  <ul class="time-axis" aria-label="Millions of years ago"><li style="--start: 7.41%">500</li><li style="--start: 25.93%">400</li><li style="--start: 44.44%">300</li><li style="--start: 62.96%">200</li><li style="--start: 81.48%">100</li><li style="--start: 100.00%">Today</li></ul>
+</section>
+</body>
+</html>

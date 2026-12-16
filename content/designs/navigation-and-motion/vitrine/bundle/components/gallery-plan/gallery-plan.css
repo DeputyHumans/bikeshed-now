@@ -1,0 +1,32 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Vitrine's gallery plan: the floors side by side, a number in each room, and a list that says what the numbers are. The dot
+   is where you stand, at the front door, and the signs below the plan say so. Link _design/design.css before this file. */
+
+.plan { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: var(--spacing-lg) var(--spacing-xl); align-items: start; }
+.plan-floors { display: grid; grid-template-columns: 1fr 1fr; gap: var(--spacing-md); }
+.plan figure { margin: 0; }
+.plan svg { display: block; width: 100%; height: auto; }
+.plan figcaption { margin-top: 8px; font: var(--type-label-md); }
+.plan-wall { fill: var(--surface-raised); stroke: var(--color-on-surface); stroke-width: 4; }
+.plan-room { fill: var(--color-surface-variant); }
+.plan-room.is-fossils { fill: var(--color-secondary); }
+.plan-room.is-minerals { fill: var(--color-primary); }
+.plan-number { fill: var(--color-on-surface); font: var(--type-headline-md); text-anchor: middle; dominant-baseline: central; }
+.plan-room.is-fossils ~ .plan-number:nth-of-type(1) { fill: var(--color-on-secondary); }
+.plan-room.is-minerals ~ .plan-number:nth-of-type(2) { fill: var(--color-on-primary); }
+.plan-door { fill: none; stroke: var(--surface-raised); stroke-width: 6; }
+.plan-lift { fill: none; stroke: var(--color-on-surface); stroke-width: 2; }
+.plan-arrows { fill: var(--color-on-surface); }
+.plan-here { fill: var(--color-on-surface); }
+.plan-way { fill: none; stroke: var(--color-on-surface); stroke-width: 3; stroke-dasharray: 2 6; stroke-linecap: round; }
+.plan-signs { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 0; padding: 0; list-style: none; font: var(--type-body-sm); }
+.plan-signs li { display: flex; align-items: center; gap: 8px; }
+.plan-signs svg { width: 24px; height: 24px; }
+.plan-key { display: grid; margin: 0; padding: 0; list-style: none; counter-reset: room; }
+.plan-key li { display: grid; grid-template-columns: 40px minmax(0, 1fr); padding: 12px 0; border-top: 1px solid var(--color-outline); counter-increment: room; }
+.plan-key li::before { content: counter(room); grid-row: span 2; font: var(--type-headline-sm); color: var(--color-primary); }
+.plan-key b { font: var(--type-title-md); }
+.plan-key span { color: var(--color-on-surface-variant); font: var(--type-body-sm); text-wrap: pretty; }
+@media (max-width: 800px) { .plan { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 480px) { .plan-number { font: var(--type-display-sm); } }
+@media print { .plan { break-inside: avoid; } .plan svg { print-color-adjust: exact; -webkit-print-color-adjust: exact; } }

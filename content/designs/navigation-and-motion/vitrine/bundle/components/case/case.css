@@ -1,0 +1,158 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Vitrine's case: one object on slate, and a glass loupe that glides over it once and then goes where you point. It needs
+   no script. The case keeps still while the page slides up over it, so the glass of components/navigation, which draws this
+   picture again, always bends what is really behind it. Link _design/design.css before this file. */
+
+@property --loupe-x { syntax: "<number>"; inherits: true; initial-value: 0.3252; }
+@property --loupe-y { syntax: "<number>"; inherits: true; initial-value: 0.6474; }
+
+/* Where the object lies. Another object needs its own two pictures, the sharp one and a small, dark, blurred copy. */
+:root, .case-still {
+  --case-width: 100vw;
+  --case-height: clamp(600px, 100vh, 860px);
+  --case-edge: clamp(20px, 5vw, 64px);
+  --case-size: min(calc(clamp(600px, 100vh, 860px) * 1.34), calc((100vw - 528px) * 1.37)); /* as tall as the case allows, and clear of the words */
+  --case-off: 0.1; /* the share of the object past the right-hand edge */
+  --case-top: min(calc((var(--case-height) - var(--case-size)) / 2), calc(71px + var(--case-edge) * 0.64 - var(--case-size) * 0.265)); /* in the middle, or high enough to lie under the menu */
+}
+:root, .case-still, .glass, .case {
+  --case-place: right calc(var(--case-size) * var(--case-off) * -1) top var(--case-top) / var(--case-size) var(--case-size) no-repeat;
+  --case-ground: linear-gradient(168deg, #33473f, #12241d 56%, #07100c);
+  --case-scene: url("../../assets/ammonite.webp") var(--case-place), var(--case-ground);
+  --case-soft: url("../../assets/ammonite-soft.webp") var(--case-place), linear-gradient(168deg, #111a16, #060d0a 56%, #030604);
+}
+@media (max-width: 899px) {
+  :root { --case-size: min(142vw, calc((clamp(600px, 100vh, 860px) - 301px) * 1.24)); --case-off: 0.3; --case-top: calc(var(--case-size) * -0.05); }
+}
+
+.case { position: sticky; top: min(0px, calc(100vh - var(--case-height))); box-sizing: border-box; height: var(--case-height); overflow: hidden; background: var(--case-scene); color: var(--color-on-band); }
+.case-object { position: absolute; right: calc(var(--case-size) * var(--case-off) * -1); top: var(--case-top); width: var(--case-size); height: var(--case-size); }
+
+/* The loupe: a dome of glass. Each ring is the object again, as much larger as glass of this shape makes it at that distance
+   from the middle, so the bend runs on from ring to ring. */
+.loupe {
+  --loupe-r: calc(var(--case-size) * 0.131);
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: calc(var(--loupe-r) * 2);
+  height: calc(var(--loupe-r) * 2);
+  pointer-events: none;
+  transform: translate(calc(var(--loupe-x) * var(--case-size) - var(--loupe-r)), calc(var(--loupe-y) * var(--case-size) - var(--loupe-r)));
+  transition: --loupe-x 1.1s cubic-bezier(0.22, 0.8, 0.3, 1), --loupe-y 1.1s cubic-bezier(0.22, 0.8, 0.3, 1), opacity 300ms;
+  animation: loupe-grow 4.8s linear backwards;
+}
+.loupe > span { position: absolute; inset: 0; }
+.loupe > .loupe-shadow { inset: -25%; background: url("../../assets/dome-shadow.webp") center / 100% 100%; }
+.loupe-light { background: url("../../assets/dome-light.webp") center / 100% 100%; }
+.loupe-lens { clip-path: circle(49.8%); }
+.loupe-lens::before, .loupe-lens i::before { content: ""; position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.loupe-lens::before { width: var(--case-width); height: var(--case-height); background: var(--case-ground); transform: translate(calc(var(--case-size) * (1 - var(--case-off) - var(--loupe-x)) - var(--case-width) + var(--loupe-r)), calc(var(--loupe-r) - var(--loupe-y) * var(--case-size) - var(--case-top))); }
+.loupe-lens i { position: absolute; inset: 0; clip-path: circle(var(--ring)); }
+.loupe-lens i::before { width: var(--case-size); height: var(--case-size); background: url("../../assets/ammonite.webp") 0 0 / 100% 100%; transform: translate(var(--loupe-r), var(--loupe-r)) scale(var(--larger)) translate(calc(var(--loupe-x) * var(--case-size) * -1), calc(var(--loupe-y) * var(--case-size) * -1)); }
+.loupe-lens i:nth-child(1) { --ring: 50.0%; --larger: 1.4301; }
+.loupe-lens i:nth-child(2) { --ring: 49.6%; --larger: 1.4416; }
+.loupe-lens i:nth-child(3) { --ring: 49.2%; --larger: 1.4518; }
+.loupe-lens i:nth-child(4) { --ring: 48.8%; --larger: 1.4610; }
+.loupe-lens i:nth-child(5) { --ring: 48.4%; --larger: 1.4714; }
+.loupe-lens i:nth-child(6) { --ring: 47.8%; --larger: 1.4824; }
+.loupe-lens i:nth-child(7) { --ring: 47.2%; --larger: 1.4937; }
+.loupe-lens i:nth-child(8) { --ring: 46.4%; --larger: 1.5049; }
+.loupe-lens i:nth-child(9) { --ring: 45.6%; --larger: 1.5158; }
+.loupe-lens i:nth-child(10) { --ring: 44.6%; --larger: 1.5272; }
+.loupe-lens i:nth-child(11) { --ring: 43.4%; --larger: 1.5386; }
+.loupe-lens i:nth-child(12) { --ring: 42.0%; --larger: 1.5502; }
+.loupe-lens i:nth-child(13) { --ring: 40.2%; --larger: 1.5626; }
+.loupe-lens i:nth-child(14) { --ring: 37.8%; --larger: 1.5757; }
+.loupe-lens i:nth-child(15) { --ring: 34.4%; --larger: 1.5900; }
+.loupe-lens i:nth-child(16) { --ring: 29.0%; --larger: 1.6075; }
+.loupe-lens i:nth-child(17) { --ring: 16.2%; --larger: 1.6187; }
+
+/* From the first turn outward, the order the animal grew it: one pass, under five seconds, and it stays where it stops */
+@keyframes loupe-grow {
+  0% { --loupe-x: 0.4371; --loupe-y: 0.5000; }
+  2.5% { --loupe-x: 0.4369; --loupe-y: 0.4986; }
+  5% { --loupe-x: 0.4367; --loupe-y: 0.4945; }
+  7.5% { --loupe-x: 0.4369; --loupe-y: 0.4878; }
+  10% { --loupe-x: 0.4383; --loupe-y: 0.4787; }
+  12.5% { --loupe-x: 0.4419; --loupe-y: 0.4675; }
+  15% { --loupe-x: 0.4489; --loupe-y: 0.4551; }
+  17.5% { --loupe-x: 0.4601; --loupe-y: 0.4426; }
+  20% { --loupe-x: 0.4762; --loupe-y: 0.4321; }
+  22.5% { --loupe-x: 0.4971; --loupe-y: 0.4257; }
+  25% { --loupe-x: 0.5215; --loupe-y: 0.4261; }
+  27.5% { --loupe-x: 0.5470; --loupe-y: 0.4353; }
+  30% { --loupe-x: 0.5696; --loupe-y: 0.4545; }
+  32.5% { --loupe-x: 0.5850; --loupe-y: 0.4831; }
+  35% { --loupe-x: 0.5887; --loupe-y: 0.5181; }
+  37.5% { --loupe-x: 0.5774; --loupe-y: 0.5545; }
+  40% { --loupe-x: 0.5506; --loupe-y: 0.5852; }
+  42.5% { --loupe-x: 0.5108; --loupe-y: 0.6033; }
+  45% { --loupe-x: 0.4643; --loupe-y: 0.6029; }
+  47.5% { --loupe-x: 0.4199; --loupe-y: 0.5816; }
+  50% { --loupe-x: 0.3873; --loupe-y: 0.5412; }
+  52.5% { --loupe-x: 0.3746; --loupe-y: 0.4881; }
+  55% { --loupe-x: 0.3864; --loupe-y: 0.4324; }
+  57.5% { --loupe-x: 0.4222; --loupe-y: 0.3853; }
+  60% { --loupe-x: 0.4762; --loupe-y: 0.3568; }
+  62.5% { --loupe-x: 0.5387; --loupe-y: 0.3530; }
+  65% { --loupe-x: 0.5986; --loupe-y: 0.3752; }
+  67.5% { --loupe-x: 0.6454; --loupe-y: 0.4198; }
+  70% { --loupe-x: 0.6718; --loupe-y: 0.4789; }
+  72.5% { --loupe-x: 0.6748; --loupe-y: 0.5432; }
+  75% { --loupe-x: 0.6556; --loupe-y: 0.6035; }
+  77.5% { --loupe-x: 0.6189; --loupe-y: 0.6528; }
+  80% { --loupe-x: 0.5712; --loupe-y: 0.6869; }
+  82.5% { --loupe-x: 0.5191; --loupe-y: 0.7051; }
+  85% { --loupe-x: 0.4685; --loupe-y: 0.7091; }
+  87.5% { --loupe-x: 0.4237; --loupe-y: 0.7025; }
+  90% { --loupe-x: 0.3870; --loupe-y: 0.6894; }
+  92.5% { --loupe-x: 0.3591; --loupe-y: 0.6742; }
+  95% { --loupe-x: 0.3400; --loupe-y: 0.6604; }
+  97.5% { --loupe-x: 0.3289; --loupe-y: 0.6509; }
+}
+
+/* Where you point, with no script: a net of 49 places over the object, each sending the loupe to itself */
+.case-object > i { position: absolute; width: 14.286%; height: 14.286%; }
+.case-object > i:nth-child(7n + 1) { left: 0.00%; }
+.case-object > i:nth-child(7n + 2) { left: 14.29%; }
+.case-object > i:nth-child(7n + 3) { left: 28.57%; }
+.case-object > i:nth-child(7n + 4) { left: 42.86%; }
+.case-object > i:nth-child(7n + 5) { left: 57.14%; }
+.case-object > i:nth-child(7n + 6) { left: 71.43%; }
+.case-object > i:nth-child(7n + 7) { left: 85.71%; }
+.case-object > i:nth-child(n + 1) { top: 0.00%; }
+.case-object > i:nth-child(n + 8) { top: 14.29%; }
+.case-object > i:nth-child(n + 15) { top: 28.57%; }
+.case-object > i:nth-child(n + 22) { top: 42.86%; }
+.case-object > i:nth-child(n + 29) { top: 57.14%; }
+.case-object > i:nth-child(n + 36) { top: 71.43%; }
+.case-object > i:nth-child(n + 43) { top: 85.71%; }
+.case-object > i:nth-child(7n + 1):hover ~ .loupe { --loupe-x: 0.071; }
+.case-object > i:nth-child(7n + 2):hover ~ .loupe { --loupe-x: 0.214; }
+.case-object > i:nth-child(7n + 3):hover ~ .loupe { --loupe-x: 0.357; }
+.case-object > i:nth-child(7n + 4):hover ~ .loupe { --loupe-x: 0.500; }
+.case-object > i:nth-child(7n + 5):hover ~ .loupe { --loupe-x: 0.643; }
+.case-object > i:nth-child(7n + 6):hover ~ .loupe { --loupe-x: 0.786; }
+.case-object > i:nth-child(7n + 7):hover ~ .loupe { --loupe-x: 0.929; }
+.case-object > i:nth-child(n + 1):nth-child(-n + 7):hover ~ .loupe { --loupe-y: 0.071; }
+.case-object > i:nth-child(n + 8):nth-child(-n + 14):hover ~ .loupe { --loupe-y: 0.214; }
+.case-object > i:nth-child(n + 15):nth-child(-n + 21):hover ~ .loupe { --loupe-y: 0.357; }
+.case-object > i:nth-child(n + 22):nth-child(-n + 28):hover ~ .loupe { --loupe-y: 0.500; }
+.case-object > i:nth-child(n + 29):nth-child(-n + 35):hover ~ .loupe { --loupe-y: 0.643; }
+.case-object > i:nth-child(n + 36):nth-child(-n + 42):hover ~ .loupe { --loupe-y: 0.786; }
+.case-object > i:nth-child(n + 43):nth-child(-n + 49):hover ~ .loupe { --loupe-y: 0.929; }
+
+/* What the object is, and where to find it; a page puts it where the slate is empty */
+.case-label { margin: 0; font: var(--type-label-md); text-align: right; }
+.case-label b { display: block; font: var(--type-title-md); }
+
+/* A small case, for showing the glass at work in a page */
+.case-still { --case-width: 320px; --case-height: 300px; --case-size: 400px; --case-off: 0.2; --case-top: -50px; --case-edge: 16px; position: relative; width: 100%; max-width: 320px; height: 300px; overflow: hidden; border-radius: var(--radius-md); background: var(--case-scene); }
+
+@media (prefers-reduced-motion: reduce) { .loupe { animation: none; transition: none; } }
+@media print {
+  .case { position: relative; top: 0; break-inside: avoid; }
+  .loupe { animation: none; }
+  .case, .case *, .case-still, .case-still * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+}

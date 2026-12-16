@@ -1,0 +1,73 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Vitrine's menu on a page of its own: copy the button and the nav, with menu.css and menu.js, over the case from components/case. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Menu</title>
+<link rel="stylesheet" href="../../_design/design.css">
+<link rel="stylesheet" href="../case/case.css">
+<link rel="stylesheet" href="menu.css">
+<style>
+  body { box-sizing: border-box; margin: 0;  background: var(--color-surface); color: var(--color-on-surface); font: var(--type-body-md); }
+  h1, h2, h3 { text-wrap: balance; }
+  p { text-wrap: pretty; }
+  .try { position: absolute; left: var(--case-edge); bottom: 40px; max-width: 15em; margin: 0; font: var(--type-headline-md); } .case-label { position: absolute; right: var(--case-edge); bottom: 40px; }
+</style>
+</head>
+<body>
+<button class="glass glass-button" type="button" popovertarget="menu"><span class="glass-bend" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><span class="glass-frost"></span><b></b></span>Menu</button>
+
+<nav class="glass glass-card glass-menu" id="menu" popover aria-label="Menu" data-word="Menu">
+  <span class="glass-bend" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><span class="glass-frost"></span><b></b></span>
+  <div class="glass-inside">
+    <button class="glass-close" type="button" popovertarget="menu" popovertargetaction="hide">Close</button>
+    <div class="glass-scroll">
+      <ul class="glass-places">
+        <li><button type="button" popovertarget="gallery-fossils">Fossils <small>2 objects</small></button></li>
+        <li><button type="button" popovertarget="gallery-minerals">Minerals <small>2 objects</small></button></li>
+        <li><a href="#time">How long ago <small>540 million years</small></a></li>
+        <li><a href="#visit">Plan a visit <small>Until 5 pm</small></a></li>
+        <li><a href="#glass">This glass <small>How it bends</small></a></li>
+      </ul>
+    </div>
+  </div>
+  <div class="glass glass-card glass-gallery" id="gallery-fossils" popover role="group" aria-label="Fossils">
+    <span class="glass-bend" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><span class="glass-frost"></span><b></b></span>
+    <div class="glass-inside">
+      <button class="glass-close" type="button" popovertarget="gallery-fossils" popovertargetaction="hide">Back</button>
+      <p class="glass-title">Fossils</p>
+      <div class="glass-scroll">
+        <ul class="glass-objects">
+          <li><a href="#top"><img src="../../assets/ammonite.webp" alt="" width="2400" height="2400"><b>Ammonite</b> <small>Room 1, case 4</small></a></li>
+          <li><a href="#wood"><img src="../../assets/petrified-wood.webp" alt="" width="960" height="960"><b>Petrified wood</b> <small>Room 1, case 9</small></a></li>
+        </ul>
+        <p class="glass-more"><a href="#visit">Find room 1 on the plan</a></p>
+      </div>
+    </div>
+  </div>
+  <div class="glass glass-card glass-gallery" id="gallery-minerals" popover role="group" aria-label="Minerals">
+    <span class="glass-bend" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><span class="glass-frost"></span><b></b></span>
+    <div class="glass-inside">
+      <button class="glass-close" type="button" popovertarget="gallery-minerals" popovertargetaction="hide">Back</button>
+      <p class="glass-title">Minerals</p>
+      <div class="glass-scroll">
+        <ul class="glass-objects">
+          <li><a href="#malachite"><img src="../../assets/malachite.webp" alt="" width="960" height="960"><b>Malachite</b> <small>Room 2, case 1</small></a></li>
+          <li><a href="#agate"><img src="../../assets/agate.webp" alt="" width="960" height="960"><b>Agate</b> <small>Room 2, case 3</small></a></li>
+        </ul>
+        <p class="glass-more"><a href="#visit">Find room 2 on the plan</a></p>
+      </div>
+    </div>
+  </div>
+</nav>
+
+<header class="case">
+  <div class="case-object" role="img" aria-label="An ammonite: a coiled shell polished until it shines red and green, with the frilled walls of its chambers showing."><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><div class="loupe"><span class="loupe-shadow"></span><span class="loupe-lens"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><span class="loupe-light"></span></div></div>
+  <p class="try">Choose Menu, then Fossils.</p>
+</header>
+<script src="../case/case.js"></script>
+<script src="menu.js"></script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+{
+  "$comment": "SPDX-License-Identifier: Apache-2.0",
+  "business": "Quarry Road Museum",
+  "tagline": "Natural history, two floors, free to all.",
+  "headline": "The ammonite is back, and this time you can see its seams",
+  "paragraph": "It came off the wall in March, because the polish had gone cloudy. Now it lies in case 4 with a lamp above it and a loupe on top. Start at the middle, which is where the animal started, and follow the shell outward, the way it grew.",
+  "quote": "My daughter asked how it knew when to stop growing. I had walked past it for thirty years and never wondered.",
+  "figure": "$276.00",
+  "figureLabel": "School visit, due April 3",
+  "cta": "Plan a visit",
+  "items": [
+    { "label": "School group, up to 30", "amount": "$0.00" },
+    { "label": "Guided hour after closing", "amount": "$180.00" },
+    { "label": "Loupes to keep, box of 30", "amount": "$96.00" }
+  ],
+  "total": "$276.00"
+}

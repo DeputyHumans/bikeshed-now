@@ -1,0 +1,212 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Vitrine's menu: a glass button that grows into a glass card, and a gallery's card that grows out of that one. The glass
+   draws the case again from its own edge inward, so it needs components/case/case.css beside it, linked before this file. */
+
+@property --glass-w { syntax: "<number>"; inherits: true; initial-value: 128; }
+@property --glass-h { syntax: "<number>"; inherits: true; initial-value: 56; }
+@property --glass-r { syntax: "<number>"; inherits: true; initial-value: 28; }
+
+.glass {
+  --glass-w: 128;
+  --glass-h: 56;
+  --glass-r: 28;
+  --glass-top: 24px;
+  --glass-right: var(--case-edge);
+  position: fixed;
+  z-index: 5;
+  inset: auto;
+  top: var(--glass-top);
+  right: var(--glass-right);
+  isolation: isolate;
+  box-sizing: border-box;
+  width: calc(var(--glass-w) * 1px);
+  height: calc(var(--glass-h) * 1px);
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: calc(var(--glass-r) * 1px);
+  background: var(--color-glass);
+  color: var(--color-on-glass);
+  font: var(--type-label-lg);
+  box-shadow: 0 2px 3px rgb(0 0 0 / 0.3), 0 16px 32px -8px rgb(0 0 0 / 0.5);
+}
+
+/* The bevel. Each step in from the edge shows the case a little less displaced than the one outside it; no step moves the
+   picture by a whole pixel, so the bend has no seams. Each is drawn whole before its edge is cut, or its dark ground would
+   show through the edge as a hairline: the opacity asks for that, and in Firefox, which needs more asking, the filter. */
+.glass-bend, .glass-bend i, .glass-bend b, .glass-frost { position: absolute; inset: 0; }
+.glass-bend { z-index: -1; }
+.glass-bend i { clip-path: inset(calc(var(--in) * 1px) round calc(max(2, var(--glass-r) - var(--in)) * 1px)); opacity: 0.999; }
+@supports (-moz-appearance: none) { .glass-bend i { filter: brightness(1); } }
+.glass-bend i::before, .glass-frost::before { content: ""; position: absolute; right: calc(var(--glass-right) * -1); top: calc(var(--glass-top) * -1); width: var(--case-width); height: var(--case-height); }
+.glass-bend i::before {
+  background: var(--case-scene);
+  transform-origin: calc(100% - var(--glass-right) - var(--glass-w) * 0.5px) calc(var(--glass-top) + var(--glass-h) * 0.5px);
+  transform: scale(calc((var(--glass-w) / 2 - var(--in)) / (var(--glass-w) / 2 - var(--in) - var(--bend))), calc((var(--glass-h) / 2 - var(--in)) / (var(--glass-h) / 2 - var(--in) - var(--bend))));
+}
+/* Frosted toward the middle, where words are; it comes in over a distance, never at a line */
+.glass-frost {
+  --from: 8px;
+  --full: 34px;
+  --rows: linear-gradient(transparent var(--from), #000 var(--full) calc(100% - var(--full)), transparent calc(100% - var(--from)));
+  --columns: linear-gradient(90deg, transparent var(--from), #000 var(--full) calc(100% - var(--full)), transparent calc(100% - var(--from)));
+  --words: linear-gradient(transparent, transparent); /* and under the words that stand near the rim */
+  -webkit-mask: var(--words), var(--columns), var(--rows);
+  -webkit-mask-composite: source-over, source-in;
+  mask: var(--words), var(--columns), var(--rows);
+  mask-composite: add, intersect;
+}
+.glass-frost::before { background: var(--case-soft); }
+/* Light on the edge: a hairline, bright where it faces the lamp and where the light leaves, and the colours it parts into */
+.glass-bend::before, .glass-bend::after {
+  content: "";
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  padding: 1px;
+  border-radius: calc(var(--glass-r) * 1px);
+  background: conic-gradient(from 285deg, rgb(255 255 255 / 0.95), rgb(255 255 255 / 0.34) 14%, rgb(255 255 255 / 0.08) 34%, rgb(255 255 255 / 0.62) 50%, rgb(255 255 255 / 0.1) 62%, rgb(255 255 255 / 0.16) 88%, rgb(255 255 255 / 0.95));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+.glass-bend::after { inset: 1px; padding: 1.5px; border-radius: calc((var(--glass-r) - 1) * 1px); background: conic-gradient(from 285deg, rgb(255 190 120 / 0.5), transparent 16% 40%, rgb(120 220 255 / 0.5) 50%, transparent 60% 92%, rgb(255 190 120 / 0.5)); }
+.glass-bend b { z-index: 1; height: 64px; background: linear-gradient(172deg, rgb(255 255 255 / 0.2), transparent 70%); -webkit-mask: linear-gradient(#000, transparent); mask: linear-gradient(#000, transparent); }
+
+.glass-button i:nth-child(1) { --in: 0.0; --bend: 12.00; }
+.glass-button i:nth-child(2) { --in: 0.4; --bend: 11.06; }
+.glass-button i:nth-child(3) { --in: 0.8; --bend: 10.17; }
+.glass-button i:nth-child(4) { --in: 1.2; --bend: 9.32; }
+.glass-button i:nth-child(5) { --in: 1.6; --bend: 8.51; }
+.glass-button i:nth-child(6) { --in: 2.0; --bend: 7.75; }
+.glass-button i:nth-child(7) { --in: 2.5; --bend: 6.85; }
+.glass-button i:nth-child(8) { --in: 3.0; --bend: 6.02; }
+.glass-button i:nth-child(9) { --in: 3.5; --bend: 5.25; }
+.glass-button i:nth-child(10) { --in: 4.1; --bend: 4.40; }
+.glass-button i:nth-child(11) { --in: 4.8; --bend: 3.52; }
+.glass-button i:nth-child(12) { --in: 5.6; --bend: 2.65; }
+.glass-button i:nth-child(13) { --in: 6.6; --bend: 1.77; }
+.glass-button i:nth-child(14) { --in: 7.9; --bend: 0.91; }
+.glass-button i:nth-child(15) { --in: 10.5; --bend: 0.08; }
+.glass-button i:nth-child(16) { --in: 12.0; --bend: 0.00; }
+.glass-button .glass-frost { -webkit-mask: radial-gradient(64px 27px, #000 62%, transparent); mask: radial-gradient(64px 27px, #000 62%, transparent); }
+.glass-button { cursor: pointer; }
+.glass-card .glass-frost { --words: radial-gradient(64px 27px at calc(100% - 64px) 28px, #000 62%, transparent); }
+.glass-gallery .glass-frost { --words: radial-gradient(64px 27px at calc(100% - 64px) 28px, #000 62%, transparent), radial-gradient(100px 27px at calc(var(--glass-pad, 40px) + 40px) 28px, #000 62%, transparent); -webkit-mask-composite: source-over, source-over, source-in; mask-composite: add, add, intersect; }
+.glass-card i:nth-child(1) { --in: 0.0; --bend: 28.00; }
+.glass-card i:nth-child(2) { --in: 0.4; --bend: 26.79; }
+.glass-card i:nth-child(3) { --in: 0.8; --bend: 25.62; }
+.glass-card i:nth-child(4) { --in: 1.2; --bend: 24.47; }
+.glass-card i:nth-child(5) { --in: 1.6; --bend: 23.36; }
+.glass-card i:nth-child(6) { --in: 2.0; --bend: 22.27; }
+.glass-card i:nth-child(7) { --in: 2.4; --bend: 21.22; }
+.glass-card i:nth-child(8) { --in: 2.8; --bend: 20.20; }
+.glass-card i:nth-child(9) { --in: 3.2; --bend: 19.20; }
+.glass-card i:nth-child(10) { --in: 3.6; --bend: 18.24; }
+.glass-card i:nth-child(11) { --in: 4.0; --bend: 17.30; }
+.glass-card i:nth-child(12) { --in: 4.4; --bend: 16.39; }
+.glass-card i:nth-child(13) { --in: 4.8; --bend: 15.51; }
+.glass-card i:nth-child(14) { --in: 5.2; --bend: 14.66; }
+.glass-card i:nth-child(15) { --in: 5.6; --bend: 13.83; }
+.glass-card i:nth-child(16) { --in: 6.0; --bend: 13.04; }
+.glass-card i:nth-child(17) { --in: 6.4; --bend: 12.27; }
+.glass-card i:nth-child(18) { --in: 6.8; --bend: 11.53; }
+.glass-card i:nth-child(19) { --in: 7.3; --bend: 10.64; }
+.glass-card i:nth-child(20) { --in: 7.8; --bend: 9.79; }
+.glass-card i:nth-child(21) { --in: 8.3; --bend: 8.98; }
+.glass-card i:nth-child(22) { --in: 8.8; --bend: 8.22; }
+.glass-card i:nth-child(23) { --in: 9.4; --bend: 7.35; }
+.glass-card i:nth-child(24) { --in: 10.0; --bend: 6.54; }
+.glass-card i:nth-child(25) { --in: 10.7; --bend: 5.66; }
+.glass-card i:nth-child(26) { --in: 11.4; --bend: 4.85; }
+.glass-card i:nth-child(27) { --in: 12.2; --bend: 4.02; }
+.glass-card i:nth-child(28) { --in: 13.1; --bend: 3.19; }
+.glass-card i:nth-child(29) { --in: 14.2; --bend: 2.32; }
+.glass-card i:nth-child(30) { --in: 15.6; --bend: 1.45; }
+.glass-card i:nth-child(31) { --in: 17.7; --bend: 0.56; }
+.glass-card i:nth-child(32) { --in: 20.2; --bend: 0.07; }
+.glass-card i:nth-child(33) { --in: 22.0; --bend: 0.00; }
+
+/* The ring stands clear of every word: inside the two round buttons, and around a place or an object with room to spare */
+.glass :focus-visible, .glass-button:focus-visible { outline: 2px solid var(--color-on-glass); outline-offset: -7px; border-radius: 22px; }
+.glass :is(.glass-places, .glass-more) :focus-visible { outline-offset: -4px; border-radius: 16px; }
+.glass .glass-objects :focus-visible { outline-offset: -1px; border-radius: 22px; }
+
+/* Growing: wider, then down. Closing: up, then narrower. The sizes are plain numbers so that every step of the bevel grows
+   with them. */
+.glass-card { --glass-wide: 420; --glass-tall: 468; transition: --glass-h 300ms cubic-bezier(0.25, 0.85, 0.25, 1), --glass-w 240ms cubic-bezier(0.25, 0.85, 0.25, 1) 160ms, --glass-r 400ms, display 400ms allow-discrete, overlay 400ms allow-discrete; }
+.glass-card:popover-open { --glass-w: var(--glass-wide); --glass-h: var(--glass-tall); --glass-r: 36; transition: --glass-w 340ms cubic-bezier(0.25, 0.85, 0.25, 1), --glass-h 500ms cubic-bezier(0.25, 0.85, 0.25, 1) 120ms, --glass-r 400ms, display 620ms allow-discrete, overlay 620ms allow-discrete; }
+.glass-inside { position: absolute; right: 0; top: 0; display: grid; grid-template-rows: 56px minmax(0, 1fr); width: calc(var(--glass-wide) * 1px); height: calc(var(--glass-tall) * 1px); transition: opacity 250ms 200ms; }
+.glass-card:not(:popover-open) .glass-inside { opacity: 0; transition: opacity 100ms; }
+/* The word the card takes over from its button goes as the card grows, and is back before the card is gone */
+.glass-menu::after { content: attr(data-word); content: attr(data-word) / ""; position: absolute; right: 0; top: 0; width: 128px; line-height: 56px; text-align: center; opacity: 0; pointer-events: none; transition: opacity 180ms; }
+.glass-menu:not(:popover-open)::after { opacity: 1; transition: opacity 180ms 180ms; }
+@starting-style {
+  .glass-menu:popover-open::after { opacity: 1; }
+  .glass-card:popover-open { --glass-w: 128; --glass-h: 56; --glass-r: 28; }
+  .glass-card:popover-open .glass-inside { opacity: 0; }
+}
+/* A window too short for the card: the card is as tall as the window leaves it, and what is in it scrolls, fading out at
+   both ends. The tangent turns a length into the plain number a card's height has to be. */
+.glass-scroll { grid-row: 2; display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; padding: 16px var(--glass-pad, 40px) 24px; scrollbar-width: thin; scrollbar-color: rgb(255 253 244 / 0.4) transparent; }
+@supports (width: calc(1px * tan(atan2(1px, 1px)))) {
+  @media (max-height: 515px) {
+    .glass-card { --glass-tall: tan(atan2(100svh - 48px, 1px)); }
+    .glass-scroll { -webkit-mask: linear-gradient(transparent, #000 16px calc(100% - 32px), transparent); mask: linear-gradient(transparent, #000 16px calc(100% - 32px), transparent); }
+  }
+}
+.glass-close { position: absolute; right: 0; top: 0; width: 128px; height: 56px; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.glass-places { margin: 0; padding: 0; list-style: none; }
+.glass-places li, .glass-more { border-top: 1px solid rgb(255 253 244 / 0.24); }
+.glass-places :is(a, button), .glass-more a { display: flex; align-items: center; justify-content: space-between; gap: 16px; box-sizing: border-box; width: calc(100% + 28px); min-height: 68px; margin-inline: -14px; padding: 0 14px; border: 0; background: none; color: inherit; font: var(--type-headline-lg); text-align: left; text-decoration: none; cursor: pointer; }
+.glass-places small, .glass-objects small { font: var(--type-label-md); }
+.glass-places :is(a, button):hover, .glass-objects a:hover, .glass-more a:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 6px; }
+
+/* A gallery's card, out of the side of the first; on a narrow screen it lies on top, and Back goes back */
+.glass-gallery { --glass-right: calc(var(--case-edge) + 432px); }
+.glass-title { margin: 0; padding: 15px var(--glass-pad, 40px) 0; font: var(--type-title-lg); }
+.glass-objects { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 0; padding: 0 0 24px; list-style: none; }
+.glass-objects a { display: grid; gap: 4px; margin: -8px; padding: 8px 8px 14px; color: inherit; text-decoration: none; }
+.glass-objects img { box-sizing: border-box; width: 100%; height: 176px; margin-bottom: 12px; border-radius: 18px; object-fit: contain; background: linear-gradient(168deg, rgb(255 255 255 / 0.16), rgb(255 255 255 / 0.03)); transition: scale 400ms cubic-bezier(0.22, 0.8, 0.3, 1); }
+.glass-objects a:is(:hover, :focus-visible) img { scale: 1.03; }
+.glass-objects b { font: var(--type-headline-sm); }
+.glass-more { margin: auto 0 0; }
+.glass-more a { min-height: 56px; font: var(--type-title-md); }
+
+/* The lights go down. The glass shows the case and nothing else, so while the menu is open the case is all there is: the
+   page fades off it, and the words on the case go with it, so no card ever cuts through one. With no script, the page
+   comes back once a place in it has been chosen; the place straight after the case does not count, since the case's own
+   link leads there. */
+body > :not(.case, .glass), .case > :not(.case-object) { transition: opacity 300ms; }
+body:is(.is-dark, :not(:has(:target:not(.case + main > :first-child))):has(> .glass-menu:popover-open)) { background: #07100c; }
+body:is(.is-dark, :not(:has(:target:not(.case + main > :first-child))):has(> .glass-menu:popover-open)) > :not(.case, .glass),
+body:has(> .glass-menu:popover-open) .case > :not(.case-object) { opacity: 0; pointer-events: none; }
+/* The loupe goes while a card is open: two panes are the most at once */
+body:has(.glass-menu:popover-open) .loupe { opacity: 0; }
+
+@media (max-width: 999px) {
+  .glass-gallery { --glass-right: var(--case-edge); }
+  .glass-menu:has(> .glass-gallery:popover-open) > .glass-inside { opacity: 0; transition: opacity 120ms; }
+}
+@media (max-width: 700px) {
+  .glass-card { --glass-wide: 350; --glass-pad: 32px; }
+  .glass-objects img { height: 150px; }
+}
+@media (max-width: 389px) {
+  .glass-card { --glass-wide: 280; --glass-pad: 24px; }
+  .glass-places :is(a, button) { font: var(--type-headline-md); }
+  .glass-objects img { height: 128px; }
+}
+@media (max-height: 400px) { .glass-objects img { height: 112px; } }
+/* Part of the case in a page, not over it */
+.case-still .glass { position: absolute; }
+
+@media (prefers-reduced-motion: reduce) { .glass-card, .glass-card:popover-open, .glass-inside, .glass-card:not(:popover-open) .glass-inside, .glass-objects img, body > :not(.case, .glass), .case > :not(.case-object), .glass-menu::after, .glass-menu:not(:popover-open)::after, .glass-menu:has(> .glass-gallery:popover-open) > .glass-inside { transition: none; } }
+/* Paper keeps no masks: the frosting gets an edge of its own there, and the rim a plain line */
+@media print {
+  body > .glass, .glass-card:popover-open { display: none; }
+  .glass { border: 1px solid rgb(255 255 255 / 0.5); }
+  .glass-bend::before, .glass-bend::after, .glass-bend b { display: none; }
+  .glass .glass-frost { -webkit-mask: none; mask: none; clip-path: inset(9px round calc((var(--glass-r) - 9) * 1px)); }
+}

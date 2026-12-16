@@ -1,0 +1,22 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Vitrine's object label: the object first, then its name, what it is, one thing to look for, and the facts. Add `is-lead`
+   to the one large object of a page. Link _design/design.css before this file. */
+
+.object { container-type: inline-size; display: grid; align-content: start; }
+.object-picture { display: block; width: 100%; height: auto; filter: drop-shadow(0 12px 14px rgb(11 17 16 / 0.28)); }
+.object-label { display: grid; gap: var(--spacing-sm); padding-top: var(--spacing-md); border-top: var(--rule-weight) var(--rule-style) var(--color-on-surface); }
+.object-label > * { margin: 0; text-wrap: pretty; }
+.object-label > .object-name { font: var(--type-headline-md); text-wrap: balance; }
+.object-label > .object-kind { color: var(--color-on-surface-variant); font: var(--type-body-md); }
+.object-label > .object-look { max-width: 34em; font: var(--type-body-md); }
+.object-facts { display: grid; gap: 4px; padding-top: var(--spacing-sm); font: var(--type-body-sm); }
+.object-facts div { display: grid; grid-template-columns: 5.5em minmax(0, 1fr); }
+.object-facts dt { color: var(--color-on-surface-variant); }
+.object-facts dd { margin: 0; font-weight: 600; }
+.object-label > .object-number { color: var(--color-on-surface-variant); font: var(--type-label-md); }
+@media (min-width: 800px) {
+  .object.is-lead { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); align-items: center; gap: var(--spacing-xl); }
+  .object.is-lead .object-name { font: var(--type-display-sm); letter-spacing: var(--tracking-display-sm); }
+  .object.is-lead .object-look { font: var(--type-body-lg); }
+}
+@media print { .object { break-inside: avoid; } .object-picture { max-height: 3in; width: auto; filter: none; } }

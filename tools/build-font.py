@@ -20,6 +20,7 @@ way, for the built-in designs under content/designs/:
         [--unicodes U+0000-017F,...]  # default: the latin and latin-ext ranges below
         [--features tnum,zero]        # layout features kept beside the default set
         [--freeze lnum]               # make these features' forms the default ones
+        [--plain-zero]                # draw a slashed tabular zero without its slash
         [--space 0.25]                # the word space's width, in em
         [--compose "U+002D=U+00B7@-100,0;U+00B7@0,0;U+00B7@100,0"]
                                       # redraw a character from copies of another
@@ -32,8 +33,10 @@ do not apply to it. Every axis not named is pinned to its default.
 so the default is that form with no CSS asked of it. A face whose own figures
 are old-style ships lining ones that way, and keeps old-style, tabular and
 slashed forms for whoever asks for them, since its lookups start from the
-lining forms too. --space sets the advance of the space and the no-break
-space, for a condensed face whose word space closes up.
+lining forms too. --plain-zero is for a face whose only tabular zero is slashed,
+which a price has no use for: it becomes the ordinary zero, centred in the width
+the other tabular figures keep. --space sets the advance of the space and the
+no-break space, for a condensed face whose word space closes up.
 
 The bytes depend on Python's hash seed and the clock, so two runs differ. For
 a file someone else can rebuild exactly, fix both:
@@ -139,6 +142,33 @@ def freeze(font: TTFont, tags: list[str]) -> None:
     for table in font["cmap"].tables:
         if table.isUnicode():
             table.cmap = {cp: mapping.get(glyph, glyph) for cp, glyph in table.cmap.items()}
+
+
+def plain_zero(font: TTFont) -> None:
+    """Draw the tabular zero as the face's ordinary zero, centred in the width its figures share."""
+    from fontTools.ttLib.tables._g_l_y_f import Glyph, GlyphComponent
+
+    if "glyf" not in font:
+        raise SystemExit("--plain-zero needs a TrueType-outlined face")
+    plain = font.getBestCmap().get(0x30)
+    tabular = single_substitutions(font, ["tnum"]).get(plain)
+    if not tabular:
+        raise SystemExit("--plain-zero: the face's tnum feature has no zero of its own")
+    width = font["hmtx"][tabular][0]
+    # A composite takes its part's variations and has none of its own. The table is read against
+    # the outlines as they are, so it goes first.
+    if "gvar" in font:
+        font["gvar"].variations[tabular] = []
+    component = GlyphComponent()
+    component.glyphName = plain
+    component.x, component.y = round((width - font["hmtx"][plain][0]) / 2), 0
+    component.flags = 0
+    glyph = Glyph()
+    glyph.numberOfContours = -1
+    glyph.components = [component]
+    font["glyf"][tabular] = glyph
+    glyph.recalcBounds(font["glyf"])
+    font["hmtx"][tabular] = (width, glyph.xMin)
 
 
 def widen_space(font: TTFont, em: float) -> None:
@@ -248,6 +278,7 @@ def parse(argv: list[str]) -> argparse.Namespace:
     p.add_argument("--unicodes", default=UNICODES, help="the code points kept, as fontTools reads them")
     p.add_argument("--features", default=",".join(FEATURES), help="layout features kept beside the subsetter's default set")
     p.add_argument("--freeze", default="", help="features whose single substitutions become the default forms, such as lnum")
+    p.add_argument("--plain-zero", action="store_true", help="draw the tabular zero as the ordinary zero, in the tabular width")
     p.add_argument("--space", type=float, default=None, help="the advance of the space and the no-break space, in em")
     p.add_argument("--compose", action="append", default=[], help="U+XXXX=U+YYYY@DX,DY;...: redraw a character from copies of other glyphs; repeatable")
     p.add_argument("--licence", default=LICENCE, help="the licence file the copyright record points at")
@@ -299,6 +330,8 @@ def main() -> int:
 
     if args.freeze:
         freeze(font, [tag for tag in args.freeze.split(",") if tag])
+    if args.plain_zero:
+        plain_zero(font)
     if args.space is not None:
         widen_space(font, args.space)
     for spec in args.compose:

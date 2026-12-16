@@ -1,0 +1,194 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Vitrine's poster: how a natural history museum's pages are built in it. Every component here is a folder in components/. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vitrine, shown by the Quarry Road Museum</title>
+<meta name="description" content="How a natural history museum's labels, time scale, plan and glass menu are built in the Vitrine design system.">
+<link rel="stylesheet" href="_design/design.css">
+<link rel="stylesheet" href="components/case/case.css">
+<link rel="stylesheet" href="components/navigation/menu.css">
+<link rel="stylesheet" href="components/object-label/object-label.css">
+<link rel="stylesheet" href="components/time-scale/time-scale.css">
+<link rel="stylesheet" href="components/gallery-plan/gallery-plan.css">
+<link rel="stylesheet" href="assets/poster.css">
+<script src="components/case/case.js" defer></script>
+<script src="components/navigation/menu.js" defer></script>
+</head>
+<body>
+<button class="glass glass-button" type="button" popovertarget="menu"><span class="glass-bend" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><span class="glass-frost"></span><b></b></span>Menu</button>
+
+<nav class="glass glass-card glass-menu" id="menu" popover aria-label="Menu" data-word="Menu">
+  <span class="glass-bend" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><span class="glass-frost"></span><b></b></span>
+  <div class="glass-inside">
+    <button class="glass-close" type="button" popovertarget="menu" popovertargetaction="hide">Close</button>
+    <div class="glass-scroll">
+      <ul class="glass-places">
+        <li><button type="button" popovertarget="gallery-fossils">Fossils <small>2 objects</small></button></li>
+        <li><button type="button" popovertarget="gallery-minerals">Minerals <small>2 objects</small></button></li>
+        <li><a href="#time">How long ago <small>540 million years</small></a></li>
+        <li><a href="#visit">Plan a visit <small>Until 5 pm</small></a></li>
+        <li><a href="#glass">This glass <small>How it bends</small></a></li>
+      </ul>
+    </div>
+  </div>
+  <div class="glass glass-card glass-gallery" id="gallery-fossils" popover role="group" aria-label="Fossils">
+    <span class="glass-bend" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><span class="glass-frost"></span><b></b></span>
+    <div class="glass-inside">
+      <button class="glass-close" type="button" popovertarget="gallery-fossils" popovertargetaction="hide">Back</button>
+      <p class="glass-title">Fossils</p>
+      <div class="glass-scroll">
+        <ul class="glass-objects">
+          <li><a href="#top"><img src="assets/ammonite.webp" alt="" width="2400" height="2400"><b>Ammonite</b> <small>Room 1, case 4</small></a></li>
+          <li><a href="#wood"><img src="assets/petrified-wood.webp" alt="" width="960" height="960"><b>Petrified wood</b> <small>Room 1, case 9</small></a></li>
+        </ul>
+        <p class="glass-more"><a href="#visit">Find room 1 on the plan</a></p>
+      </div>
+    </div>
+  </div>
+  <div class="glass glass-card glass-gallery" id="gallery-minerals" popover role="group" aria-label="Minerals">
+    <span class="glass-bend" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><span class="glass-frost"></span><b></b></span>
+    <div class="glass-inside">
+      <button class="glass-close" type="button" popovertarget="gallery-minerals" popovertargetaction="hide">Back</button>
+      <p class="glass-title">Minerals</p>
+      <div class="glass-scroll">
+        <ul class="glass-objects">
+          <li><a href="#malachite"><img src="assets/malachite.webp" alt="" width="960" height="960"><b>Malachite</b> <small>Room 2, case 1</small></a></li>
+          <li><a href="#agate"><img src="assets/agate.webp" alt="" width="960" height="960"><b>Agate</b> <small>Room 2, case 3</small></a></li>
+        </ul>
+        <p class="glass-more"><a href="#visit">Find room 2 on the plan</a></p>
+      </div>
+    </div>
+  </div>
+</nav>
+
+<header class="case" id="top">
+  <div class="case-object" role="img" aria-label="An ammonite: a coiled shell polished until it shines red and green, with the frilled walls of its chambers showing."><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><div class="loupe"><span class="loupe-shadow"></span><span class="loupe-lens"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><span class="loupe-light"></span></div></div>
+  <p class="museum"><span class="mark" aria-hidden="true"></span> Quarry Road Museum</p>
+  <div class="cover-words">
+    <h1>Vitrine</h1>
+    <p class="cover-lead">For a natural history museum’s labels and visitor guides: one object at a time, well lit, behind good glass.</p>
+    <p><a class="button" href="#objects">See three more objects</a></p>
+    <p class="case-label"><b>Ammonite</b> Room 1, case 4</p>
+  </div>
+</header>
+
+<main>
+<section class="room" id="objects">
+  <div class="room-words">
+    <h2>One object, one label</h2>
+    <p>A label is read standing up, often aloud to somebody shorter. So the name comes first, then what it is, then the one thing worth bending down for.</p>
+  </div>
+  <article class="object is-lead" id="malachite">
+  <img class="object-picture" src="assets/malachite.webp" alt="A sawn slab of malachite: rings of dark and pale green around a dozen centres." width="960" height="960">
+  <div class="object-label">
+    <h3 class="object-name">Malachite</h3>
+    <p class="object-kind">Copper carbonate, sawn and polished</p>
+    <p class="object-look">Water carrying copper left one green film on another. Find a place where two sets of rings meet, and neither gives way.</p>
+    <dl class="object-facts"><div><dt>From</dt> <dd>Katanga, Congo</dd></div><div><dt>Across</dt> <dd>8 in</dd></div><div><dt>Given by</dt> <dd>E. Marsh, 1931</dd></div></dl>
+    <p class="object-number">1931.204, room 2, case 1</p>
+  </div>
+</article>
+  <div class="pair">
+<article class="object" id="agate">
+  <img class="object-picture" src="assets/agate.webp" alt="A slice of agate: orange, white and blue bands around a hollow filled with grey crystals." width="960" height="960">
+  <div class="object-label">
+    <h3 class="object-name">Agate</h3>
+    <p class="object-kind">Chalcedony and quartz</p>
+    <p class="object-look">It filled a bubble in old lava, from the outside in. The crystals in the middle had the last of the room.</p>
+    <dl class="object-facts"><div><dt>From</dt> <dd>Rio Grande do Sul, Brazil</dd></div><div><dt>Across</dt> <dd>5 in</dd></div><div><dt>Given by</dt> <dd>We were never told</dd></div></dl>
+    <p class="object-number">1958.17, room 2, case 3</p>
+  </div>
+</article>
+<article class="object" id="wood">
+  <img class="object-picture" src="assets/petrified-wood.webp" alt="A slice of petrified tree trunk in red, orange and cream, its growth rings still showing." width="960" height="960">
+  <div class="object-label">
+    <h3 class="object-name">Petrified wood</h3>
+    <p class="object-kind">A dawn redwood, <i>Metasequoia</i></p>
+    <p class="object-look">Quartz filled every cell, and iron gave it the red. Count inward from the bark: each ring is one summer, about 33 million years ago.</p>
+    <dl class="object-facts"><div><dt>From</dt> <dd>Oregon</dd></div><div><dt>Across</dt> <dd>14 in</dd></div><div><dt>Given by</dt> <dd>Ida Lindqvist, 1902</dd></div></dl>
+    <p class="object-number">1902.3, room 1, case 9</p>
+  </div>
+</article>
+  </div>
+  <p class="built">Built from <code>components/object-label</code>. One object on a page is <code>is-lead</code>.</p>
+</section>
+
+<section class="room" id="time">
+  <div class="room-words">
+    <h2>How long ago</h2>
+    <p>Five kinds of life, on one ruler. The first two bars are cut from the things they stand for.</p>
+  </div>
+  <section class="time">
+  <ol class="time-lives">
+    <li style="--start: 24.07%; --end: 87.78%"><p><b>Ammonites and their kin</b> about 410 to 66 million years ago</p><span class="time-bar is-ammonite" aria-hidden="true"></span></li>
+    <li style="--start: 42.59%; --end: 100.00%"><p><b>Trees with cones</b> about 310 million years ago to today</p><span class="time-bar is-wood" aria-hidden="true"></span></li>
+    <li style="--start: 57.41%; --end: 100.00%"><p><b>Dinosaurs, birds included</b> about 230 million years ago to today</p><span class="time-bar" aria-hidden="true"></span></li>
+    <li style="--start: 75.93%; --end: 100.00%"><p><b>Flowers</b> about 130 million years ago to today</p><span class="time-bar" aria-hidden="true"></span></li>
+    <li style="--start: 99.78%; --end: 100.00%"><p><b>People</b> about 300,000 years ago to today: the last line on the right, drawn four times too wide so that you can see it</p><span class="time-bar is-people" aria-hidden="true"></span></li>
+  </ol>
+  <ul class="time-axis" aria-label="Millions of years ago"><li style="--start: 7.41%">500</li><li style="--start: 25.93%">400</li><li style="--start: 44.44%">300</li><li style="--start: 62.96%">200</li><li style="--start: 81.48%">100</li><li style="--start: 100.00%">Today</li></ul>
+</section>
+  <p class="built">Built from <code>components/time-scale</code>. Each row says its dates in words before it draws them.</p>
+</section>
+
+<section class="room tinted" id="glass">
+  <div class="room-words">
+    <h2>Why the glass bends</h2>
+    <p>The menu draws the case behind it a second time, from its edge inward, and moves each step a little less than the last. Nothing is blurred until the middle, where the words are.</p>
+  </div>
+  <ol class="stills">
+    <li><div class="case-still" aria-hidden="true"><div class="glass glass-button" style="--glass-w: 128; --glass-h: 56; --glass-r: 28; --glass-top: 16px"><span class="glass-bend" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><span class="glass-frost"></span><b></b></span><span class="still-word">Menu</span></div></div><p><b>A button</b> Thick enough at the rim to fold the shell’s ribs over.</p></li>
+    <li><div class="case-still" aria-hidden="true"><div class="glass glass-card" style="--glass-w: 238; --glass-h: 96; --glass-r: 33; --glass-top: 16px"><span class="glass-bend" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><span class="glass-frost"></span><b></b></span><span class="still-word at-end">Close</span></div></div><p><b>150 milliseconds in</b> Wider first, then down, hung from the same corner.</p></li>
+    <li><div class="case-still" aria-hidden="true"><div class="glass glass-card" style="--glass-w: 248; --glass-h: 252; --glass-r: 36; --glass-top: 16px"><span class="glass-bend" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><span class="glass-frost"></span><b></b></span><span class="still-word at-end">Close</span><span class="still-list"><span>Fossils</span><span>Minerals</span><span>How long ago</span></span></div></div><p><b>Open</b> Two thirds of a second after you chose it.</p></li>
+  </ol>
+  <ul class="facts">
+    <li><b>No script needed.</b> The cards open, close on Escape or a tap outside, and the page goes dark around them until you choose a place in it. The loupe goes to the part of the shell you point at.</li>
+    <li><b>Scripts allowed,</b> Tab keeps to the open card, arrow keys walk through it, and the loupe follows your hand exactly.</li>
+    <li><b>Motion turned down,</b> every card is simply there, and the loupe waits where it would have stopped.</li>
+  </ul>
+  <p class="actions"><button class="button" type="button" popovertarget="menu">Open the glass menu</button> <span class="built">Built from <code>components/navigation</code> over <code>components/case</code></span></p>
+</section>
+
+<section class="room" id="visit">
+  <div class="room-words">
+    <h2>Two floors, six rooms</h2>
+    <p>Open Tuesday to Sunday, 10 am to 5 pm. Admission is free. Allow an hour, or ten minutes for the ammonite alone.</p>
+  </div>
+  <section class="plan">
+  <div class="plan-floors"><figure><svg viewBox="6 6 308 268" role="img" aria-label="First floor. The list beside the plan names each room."><path class="plan-wall" d="M8 8H312V272H8Z"/><rect class="plan-room is-fossils" x="16" y="16" width="176" height="152" rx="4"/><rect class="plan-room is-minerals" x="200" y="16" width="104" height="152" rx="4"/><rect class="plan-room" x="200" y="176" width="104" height="88" rx="4"/><text class="plan-number" x="104" y="92">1</text><text class="plan-number" x="252" y="92">2</text><text class="plan-number" x="252" y="220">3</text><rect class="plan-lift" x="152" y="176" width="40" height="40" rx="4"/><path class="plan-arrows" d="M160 199l5-7 5 7zM174 193l5 7 5-7z"/><path class="plan-door" d="M56 272h64"/><circle class="plan-here" cx="88" cy="234" r="9"/><path class="plan-way" d="M88 217V174"/></svg><figcaption>First floor</figcaption></figure><figure><svg viewBox="6 6 308 268" role="img" aria-label="Second floor. The list beside the plan names each room."><path class="plan-wall" d="M8 8H312V272H8Z"/><rect class="plan-room" x="16" y="16" width="128" height="248" rx="4"/><rect class="plan-room" x="152" y="16" width="152" height="152" rx="4"/><rect class="plan-room" x="200" y="176" width="104" height="88" rx="4"/><text class="plan-number" x="80" y="140">4</text><text class="plan-number" x="228" y="92">5</text><text class="plan-number" x="252" y="220">6</text><rect class="plan-lift" x="152" y="176" width="40" height="40" rx="4"/><path class="plan-arrows" d="M160 199l5-7 5 7zM174 193l5 7 5-7z"/></svg><figcaption>Second floor</figcaption></figure><ul class="plan-signs"><li><svg viewBox="0 0 24 24" aria-hidden="true"><circle class="plan-here" cx="12" cy="12" r="8"/></svg> You are here</li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path class="plan-way" d="M12 21V2"/></svg> The way to the ammonite</li><li><svg viewBox="0 0 24 24" aria-hidden="true"><rect class="plan-lift" x="1" y="1" width="22" height="22" rx="3"/><path class="plan-arrows" d="M3.5 14.5l4-6 4 6zM12.5 9.5l4 6 4-6z"/></svg> Elevator</li></ul></div>
+  <ol class="plan-key">
+    <li><b>Fossils</b> <span>The ammonite is in case 4</span></li>
+    <li><b>Minerals</b> <span>Twelve cases, lit from above</span></li>
+    <li><b>Shop</b> <span>Beside the elevator</span></li>
+    <li><b>Birds</b> <span>Every species seen in the county</span></li>
+    <li><b>The deep sea</b> <span>Kept dark; give your eyes a minute</span></li>
+    <li><b>Workroom</b> <span>Bring something you found, Saturdays from 10 am</span></li>
+  </ol>
+</section>
+  <p class="built">Built from <code>components/gallery-plan</code>. The numbers are named beside the plan, so nobody reads a room’s name sideways.</p>
+</section>
+
+<section class="room tinted" id="take">
+  <div class="room-words">
+    <h2>What is in the drawers</h2>
+    <p>Five folders of markup and styles, and the pictures they share. Take a folder, keep <code>assets/</code> beside <code>components/</code>, and link the design’s own stylesheet before the folder’s.</p>
+  </div>
+  <dl class="drawers">
+    <div><dt><code>components/case</code></dt><dd>One object, very large, and the loupe. It comes before any page that uses the menu.</dd></div>
+    <div><dt><code>components/navigation</code></dt><dd>The glass button, its card, and a card for each gallery.</dd></div>
+    <div><dt><code>components/object-label</code></dt><dd>An object with its name, one thing to look for and three facts.</dd></div>
+    <div><dt><code>components/time-scale</code></dt><dd>Lives and events from 540 million years ago to today, to scale.</dd></div>
+    <div><dt><code>components/gallery-plan</code></dt><dd>Rooms by number, named in a list. Redraw it for your building.</dd></div>
+    <div><dt><code>assets/*.webp</code></dt><dd>Four objects on clear ground, ready to lie on slate or on paper.</dd></div>
+  </dl>
+</section>
+</main>
+
+<footer class="foot">
+  <p>The Quarry Road Museum is invented, and its objects are rendered, not photographed. Set in Bikeshed Vitrine Display and Bikeshed Vitrine Text, from Mona Sans.</p>
+</footer>
+</body>
+</html>
