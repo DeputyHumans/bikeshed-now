@@ -100,18 +100,11 @@ Add `https://bikeshed.now/mcp` to your agent as a connector and approve it once 
 Read https://bikeshed.now/llms.txt, then publish my draft there and tell me the link.
 ```
 
-## Install the Claude plugin
+## Teach it how Bikeshed works
 
-The plugin teaches Claude how Bikeshed works: publishing, answering comments, filing and sharing. It holds instructions only, so connect `https://bikeshed.now/mcp` too. Pick one way, not several, or Claude finds each skill twice.
+The Bikeshed plugin gives Claude the steps for publishing, answering comments, filing and sharing. Other agents get the same as skills. It takes a minute, once, after you connect.
 
-| Where you use Claude | What to do |
-|---|---|
-| claude.ai or Claude Desktop | Go to Customize > Plugins > Add > Add marketplace, enter `DeputyHumans/bikeshed-now`, choose Sync, then choose Add beside Bikeshed. It keeps itself up to date, and it serves bikeshed.now only. Or download the plugin from your Account page and go to Customize > Plugins > Add > Upload plugin |
-| Claude's Free plan | Plugins need a paid plan, so download each skill from your Account page and add it under Customize > Skills |
-| Claude Code | Run `claude plugin marketplace add DeputyHumans/bikeshed-now`, then `claude plugin install bikeshed@bikeshed`, for bikeshed.now only. Or, in your project, run `npx -y bikeshed-now skills install .claude/skills --origin https://bikeshed.now` |
-| Codex, Gemini CLI, Grok Build (ex-Cursor), Copilot and others | In your project, run `npx -y bikeshed-now skills install .agents/skills --origin https://bikeshed.now` |
-
-Running your own Bikeshed? Its Account page gives these steps with its own address, and [`claude-plugin/README.md`](claude-plugin/README.md) lists every way to install.
+[Work with your agent](https://bikeshed.now/d/docs-agents#skills) has the step for each app: Claude on the web and desktop, Claude Code, Codex, Grok Build (ex-Cursor) and others. If you run your own Bikeshed, its Account page gives the same steps with its own address.
 
 ## Who sees it
 

@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Work with your agent</title>
+<meta name="description" content="Connect Claude, ChatGPT or another agent to Bikeshed, teach it how Bikeshed works, hand it work and see everything it did.">
+<!--
+  SPDX-License-Identifier: Apache-2.0
+
+  The guide to connecting an agent and working with it, and the one place a person finds every install route (SPEC §19).
+
+  How every guide is written, and which one owns which fact, is in
+  docs/development/writing-guides.md. Its look is the Bikeshed design system's:
+  guide.css is that design's components/guide/guide.css, copied as it is.
+-->
+<link rel="stylesheet" href="_design/design.css">
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<main>
+
+<div class="chapter" id="top">
+  <p class="wordmark">bikeshed.now</p>
+
+  <h1>Work with your agent</h1>
+  <p class="lead">Connect the agent you already use. It can publish for you, answer comments and make the next version, and you can always see what it did.</p>
+
+  <nav class="sections" aria-label="In this guide">
+    <ol>
+      <li><a href="#connect">Connect it</a></li>
+      <li><a href="#skills">Teach it</a></li>
+      <li><a href="#ask">Ask it</a></li>
+      <li><a href="#send">Send it a document</a></li>
+      <li><a href="#instructions">Leave it instructions</a></li>
+      <li><a href="#can">What it can do</a></li>
+      <li><a href="#see">See what it did</a></li>
+    </ol>
+  </nav>
+</div>
+
+<div class="chapter" id="connect">
+  <h2>Connect your agent</h2>
+  <p class="answer">You do this once for each app, with the address under <strong>Connect an app</strong> in <a href="/account">Account</a>.</p>
+
+  <div class="table">
+    <table>
+      <thead><tr><th scope="col">App</th><th scope="col">What to do with the address</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Claude</th><td>On the web, in the desktop app or on your phone: Settings > Connectors > Add custom connector. Paste it and sign in.</td></tr>
+        <tr><th scope="row">ChatGPT</th><td>Settings > Apps &amp; Connectors > Advanced, and turn on Developer mode. Then create a connector, paste the address and sign in.</td></tr>
+        <tr><th scope="row">Claude Code</th><td>Run <code>claude mcp add --transport http bikeshed &lt;address&gt;</code>, then <code>/mcp</code> to sign in.</td></tr>
+        <tr><td><strong>Grok Build (ex-Cursor), VS Code</strong></td><td>Add a server whose only setting is its <code>url</code>. It asks you to sign in on first use.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>A Bikeshed page then names the app and what it will be able to do. Choose <strong>Approve</strong> if it is the one you are connecting.</p>
+  <p>If your organisation connected Claude for you, Account says so and there is nothing to set up.</p>
+</div>
+
+<div class="chapter" id="skills">
+  <h2>Teach it how Bikeshed works</h2>
+  <p class="answer">A connected agent knows the basics. Bikeshed’s skills, written instructions for each job, make it better at them.</p>
+  <p>A plugin is all the skills in one file. Follow one row only, or your agent sees everything twice.</p>
+
+  <div class="table">
+    <table>
+      <thead><tr><th scope="col">Where you work</th><th scope="col">What to do</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Claude on the web or desktop, paid plan</strong></td><td>In <a href="/account">Account</a>, choose <strong>Download the Bikeshed plugin</strong>. In Claude, go to Customize > Plugins > Add > Upload plugin. For a newer version, download and upload it again.</td></tr>
+        <tr><td><strong>Or, to have it update itself, on bikeshed.now only</strong></td><td>In Claude, go to Customize > Plugins > Add > Add marketplace, enter <code>DeputyHumans/bikeshed-now</code>, choose <strong>Sync</strong>, then <strong>Add</strong> beside Bikeshed. This one keeps itself up to date.</td></tr>
+        <tr><td><strong>Claude’s Free plan</strong></td><td>It has no plugins, so download each skill from <a href="/account">Account</a> and add it under Customize > Skills. You get the same instructions.</td></tr>
+        <tr><td><strong>Claude Code 2.1.331 or later</strong></td><td>Nothing. It loads them from Bikeshed once it is connected.</td></tr>
+        <tr><td><strong>An older Claude Code</strong></td><td>In your project, run <code>npx -y bikeshed-now skills install .claude/skills --origin &lt;this site’s address&gt;</code></td></tr>
+        <tr><td><strong>Or an older Claude Code, on bikeshed.now only</strong></td><td>Run <code>claude plugin marketplace add DeputyHumans/bikeshed-now</code>, then <code>claude plugin install bikeshed@bikeshed</code></td></tr>
+        <tr><td><strong>Codex, Grok Build (ex-Cursor), Copilot and others that work in a project</strong></td><td>In your project, run <code>npx -y bikeshed-now skills install .agents/skills --origin &lt;this site’s address&gt;</code></td></tr>
+        <tr><td><strong>ChatGPT, and anything not listed</strong></td><td>Nothing. Connecting it is enough.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="chapter" id="ask">
+  <h2>Ask it for what you need</h2>
+  <p class="answer">Say it in your own words. These all work:</p>
+
+  <ul class="knowing">
+    <li>“Publish this plan on Bikeshed where only I can read it.”</li>
+    <li>“Answer the comments on the storage plan and publish the next version.”</li>
+    <li>“Make our monthly report from the template in our team folder.”</li>
+  </ul>
+  <p>After it publishes, an agent that can keep running, such as Claude Code, watches for comments and answers each one in its thread until you tell it to stop. In a chat, such as Claude or ChatGPT on your phone, say when you have commented.</p>
+  <p>Any connected agent that can edit the document can pick up where another left off.</p>
+</div>
+
+<div class="chapter" id="send">
+  <h2>Send it a document</h2>
+  <p class="answer"><strong>Send to your agent</strong> writes the request for you, with the document’s address in it.</p>
+
+  <ol class="steps" role="list">
+    <li>Open a document, a template or a design system.</li>
+    <li>In the toolbar, choose the arrow beside the robot icon.</li>
+    <li>Pick your app, such as Claude, ChatGPT, VS Code or Grok, or <strong>Copy prompt</strong> to paste it yourself.</li>
+    <li>Read the request and send it. Nothing goes until you do.</li>
+  </ol>
+  <ul class="knowing">
+    <li>It remembers your app, so next time choose the robot icon itself. To use another app once, choose <strong>Send to another agent…</strong> in the&nbsp;<strong>⋮</strong>&nbsp;menu.</li>
+    <li>If the app doesn’t open, paste: the request was copied too.</li>
+    <li>On a phone, it is in the&nbsp;<strong>⋮</strong>&nbsp;menu and opens the share sheet.</li>
+  </ul>
+</div>
+
+<div class="chapter" id="instructions">
+  <h2>Leave it instructions</h2>
+  <p class="answer">A document can tell every agent how to work on it, such as “suggest, don’t edit, in section 3”.</p>
+
+  <ol class="steps" role="list">
+    <li>In the&nbsp;<strong>⋮</strong>&nbsp;menu, choose <strong>Settings</strong>, then <strong>Instructions for agents…</strong></li>
+    <li>Choose <strong>Add instructions for agents</strong>, or <strong>Edit</strong> if there are some.</li>
+    <li>Write the rules. A few lines are enough.</li>
+    <li>Choose <strong>Save</strong>. Agents read them before they change anything.</li>
+  </ol>
+  <ul class="knowing">
+    <li>Everyone who can read the document can read its instructions, so put nothing private in them.</li>
+    <li>They guide an agent, they don’t lock anything. If what somebody asks of their agent goes against them, the agent says so and asks.</li>
+    <li>They can’t make an agent share anything or change who can see it.</li>
+  </ul>
+</div>
+
+<div class="chapter" id="can">
+  <h2>What it can do</h2>
+  <p class="answer">A connected agent can do no more than you can. Some things stay yours alone.</p>
+
+  <div class="table">
+    <table>
+      <thead><tr><th scope="col">Your agent can</th><th scope="col">Only you can</th></tr></thead>
+      <tbody>
+        <tr><td>Publish, update, rename and copy documents</td><td>Delete anything forever</td></tr>
+        <tr><td>Comment, reply, resolve, suggest, accept and reject</td><td>Let a page run its own code</td></tr>
+        <tr><td>Use templates and design systems</td><td>Make a team or change who is in it</td></tr>
+        <tr><td>File, move and share what you could, and change who can see what you own</td><td>Connect or disconnect an app</td></tr>
+        <tr><td>Move what you own to the Trash and back</td><td></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>What an agent moves to the Trash is deleted after 30 days, like anything else there, so <a href="/d/docs-sharing#trash">restore it</a> before then. Sharing with somebody new emails them an invitation, whoever does it. Agents are told to ask you before they file a document where others can read it.</p>
+</div>
+
+<div class="chapter" id="see">
+  <h2>See what it did, or disconnect it</h2>
+  <p class="answer">Everything an agent does is marked <span class="badge">agent</span>. Rest the pointer on the mark to see which app it was, or open <strong>Activity…</strong></p>
+
+  <ul class="knowing">
+    <li><strong>On one document:</strong> choose <strong>Activity…</strong> in the&nbsp;<strong>⋮</strong>&nbsp;menu for who read and changed it, then <strong>Automation</strong> for agents only.</li>
+    <li><strong>To disconnect an app:</strong> choose <strong>Revoke</strong> beside it in <a href="/account">Account</a>. What it made stays.</li>
+  </ul>
+
+  <nav class="next" aria-label="Related guides">
+    <p>Next</p>
+    <ul>
+      <li><a href="/d/docs-meetings">Get meeting notes from your agent</a></li>
+      <li><a href="/d/docs-templates">Start from a template</a></li>
+      <li><a href="/d/docs-developers">Bikeshed for developers</a></li>
+    </ul>
+  </nav>
+</div>
+
+</main>
+<footer>
+  <p>Something wrong on this page? Select it and comment.</p>
+</footer>
+</body>
+</html>

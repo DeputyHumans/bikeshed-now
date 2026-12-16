@@ -1,0 +1,8 @@
+{
+  "title": "Share and organise",
+  "slug": "docs-sharing",
+  "entry": "index.html",
+  "owner": "owner@example.com",
+  "viewers": ["reviewer@example.com"],
+  "label": "v1"
+}

@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Share and organise</title>
+<meta name="description" content="Decide who can read a document and what they may do, share with a team, keep documents in folders and find or delete them.">
+<!--
+  SPDX-License-Identifier: Apache-2.0
+
+  The guide to access, teams, folders and the Trash (SPEC §4, §13, §17, §18).
+
+  How every guide is written, and which one owns which fact, is in
+  docs/development/writing-guides.md. Its look is the Bikeshed design system's:
+  guide.css is that design's components/guide/guide.css, copied as it is.
+-->
+<link rel="stylesheet" href="_design/design.css">
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<main>
+
+<div class="chapter" id="top">
+  <p class="wordmark">bikeshed.now</p>
+
+  <h1>Share and organise</h1>
+  <p class="lead">Decide who can read a document, what each person may do with it and where it lives.</p>
+
+  <nav class="sections" aria-label="In this guide">
+    <ol>
+      <li><a href="#who">Who can see it</a></li>
+      <li><a href="#people">Share with a person</a></li>
+      <li><a href="#teams">Teams</a></li>
+      <li><a href="#folders">Folders</a></li>
+      <li><a href="#file">File what others shared</a></li>
+      <li><a href="#date">End sharing on a date</a></li>
+      <li><a href="#find">Find things</a></li>
+      <li><a href="#trash">The Trash</a></li>
+    </ol>
+  </nav>
+</div>
+
+<div class="chapter" id="who">
+  <h2>Choose who can see it</h2>
+  <p class="answer">A document is private until you say otherwise. Its owner picks one of 3 levels in <strong>Share</strong>.</p>
+
+  <div class="table">
+    <table>
+      <thead><tr><th scope="col">Level</th><th scope="col">Who can read it</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Private</th><td>You, the people you share it with and whoever can read its folder.</td></tr>
+        <tr><th scope="row">Anyone with the link</th><td>Everyone who has the link, without an account. Search engines don’t list it.</td></tr>
+        <tr><th scope="row">Public</th><td>Everyone. Search engines may list it, and AI crawlers may read it or train on it.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <ul class="knowing">
+    <li><strong>Sharing by link:</strong> send the <strong>Share link</strong> that appears. The address in your own browser’s bar works only for people you have added.</li>
+    <li><strong>To take a link back,</strong> choose <strong>Private</strong>. Every copy of it stops working within 5 minutes. Share by link again and you get a new one.</li>
+    <li><strong>To let others edit without adding them,</strong> tick <strong>Let anyone with an account edit this</strong>, under the link. Whoever can open the document can then edit and publish it, once signed in.</li>
+  </ul>
+</div>
+
+<div class="chapter" id="people">
+  <h2>Share with a person</h2>
+  <p class="answer">They don’t need an account yet.</p>
+
+  <ol class="steps" role="list">
+    <li>Choose <strong>Share</strong> and type their email address.</li>
+    <li>Pick what they may do.</li>
+    <li>Choose <strong>Add</strong>. They get an email, and the document is there when they sign in with that address.</li>
+  </ol>
+
+  <div class="table">
+    <table class="roles">
+      <caption class="said">What each role may do</caption>
+      <thead>
+        <tr><th scope="col">Role</th><th scope="col">Read and comment</th><th scope="col">Suggest edits</th><th scope="col">Edit and publish</th><th scope="col">Accept or reject suggestions</th></tr>
+      </thead>
+      <tbody>
+        <tr><th scope="row">Can read</th><td>✓<span class="said"> yes</span></td><td>–<span class="said"> no</span></td><td>–<span class="said"> no</span></td><td>–<span class="said"> no</span></td></tr>
+        <tr><th scope="row">Can suggest</th><td>✓<span class="said"> yes</span></td><td>✓<span class="said"> yes</span></td><td>–<span class="said"> no</span></td><td>–<span class="said"> no</span></td></tr>
+        <tr><th scope="row">Can edit</th><td>✓<span class="said"> yes</span></td><td>✓<span class="said"> yes</span></td><td>✓<span class="said"> yes</span></td><td>–<span class="said"> no</span></td></tr>
+        <tr><th scope="row">Can approve</th><td>✓<span class="said"> yes</span></td><td>✓<span class="said"> yes</span></td><td>✓<span class="said"> yes</span></td><td>✓<span class="said"> yes</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <ul class="knowing">
+    <li>Change a role or remove someone in the same window. If they can still read it through a folder or a team, it says so.</li>
+    <li>Editors and approvers can share it too, up to their own role. Untick <strong>Editors and approvers can share it</strong> to keep that to yourself.</li>
+    <li><strong>Share</strong> lists everyone who has access, through a folder or a team too. Anyone it is shared with can look.</li>
+  </ul>
+</div>
+
+<div class="chapter" id="teams">
+  <h2>Share with a team</h2>
+  <p class="answer">Name a group once, then share with the name.</p>
+
+  <ol class="steps" role="list">
+    <li>In <a href="/account">Account</a>, under <strong>Teams</strong>, choose <strong>New team</strong>, name it and choose <strong>Create</strong>.</li>
+    <li>Choose <strong>Manage</strong>, then add people under <strong>Add somebody</strong>.</li>
+    <li>In <strong>Share</strong>, on a document or a folder, type the team’s name and choose <strong>Add</strong>.</li>
+  </ol>
+
+  <ul class="knowing">
+    <li>Someone you add gets everything shared with the team, at once. Someone you remove loses it, unless it is shared with them another way.</li>
+    <li>Share with teams rather than one person at a time, and when somebody leaves you remove them in one place.</li>
+    <li><strong>Make admin</strong> lets another member add and remove people.</li>
+  </ul>
+</div>
+
+<div class="chapter" id="folders">
+  <h2>Keep documents in folders</h2>
+  <p class="answer">Everyone who can read a folder can read everything in it, the folders inside it included.</p>
+
+  <ol class="steps" role="list">
+    <li>In <strong>Documents</strong>, choose <strong>Folder</strong> and name it.</li>
+    <li>Open it and choose <strong>Share</strong> to add people or a team.</li>
+    <li>To file a document you own, choose <strong>Move…</strong> in the&nbsp;<strong>⋮</strong>&nbsp;menu on its card, and pick the folder.</li>
+    <li>Read who gains and who loses access, then choose <strong>Move</strong>. Nobody is emailed.</li>
+  </ol>
+
+  <ul class="knowing">
+    <li>Moved it to the wrong folder? Move it back. People you added by name keep their access either way.</li>
+    <li>Share a folder by link and it opens everything inside to read, even documents that are private on their own. People who come that way can’t comment.</li>
+  </ul>
+</div>
+
+<div class="chapter" id="file">
+  <h2>File a document somebody shared with you</h2>
+  <p class="answer">List it in a folder of yours. It stays where its owner keeps it.</p>
+
+  <ol class="steps" role="list">
+    <li>In <strong>Shared with me</strong>, choose <strong>Add to my folder…</strong> in the&nbsp;<strong>⋮</strong>&nbsp;menu on its card.</li>
+    <li>Pick a folder. If you can edit the document, you may also let that folder’s people open it. Otherwise nobody gains access.</li>
+    <li>Choose <strong>Add</strong>.</li>
+  </ol>
+  <p>The owner can see this in <strong>Share</strong>, and can undo it.</p>
+</div>
+
+<div class="chapter" id="date">
+  <h2>End sharing on a date</h2>
+  <p class="answer">A document shared by link or made public can turn private by itself.</p>
+
+  <p>In <strong>Share</strong>, set <strong>Make private after</strong>. Within an hour of that date the link stops for good, and so does letting anyone with an account edit. Nothing is deleted, and the people you added by name keep their access. To call it off, choose <strong>Clear</strong>.</p>
+</div>
+
+<div class="chapter" id="find">
+  <h2>Find things</h2>
+  <p class="answer">There are 4 places to look.</p>
+
+  <div class="table">
+    <table>
+      <thead><tr><th scope="col">Where</th><th scope="col">What it holds</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Recent</strong></td><td>What you read, and every new version of a document you can read, from the last 30 days. <strong>New since I read</strong> narrows it to documents with a newer version than the one you read.</td></tr>
+        <tr><td><strong>Shared with me</strong></td><td>Everything other people have shared with you, whatever folder it is in.</td></tr>
+        <tr><td><strong>Search everything</strong></td><td>Every folder and document you can open. Type a title, an address or the owner’s email.</td></tr>
+        <tr><td><strong>Explorer</strong></td><td>The first button above a document. It lists your folders beside the page you are reading.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="chapter" id="trash">
+  <h2>Delete something, or get it back</h2>
+  <p class="answer">What you delete waits 30 days in the Trash, where only you can open it.</p>
+
+  <ol class="steps" role="list">
+    <li>Choose <strong>Move to Trash</strong> in the&nbsp;<strong>⋮</strong>&nbsp;menu of a document or a folder. Its links and its sharing stop.</li>
+    <li>To get it back, open <strong>Trash</strong> at the foot of the folder list and choose <strong>Restore</strong>. Its sharing comes back with it.</li>
+    <li>To delete it now, choose <strong>Delete forever</strong> and enter the code we email you. Every version and comment goes, and nobody can undo it.</li>
+  </ol>
+  <p>A folder takes everything in it. Documents in it that other people own go to their own Trash, where each can restore theirs.</p>
+
+  <nav class="next" aria-label="Related guides">
+    <p>Next</p>
+    <ul>
+      <li><a href="/d/docs-review">Review a document</a></li>
+      <li><a href="/d/docs-publish">Publish and update a document</a></li>
+      <li><a href="/d/docs-embed">Put a document on your web page</a></li>
+    </ul>
+  </nav>
+</div>
+
+</main>
+<footer>
+  <p>Something wrong on this page? Select it and comment.</p>
+</footer>
+</body>
+</html>

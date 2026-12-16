@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tools and commands</title>
+<meta name="description" content="Every MCP tool, every bikeshed command, and how versions, write guards and reading as Markdown work.">
+<!--
+  SPDX-License-Identifier: Apache-2.0
+
+  The reference for developers: every tool and every command, held complete by functions/test/skills.test.js (SPEC §17–§19).
+
+  How every guide is written, and which one owns which fact, is in
+  docs/development/writing-guides.md. Its look is the Bikeshed design system's:
+  guide.css is that design's components/guide/guide.css, copied as it is.
+-->
+<link rel="stylesheet" href="_design/design.css">
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<main>
+
+<div class="chapter" id="top">
+  <p class="wordmark">bikeshed.now</p>
+
+  <h1>Tools and commands</h1>
+  <p class="lead">Look up an MCP tool, a <code>bikeshed</code> command or a rule about versions. <a href="/d/docs-developers">Bikeshed for developers</a> shows them at work.</p>
+
+  <nav class="sections" aria-label="In this guide">
+    <ol>
+      <li><a href="#tools">MCP tools</a></li>
+      <li><a href="#commands">Commands</a></li>
+      <li><a href="#versions">Versions</a></li>
+      <li><a href="#reading">Reading as Markdown</a></li>
+    </ol>
+  </nav>
+</div>
+
+<div class="chapter" id="tools">
+  <h2>MCP tools</h2>
+  <p class="answer">There are 38, at <code>/mcp</code> over streamable HTTP and JSON-RPC 2.0. There is no session: every request carries its own credential. The discovery document is <code>/.well-known/mcp.json</code>.</p>
+
+  <h3 id="tools-read">Read</h3>
+  <div class="table">
+    <table>
+      <thead><tr><th scope="col">Tool</th><th scope="col">What it does</th></tr></thead>
+      <tbody>
+        <tr><td><code>list_documents</code></td><td>Documents you can read, newest first, each with its folder and space</td></tr>
+        <tr><td><code>get_document</code></td><td>A document’s details and content. HTML comes as <a href="#reading">a Markdown reading</a>, or as published with <code>as: "source"</code>. 200,000 characters at a time: while <code>truncated</code>, pass <code>nextOffset</code> as <code>offset</code> with the same <code>version</code>. <code>path</code> reads one file, a picture included.</td></tr>
+        <tr><td><code>list_versions</code></td><td>Published versions, newest first, with a link to each</td></tr>
+        <tr><td><code>list_templates</code></td><td>Templates and design systems to start from: yours, shared with you, used before and built in. <code>facets</code> narrows designs by ground, hue, type and energy.</td></tr>
+        <tr><td><code>get_changes</code></td><td>What happened since a cursor: comments, suggestions, versions and changes to access. <code>needsReply</code> names the threads a person is waiting on.</td></tr>
+        <tr><td><code>get_lineage</code></td><td>What a document was forked from and, for its owner, its forks</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3 id="tools-publish">Publish</h3>
+  <div class="table">
+    <table>
+      <thead><tr><th scope="col">Tool</th><th scope="col">What it does</th></tr></thead>
+      <tbody>
+        <tr><td><code>publish_document</code></td><td>Make a document from <code>content</code> and <code>files</code>. Says whether the id was taken, where it is filed and who can read it there.</td></tr>
+        <tr><td><code>update_document</code></td><td>Publish a new version, keeping every file you don’t send. Refused when <code>baseVersion</code> is no longer current, while a suggestion waits or while somebody is editing.</td></tr>
+        <tr><td><code>commit_draft</code></td><td>Publish the draft as the next version, as <strong>Save as new version</strong> does</td></tr>
+        <tr><td><code>fork_document</code></td><td>Copy a document you can read into a new private one</td></tr>
+        <tr><td><code>rename_document</code></td><td>Change the title. The address stays.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3 id="tools-review">Comment and suggest</h3>
+  <div class="table">
+    <table>
+      <thead><tr><th scope="col">Tool</th><th scope="col">What it does</th></tr></thead>
+      <tbody>
+        <tr><td><code>get_comments</code></td><td>Open threads on a version, oldest first, up to 50, each with its quote and section</td></tr>
+        <tr><td><code>add_comment</code></td><td>Start a thread on a passage, quoted as a reader sees it, within one paragraph</td></tr>
+        <tr><td><code>reply_to_comment</code></td><td>Reply in a thread on the current version</td></tr>
+        <tr><td><code>resolve_thread</code></td><td>Close a thread. It says an agent did.</td></tr>
+        <tr><td><code>reopen_thread</code></td><td>Open it again</td></tr>
+        <tr><td><code>suggest_edit</code></td><td>Propose new text for a passage. Empty text proposes deleting it.</td></tr>
+        <tr><td><code>revise_suggestion</code></td><td>Change your own suggestion before it is decided</td></tr>
+        <tr><td><code>withdraw_suggestion</code></td><td>Take your own suggestion back</td></tr>
+        <tr><td><code>accept_suggestion</code></td><td>Make the change in the draft, as the owner or an approver</td></tr>
+        <tr><td><code>reject_suggestion</code></td><td>Decline it with a reason, as the owner or an approver</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3 id="tools-folders">Folders and the Trash</h3>
+  <div class="table">
+    <table>
+      <thead><tr><th scope="col">Tool</th><th scope="col">What it does</th></tr></thead>
+      <tbody>
+        <tr><td><code>list_folders</code></td><td>Folders you can see, with how many people can read each, 200 at a time. <code>parent</code> lists one folder’s.</td></tr>
+        <tr><td><code>get_folder</code></td><td>Who can read a folder, and so anything filed in it</td></tr>
+        <tr><td><code>create_folder</code></td><td>Make a folder in Documents, Templates or Design systems</td></tr>
+        <tr><td><code>rename_folder</code></td><td>Rename a folder you can edit</td></tr>
+        <tr><td><code>move_folder</code></td><td>Move a folder you own, which changes who can read it</td></tr>
+        <tr><td><code>set_folder_design</code></td><td>Choose the design new documents in a folder wear</td></tr>
+        <tr><td><code>move_document</code></td><td>File a document you own, or add one shared with you to a folder of yours. <code>dryRun</code> says who would gain or lose access.</td></tr>
+        <tr><td><code>trash_document</code></td><td>Move a document you own to the Trash</td></tr>
+        <tr><td><code>delete_folder</code></td><td>Move a folder you own to the Trash, with everything in it</td></tr>
+        <tr><td><code>list_trash</code></td><td>What is in your Trash, and when each item is deleted forever</td></tr>
+        <tr><td><code>restore_from_trash</code></td><td>Put an item back where it was, with its sharing</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3 id="tools-access">Access</h3>
+  <div class="table">
+    <table>
+      <thead><tr><th scope="col">Tool</th><th scope="col">What it does</th></tr></thead>
+      <tbody>
+        <tr><td><code>get_document_access</code></td><td>Who can read a document, through what, and what you may change</td></tr>
+        <tr><td><code>set_document_access</code></td><td>Add, change or remove people and teams, up to your own role. New readers are emailed.</td></tr>
+        <tr><td><code>set_document_visibility</code></td><td>For the owner: the level, open editing and the date it goes private</td></tr>
+        <tr><td><code>get_folder_access</code></td><td>For the owner: who a folder is shared with</td></tr>
+        <tr><td><code>set_folder_access</code></td><td>For the owner: share a folder and everything in it</td></tr>
+        <tr><td><code>set_folder_visibility</code></td><td>For the owner: the level and date of a folder, which apply to everything in it</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="chapter" id="commands">
+  <h2>Commands</h2>
+  <p class="answer">Wherever a command takes an id, it takes the link too. <code>--json</code> works on every one, and <code>bikeshed --help</code> lists every option.</p>
+
+  <h3 id="commands-read">Sign in and read</h3>
+  <div class="table">
+    <table>
+      <thead><tr><th scope="col">Command</th><th scope="col">What it does</th></tr></thead>
+      <tbody>
+        <tr><td><code>bikeshed login</code></td><td>Sign in through the browser, or with a token with <code>--paste</code></td></tr>
+        <tr><td><code>bikeshed logout</code></td><td>Sign out on this computer</td></tr>
+        <tr><td><code>bikeshed list</code></td><td>Documents you can read</td></tr>
+        <tr><td><code>bikeshed open &lt;id&gt;</code></td><td>Open it in the browser</td></tr>
+        <tr><td><code>bikeshed get &lt;id&gt;</code></td><td>Print a document. <code>--source</code> gives the HTML as published, <code>--file &lt;path&gt;</code> one file, <code>--out &lt;path&gt;</code> saves it.</td></tr>
+        <tr><td><code>bikeshed versions &lt;id&gt;</code></td><td>Published versions, with <code>--all</code> for every page</td></tr>
+        <tr><td><code>bikeshed lineage &lt;id&gt;</code></td><td>What it was forked from and, for its owner, its forks</td></tr>
+        <tr><td><code>bikeshed templates [query]</code></td><td>Templates and design systems. <code>--facets ground:dark,energy:loud</code> narrows designs.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3 id="commands-publish">Publish</h3>
+  <div class="table">
+    <table>
+      <thead><tr><th scope="col">Command</th><th scope="col">What it does</th></tr></thead>
+      <tbody>
+        <tr><td><code>bikeshed publish &lt;file|folder&gt;</code></td><td>Make a document: <code>--title</code>, <code>--id</code>, <code>--folder</code>, <code>--note</code>, <code>--template</code>, <code>--design</code>, <code>--as-template</code>, <code>--watch</code></td></tr>
+        <tr><td><code>bikeshed update &lt;id&gt; &lt;file|folder&gt;</code></td><td>Publish a new version. <code>--base &lt;v&gt;</code> refuses to replace one you haven’t read.</td></tr>
+        <tr><td><code>bikeshed commit &lt;id&gt;</code></td><td>Publish the draft as the next version</td></tr>
+        <tr><td><code>bikeshed restyle &lt;id&gt; &lt;design|none&gt;</code></td><td>A new version with only its design changed</td></tr>
+        <tr><td><code>bikeshed fork &lt;id&gt;</code></td><td>Make your own copy</td></tr>
+        <tr><td><code>bikeshed rename &lt;id&gt; &lt;title&gt;</code></td><td>Change the title. <code>--address &lt;new&gt;</code> gives it another address, and the old ones keep working.</td></tr>
+        <tr><td><code>bikeshed skills install &lt;dir&gt;</code></td><td>Write the skills into an agent’s skills folder. Add <code>--origin</code>.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3 id="commands-review">Comment and suggest</h3>
+  <div class="table">
+    <table>
+      <thead><tr><th scope="col">Command</th><th scope="col">What it does</th></tr></thead>
+      <tbody>
+        <tr><td><code>bikeshed comments &lt;id&gt;</code></td><td>Open threads, each with its passage</td></tr>
+        <tr><td><code>bikeshed changes &lt;id&gt; --since &lt;cursor|last|all&gt;</code></td><td>What happened since a cursor, or since <code>last</code>, where this sign-in left off. <code>--wait</code> waits for something to.</td></tr>
+        <tr><td><code>bikeshed comment &lt;id&gt; &lt;text&gt; --body &lt;comment&gt;</code></td><td>Start a thread on a passage</td></tr>
+        <tr><td><code>bikeshed reply &lt;id&gt; &lt;thread&gt; &lt;text&gt;</code></td><td>Reply in a thread</td></tr>
+        <tr><td><code>bikeshed resolve &lt;id&gt; &lt;thread&gt;</code></td><td>Close a thread</td></tr>
+        <tr><td><code>bikeshed reopen &lt;id&gt; &lt;thread&gt;</code></td><td>Open it again</td></tr>
+        <tr><td><code>bikeshed suggest &lt;id&gt; &lt;text&gt; --with &lt;new&gt;</code></td><td>Propose new text for a passage, or <code>--delete</code> it</td></tr>
+        <tr><td><code>bikeshed revise &lt;id&gt; &lt;thread&gt; --with &lt;new&gt;</code></td><td>Change your suggestion before it is decided</td></tr>
+        <tr><td><code>bikeshed withdraw &lt;id&gt; &lt;thread&gt;</code></td><td>Take your suggestion back</td></tr>
+        <tr><td><code>bikeshed accept &lt;id&gt; &lt;thread&gt;</code></td><td>Accept a suggestion into the draft</td></tr>
+        <tr><td><code>bikeshed reject &lt;id&gt; &lt;thread&gt;</code></td><td>Decline it, with <code>--reason</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3 id="commands-folders">Folders, sharing and the Trash</h3>
+  <div class="table">
+    <table>
+      <thead><tr><th scope="col">Command</th><th scope="col">What it does</th></tr></thead>
+      <tbody>
+        <tr><td><code>bikeshed folders</code></td><td>Your folders, with how many people can read each. <code>--parent &lt;id&gt;</code> lists one folder’s.</td></tr>
+        <tr><td><code>bikeshed folder &lt;id&gt;</code></td><td>Who can read a folder, and so anything filed in it</td></tr>
+        <tr><td><code>bikeshed mkdir &lt;name&gt;</code></td><td>Make a folder, with <code>--space templates</code> or <code>designs</code> for the other spaces</td></tr>
+        <tr><td><code>bikeshed mv &lt;id&gt; &lt;folder|root&gt;</code></td><td>File a document. <code>--dry-run</code> says who would gain or lose access, and <code>--from &lt;folder&gt;</code> takes it out of one.</td></tr>
+        <tr><td><code>bikeshed move-folder &lt;id&gt; &lt;folder|root&gt;</code></td><td>Move a folder, which changes who can read it</td></tr>
+        <tr><td><code>bikeshed rename-folder &lt;id&gt; &lt;name&gt;</code></td><td>Rename a folder</td></tr>
+        <tr><td><code>bikeshed folder-design &lt;id&gt; &lt;design|none&gt;</code></td><td>Choose the design new documents in a folder wear</td></tr>
+        <tr><td><code>bikeshed access document|folder &lt;id&gt;</code></td><td>Who can read it. <code>--add</code>, <code>--role</code> and <code>--remove</code> change that.</td></tr>
+        <tr><td><code>bikeshed visibility &lt;id&gt; [private|unlisted|public]</code></td><td>The level, with <code>--public-edit</code> for open editing and <code>--expires</code> for the date. Write <code>folder</code> before the id for a folder.</td></tr>
+        <tr><td><code>bikeshed trash [folder] &lt;id&gt;</code></td><td>Move it to the Trash. With no id, list what is there.</td></tr>
+        <tr><td><code>bikeshed restore [folder] &lt;id&gt;</code></td><td>Put it back, with its sharing</td></tr>
+        <tr><td><code>bikeshed delete-folder &lt;id&gt;</code></td><td>The older name for <code>trash folder</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p><code>unlisted</code> is what the command line and the tools call <strong>Anyone with the link</strong>.</p>
+</div>
+
+<div class="chapter" id="versions">
+  <h2>Versions</h2>
+  <p class="answer">A published version never changes. Only the current one takes comments, suggestions and updates.</p>
+
+  <ul class="knowing">
+    <li><strong>Read an old one</strong> with <code>version</code>, or <code>--version</code> from a terminal. Results say <code>currentVersion</code> and <code>isCurrent</code>.</li>
+    <li><strong>Guard every write.</strong> Pass the version you read as <code>baseVersion</code>, <code>version</code> or <code>--base</code>. If it is no longer current the write is refused: read the new version and decide again.</li>
+    <li><strong>Say what changed.</strong> A one-line <code>note</code>, or <code>--note</code>, comes back wherever versions are listed.</li>
+    <li><strong>Lists come in pages,</strong> 20 at a time and up to 50 unless the table says otherwise. Pass <code>nextCursor</code> as <code>cursor</code>.</li>
+  </ul>
+</div>
+
+<div class="chapter" id="reading">
+  <h2>Reading as Markdown</h2>
+  <p class="answer">Agents read an HTML page as Markdown, which is shorter and easier to quote.</p>
+
+  <ul class="knowing">
+    <li><strong>By address:</strong> add <code>.md</code> to a document’s, as in <code>/d/q3-plan.md</code>. Templates are listed at <code>/templates.md</code>.</li>
+    <li><strong>To comment,</strong> quote the page’s words without any Markdown marks.</li>
+    <li><strong>To revise,</strong> read the source instead. A reading sent back as an update is refused.</li>
+  </ul>
+
+  <nav class="next" aria-label="Related guides">
+    <p>Next</p>
+    <ul>
+      <li><a href="/d/docs-developers">Bikeshed for developers</a></li>
+      <li><a href="/d/docs-agents">Work with your agent</a></li>
+    </ul>
+  </nav>
+</div>
+
+</main>
+<footer>
+  <p>Something wrong on this page? Select it and comment.</p>
+</footer>
+</body>
+</html>

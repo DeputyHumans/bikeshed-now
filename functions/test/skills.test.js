@@ -95,6 +95,9 @@ function toolsIn(text) {
   return found;
 }
 
+/** Every guide for people, published or not: check-content.mjs has the published ones and their limits. */
+const GUIDES = readdirSync(join(ROOT, "content")).filter((name) => /^docs(?:-|$)/.test(name));
+
 /** Every document that makes claims about the surface, by the name to report. */
 async function documents() {
   const { readSkills } = await import("../../tools/build-agents.mjs");
@@ -106,10 +109,10 @@ async function documents() {
       ["claude-plugin/README.md", readFileSync(join(ROOT, "claude-plugin", "README.md"), "utf8")],
       ...skills.map((s) => [`claude-plugin/skills/${s.name}/SKILL.md`, s.text]),
       // The guides a deployment opens at /docs and /docs/developers, and the
-      // embed, templates, design systems and GitHub guides filed beside them.
-      // People read them, but the developer guide makes the same claims about
-      // the surface, and the others must go on naming none they get wrong.
-      ...["docs", "docs-developers", "docs-embed", "docs-templates", "docs-design-systems", "docs-github", "docs-github-developers"].map((id) => [
+      // ones filed beside them. People read them, but the developer guide and
+      // the reference make the same claims about the surface, and the others
+      // must go on naming none they get wrong.
+      ...GUIDES.map((id) => [
         `content/${id}/bundle/index.html`,
         readFileSync(join(ROOT, "content", id, "bundle", "index.html"), "utf8"),
       ]),
@@ -325,20 +328,21 @@ test("the guide names every tool the server serves", () => {
   }
 });
 
-// Only the agent guide used to be held to naming everything, so the developer
-// guide's command reference, which says it is "every bikeshed command, in one
-// place", went without `revise` and `withdraw` for a release, and nothing
-// failed. SPEC §19's tool table is held the same way.
-const DEVELOPER_GUIDE = readFileSync(join(ROOT, "content", "docs-developers", "bundle", "index.html"), "utf8");
+// Only the agent guide used to be held to naming everything, so the people's
+// command reference, which says it is every command, went without `revise` and
+// `withdraw` for a release, and nothing failed. SPEC §19's tool table is held
+// the same way.
+const REFERENCE = readFileSync(join(ROOT, "content", "docs-reference", "bundle", "index.html"), "utf8");
 
-test("the developer guide names every tool and every command", () => {
-  const tools = toolsIn(DEVELOPER_GUIDE);
+test("the reference names every tool and every command, and says how many tools there are", () => {
+  const tools = toolsIn(REFERENCE);
   for (const tool of TOOL_NAMES) {
-    assert.ok(tools.has(tool), `content/docs-developers never shows \`${tool}\``);
+    assert.ok(tools.has(tool), `content/docs-reference never shows \`${tool}\``);
   }
-  const commands = commandsIn(DEVELOPER_GUIDE);
+  assert.ok(REFERENCE.includes(`There are ${TOOL_NAMES.length}, at`), `content/docs-reference does not say there are ${TOOL_NAMES.length} tools`);
+  const commands = commandsIn(REFERENCE);
   for (const command of advertisedCommands()) {
-    assert.ok(commands.has(command), `content/docs-developers never shows \`bikeshed ${command}\``);
+    assert.ok(commands.has(command), `content/docs-reference never shows \`bikeshed ${command}\``);
   }
 });
 
@@ -596,22 +600,22 @@ test("the manifest is one any deployment can ship", () => {
   assert.equal(license, "Apache-2.0");
 });
 
-/** Every public document a reader is told to install from, as the text they read. */
+/**
+ * The documents that carry the install routes, as the text they read: one for
+ * agents, one for people, and the plugin's own README. They were written out in
+ * 6 places once, and drifted apart.
+ */
 function installDocuments() {
   const read = (...path) => readFileSync(join(ROOT, ...path), "utf8");
   return [
     ["docs/agents/agent-guide.md", GUIDE],
-    ["README.md", read("README.md")],
-    ["cli/README.md", read("cli", "README.md")],
     ["claude-plugin/README.md", read("claude-plugin", "README.md")],
-    ["the user guide", decodeEntities(read("content", "docs", "bundle", "index.html"))],
-    ["the developer guide", decodeEntities(read("content", "docs-developers", "bundle", "index.html"))],
+    ["the agents guide", decodeEntities(read("content", "docs-agents", "bundle", "index.html"))],
   ];
 }
 
-test("every public document says how to install the Claude plugin, on each route", () => {
-  // A link to one document is a step readers skip, and a route missing from one
-  // is a route that reader never hears about, so each carries all of them.
+test("the agent guide, the plugin's README and the people's guide to agents say how to install the Claude plugin, on each route", () => {
+  // A route missing from one is a route that reader never hears about.
   const routes = [
     "Customize > Plugins > Add > Upload plugin",
     "Customize > Plugins > Add > Add marketplace",
@@ -652,9 +656,18 @@ test("every install line names the deployment, and none sends a reader to their 
   }
 });
 
-test("the user guide sends a reader to Account for the download", () => {
-  const guide = readFileSync(join(ROOT, "content", "docs", "bundle", "index.html"), "utf8");
-  assert.match(guide, /<a href="\/account">/);
+test("the agents guide sends a reader to Account for the download, and every other document for people links to its install table", () => {
+  const read = (...path) => readFileSync(join(ROOT, ...path), "utf8");
+  assert.match(read("content", "docs-agents", "bundle", "index.html"), /<a href="\/account">/);
+  for (const [where, text] of [
+    ["the start page", read("content", "docs", "bundle", "index.html")],
+    ["the developer guide", read("content", "docs-developers", "bundle", "index.html")],
+    ["README.md", read("README.md")],
+    ["cli/README.md", read("cli", "README.md")],
+  ]) {
+    assert.match(text, /\/d\/docs-agents#skills/, `${where} does not link to the install table`);
+    assert.doesNotMatch(decodeEntities(text), /Plugins > Add|claude plugin marketplace add/, `${where} writes the install steps out again`);
+  }
 });
 
 test("the plugin's icon is one the directory accepts, and the first one submitted is the one it keeps", () => {

@@ -589,23 +589,50 @@ That set builds on the code before this release. Three checks then fail, and non
 
 ### The guides at `/docs` and `/docs/developers`
 
-Every deployment redirects (`302`) `/docs` to `/d/docs` and `/docs/developers` to `/d/docs-developers`. Both are ordinary documents whose sources are `content/docs` and `content/docs-developers`, so until a deployment publishes them, both land on "Not here".
+Every deployment redirects (`302`) `/docs` to `/d/docs` and `/docs/developers` to `/d/docs-developers`. Those and the rest of the guides are ordinary documents whose sources are in `content/`, so until a deployment publishes them the redirects land on "Not here". How they are written is in [`writing-guides.md`](../development/writing-guides.md).
 
-Publish each once, signed in as the person who will own them:
+| Id | Title |
+|---|---|
+| `docs-publish` | Publish and update a document |
+| `docs-review` | Review a document |
+| `docs-sharing` | Share and organise |
+| `docs-agents` | Work with your agent |
+| `docs-present` | Present and export |
+| `docs-meetings` | Meeting notes with your agent |
+| `docs-templates` | Start from a template |
+| `docs-design-systems` | Dress your documents in a design system |
+| `docs-embed` | Put a document on your web page |
+| `docs-reference` | Tools and commands |
+| `docs-developers` | Bikeshed for developers |
+| `docs` | How Bikeshed works |
+
+They are in the order to publish them: each links to the others, and `docs` links to them all, so it goes last. The app links to them too, so publish a new one before you deploy the release that links to it.
+
+**The first time.** Publish the built-in catalogue first ([below](#the-built-in-catalogue)), because the guides wear its `design-bikeshed`. Make a public folder for them, and sign in as the person who will own them. Then, for each row:
 
 ```bash
-bikeshed login --origin https://<deployment>
-bikeshed get docs     # must fail: an existing docs is somebody else's document
-bikeshed publish content/docs/bundle/index.html --id docs --title "How Bikeshed works"
-bikeshed get docs-developers     # must fail too
-bikeshed publish content/docs-developers/bundle/index.html --id docs-developers --title "Bikeshed for developers"
+bikeshed get docs-publish     # must fail: one that is there is somebody else's document
+bikeshed publish content/docs-publish/bundle --id docs-publish --title "Publish and update a document" --folder <folder id> --design design-bikeshed
+bikeshed visibility docs-publish public
 ```
 
-Each `url` it returns must end in the id you asked for. A taken id gets a suffix instead, and the redirect would point at nothing. Then, as their owner, run `bikeshed visibility docs public` and `bikeshed visibility docs-developers public`, or use Share → Who can see it → **Public** in the app. A public document takes comments from anyone signed in, so the guides collect their own corrections.
+The `url` it returns must end in the id you asked for. A taken id gets a suffix instead, and every link to it would point at nothing, so stop there. Only `docs` and `docs-developers` are reserved. Making each guide public itself keeps it readable if it is ever moved. A public document takes comments from anyone signed in, so the guides collect their own corrections.
 
-To publish a change, `bikeshed update docs content/docs/bundle/index.html`, or the same for `docs-developers`; identical bytes publish nothing.
+**A change.** Read the guide's open comments first, because they stay with the version they were written about. Then send the folder; identical files publish nothing, and the guide keeps its design:
 
-**The built-in catalogue**, `content/designs/<family>/` and `content/templates/<category>/`, categories nested at any depth, is what every account sees under Templates ▸ Built in and Design systems ▸ Built in, and what anyone signed out sees in the galleries at `/templates` and `/designs` (SPEC §26 "Built in", ADR 0046). Build the functions first, since designs are compiled by them, then dry-run and publish it. The script finds or makes the two Built in folders and a folder for each category under its parent, then publishes each item into its category, designs first. Pass the superadmins, the same addresses as `BIKESHED_SUPERADMINS`, on the command line and never in a file: they are made approvers of each Built in folder when it is made, which is how they edit, file into and capture covers of what is there.
+```bash
+bikeshed update docs-publish content/docs-publish/bundle --base <current version> --note "<what changed>"
+```
+
+**A change to the Bikeshed design** reaches a guide only when it is restyled. Publish the catalogue, then run `bikeshed restyle docs-publish design-bikeshed --base <current version>` for each guide. A change that touches only `guide.css` needs no restyle: each guide carries its own copy.
+
+**The GitHub sync guides**, `content/docs-github` ("Keep a folder in sync with GitHub") and `content/docs-github-developers` ("GitHub sync for developers"), are published the same way, but only once sync is open to everyone ([step 4](#4-open-it-to-everyone)). Until then nobody can connect a folder, and a public guide would describe something nobody can use. The same change gives them the design and the shape the others have, adds both to `GUIDE_WORDS` in `scripts/check-content.mjs`, and links them from `docs` and `docs-developers`.
+
+Under `vite` dev there is no redirect, and `/docs` lands on `/`. The Hosting emulator honours it, but only one started after the change: a running one keeps the configuration it started with.
+
+### The built-in catalogue
+
+The catalogue, `content/designs/<family>/` and `content/templates/<category>/`, categories nested at any depth, is what every account sees under Templates ▸ Built in and Design systems ▸ Built in, and what anyone signed out sees in the galleries at `/templates` and `/designs` (SPEC §26 "Built in", ADR 0046). Build the functions first, since designs are compiled by them, then dry-run and publish it. The script finds or makes the two Built in folders and a folder for each category under its parent, then publishes each item into its category, designs first. Pass the superadmins, the same addresses as `BIKESHED_SUPERADMINS`, on the command line and never in a file: they are made approvers of each Built in folder when it is made, which is how they edit, file into and capture covers of what is there.
 
 ```bash
 npm --prefix functions run build
@@ -621,42 +648,6 @@ BIKESHED_TOKEN=… node scripts/capture-covers.mjs --origin https://<deployment>
 ```
 
 A superadmin added later is given the same role in the Share dialog of each Built in folder.
-
-**The embed guide**, `content/docs-embed`, has no redirect: it is filed in the deployment's public Docs folder, beside the others, and both guides link to `/d/docs-embed`. Publish it into that folder, then make it public itself, so it stays readable if it is ever moved:
-
-```bash
-bikeshed get docs-embed     # must fail, as above
-bikeshed publish content/docs-embed/bundle/index.html --id docs-embed --title "Put a Bikeshed document on your web page" --folder <Docs folder id>
-bikeshed visibility docs-embed public
-```
-
-`bikeshed folders` lists the folder's id. Changes go out with `bikeshed update docs-embed content/docs-embed/bundle/index.html`. Under `vite` dev there is no redirect, and `/docs` lands on `/`. The Hosting emulator honours it, but only one started after the change: a running one keeps the configuration it started with.
-
-**The templates and design systems guides**, `content/docs-templates` and `content/docs-design-systems`, are filed the same way. The public galleries at `/templates` and `/designs` link to them, so publish both before deploying the release that adds those links:
-
-```bash
-bikeshed get docs-templates          # must fail, as above
-bikeshed get docs-design-systems     # must fail too
-bikeshed publish content/docs-templates/bundle/index.html --id docs-templates --title "Start from a template" --folder <Docs folder id>
-bikeshed publish content/docs-design-systems/bundle/index.html --id docs-design-systems --title "Dress your documents in a design system" --folder <Docs folder id>
-bikeshed visibility docs-templates public
-bikeshed visibility docs-design-systems public
-```
-
-Like the embed guide's, their ids are not reserved. A `get` that succeeds means another document holds the name: stop rather than publish under another id, because the galleries link these two. Changes go out with `bikeshed update docs-templates content/docs-templates/bundle/index.html`, and the same for `docs-design-systems`.
-
-**The GitHub sync guides**, `content/docs-github` for the people who connect folders and `content/docs-github-developers` for people working from a clone, are filed the same way, but only once sync is open to everyone ([step 4](#4-open-it-to-everyone)). Until then nobody can connect a folder, and a public guide would describe something nobody can use. Neither main guide links to them yet: adding those links to `content/docs` and `content/docs-developers` belongs to the same change. Then:
-
-```bash
-bikeshed get docs-github                 # must fail, as above
-bikeshed get docs-github-developers      # must fail too
-bikeshed publish content/docs-github/bundle/index.html --id docs-github --title "Keep a folder in sync with GitHub" --folder <Docs folder id>
-bikeshed publish content/docs-github-developers/bundle/index.html --id docs-github-developers --title "GitHub sync for developers" --folder <Docs folder id>
-bikeshed visibility docs-github public
-bikeshed visibility docs-github-developers public
-```
-
-The two link to each other by these ids, so a `get` that succeeds means stop here too. Changes go out with `bikeshed update docs-github content/docs-github/bundle/index.html`, and the same for `docs-github-developers`.
 
 ### What crawlers may read
 

@@ -1,0 +1,8 @@
+{
+  "title": "Present and export",
+  "slug": "docs-present",
+  "entry": "index.html",
+  "owner": "owner@example.com",
+  "viewers": ["reviewer@example.com"],
+  "label": "v1"
+}

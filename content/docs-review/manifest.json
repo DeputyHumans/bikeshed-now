@@ -1,0 +1,8 @@
+{
+  "title": "Review a document",
+  "slug": "docs-review",
+  "entry": "index.html",
+  "owner": "owner@example.com",
+  "viewers": ["reviewer@example.com"],
+  "label": "v1"
+}

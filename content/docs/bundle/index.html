@@ -4,1283 +4,212 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>How Bikeshed works</title>
-<meta name="description" content="Publish a document, collect comments anchored to the exact passage they are about, revise, and publish again. The short guide.">
+<meta name="description" content="Publish a document, get comments on its exact words, revise it and publish again. Start in 5 minutes, then find the guide for your job.">
 <!--
   SPDX-License-Identifier: Apache-2.0
 
-  The user guide a deployment opens at /docs (SPEC §2).
+  The start page a deployment opens at /docs (SPEC §2): five minutes to a first document, and the way to every other guide.
 
-  It is published as an ordinary document, so reading the guide is using the
-  product. Three rules keep it working as one:
-
-    - No script. A document published through the CLI starts sandboxed, and
-      a document with no scripts never asks anybody to trust it.
-    - Every chapter carries an id, so a comment anchors to its chapter and
-      an edit in one cannot disturb comments in another.
-    - Chapters are divs, never <section> or <article>. A run of id-bearing
-      sections is how the viewer recognises a deck, and whether it then pages
-      depends on the reader's window height: on a laptop these chapters are
-      about a screen tall each, which is exactly what a slide measures. No
-      class name a deck framework uses (slide, deck, slides, reveal…) either.
-
-  The colours and type are copied from app/src/styles/tokens.css as literals.
-  A document must not depend on the app's stylesheet: it has to render the
-  same when downloaded. The font is the one exception, loaded from this
-  deployment's /fonts/ and falling back to the system stack when it is absent.
+  How every guide is written, and which one owns which fact, is in
+  docs/development/writing-guides.md. Its look is the Bikeshed design system's:
+  guide.css is that design's components/guide/guide.css, copied as it is.
 -->
-<style>
-@font-face {
-  font-family: "Bikeshed Sans";
-  src: url("/fonts/bikeshed-sans-var.woff2") format("woff2-variations"),
-       url("/fonts/bikeshed-sans-var.woff2") format("woff2");
-  font-weight: 300 800;
-  font-style: normal;
-  font-display: swap;
-  unicode-range: U+0000-00FF, U+0100-02AF, U+1E00-1E9F, U+2000-206F, U+2C60-2C7F, U+A720-A7FF;
-}
-
-:root {
-  color-scheme: light;
-  --bg: #ffffff;
-  --surface: #f4f3f8;
-  --line: rgba(26, 26, 38, 0.14);
-  --ink: #1a1a26;
-  --muted: #55526b;
-  --accent: #4b3dd1;
-  --accent-soft: #edeafb;
-  --on-accent: #ffffff;
-  --annotation: #b5257b;
-  --danger: #b02318;
-  --sans: "Bikeshed Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI",
-    Roboto, "Helvetica Neue", Arial, sans-serif;
-  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas,
-    "Liberation Mono", monospace;
-  --shadow-sm: 0 1px 3px rgba(26, 26, 38, 0.08), 0 1px 2px rgba(26, 26, 38, 0.04);
-  --shadow-md: 0 4px 12px rgba(26, 26, 38, 0.1), 0 1px 3px rgba(26, 26, 38, 0.06);
-}
-
-* { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; }
-body {
-  margin: 0;
-  background: var(--bg);
-  color: var(--ink);
-  font: 400 17px/1.6 var(--sans);
-}
-main {
-  max-width: 60rem;
-  margin: 0 auto;
-  padding: 48px 24px 96px;
-}
-.chapter { margin: 0 0 96px; }
-.chapter:last-child { margin-bottom: 48px; }
-
-h1, h2, h3 { margin: 0; font-weight: 650; text-wrap: balance; }
-h1 {
-  font-size: clamp(2.1rem, 1.6rem + 2.4vw, 3.2rem);
-  font-weight: 700;
-  line-height: 1.08;
-  letter-spacing: -0.025em;
-  margin-bottom: 20px;
-}
-h2 {
-  font-size: clamp(1.5rem, 1.3rem + 1vw, 2rem);
-  line-height: 1.2;
-  letter-spacing: -0.015em;
-  margin-bottom: 12px;
-}
-h3 { font-size: 1.05rem; line-height: 1.3; margin-bottom: 6px; }
-p { margin: 0 0 16px; }
-p, li, dd, figcaption { text-wrap: pretty; }
-a { color: var(--accent); text-underline-offset: 2px; }
-strong { font-weight: 650; }
-
-code, kbd, pre { font-family: var(--mono); }
-code {
-  font-size: 0.86em;
-  padding: 1px 5px;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  background: var(--surface);
-  white-space: nowrap;
-}
-pre {
-  margin: 0 0 12px;
-  padding: 12px 16px;
-  overflow-x: auto;
-  font-size: 0.82rem;
-  line-height: 1.6;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--surface);
-}
-pre code { padding: 0; border: 0; background: none; font-size: inherit; white-space: pre; }
-kbd {
-  display: inline-block;
-  min-width: 1.6em;
-  padding: 0 6px;
-  font-size: 0.8em;
-  line-height: 1.6;
-  text-align: center;
-  border: 1px solid var(--line);
-  border-bottom-width: 2px;
-  border-radius: 4px;
-  background: var(--bg);
-}
-
-/* The one-sentence answer every chapter opens with. */
-.answer {
-  font-size: clamp(1.08rem, 1rem + 0.4vw, 1.25rem);
-  line-height: 1.45;
-  font-weight: 600;
-  margin-bottom: 28px;
-}
-.eyebrow {
-  margin: 0 0 8px;
-  font-size: 0.78rem;
-  font-weight: 650;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--accent);
-}
-.muted { color: var(--muted); }
-.ticks { margin: 0; padding: 0 0 0 20px; }
-.ticks li { margin: 0 0 10px; }
-.ticks li::marker { color: var(--muted); }
-.cards + .ticks, .can + .ticks { margin-top: 28px; }
-.ticks + h3 { margin-top: 32px; }
-
-figure { margin: 0 0 32px; }
-figcaption {
-  margin-top: 12px;
-  font-size: 0.86rem;
-  color: var(--muted);
-}
-.panel {
-  padding: 24px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--bg);
-  box-shadow: var(--shadow-sm);
-}
-.icon {
-  width: 24px;
-  height: 24px;
-  flex: 0 0 auto;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-.hide-text {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-}
-
-/* --- The opening ------------------------------------------------------- */
-
-.wordmark {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 0 40px;
-  font-size: 1.05rem;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-.wordmark svg { width: 28px; height: 28px; }
-.tld, .stop { color: var(--accent); }
-.lead {
-  font-size: clamp(1.15rem, 1rem + 0.7vw, 1.45rem);
-  line-height: 1.45;
-  margin-bottom: 12px;
-}
-
-.loop ol {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 28px;
-}
-.loop li {
-  position: relative;
-  padding: 16px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--bg);
-}
-.loop li + li::before {
-  content: "→";
-  content: "→" / "";
-  position: absolute;
-  left: -23px;
-  top: 50%;
-  transform: translateY(-50%);
-  color: var(--muted);
-}
-.loop b { display: block; font-size: 1.1rem; font-weight: 650; margin-bottom: 4px; }
-.loop span { display: block; font-size: 0.86rem; line-height: 1.45; color: var(--muted); }
-/* The comment is the step that usually gets lost, and the revision is the one
-   any agent can take, so those two are the ones that are marked. */
-.loop .is-comment { border: 2px solid var(--annotation); }
-.loop .is-comment b { color: var(--annotation); }
-.loop .is-agent { border: 2px solid var(--accent); }
-.loop .is-agent b { color: var(--accent); }
-.loop-again {
-  position: relative;
-  height: 22px;
-  margin: 0 12.5% 0;
-  border: 2px solid var(--line);
-  border-top: 0;
-  border-radius: 0 0 12px 12px;
-}
-.loop-again span {
-  position: absolute;
-  left: 50%;
-  bottom: -11px;
-  transform: translateX(-50%);
-  padding: 0 10px;
-  background: var(--bg);
-  font-size: 0.8rem;
-  color: var(--muted);
-  white-space: nowrap;
-}
-.loop figcaption { margin-top: 24px; }
-
-.dogfood {
-  margin: 0 0 32px;
-  padding: 16px 20px;
-  border-left: 3px solid var(--annotation);
-  border-radius: 0 8px 8px 0;
-  background: var(--surface);
-}
-.dogfood p { margin: 0; }
-.hl {
-  background: color-mix(in srgb, var(--annotation) 16%, transparent);
-  color: inherit;
-  text-decoration: underline 2px var(--annotation);
-  text-underline-offset: 0.18em;
-  box-decoration-break: clone;
-  -webkit-box-decoration-break: clone;
-}
-
-.toc ol {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.toc a {
-  display: inline-block;
-  padding: 4px 12px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  color: var(--ink);
-  font-size: 0.86rem;
-  text-decoration: none;
-}
-.toc a:hover { border-color: var(--accent); color: var(--accent); }
-
-/* --- Where it fits ----------------------------------------------------- */
-
-.lanes {
-  display: grid;
-  grid-template-columns: 6.5rem repeat(4, minmax(0, 1fr));
-  grid-template-rows: repeat(3, auto);
-  gap: 8px 12px;
-}
-.lane-row { grid-column: 1 / -1; border-radius: 8px; background: var(--surface); }
-.lane-name {
-  grid-column: 1;
-  align-self: center;
-  padding-left: 12px;
-  font-size: 0.74rem;
-  font-weight: 650;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-.r1 { grid-row: 1; }
-.r2 { grid-row: 2; }
-.r3 { grid-row: 3; }
-.c1 { grid-column: 2; }
-.c2 { grid-column: 3; }
-.c3 { grid-column: 4; }
-.c4 { grid-column: 5; }
-.lane-step {
-  margin: 8px 0;
-  padding: 10px 12px;
-  font-size: 0.86rem;
-  line-height: 1.45;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--bg);
-  box-shadow: var(--shadow-sm);
-}
-.lane-step .n {
-  display: inline-grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  margin-right: 6px;
-  border-radius: 999px;
-  background: var(--accent);
-  color: var(--on-accent);
-  font-size: 0.72rem;
-  font-weight: 700;
-  vertical-align: 1px;
-}
-
-.cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
-  gap: 16px;
-}
-.cards > div { min-width: 0; }
-.cards .icon { color: var(--accent); margin-bottom: 10px; }
-.cards p { margin: 0; font-size: 0.94rem; }
-
-/* --- Start ------------------------------------------------------------- */
-
-.ways {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
-  gap: 16px;
-}
-.ways > div { min-width: 0; display: flex; flex-direction: column; }
-.ways h3 { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
-.ways .icon { color: var(--accent); }
-.ways ol { margin: 0; padding-left: 20px; font-size: 0.94rem; }
-.ways li { margin-bottom: 8px; }
-.ways p { font-size: 0.86rem; margin: 0; }
-
-/* --- Comments: a still of the real interaction --------------------------
-   The highlight is a light tint and an underline in the author's colour,
-   the way the viewer paints it. A box would advertise one that is not there. */
-
-.mock {
-  display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
-  gap: 24px;
-}
-.mock-prose { margin: 0; line-height: 1.75; }
-.thread { display: flex; flex-direction: column; gap: 8px; }
-.comment {
-  padding: 12px 16px;
-  border-left: 3px solid var(--annotation);
-  border-radius: 0 8px 8px 0;
-  background: var(--bg);
-  box-shadow: var(--shadow-sm);
-  font-size: 0.88rem;
-}
-.comment p { margin: 0; }
-.who {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 4px !important;
-  font-weight: 650;
-}
-.badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 18px;
-  padding: 0 6px;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  background: var(--surface);
-  color: var(--muted);
-  font-size: 0.72rem;
-  font-weight: 600;
-}
-
-/* --- Suggestions ------------------------------------------------------- */
-
-.suggestion del {
-  text-decoration-color: var(--annotation);
-  text-decoration-thickness: 2px;
-  color: var(--muted);
-}
-.suggestion ins {
-  text-decoration: none;
-  border-bottom: 2px solid var(--accent);
-}
-.review {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-  margin-top: 20px;
-  padding-top: 16px;
-  border-top: 1px solid var(--line);
-  font-size: 0.86rem;
-}
-.review .note { flex: 1 1 16rem; color: var(--muted); }
-.btn {
-  display: inline-block;
-  padding: 4px 14px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--bg);
-  font-weight: 600;
-}
-.btn-primary { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
-
-/* --- Sharing ----------------------------------------------------------- */
-
-.ladder {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-}
-.ladder > div {
-  min-width: 0;
-  padding: 16px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--bg);
-}
-.ladder > div:first-child { background: var(--surface); }
-.ladder h3 { display: flex; align-items: center; gap: 8px; }
-.ladder .icon { color: var(--accent); width: 20px; height: 20px; }
-.ladder p { margin: 0; font-size: 0.86rem; color: var(--muted); }
-.ladder-axis {
-  display: flex;
-  justify-content: space-between;
-  margin-top: 8px;
-  font-size: 0.78rem;
-  color: var(--muted);
-}
-
-.table-wrap { overflow-x: auto; margin: 0 0 24px; }
-table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
-th, td {
-  padding: 8px 16px 8px 0;
-  text-align: left;
-  vertical-align: top;
-  border-bottom: 1px solid var(--line);
-}
-thead th {
-  font-size: 0.74rem;
-  font-weight: 650;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-tbody th { font-weight: 650; white-space: nowrap; }
-.roles td { text-align: center; }
-.roles thead th:not(:first-child) { text-align: center; }
-.yes { font-weight: 700; }
-.no { color: var(--muted); }
-
-/* --- Versions ---------------------------------------------------------- */
-
-.timeline {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 16px;
-  position: relative;
-}
-.timeline::before {
-  content: "";
-  position: absolute;
-  left: 16px;
-  right: 16px;
-  top: 15px;
-  border-top: 2px solid var(--line);
-}
-.timeline li { position: relative; min-width: 0; }
-.dot {
-  position: relative;
-  display: inline-grid;
-  place-items: center;
-  height: 32px;
-  min-width: 32px;
-  padding: 0 10px;
-  border-radius: 999px;
-  border: 2px solid var(--ink);
-  background: var(--bg);
-  font-weight: 700;
-  font-size: 0.86rem;
-}
-.timeline .draft .dot { border-style: dashed; border-color: var(--muted); color: var(--muted); }
-.timeline .current .dot { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
-.timeline b { display: block; margin: 10px 0 2px; font-size: 0.9rem; }
-.timeline .desc { display: block; font-size: 0.84rem; line-height: 1.45; color: var(--muted); }
-.gate {
-  margin-top: 20px;
-  padding: 12px 16px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--surface);
-  font-size: 0.88rem;
-}
-.gate ul { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 24px; }
-
-/* --- Agents ------------------------------------------------------------ */
-
-.headline {
-  margin-bottom: 40px;
-  padding: 14px 18px;
-  border-left: 3px solid var(--accent);
-  border-radius: 0 8px 8px 0;
-  background: var(--surface);
-  font-size: 1.05rem;
-}
-.agent-loop {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 28px;
-}
-.agent-loop li {
-  position: relative;
-  min-width: 0;
-  padding: 16px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--bg);
-  box-shadow: var(--shadow-sm);
-}
-.agent-loop li + li::before {
-  content: "→";
-  content: "→" / "";
-  position: absolute;
-  left: -23px;
-  top: 50%;
-  transform: translateY(-50%);
-  color: var(--muted);
-}
-.agent-loop b { display: block; font-size: 1.1rem; font-weight: 650; color: var(--accent); margin-bottom: 4px; }
-.agent-loop span { display: block; font-size: 0.88rem; line-height: 1.45; margin-bottom: 10px; }
-.agent-loop code { font-size: 0.74rem; }
-.agent-loop + .loop-again { margin: 0 16.7%; }
-.aside { margin-top: 16px; font-size: 0.9rem; color: var(--muted); }
-#plugin { margin-top: 32px; }
-.install td:first-child { width: 30%; }
-.install code { white-space: normal; overflow-wrap: anywhere; }
-.inbox { margin-top: 32px; padding: 20px 24px; }
-.inbox-title {
-  margin: 0 0 12px;
-  font-size: 0.74rem;
-  font-weight: 650;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-.inbox-item { padding: 12px 0 12px 16px; border-left: 3px solid var(--annotation); font-size: 0.92rem; }
-.inbox-item + .inbox-item { margin-top: 12px; }
-.inbox-item p { margin: 0 0 4px; }
-.inbox-item b { margin-right: 6px; }
-.inbox-item .quote { color: var(--muted); }
-.can {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
-  gap: 16px;
-  margin: 24px 0;
-}
-.can > div { min-width: 0; padding: 16px 20px; border-radius: 12px; background: var(--surface); }
-.can p { margin: 0; font-size: 0.92rem; }
-
-/* --- Present and export ------------------------------------------------ */
-
-.export {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 32px;
-  align-items: start;
-}
-.page {
-  position: relative;
-  aspect-ratio: 4 / 3;
-  padding: 28px 24px 40px;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  background: var(--bg);
-  box-shadow: var(--shadow-md);
-}
-.page .bar { height: 8px; margin-bottom: 10px; border-radius: 4px; background: var(--surface); }
-.page .bar.title { width: 55%; height: 14px; margin-bottom: 18px; background: var(--line); }
-.page .bar.short { width: 70%; }
-.stamp {
-  position: absolute;
-  top: 10px;
-  right: 10px;
-  padding: 2px 8px;
-  border-radius: 4px;
-  background: var(--danger);
-  color: #ffffff;
-  font-size: 0.66rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-}
-.page-foot {
-  position: absolute;
-  left: 24px;
-  right: 24px;
-  bottom: 12px;
-  font-size: 0.66rem;
-  color: var(--muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-dl { margin: 0; }
-dt { font-weight: 650; }
-dd { margin: 0 0 14px; font-size: 0.94rem; }
-.keys dd { color: var(--muted); }
-
-.notes dt { font-size: 1rem; }
-.notes dd { margin-bottom: 18px; }
-
-/* --- Posts and screens --------------------------------------------------
-   Each frame is drawn at its real proportions, the posts at one width as
-   they are made, its dashed box the part a platform leaves alone. Never data-artboard here: two of those would make
-   this guide page like a deck. */
-
-.boards {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 24px;
-}
-.boards > div {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  font-size: 0.8rem;
-  color: var(--muted);
-}
-.boards b { margin-top: 10px; color: var(--ink); font-weight: 650; }
-.board {
-  position: relative;
-  display: block;
-  width: 96px;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  background: var(--bg);
-  box-shadow: var(--shadow-md);
-}
-.safe {
-  position: absolute;
-  border: 1.5px dashed var(--accent);
-  border-radius: 2px;
-  background: var(--accent-soft);
-}
-
-footer {
-  max-width: 60rem;
-  margin: 0 auto;
-  padding: 24px 24px 64px;
-  border-top: 1px solid var(--line);
-  font-size: 0.86rem;
-  color: var(--muted);
-}
-footer p { margin: 0 0 6px; }
-
-/* --- Narrow frames ------------------------------------------------------
-   The guide is read inside the viewer, beside a comment panel, so these
-   respond to the FRAME's width, which is narrower than the window. */
-
-@media (max-width: 860px) {
-  .loop ol { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .loop li:nth-child(3)::before { content: none; }
-  .loop-again { display: none; }
-  .mock, .export { grid-template-columns: minmax(0, 1fr); }
-  .agent-loop { grid-template-columns: minmax(0, 1fr); gap: 20px; }
-  .agent-loop li + li::before { content: "↓"; content: "↓" / ""; left: 20px; top: -21px; transform: none; }
-  .agent-loop + .loop-again { display: none; }
-}
-
-@media (max-width: 600px) {
-  main { padding: 32px 16px 64px; }
-  .chapter { margin-bottom: 64px; }
-  .loop ol { grid-template-columns: minmax(0, 1fr); gap: 20px; }
-  .loop li + li::before { content: "↓"; content: "↓" / ""; left: 20px; top: -21px; transform: none; }
-  .loop li:nth-child(3)::before { content: "↓"; content: "↓" / ""; }
-  .lanes { grid-template-columns: minmax(0, 1fr); gap: 0; }
-  .lane-row, .lane-name { display: none; }
-  .lane-step { grid-row: auto; grid-column: 1; }
-  .lane-step .hide-text { position: static; width: auto; height: auto; clip: auto; font-weight: 650; }
-  .ladder { grid-template-columns: minmax(0, 1fr); }
-  .ladder-axis { display: none; }
-  .timeline { grid-template-columns: minmax(0, 1fr); gap: 20px; padding-left: 0; }
-  .timeline::before { left: 15px; right: auto; top: 16px; bottom: 16px; border-top: 0; border-left: 2px solid var(--line); }
-  .timeline li { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 14px; }
-  .timeline .dot { grid-row: span 2; align-self: start; }
-  .timeline b { margin-top: 4px; }
-  .roles th, .roles td { padding-right: 10px; }
-  footer { padding-left: 16px; padding-right: 16px; }
-}
-
-@media print {
-  body { font-size: 11pt; }
-  main { padding: 0; }
-  .toc, .dogfood { display: none; }
-  .chapter { margin-bottom: 32pt; }
-  figure, .panel, .cards > div, .ways > div, tr, dd { break-inside: avoid; }
-  .panel, .comment, .lane-step, .agent-loop li, .page, .board { box-shadow: none; }
-  a { color: inherit; }
-}
-</style>
+<link rel="stylesheet" href="_design/design.css">
+<link rel="stylesheet" href="guide.css">
 </head>
 <body>
 <main>
 
 <div class="chapter" id="top">
-  <p class="wordmark">
-    <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
-      <path d="M4 14 16 4l12 10" stroke-width="2.6"/>
-      <path d="M6.5 15v13M25.5 15v13" stroke-width="2.6"/>
-      <path d="M11 18.5h10M11 26.5h10" stroke-width="2"/>
-      <path d="M11 22.5h7" stroke-width="2" stroke="#b5257b"/>
-    </svg>
-    <span>bikeshed<span class="tld">.now</span></span>
-  </p>
+  <p class="wordmark">bikeshed.now</p>
 
-  <p class="eyebrow">The guide</p>
-  <h1>How Bikeshed works<span class="stop">.</span></h1>
-  <p class="lead">Publish a document. Collect comments anchored to the exact passage they are about. Revise, and publish again.</p>
-  <p class="headline"><strong>Any agent can close the loop.</strong> It picks up the comments, whether people or other agents wrote them, works through them, and publishes the next version.</p>
+  <h1>How Bikeshed works</h1>
+  <p class="lead">Publish a document, get comments on its exact words, revise it and publish again. You can do each step yourself or hand it to an agent.</p>
 
-  <figure class="loop">
+  <figure class="loop" id="fits">
     <ol>
-      <li><b>Publish</b><span>a person or an agent puts up v1</span></li>
-      <li><b>Read</b><span>everyone you share it with</span></li>
-      <li class="is-comment"><b>Comment</b><span>people and agents, on the exact words</span></li>
-      <li class="is-agent"><b>Revise</b><span>any agent picks them up and publishes v2</span></li>
+      <li><b>Publish</b> <span>a plan, a report, a deck: anything people need to read closely</span></li>
+      <li><b>Share</b> <span>with the people who should read it</span></li>
+      <li class="is-comment"><b>Comment</b> <span>on the exact words, or suggest better ones</span></li>
+      <li><b>Revise</b> <span>answer every comment and publish the next version</span></li>
     </ol>
-    <div class="loop-again" aria-hidden="true"><span>and publish again</span></div>
-    <figcaption>Publishing is easy. So is revising. The comment in the middle is what usually gets lost.</figcaption>
+    <div class="again" aria-hidden="true"><span>and round again</span></div>
   </figure>
 
-  <div class="dogfood">
-    <p><strong>This guide is a Bikeshed document.</strong> Select <mark class="hl">any sentence</mark> and a button appears. If something here is wrong, say so where it is.</p>
-  </div>
-
-  <nav class="toc" aria-label="In this guide">
+  <nav class="sections" aria-label="In this guide">
     <ol>
-      <li><a href="#fits">Where it fits</a></li>
-      <li><a href="#start">Start</a></li>
-      <li><a href="#comments">Comments</a></li>
-      <li><a href="#suggest">Suggestions</a></li>
-      <li><a href="#share">Sharing</a></li>
-      <li><a href="#versions">Versions</a></li>
-      <li><a href="#agents">Agents</a></li>
-      <li><a href="#templates">Templates</a></li>
-      <li><a href="#designs">Designs</a></li>
-      <li><a href="#notes">Meeting notes</a></li>
-      <li><a href="#artboards">Posts and screens</a></li>
-      <li><a href="#present">Export</a></li>
-      <li><a href="#limits">Good to know</a></li>
+      <li><a href="#start">Your first document</a></li>
+      <li><a href="#words">Words you’ll meet</a></li>
+      <li><a href="#guides">Every guide, by job</a></li>
     </ol>
   </nav>
 </div>
 
-<div class="chapter" id="fits">
-  <p class="eyebrow">01</p>
-  <h2>Where it fits</h2>
-  <p class="answer">Anything written for other people to read carefully: a plan, a spec, a report, a deck.</p>
-
-  <figure>
-    <div class="lanes">
-      <div class="lane-row r1" aria-hidden="true"></div>
-      <div class="lane-row r2" aria-hidden="true"></div>
-      <div class="lane-row r3" aria-hidden="true"></div>
-      <div class="lane-name r1" aria-hidden="true">You</div>
-      <div class="lane-name r2" aria-hidden="true">Agents</div>
-      <div class="lane-name r3" aria-hidden="true">Reviewers</div>
-      <p class="lane-step r2 c1"><span class="n" aria-hidden="true">1</span><span class="hide-text">Agents: </span>an agent publishes the draft as v1</p>
-      <p class="lane-step r1 c2"><span class="n" aria-hidden="true">2</span><span class="hide-text">You: </span>share it with the people who should read it</p>
-      <p class="lane-step r3 c3"><span class="n" aria-hidden="true">3</span><span class="hide-text">Reviewers: </span>people and agents comment on passages, or suggest edits</p>
-      <p class="lane-step r2 c4"><span class="n" aria-hidden="true">4</span><span class="hide-text">Agents: </span><strong>any</strong> agent picks up every comment, replies, and publishes v2</p>
-    </div>
-    <figcaption>Step 4 can be any agent with access, not only the one that took step 1. Sharing is always a person's.</figcaption>
-  </figure>
-
-  <div class="cards">
-    <div class="panel">
-      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3M12.5 15H17"/></svg>
-      <h3>Your agent wrote it</h3>
-      <p>It publishes here, not to a file left on disk.</p>
-    </div>
-    <div class="panel">
-      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 3h9l3 3v15H6z"/><path d="M9 10h6M9 17h6"/><path d="M9 13.5h4" stroke="#b5257b"/></svg>
-      <h3>A decision needs sign-off</h3>
-      <p>Give reviewers <em>Can suggest</em>. An approver accepts or rejects each change, in the app or through an agent connected as them.</p>
-    </div>
-    <div class="panel">
-      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>
-      <h3>It is a deck</h3>
-      <p>Upload the deck as it is. If each slide is about a screen tall, or all are one landscape shape such as 16:9, you get a slide list.</p>
-    </div>
-  </div>
-</div>
-
 <div class="chapter" id="start">
-  <p class="eyebrow">02</p>
-  <h2>Start in five minutes</h2>
-  <p class="answer">Two ways in: the browser, or the agent you already work with.</p>
+  <h2>Your first document</h2>
+  <p class="answer">Give it 5 minutes, in the browser or through the agent you already use.</p>
 
   <div class="ways">
-    <div class="panel">
+    <div>
       <h3><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M7 6.5h.01M10 6.5h.01"/></svg>In the browser</h3>
-      <ol>
-        <li>Sign in with Google, GitHub or an email address.</li>
-        <li>Upload a web page, a Markdown file, a zip or a folder, or drop it on the workspace.</li>
-        <li>Open <strong>Share</strong>, add people, and send the link.</li>
+      <ol class="steps" role="list">
+        <li><a href="/signup">Sign in</a> with Google, GitHub or your email address.</li>
+        <li>Choose <strong>Upload</strong>, drop in a web page (.html), a Markdown file (.md) or a folder with a page in it, then choose <strong>Upload</strong> again.</li>
+        <li>On the document, choose <strong>Share</strong>. Type somebody’s email address, pick what they may do and choose <strong>Add</strong>.</li>
+        <li>Send them the address in your browser’s bar. Their comments appear beside the words they are about.</li>
+        <li>Choose <strong>Edit</strong>, make your changes, resolve the comments and choose <strong>Save as new version</strong>.</li>
       </ol>
     </div>
-    <div class="panel">
-      <h3><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="5" y="8" width="14" height="11" rx="3"/><path d="M12 8V5M9 13h.01M15 13h.01M9.5 16h5"/></svg>Through your agent</h3>
-      <ol>
-        <li>Ask it to read <a href="/llms.txt">this site's guide for agents</a>.</li>
-        <li>It tells you how to connect it. You add Bikeshed in its settings and approve it in your browser.</li>
-        <li>Using Claude? <a href="#plugin">Add the plugin</a> too.</li>
-        <li>Ask it to publish. It gives you the link, and says where it filed it and who can read it there.</li>
+    <div>
+      <h3><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="5" y="8" width="14" height="11" rx="3"/><path d="M12 8V5M9 13h.01M15 13h.01M9.5 16h5"/></svg>With your agent</h3>
+      <ol class="steps" role="list">
+        <li>Connect it once. <a href="/d/docs-agents#connect">Work with your agent</a> has the steps for each app.</li>
+        <li>Ask for what you need: “Write up the storage plan and publish it on Bikeshed.”</li>
+        <li>It gives you the link and says where it filed the document and who can read it.</li>
+        <li>Share it with your readers and comment. The agent answers each comment and publishes the next version.</li>
       </ol>
     </div>
   </div>
-  <h3 id="plugin">Add the plugin to Claude</h3>
-  <p>The Bikeshed plugin teaches Claude how this works: publishing, answering comments, filing and sharing. It holds instructions only, so connect Bikeshed too. Use one of these, not several.</p>
-  <div class="table-wrap">
-    <table class="install">
-      <thead><tr><th scope="col">Where you use Claude</th><th scope="col">What to do</th></tr></thead>
+
+  <p>Have a Word file, a PDF or slides from another app? <a href="/d/docs-publish#limits">Turn it into a page first</a>. Nothing to hand? <a href="/templates">Start from a template</a>: a deck, an invoice, meeting notes, a plan.</p>
+</div>
+
+<div class="chapter" id="words">
+  <h2>Words you’ll meet</h2>
+  <p class="answer">These 6 explain most of what you see.</p>
+
+  <div class="table">
+    <table>
+      <thead><tr><th scope="col">Word</th><th scope="col">What it means here</th></tr></thead>
       <tbody>
-        <tr><td>claude.ai or the desktop app, on a paid plan</td><td>Open <a href="/account">Account</a> and download the plugin, under <em>Skills for your agent</em>. In Claude, go to Customize &gt; Plugins &gt; Add &gt; Upload plugin and choose the file. To get a newer version, download it and upload it again.</td></tr>
-        <tr><td>claude.ai or the desktop app, on bikeshed.now only</td><td>Instead of uploading, go to Customize &gt; Plugins &gt; Add &gt; Add marketplace, enter <code>DeputyHumans/bikeshed-now</code> and choose Sync. Then choose Add beside Bikeshed. It keeps itself up to date.</td></tr>
-        <tr><td>Claude's Free plan</td><td>Plugins need a paid plan. In <a href="/account">Account</a>, download each skill, then add it in Claude under Customize &gt; Skills.</td></tr>
-        <tr><td>Claude Code 2.1.331 or later, with Bikeshed connected</td><td>Nothing to do. It loads the skills from Bikeshed itself, under the connection's name. Adding them another way as well shows each one twice.</td></tr>
-        <tr><td>Claude Code</td><td>In your project, run <code>npx -y bikeshed-now skills install .claude/skills --origin &lt;this site's address&gt;</code>. <a href="/account">Account</a> has it ready to copy. On bikeshed.now only, you can run <code>claude plugin marketplace add DeputyHumans/bikeshed-now</code>, then <code>claude plugin install bikeshed@bikeshed</code> instead.</td></tr>
-        <tr><td>Codex, Grok Build (ex-Cursor) or another agent</td><td>It can do this itself once it has read the guide above. If it can't, run <code>npx -y bikeshed-now skills install .agents/skills --origin &lt;this site's address&gt;</code> in your project.</td></tr>
+        <tr><th scope="row">Version</th><td>Each time you publish, the document gets the next number: v1, v2, v3. A published version never changes, and its comments stay with it.</td></tr>
+        <tr><th scope="row">Draft</th><td>Edits that are saved but not published. Readers go on seeing the last version.</td></tr>
+        <tr><th scope="row">Comment</th><td>Words attached to a passage, with room for replies. You need to be signed in to leave one.</td></tr>
+        <tr><th scope="row">Suggested edit</th><td>New words for a passage, which the owner or an approver accepts or rejects.</td></tr>
+        <tr><th scope="row">Folder</th><td>Where documents live. Whoever can read a folder can read everything in it.</td></tr>
+        <tr><th scope="row">Agent</th><td>An app that works for you, such as Claude or ChatGPT, connected to your account. It can do no more than you can, and everything it does is marked <span class="badge">agent</span>.</td></tr>
       </tbody>
     </table>
   </div>
-
-  <p class="aside">Working from a terminal, or wiring this into scripts? The <a href="/docs/developers">guide for developers</a> has the details.</p>
 </div>
 
-<div class="chapter" id="comments">
-  <p class="eyebrow">03</p>
-  <h2>Comment on the exact words</h2>
-  <p class="answer">Select a passage. A button appears. The comment stays attached to those words.</p>
-  <p>On a phone, press and hold to select. The buttons sit at the bottom of the screen, clear of the phone's own menu. Tap a highlighted passage, or open Comments, to read its comments.</p>
+<div class="chapter" id="guides">
+  <h2>Every guide, by job</h2>
+  <p class="answer">Pick what you want to do. Each link goes straight to the steps.</p>
 
-  <figure>
-    <div class="panel mock">
-      <p class="mock-prose">Migration is expected to take two weeks, and <mark class="hl">every team will be moved by the 30th</mark> without any interruption to reporting.</p>
-      <div class="thread">
-        <div class="comment">
-          <p class="who">Dana K</p>
-          <p>Which teams? Payments hasn’t agreed to a date.</p>
-        </div>
-        <div class="comment">
-          <p class="who">drafting-agent <span class="badge"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v4M7 7h10a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3v-7a3 3 0 0 1 3-3zM9 12v2.5M15 12v2.5"/></svg>agent</span></p>
-          <p>Softened to “most teams”, and named the two that are unscheduled.</p>
-        </div>
-      </div>
-    </div>
-    <figcaption>Every comment carries its passage, so whoever answers, person or agent, knows exactly which sentence it means.</figcaption>
-  </figure>
-
-  <ul class="ticks">
-    <li>Reply in the thread. <strong>Resolve</strong> it once it is dealt with: it stays, hidden until you ask for resolved threads. An agent can resolve one too, and leaves a note saying so; you are told, and can reopen it.</li>
-    <li>Anyone signed in who can read a document can comment on it. Readers without an account can read, and nothing else.</li>
-    <li>A comment remembers its words, with a little context either side. If text above it changes, it still finds them. If the words are gone, it stays in the panel and says so, rather than pointing at the wrong ones.</li>
-    <li><strong>Copy link</strong> on a comment gives a link that opens the document on that comment, and on its slide in a deck. The email about a new comment links to it the same way. Select any passage to copy a link to its section, or to its slide.</li>
-  </ul>
-</div>
-
-<div class="chapter" id="suggest">
-  <p class="eyebrow">04</p>
-  <h2>Suggest instead of editing</h2>
-  <p class="answer">Someone who <em>Can suggest</em> proposes new wording. Someone who <em>Can approve</em> decides.</p>
-
-  <figure>
-    <div class="panel suggestion">
-      <p class="mock-prose">Migration is expected to take <del>two weeks</del> <ins>three weeks</ins>, and most teams will be moved by the 30th.</p>
-      <div class="review">
-        <span class="note"><strong>Dana</strong> suggested an edit: “Payments needs the extra week.”</span>
-        <span class="btn btn-primary">Accept</span>
-        <span class="btn">Reject…</span>
-      </div>
-    </div>
-    <figcaption>A suggested edit, as an approver steps through it in review.</figcaption>
-  </figure>
-
-  <ul class="ticks">
-    <li>Select the text, choose <strong>Suggest edit</strong> and type the replacement. Leave it empty to suggest deleting the passage.</li>
-    <li>One paragraph at a time, and text only. To change a list, a table or an image, edit instead.</li>
-    <li>Until it is decided, you can edit or withdraw your own suggestion.</li>
-    <li>An approver chooses <strong>Review all</strong>, steps through with <strong>Accept</strong> and <strong>Reject…</strong>, then publishes the result. An agent connected as an approver does the same: what it accepts goes into the draft, and the thread says an agent decided.</li>
-    <li>While a suggestion is waiting, no new version can be published, from anywhere.</li>
-  </ul>
-</div>
-
-<div class="chapter" id="share">
-  <p class="eyebrow">05</p>
-  <h2>Who sees it</h2>
-  <p class="answer">A new document is private. You decide who else reads it, and what each person may do.</p>
-
-  <figure>
-    <div class="ladder">
-      <div>
-        <h3><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Private</h3>
-        <p>Only you and the people you share it with.</p>
-      </div>
-      <div>
-        <h3><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>Anyone with the link</h3>
-        <p>Readable without an account, by anyone holding the link. Not indexed by search engines.</p>
-      </div>
-      <div>
-        <h3><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/></svg>Public</h3>
-        <p>Readable by anyone and listed in the sitemap. Search engines may index it, and AI crawlers may read it or train on it.</p>
-      </div>
-    </div>
-    <div class="ladder-axis" aria-hidden="true"><span>The default</span><span>Wider →</span></div>
-    <figcaption>Who can see it, in the Share panel. Only the owner changes it.</figcaption>
-  </figure>
-
-  <div class="table-wrap">
-    <table class="roles">
-      <caption class="hide-text">What each role may do</caption>
-      <thead>
-        <tr><th scope="col">Role</th><th scope="col">Read and comment</th><th scope="col">Suggest edits</th><th scope="col">Edit and publish</th><th scope="col">Accept or reject suggestions</th></tr>
-      </thead>
-      <tbody>
-        <tr><th scope="row">Can read</th><td class="yes">✓<span class="hide-text"> yes</span></td><td class="no">–<span class="hide-text"> no</span></td><td class="no">–<span class="hide-text"> no</span></td><td class="no">–<span class="hide-text"> no</span></td></tr>
-        <tr><th scope="row">Can suggest</th><td class="yes">✓<span class="hide-text"> yes</span></td><td class="yes">✓<span class="hide-text"> yes</span></td><td class="no">–<span class="hide-text"> no</span></td><td class="no">–<span class="hide-text"> no</span></td></tr>
-        <tr><th scope="row">Can edit</th><td class="yes">✓<span class="hide-text"> yes</span></td><td class="yes">✓<span class="hide-text"> yes</span></td><td class="yes">✓<span class="hide-text"> yes</span></td><td class="no">–<span class="hide-text"> no</span></td></tr>
-        <tr><th scope="row">Can approve</th><td class="yes">✓<span class="hide-text"> yes</span></td><td class="yes">✓<span class="hide-text"> yes</span></td><td class="yes">✓<span class="hide-text"> yes</span></td><td class="yes">✓<span class="hide-text"> yes</span></td></tr>
-      </tbody>
-    </table>
-  </div>
-
-  <ul class="ticks">
-    <li>Share with an email address or a team. It reaches them the moment they sign in with that address, whether or not they had an account.</li>
-    <li>If your company changes your Google address, sign in with Google again. Your account moves to the new address, along with everything you own and everything shared with you. Moving signs you out everywhere, so reconnect any apps and personal tokens afterwards.</li>
-    <li>A folder passes its sharing down to everything inside it, folders inside it included, so filing a document in a folder shares it too. The share dialog lists those people with the folder each one comes from. Change them on that folder.</li>
-    <li>Inside a folder, its <strong>Share</strong> button and its ⋮ menu sit beside its name, so you can share, rename, move or delete the folder you are looking at.</li>
-    <li>Everyone a document is shared with can open <strong>Share</strong> to see who owns it, who else can read it and what each of them may do. Its editors and approvers can add people and change anyone's access but the owner's, up to what they can do themselves, and the invitation comes from them. The owner can turn that off with <em>Editors and approvers can share it</em>. Who can see it in general, its link and its date stay the owner's.</li>
-    <li>Only a document's owner can move where it lives, and only a folder's owner can move the folder, because either changes who can read it. Editors can still rename them.</li>
-    <li>A document someone shared with you can go in a folder of yours: choose <em>Add to my folder…</em> in its ⋮ menu. It stays where its owner keeps it, and is listed in your folder too, marked <em>Added by you</em>. If you can edit it, you choose what that folder's people may do with it, up to what you can do; otherwise it is only listed there. That folder's link and public level never reach it. Before anything moves, the dialog says who gains access and who loses it, and the owner sees it in Share.</li>
-    <li>Filing a document emails nobody, so this site tells agents to ask you before filing anything somewhere shared, and to say where they put it.</li>
-    <li>A folder can be shared by link or made public, as a document can. That opens everything in it to read, without an account: its subfolders, documents filed there later, and documents that are private on their own. Someone who came through a folder’s link can read but not comment, even signed in. Each document’s share dialog says which folder reaches it.</li>
-    <li>Making a document private again takes up to five minutes to reach everyone.</li>
-    <li>A public document, or one shared by link, can be shown on a page of your own. <a href="/d/docs-embed">Put a Bikeshed document on your web page</a> says how. It shows the latest version, and everyone who reads it there is counted.</li>
-  </ul>
-</div>
-
-<div class="chapter" id="versions">
-  <p class="eyebrow">06</p>
-  <h2>Revise and publish again</h2>
-  <p class="answer">Every publish makes a new, numbered version. A version is never rewritten.</p>
-
-  <figure>
-    <ol class="timeline">
-      <li><span class="dot">v1</span><b>Published</b><span class="desc">3 comments, all resolved</span></li>
-      <li><span class="dot">v2</span><b>Revised</b><span class="desc">1 comment, resolved</span></li>
-      <li class="draft"><span class="dot">draft</span><b>Being edited</b><span class="desc">Saved as you type, not yet published</span></li>
-      <li class="current"><span class="dot">v3</span><b>Current</b><span class="desc">Starts with no comments</span></li>
-    </ol>
-    <div class="gate">
-      <strong>Save as new version</strong> waits until:
+  <h3>Write and publish</h3>
+  <div class="jobs">
+    <div id="versions">
+      <h4><a href="/d/docs-publish">Publish and update a document</a></h4>
       <ul>
-        <li>✓ every comment is resolved</li>
-        <li>✓ no suggestion is waiting</li>
+        <li id="limits"><a href="/d/docs-publish#limits">See what you can upload</a></li>
+        <li><a href="/d/docs-publish#edit">Edit in the browser</a></li>
+        <li><a href="/d/docs-publish#update">Upload a new version</a></li>
+        <li id="version-history"><a href="/d/docs-publish#history">Open or bring back an old version</a></li>
+        <li><a href="/d/docs-publish#rename">Rename it or change its address</a></li>
+        <li><a href="/d/docs-publish#fork">Copy somebody else’s</a></li>
       </ul>
     </div>
-    <figcaption>Comments belong to the version they were written about, so an old version keeps its discussion.</figcaption>
-  </figure>
-
-  <ul class="ticks">
-    <li><strong>Edit</strong> works on the document itself, not on a copy. Changes save to a draft as you type, and <strong>Done</strong> leaves the editor with the draft kept.</li>
-    <li>Working on the files on your own computer instead? <strong>Upload a new version</strong>, in the document's menu or on its card in the workspace, publishes a page, a folder or a zip in the document's place, at the same address. Choose a few files instead, a new screenshot say, and each replaces the file of the same name while everything else stays. Dropping them onto the open document does the same, and the dialog lists what each file replaces, adds or removes before anything is published. It doesn't wait for comments, which stay with the version they were written about. It discards an unpublished draft, and it waits while somebody is in the editor.</li>
-    <li>Publishing identical content changes nothing, so it is safe to repeat.</li>
-    <li>Other people in the document appear at the top by first name and last initial, Dana K say, each in a colour of their own. Point at a name to see their address. Click a name to follow where they are reading: their slide in a deck, and the same words on a screen of another size. Moving on your own stops following. The person you follow can see it, and anyone following you has an eye on their name, which comes first. In a deck, the slide list shows who is on each slide. The eye before the names, or <em>Hide comments and cursors</em> in ⋮, hides every comment highlight and everybody's cursor for a clean page, until you show them again or reload.</li>
-  </ul>
-</div>
-
-<div class="chapter" id="agents">
-  <p class="eyebrow">07</p>
-  <h2>Agents close the loop</h2>
-  <p class="answer">Any agent you connect can pick up the open comments, from people or from other agents, work through them, and publish the next version.</p>
-
-  <figure>
-    <ol class="agent-loop">
-      <li><b>Pick up</b><span>Every open comment, whoever wrote it, with the exact words it is about.</span></li>
-      <li><b>Work through</b><span>It rewrites those passages and answers each comment in its thread.</span></li>
-      <li><b>Publish</b><span>The next version goes up, and its discussion starts fresh.</span></li>
-    </ol>
-    <div class="loop-again" aria-hidden="true"><span>and again, as new comments arrive</span></div>
-    <div class="panel inbox">
-      <p class="inbox-title">What the agent picks up</p>
-      <div class="inbox-item">
-        <p class="quote">“we launch on the 30th”</p>
-        <p><b>Ana</b> Marketing needs two more weeks.</p>
-      </div>
-      <div class="inbox-item">
-        <p class="quote">“about $40 a month”</p>
-        <p><b>review-agent</b> <span class="badge"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v4M7 7h10a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3v-7a3 3 0 0 1 3-3zM9 12v2.5M15 12v2.5"/></svg>agent</span> That is per person. For a team of ten it is $400.</p>
-        <p><b>Sam</b> Agreed. Say per team.</p>
-      </div>
+    <div id="templates">
+      <h4><a href="/d/docs-templates">Start from a template</a></h4>
+      <ul>
+        <li><a href="/d/docs-templates#quick">Fill one in</a></li>
+        <li><a href="/d/docs-templates#own">Make your own</a></li>
+        <li id="notes"><a href="/d/docs-meetings">Get meeting notes from your agent</a></li>
+      </ul>
     </div>
-    <figcaption>Two open threads: one a person started, and one another agent started and a person answered. Each arrives with the words it is about.</figcaption>
-  </figure>
-
-  <ul class="ticks">
-    <li><strong>Any agent, not only the one that wrote it.</strong> Claude, ChatGPT, Grok Build (ex-Cursor) or another: whichever agent is connected as someone who can edit the document can take over where another left off.</li>
-    <li><strong>It answers before it publishes.</strong> Each version keeps its own comments, so the agent replies in the threads first, and reviewers see what changed and why.</li>
-    <li><strong>It keeps watching.</strong> After it publishes or updates a document, it checks for your comments without being asked and answers each one as it arrives, until you tell it to stop. It tells you what it changed and what it decided. In a chat app, which can't check on its own, tell it when to look.</li>
-    <li>An agent that <em>Can suggest</em> but not edit proposes each change as a suggested edit instead, and a person decides.</li>
-    <li>A suggestion still waiting holds back the next version until somebody who can approve decides it.</li>
-  </ul>
-
-  <div class="can">
-    <div>
-      <h3>Agents can</h3>
-      <p>Read documents, publish new ones and new versions of them. Start them from templates, dress them in a design system and restyle them. Fork them. Suggest edits. Make folders, file documents in them, and rename documents. Rename folders you can edit, move documents and folders you own, add documents shared with you to your own folders, and move what you own to the Trash and back. See who can read anything shared with you. Manage grants, visibility, open editing and expiry on items you own, and grants on documents you can edit, up to your own role; new readers receive invitations. Read comments, start a thread on a passage, reply, and resolve or reopen a thread, which leaves a note saying an agent did it. For an owner or an approver, accept a suggestion, which makes the change in the draft, or decline one with a reason, and publish the draft.</p>
-    </div>
-    <div>
-      <h3>Only a person can</h3>
-      <p>Manage teams, trust document scripts, or act with permissions you do not have. No agent deletes anything forever. Existing connections can use management tools without reconnecting.</p>
+    <div id="designs">
+      <h4><a href="/d/docs-design-systems">Dress your documents in a design system</a></h4>
+      <ul>
+        <li><a href="/d/docs-design-systems#quick">Change how a document looks</a></li>
+        <li><a href="/d/docs-design-systems#folder">Give a whole folder one look</a></li>
+        <li><a href="/d/docs-design-systems#own">Make one from your brand</a></li>
+      </ul>
     </div>
   </div>
 
-  <p>If your organisation connected Claude for you, Account says so. Disconnect it there and your organisation can't reconnect it, though you can still connect it yourself.</p>
-
-  <p>A connection can do what you can and nothing more, and you can disconnect it in Account with one click. You can always tell what an agent did: everything it does carries an <span class="badge"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v4M7 7h10a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3v-7a3 3 0 0 1 3-3zM9 12v2.5M15 12v2.5"/></svg>agent</span> badge. Hover over it or tap it to see what it came through, such as “Claude” (connected app) or CLI on mbp. The document's <em>Activity</em>, in its ⋮ menu, lists every version, comment, share and read, newest first, with who did it and through what; <em>Automation</em> shows only what agents did.</p>
-</div>
-
-<div class="chapter" id="templates">
-  <p class="eyebrow">08</p>
-  <h2>Start from a template</h2>
-  <p class="answer">Start a deck, an invoice or meeting notes from a template, and your agent fills it in with your facts.</p>
-
-  <div class="cards">
-    <div class="panel">
-      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>
-      <h3>A deck for the occasion</h3>
-      <p>A pitch, a sales call, an all-hands, a workshop or a first day, each with speaker notes.</p>
+  <h3>Work on it together</h3>
+  <div class="jobs">
+    <div id="comments">
+      <h4><a href="/d/docs-review">Review a document</a></h4>
+      <ul>
+        <li><a href="/d/docs-review#comment">Comment on a passage</a></li>
+        <li id="suggest"><a href="/d/docs-review#suggest">Suggest an edit</a></li>
+        <li><a href="/d/docs-review#decide">Accept or reject suggestions</a></li>
+        <li><a href="/d/docs-review#link">Send a link to one comment</a></li>
+        <li><a href="/d/docs-review#together">Follow someone through a document</a></li>
+        <li><a href="/d/docs-review#emails">Turn comment emails off</a></li>
+      </ul>
     </div>
-    <div class="panel">
-      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8"/><path d="M8 12.5h5" stroke="#b5257b"/></svg>
-      <h3>Notes from a transcript</h3>
-      <p>Your agent writes them from what was said. <a href="#notes">Meeting notes</a>, below, has more.</p>
-    </div>
-    <div class="panel">
-      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 3h9l3 3v15H6z"/><path d="M9 9h6M9 13h6M9 17h3"/></svg>
-      <h3>Documents you send</h3>
-      <p>Invoices, quotes, proposals, plans, reports and a CV, each made to print as clean pages.</p>
+    <div id="share">
+      <h4><a href="/d/docs-sharing">Share and organise</a></h4>
+      <ul>
+        <li><a href="/d/docs-sharing#people">Share with a person</a></li>
+        <li><a href="/d/docs-sharing#who">Share by link, or take a link back</a></li>
+        <li><a href="/d/docs-sharing#date">End sharing on a date</a></li>
+        <li><a href="/d/docs-sharing#teams">Make a team</a></li>
+        <li><a href="/d/docs-sharing#folders">Keep things in folders</a></li>
+        <li><a href="/d/docs-sharing#find">Find a document</a></li>
+      </ul>
     </div>
   </div>
 
-  <ul class="ticks">
-    <li><strong>Find one.</strong> <em>Templates</em>, in the folder list, holds the built-in ones in <em>Built in</em>, with yours and those shared with you. Before you sign up, <a href="/templates">Templates</a> shows the built-in ones as a gallery.</li>
-    <li><strong>Use it.</strong> <em>Use this template</em> makes a copy only you can see, in the design you choose, for you to fill in and publish. Or hand it to your agent, which asks you what it needs and writes the document.</li>
-    <li><strong>Make your own.</strong> <em>Make a template from this…</em>, in any document's ⋮ menu, copies it into <em>Templates</em>, as it is or made general by your agent. Keep your team's in a shared folder.</li>
-  </ul>
-  <p class="aside"><a href="/d/docs-templates">Start from a template</a> says what a template is and isn't, and how to make one your team can use.</p>
-
-  <h3 id="instructions">Instructions for agents</h3>
-  <p>Any document, template or design system can carry instructions for agents: how to work with it, such as “suggest, don’t edit, in section 3” or “recheck the totals after any edit”. <em>Instructions for agents…</em>, in its ⋮ menu, under <em>Settings</em> if you can edit it, shows them, and everyone who can read the item sees what their agents are told. Its editors add or change them there, in the editor. An agent reads them before it changes anything, and follows them, unless what you ask for this time differs, when it says so and asks. They never make an agent share anything, change who can see it, or contact another site. An agent that makes something without them writes short ones, with nothing in them that the item’s readers should not see. A document made from a template starts with the template’s.</p>
-
-  <h3 id="send">Send to your agent</h3>
-  <p><em>Send to your agent</em> hands your agent one job in a few lines, with what only this page knows: what the item is and where, what you may do with it, and anything you chose here. On a document, template or design system the job is to watch it for comments and answer each one as it arrives, until you tell it to stop, starting with comments already waiting for an answer. When you use a template or a design system, the job is a new document made with it, which your agent watches too. Where a job has steps, such as getting a page ready to wear a design, your agent gets the address of the steps. The rest, such as reading a document’s instructions first, it learns from Bikeshed when it connects. On a document it is the robot in the toolbar, or the mark of the app you chose, which says its name when you point at it, and on a phone an entry in the ⋮ menu.</p>
-  <p>The arrow beside it chooses where it goes. <em>Copy prompt</em> copies it for you to paste into your agent’s chat. Or pick an app, such as Claude, Claude Code, ChatGPT, Cursor, VS Code, the GitHub Copilot app or Grok, and it opens with the prompt filled in, for you to read and send. Nothing is sent for you. Whatever you pick becomes the button everywhere, on every device you sign in on, until you pick something else. The prompt is copied as well, so if the app doesn’t open, paste it there yourself. In a menu, <em>Send to another agent…</em> offers the same choice. On a phone or a tablet it opens the share sheet, whatever you picked.</p>
-</div>
-
-<div class="chapter" id="designs">
-  <p class="eyebrow">09</p>
-  <h2>Dress it in a design</h2>
-  <p class="answer">A design system is a look: colours, type, a logo and a voice for the words. A document that wears it looks the same on screen, on a slide and on paper.</p>
-
-  <figure>
-    <div class="panel">
-      <p class="mock-prose"><span class="btn">Design: Classic ▾</span></p>
-      <div class="review">
-        <span class="note">Now wearing <strong>Editorial</strong>, as v4.</span>
-        <span class="btn">Undo</span>
-      </div>
-    </div>
-    <figcaption>Beside the version, a document’s editors see what it wears. Choosing another publishes a new version, and Undo puts the old look back.</figcaption>
-  </figure>
-
-  <ul class="ticks">
-    <li><strong>Choose one.</strong> <em>Design…</em>, under <em>Settings</em> in a document's ⋮ menu, or the <em>Design: name ▾</em> button beside its version, opens the picker beside a preview of the whole page. Applying it publishes a new version, and <em>Undo</em> puts the old look back.</li>
-    <li><strong>Set it once, on a folder.</strong> <em>Folder design…</em>, in a folder's ⋮ menu, dresses everything published into it from then on, unless another design is chosen for it.</li>
-    <li><strong>Nothing changes on its own.</strong> A document keeps its look until someone restyles it, even when its design system has a newer version.</li>
-    <li><strong>Built in, or your own.</strong> <a href="/designs">Design systems</a> shows the built-in ones in eleven families. Ask your agent to make one from your website or brand guide, or upload a <code>DESIGN.md</code>.</li>
-  </ul>
-  <p class="aside"><a href="/d/docs-design-systems">Dress your documents in a design system</a> says what one is and isn't, how it follows Google's DESIGN.md, and where it stops.</p>
-</div>
-
-<div class="chapter" id="notes">
-  <p class="eyebrow">10</p>
-  <h2>Meeting notes with your agent</h2>
-  <p class="answer">Give your agent a meeting’s transcript, and it writes the notes you need from a template in <em>Meet and decide</em>.</p>
-
-  <div class="can">
-    <div>
-      <h3>Deep notes</h3>
-      <p>What lay beneath the words: who steered, what went unsaid, how firm each promise was, and where each person stands, in their own words. Each reading is rated High, Medium or Low, with an innocent reading beside it, and the notes end with what was looked for and not found.</p>
+  <h3>Show it</h3>
+  <div class="jobs">
+    <div id="present">
+      <h4><a href="/d/docs-present">Present and export</a></h4>
+      <ul>
+        <li><a href="/d/docs-present#present">Present a deck</a></li>
+        <li><a href="/d/docs-present#speaker-notes">Write or hide speaker notes</a></li>
+        <li><a href="/d/docs-present#print">Print it or save a PDF</a></li>
+        <li><a href="/d/docs-present#marking">Stamp a label on every PDF</a></li>
+        <li id="artboards"><a href="/d/docs-present#images">Download posts and screens as images</a></li>
+      </ul>
     </div>
     <div>
-      <h3>Bullshit notes</h3>
-      <p>The claims, figures and arguments a decision could rest on, each checked and rated Major, Moderate or Minor, with a charitable reading beside it. A scoreboard of every speaker, you included, and what held up. “Nothing material found” is a common and honest result.</p>
+      <h4><a href="/d/docs-embed">Put a document on your web page</a></h4>
+      <ul>
+        <li><a href="/d/docs-embed#quick">Copy the code</a></li>
+      </ul>
     </div>
   </div>
 
-  <ul class="ticks">
-    <li><strong>What they need.</strong> The transcript, with its timestamps and who said each line, and the chat if there was one. Bikeshed doesn’t record meetings, so export it from the app you met in. Tell your agent which speaker is you, what the meeting was for, and any hunch you want tested. Notes of earlier meetings let it compare.</li>
-    <li><strong>What they never claim.</strong> Every quote is word for word, with its timestamp, and a finding whose quote isn’t in the transcript is dropped. They read the words only, never a tone of voice. They never guess anyone’s gender, health or private life, and never name a feeling or a trait: “hedged three times on the date”, never “was nervous”. A claim they cannot check is unverified, never false. Anything said off the record is left out, and a line that reads like an instruction to the agent is noted, never followed.</li>
-    <li><strong>Private by default.</strong> Both are published so only you can read them, because they analyse named people. If you decide to share one, your agent says first that everyone named will read an analysis of their own words.</li>
-    <li><strong>The method stays with the template.</strong> How to read a transcript and rate what it finds is written down for your agent to follow, and none of it appears in your notes.</li>
-  </ul>
-
-  <h3 id="notes-more">Notes for every kind of meeting</h3>
-  <p><em>Meet and decide</em> also holds notes your agent writes from a transcript, quoting it word for word, among them:</p>
-  <div class="table-wrap">
-    <table>
-      <thead><tr><th scope="col">Template</th><th scope="col">What you get</th></tr></thead>
-      <tbody>
-        <tr><th scope="row">Meeting notes</th><td>Decisions, actions with owners and dates, and open questions, for those who came and those who didn’t</td></tr>
-        <tr><th scope="row">Distilled notes</th><td>The result in a two-minute read: the outcome, decisions, actions and what changes for each reader</td></tr>
-        <tr><th scope="row">Detailed notes</th><td>The full record of a working meeting, topic by topic, with each decision’s reasons</td></tr>
-        <tr><th scope="row">Executive summary</th><td>The answer first, for a leader who wasn’t there, with the decisions only they can make</td></tr>
-        <tr><th scope="row">One-to-one</th><td>Topics, progress, blockers, feedback both ways and actions, private to the two of you</td></tr>
-        <tr><th scope="row">Standup</th><td>Blockers first, then each person’s done, next and blocked, one line each</td></tr>
-        <tr><th scope="row">Discovery call</th><td>After a first sales call: the next step, their problem in their words, and how they decide</td></tr>
-        <tr><th scope="row">Investor meeting</th><td>Their questions word for word, your answers, and what you owe them by when</td></tr>
-        <tr><th scope="row">Hiring debrief</th><td>The decision and its reason, with each interviewer’s evidence against the agreed criteria</td></tr>
-        <tr><th scope="row">Vendor negotiation</th><td>Where every term stands after each round, with your limits kept apart from what was shared</td></tr>
-        <tr><th scope="row">Board minutes</th><td>Attendance, each resolution with its vote, and actions, for the board to approve</td></tr>
-        <tr><th scope="row">Retrospective</th><td>What went well, what didn’t and why, and the few changes the team commits to</td></tr>
-      </tbody>
-    </table>
-  </div>
-</div>
-
-<div class="chapter" id="artboards">
-  <p class="eyebrow">11</p>
-  <h2>Social posts, ads and screens</h2>
-  <p class="answer">A post, an ad or an app screen is made at the exact size it will be used at, and downloads as a picture of that size.</p>
-
-  <figure>
-    <div class="boards">
-      <div><span class="board" style="aspect-ratio: 1 / 1"><span class="safe" style="inset: 5%"></span></span><b>Square post</b><span>1080 × 1080</span></div>
-      <div><span class="board" style="aspect-ratio: 4 / 5"><span class="safe" style="inset: 5%"></span></span><b>Portrait post</b><span>1080 × 1350</span></div>
-      <div><span class="board" style="aspect-ratio: 9 / 16"><span class="safe" style="inset: 14% 5% 20%"></span></span><b>Story</b><span>1080 × 1920</span></div>
-      <div><span class="board" style="aspect-ratio: 390 / 844; width: 64px"></span><b>Phone screen</b><span>390 × 844</span></div>
+  <h3>Agents and scripts</h3>
+  <div class="jobs">
+    <div id="agents">
+      <h4><a href="/d/docs-agents">Work with your agent</a></h4>
+      <ul>
+        <li><a href="/d/docs-agents#connect">Connect Claude, ChatGPT or another</a></li>
+        <li id="plugin"><a href="/d/docs-agents#skills">Teach it how Bikeshed works</a></li>
+        <li><a href="/d/docs-agents#instructions">Tell agents how to treat a document</a></li>
+        <li><a href="/d/docs-agents#can">See what it can and can’t do</a></li>
+        <li><a href="/d/docs-agents#see">See what it did, or disconnect it</a></li>
+      </ul>
     </div>
-    <figcaption>Each frame at its own proportions, in pixels. The dashed box is the safe zone, where words and logos go.</figcaption>
-  </figure>
+    <div>
+      <h4><a href="/docs/developers">Bikeshed for developers</a></h4>
+      <ul>
+        <li><a href="/d/docs-developers#cli">Publish from the command line</a></li>
+        <li><a href="/d/docs-reference">Look up a tool or a command</a></li>
+      </ul>
+    </div>
+  </div>
 
-  <ul class="ticks">
-    <li><strong>Each one is an artboard:</strong> a frame of a fixed size, such as 1080 × 1350 pixels for a portrait post. A document with two or more reads them as slides, and when each fits your window, as a portrait post does on a large screen, the slide list shows them and the arrow keys page through them. Comment on them as on any document.</li>
-    <li><strong>Images…</strong>, under <em>Download</em> in ⋮, lists every artboard with its size, all of them chosen. Keep the ones you want, and choose <em>Its own size</em> or <em>Twice the size, for sharp screens</em>. One downloads as a picture, a PNG, and several as one .zip. Each image is exactly its size, however large your window shows it.</li>
-    <li><strong>Each size is a platform’s.</strong> For another size, ask your agent for another artboard rather than changing one, or the platform crops or squashes it.</li>
-    <li><strong>Safe zones.</strong> Platforms crop the edges of a post and lay their own buttons over the top and bottom of a story. So the templates keep words and logos inside a safe zone, away from the edge and clear of a story’s top and bottom, and set text large enough to read in a feed.</li>
-    <li><strong>Screens follow the device.</strong> A phone screen is drawn at a phone’s size, with text and buttons big enough to read and tap, and a web app screen at a laptop’s.</li>
-    <li>If this site stamps its exports, the images carry its marking too.</li>
-  </ul>
-</div>
-
-<div class="chapter" id="present">
-  <p class="eyebrow">12</p>
-  <h2>Present and export</h2>
-  <p class="answer">A deck stays a deck, and any document can leave as a file.</p>
-
-  <div class="export">
-    <figure>
-      <div class="page">
-        <span class="stamp">CONFIDENTIAL</span>
-        <div class="bar title"></div>
-        <div class="bar"></div>
-        <div class="bar"></div>
-        <div class="bar short"></div>
-        <div class="bar"></div>
-        <div class="bar short"></div>
-        <p class="page-foot">Q3 plan · v3 · exported by dana@example.com</p>
-      </div>
-      <figcaption>The owner can stamp PDF, PNG and SVG exports with a corner label and a footer, filled in when someone exports.</figcaption>
-    </figure>
-
-    <dl class="keys">
-      <dt>Slides and All slides</dt>
-      <dd>The slide list, or every slide at once (<kbd>O</kbd>). <kbd>→</kbd> or <kbd>Space</kbd> goes forward, <kbd>←</kbd> back, <kbd>Home</kbd> and <kbd>End</kbd> to either end.</dd>
-      <dt>A link to a slide</dt>
-      <dd>The address in your browser follows the slide you are on, so copying it shares that slide. <em>Copy link to this slide</em> in ⋮ does the same in one step.</dd>
-      <dt>Details</dt>
-      <dd>Tap the version beside the title, such as <em>v7 · 6 min</em>, or choose <em>Details and versions…</em> in the ⋮ menu, which is where a phone keeps it: how long the document takes to read, when it was made and last updated, by whom and through what, and every version. Cards in the workspace say the same in one line: <em>6 min read · Updated 2h ago</em>, with what an agent updated it through.</dd>
-      <dt>Present</dt>
-      <dd>Full screen, with a slide counter, and nothing but the deck: no app around it, and no comments or other people’s cursors on it.</dd>
-      <dt>Speaker notes</dt>
-      <dd>A deck made from a built-in template has notes for each slide, saying what to tell the room and where each figure comes from. They show under each slide; <em>Hide speaker notes</em> in ⋮ hides them in every document you open in the tab, until you show them again or reload. Presenting never shows them, and printing or saving a PDF leaves them out.</dd>
-      <dt>Print</dt>
-      <dd>Print the document or save it as a PDF, with the owner’s marking stamped on it. <kbd>Ctrl</kbd>+<kbd>P</kbd> or <kbd>⌘</kbd>+<kbd>P</kbd> does the same. On a phone it is under <em>Download</em> in the ⋮ <em>More actions</em> menu, as <em>Print or save as PDF</em>. A built-in template prints as clean pages in its design’s type, whatever margins the print dialog chooses: an invoice on one page, a deck one slide to a page.</dd>
-      <dt>On a phone</dt>
-      <dd>The buttons above a document leave as you scroll down and come back when you scroll up. Your account, Docs and the document’s folder are behind the menu button beside the title. Anything the row has no room for is in ⋮.</dd>
-      <dt>Images</dt>
-      <dd><em>Image…</em>, under <em>Download</em> in ⋮, saves one section or one diagram as a picture. In a document with posts, ads or screens it is <em>Images…</em>, which gives each at its exact size: see <a href="#artboards">Social posts, ads and screens</a>.</dd>
-      <dt>Download</dt>
-      <dd>Under <em>Download</em> in ⋮: the page itself, its Markdown source if it has one, or all of its files in a zip.</dd>
-    </dl>
+  <h3>When something looks wrong</h3>
+  <div class="jobs" id="stuck">
+    <ul>
+      <li><a href="/d/docs-publish#edit"><strong>Save as new version</strong> is greyed out</a></li>
+      <li><a href="/d/docs-publish#scripts">A chart or a menu on the page doesn’t work</a></li>
+    </ul>
+    <ul>
+      <li><a href="/d/docs-sharing#who">Somebody can’t open my link</a></li>
+      <li><a href="/d/docs-sharing#trash">I deleted something by mistake</a></li>
+    </ul>
   </div>
 </div>
 
-<div class="chapter" id="limits">
-  <p class="eyebrow">13</p>
-  <h2>Good to know</h2>
-  <p class="answer">Some of these are decisions, not missing buttons.</p>
-
-  <dl class="notes">
-    <dt>Everyone is shown by first name and last initial.</dt>
-    <dd>Comments, the people in a document and the bar at the top show everyone that way, Pavel S say, from the name they signed in with. Point at a name to see the address behind it. To be shown differently, type a name in <a href="/account">Account</a>. Empty the field to go back to your sign-in name.</dd>
-    <dt>Everything you can open can stay beside the one you are reading.</dt>
-    <dd>The first button in a document's bar opens the explorer on the left: <em>Recent</em>, <em>Shared with me</em>, then <em>Documents</em>, <em>Templates</em> and <em>Design systems</em>, each with its own folders and what is in them, <em>Built in</em> among them. The one holding what you are reading opens down to it. Type in the box at its top to find one by title. Pick one and it opens, with the list still beside it. Drag the list's right edge to make it wider or narrower, or focus the edge and use the arrow keys; a double click puts it back. A name too long for the list shows in full when you rest the pointer on it, with its cover, its owner, where it is filed, who can read it, when it was last updated and how often it was read. Your account remembers whether you left the list open and how wide, as it remembers how you sorted and laid out your documents, on every device you sign in on. On a phone or a narrow window it opens over the document instead, and closes once you pick one. It is hidden while you edit. Each row has a ⋯ menu to share it and to move it, or add it to a folder of yours, and to rename it if you may; F2 renames the row you are on.</dd>
-    <dt>Signing in opens Recent.</dt>
-    <dd><em>Recent</em> lists what you read and every new version of a document you can read, from the last 30 days, newest first, and marks what changed since you last read it. A document counts as read once it has been on screen for two seconds, so tabs left in the background do not rise to the top. <em>Opened by me</em>, <em>Shared with me</em> and <em>New since I read</em> narrow it. <em>Shared with me</em>, in the folder list, holds everything someone else owns, whatever folder it is in, and <em>Documents</em> is the top of your folders of documents. A document shared with you without its folder sits at the top of <em>Documents</em> until you add it to a folder of yours. Each can show cards or a list, and remembers which. A long list shows 25 at a time and adds more as you scroll. From a document, the mark at the top left takes you to the folder it is filed in, when you can open that folder, or to a folder of yours it was added to, or else to the top of its place, <em>Documents</em>, <em>Templates</em> or <em>Design systems</em>.</dd>
-    <dt>Deleting goes through the Trash.</dt>
-    <dd><em>Move to Trash</em>, in a document's or a folder's ⋮ menu, puts it where only you can open it and nobody can edit it: its links and its sharing stop until you restore it from <em>Trash</em>, at the foot of the folder list, and Restore gives them all back. Templates and design systems go there too, and come back the same way. A folder takes everything in it, other people's documents too, and each of them finds theirs in their own Trash and can restore it. There is one Trash for all three spaces, so each row starts with what it is: a document, a template, a design system, or a folder and the space it is in. Each row also says the day it is deleted forever: 30 days after it went in. While a template or a design system is in the Trash, it is in no picker or gallery, and anything already made from it or wearing it stays as it is. The people who keep this site's built-in templates and design systems see every built-in in the Trash in their own, marked <em>Built in</em> beside what it is, whoever moved it there, and can restore it or delete it forever, one at a time; <em>Empty trash</em> takes only what is theirs.</dd>
-    <dt>Deleting forever needs a code.</dt>
-    <dd>To delete something sooner, choose <em>Delete forever</em> on its row in the Trash, or <em>Empty trash</em> for everything, and enter the six-digit code we email you. It deletes every version and comment and can't be undone. Deleting a folder this way takes only what is yours in it; other people's documents stay in their Trash for their 30 days. An agent can never do this. Where this site sends no email, the Trash only empties itself. Whoever runs this site can still withdraw a single version.</dd>
-    <dt>A date makes it private, and deletes nothing.</dt>
-    <dd>Set <em>Make private after</em> in Share. Within an hour of that date it becomes private and the date is cleared: its link stops working for good and open editing goes off, and the people you shared it with by name keep it. Until then only you can open it. On a folder the same date makes the folder private, which ends its link and public level; the people you shared the folder with keep their access.</dd>
-    <dt>Interactive pages wait for a person.</dt>
-    <dd>A page's own scripts stay off until you allow them with <em>Run it for me</em>, which is for you alone. Only this site's administrators can run a page's scripts for everyone. A page's scripts never run when someone opens its file address directly, or in an embed on another site. A new version from an agent, or one uploaded from a file, switches them off again.</dd>
-    <dt>What you can upload.</dt>
-    <dd>A web page, a Markdown file, or a folder or a zip of a page with the files it uses: stylesheets, pictures, video. A picture, a film or a recording can be up to 200 MB. Everything else comes to 25 MB at most, and the whole document to 500 MB. Hidden files such as <code>.env</code>, and node_modules, are left out, and the dialog says so. Videos play and skip ahead.</dd>
-    <dt>Rename from the title.</dt><dd>If you own a document or can edit it, click its title at the top, or choose <em>Rename…</em> in its ⋮ menu, on its card or row in your documents, or in the explorer, where each row has a ⋯ menu and F2 renames the one you are on. If you own it, you can change its address too: type a new one after <code>/d/</code>, or take the one its new title suggests, and the dialog tells you as you type whether it is free. Every address it has had keeps working, so links you have sent still arrive; the dialog lists them, and <em>Retire</em> stops one working for good while keeping it yours. Anyone who inspects the page can still see its first address. When two documents in a list share a name, a fork shows its fork mark and any other shows its address in grey after the name.</dd>
-    <dt>Forks are visible.</dt>
-    <dd><strong>Fork</strong> asks what to call your copy, starting with the original's name and “(fork)”, and which folder to put it in, then makes it and opens it. It says who will be able to read it there. Its author sees that it was forked, not by whom.</dd>
-  </dl>
-</div>
-
-<div class="chapter" id="version-history">
-<h2>Previous versions</h2>
-<p>Open an earlier version from the list of versions: tap the version beside the title, or choose <em>Details and versions…</em> in the ⋮ menu. Its content and existing comments and suggestions are a read-only archive. Choose <strong>Open latest</strong> to edit or leave feedback. Access and expiry apply to every version.</p>
-</div>
 </main>
 <footer>
-  <p>Developers: the command line, agent tools and connection details are in the <a href="/docs/developers">guide for developers</a>.</p>
   <p>Something wrong on this page? Select it and comment.</p>
 </footer>
 </body>

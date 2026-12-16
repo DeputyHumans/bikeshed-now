@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Present and export</title>
+<meta name="description" content="Show a deck, write and hide speaker notes, print or save a PDF, and download posts and screens as images.">
+<!--
+  SPDX-License-Identifier: Apache-2.0
+
+  The guide to showing a document and taking it away as a file (SPEC §10, §13, §24).
+
+  How every guide is written, and which one owns which fact, is in
+  docs/development/writing-guides.md. Its look is the Bikeshed design system's:
+  guide.css is that design's components/guide/guide.css, copied as it is.
+-->
+<link rel="stylesheet" href="_design/design.css">
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<main>
+
+<div class="chapter" id="top">
+  <p class="wordmark">bikeshed.now</p>
+
+  <h1>Present and export</h1>
+  <p class="lead">Show a deck full screen, print any document, or take it away as a PDF, a picture or a file.</p>
+
+  <nav class="sections" aria-label="In this guide">
+    <ol>
+      <li><a href="#deck">What makes a deck</a></li>
+      <li><a href="#present">Present</a></li>
+      <li><a href="#speaker-notes">Speaker notes</a></li>
+      <li><a href="#print">Print or save a PDF</a></li>
+      <li><a href="#images">Posts and screens as images</a></li>
+      <li><a href="#marking">Mark exports</a></li>
+      <li><a href="#download">Download</a></li>
+    </ol>
+  </nav>
+</div>
+
+<div class="chapter" id="deck">
+  <h2>What makes a deck</h2>
+  <p class="answer">A web page with 2 or more slides gets a slide list, arrow keys and a link to each slide. Bikeshed finds the slides itself.</p>
+
+  <ul class="knowing">
+    <li>Slides have to grow and shrink with the window: each about as tall as it, or all one landscape shape, such as 16:9, as wide as it.</li>
+    <li>No slide list? The slides are probably set to a size in pixels, so they don’t grow. Use <strong>Send to your agent</strong> and ask for slides that fill the window, or move your words into a deck template.</li>
+    <li>Starting fresh? <a href="/templates">The templates</a> have decks for a pitch, a sales call, a workshop and more.</li>
+  </ul>
+</div>
+
+<div class="chapter" id="present">
+  <h2>Present a deck</h2>
+  <p class="answer">Your audience sees the slides and nothing else: no comments, no cursors, no notes.</p>
+
+  <ol class="steps" role="list">
+    <li>Open the deck at the slide you want to start from.</li>
+    <li>Choose <strong>Present</strong>.</li>
+    <li>Move with the arrow keys or <kbd>Space</kbd>. <kbd>Home</kbd> and <kbd>End</kbd> go to the first and last slide.</li>
+    <li>Press <kbd>Esc</kbd> to leave.</li>
+  </ol>
+  <ul class="knowing">
+    <li><strong>All slides</strong>, or the <kbd>O</kbd> key, shows every slide at once.</li>
+    <li>The slide list shows which slide each reader is on.</li>
+    <li>To send somebody to one slide, choose <strong>Copy link to this slide</strong> in the&nbsp;<strong>⋮</strong>&nbsp;menu.</li>
+  </ul>
+</div>
+
+<div class="chapter" id="speaker-notes">
+  <h2>Speaker notes</h2>
+  <p class="answer">Notes sit under their slide for anyone who can read the deck. Presenting and printing leave them out.</p>
+
+  <ul class="knowing">
+    <li><strong>To hide them while you read,</strong> choose <strong>Hide speaker notes</strong> in the&nbsp;<strong>⋮</strong>&nbsp;menu. It lasts until you show them again or reload.</li>
+    <li><strong>To change them,</strong> edit the deck. They are ordinary text.</li>
+    <li><strong>To add them,</strong> ask your agent for speaker notes on each slide.</li>
+  </ul>
+  <div class="callout"><p><strong>Readers can see your notes,</strong> and so can everyone who sees the deck <a href="/d/docs-embed#limits">embedded in another page</a>. Leave out anything you would not say to them.</p></div>
+</div>
+
+<div class="chapter" id="print">
+  <h2>Print or save a PDF</h2>
+  <p class="answer">Print from Bikeshed, and the pages come out clean.</p>
+
+  <ol class="steps" role="list">
+    <li>Choose <strong>Print</strong>, or press <kbd>Ctrl</kbd> + <kbd>P</kbd> (<kbd>⌘</kbd> + <kbd>P</kbd> on a Mac).</li>
+    <li>Pick your printer, or <strong>Save as PDF</strong>.</li>
+  </ol>
+  <ul class="knowing">
+    <li>On a phone, choose <strong>Download</strong> in the&nbsp;<strong>⋮</strong>&nbsp;menu, then <strong>Print or save as PDF</strong>.</li>
+    <li>Anything made from a built-in template has its pages set: an invoice fits one page, and a deck prints one slide to a page.</li>
+  </ul>
+</div>
+
+<div class="chapter" id="images">
+  <h2>Save posts, ads and screens as images</h2>
+  <p class="answer">Each one downloads as a picture of exactly its size, however large your window shows it.</p>
+
+  <ol class="steps" role="list">
+    <li>In the&nbsp;<strong>⋮</strong>&nbsp;menu, choose <strong>Download</strong>, then <strong>Images…</strong></li>
+    <li>Keep the ones you want ticked.</li>
+    <li>Choose <strong>Its own size</strong>, or <strong>Twice the size</strong> for sharp screens.</li>
+    <li>Download. Several come together in a zip.</li>
+  </ol>
+  <div class="table">
+    <table>
+      <thead><tr><th scope="col">Made for</th><th scope="col">Size in pixels</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Square post</th><td>1080 × 1080</td></tr>
+        <tr><th scope="row">Portrait post</th><td>1080 × 1350</td></tr>
+        <tr><th scope="row">Story</th><td>1080 × 1920</td></tr>
+        <tr><th scope="row">Phone screen</th><td>390 × 844</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <ul class="knowing">
+    <li>Need another size? Ask your agent to add one. Don’t stretch a post to another shape: the platform will crop it.</li>
+    <li>In any other document, the entry is <strong>Image…</strong> and saves one section or one diagram.</li>
+  </ul>
+</div>
+
+<div class="chapter" id="marking">
+  <h2>Mark what leaves</h2>
+  <p class="answer">The owner can stamp a label such as CONFIDENTIAL, and a footer saying who exported it, on every PDF and picture.</p>
+
+  <ol class="steps" role="list">
+    <li>In the&nbsp;<strong>⋮</strong>&nbsp;menu, choose <strong>Settings</strong>, then <strong>Marking on exports…</strong></li>
+    <li>Tick <strong>Stamp exports of this document</strong>.</li>
+    <li>Write the <strong>Corner label</strong> and the <strong>Page footer</strong>, then choose <strong>Save</strong>.</li>
+  </ol>
+  <p>To stamp every new document CONFIDENTIAL, tick <strong>Stamp new documents by default</strong> in <a href="/account">Account</a>. Documents you already have keep their own setting. The stamp is a reminder: it doesn’t stop anyone from downloading the page itself.</p>
+</div>
+
+<div class="chapter" id="download">
+  <h2>Download the document</h2>
+  <p class="answer">Choose <strong>Download</strong> in the&nbsp;<strong>⋮</strong>&nbsp;menu, then what you need.</p>
+
+  <ul class="knowing">
+    <li><strong>HTML</strong> is the page. In a Markdown document it is called <strong>Rendered HTML</strong>.</li>
+    <li><strong>Markdown source</strong> is the text a Markdown document was written in.</li>
+    <li><strong>All files (.zip)</strong> is the page with its pictures, styles and anything else beside it.</li>
+  </ul>
+
+  <nav class="next" aria-label="Related guides">
+    <p>Next</p>
+    <ul>
+      <li><a href="/d/docs-embed">Put a document on your web page</a></li>
+      <li><a href="/d/docs-sharing">Share and organise</a></li>
+      <li><a href="/d/docs-templates">Start from a template</a></li>
+    </ul>
+  </nav>
+</div>
+
+</main>
+<footer>
+  <p>Something wrong on this page? Select it and comment.</p>
+</footer>
+</body>
+</html>

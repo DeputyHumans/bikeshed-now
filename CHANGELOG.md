@@ -8,6 +8,20 @@ Notable changes, newest first. This project follows [semantic versioning](https:
 
 A Markdown renderer bump is **not** breaking, but it is a migration: the rendered bytes are part of the content hash, so every Markdown document's next save mints a new version. `docs/operations/overview.md` says how to plan one.
 
+## Unreleased
+
+### Changed
+
+- **The user guides are short, and there is one for each job.** `/docs` had grown to 26 minutes of reading. It is now a 3-minute start page that links to a guide for each thing people come to do: publish and update, review, share and organise, work with an agent, present and export, and get meeting notes. The templates, design systems and embed guides are cut to the steps and what is worth knowing. `/docs/developers` is a how-to, and the tables of tools and commands are a reference of their own at `/d/docs-reference`. Links to the old sections still land on what replaced them.
+
+- **The guides wear the Bikeshed design system, in light and dark.** The design gains a guide component, with every piece a step-by-step page is made of, and its voice says how a step is written. Its text now runs the full width of one column beside its tables and figures, in place of a line of about 70 characters. Nothing already wearing the design changes.
+
+- **The install steps for the Claude plugin are in one place for people,** the guide to working with an agent. The README and the command line's README link to it instead of repeating them.
+
+### For maintainers
+
+- `npm run check:content` holds the guides to a word limit each, to 45 words a bullet, to the design's stylesheet, to its voice, to links that land on a section that exists and to labels a crawler reads as separate words. `docs/development/writing-guides.md` says which guide owns which fact.
+
 ## 0.56.0 — 2026-12-15
 
 ### Added

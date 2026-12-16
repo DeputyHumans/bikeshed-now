@@ -404,7 +404,8 @@ test("reading a document's words stays linear on input built to slow it", () => 
 
 test("the published guide reads as its words", () => {
   const blocks = readBlocks(readFileSync(join(CONTENT, "docs", "bundle", "index.html"), "utf8"));
-  assert.equal(blocks[2], "How Bikeshed works.");
-  assert.ok(blocks.includes("Anything written for other people to read carefully: a plan, a spec, a report, a deck."));
+  assert.equal(blocks[1], "How Bikeshed works");
+  // A label and the words after it are set apart by the stylesheet, so a missing space shows only here.
+  assert.ok(blocks.includes("Publish a plan, a report, a deck: anything people need to read closely"));
   assert.equal(blocks.some((b) => b.includes("font-family") || b.includes("SPDX")), false, "no stylesheet or comment");
 });

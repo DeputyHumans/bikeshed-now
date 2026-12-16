@@ -1,0 +1,8 @@
+{
+  "title": "Work with your agent",
+  "slug": "docs-agents",
+  "entry": "index.html",
+  "owner": "owner@example.com",
+  "viewers": ["reviewer@example.com"],
+  "label": "v1"
+}

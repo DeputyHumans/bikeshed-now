@@ -30,6 +30,15 @@ const words = (html) =>
   );
 const says = (text, paragraph) => plain(text).includes(plain(paragraph));
 
+/**
+ * The developer guide links the skill that states a convention instead of
+ * repeating it to people: the link is there, and what it opens says it.
+ */
+function linkedFromDevelopers(skill, paragraph) {
+  assert.ok(read("content/docs-developers/bundle/index.html").includes(`href="/skills/${skill}"`), `the developer guide does not link /skills/${skill}`);
+  assert.ok(says(read(`app/public/skills/${skill}`), paragraph), `/skills/${skill}, which the developer guide links, does not state the convention`);
+}
+
 /** Every file under a folder, as paths from the repository's root. */
 function walk(rel) {
   const out = [];
@@ -92,7 +101,7 @@ test("each convention is one paragraph, and the short form says the files rule i
 
 test("every agent-facing text states how speaker notes are written, word for word", () => {
   for (const rel of NOTES_IN) assert.ok(says(read(rel), NOTES_CONVENTION), `${rel} does not state the speaker notes convention`);
-  assert.ok(words(read("content/docs-developers/bundle/index.html")).includes(plain(NOTES_CONVENTION)), "the developer guide");
+  linkedFromDevelopers("bs-publish/references/decks.md", NOTES_CONVENTION);
   // Negative control: a text that never mentions notes is found wanting.
   assert.equal(says(read("claude-plugin/skills/bs-comment/SKILL.md"), NOTES_CONVENTION), false);
 });
@@ -148,7 +157,7 @@ test("the deck rule is one paragraph, and the short form says it in one sentence
 
 test("every agent-facing text states how a deck is marked up and sized, word for word", () => {
   for (const rel of SLIDES_IN) assert.ok(says(read(rel), SLIDES_CONVENTION), `${rel} does not state the deck rule`);
-  assert.ok(words(read("content/docs-developers/bundle/index.html")).includes(plain(SLIDES_CONVENTION)), "the developer guide");
+  linkedFromDevelopers("bs-publish/references/decks.md", SLIDES_CONVENTION);
   // Negative control: a text about comments never states it.
   assert.equal(says(read("claude-plugin/skills/bs-comment/SKILL.md"), SLIDES_CONVENTION), false);
 });
@@ -210,7 +219,7 @@ test("the guide and the publishing skill state the deck rule in one sentence and
 test("no text promises that artboards always page like slides", () => {
   // At their exact size they seldom fill the window, and the viewer pages only what does.
   const promises = [/Two or more page (?:in the viewer )?(?:like|as) slides/, /pages through two or more as slides/, /two or more pages through them like slides/, /so they page and show in the rail like slides/];
-  for (const rel of [...SLIDES_IN, ...INDEX, ...PUBLISH_SKILL, "content/docs-developers/bundle/index.html", "content/docs/bundle/index.html", "docs/architecture/spec.md"]) {
+  for (const rel of [...SLIDES_IN, ...INDEX, ...PUBLISH_SKILL, "content/docs-developers/bundle/index.html", "content/docs-present/bundle/index.html", "content/docs/bundle/index.html", "docs/architecture/spec.md"]) {
     const text = rel.endsWith(".html") ? words(read(rel)) : plain(read(rel));
     for (const re of promises) assert.doesNotMatch(text, re, `${rel} still promises artboards page like slides`);
   }
@@ -218,7 +227,7 @@ test("no text promises that artboards always page like slides", () => {
 
 test("the agent guide, its served copy and the publishing skill state how a page carries its files, word for word", () => {
   for (const rel of FILES_IN) assert.ok(says(read(rel), FILES_CONVENTION), `${rel} does not state the files convention`);
-  assert.ok(words(read("content/docs-developers/bundle/index.html")).includes(plain(FILES_CONVENTION)), "the developer guide");
+  linkedFromDevelopers("bs-publish/references/files.md", FILES_CONVENTION);
   // And nothing there still blesses an inlined picture.
   for (const rel of FILES_IN) assert.doesNotMatch(plain(read(rel)), /data: URI still works/, `${rel} still says a data: URI works`);
 });
@@ -238,7 +247,7 @@ test("every text an agent makes a design system or template by says its own file
   assert.equal(ASSETS_CONVENTION_SHORT.split(". ").length, 1, "one sentence");
   for (const p of [ASSETS_CONVENTION, ASSETS_CONVENTION_SHORT]) assert.doesNotMatch(p, /`|\*\*/, "plain words, so every surface can carry them");
   for (const rel of ASSETS_IN) assert.ok(says(read(rel), ASSETS_CONVENTION), `${rel} does not say what a design system's or template's own files are for`);
-  assert.ok(words(read("content/docs-developers/bundle/index.html")).includes(plain(ASSETS_CONVENTION)), "the developer guide");
+  linkedFromDevelopers("bs-design/SKILL.md", ASSETS_CONVENTION);
   const publish = TOOLS.find((t) => t.name === "publish_document");
   assert.ok(publish.description.includes(ASSETS_CONVENTION_SHORT), "publish_document");
   assert.equal(JSON.stringify(publish).split(ASSETS_CONVENTION_SHORT).length - 1, 1, "publish_document says it once");
@@ -335,7 +344,7 @@ test("every text an agent publishes by says what an update keeps, word for word,
   assert.equal(UPDATE_CONVENTION_SHORT.split(". ").length, 1, "one sentence");
   for (const p of [UPDATE_CONVENTION, UPDATE_CONVENTION_SHORT]) assert.doesNotMatch(p, /`|\*\*/, "plain words, so every surface can carry them");
   for (const rel of UPDATE_IN) assert.ok(says(read(rel), UPDATE_CONVENTION), `${rel} does not say what an update keeps`);
-  assert.ok(words(read("content/docs-developers/bundle/index.html")).includes(plain(UPDATE_CONVENTION)), "the developer guide");
+  linkedFromDevelopers("bs-publish/SKILL.md", UPDATE_CONVENTION);
   assert.ok(TOOLS.find((t) => t.name === "update_document").description.includes(UPDATE_CONVENTION_SHORT), "update_document's description");
   assert.ok(designBrief({ origin: "https://example.com", id: "acme", title: "Acme", description: null }).includes(UPDATE_CONVENTION_SHORT), "a design's brief");
   // Negative control: a skill about sharing has no business saying it.
@@ -351,7 +360,7 @@ test("every text an agent publishes or answers comments by says to watch what it
   for (const rel of WATCH_IN) assert.ok(says(read(rel), WATCH_CONVENTION), `${rel} does not say to watch`);
   // The publishing skill says it in one sentence and sends an agent to bs-comment, which has the loop.
   for (const rel of PUBLISH_SKILL) assert.ok(says(read(rel), WATCH_CONVENTION_SHORT), `${rel} does not say to watch`);
-  assert.ok(words(read("content/docs-developers/bundle/index.html")).includes(plain(WATCH_CONVENTION)), "the developer guide");
+  linkedFromDevelopers("bs-comment/SKILL.md", WATCH_CONVENTION);
   assert.ok(INSTRUCTIONS.includes(WATCH_CONVENTION_SHORT), "the instructions a connection gives, which may be all an agent reads");
   for (const name of ["publish_document", "update_document"]) {
     assert.ok(TOOLS.find((t) => t.name === name).description.includes(WATCH_CONVENTION_SHORT), `${name}'s description`);

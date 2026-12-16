@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Publish and update a document</title>
+<meta name="description" content="Put a page, a Markdown file or a folder on Bikeshed, edit it, publish new versions and keep one address throughout.">
+<!--
+  SPDX-License-Identifier: Apache-2.0
+
+  The guide to putting a document up and changing it (SPEC §2, §4, §9, §11).
+
+  How every guide is written, and which one owns which fact, is in
+  docs/development/writing-guides.md. Its look is the Bikeshed design system's:
+  guide.css is that design's components/guide/guide.css, copied as it is.
+-->
+<link rel="stylesheet" href="_design/design.css">
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<main>
+
+<div class="chapter" id="top">
+  <p class="wordmark">bikeshed.now</p>
+
+  <h1>Publish and update a document</h1>
+  <p class="lead">Put a page, a Markdown file or a folder on Bikeshed, then change it as often as you like. Its link stays the same.</p>
+
+  <nav class="sections" aria-label="In this guide">
+    <ol>
+      <li><a href="#publish">Publish</a></li>
+      <li><a href="#limits">What you can upload</a></li>
+      <li><a href="#edit">Edit in the browser</a></li>
+      <li><a href="#update">Upload a new version</a></li>
+      <li><a href="#history">Older versions</a></li>
+      <li><a href="#rename">Rename</a></li>
+      <li><a href="#fork">Make your own copy</a></li>
+      <li><a href="#scripts">Interactive pages</a></li>
+    </ol>
+  </nav>
+</div>
+
+<div class="chapter" id="publish">
+  <h2>Publish a document</h2>
+  <p class="answer">Pick the folder first: whoever can read the folder will be able to read the document.</p>
+
+  <ol class="steps" role="list">
+    <li>Open the folder you want it in, or <strong>Documents</strong> to keep it to yourself.</li>
+    <li>Choose <strong>Upload</strong>, or drop your file anywhere on the page.</li>
+    <li>Check the <strong>Title</strong>. <strong>Address</strong> is the last part of the link; leave it empty to take it from the title.</li>
+    <li>Choose <strong>Upload</strong>. The document opens as v1.</li>
+  </ol>
+  <p>Nobody is emailed. <a href="/d/docs-sharing">Share and organise</a> covers who reads it next. To have an agent publish for you, see <a href="/d/docs-agents">Work with your agent</a>.</p>
+</div>
+
+<div class="chapter" id="limits">
+  <h2>What you can upload</h2>
+  <p class="answer">One page, with everything it uses beside it.</p>
+
+  <div class="table">
+    <table>
+      <thead><tr><th scope="col">What</th><th scope="col">Up to</th></tr></thead>
+      <tbody>
+        <tr><td>A web page (.html) or a Markdown file (.md)</td><td>25 MB</td></tr>
+        <tr><td>A folder: a page with its stylesheets, pictures, films and other files</td><td>500 MB and 2,000 files</td></tr>
+        <tr><td>Each picture, film or recording in a folder</td><td>200 MB</td></tr>
+        <tr><td>Everything else in a folder, together</td><td>25 MB</td></tr>
+        <tr><td>A zip. If yours is larger, unzip it and drop the folder</td><td>25 MB</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <ul class="knowing">
+    <li><strong>Word, PowerPoint, Google Docs and PDF files</strong> can’t be uploaded. Ask your agent to publish yours as a page, or save it as a web page or Markdown first.</li>
+    <li><strong>Markdown</strong> is plain text with light marks, such as # for a heading. Bikeshed draws headings, lists, tables, tick boxes, code, notes and warnings. Mermaid diagrams, formulas and footnotes aren’t drawn: readers see the code. Use a picture instead.</li>
+    <li>Files and folders whose names start with a dot are left out.</li>
+  </ul>
+</div>
+
+<div class="chapter" id="edit">
+  <h2>Edit in the browser</h2>
+  <p class="answer">You type on the page itself. Nothing reaches readers until you save a new version.</p>
+
+  <ol class="steps" role="list">
+    <li>Choose <strong>Edit</strong> and make your changes. They save as a draft while you type.</li>
+    <li>To stop for now, choose <strong>Done</strong>. The draft stays for every editor, until somebody publishes it or uploads a new version.</li>
+    <li>Resolve every comment, and have the owner or an approver decide each suggestion. Until then <strong>Save as new version</strong> is greyed out.</li>
+    <li>Choose <strong>Save as new version</strong>.</li>
+  </ol>
+
+  <figure>
+    <ol class="versions">
+      <li><i>v1</i> <b>Published</b> <span>3 comments, all resolved</span></li>
+      <li class="is-current"><i>v2</i> <b>What readers see</b> <span>1 comment, resolved</span></li>
+      <li class="is-draft"><i>draft</i> <b>Being edited</b> <span>Seen by editors only</span></li>
+      <li><i>v3</i> <b>Next</b> <span>Starts with no comments</span></li>
+    </ol>
+    <figcaption>Comments belong to the version they were written about, so each version keeps its own.</figcaption>
+  </figure>
+
+  <ul class="knowing">
+    <li>Several people can edit at once, and each sees the others’ changes as they type.</li>
+    <li>A Markdown document keeps no fonts, colours or alignment, so those buttons are off. <a href="/d/docs-design-systems">A design system</a> gives it its look instead.</li>
+  </ul>
+</div>
+
+<div class="chapter" id="update">
+  <h2>Upload a new version</h2>
+  <p class="answer">For when you work on the files on your own computer.</p>
+
+  <ol class="steps" role="list">
+    <li>In the&nbsp;<strong>⋮</strong>&nbsp;menu, choose <strong>Upload a new version…</strong>, or drop the files on the open document.</li>
+    <li>Choose your files. The window says what will be replaced, added or removed.</li>
+    <li>Choose <strong>Publish</strong>.</li>
+  </ol>
+
+  <div class="table">
+    <table>
+      <thead><tr><th scope="col">You choose</th><th scope="col">What happens</th></tr></thead>
+      <tbody>
+        <tr><td>A page</td><td>It replaces the page. Its other files stay.</td></tr>
+        <tr><td>A picture, or a few files</td><td>Each replaces the file of the same name. Everything else stays.</td></tr>
+        <tr><td>A folder or a zip</td><td>It becomes the whole next version. Files it doesn’t have are removed, except the document’s design and its instructions for agents.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <ul class="knowing">
+    <li>Open comments don’t hold an upload back; they stay with the version they were written about. A waiting suggestion does.</li>
+    <li><strong>A new upload replaces the draft,</strong> whether you, an agent or a script sends it. It is refused while somebody has the editor open, or while the draft holds suggestions you have accepted.</li>
+    <li>Upload the same files twice and nothing new is published.</li>
+  </ul>
+</div>
+
+<div class="chapter" id="history">
+  <h2>Open or bring back an older version</h2>
+  <p class="answer">Every version stays readable, with the comments it had.</p>
+
+  <ol class="steps" role="list">
+    <li>Choose <strong>Details and versions…</strong> in the&nbsp;<strong>⋮</strong>&nbsp;menu. It lists every version with its date.</li>
+    <li>Choose one. It opens read-only, and <strong>Open latest</strong> takes you back.</li>
+    <li>To bring it back, choose <strong>Download</strong> in its&nbsp;<strong>⋮</strong>&nbsp;menu: <strong>All files (.zip)</strong> for a web page, or <strong>Markdown source</strong> for a Markdown document, whose pictures stay as they are now.</li>
+    <li>Return to the latest version and upload that file as a new version. The old one becomes the newest, and nothing in between is lost.</li>
+  </ol>
+</div>
+
+<div class="chapter" id="rename">
+  <h2>Rename it or change its address</h2>
+  <p class="answer">Links you have already sent go on working.</p>
+
+  <ol class="steps" role="list">
+    <li>Choose the title at the top, or <strong>Rename…</strong> in the&nbsp;<strong>⋮</strong>&nbsp;menu.</li>
+    <li>Type the new <strong>Title</strong>.</li>
+    <li>To change the link too, take the address it offers or type your own. The window says whether it is free.</li>
+    <li>Choose <strong>Save</strong>.</li>
+  </ol>
+
+  <ul class="knowing">
+    <li>Anyone who can edit a document can rename it. Only its owner can change the address.</li>
+    <li>The same window lists earlier addresses. <strong>Retire</strong> beside one stops it working for good, and nobody else can ever take it. The document’s first address can’t be retired.</li>
+  </ul>
+</div>
+
+<div class="chapter" id="fork">
+  <h2>Make your own copy</h2>
+  <p class="answer">Anyone who can read a document can fork it: copy it into a document of their own.</p>
+
+  <ol class="steps" role="list">
+    <li>Choose <strong>Fork…</strong> in the&nbsp;<strong>⋮</strong>&nbsp;menu, or <strong>Fork</strong> at the top.</li>
+    <li>Give the copy a title and pick a folder. The window says who will be able to read it there.</li>
+    <li>Choose <strong>Fork</strong>.</li>
+  </ol>
+  <p>The copy starts at v1, without the comments or earlier versions. The original’s owner sees that it was forked, but not by whom unless they can open your copy.</p>
+</div>
+
+<div class="chapter" id="scripts">
+  <h2>Interactive pages</h2>
+  <p class="answer">A page that runs its own code arrives with that code switched off, so a chart can look empty and a menu can stay shut.</p>
+
+  <ol class="steps" role="list">
+    <li>If you know where the page came from, choose <strong>Review</strong> in the banner.</li>
+    <li>Choose <strong>Run it for me</strong>. It affects only you.</li>
+  </ol>
+  <p>Each new version switches the code off again. Only the people who run this site can switch it on for every reader.</p>
+
+  <nav class="next" aria-label="Related guides">
+    <p>Next</p>
+    <ul>
+      <li><a href="/d/docs-sharing">Share and organise</a></li>
+      <li><a href="/d/docs-review">Review a document</a></li>
+      <li><a href="/d/docs-templates">Start from a template</a></li>
+    </ul>
+  </nav>
+</div>
+
+</main>
+<footer>
+  <p>Something wrong on this page? Select it and comment.</p>
+</footer>
+</body>
+</html>

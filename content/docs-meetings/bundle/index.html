@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Meeting notes with your agent</title>
+<meta name="description" content="Give your agent a meeting’s transcript and get the notes you need, from decisions and actions to a hard look at what was claimed.">
+<!--
+  SPDX-License-Identifier: Apache-2.0
+
+  The guide to the notes templates in Meet and decide (SPEC §26).
+
+  How every guide is written, and which one owns which fact, is in
+  docs/development/writing-guides.md. Its look is the Bikeshed design system's:
+  guide.css is that design's components/guide/guide.css, copied as it is.
+-->
+<link rel="stylesheet" href="_design/design.css">
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<main>
+
+<div class="chapter" id="top">
+  <p class="wordmark">bikeshed.now</p>
+
+  <h1>Meeting notes with your agent</h1>
+  <p class="lead">Give your agent the transcript and pick the notes you need. It quotes what was said and makes nothing up.</p>
+
+  <nav class="sections" aria-label="In this guide">
+    <ol>
+      <li><a href="#write">Get your notes</a></li>
+      <li><a href="#pick">Pick the kind</a></li>
+      <li><a href="#deeper">Look harder at a meeting</a></li>
+      <li><a href="#never">What they leave out</a></li>
+    </ol>
+  </nav>
+</div>
+
+<div class="chapter" id="write">
+  <h2>Get your notes</h2>
+  <p class="answer">Bikeshed doesn’t record meetings, so start with a transcript from the app you met in.</p>
+
+  <ol class="steps" role="list">
+    <li>Export the transcript with its timestamps and speakers, and the chat if there was one.</li>
+    <li>In <a href="/templates">Templates</a>, open <strong>Meet and decide</strong> and pick a kind.</li>
+    <li>Choose <strong>Send to your agent</strong> and give it the transcript.</li>
+    <li>Tell it which speaker is you and what the meeting was for.</li>
+    <li>Read the notes before you share them with anyone.</li>
+  </ol>
+  <p>Haven’t connected an agent? <a href="/d/docs-agents#connect">Connect it first</a>.</p>
+</div>
+
+<div class="chapter" id="pick">
+  <h2>Pick the kind you need</h2>
+  <p class="answer">If you are not sure, start with Meeting notes.</p>
+
+  <div class="table">
+    <table>
+      <thead><tr><th scope="col">Template</th><th scope="col">What you get</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Meeting notes</th><td>Decisions, actions with owners and dates, and open questions</td></tr>
+        <tr><th scope="row">Distilled notes</th><td>The result in a 2-minute read</td></tr>
+        <tr><th scope="row">Detailed notes</th><td>The full record, topic by topic, with the reasons for each decision</td></tr>
+        <tr><th scope="row">Executive summary</th><td>The answer first, for a leader who wasn’t there</td></tr>
+        <tr><th scope="row">One-to-one</th><td>Progress, blockers, feedback both ways and actions</td></tr>
+        <tr><th scope="row">Standup</th><td>Blockers first, then done, next and blocked for each person</td></tr>
+        <tr><th scope="row">Discovery call</th><td>The next step, the buyer’s problem in their words and how they decide</td></tr>
+        <tr><th scope="row">Investor meeting</th><td>Their questions, your answers and what you owe them by when</td></tr>
+        <tr><th scope="row">Hiring debrief</th><td>The decision and each interviewer’s evidence for it</td></tr>
+        <tr><th scope="row">Vendor negotiation</th><td>Where every term stands, with your limits kept apart</td></tr>
+        <tr><th scope="row">Board minutes</th><td>Attendance, each resolution with its vote and the actions</td></tr>
+        <tr><th scope="row">Retrospective</th><td>What went well, what didn’t and what the team will change</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="chapter" id="deeper">
+  <h2>Look harder at a meeting</h2>
+  <p class="answer">Another 2 templates read between the lines. Both publish where only you can read them.</p>
+
+  <ul class="knowing">
+    <li><strong>Deep notes:</strong> who steered, what went unsaid, how firm each promise was and where each person stands.</li>
+    <li><strong>Bullshit notes:</strong> the claims and figures a decision could rest on, each checked, with a scoreboard of every speaker, you included.</li>
+  </ul>
+  <p>Each finding is rated and comes with a kinder reading beside it. A claim the agent can’t check is called unverified, never false, and nobody is called a liar. “Nothing material found” is a common and honest result.</p>
+  <div class="callout"><p><strong>Think before you share these.</strong> Everyone named will read an analysis of their own words.</p></div>
+</div>
+
+<div class="chapter" id="never">
+  <h2>What they leave out</h2>
+  <p class="answer">Every kind of notes follows the same limits.</p>
+
+  <ul class="knowing">
+    <li><strong>No invented quotes.</strong> A quote that isn’t in the transcript, word for word, is dropped.</li>
+    <li><strong>No guesses about people.</strong> “Hedged 3 times on the date”, never “was nervous”. Nothing on health or private life.</li>
+    <li><strong>Nothing said in confidence.</strong> If you spot something that slipped through, tell your agent and it comes out.</li>
+  </ul>
+
+  <nav class="next" aria-label="Related guides">
+    <p>Next</p>
+    <ul>
+      <li><a href="/d/docs-sharing">Share and organise</a></li>
+      <li><a href="/d/docs-templates">Start from a template</a></li>
+      <li><a href="/d/docs-agents">Work with your agent</a></li>
+    </ul>
+  </nav>
+</div>
+
+</main>
+<footer>
+  <p>Something wrong on this page? Select it and comment.</p>
+</footer>
+</body>
+</html>

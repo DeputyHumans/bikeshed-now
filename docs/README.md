@@ -18,7 +18,8 @@
 | write a document that works well here | [`development/authoring-bundles.md`](development/authoring-bundles.md) |
 | make or judge a built-in template or design | [`development/authoring-templates.md`](development/authoring-templates.md), and [`development/design-quality.md`](development/design-quality.md) for how the design rules hold them |
 | drive a deployment from an agent | [`agents/agent-guide.md`](agents/agent-guide.md) — served at `/llms.txt` |
-| install the Claude plugin or the skills | [`../README.md`](../README.md#install-the-claude-plugin) for the steps, [`../claude-plugin/README.md`](../claude-plugin/README.md) for the detail |
+| install the Claude plugin or the skills | the guide people read, [`../content/docs-agents`](../content/docs-agents/bundle/index.html), for the step for each app, [`../claude-plugin/README.md`](../claude-plugin/README.md) for the detail |
+| write or change a user guide | [`development/writing-guides.md`](development/writing-guides.md), then [`operations/overview.md`](operations/overview.md#the-guides-at-docs-and-docsdevelopers) to publish it |
 | change this source | [`../CLAUDE.md`](../CLAUDE.md), and [`acf/organization.md`](acf/organization.md) for where files go |
 
 ## Layout

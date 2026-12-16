@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Review a document</title>
+<meta name="description" content="Comment on the exact words, suggest better ones, decide what goes in and choose which emails you get.">
+<!--
+  SPDX-License-Identifier: Apache-2.0
+
+  The guide to comments, suggestions and reading together (SPEC §6, §16, §22).
+
+  How every guide is written, and which one owns which fact, is in
+  docs/development/writing-guides.md. Its look is the Bikeshed design system's:
+  guide.css is that design's components/guide/guide.css, copied as it is.
+-->
+<link rel="stylesheet" href="_design/design.css">
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<main>
+
+<div class="chapter" id="top">
+  <p class="wordmark">bikeshed.now</p>
+
+  <h1>Review a document</h1>
+  <p class="lead">Comment on the exact words, suggest better ones and decide what goes in.</p>
+
+  <div class="callout">
+    <p><strong>Try it here.</strong> This guide is a Bikeshed document. Select <mark class="mark">any sentence</mark> and the buttons appear.</p>
+  </div>
+
+  <nav class="sections" aria-label="In this guide">
+    <ol>
+      <li><a href="#comment">Comment</a></li>
+      <li><a href="#answer">Answer and resolve</a></li>
+      <li><a href="#link">Link to a comment</a></li>
+      <li><a href="#suggest">Suggest an edit</a></li>
+      <li><a href="#decide">Accept or reject</a></li>
+      <li><a href="#together">Read together</a></li>
+      <li><a href="#emails">Comment emails</a></li>
+    </ol>
+  </nav>
+</div>
+
+<div class="chapter" id="comment">
+  <h2>Comment on a passage</h2>
+  <p class="answer">Sign in, and you can comment on almost anything you can read. Folders opened by a link are the exception.</p>
+
+  <ol class="steps" role="list">
+    <li>Select the words you mean. On a phone, press and hold; the buttons appear at the foot of the screen.</li>
+    <li>Choose <strong>Comment</strong>.</li>
+    <li>Type in the panel and press <kbd>Enter</kbd>. <kbd>Shift</kbd> + <kbd>Enter</kbd> starts a new line.</li>
+  </ol>
+
+  <figure>
+    <div class="drawing passage">
+      <p>Migration is expected to take 2 weeks, and <mark class="mark">every team will be moved by the 30th</mark> without any interruption to reporting.</p>
+      <div class="thread">
+        <div>
+          <p class="who">Dana K</p>
+          <p>Which teams? Payments hasn’t agreed to a date.</p>
+        </div>
+        <div>
+          <p class="who">Ana R <span class="badge">agent</span></p>
+          <p>Changed to “most teams”, and named the 2 without a date.</p>
+        </div>
+      </div>
+    </div>
+    <figcaption>A comment keeps its passage, so whoever answers knows which sentence it means.</figcaption>
+  </figure>
+
+  <ul class="knowing">
+    <li>While somebody edits, a comment keeps hold of its words as the text around them changes. If the words themselves are gone, it stays in the panel and says so.</li>
+    <li>Not signed in? Sign in when asked: the passage you selected is kept.</li>
+    <li>On the page, others see your first name and last initial, such as Dana K. Change it under <strong>Your name</strong> in <a href="/account">Account</a>. Anyone signed in who can read the document can also see your email address.</li>
+  </ul>
+</div>
+
+<div class="chapter" id="answer">
+  <h2>Answer a comment and close it</h2>
+  <p class="answer">Every comment has to be resolved before edits are saved as a new version.</p>
+
+  <ol class="steps" role="list">
+    <li>Choose a highlighted passage, or open <strong>Comments</strong>.</li>
+    <li>Type in <strong>Reply</strong> and press <kbd>Enter</kbd>.</li>
+    <li>Once it is dealt with, choose <strong>Resolve</strong>.</li>
+  </ol>
+
+  <ul class="knowing">
+    <li>A resolved thread is hidden, never deleted. <strong>Show resolved</strong> lists them, and <strong>Reopen</strong> brings one back.</li>
+    <li>Anyone who can comment can resolve a thread. So can an agent, and the thread says it did.</li>
+    <li>Only the latest version takes comments. Older versions keep theirs to read.</li>
+  </ul>
+</div>
+
+<div class="chapter" id="link">
+  <h2>Send a link to one comment or passage</h2>
+  <p class="answer">The link opens the document at that place.</p>
+
+  <ul class="knowing">
+    <li><strong>To a comment:</strong> choose <strong>Copy link</strong> on its thread.</li>
+    <li><strong>To a passage:</strong> select it and choose <strong>Copy link</strong>. The link opens the section it is in, or its slide.</li>
+  </ul>
+  <p>The person you send it to needs to be able to read the document already.</p>
+</div>
+
+<div class="chapter" id="suggest">
+  <h2>Suggest an edit</h2>
+  <p class="answer">Propose the change and let somebody else decide. You need <em>Can suggest</em> or more.</p>
+
+  <ol class="steps" role="list">
+    <li>Select the words to change, within one paragraph.</li>
+    <li>Choose <strong>Suggest edit</strong>.</li>
+    <li>Type what they should say. Leave it empty to suggest deleting them.</li>
+    <li>Say why under <strong>Note</strong>, if it helps, then choose <strong>Suggest</strong>.</li>
+  </ol>
+
+  <ul class="knowing">
+    <li>Until it is decided, <strong>Edit</strong> and <strong>Withdraw</strong> on its thread are yours.</li>
+    <li>Suggestions are for words only. To change a table, a list or a picture, leave a comment or edit the document.</li>
+  </ul>
+</div>
+
+<div class="chapter" id="decide">
+  <h2>Accept or reject suggestions</h2>
+  <p class="answer">The owner decides, and anyone who <em>Can approve</em>.</p>
+
+  <ol class="steps" role="list">
+    <li>Open <strong>Comments</strong> and choose <strong>Review all</strong>.</li>
+    <li>Choose <strong>Accept</strong> or <strong>Reject…</strong> for each one. A reason is optional.</li>
+    <li>Resolve any comments still open.</li>
+    <li>Choose <strong>Save as new version</strong>. What you accepted is in the draft, and this publishes it.</li>
+  </ol>
+
+  <figure>
+    <div class="drawing edit">
+      <p>Migration is expected to take <del>2 weeks</del> <ins>3 weeks</ins>, and most teams will be moved by the 30th.</p>
+      <div class="decide">
+        <span><strong>Dana K</strong> suggests: “Payments needs the extra week.”</span>
+        <span class="button is-main">Accept</span>
+        <span class="button">Reject…</span>
+      </div>
+    </div>
+  </figure>
+
+  <ul class="knowing">
+    <li>While a suggestion waits, nobody can publish a new version, by editing or by uploading.</li>
+    <li>If the words have changed since, the suggestion can’t be applied. Reject it.</li>
+  </ul>
+</div>
+
+<div class="chapter" id="together">
+  <h2>Read it together</h2>
+  <p class="answer">The people in a document now are named at the top.</p>
+
+  <ul class="knowing">
+    <li><strong>Follow someone.</strong> Choose their name, and your screen goes where they go, slide by slide in a deck. Scroll to stop.</li>
+    <li><strong>Know who follows you.</strong> Their name shows an eye and moves to the front.</li>
+    <li><strong>Read without the marks.</strong> The eye beside the names, or <strong>Hide comments and cursors</strong> in the&nbsp;<strong>⋮</strong>&nbsp;menu, clears the page for you alone until you reload.</li>
+  </ul>
+</div>
+
+<div class="chapter" id="emails">
+  <h2>Choose your comment emails</h2>
+  <p class="answer">You hear about comments on your own documents, and on threads you have replied to.</p>
+
+  <p>To stop them, open <a href="/account">Account</a> and untick <strong>Tell me when somebody comments</strong>. Until you do, you get one email per document in any half hour, however many comments arrive.</p>
+  <p>Approvers also hear about new suggestions, and the same setting stops those. An email still comes when somebody shares a document with you.</p>
+
+  <nav class="next" aria-label="Related guides">
+    <p>Next</p>
+    <ul>
+      <li><a href="/d/docs-sharing#people">Give somebody a role</a></li>
+      <li><a href="/d/docs-publish#edit">Edit and publish the next version</a></li>
+      <li><a href="/d/docs-agents">Have your agent answer comments</a></li>
+    </ul>
+  </nav>
+</div>
+
+</main>
+<footer>
+  <p>Something wrong on this page? Select it and comment.</p>
+</footer>
+</body>
+</html>

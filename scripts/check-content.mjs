@@ -99,7 +99,7 @@ function guideRules(name) {
     const chapters = text.match(/<[a-z]+\b[^>]*\bclass="chapter\b[^>]*>/g) || [];
     const anonymous = chapters.filter((tag) => !/\bid="[^"]+"/.test(tag));
     report(
-      chapters.length >= 5 && anonymous.length === 0,
+      chapters.length >= 3 && anonymous.length === 0,
       `${name} has ${chapters.length} chapters, ${anonymous.length} without an id: a chapter's comments anchor to its id.`,
     );
     // The guide is prose, so it must never look like a deck. A run of sibling
@@ -111,15 +111,111 @@ function guideRules(name) {
       !/<(?:section|article)\b/.test(text) && !/\bclass="(?:[^"]*\s)?slide(?:\s[^"]*)?"/.test(text),
       `${name} must not use <section>, <article> or a "slide" class: those are what make the viewer treat a document as slides.`,
     );
-    // The universal rule stops third-party fetches. This one is stricter: the
-    // only thing the guide may fetch at all is this deployment's own typeface.
+    // The universal rule stops third-party fetches. This one is stricter: a
+    // guide still carrying its own stylesheet may fetch this deployment's own
+    // typeface and nothing else. A published one has no stylesheet to ask.
     const urls = [...text.matchAll(/url\(\s*['"]?([^'")\s]+)/g)].map((m) => m[1]);
     const strays = urls.filter((url) => !url.startsWith("/fonts/"));
     report(
       strays.length === 0,
       `${name} fetches ${strays.join(", ")}: the only url() it may use is the deployment's own /fonts/.`,
     );
+    // How the guides are written: docs/development/writing-guides.md. Each rule
+    // below stops one way they grew to 26 minutes of reading.
+    const body = text.replace(/<head\b[\s\S]*?<\/head>|<svg\b[\s\S]*?<\/svg>/g, " ");
+    guides.set(name, {
+      ids: new Set([...body.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1])),
+      links: [...body.matchAll(/\shref="([^"]+)"/g)].map((m) => m[1]),
+    });
+    const budget = GUIDE_WORDS[name];
+    const words = countWords(body);
+    report(!budget || words <= budget, `${name} has ${words} words, over its ${budget}. Take something out, or put the fact in the guide that owns it.`);
+    if (name in GUIDE_WORDS) {
+      for (const [, item] of body.matchAll(/<(?:li|dd)\b[^>]*>([\s\S]*?)<\/(?:li|dd)>/g)) {
+        const n = countWords(item);
+        report(n <= 45, `${name} has a bullet of ${n} words, over 45: "${plain(item).slice(0, 60)}…". Split it, or say less.`);
+      }
+      // A guide wears Bikeshed's own design and adds nothing to it, so a change there reaches every guide.
+      const sheets = [...text.matchAll(/<link\b[^>]*\brel="stylesheet"[^>]*>/g)].map((m) => m[0].match(/\bhref="([^"]*)"/)?.[1]);
+      report(
+        sheets.join(" ") === "_design/design.css guide.css" && !/<style\b|<[a-z][^<>]*\sstyle\s*=/i.test(text),
+        `${name} must link _design/design.css then guide.css, and have no style of its own: what a guide needs goes in the design's components/guide/guide.css.`,
+      );
+      // Labels the stylesheet sets apart still need a space between them, or a crawler and an agent read "Publisha plan".
+      const joined = body.match(/[^<>]{0,20}<\/(?:b|i|strong|span|em)><(?:b|i|strong|span|em)\b[^>]*>[^<]{0,20}/);
+      report(!joined, `${name}: "${joined?.[0]}" reads as one word without the stylesheet. Put a space between the two elements.`);
+      // And speaks in its voice. Code, keys and commands are quoted as they are typed.
+      const spoken = plain(body.replace(/<(code|pre|kbd)\b[\s\S]*?<\/\1>/g, " ").replace(/&quot;|&#39;|&apos;/g, "'"));
+      for (const [pattern, why] of GUIDE_VOICE) {
+        const at = spoken.search(pattern);
+        report(at < 0, `${name}: "…${spoken.slice(Math.max(0, at - 25), at + 35)}…" ${why} (the design's VOICE.md).`);
+      }
+    }
   };
+}
+
+/** The most words a guide may show, and no limit for the reference. One not listed here is not published yet. */
+const GUIDE_WORDS = {
+  docs: 1000,
+  "docs-publish": 1000,
+  "docs-review": 900,
+  "docs-sharing": 1100,
+  "docs-agents": 1000,
+  "docs-present": 900,
+  "docs-meetings": 600,
+  "docs-templates": 900,
+  "docs-design-systems": 1100,
+  "docs-embed": 700,
+  "docs-developers": 1500,
+  "docs-reference": null,
+};
+
+/** What the design's VOICE.md rules out that a pattern can find. The rest of it takes a reader. */
+const GUIDE_VOICE = [
+  [/['"]/, "has a straight quote; prose uses curly ones"],
+  [/!/, "has an exclamation mark"],
+  [/\b(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b/i, "spells a number out; write the digit"],
+  [/\b(?:click|tap)(?:s|ped|ping|ed|ing)?\b/i, "names the gesture; choose a control instead"],
+  [/\b(?:log ?in|log ?out|logged (?:in|out))\b/i, "says log in; Bikeshed says sign in"],
+  [/\b(?:unlisted|snapshots?|redlines?|tutorials?|assistants?)\b/i, "uses a word the glossary avoids"],
+  [/\b(?:simply|seamless(?:ly)?|effortless(?:ly)?)\b/i, "tells the reader how easy it is"],
+];
+
+/** The stylesheet every guide carries a copy of. */
+const GUIDE_CSS = "designs/quiet-and-classic/bikeshed/bundle/components/guide/guide.css";
+
+/** What each guide links to and can be linked at, gathered as each is read. */
+const guides = new Map();
+
+const plain = (html) => html.replace(/<[^>]+>/g, " ").replace(/&[a-z]+;|&#\d+;/g, " ").replace(/\s+/g, " ").trim();
+const countWords = (html) => plain(html).split(" ").filter((word) => /[\p{L}\p{N}]/u.test(word)).length;
+
+/** The guide and section an address names, or null when it names no guide. */
+function guideAt(href, from) {
+  const [path, section] = href.split("#");
+  const name = path === "" ? from : path === "/docs" ? "docs" : path === "/docs/developers" ? "docs-developers" : path.match(/^\/d\/(docs[a-z-]*)$/)?.[1];
+  return name ? { name, section } : null;
+}
+
+/** A link to a guide or a section that isn't there is a dead end nobody reports. One stylesheet, the design's, keeps the guides one set. */
+function checkGuidesTogether() {
+  const css = readFileSync(join(CONTENT, GUIDE_CSS), "utf8");
+  // One column for words, tables and figures alike: the only width in it is the column's.
+  const caps = css.replace(/\/\*[\s\S]*?\*\/|@media[^{]*/g, "").match(/max-(?:width|inline-size)\s*:(?!\s*(?:60rem|none)\s*[;}])[^;}]+|[\d.]ch\b/g) ?? [];
+  check(caps.length === 0, `${GUIDE_CSS}: ${caps.join(", ")} gives something a width narrower than the 60rem column.`);
+  for (const name of Object.keys(GUIDE_WORDS)) check(guides.has(name), `${name}: listed in GUIDE_WORDS, but content/${name} is missing.`);
+  for (const [name, guide] of guides) {
+    for (const href of guide.links) {
+      const to = guideAt(href, name);
+      if (!to) continue;
+      const target = guides.get(to.name);
+      check(target && (!to.section || target.ids.has(to.section)), `${name} links to ${href}, which is not there.`);
+      check(!(name in GUIDE_WORDS) || to.name in GUIDE_WORDS, `${name} links to ${href}, a guide that is not published.`);
+    }
+    if (!(name in GUIDE_WORDS)) continue;
+    const own = join(CONTENT, name, "bundle", "guide.css");
+    check(existsSync(own) && readFileSync(own, "utf8") === css, `${name}/guide.css is not a copy of content/${GUIDE_CSS}. Change that one, then copy it.`);
+  }
 }
 
 const EXPECTATIONS = {
@@ -224,13 +320,7 @@ const EXPECTATIONS = {
       "markdown-reference must contain a <script> inside its raw-HTML block: it is the sample that proves the trust model reaches Markdown documents too.",
     );
   },
-  docs: guideRules("docs"),
-  "docs-developers": guideRules("docs-developers"),
-  "docs-embed": guideRules("docs-embed"),
-  "docs-templates": guideRules("docs-templates"),
-  "docs-design-systems": guideRules("docs-design-systems"),
-  "docs-github": guideRules("docs-github"),
-  "docs-github-developers": guideRules("docs-github-developers"),
+  ...Object.fromEntries([...Object.keys(GUIDE_WORDS), "docs-github", "docs-github-developers"].map((name) => [name, guideRules(name)])),
 };
 
 for (const name of readdirSync(CONTENT)) {
@@ -269,7 +359,8 @@ for (const name of readdirSync(CONTENT)) {
     const text = readFileSync(join(bundle, file), "utf8");
     checkUniversal(name, file, text);
     if (/\.html?$/i.test(file)) pages.push({ rel: file, text });
-    combined += text;
+    // A linked stylesheet is not words; a guide's is compared whole, below.
+    if (!/\.css$/i.test(file)) combined += text;
   }
   const credits = existsSync(join(bundle, "CREDITS.md")) ? readFileSync(join(bundle, "CREDITS.md"), "utf8") : null;
   const sampleImages = imageProblems({ item: name, files: images, credits, pages, budget: IMAGE_BUDGET.sample });
@@ -281,6 +372,7 @@ for (const name of readdirSync(CONTENT)) {
     expect(combined, (ok, message) => check(ok, message));
   }
 }
+checkGuidesTogether();
 
 /**
  * The built-in catalogue (SPEC §26): every design system under
