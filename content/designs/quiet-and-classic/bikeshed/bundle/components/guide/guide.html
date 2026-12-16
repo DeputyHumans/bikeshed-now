@@ -1,0 +1,114 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- The markup of every piece a guide is made of, styled by guide.css alone (SPEC §25). -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The pieces of a guide</title>
+<link rel="stylesheet" href="../../_design/design.css">
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<main>
+
+<!-- The opening. The title names the job. -->
+<div class="chapter" id="top">
+  <p class="wordmark">bikeshed.now</p>
+  <h1>Review a document</h1>
+  <p class="lead">Comment on the exact words, suggest better ones and decide what goes in.</p>
+  <nav class="sections" aria-label="In this guide">
+    <ol><li><a href="#task">Suggest an edit</a></li><li><a href="#table">What each role may do</a></li><li><a href="#drawings">Drawings</a></li></ol>
+  </nav>
+</div>
+
+<!-- A task: one sentence, at most 5 steps, at most 3 things worth knowing. -->
+<div class="chapter" id="task">
+  <h2>Suggest an edit</h2>
+  <p class="answer">Propose the change and let somebody else decide.</p>
+  <ol class="steps" role="list">
+    <li>Select the words to change.</li>
+    <li>Choose <strong>Suggest edit</strong>.</li>
+    <li>Type what they should say and press <kbd>Enter</kbd>.</li>
+  </ol>
+  <ul class="knowing">
+    <li>Until it is decided, <strong>Edit</strong> and <strong>Withdraw</strong> are yours.</li>
+  </ul>
+  <div class="callout"><p><strong>Try it here.</strong> This page is a document too.</p></div>
+</div>
+
+<!-- A comparison is a table. `roles` centres every column but the first. -->
+<div class="chapter" id="table">
+  <h2>What each role may do</h2>
+  <div class="table">
+    <table class="roles">
+      <thead><tr><th scope="col">Role</th><th scope="col">Read and comment</th><th scope="col">Suggest edits</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Can read</th><td>✓<span class="said"> yes</span></td><td>–<span class="said"> no</span></td></tr>
+        <tr><th scope="row">Can suggest</th><td>✓<span class="said"> yes</span></td><td>✓<span class="said"> yes</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <pre><code>bikeshed publish plan.md --title "Storage migration"</code></pre>
+</div>
+
+<!-- Drawings, each only where it is quicker than words. -->
+<div class="chapter" id="drawings">
+  <h2>Drawings</h2>
+  <figure class="loop">
+    <ol>
+      <li><b>Publish</b> <span>a plan, a report or a deck</span></li>
+      <li><b>Share</b> <span>with the people who should read it</span></li>
+      <li class="is-comment"><b>Comment</b> <span>on the exact words</span></li>
+      <li><b>Revise</b> <span>and publish the next version</span></li>
+    </ol>
+    <div class="again" aria-hidden="true"><span>and round again</span></div>
+  </figure>
+  <figure>
+    <div class="drawing passage">
+      <p>Migration is expected to take 2 weeks, and <mark class="mark">every team will be moved by the 30th</mark>.</p>
+      <div class="thread">
+        <div><p class="who">Dana K</p><p>Which teams?</p></div>
+        <div><p class="who">Ana R <span class="badge">agent</span></p><p>Changed to “most teams”.</p></div>
+      </div>
+    </div>
+    <figcaption>A comment keeps its passage.</figcaption>
+  </figure>
+  <figure>
+    <div class="drawing edit">
+      <p>Migration is expected to take <del>2 weeks</del> <ins>3 weeks</ins>.</p>
+      <div class="decide"><span><strong>Dana K</strong> suggests: “Payments needs the extra week.”</span> <span class="button is-main">Accept</span> <span class="button">Reject…</span></div>
+    </div>
+  </figure>
+  <figure>
+    <ol class="versions">
+      <li><i>v1</i> <b>Published</b> <span>3 comments, all resolved</span></li>
+      <li class="is-current"><i>v2</i> <b>What readers see</b> <span>1 comment, resolved</span></li>
+      <li class="is-draft"><i>draft</i> <b>Being edited</b> <span>Seen by editors only</span></li>
+      <li><i>v3</i> <b>Next</b> <span>Starts with no comments</span></li>
+    </ol>
+  </figure>
+</div>
+
+<!-- Two ways to do one thing, then the list of guides, then what to read next. -->
+<div class="chapter" id="links">
+  <h2>Ways and links</h2>
+  <div class="ways">
+    <div><h3>In the browser</h3><ol class="steps" role="list"><li>Choose <strong>Upload</strong>.</li><li>Drop in your file.</li></ol></div>
+    <div><h3>With your agent</h3><ol class="steps" role="list"><li>Connect it once.</li><li>Ask for what you need.</li></ol></div>
+  </div>
+  <h3>Work on it together</h3>
+  <div class="jobs">
+    <div><h4><a href="#top">Review a document</a></h4><ul><li><a href="#task">Suggest an edit</a></li><li><a href="#drawings">Accept or reject</a></li></ul></div>
+    <div><h4><a href="#top">Share and organise</a></h4><ul><li><a href="#table">Share with a person</a></li></ul></div>
+  </div>
+  <nav class="next" aria-label="Related guides">
+    <p>Next</p>
+    <ul><li><a href="#top">Share and organise</a></li><li><a href="#top">Publish and update a document</a></li></ul>
+  </nav>
+</div>
+
+</main>
+<footer><p>Something wrong on this page? Select it and comment.</p></footer>
+</body>
+</html>

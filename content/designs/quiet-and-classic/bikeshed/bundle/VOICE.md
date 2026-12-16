@@ -31,15 +31,24 @@ glossary:
   folder:
     use: "folder"
     avoid: "directory, space, collection"
-  link access:
-    use: "Anyone with the link"
-    avoid: "public, published to the web, open"
+  who can see it:
+    use: "Private, Anyone with the link, Public: the level's own name"
+    avoid: "unlisted, published to the web, open"
   deleting:
     use: "move to the Trash; delete forever"
     avoid: "remove, destroy, purge"
   agent:
     use: "agent, or the agent's name"
     avoid: "AI, bot, assistant, copilot"
+  signing in:
+    use: "sign in, account"
+    avoid: "log in, login, register"
+  using a control:
+    use: "choose, then the control's exact words in bold"
+    avoid: "click, tap, press, hit"
+  guide:
+    use: "guide"
+    avoid: "tutorial, manual, help article"
 mechanics:
   case: "sentence case for headings, buttons and labels"
   punctuation: "a full stop after a sentence and none after a label; curly quotes in prose; no exclamation marks"
@@ -93,3 +102,17 @@ Bikeshed writes like a careful colleague leaving a note in the margin: what happ
 |---|---|---|
 | link access turned on | Shared! | Anyone with the link can now read “Q3 plan”. It becomes private on December 31, 2026. |
 | a document moved to the Trash | Deleted successfully! | “Q3 plan” is in the Trash. Restore it within 30 days, or it is deleted forever. |
+
+### A step in a guide
+
+| context | before | after |
+|---|---|---|
+| telling somebody what to do | You can easily share your doc by simply clicking on the Share button! | Choose **Share** and type their email address. |
+| what happens next | The user will be notified. | They get an email, and the document is there when they sign in with that address. |
+| a limit | Please note that large files may not be supported. | A zip can be up to 25 MB. If yours is larger, unzip it and drop the folder. |
+
+### The opening of a guide
+
+| context | before | after |
+|---|---|---|
+| the sentence under the title | Welcome to our comprehensive guide to sharing on Bikeshed! | Decide who can read a document, what each person may do with it and where it lives. |

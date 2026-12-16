@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 version: alpha
 name: Bikeshed
-description: Bikeshed's own look, ink on white with one violet accent. For proposals, plans and decks that should read as Bikeshed's.
+description: Bikeshed's own look, ink on white with one violet accent. For guides, proposals, plans and decks that should read as Bikeshed's.
 colors:
   primary: "#4b3dd1"
   on-primary: "#ffffff"
@@ -236,7 +236,7 @@ components:
 
 ## Overview
 
-**Purpose.** For teams who work in Bikeshed and the people they send documents to: proposals, plans, launch notes and decks that should read as Bikeshed's own. Calm ink on white, and one stroke of the paint: it looks like the app itself.
+**Purpose.** For teams who work in Bikeshed and the people they send documents to: guides, proposals, plans, launch notes and decks that should read as Bikeshed's own. Calm ink on white, and one stroke of the paint: it looks like the app itself.
 
 **Temperament.** Density 2, tempo 1, motion 1. A working page that holds a fair amount without crowding, an even and unhurried rhythm with small steps of size, and one short fade as a section arrives.
 
@@ -291,7 +291,7 @@ Scale ratio 1.2, from 17 px body text. Every display, headline and title size is
 - **Display, 51, 42 and 35 px at 650:** a deck's title slide, a cover, the one number a slide is about. Tracked in by −0.022 to −0.03 em and set at 1.1 to 1.15, because large sans type looks loose at its default spacing.
 - **Headline, 35, 24.5 and 20.5 px at 650:** a document's title and its first two levels of heading, tracked in slightly.
 - **Title, 20.5, 17 and 14 px at 650:** a card, a table's caption, a figure's heading.
-- **Body, 19, 17 and 15 px at 400:** 17 px at 1.65 is the reading size, about 70 characters to a line at the document's width. 19 px for a lead paragraph, 15 px for notes and footnotes. No tracking.
+- **Body, 19, 17 and 15 px at 400:** 17 px at 1.65 is the reading size, at the full width of the column. 19 px for a lead paragraph, 15 px for notes and footnotes. No tracking.
 - **Label, 15, 13 and 12 px at 600:** buttons, table headers, badges and metadata, tracked out by 0.04 to 0.05 em, because small bold text closes up.
 
 Three weights carry a page: 400 for reading, 600 for labels and 650 for structure. Emphasis is the true italic, never a slanted roman. The face keeps its tabular figures (`tnum`) and slashed zero (`zero`): every column of numbers and every total uses `font-variant-numeric: tabular-nums`. The hyphen and the minus stay out of the tabular set, so an id such as INV-2026-013 or PO-4471 reads as one word while its figures still line up. In print the scale is set in points: 17 px body prints at 11.25 pt.
@@ -300,7 +300,7 @@ Three weights carry a page: 400 for reading, 600 for labels and 650 for structur
 
 Spacing runs on an 8-point grid: xs 4 px, sm 8 px, md 16 px, lg 24 px, xl 32 px. Inside a component xs and sm; between paragraphs and list items md; before a heading lg; between the major parts of a document xl.
 
-The grid is one reading column of about 46 rem (roughly 70 characters), with tables and figures allowed the full width, and a 16 px gutter at the sides on a phone. A deck slide is 16:9 with lg padding inside it and one idea on it. On a phone at 320 px, tables scroll inside their own box rather than squeezing their columns.
+The grid is one column of 60 rem, and everything runs its full width: paragraphs, lists, tables and figures share the same two edges. Never cap a paragraph, a list or a heading at a width of its own, in characters or in rem, because a line that stops short of the table under it reads as a mistake. A Markdown document keeps the column Bikeshed draws every Markdown document in, which no design sets. The gutter at the sides is 24 px, and 16 px on a phone. A deck slide is 16:9 with lg padding inside it and one idea on it. On a phone at 320 px, tables scroll inside their own box rather than squeezing their columns.
 
 ## Elevation & Depth
 
@@ -340,6 +340,11 @@ Bikeshed writes plainly and exactly, and never sells. `VOICE.md` holds the whole
 - **Icon:** neutral, the size of the text beside it, and only where it adds something the words do not.
 - **Error and warning text:** `error-text` and `warning-text`, always with the words that say what is wrong and what to do.
 - **Code:** the reader's monospace on surface-variant with sm corners.
+- **Guide:** how Bikeshed's own guides are built, and any step-by-step page. `@components/guide/guide.html` shows every piece, and `guide.css` beside it styles them with this design's values alone, so a guide writes no style of its own.
+  - **Opening:** the wordmark, the title over the stroke of the paint with no full stop, one sentence on what the reader will be able to do, then links to the sections. No label and no number over a heading.
+  - **Task:** a heading that names it, one sentence in on-surface-variant, at most 5 numbered steps with each button's exact words in bold, then at most 3 things worth knowing.
+  - **List of guides:** columns of plain links under a rule, never cards.
+  - **Drawing:** a card that shows a comment, a suggested edit, the versions or the loop, only where it is quicker than words. The magenta marks one passage.
 - **Focus ring:** a 2 px ring in the focus colour, 2 px outside the element, on everything that can take focus. The `-dark` variants show the same roles on the dark ground.
 
 ## Do's and Don'ts
@@ -351,6 +356,7 @@ Bikeshed writes plainly and exactly, and never sells. `VOICE.md` holds the whole
 - Do keep the focus colour for focus rings alone.
 - Don't fill a section, a slide or a cover with violet; a brand band is ink, with the paint along its foot.
 - Don't add a shadow to anything inside a document.
+- Don't set a narrower line for text than for the tables and figures around it.
 - Don't set body text below 15 px, or headings in a weight other than 650.
 - Don't introduce a colour that is not in this file; if a document needs one, the design needs a new version first.
 - Don't use exclamation marks, superlatives or marketing words in anything this design dresses.
@@ -361,6 +367,8 @@ Bikeshed writes plainly and exactly, and never sells. `VOICE.md` holds the whole
 - Waives D-13: the ground is pure white and the ink `#1a1a26` carries a little more chroma (0.023) than the rule asks, because both are the product's own colours, kept as real material; a tinted ground would make this design a near copy of Bikeshed rather than Bikeshed.
 - Waives D-17: the dark scheme's ink is the app's light panel colour `#f4f3f8`, at lightness 0.966, a shade above the rule's 0.96, because the product's dark scheme is a swap of its own two colours and this design keeps it.
 - Waives D-21: the text face is Inter, renamed Bikeshed Sans, a face many interfaces use, because it is the face the app itself is set in, and the Purpose is the product's own voice on the page.
+- Waives D-23: lines run the full 60 rem column, about 105 characters at the reading size, past the 75 the rule asks. The owner chose one width for words, tables and figures over a narrower measure, because paragraphs that stopped short of the column read as broken. The type keeps the rest of the rule: 17 px, 1.65 leading and wrapping for reading.
+- The guide is a component, not a template, because every guide has its own sections and only the pieces repeat; one stylesheet keeps them one set, and it lives here so a change to the design reaches them all.
 - The italic is built from the same Inter, so emphasis is a true italic (D-20, D-29), and with it the fonts come to 138 KB, inside the 160 KB budget.
 - Both files take the hyphen and the minus, with the raised forms Inter sets beside capitals and figures, out of its tabular figures, because the tabular hyphen is as wide as a figure and sets an id such as INV-2026-013 as three words; the figures stay tabular, so totals still line up.
 - The scale ratio is 1.2 from the app's 17 px reading size, because tempo 1 wants small steps; the app's own heading sizes sit within 1.4 px of it.
