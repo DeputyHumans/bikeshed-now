@@ -134,19 +134,16 @@
 .glass .glass-objects :focus-visible { outline-offset: -1px; border-radius: 22px; }
 
 /* Growing: wider, then down. Closing: up, then narrower. The sizes are plain numbers so that every step of the bevel grows
-   with them. */
-.glass-card { --glass-wide: 420; --glass-tall: 468; transition: --glass-h 300ms cubic-bezier(0.25, 0.85, 0.25, 1), --glass-w 240ms cubic-bezier(0.25, 0.85, 0.25, 1) 160ms, --glass-r 400ms, display 400ms allow-discrete, overlay 400ms allow-discrete; }
-.glass-card:popover-open { --glass-w: var(--glass-wide); --glass-h: var(--glass-tall); --glass-r: 36; transition: --glass-w 340ms cubic-bezier(0.25, 0.85, 0.25, 1), --glass-h 500ms cubic-bezier(0.25, 0.85, 0.25, 1) 120ms, --glass-r 400ms, display 620ms allow-discrete, overlay 620ms allow-discrete; }
+   with them. Shut, a card is still in the page and only hidden, so that every browser can show it leaving. */
+.glass-card[popover] { display: block; visibility: hidden; }
+.glass-card[popover]:popover-open { visibility: visible; }
+.glass-card { --glass-wide: 420; --glass-tall: 468; transition: --glass-h 300ms cubic-bezier(0.25, 0.85, 0.25, 1), --glass-w 240ms cubic-bezier(0.25, 0.85, 0.25, 1) 160ms, --glass-r 400ms, visibility 0s 400ms, overlay 400ms allow-discrete; }
+.glass-card:popover-open { --glass-w: var(--glass-wide); --glass-h: var(--glass-tall); --glass-r: 36; transition: --glass-w 340ms cubic-bezier(0.25, 0.85, 0.25, 1), --glass-h 500ms cubic-bezier(0.25, 0.85, 0.25, 1) 120ms, --glass-r 400ms; }
 .glass-inside { position: absolute; right: 0; top: 0; display: grid; grid-template-rows: 56px minmax(0, 1fr); width: calc(var(--glass-wide) * 1px); height: calc(var(--glass-tall) * 1px); transition: opacity 250ms 200ms; }
 .glass-card:not(:popover-open) .glass-inside { opacity: 0; transition: opacity 100ms; }
 /* The word the card takes over from its button goes as the card grows, and is back before the card is gone */
 .glass-menu::after { content: attr(data-word); content: attr(data-word) / ""; position: absolute; right: 0; top: 0; width: 128px; line-height: 56px; text-align: center; opacity: 0; pointer-events: none; transition: opacity 180ms; }
 .glass-menu:not(:popover-open)::after { opacity: 1; transition: opacity 180ms 180ms; }
-@starting-style {
-  .glass-menu:popover-open::after { opacity: 1; }
-  .glass-card:popover-open { --glass-w: 128; --glass-h: 56; --glass-r: 28; }
-  .glass-card:popover-open .glass-inside { opacity: 0; }
-}
 /* A window too short for the card: the card is as tall as the window leaves it, and what is in it scrolls, fading out at
    both ends. The tangent turns a length into the plain number a card's height has to be. */
 .glass-scroll { grid-row: 2; display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; padding: 16px var(--glass-pad, 40px) 24px; scrollbar-width: thin; scrollbar-color: rgb(255 253 244 / 0.4) transparent; }

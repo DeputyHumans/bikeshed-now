@@ -13,12 +13,14 @@
 .pod-pill:hover .pod-word { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px; }
 .pod-pill:focus-visible { outline: 3px solid var(--color-on-roast); outline-offset: -6px; }
 
-/* The popover is only a place and a shadow; the paper inside it is what moves. */
-.pod-menu { box-sizing: border-box; width: min(560px, 100vw - 2 * var(--pod-left) + 12px); max-width: none; max-height: none; padding: 0; border: 0; overflow: visible; background: none; color: var(--color-on-paper); filter: drop-shadow(0 16px 22px rgb(4 32 44 / 0.42)); transition: display 300ms allow-discrete, overlay 300ms allow-discrete; }
+/* The popover is only a place and a shadow; the paper inside it is what moves. Shut, it is still in the page and only hidden, so that every browser can show it leaving. */
+.pod-menu { z-index: 11; display: block; visibility: hidden; box-sizing: border-box; width: min(560px, 100vw - 2 * var(--pod-left) + 12px); max-width: none; max-height: none; padding: 0; border: 0; overflow: visible; background: none; color: var(--color-on-paper); filter: drop-shadow(0 16px 22px rgb(4 32 44 / 0.42)); transition: visibility 0s 300ms, overlay 300ms allow-discrete; }
+.pod-menu:popover-open { visibility: visible; transition: none; }
 .pod-paper { position: absolute; inset: -6px auto auto -6px; box-sizing: border-box; width: 100%; max-height: calc(100dvh - 24px); padding: 66px 10px 10px; overflow: hidden auto; background: var(--color-paper);
   /* Closed, the card is no bigger than the pill in front of it */
   clip-path: inset(8px calc(100% - 180px) calc(100% - 56px) 8px round 22px); transition: clip-path 300ms cubic-bezier(0.5, 0, 0.3, 1); }
-.pod-menu:popover-open .pod-paper { clip-path: inset(0 round 32px); animation: pod-slide 620ms both; }
+/* An animation that has run lets go, or no browser would start the way back from where it ended */
+.pod-menu:popover-open .pod-paper { clip-path: inset(0 round 32px); transition: none; animation: pod-slide 620ms backwards; }
 /* Out to the side first, as if pulled from behind the pill, then down */
 @keyframes pod-slide {
   0% { clip-path: inset(8px calc(100% - 180px) calc(100% - 56px) 8px round 22px); animation-timing-function: cubic-bezier(0.5, 0, 0.2, 1); }
@@ -36,14 +38,14 @@
    first one stands, --gap how far it is to the next, and --line how tall a place is. */
 .pod-places { --row: 168px; --gap: 92px; --line: 76px; --up: -72px; }
 .pod-places li:nth-child(2) { --i: 1; } .pod-places li:nth-child(3) { --i: 2; } .pod-places li:nth-child(4) { --i: 3; } .pod-places li:nth-child(5) { --i: 4; }
-.pod-menu:popover-open .pod-places img { animation: pod-drop 620ms both; }
+.pod-menu:popover-open .pod-places img { animation: pod-drop 620ms backwards; }
 @keyframes pod-drop {
   0% { translate: 30px calc(var(--up) - var(--i, 0) * var(--line)); scale: 0.9; animation-timing-function: cubic-bezier(0.5, 0, 0.2, 1); }
   42% { translate: calc(var(--row) + var(--i, 0) * var(--gap)) calc(var(--up) - var(--i, 0) * var(--line)); scale: 0.9; animation-timing-function: cubic-bezier(0.4, 0, 0.15, 1); }
   100% { translate: none; scale: none; }
 }
 /* The names wait until the beans have passed them */
-.pod-menu:popover-open .pod-places a > :not(img) { animation: pod-name 620ms linear both; }
+.pod-menu:popover-open .pod-places a > :not(img) { animation: pod-name 620ms linear backwards; }
 @keyframes pod-name { 0%, 62% { opacity: 0; } 92%, 100% { opacity: 1; } }
 .pod-places small { margin-left: auto; font: var(--type-body-sm); letter-spacing: normal; }
 /* As tall a line as the name's, so the two stand on one baseline */

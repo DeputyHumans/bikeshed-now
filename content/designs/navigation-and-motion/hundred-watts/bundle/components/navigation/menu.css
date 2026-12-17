@@ -27,15 +27,16 @@ body:has(.desk-menu:popover-open) .desk-page { translate: 0 var(--desk-open); tr
 
 /* The strip stands still while its lower edge travels with the page: the box comes down, and what is in it goes up by as
    much. The window in the box ends exactly where the page begins, so nothing on the strip is ever drawn over the page;
-   below it hang two dark corners, so the page is round at the top wherever it was scrolled to. */
-.desk-menu { position: fixed; inset: 0 0 auto; box-sizing: border-box; width: 100%; max-width: none; height: calc(var(--desk-open) + var(--desk-round)); max-height: none; margin: 0; padding: 0; border: 0; overflow: hidden; color: var(--color-on-desk); pointer-events: none;
+   below it hang two dark corners, so the page is round at the top wherever it was scrolled to.
+   Shut, it is still in the page and only hidden, so that every browser can show it leaving. */
+.desk-menu { position: fixed; z-index: 11; display: block; visibility: hidden; inset: 0 0 auto; box-sizing: border-box; width: 100%; max-width: none; height: calc(var(--desk-open) + var(--desk-round)); max-height: none; margin: 0; padding: 0; border: 0; overflow: hidden; color: var(--color-on-desk); pointer-events: none;
   background: radial-gradient(circle at 100% 100%, transparent calc(var(--desk-round) - 0.5px), var(--color-desk) var(--desk-round)) 0 100% / var(--desk-round) var(--desk-round) no-repeat, radial-gradient(circle at 0 100%, transparent calc(var(--desk-round) - 0.5px), var(--color-desk) var(--desk-round)) 100% 100% / var(--desk-round) var(--desk-round) no-repeat, linear-gradient(var(--color-desk), var(--color-desk)) 0 0 / 100% calc(100% - var(--desk-round) + 1px) no-repeat;
-  transform: translateY(calc(-1 * var(--desk-open) - 1px)); transition: transform 380ms cubic-bezier(0.5, 0, 0.3, 1), display 380ms allow-discrete, overlay 380ms allow-discrete; }
+  transform: translateY(calc(-1 * var(--desk-open) - 1px)); transition: transform 380ms cubic-bezier(0.5, 0, 0.3, 1), visibility 0s 380ms, overlay 380ms allow-discrete; }
 .desk-window { position: relative; height: var(--desk-open); overflow: hidden; }
 .desk-strip, .desk-window > .desk-tab { pointer-events: auto; transform: translateY(var(--desk-open)); transition: transform 380ms cubic-bezier(0.5, 0, 0.3, 1); }
 .desk-strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 var(--spacing-lg); box-sizing: border-box; height: var(--desk-open); padding: calc(20px + var(--desk-head)) var(--desk-edge) 0; }
-.desk-menu:popover-open, .desk-menu:popover-open :is(.desk-strip, .desk-tab) { transform: none; transition-duration: 560ms; transition-timing-function: cubic-bezier(0.35, 0, 0.15, 1); }
-@starting-style { .desk-menu:popover-open { transform: translateY(calc(-1 * var(--desk-open) - 1px)); } .desk-menu:popover-open :is(.desk-strip, .desk-tab) { transform: translateY(var(--desk-open)); } }
+.desk-menu:popover-open { visibility: visible; }
+.desk-menu:popover-open, .desk-menu:popover-open :is(.desk-strip, .desk-tab) { transform: none; transition: transform 560ms cubic-bezier(0.35, 0, 0.15, 1); }
 .desk-menu::backdrop { background: transparent; }
 
 /* With the menu open the page is lower by as much, so a link in it has to stop that much sooner */

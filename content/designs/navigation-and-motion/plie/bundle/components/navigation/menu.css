@@ -17,15 +17,17 @@
 .barre-rail:focus-visible { outline: 3px solid var(--color-on-bar); outline-offset: -5px; }
 
 /* The popover is a place and a shadow. Its bar widens, then its silk drops from behind the bar, and the words come into
-   view as the silk passes them. */
-.barre-menu { isolation: isolate; box-sizing: border-box; width: var(--barre-wide); max-width: none; max-height: none; padding: 0; border: 0; overflow: visible; background: none; color: var(--color-on-silk); filter: drop-shadow(0 16px 22px rgb(37 30 62 / 0.4)); transition: display 340ms allow-discrete, overlay 340ms allow-discrete; }
+   view as the silk passes them. Shut, it is still in the page and only hidden, so that every browser can show it leaving. */
+.barre-menu { z-index: 11; display: block; visibility: hidden; isolation: isolate; box-sizing: border-box; width: var(--barre-wide); max-width: none; max-height: none; padding: 0; border: 0; overflow: visible; background: none; color: var(--color-on-silk); filter: drop-shadow(0 16px 22px rgb(37 30 62 / 0.4)); transition: visibility 0s 340ms, overlay 340ms allow-discrete; }
+.barre-menu:popover-open { visibility: visible; transition: none; }
 .barre-menu > .barre-rail { position: absolute; z-index: 1; inset: 0 0 auto; width: var(--barre-shut); margin: 0 auto; transition: width 150ms cubic-bezier(0.3, 0, 0.4, 1) 190ms; }
 /* The silk: a picture of it, hung from behind the bar and stretched to the length of the list */
 .barre-menu::before { content: ""; position: absolute; z-index: -1; inset: 14px 8px -24px; background: url("../../assets/silk-menu.webp") 0 0 / 100% 100% no-repeat; transform: scaleY(0); transform-origin: 50% 0; transition: transform 230ms cubic-bezier(0.5, 0, 0.6, 1); }
 .barre-silk { box-sizing: border-box; display: grid; grid-template-columns: minmax(0, 1fr) 232px; gap: 0 24px; max-height: calc(100dvh - 64px); padding: 64px 28px 36px; clip-path: inset(0 0 100%); transition: clip-path 230ms cubic-bezier(0.5, 0, 0.6, 1); }
-.barre-menu:popover-open > .barre-rail { width: 100%; animation: barre-stand 190ms cubic-bezier(0.4, 0, 0.2, 1) both; }
-.barre-menu:popover-open::before { transform: none; animation: barre-plie 600ms 180ms both; }
-.barre-menu:popover-open .barre-silk { clip-path: inset(0 0 0); animation: barre-words 600ms 180ms both; }
+/* An animation that has run lets go, or no browser would start the way back from where it ended */
+.barre-menu:popover-open > .barre-rail { width: 100%; transition: none; animation: barre-stand 190ms cubic-bezier(0.4, 0, 0.2, 1) backwards; }
+.barre-menu:popover-open::before { transform: none; transition: none; animation: barre-plie 600ms 180ms backwards; }
+.barre-menu:popover-open .barre-silk { clip-path: inset(0 0 0); transition: none; animation: barre-words 600ms 180ms backwards; }
 /* Stand, bend, rise: the bar widens, the silk goes an eighth past its length, and comes back once */
 @keyframes barre-stand { from { width: var(--barre-shut); } }
 @keyframes barre-plie {

@@ -22,9 +22,13 @@ body:has(> .push-menu:popover-open) .push-page::after { opacity: 1; }
 .push-button:hover { color: var(--color-primary); }
 .push-button:focus-visible { outline: 3px solid var(--color-on-band); outline-offset: 3px; }
 
-/* The water. Only as much of it shows as the page has uncovered, and it moves a quarter as far. */
+/* The water. Only as much of it shows as the page has uncovered, and it moves a quarter as far.
+   Shut, it is still in the page and only hidden, so that every browser can show it leaving. */
 .push-menu {
   position: fixed;
+  z-index: 21;
+  display: block;
+  visibility: hidden;
   inset: 0 auto 0 0;
   box-sizing: border-box;
   width: var(--push);
@@ -38,9 +42,9 @@ body:has(> .push-menu:popover-open) .push-page::after { opacity: 1; }
   background: var(--color-water);
   color: var(--color-on-water);
   clip-path: inset(0 100% 0 0);
-  transition: clip-path var(--push-time) var(--push-ease), display var(--push-time) allow-discrete, overlay var(--push-time) allow-discrete;
+  transition: clip-path var(--push-time) var(--push-ease), visibility 0s var(--push-time), overlay var(--push-time) allow-discrete;
 }
-.push-menu:popover-open { clip-path: inset(0); }
+.push-menu:popover-open { visibility: visible; clip-path: inset(0); transition: clip-path var(--push-time) var(--push-ease); }
 .push-menu-water { box-sizing: border-box; display: flex; flex-direction: column; height: 100%; padding: 24px 28px 28px; overflow: hidden auto; transform: translateX(-96px); transition: transform var(--push-time) var(--push-ease); }
 .push-menu:popover-open .push-menu-water { transform: none; }
 /* The light on the bottom has the room the words leave, so none of them is ever on it */
@@ -48,11 +52,6 @@ body:has(> .push-menu:popover-open) .push-page::after { opacity: 1; }
 /* The shadow of the page's edge, crossing the water with it */
 .push-menu::after { content: ""; position: absolute; inset: 0 0 0 auto; width: 44px; background: linear-gradient(to left, rgb(3 20 30 / 0.5), transparent); pointer-events: none; transform: translateX(calc(-1 * var(--push))); transition: transform var(--push-time) var(--push-ease); }
 .push-menu:popover-open::after { transform: none; }
-@starting-style {
-  .push-menu:popover-open { clip-path: inset(0 100% 0 0); }
-  .push-menu:popover-open .push-menu-water { transform: translateX(-96px); }
-  .push-menu:popover-open::after { transform: translateX(calc(-1 * var(--push))); }
-}
 
 .push-menu-head { display: flex; align-items: center; justify-content: space-between; min-height: 48px; font: var(--type-label-lg); }
 .push-menu-head p { margin: 0; text-wrap: pretty; }
@@ -68,6 +67,6 @@ body:has(> .push-menu:popover-open) .push-page::after { opacity: 1; }
 @media (max-height: 560px) { .push-menu-links { margin-top: 8px; } .push-menu-links a { padding: 4px 0 12px; font: var(--type-headline-md); } }
 @media (prefers-color-scheme: dark) { .push-menu-water::after { background-image: url("../../assets/water-dark.svg"); } .push-button::before { background-image: url("../../assets/water-dark.svg"), url("../../assets/lane-water.svg"); } }
 @media (prefers-reduced-motion: reduce) {
-  .push-page, .push-page::after, .push-button::before, .push-menu, .push-menu::after, .push-menu-water, .push-menu-links a::after { transition: none; }
+  .push-page, .push-page::after, .push-button::before, .push-menu, .push-menu:popover-open, .push-menu::after, .push-menu-water, .push-menu-links a::after { transition: none; }
 }
 @media print { .push-menu, .push-button { display: none; } .push-page { transform: none !important; } }
