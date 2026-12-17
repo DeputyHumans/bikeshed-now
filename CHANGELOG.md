@@ -8,13 +8,13 @@ Notable changes, newest first. This project follows [semantic versioning](https:
 
 A Markdown renderer bump is **not** breaking, but it is a migration: the rendered bytes are part of the content hash, so every Markdown document's next save mints a new version. `docs/operations/overview.md` says how to plan one.
 
-## Unreleased
+## 0.58.0 — 2026-12-17
 
 ### Added
 
 - **`bikeshed whoami` says who you are signed in as.** It prints the account, the deployment, the credential and where the token came from, because a `BIKESHED_TOKEN` left in a shell comes before the saved sign-in without a word. It exits 1 when the token is refused, and says so separately when the deployment cannot be reached. `bikeshed login` now ends by naming the account too, and its `--json` has an `email`.
 
-- **`bikeshed stats` shows what you keep and who can read it.** Documents, templates, design systems, folders and versions, the space they take, the ten largest, how many are open to only you, people you share with, anyone with the link or everyone, how much they are read, and what is in the Trash. A private document in a public folder counts as public, because anyone can read it. Both commands need the CLI's next version, 0.33.0, and a deployment with `get_account`; against an older one `whoami` still says whether the token works.
+- **`bikeshed stats` shows what you keep and who can read it.** Documents, templates, design systems, folders and versions, the space they take, the ten largest, how many are open to only you, people you share with, anyone with the link or everyone, how much they are read, and what is in the Trash. A private document in a public folder counts as public, because anyone can read it. Both commands need version 0.33.0 of the CLI, and a deployment with `get_account`; against an older one `whoami` still says whether the token works.
 
 - **An agent can tell whose account it is connected to.** The new `get_account` tool gives the account's address and the credential in use, as it is listed under Account → Access tokens. With `usage: true` it also counts what the account owns: documents, templates, design systems, folders and versions, the space they take and the ten largest, how many are open to only you, people you share with, anyone with the link or everyone, and how much they are read. What is in the Trash is counted apart. There are 39 tools now, and the page that connects an app says it can see your account's email and totals.
 
