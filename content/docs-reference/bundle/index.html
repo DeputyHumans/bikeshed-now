@@ -38,7 +38,7 @@
 
 <div class="chapter" id="tools">
   <h2>MCP tools</h2>
-  <p class="answer">There are 38, at <code>/mcp</code> over streamable HTTP and JSON-RPC 2.0. There is no session: every request carries its own credential. The discovery document is <code>/.well-known/mcp.json</code>.</p>
+  <p class="answer">There are 39, at <code>/mcp</code> over streamable HTTP and JSON-RPC 2.0. There is no session: every request carries its own credential. The discovery document is <code>/.well-known/mcp.json</code>.</p>
 
   <h3 id="tools-read">Read</h3>
   <div class="table">
@@ -51,6 +51,7 @@
         <tr><td><code>list_templates</code></td><td>Templates and design systems to start from: yours, shared with you, used before and built in. <code>facets</code> narrows designs by ground, hue, type and energy.</td></tr>
         <tr><td><code>get_changes</code></td><td>What happened since a cursor: comments, suggestions, versions and changes to access. <code>needsReply</code> names the threads a person is waiting on.</td></tr>
         <tr><td><code>get_lineage</code></td><td>What a document was forked from and, for its owner, its forks</td></tr>
+        <tr><td><code>get_account</code></td><td>Whose account the agent acts for. <code>usage</code> adds what that account owns: how much, how large, and who can read it.</td></tr>
       </tbody>
     </table>
   </div>

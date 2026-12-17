@@ -41,6 +41,8 @@ Deliberately not implemented: server-sent events (no tool here streams), session
 
 **2026-12-01** — thirty-eight tools, and a second revision on the same endpoint (ADR 0051): 2026-07-28 beside 2025-06-18, chosen per request, with the resources and the Skills extension. 2026-07-28 removed sessions and sampling and keeps the revision in each request, which is what this server already did, so the reversal conditions below have not moved. It is still one file and no dependency.
 
+**2026-12-17** — thirty-nine, with `get_account`. A credential could not say whose it was: the CLI checked a sign-in by listing one document and throwing the answer away, and an agent connected for one of a person's two accounts had no way to tell which. `usage` on the same tool, rather than a second one, answers how much the account holds, because the two questions are asked together and every tool costs each agent context on every connection. One optional boolean; nothing above moved.
+
 ## What would change this
 
 Two things, either one sufficient. If the SDK drops the `zod` peer or ships a server-only entry point without it, the argument disappears and adopting it is the better default. If this endpoint ever needs streaming, sessions or sampling, the hand-written surface stops being small and the SDK's cost becomes worth paying.

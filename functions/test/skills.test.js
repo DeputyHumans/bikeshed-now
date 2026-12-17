@@ -402,6 +402,7 @@ const CONSENT_CLAIMS = {
   set_folder_design: "set the design of folders you can edit",
   list_templates: "read what you can read",
   move_document: "move documents and folders you own",
+  get_account: "see your account's email and totals",
 };
 
 function consentLists() {

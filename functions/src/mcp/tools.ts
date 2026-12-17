@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// The thirty-eight MCP tools, gathered in the order tools/list gives them (SPEC §19).
+// The thirty-nine MCP tools, gathered in the order tools/list gives them (SPEC §19).
 
 /**
  * Chosen to close a loop, not to expose a surface.
@@ -33,6 +33,10 @@
  * that filed a document is the only one who can tell the person who can now
  * read it. `get_folder`, and the `access` a write returns, are how it knows.
  *
+ * `get_account` says whose account all of it happens in. A person may have
+ * several, and an agent has no other way to tell which one a connection is;
+ * what that account holds is counted only when it asks (ADR 0009).
+ *
  * Management tools share the HTTP implementation and enforce the same owner
  * and editor checks. Folder deletion reparents contents; documents remain.
  */
@@ -43,6 +47,7 @@ import { DOCUMENT_TOOLS } from "./tools/documents";
 import { SUGGESTION_TOOLS } from "./tools/suggestions";
 import { FOLDER_TOOLS } from "./tools/folders";
 import { FEEDBACK_TOOLS } from "./tools/feedback";
+import { ACCOUNT_TOOLS } from "./tools/account";
 import type { ToolDefinition } from "./tools/shared";
 
 export { pageEnd, folderPath, withReaderAddress, lineageForAgent } from "./tools/shared";
@@ -54,6 +59,7 @@ export const TOOLS: ToolDefinition[] = [
   ...SUGGESTION_TOOLS,
   ...FOLDER_TOOLS,
   ...FEEDBACK_TOOLS,
+  ...ACCOUNT_TOOLS,
 ];
 
 /** Tools an editor-only caller may still call, for the error message. */
@@ -61,7 +67,7 @@ export function toolByName(name: string): ToolDefinition | undefined {
   return TOOLS.find((t) => t.name === name);
 }
 
-/** Exported for the wiring test: the surface is thirty-eight tools, not "some tools". */
+/** Exported for the wiring test: the surface is thirty-nine tools, not "some tools". */
 export const TOOL_NAMES = TOOLS.map((t) => t.name);
 
 void isDocEditor;

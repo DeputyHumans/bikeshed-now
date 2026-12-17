@@ -134,7 +134,7 @@ test("an unconfigured deployment omits the address rather than guessing one", ()
   }
 });
 
-test("there are exactly thirty-eight tools, and they are the thirty-eight in the spec", () => {
+test("there are exactly thirty-nine tools, and they are the thirty-nine in the spec", () => {
   assert.deepEqual(TOOL_NAMES, [
     "get_document_access",
     "set_document_access",
@@ -175,8 +175,10 @@ test("there are exactly thirty-eight tools, and they are the thirty-eight in the
     "reply_to_comment",
     "resolve_thread",
     "reopen_thread",
+
+    "get_account",
   ]);
-  assert.equal(TOOLS.length, 38);
+  assert.equal(TOOLS.length, 39);
 });
 
 test("documents remain permanent and team administration stays outside the surface", () => {

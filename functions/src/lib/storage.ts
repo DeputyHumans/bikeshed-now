@@ -165,3 +165,39 @@ export async function versionFiles(
   }
   return out;
 }
+
+/** A bucket listing that asks only for what a size needs, and is answered with the items as Storage sends them. */
+export interface SizeBucket {
+  getFiles(query: { prefix: string; fields: string }): Promise<[Array<{ name: string; size?: unknown }>, ...unknown[]]>;
+}
+
+/**
+ * What a document takes, in bytes: everything under its own prefix, and what
+ * its current version holds. One listing answers both for either layout, and
+ * is the only way to measure a version from before files were listed.
+ *
+ * Asked for certain fields, the client library hands back the raw items rather
+ * than File objects, so a size is `size` and not `metadata.size`, and it
+ * fetches the pages after the first only when `nextPageToken` is among them.
+ * A size that cannot be read throws: counted as nothing, it would be a total
+ * that is wrong and looks right.
+ */
+export async function documentSizes(
+  docId: DocId,
+  current: { versionId: string; record: StoredVersionFields } | null,
+  bucket: SizeBucket,
+): Promise<{ stored: number; current: number }> {
+  if (!safeSegment(docId)) throw new Error("invalid document storage id");
+  const [objects] = await bucket.getFiles({ prefix: `docs/${docId}/`, fields: "items(name,size),nextPageToken" });
+  const sized = objects.map((o) => {
+    const size = Number(o.size);
+    if (o.size === undefined || !Number.isSafeInteger(size) || size < 0) throw new Error(`no size for ${o.name}`);
+    return { name: o.name, size };
+  });
+  const total = (files: { size?: number }[]) => files.reduce((n, f) => n + (f.size ?? 0), 0);
+  const stored = total(sized);
+  if (!current) return { stored, current: 0 };
+  if (isStoredLayout(current.record)) return { stored, current: total(storedFiles(docId, current.record)) };
+  const prefix = `${versionStoragePrefix(docId, current.versionId, current.record)}/`;
+  return { stored, current: total(sized.filter((o) => o.name.startsWith(prefix))) };
+}

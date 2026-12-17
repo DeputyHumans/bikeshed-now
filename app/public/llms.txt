@@ -117,7 +117,7 @@ Content-Type: application/json
 
 Streamable HTTP, JSON-RPC 2.0: `initialize`, `tools/list`, `tools/call`. The discovery document is at `/.well-known/mcp.json`.
 
-**You do not need a registered MCP client.** There is no session state: every request carries its own credential, so one authenticated POST is a complete call, and `initialize` is optional. The one thing kept between calls is a bookmark: the last `get_changes` cursor each credential was given for each document, so a client that forgets can ask for `"last"`. If all you have is an HTTP client, you have all thirty-eight tools.
+**You do not need a registered MCP client.** There is no session state: every request carries its own credential, so one authenticated POST is a complete call, and `initialize` is optional. The one thing kept between calls is a bookmark: the last `get_changes` cursor each credential was given for each document, so a client that forgets can ask for `"last"`. If all you have is an HTTP client, you have all thirty-nine tools.
 
 ```bash
 curl -s https://<deployment>/mcp \
@@ -171,6 +171,7 @@ Each tool's description says what it takes and returns; this is what each is for
 | `set_folder_visibility` | A folder's level and expiry, which reach everything beneath it |
 | `list_trash` | What is in your Trash, in every space |
 | `restore_from_trash` | Bring a document or folder back from the Trash, with every grant it had |
+| `get_account` | Whose account you act for, and through which credential. With `usage: true`, what that account owns: counts, size, the largest documents, how many can be read by whom, and how much they are read |
 
 ## Command line
 

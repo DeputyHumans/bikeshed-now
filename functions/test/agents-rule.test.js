@@ -43,6 +43,7 @@ const NEED_NOT = {
   list_folders: "reads", get_folder: "reads", create_folder: "a folder, which has no AGENTS.md",
   set_folder_design: "a folder's default, which changes no item", rename_document: "a title",
   get_comments: "reads", get_changes: "reads", resolve_thread: "closes a thread", reopen_thread: "reopens a thread",
+  get_account: "reads the account, and no item",
 };
 
 test("the rule is one paragraph, its short form one sentence of it, and each clause one plain sentence", () => {

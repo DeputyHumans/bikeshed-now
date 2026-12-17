@@ -219,7 +219,7 @@ function Ready({
         <div>
           <h2 className="connect-subhead">As {account.email}, it will be able to</h2>
           <ul className="connect-list">
-            <li>Read what you can read</li>
+            <li>Read what you can read, and see your account's email and totals</li>
             <li>Publish, revise and rename documents</li>
             <li>Comment, reply, suggest edits and resolve threads</li>
             <li>Accept or reject suggested edits where you can, and save them as a new version</li>

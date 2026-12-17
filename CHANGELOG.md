@@ -12,6 +12,8 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 
 ### Added
 
+- **An agent can tell whose account it is connected to.** The new `get_account` tool gives the account's address and the credential in use, as it is listed under Account → Access tokens. With `usage: true` it also counts what the account owns: documents, templates, design systems, folders and versions, the space they take and the ten largest, how many are open to only you, people you share with, anyone with the link or everyone, and how much they are read. What is in the Trash is counted apart. There are 39 tools now, and the page that connects an app says it can see your account's email and totals.
+
 - **Six more built-in designs complete Navigation and motion.** Plié, a neighbourhood dance school, whose menu is silk that drops from a barre, bends once and rises; First Crack, a coffee roaster, whose dark pill slides out a card of beans from raw to black; Hundred Watts, a community radio station, whose page slides down like a fader; Squeegee, a window-washing crew, whose menu is soap, water and one clean pass of the blade; Seven Ply, a skateboard maker, whose menu sweeps in on the cut edge of a board; and Run-Out, a record label, whose page drops to the foot of the window while the dividers of a record bin fall in front of it. Each brings a poster with its menu working in it, three pieces its readers would use, and pictures a script in `tools/` draws. The menus work without a script, as the first four do. That makes 72 designs.
 
 ### Fixed

@@ -3,7 +3,7 @@
 
 import type * as admin from "firebase-admin";
 import type { Principal } from "./auth";
-import { canEditFolder, canReadFolder, isTrashed, reachOf, visibilityOf, type DocAclData, type FolderAclData } from "./acl";
+import { canEditFolder, canReadFolder, isTrashed, reachOf, visibilityOf, type DocAclData, type FolderAclData, type ReachEntry } from "./acl";
 import { GRANT_LIST, ROLES, folderRef, grantLists, grantedRole, grantsOf, normalizeEmail, type Role } from "./access";
 import { referencedTeamIds } from "./teams";
 
@@ -57,14 +57,18 @@ export interface Audience {
   throughFolders?: { folderId: string; path: string; visibility: "unlisted" | "public"; expiresAt: number | null }[];
 }
 
+/** The folders opening what is filed in this one that have not passed their date, outermost first. */
+export function liveReach(folder: FolderAclData | null | undefined, nowMs: number): ReachEntry[] {
+  return reachOf(folder).filter((e) => e.expiresAt === null || e.expiresAt > nowMs);
+}
+
 /** What the folders above a record let in beyond its members, from its folder's stored reach. */
 async function reachAudience(
   db: Db,
   caller: Principal,
   folder: FolderAclData | undefined,
 ): Promise<Pick<Audience, "throughFolders">> {
-  const now = Date.now();
-  const live = reachOf(folder).filter((e) => e.expiresAt === null || e.expiresAt > now);
+  const live = liveReach(folder, Date.now());
   if (live.length === 0) return {};
   const paths = await filedIn(db, caller, live.map((e) => e.folderId));
   return {
@@ -78,9 +82,9 @@ async function reachAudience(
 }
 
 /** The widest audience a record's own level and its folders' reach let in. */
-function widest(
+export function widest(
   own: "private" | "unlisted" | "public",
-  reach: Pick<Audience, "throughFolders">,
+  reach: { throughFolders?: readonly { visibility: "unlisted" | "public" }[] },
 ): Pick<Audience, "alsoReadableBy"> {
   if (own === "public") return { alsoReadableBy: "anyone signed in" };
   if (reach.throughFolders?.some((r) => r.visibility === "public")) return { alsoReadableBy: "anyone" };
