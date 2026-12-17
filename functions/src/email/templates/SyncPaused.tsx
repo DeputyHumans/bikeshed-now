@@ -39,7 +39,7 @@ type Words = { folder: string; repo: string; branch: string; Branch: string };
  * is the deployment's.
  */
 export const PAUSE_WHY: Readonly<Record<string, (w: Words) => string>> = {
-  deletes: () => 'GitHub removed many of its documents at once, so nothing was removed here yet. Choose "Put them in the Trash" to remove them here too, or "Put them back on GitHub".',
+  deletes: () => 'GitHub removed many of its documents, so the latest weren\'t removed here. Choose "Put them in the Trash" to remove them here too, or "Put them back on GitHub".',
   "path-gone": (w) => `Its folder on GitHub is gone from ${w.branch}. Nothing was removed here. Put it back on GitHub, choose "Put them back on GitHub", or remove ${w.folder}'s sync.`,
   protected: (w) => `GitHub refused Bikeshed's push to ${w.branch}. Let Bikeshed's App bypass the branch's rules, or connect another branch.`,
   "write-refused": (w) => `GitHub refused Bikeshed's write to ${w.repo}. Check that Bikeshed's App can still write to it, then choose "Sync now".`,

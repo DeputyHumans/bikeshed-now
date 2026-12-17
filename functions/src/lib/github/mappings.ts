@@ -121,13 +121,14 @@ function arrivingOf(m: DocumentData): { arriving?: number } {
 
 /**
  * While a mapping is paused `deletes`: how many documents GitHub removed, the head that removed them, and the paths of the first
- * `DELETES_LISTED` of them, as the breaker stored them (lib/github/breaker.ts).
+ * `DELETES_LISTED` of them, as the breaker stored them (lib/github/breaker.ts), and how many went to the Trash in the day before
+ * (`earlier`), when any did.
  */
-function removedOf(m: DocumentData): { deletes?: { count: number; head: string; items: string[] } } {
-  const d = m.deletes as { count?: unknown; head?: unknown; items?: unknown } | undefined;
+function removedOf(m: DocumentData): { deletes?: { count: number; earlier?: number; head: string; items: string[] } } {
+  const d = m.deletes as { count?: unknown; earlier?: unknown; head?: unknown; items?: unknown } | undefined;
   if (m.state !== "paused" || m.reason !== "deletes" || typeof d?.count !== "number" || typeof d.head !== "string") return {};
   const items = (Array.isArray(d.items) ? d.items : []).flatMap((i) => (typeof (i as { path?: unknown })?.path === "string" ? [(i as { path: string }).path] : [])).slice(0, DELETES_LISTED);
-  return { deletes: { count: d.count, head: d.head, items } };
+  return { deletes: { count: d.count, ...(typeof d.earlier === "number" ? { earlier: d.earlier } : {}), head: d.head, items } };
 }
 
 /** A mapping whose own folder is gone from GitHub, which a paused connection's state says nothing of: Put back answers it. */

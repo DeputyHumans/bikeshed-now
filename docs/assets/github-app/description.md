@@ -13,7 +13,7 @@ It never asks for **Workflows**, so nothing it syncs can change your CI, or for 
 
 - **Installing it connects nothing.** A folder's owner connects the folder from Bikeshed, and only to a repository they can push to.
 - **It merges nothing.** When both sides changed a document, it opens a pull request carrying Bikeshed's copy, a saved draft included. Merge it and the merged file becomes the next version in Bikeshed; close it and GitHub's copy does.
-- **It doesn't write over a change made on GitHub.** A push that would remove many documents at once pauses the folder and asks first.
+- **It doesn't write over a change made on GitHub.** Removing many documents, at once or a few at a time over a day, pauses the folder and asks first.
 - **Its commits are its own,** signed and marked Verified by GitHub. Each names the people behind it by the name they use in Bikeshed, never by an email address.
 - **It keeps no GitHub token of yours.** Connecting asks you to sign in to GitHub once, so Bikeshed can see who you are and which repositories you can push to.
 - **A `.bikeshedignore`** at the repository's root, read the way git reads `.gitignore`, names what sync leaves alone.

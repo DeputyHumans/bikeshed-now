@@ -134,7 +134,7 @@ const REMOVED_FIX = "Its owner can put it in the Trash, or move it out of this s
 const OPEN_ON_GITHUB = "Open on GitHub ↗";
 const noAccessFact = (file) => `The person who connected this folder can't edit it, so GitHub's change to ${file} waits.`;
 /** sync.ts pausedWords, and removedLine for the manage view's `deletes` line. */
-const DELETES_WORDS = "Paused. GitHub removed many of its documents at once, so nothing was removed here yet. Choose Put them in the Trash to remove them here too, or Put them back on GitHub.";
+const DELETES_WORDS = "Paused. GitHub removed many of its documents, so the latest weren't removed here. Choose Put them in the Trash to remove them here too, or Put them back on GitHub.";
 const removedLine = (n, path, head) => `GitHub removed ${n} documents from ${path} in ${head.slice(0, 7)}.`;
 const branchGoneWords = (branch, repo) => `Paused. ${branch} is gone from ${repo}. Nothing was removed here. Put the branch back, or connect another branch.`;
 /** sync.ts audienceSentence, the filing preview's line; docChip's for a document synced through somebody's folder. */

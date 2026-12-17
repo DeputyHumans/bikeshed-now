@@ -22,6 +22,15 @@
  * weighs every deletion afresh: it trips again if they still trip it, and
  * otherwise they go ahead as any would. More than either count asks again.
  *
+ * Small pushes one after another add up. Each deletion about to go ahead is
+ * first written on the mapping, in `removals`, the document with when, so a
+ * pass that stops or plans it again counts it once; a day later it counts no
+ * more (`tripsOverDay`). A push that brings the day's to more than five, and
+ * to a fifth of what the folder held before them, trips like one that removed
+ * them at once, and `deletes.earlier` says how many already went. Put them in
+ * the Trash starts the count again. Put them back on GitHub doesn't: what went
+ * before it still went.
+ *
  * A mapping whose path on the branch is no longer a folder, gone or now a
  * file, while its records name files beneath it, pauses `path-gone` instead,
  * before anything of it is planned, so none of its documents is read as
@@ -54,6 +63,22 @@ const DELETE = FieldValue.delete();
 /** What a pass does with a mapping's planned deletions: put them in the Trash, pause and ask, or put them back on GitHub. */
 export type Verdict = "trash" | "trip" | "putBack";
 
+/** How long a removal counts towards the next. */
+export const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** The documents GitHub removed from a mapping in the day before `now`, each with when, from its `removals`. */
+export function removalsOf(mapping: DocumentData, now: number): Map<string, number> {
+  const kept = mapping.removals;
+  if (kept === null || typeof kept !== "object") return new Map();
+  return new Map(Object.entries(kept as Record<string, unknown>).filter((e): e is [string, number] => typeof e[1] === "number" && e[1] > now - DAY_MS));
+}
+
+/** How many of them are beside the ones planned now. */
+export const earlierOf = (mapping: DocumentData, planned: ReadonlySet<string>, now: number) => [...removalsOf(mapping, now).keys()].filter((docId) => !planned.has(docId)).length;
+
+/** Whether `count` deletions after `earlier` in the day are too many: more than five, and a fifth of what was there before them all. */
+const tripsOverDay = (count: number, earlier: number, live: number) => count > 0 && earlier > 0 && count + earlier > 5 && (count + earlier) * 5 >= live + earlier;
+
 /** The count a person's answer allowed, or null for none. */
 const countOf = (v: unknown): number | null => {
   const count = (v as { count?: unknown } | null | undefined)?.count;
@@ -65,12 +90,13 @@ const countOf = (v: unknown): number | null => {
  * record, the mapping's folder read as `tree`: with the folder as a person
  * answered about it, put back after Put them back on GitHub, or trashed after
  * Put them in the Trash, while no more than its count, and otherwise asked
- * again; changed since, or with no answer, trashed unless the breaker trips.
+ * again; changed since, or with no answer, trashed unless the breaker trips,
+ * on them alone or with the `earlier` ones of the last day.
  */
-export function verdict(count: number, live: number, mapping: DocumentData, tree: string | undefined): Verdict {
+export function verdict(count: number, live: number, mapping: DocumentData, tree: string | undefined, earlier = 0): Verdict {
   if (answers(mapping.putBack, tree)) return count <= countOf(mapping.putBack)! ? "putBack" : "trip";
   if (answers(mapping.allowDeletes, tree)) return count <= countOf(mapping.allowDeletes)! ? "trash" : "trip";
-  return trips(count, live) ? "trip" : "trash";
+  return trips(count, live) || tripsOverDay(count, earlier, live) ? "trip" : "trash";
 }
 
 /** Whether an answer, `allowDeletes` or `putBack`, is about the folder as `tree` has it: it names that tree, and a count. */
@@ -100,14 +126,29 @@ export async function tripBreaker(
   p: LeaseRun,
   hooks: SendHooks,
   root: string,
-  deletes: { count: number; items: { docId: string; path: string }[] },
+  deletes: { count: number; earlier: number; items: { docId: string; path: string }[] },
   head: string,
   tree: string | undefined,
 ): Promise<void> {
-  const record = { count: deletes.count, head, ...(tree !== undefined ? { tree } : {}), at: Timestamp.fromMillis(p.now()), items: deletes.items.slice(0, DELETES_LISTED) };
+  const record = { count: deletes.count, ...(deletes.earlier > 0 ? { earlier: deletes.earlier } : {}), head, ...(tree !== undefined ? { tree } : {}), at: Timestamp.fromMillis(p.now()), items: deletes.items.slice(0, DELETES_LISTED) };
   await settleUnderLease(p, hooks, root, (m) =>
     m.state === "connected" ? { state: "paused", reason: "deletes", deletes: record, allowDeletes: DELETE, putBack: DELETE, cursor: DELETE, walk: DELETE } : null,
   );
+}
+
+/**
+ * Deletions about to go ahead: counted towards the day's before any of them is made, or, allowed by Put them in the Trash, the count
+ * started again.
+ */
+export async function countRemovals(p: LeaseRun, hooks: SendHooks, root: string, docIds: string[], allowed: boolean): Promise<void> {
+  await settleUnderLease(p, hooks, root, (m) => {
+    if (allowed) return m.removals !== undefined ? { removals: DELETE } : null;
+    const now = p.now();
+    const kept = removalsOf(m, now);
+    if (docIds.every((docId) => kept.has(docId))) return null;
+    for (const docId of docIds) if (!kept.has(docId)) kept.set(docId, now);
+    return { removals: Object.fromEntries(kept) };
+  });
 }
 
 /** An answer spent: the mapping's `allowDeletes` or `putBack` is cleared. */

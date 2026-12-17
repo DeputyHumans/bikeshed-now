@@ -2264,6 +2264,93 @@ test("Put them in the Trash holds across the loops a large removal takes", async
   assert.deepEqual([w.mapping("hb").state, w.mapping("hb").allowDeletes], ["connected", undefined], "the loop after the first 100 didn't trip again");
 });
 
+/** One push for each list of documents, each pass finished before the next push, `apart` between them. */
+async function removeInTurn(w, pushes, apart = MIN) {
+  for (const docs of pushes) {
+    if (w.mapping("hb").state !== "connected") return;
+    w.push(removing(docs));
+    await w.pass();
+    await w.drain();
+    w.clock += apart;
+  }
+}
+const trashedOf = (w, n) => ids(n).filter((d) => w.doc(d).trashed !== undefined);
+const inTurn = (n, each) => Array.from({ length: n / each }, (_, i) => ids(each, i * each));
+
+test("removals over a day pause a folder on the push that reaches a fifth of it, and name what already went", async () => {
+  const w = await sentMany(60);
+  await removeInTurn(w, inTurn(40, 2));
+  const m = w.mapping("hb");
+  assert.deepEqual([m.state, m.reason, m.deletes?.count, m.deletes?.earlier], ["paused", "deletes", 2, 10], "the sixth push makes 12 of 60");
+  assert.deepEqual(trashedOf(w, 60), ids(10), "the five pushes before it went through, and nothing of the sixth");
+  const shown = (await w.op({ op: "status", folderId: "hb" })).body.mappings[0].deletes;
+  assert.deepEqual([shown.count, shown.earlier], [2, 10], "whoever answers is told both");
+});
+
+test("eight documents removed one at a time pause the folder at the sixth", async () => {
+  const w = await sentMany(8);
+  await removeInTurn(w, inTurn(8, 1));
+  assert.deepEqual([w.mapping("hb").reason, w.mapping("hb").deletes?.count, w.mapping("hb").deletes?.earlier], ["deletes", 1, 5]);
+  assert.deepEqual(trashedOf(w, 8), ids(5));
+});
+
+test("a few documents tidied out of a large folder never ask, and neither does a small folder emptied one by one", async () => {
+  const large = await sentMany(80);
+  await removeInTurn(large, inTurn(10, 1));
+  assert.deepEqual([large.mapping("hb").state, trashedOf(large, 80).length], ["connected", 10], "10 of 80 is under a fifth");
+  const small = await sentMany(5);
+  await removeInTurn(small, inTurn(4, 1));
+  assert.deepEqual([small.mapping("hb").state, trashedOf(small, 5).length], ["connected", 4], "never more than five");
+});
+
+test("a removal more than a day old is no longer counted", async () => {
+  const w = await sentMany(8);
+  await removeInTurn(w, inTurn(5, 1));
+  w.clock += 24 * HOUR;
+  await removeInTurn(w, [["d05"]]);
+  assert.deepEqual([w.mapping("hb").state, trashedOf(w, 8).length], ["connected", 6]);
+  assert.deepEqual(Object.keys(w.mapping("hb").removals), ["d05"], "and what is kept is the last day's");
+});
+
+test("Put them in the Trash starts the day's count again, and Put them back on GitHub keeps it", async () => {
+  const trashed = await sentMany(60);
+  await removeInTurn(trashed, inTurn(12, 2));
+  assert.equal(trashed.mapping("hb").reason, "deletes");
+  await trashed.op({ op: "applyDeletes", folderId: "hb" });
+  await trashed.drain();
+  assert.deepEqual([trashed.mapping("hb").state, trashed.mapping("hb").removals, trashedOf(trashed, 60).length], ["connected", undefined, 12]);
+  trashed.clock += MIN;
+  await removeInTurn(trashed, [ids(2, 12)]);
+  assert.deepEqual([trashed.mapping("hb").state, trashedOf(trashed, 60).length], ["connected", 14]);
+
+  const back = await sentMany(60);
+  await removeInTurn(back, inTurn(12, 2));
+  await back.op({ op: "putBack", folderId: "hb" });
+  await back.drain();
+  back.clock += MIN;
+  assert.deepEqual([back.mapping("hb").state, trashedOf(back, 60).length], ["connected", 10]);
+  await removeInTurn(back, [ids(2, 20)]);
+  assert.deepEqual([back.mapping("hb").reason, back.mapping("hb").deletes?.earlier], ["deletes", 10], "ten still went in the last day");
+});
+
+test("what a person puts in the Trash in Bikeshed is not counted", async () => {
+  const w = await sentMany(30);
+  await removeInTurn(w, inTurn(4, 2));
+  for (const d of ids(4, 10)) Object.assign(w.doc(d), { trashed: { at, by: "u-ana", batch: "b" } });
+  await w.kick();
+  await w.drain();
+  assert.deepEqual([w.mapping("hb").state, Object.keys(w.mapping("hb").removals).sort()], ["connected", ids(4)]);
+});
+
+test("a removal that waits for a later loop is counted once", async () => {
+  const w = await sentMany(110);
+  // A loop takes 100 units, the edits before the removals, so each loop until the last plans the three removals again.
+  w.push({ ...Object.fromEntries(ids(105, 5).map((d) => [`docs/${d}.md`, `# ${d}, edited on GitHub\n`])), ...removing(ids(3)) });
+  await w.pass();
+  await w.drain();
+  assert.deepEqual([w.mapping("hb").state, Object.keys(w.mapping("hb").removals).sort(), trashedOf(w, 110)], ["connected", ids(3), ids(3)]);
+});
+
 test("a push removing more after Put back trips again, and puts nothing back", async () => {
   const w = await sixRemoved();
   await w.op({ op: "putBack", folderId: "hb" });

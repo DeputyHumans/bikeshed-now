@@ -416,7 +416,7 @@ describe("the breaker, and a folder gone from GitHub", () => {
       "Paused. Its folder on GitHub is gone from main. Nothing was removed here. Put it back on GitHub, choose Put them back on GitHub, or remove this folder's sync.",
     );
     expect(pausedWords("deletes", "acme/handbook", "Handbook", true, "main")).toBe(
-      "Paused. GitHub removed many of its documents at once, so nothing was removed here yet. Choose Put them in the Trash to remove them here too, or Put them back on GitHub.",
+      "Paused. GitHub removed many of its documents, so the latest weren't removed here. Choose Put them in the Trash to remove them here too, or Put them back on GitHub.",
     );
   });
 
@@ -448,6 +448,8 @@ describe("the breaker, and a folder gone from GitHub", () => {
   it("says how many documents GitHub removed, from where, and in which commit", () => {
     const head = "abcdef0123456789abcdef0123456789abcdef01";
     expect(removedLine(6, "docs/handbook", head)).toBe("GitHub removed 6 documents from docs/handbook in abcdef0.");
+    expect(removedLine(1, "docs/handbook", head, 5)).toBe("GitHub removed 1 document from docs/handbook in abcdef0. 5 more, removed in the day before, were removed here too.");
+    expect(removedLine(5, "docs/handbook", head, 1)).toBe("GitHub removed 5 documents from docs/handbook in abcdef0. 1 more, removed in the day before, was removed here too.");
     expect(removedLine(55, "", head)).toBe("GitHub removed 55 documents from the whole repository in abcdef0.");
   });
 });

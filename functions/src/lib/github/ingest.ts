@@ -173,7 +173,7 @@ import { planArrivals, type ArrivalPlan } from "./arrivals";
 import { closedMark, closedPull, closerOf, currentDraftOf, keptCloser, markedFor, openPull as pullIsOpen, pullRefusedLately, samePull, type PullRecord } from "./conflicts";
 import { pullFiles, readCommit, readPull, type Pull } from "./pullio";
 import { compareCommits, descent, Paused, readMappingTrees, type TreeEntry } from "./branch";
-import { answers, leaveOut, letGo, letGoListed, putBackDocs, putBackEvery, settleGone, spend, tripBreaker, verdict, type Verdict } from "./breaker";
+import { answers, countRemovals, earlierOf, leaveOut, letGo, letGoListed, putBackDocs, putBackEvery, settleGone, spend, tripBreaker, verdict, type Verdict } from "./breaker";
 import { classify, directoryReading } from "./classify";
 import { repoMayHold } from "./connect";
 import { GithubError, installationApi, type GithubApi } from "./client";
@@ -1599,7 +1599,8 @@ class Run {
   /**
    * Each mapping's verdict on the deletions planned for it, acted on: a trip
    * pauses it, and Put them back on GitHub lets each of their records go of its
-   * files and of any hold, so the send adds them again, and is spent.
+   * files and of any hold, so the send adds them again, and is spent. Ones
+   * that go ahead count towards the day's first.
    */
   private async breaker(plan: InboundPlan): Promise<Map<string, Verdict>> {
     const live = this.liveCounts();
@@ -1608,15 +1609,18 @@ class Run {
       const deletes = plan.deletes[root] ?? { count: 0, items: [] };
       const m = this.mappingData.get(root) ?? {};
       const tree = this.treeOf(root);
-      const v = verdict(deletes.count, live.get(root) ?? 0, m, tree);
+      const docIds = deletes.items.map((i) => i.docId);
+      const earlier = earlierOf(m, new Set(docIds), this.p.now());
+      const v = verdict(deletes.count, live.get(root) ?? 0, m, tree, earlier);
       out.set(root, v);
       // Put them back on GitHub about the folder before GitHub changed it: spent, and the deletions weighed as any are.
       if (v === "trash" && m.putBack !== undefined && !answers(m.putBack, tree) && (m.putBack as { every?: unknown }).every !== true) await spend(this.p, this.s.hooks, root, "putBack");
       if (v === "trip") {
-        await tripBreaker(this.p, this.s.hooks, root, deletes, this.head.sha, tree);
+        await tripBreaker(this.p, this.s.hooks, root, { ...deletes, earlier }, this.head.sha, tree);
         this.tripped.add(root);
+      } else if (v === "trash" && docIds.length > 0) {
+        await countRemovals(this.p, this.s.hooks, root, docIds, answers(m.allowDeletes, tree));
       } else if (v === "putBack") {
-        const docIds = deletes.items.map((i) => i.docId);
         await letGo(this.db, this.p.connId, docIds, this.p);
         letGoListed(this.listed.records, docIds);
         for (const docId of docIds) this.holds.delete(docId);

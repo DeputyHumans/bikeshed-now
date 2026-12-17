@@ -291,7 +291,7 @@ export function ManageConnection({ folder, folders, web = GITHUB_WEB, onClose }:
                 <span className="share-principal">
                   <SyncLine parts={mappingParts(repo, status.branch, line.path, line.name)} id={described} />
                   <span className="share-sub">{stateWords(state, reason, repo, line.name, true, status.branch)}</span>
-                  {removed ? <span className="share-sub">{removedLine(removed.count, line.path, removed.head)}</span> : null}
+                  {removed ? <span className="share-sub">{removedLine(removed.count, line.path, removed.head, removed.earlier)}</span> : null}
                   {/* Still to come in, while the mapping is syncing: its count stays stored through a pause, and the line is back with it (4b-R43). */}
                   {isArriving(state) && (line.arriving ?? 0) > 0 ? <span className="share-sub">{arrivingWords(line.arriving as number)}</span> : null}
                   {/* Still to go to GitHub, the same way: a first pass of hundreds of pictures takes minutes, and Connecting alone said nothing of it. */}

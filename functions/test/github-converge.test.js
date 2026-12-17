@@ -2601,7 +2601,10 @@ function checkStep(w, M, s, before, after) {
       // Where it syncs from is its place, never its status: one whose record holds no pull request open now, its status still saying
       // conflict because the pass died before writing it again, is as free to leave as any (seed 99300024).
       const a = after.docs.get(id);
-      const away = !held.has(id) && !!a && (a.trashed || !a.place || a.place.root !== before.records.get(id)?.root);
+      // A pass that died between its push and the record it writes after it leaves the record as it was, its pull request with it, though
+      // it has let go of that: what it sent is what one that lives sends, and is weighed the same there (seed 99300024, a write later).
+      const unwritten = s.outcome === "crashed" && JSON.stringify(after.records.get(id)) === JSON.stringify(before.records.get(id));
+      const away = (!held.has(id) || unwritten) && !!a && (a.trashed || !a.place || a.place.root !== before.records.get(id)?.root);
       const left = c.to === null && away;
       if (id === undefined || !(now.has(id) || was.has(id)) || left) continue;
       // Settled or let go of in the pass, it may be sent as any is, over nothing of GitHub's: bytes its record agreed, or none. So may

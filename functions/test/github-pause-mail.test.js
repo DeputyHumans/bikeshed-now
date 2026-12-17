@@ -80,7 +80,7 @@ test("a mapping root going from connected to paused deletes mails the folder's o
   assert.equal(m.subject, "Syncing Handbook with GitHub is paused");
   assert.match(m.text, /^Bikeshed paused syncing Handbook with acme\/handbook on main\. /);
   assert.ok(m.text.includes(PAUSE_WHY.deletes({ folder: "Handbook", repo: "acme/handbook", branch: "main" })), m.text);
-  assert.ok(m.text.includes("so nothing was removed here yet."), "what was left alone, as the app says it of this pause");
+  assert.ok(m.text.includes("so the latest weren't removed here."), "what was left alone, as the app says it of this pause");
   assert.ok(m.text.includes(`${ORIGIN}/folder/f1`));
   const all = await wholly(m);
   for (const secret of ["docs/policies", "policies", "secret-plan", "Secret acquisition plan", "connector@example.com", "u-ana", C1]) {
@@ -271,14 +271,14 @@ test("a folder newly connected to a connection already paused is mailed: it is i
 
 test("no mailed reason claims nothing was deleted on GitHub, and only the app's own clauses say what was left alone", async () => {
   const p = { folder: "Handbook", repo: "acme/handbook", branch: "main" };
-  const SAID = { deletes: "so nothing was removed here yet.", "path-gone": "Nothing was removed here.", "branch-gone": "Nothing was removed here.", "ignore-too-large": "Nothing was changed." };
+  const SAID = { deletes: "so the latest weren't removed here.", "path-gone": "Nothing was removed here.", "branch-gone": "Nothing was removed here.", "ignore-too-large": "Nothing was changed." };
   for (const reason of Object.keys(PAUSE_WHY)) {
     mailed = [];
     const w = world();
     await w.write("f1", connected("ana", C1, "f1"), paused("ana", C1, "f1", reason), `n-${reason}`);
     const text = mailed[0].text;
     assert.doesNotMatch(text, /either side|on GitHub was (deleted|removed)|nothing was (deleted|removed|changed) (on|in) GitHub/i, `${reason}: claims GitHub's side was left alone`);
-    assert.equal((text.match(/[Nn]othing was/g) ?? []).length, SAID[reason] ? 1 : 0, `${reason}: says what was left alone only where the app does`);
+    assert.equal((text.match(/[Nn]othing was|weren't removed/g) ?? []).length, SAID[reason] ? 1 : 0, `${reason}: says what was left alone only where the app does`);
     if (SAID[reason]) assert.ok(text.includes(SAID[reason]), `${reason}: ${SAID[reason]}`);
   }
 });

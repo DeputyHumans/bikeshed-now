@@ -87,14 +87,18 @@ export function pauseWhy(reason: string | undefined, repo: string, name: string,
       // Both clear without Sync now: a push putting it back, Put them back on GitHub, or a removal.
       return `Its folder on GitHub is gone from ${branch || "the branch"}. Nothing was removed here. Put it back on GitHub, choose Put them back on GitHub, or remove this folder's sync.`;
     case "deletes":
-      return "GitHub removed many of its documents at once, so nothing was removed here yet. Choose Put them in the Trash to remove them here too, or Put them back on GitHub.";
+      return "GitHub removed many of its documents, so the latest weren't removed here. Choose Put them in the Trash to remove them here too, or Put them back on GitHub.";
     default:
       return null;
   }
 }
 
-/** What a `deletes` pause names in the manage view: how many documents GitHub removed, from where, and in which commit. */
-export const removedLine = (count: number, path: string, head: string) => `GitHub removed ${count} documents from ${pathWords(path)} in ${head.slice(0, 7)}.`;
+/**
+ * What a `deletes` pause names in the manage view: how many documents GitHub removed, from where, and in which commit; and how many
+ * it had removed in the day before, which went here too, when any did.
+ */
+export const removedLine = (count: number, path: string, head: string, earlier = 0) =>
+  `GitHub removed ${count} ${count === 1 ? "document" : "documents"} from ${pathWords(path)} in ${head.slice(0, 7)}.${earlier > 0 ? ` ${earlier} more, removed in the day before, ${earlier === 1 ? "was" : "were"} removed here too.` : ""}`;
 
 /** After a list that holds fewer than there are: how many more it would have held. */
 export const andMore = (k: number) => `and ${k} more`;

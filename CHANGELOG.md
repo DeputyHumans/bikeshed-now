@@ -8,6 +8,12 @@ Notable changes, newest first. This project follows [semantic versioning](https:
 
 A Markdown renderer bump is **not** breaking, but it is a migration: the rendered bytes are part of the content hash, so every Markdown document's next save mints a new version. `docs/operations/overview.md` says how to plan one.
 
+## Unreleased
+
+### Changed
+
+- **Removing a folder's documents a few at a time on GitHub now pauses it too.** The safeguard weighed each push alone, so small pushes one after another could put a whole folder in the Trash without asking: 59 of 60 documents in a trial. It now adds up what GitHub removed over a day, and pauses the folder when that passes five documents and a fifth of what it held. **GitHub…** says how many had already gone, and **Put them in the Trash** starts the count again.
+
 ## 0.58.0 — 2026-12-17
 
 ### Added
