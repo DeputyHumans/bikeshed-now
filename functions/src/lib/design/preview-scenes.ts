@@ -538,6 +538,7 @@ export const SCENES_NARROW_CSS = `
   .site-nav { padding: 12px 16px; }
   .site-links { margin-left: 0; order: 3; width: 100%; }
   .site-hero, .site-offer { padding: 36px 20px; }
+  .site-hero::before { display: none; }
   .site-quote, .site-cta { padding: 32px 20px; }
   .site-foot { padding: 20px 16px; }
   .app-brand span { display: none; }

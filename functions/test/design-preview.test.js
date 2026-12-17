@@ -281,6 +281,8 @@ test("the page keeps a pattern off the words, an ornament off the rule, a drop c
   assert.match(ruleOf(css, ".social::before"), /mask-image: linear-gradient\(90deg[^;]*\), linear-gradient\(180deg, black 0 16%, transparent 34%\);[^]*mask-composite: intersect/);
   // On a phone the words run the full width, so the pattern keeps to the corner beside the logo.
   assert.match(css, /@media \(max-width: 640px\) \{[^@]*?\n {2}\.hero::before \{[^}]*mask-composite: intersect/);
+  // The landing hero has no logo above its headline, so on a phone there is no corner the words leave free.
+  assert.match(css, /@media \(max-width: 640px\) \{[^@]*?\n {2}\.site-hero::before \{ display: none; \}/);
   // A line-shaped ornament takes the paper hero's rule's place, never sits on it.
   assert.doesNotMatch(css, /(?:^|\n)\.hero\.paper h1::after \{[^}]*border-bottom/);
   assert.match(css, /@container style\(--ornament: none\) \{ \.hero\.paper h1::after \{[^}]*border-bottom/);
