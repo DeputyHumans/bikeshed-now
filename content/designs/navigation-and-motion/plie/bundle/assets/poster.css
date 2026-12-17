@@ -116,9 +116,12 @@ code { font: inherit; font-weight: 600; overflow-wrap: anywhere; }
 @media (prefers-color-scheme: dark) { .cover-silk, .programme-silk, .still-silk { filter: brightness(0.86); } :is(.cover, .knees) .button { color: var(--color-band); } }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
 @media print {
+  /* Some PDF viewers print this shade as a grey block */
+  .paper::before { box-shadow: none; }
   .cover { --silk: 112vw; min-height: 0; padding-bottom: 48px; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   :is(.part, .papers, .knees) { padding-block: 16px; }
-  .part > .week { margin-top: var(--spacing-md); }
+  /* A little smaller, so its caption stays on its own sheet at wide margins */
+  .part > .week { margin-top: var(--spacing-md); zoom: 0.94; }
   .part > .built { max-width: none; margin-top: var(--spacing-sm); break-before: avoid; break-inside: avoid; }
   .part-words, .paper-words { break-after: avoid; break-inside: avoid; }
   .papers { display: block; background: none; }
