@@ -102,7 +102,9 @@ test("canary: the app was built with the generated dummy measurement id", { skip
   assert.ok(isMeasurementIdShape(id), "target.options carries a measurement-id-shaped dummy");
   const http = createHttp(target, { actor: "measurement-id" });
   const index = await http.get("/", { expect: 200 });
-  const scripts = [...index.text.matchAll(/<script[^>]+src="([^"]+\.js)"/g)].map((m) => m[1]);
+  // The preloaded chunks too: the app shares its constants with the embed page,
+  // so the id sits in a chunk the entry imports rather than in the entry.
+  const scripts = [...index.text.matchAll(/<(?:script|link)\b[^>]+(?:src|href)="([^"]+\.js)"/g)].map((m) => m[1]);
   assert.ok(scripts.length > 0, "the shell names its scripts");
   const hits = [];
   for (const src of scripts) if ((await http.get(src, { expect: 200 })).text.includes(id)) hits.push(src);
