@@ -1,0 +1,43 @@
+/* SPDX-License-Identifier: Apache-2.0
+   First Crack's wholesale price list: a coffee to a line, its bean at the roast it gets, and three prices a pound.
+   Link _design/design.css before this file. Three prices is as many as a phone can hold. */
+
+.prices { container: prices / inline-size; color: var(--color-on-surface); font: var(--type-body-md); }
+.prices :is(h3, p) { margin: 0; }
+.prices-title { font: var(--type-headline-lg); letter-spacing: var(--tracking-headline-lg); text-wrap: balance; }
+.prices > p { max-width: 36em; margin-top: var(--spacing-sm); color: var(--color-on-surface-variant); font: var(--type-body-sm); text-wrap: pretty; }
+.prices table { width: 100%; margin-top: var(--spacing-lg); border-collapse: collapse; }
+.prices :is(th, td) { padding: 10px 0; border-bottom: 1px solid var(--color-outline); font-weight: 400; text-align: left; vertical-align: middle; }
+.prices thead th { padding: 0 0 8px; border-bottom: var(--rule-weight) var(--rule-style) var(--color-on-surface); font: var(--type-label-md); vertical-align: bottom; }
+.prices-coffee { display: flex; align-items: center; gap: 14px; }
+/* The beans lie on one strip of enamel all the way down, so a dark one shows on a dark page too */
+.prices tbody th { background: linear-gradient(var(--color-band), var(--color-band)) 0 0 / 64px 100% no-repeat; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.prices img { flex: none; width: 84px; height: 84px; margin: -14px -10px -14px -9px; }
+.prices b { display: block; font: var(--type-title-lg); }
+.prices small { display: block; color: var(--color-on-surface-variant); font: var(--type-body-sm); }
+.prices :is(td, thead th:not(:first-child)) { padding-left: var(--spacing-md); text-align: right; white-space: nowrap; font-variant-numeric: lining-nums; }
+.prices td { font-variant-numeric: lining-nums tabular-nums; }
+.prices tr > :last-child { font-weight: 700; }
+.prices-foot { margin-top: var(--spacing-md) !important; }
+@container prices (max-width: 608px) {
+  .prices tbody th { background-size: 46px 100%; }
+  .prices img { width: 64px; height: 64px; margin: -7px -8px -7px -8px; }
+  .prices-coffee { gap: 10px; }
+  .prices b { font: var(--type-title-md); }
+  .prices tbody small span { display: none; }
+  .prices :is(td, thead th:not(:first-child)) { padding-left: 12px; font-size: 15px; }
+}
+/* An ordinary phone: the bean narrower, the name on two lines if it needs them, and the three prices still side by side */
+@container prices (max-width: 388px) {
+  .prices tbody th { background-size: 34px 100%; }
+  .prices img { width: 52px; height: 52px; margin: -4px -9px; }
+  .prices-coffee { gap: 8px; }
+  .prices :is(td, thead th:not(:first-child)) { padding-left: 9px; }
+}
+@container prices (max-width: 284px) {
+  .prices tbody th { background-size: 28px 100%; }
+  .prices img { width: 44px; height: 44px; margin: -2px -8px; }
+  .prices-coffee { gap: 6px; }
+  .prices :is(td, thead th:not(:first-child)) { padding-left: 6px; font-size: 14px; }
+}
+@media print { .prices { break-inside: avoid; } .prices thead { display: table-header-group; } }

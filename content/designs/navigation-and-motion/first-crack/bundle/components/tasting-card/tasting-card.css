@@ -1,0 +1,20 @@
+/* SPDX-License-Identifier: Apache-2.0
+   First Crack's tasting card: one coffee, its bean at the roast it was given, what it tastes of and how to brew it. It is
+   the card that goes in the bag, 4 by 6 inches on paper.
+   Link _design/design.css before this file. Copy assets/bean-*.webp at the roast you need. */
+
+.tasting { position: relative; box-sizing: border-box; display: flex; flex-direction: column; width: 100%; max-width: 384px; overflow: hidden; border-radius: var(--radius-md); background: var(--surface-raised); color: var(--color-on-surface); box-shadow: var(--shadow-2); font: var(--type-body-sm); break-inside: avoid; }
+.tasting :is(h3, p, dl, dd) { margin: 0; }
+.tasting-head { position: relative; min-height: 176px; padding: 20px 150px 16px 24px; background: var(--gradient-brand); color: var(--color-on-band); print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.tasting-head p { margin-top: 6px; text-wrap: balance; }
+.tasting-name { font: var(--type-headline-md); letter-spacing: var(--tracking-headline-md); text-wrap: balance; }
+/* The bean, larger than life, hanging over the edge of the colour */
+.tasting-bean { position: absolute; z-index: 1; top: 22px; right: -46px; width: 260px; height: 260px; }
+.tasting-taste { padding: 22px 104px 18px 24px; font: var(--type-headline-sm); line-height: 1.15; }
+.tasting-taste span { display: block; }
+.tasting dl { margin: 0 24px; padding-bottom: 20px; }
+.tasting dl div { display: flex; justify-content: space-between; gap: var(--spacing-md); padding: 7px 0; border-top: 1px solid var(--color-outline); }
+.tasting dt { color: var(--color-on-surface-variant); }
+.tasting dd { font-weight: 700; font-variant-numeric: lining-nums; text-align: right; }
+@media (max-width: 360px) { .tasting-head { padding-right: 112px; } .tasting-bean { right: -78px; } .tasting-taste { padding-right: 72px; } }
+@media print { .tasting-head { min-height: 2.3in; } .tasting-bean { top: 66px; } .tasting dl { margin-top: auto; } .tasting { width: 4in; max-width: none; min-height: 6in; box-shadow: none; border: 1px solid var(--color-outline); } }

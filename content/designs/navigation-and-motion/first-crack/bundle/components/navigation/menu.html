@@ -1,0 +1,37 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- First Crack's menu on a page of its own: copy the pill and the nav to the top of body, with menu.css and menu.js, and a bean for each place from assets/. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Menu</title>
+<link rel="stylesheet" href="../../_design/design.css">
+<link rel="stylesheet" href="menu.css">
+<style>
+  body { box-sizing: border-box; margin: 0; padding: 96px 32px 32px; background: var(--color-surface); color: var(--color-on-surface); font: var(--type-body-md); }
+  h1, h2, h3 { text-wrap: balance; }
+  p { text-wrap: pretty; }
+</style>
+</head>
+<body>
+<div class="pod">
+  <button class="pod-pill" type="button" popovertarget="menu"><span class="pod-mark" aria-hidden="true"></span> <span class="pod-word">Menu</span></button>
+</div>
+
+<nav class="pod-menu" id="menu" popover aria-label="Menu">
+  <button class="pod-pill" type="button" popovertarget="menu" popovertargetaction="hide"><span class="pod-mark" aria-hidden="true"></span> <span class="pod-word">Close</span></button>
+  <div class="pod-paper">
+    <ul class="pod-places">
+      <li><a href="#week"><img src="../../assets/bean-raw.webp" alt=""> <span>This week</span> <small>Roasted Tuesday</small></a></li>
+      <li><a href="#subscribe"><img src="../../assets/bean-cinnamon.webp" alt=""> <span>Subscribe</span> <small>Every other Friday</small></a></li>
+      <li><a href="#wholesale"><img src="../../assets/bean-city.webp" alt=""> <span>Wholesale</span> <small>Cafés and offices</small></a></li>
+      <li><a href="#visit"><img src="../../assets/bean-black.webp" alt=""> <span>Visit</span> <small>The roastery bar</small></a></li>
+    </ul>
+  </div>
+</nav>
+
+<p>Choose the pill, then press Escape.</p>
+<script src="menu.js"></script>
+</body>
+</html>

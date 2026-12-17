@@ -1,0 +1,39 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- First Crack's roast curve on a page of its own: copy the figure, with roast-curve.css and its four beans from assets/. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Roast curve</title>
+<link rel="stylesheet" href="../../_design/design.css">
+<link rel="stylesheet" href="roast-curve.css">
+<style>
+  body { box-sizing: border-box; margin: 0; padding: 32px; background: var(--color-surface); color: var(--color-on-surface); font: var(--type-body-md); }
+  h1, h2, h3 { text-wrap: balance; }
+  p { text-wrap: pretty; }
+  @media print { body { padding: 0; background: none; } }
+</style>
+</head>
+<body>
+<figure class="curve">
+  <h3 class="curve-title">Finca La Bisagra, batch 212</h3>
+  <p class="curve-note">Tuesday, October&nbsp;13. 26 lb in, 22.8 lb out. The probe sits among the beans.</p>
+  <div class="curve-body">
+    <div class="curve-plot" aria-hidden="true">
+      <div class="curve-heat" style="--y: 16.7%"><span>200°F</span></div><div class="curve-heat" style="--y: 50.0%"><span>300°F</span></div><div class="curve-heat" style="--y: 83.3%"><span>400°F</span></div>
+      <div class="curve-crack" style="--x: 76.4%; --wide: 13.8%"><span>1:40</span></div>
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none"><path class="curve-line" d="M0.0 19.3C0.42 27.27 0.83 34.00 1.25 39.82C1.67 45.64 2.08 50.55 2.50 54.77C3.06 60.40 3.61 64.81 4.17 68.38C4.86 72.84 5.56 75.99 6.25 78.33C7.08 81.14 7.92 82.77 8.75 83.75C9.53 84.67 10.31 85.00 11.08 85.00C12.39 85.00 13.69 84.08 15.00 82.82C17.22 80.67 19.44 77.57 21.67 74.44C24.44 70.53 27.22 66.48 30.00 62.65C33.42 57.92 36.83 53.47 40.25 49.33C44.06 44.73 47.86 40.51 51.67 36.66C55.56 32.72 59.44 29.16 63.33 25.94C67.69 22.32 72.06 19.14 76.42 16.33C81.03 13.37 85.64 10.83 90.25 8.67"/></svg>
+      <div class="curve-tick" style="--x: 16.7%"><span>2 min</span></div><div class="curve-tick" style="--x: 33.3%"><span>4 min</span></div><div class="curve-tick" style="--x: 50.0%"><span>6 min</span></div><div class="curve-tick" style="--x: 66.7%"><span>8 min</span></div><div class="curve-tick" style="--x: 83.3%"><span>10 min</span></div><div class="curve-tick" style="--x: 100.0%"><span>12 min</span></div>
+      <img class="curve-bean" src="../../assets/bean-raw.webp" alt="" style="--x: 11.1%; --y: 15.0%"><img class="curve-bean" src="../../assets/bean-yellow.webp" alt="" style="--x: 40.2%; --y: 50.7%"><img class="curve-bean" src="../../assets/bean-cinnamon.webp" alt="" style="--x: 76.4%; --y: 83.7%"><img class="curve-bean" src="../../assets/bean-city.webp" alt="" style="--x: 90.2%; --y: 91.3%">
+    </div>
+    <ol class="curve-steps">
+      <li><b>The turn</b> <span>1:20, 195°F</span> <p>The drum was at 392°F when the beans went in, green and cold. They have pulled it down this far, and from here it climbs.</p></li>
+      <li><b>Yellow</b> <span>4:50, 302°F</span> <p>Most of the water has left. The room smells of toast.</p></li>
+      <li><b>First crack</b> <span>9:10, 401°F</span> <p>The beans split, as loud as popcorn. We turn the flame down and start to count.</p></li>
+      <li><b>Out</b> <span>10:50, 424°F</span> <p>1 minute 40 after the crack, which is where this one tastes of apple. Ten seconds more and it is toffee.</p></li>
+    </ol>
+  </div>
+</figure>
+</body>
+</html>

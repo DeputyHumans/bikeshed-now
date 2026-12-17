@@ -1,0 +1,74 @@
+/* SPDX-License-Identifier: Apache-2.0
+   First Crack's menu: the scoop a roaster pulls out of the drum to look at a few beans. The dark pill in the corner is its
+   handle. A pale card slides out sideways from behind it with its beans in a row, raw to black; then the card goes down,
+   and each bean drops to the place it stands beside. It opens on the browser's own popover, so it needs no script, and the
+   pill in the page and the one on the card lie exactly on one another. Link _design/design.css before this file. */
+
+:root { --pod-top: 16px; --pod-left: 20px; }
+
+.pod, .pod-menu { position: fixed; inset: calc(var(--pod-top) + env(safe-area-inset-top, 0px)) auto auto var(--pod-left); margin: 0; }
+.pod { z-index: 10; }
+.pod-pill { position: relative; z-index: 1; display: flex; align-items: center; justify-content: space-between; box-sizing: border-box; width: 176px; height: 52px; padding: 0 22px 0 12px; border: 0; border-radius: 26px; background: var(--color-roast); color: var(--color-on-roast); font: var(--type-label-lg); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.pod-mark { width: 34px; height: 34px; background: url("../../graphics/first-crack-dark.svg") center / contain no-repeat; }
+.pod-pill:hover .pod-word { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px; }
+.pod-pill:focus-visible { outline: 3px solid var(--color-on-roast); outline-offset: -6px; }
+
+/* The popover is only a place and a shadow; the paper inside it is what moves. */
+.pod-menu { box-sizing: border-box; width: min(560px, 100vw - 2 * var(--pod-left) + 12px); max-width: none; max-height: none; padding: 0; border: 0; overflow: visible; background: none; color: var(--color-on-paper); filter: drop-shadow(0 16px 22px rgb(4 32 44 / 0.42)); transition: display 300ms allow-discrete, overlay 300ms allow-discrete; }
+.pod-paper { position: absolute; inset: -6px auto auto -6px; box-sizing: border-box; width: 100%; max-height: calc(100dvh - 24px); padding: 66px 10px 10px; overflow: hidden auto; background: var(--color-paper);
+  /* Closed, the card is no bigger than the pill in front of it */
+  clip-path: inset(8px calc(100% - 180px) calc(100% - 56px) 8px round 22px); transition: clip-path 300ms cubic-bezier(0.5, 0, 0.3, 1); }
+.pod-menu:popover-open .pod-paper { clip-path: inset(0 round 32px); animation: pod-slide 620ms both; }
+/* Out to the side first, as if pulled from behind the pill, then down */
+@keyframes pod-slide {
+  0% { clip-path: inset(8px calc(100% - 180px) calc(100% - 56px) 8px round 22px); animation-timing-function: cubic-bezier(0.5, 0, 0.2, 1); }
+  42% { clip-path: inset(0 0 calc(100% - 64px) 0 round 32px); animation-timing-function: cubic-bezier(0.4, 0, 0.15, 1); }
+  100% { clip-path: inset(0 round 32px); }
+}
+.pod-menu::backdrop { background: rgb(4 32 44 / 0); transition: background-color 300ms linear, display 300ms allow-discrete, overlay 300ms allow-discrete; }
+.pod-menu:popover-open::backdrop { background: rgb(4 32 44 / 0.4); }
+@starting-style { .pod-menu:popover-open::backdrop { background: rgb(4 32 44 / 0); } }
+
+.pod-places { margin: 0; padding: 0; list-style: none; }
+.pod-places a { display: flex; align-items: center; gap: 4px; box-sizing: border-box; min-height: 76px; padding-right: 20px; border-radius: 22px; color: var(--color-on-paper); font: var(--type-headline-md); letter-spacing: var(--tracking-headline-md); text-decoration: none; }
+.pod-places img { flex: none; width: 96px; height: 96px; margin: -10px 0; transition: rotate 420ms cubic-bezier(0.2, 0.7, 0.2, 1); }
+/* The beans come out with the card, in a row beside the handle, and then each drops to its own line. --row is where the
+   first one stands, --gap how far it is to the next, and --line how tall a place is. */
+.pod-places { --row: 168px; --gap: 92px; --line: 76px; --up: -72px; }
+.pod-places li:nth-child(2) { --i: 1; } .pod-places li:nth-child(3) { --i: 2; } .pod-places li:nth-child(4) { --i: 3; } .pod-places li:nth-child(5) { --i: 4; }
+.pod-menu:popover-open .pod-places img { animation: pod-drop 620ms both; }
+@keyframes pod-drop {
+  0% { translate: 30px calc(var(--up) - var(--i, 0) * var(--line)); scale: 0.9; animation-timing-function: cubic-bezier(0.5, 0, 0.2, 1); }
+  42% { translate: calc(var(--row) + var(--i, 0) * var(--gap)) calc(var(--up) - var(--i, 0) * var(--line)); scale: 0.9; animation-timing-function: cubic-bezier(0.4, 0, 0.15, 1); }
+  100% { translate: none; scale: none; }
+}
+/* The names wait until the beans have passed them */
+.pod-menu:popover-open .pod-places a > :not(img) { animation: pod-name 620ms linear both; }
+@keyframes pod-name { 0%, 62% { opacity: 0; } 92%, 100% { opacity: 1; } }
+.pod-places small { margin-left: auto; font: var(--type-body-sm); letter-spacing: normal; }
+/* As tall a line as the name's, so the two stand on one baseline */
+.pod-places small::before { content: ""; font: var(--type-headline-md); }
+.pod-places a:is(:hover, :focus-visible) { background: rgb(116 60 20 / 0.16); }
+.pod-places a:is(:hover, :focus-visible) img { rotate: -24deg; }
+.pod-places a:focus-visible { outline: 3px solid var(--color-on-paper); outline-offset: -3px; }
+
+@media (max-width: 560px) {
+  :root { --pod-left: 14px; }
+  .pod-places small { display: none; }
+  .pod-places img { width: 88px; height: 88px; margin: -8px 0 -8px -4px; }
+  .pod-places { --row: 156px; --gap: calc((100vw - 274px) / 4); }
+}
+/* A phone on its side: the places in two columns */
+@media (max-height: 420px) {
+  .pod-places { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pod-places small { display: none; }
+  .pod-places a { font: var(--type-headline-sm); }
+  .pod-places img { width: 80px; height: 80px; margin: -4px 0; }
+  .pod-menu:popover-open .pod-places a > :is(img, span, small) { animation: none; }
+}
+@media (prefers-color-scheme: dark) { .pod-menu { filter: drop-shadow(0 16px 22px rgb(2 10 14 / 0.7)); } }
+@media (prefers-reduced-motion: reduce) {
+  .pod-menu, .pod-menu::backdrop, .pod-paper, .pod-places img { transition: none; }
+  .pod-menu:popover-open :is(.pod-paper, .pod-places a > :is(img, span, small)) { animation: none; }
+}
+@media print { .pod, .pod-menu { display: none; } }

@@ -1,0 +1,32 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- First Crack's tasting card on a page of its own: copy the article, with tasting-card.css and one bean from assets/. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tasting card</title>
+<link rel="stylesheet" href="../../_design/design.css">
+<link rel="stylesheet" href="tasting-card.css">
+<style>
+  body { box-sizing: border-box; margin: 0; padding: 32px; background: var(--color-surface); color: var(--color-on-surface); font: var(--type-body-md); }
+  h1, h2, h3 { text-wrap: balance; }
+  p { text-wrap: pretty; }
+  @media print { body { padding: 0; background: none; } }
+</style>
+</head>
+<body>
+<article class="tasting">
+  <header class="tasting-head"><h3 class="tasting-name">Finca La Bisagra</h3><p>Huehuetenango, Guatemala. Grown at 5,900 feet, washed.</p></header>
+  <img class="tasting-bean" src="../../assets/bean-city.webp" alt="">
+  <p class="tasting-taste"><span>Baked apple</span><span>Brown sugar</span><span>Walnut</span></p>
+  <dl>
+    <div><dt>Roast</dt> <dd>City</dd></div>
+    <div><dt>Roasted</dt> <dd>Tue, Oct 13</dd></div>
+    <div><dt>Coffee</dt> <dd>20 g</dd></div>
+    <div><dt>Water</dt> <dd>320 g at 205°F</dd></div>
+    <div><dt>Time</dt> <dd>3 min 15 s</dd></div>
+  </dl>
+</article>
+</body>
+</html>

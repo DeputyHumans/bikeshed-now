@@ -1,0 +1,33 @@
+/* SPDX-License-Identifier: Apache-2.0
+   First Crack's roast curve: how hot the beans are, minute by minute, with the bean itself at the four moments that
+   matter. The list beside it says everything the curve does.
+   Link _design/design.css before this file. A place on the curve is --x, the share of 12 minutes, and --y, the share of the
+   way from 150 to 450 °F; both are percentages, and the curve is drawn on the same scale in roast-curve.svg. */
+
+.curve { margin: 0; color: var(--color-on-surface); }
+.curve :is(h3, p, ol) { margin: 0; padding: 0; }
+.curve-title { font: var(--type-headline-lg); letter-spacing: var(--tracking-headline-lg); text-wrap: balance; }
+.curve-note { max-width: 40em; margin-top: var(--spacing-sm) !important; color: var(--color-on-surface-variant); font: var(--type-body-sm); text-wrap: pretty; }
+.curve-body { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: var(--spacing-xl); margin-top: var(--spacing-lg); }
+/* The paper: three lines of heat, a tick every two minutes, and the span from the first crack to the door */
+.curve-plot { position: relative; align-self: start; height: 400px; margin: 8px 0 28px 46px; border-bottom: var(--rule-weight) var(--rule-style) var(--color-on-surface); }
+.curve-plot svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.curve-heat { position: absolute; right: 0; bottom: var(--y); left: -46px; border-bottom: 1px solid color-mix(in srgb, var(--color-outline) 40%, transparent); }
+.curve :is(.curve-heat, .curve-tick) span { color: var(--color-on-surface-variant); font: var(--type-label-sm); font-variant-numeric: lining-nums; }
+.curve-heat span { position: absolute; bottom: 2px; left: 0; }
+.curve-tick { position: absolute; top: calc(100% + 6px); left: var(--x); transform: translateX(-50%); white-space: nowrap; }
+.curve-crack { position: absolute; top: 0; bottom: 0; left: var(--x); width: var(--wide); background: color-mix(in srgb, var(--color-band) 34%, transparent); }
+.curve-crack span { position: absolute; bottom: 10px; left: 0; width: 100%; font: var(--type-label-sm); text-align: center; }
+.curve-line { fill: none; stroke: var(--color-primary); stroke-width: 4px; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.curve-bean { position: absolute; bottom: var(--y); left: var(--x); width: 96px; height: 96px; transform: translate(-50%, 50%); }
+/* What happens, in order */
+.curve-steps { display: grid; align-content: start; list-style: none; }
+.curve-steps li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px var(--spacing-md); padding: 14px 0; border-top: 1px solid var(--color-outline); break-inside: avoid; }
+.curve-steps li:first-child { padding-top: 0; border-top: 0; }
+.curve-steps b { font: var(--type-title-md); }
+.curve-steps span { font: var(--type-label-md); line-height: 25px; font-variant-numeric: lining-nums; }
+.curve-steps p { grid-column: 1 / -1; color: var(--color-on-surface-variant); font: var(--type-body-sm); text-wrap: balance; }
+
+@media (max-width: 899px) { .curve-body { grid-template-columns: minmax(0, 1fr); gap: var(--spacing-lg); } .curve-plot { margin-right: 16px; } }
+@media (max-width: 560px) { .curve-plot { height: 300px; margin-left: 46px; } .curve-bean { width: 68px; height: 68px; } .curve-tick:nth-of-type(even) span { display: none; } }
+@media print { .curve-body { grid-template-columns: minmax(0, 1fr) 2.4in; } .curve-plot { height: 3in; } .curve-crack, .curve-line { print-color-adjust: exact; -webkit-print-color-adjust: exact; } }

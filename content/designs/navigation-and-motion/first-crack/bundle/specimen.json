@@ -1,0 +1,17 @@
+{
+  "$comment": "SPDX-License-Identifier: Apache-2.0",
+  "business": "Loose Hinge Coffee",
+  "tagline": "Coffee from the old tire shop on Fifth.",
+  "headline": "Three coffees, all roasted on Tuesday",
+  "paragraph": "The Guatemala came in first and needed the least from us. The Ethiopia is the lightest we sell, so grind it a little finer than you think. Everyday is the one for a busy morning: it forgives a kettle that has gone off the boil.",
+  "quote": "If it tastes sour, grind it finer. If it tastes bitter, grind it coarser. If it is still wrong, call us.",
+  "figure": "$79.00",
+  "figureLabel": "October’s box, three bags",
+  "cta": "See this week’s coffees",
+  "items": [
+    { "label": "Finca La Bisagra, 12 oz", "amount": "$19.00" },
+    { "label": "Station Two, 12 oz", "amount": "$22.00" },
+    { "label": "Everyday, 2 lb", "amount": "$38.00" }
+  ],
+  "total": "$79.00"
+}

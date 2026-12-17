@@ -1,0 +1,24 @@
+/* SPDX-License-Identifier: Apache-2.0
+ * Bikeshed First Crack Display and Text, renamed subsets of Dela Gothic One and Andada Pro. OFL 1.1: see OFL.txt. */
+
+@font-face {
+  font-family: "Bikeshed First Crack Display";
+  src: url("first-crack-display.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  size-adjust: 80%;
+}
+
+@font-face {
+  font-family: "Bikeshed First Crack Text";
+  src: url("first-crack-text.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed First Crack Text";
+  src: url("first-crack-text-italic.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: italic;
+}

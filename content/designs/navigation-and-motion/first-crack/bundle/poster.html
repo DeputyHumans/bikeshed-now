@@ -1,0 +1,145 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- First Crack's poster: how a coffee roaster's pages are built in it. Every component here is a folder in components/. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>First Crack, shown by Loose Hinge Coffee</title>
+<meta name="description" content="How a coffee roaster's roast curve, tasting cards and wholesale prices are built in the First Crack design system.">
+<link rel="stylesheet" href="_design/design.css">
+<link rel="stylesheet" href="components/navigation/menu.css">
+<link rel="stylesheet" href="components/roast-curve/roast-curve.css">
+<link rel="stylesheet" href="components/tasting-card/tasting-card.css">
+<link rel="stylesheet" href="components/price-list/price-list.css">
+<link rel="stylesheet" href="assets/poster.css">
+<script src="components/navigation/menu.js" defer></script>
+</head>
+<body>
+<div class="pod">
+  <button class="pod-pill" type="button" popovertarget="menu"><span class="pod-mark" aria-hidden="true"></span> <span class="pod-word">Menu</span></button>
+</div>
+
+<nav class="pod-menu" id="menu" popover aria-label="Menu">
+  <button class="pod-pill" type="button" popovertarget="menu" popovertargetaction="hide"><span class="pod-mark" aria-hidden="true"></span> <span class="pod-word">Close</span></button>
+  <div class="pod-paper">
+    <ul class="pod-places">
+      <li><a href="#roast"><img src="assets/bean-raw.webp" alt=""> <span>The roast</span> <small>10 min 50 s</small></a></li>
+      <li><a href="#cards"><img src="assets/bean-cinnamon.webp" alt=""> <span>The card</span> <small>4 by 6 inches</small></a></li>
+      <li><a href="#scoop"><img src="assets/bean-city.webp" alt=""> <span>The scoop</span> <small>How this opens</small></a></li>
+      <li><a href="#wholesale"><img src="assets/bean-black.webp" alt=""> <span>Wholesale</span> <small>From 5 lb</small></a></li>
+    </ul>
+  </div>
+</nav>
+
+<main>
+<section class="cover" id="top">
+  <h1>First Crack</h1>
+  <div class="cover-row" role="img" aria-label="Coffee beans in a row, from raw green through brown to oiled black."><img src="assets/bean-raw.webp" alt=""><img src="assets/bean-yellow.webp" alt=""><img src="assets/bean-cinnamon.webp" alt=""><img src="assets/bean-light.webp" alt=""><img src="assets/bean-city.webp" alt=""><img src="assets/bean-full-city.webp" alt=""><img src="assets/bean-dark.webp" alt=""><img src="assets/bean-black.webp" alt=""></div>
+  <div class="cover-words">
+    <p>For a coffee roaster, who has about two minutes after the beans pop to get it right.</p>
+    <a class="button" href="#roast">Follow one roast</a>
+  </div>
+</section>
+
+<section class="part" id="roast">
+  <div class="part-words">
+    <h2>A roast, minute by minute</h2>
+    <p>The curve is what one roaster shows another. The beans along it are for everybody else: four of them, pulled from the drum at the four moments that matter.</p>
+  </div>
+  <figure class="curve">
+    <h3 class="curve-title">Finca La Bisagra, batch 212</h3>
+    <p class="curve-note">Tuesday, October&nbsp;13. 26 lb in, 22.8 lb out. The probe sits among the beans.</p>
+    <div class="curve-body">
+      <div class="curve-plot" aria-hidden="true">
+        <div class="curve-heat" style="--y: 16.7%"><span>200°F</span></div><div class="curve-heat" style="--y: 50.0%"><span>300°F</span></div><div class="curve-heat" style="--y: 83.3%"><span>400°F</span></div>
+        <div class="curve-crack" style="--x: 76.4%; --wide: 13.8%"><span>1:40</span></div>
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none"><path class="curve-line" d="M0.0 19.3C0.42 27.27 0.83 34.00 1.25 39.82C1.67 45.64 2.08 50.55 2.50 54.77C3.06 60.40 3.61 64.81 4.17 68.38C4.86 72.84 5.56 75.99 6.25 78.33C7.08 81.14 7.92 82.77 8.75 83.75C9.53 84.67 10.31 85.00 11.08 85.00C12.39 85.00 13.69 84.08 15.00 82.82C17.22 80.67 19.44 77.57 21.67 74.44C24.44 70.53 27.22 66.48 30.00 62.65C33.42 57.92 36.83 53.47 40.25 49.33C44.06 44.73 47.86 40.51 51.67 36.66C55.56 32.72 59.44 29.16 63.33 25.94C67.69 22.32 72.06 19.14 76.42 16.33C81.03 13.37 85.64 10.83 90.25 8.67"/></svg>
+        <div class="curve-tick" style="--x: 16.7%"><span>2 min</span></div><div class="curve-tick" style="--x: 33.3%"><span>4 min</span></div><div class="curve-tick" style="--x: 50.0%"><span>6 min</span></div><div class="curve-tick" style="--x: 66.7%"><span>8 min</span></div><div class="curve-tick" style="--x: 83.3%"><span>10 min</span></div><div class="curve-tick" style="--x: 100.0%"><span>12 min</span></div>
+        <img class="curve-bean" src="assets/bean-raw.webp" alt="" style="--x: 11.1%; --y: 15.0%"><img class="curve-bean" src="assets/bean-yellow.webp" alt="" style="--x: 40.2%; --y: 50.7%"><img class="curve-bean" src="assets/bean-cinnamon.webp" alt="" style="--x: 76.4%; --y: 83.7%"><img class="curve-bean" src="assets/bean-city.webp" alt="" style="--x: 90.2%; --y: 91.3%">
+      </div>
+      <ol class="curve-steps">
+        <li><b>The turn</b> <span>1:20, 195°F</span> <p>The drum was at 392°F when the beans went in, green and cold. They have pulled it down this far, and from here it climbs.</p></li>
+        <li><b>Yellow</b> <span>4:50, 302°F</span> <p>Most of the water has left. The room smells of toast.</p></li>
+        <li><b>First crack</b> <span>9:10, 401°F</span> <p>The beans split, as loud as popcorn. We turn the flame down and start to count.</p></li>
+        <li><b>Out</b> <span>10:50, 424°F</span> <p>1 minute 40 after the crack, which is where this one tastes of apple. Ten seconds more and it is toffee.</p></li>
+      </ol>
+    </div>
+  </figure>
+  <p class="built">The list says everything the curve does, so in an email it can stand alone. Both are <code>components/roast-curve</code>.</p>
+</section>
+
+<section class="part tinted cards" id="cards">
+  <div class="part-words">
+    <h2>The card in the bag</h2>
+    <p>Three tastes in plain words, largest after the name, and then the recipe, because that is the part people pin up by the kettle.</p>
+    <p>The bean is the roast. Nobody has to know what City means to see that one coffee is darker than the other.</p>
+    <p class="built">It prints at 4&nbsp;by 6&nbsp;inches. In <code>components/tasting-card</code> the bean, the three words and the recipe are all you change.</p>
+  </div>
+  <article class="tasting">
+    <header class="tasting-head"><h3 class="tasting-name">Finca La Bisagra</h3><p>Huehuetenango, Guatemala. Grown at 5,900 feet, washed.</p></header>
+    <img class="tasting-bean" src="assets/bean-city.webp" alt="">
+    <p class="tasting-taste"><span>Baked apple</span><span>Brown sugar</span><span>Walnut</span></p>
+    <dl>
+      <div><dt>Roast</dt> <dd>City</dd></div>
+      <div><dt>Roasted</dt> <dd>Tue, Oct 13</dd></div>
+      <div><dt>Coffee</dt> <dd>20 g</dd></div>
+      <div><dt>Water</dt> <dd>320 g at 205°F</dd></div>
+      <div><dt>Time</dt> <dd>3 min 15 s</dd></div>
+    </dl>
+  </article>
+  <article class="tasting">
+    <header class="tasting-head"><h3 class="tasting-name">Station Two</h3><p>Guji, Ethiopia. Grown at 6,900 feet, dried in the fruit.</p></header>
+    <img class="tasting-bean" src="assets/bean-light.webp" alt="">
+    <p class="tasting-taste"><span>Blueberry</span><span>Lemon peel</span><span>Black tea</span></p>
+    <dl>
+      <div><dt>Roast</dt> <dd>Light</dd></div>
+      <div><dt>Roasted</dt> <dd>Tue, Oct 13</dd></div>
+      <div><dt>Coffee</dt> <dd>20 g</dd></div>
+      <div><dt>Water</dt> <dd>340 g at 208°F</dd></div>
+      <div><dt>Time</dt> <dd>2 min 50 s</dd></div>
+    </dl>
+  </article>
+</section>
+
+<section class="scoop" id="scoop">
+  <div class="scoop-words">
+    <h2>Pull out a few and look</h2>
+    <p>A roaster never opens the drum to see how a batch is doing. They pull out a small scoop, tip five or six beans to the light and push it back.</p>
+    <p>The pill in the corner is the handle of that scoop. Choose it and the card slides out sideways with four beans on it. Then it goes down and each bean drops to a place of its own, the first bean raw and the last one black, so the darker the bean, the further down the page it takes you.</p>
+    <div class="actions"><button class="button" type="button" popovertarget="menu">Open the menu</button> <p>Take <code>components/navigation</code> for three to five places.</p></div>
+  </div>
+  <ol class="scoop-stills">
+    <li><div class="still is-out" aria-hidden="true"><span class="still-pill"><i></i>Close</span><span class="still-beans"><img src="assets/bean-raw.webp" alt=""><img src="assets/bean-cinnamon.webp" alt=""><img src="assets/bean-city.webp" alt=""><img src="assets/bean-black.webp" alt=""></span></div><p><b>Sideways first,</b> as a scoop comes out.</p></li>
+    <li><div class="still is-down" aria-hidden="true"><span class="still-pill"><i></i>Close</span><span class="still-list"><span><img src="assets/bean-raw.webp" alt=""> The roast <small>10 min 50 s</small></span><span><img src="assets/bean-cinnamon.webp" alt=""> The card <small>4 by 6 inches</small></span><span><img src="assets/bean-city.webp" alt=""> The scoop <small>How this opens</small></span><span><img src="assets/bean-black.webp" alt=""> Wholesale <small>From 5 lb</small></span></span></div><p><b>Then down,</b> each bean beside its place.</p></li>
+  </ol>
+</section>
+
+<section class="part railed" id="wholesale">
+  <div class="part-words">
+    <h2>What a café pays</h2>
+    <p>A price list is read standing up, between two orders: one line for each coffee, bean first, and the price for the biggest order in bold.</p>
+    <p class="built">There is room for three prices on a line in <code>components/price-list</code>, and it reads as well with one.</p>
+  </div>
+  <section class="prices">
+    <h3 class="prices-title">Prices from October&nbsp;1</h3>
+    <p>Each price is for one pound, and the weight at the top is what you take in a week. At 18 g a cup, 20 lb makes about 500 cups.</p>
+    <table>
+      <thead><tr><th scope="col">Coffee</th> <th scope="col">5 lb</th> <th scope="col">20 lb</th> <th scope="col">60 lb</th></tr></thead>
+      <tbody>
+        <tr><th scope="row"><div class="prices-coffee"><img src="assets/bean-light.webp" alt=""> <div><b>Station Two</b> <small>Light roast<span>, Ethiopia</span></small></div></div></th> <td>$15.60</td> <td>$14.80</td> <td>$14.00</td></tr>
+        <tr><th scope="row"><div class="prices-coffee"><img src="assets/bean-city.webp" alt=""> <div><b>Finca La Bisagra</b> <small>City roast<span>, Guatemala</span></small></div></div></th> <td>$13.20</td> <td>$12.50</td> <td>$11.80</td></tr>
+        <tr><th scope="row"><div class="prices-coffee"><img src="assets/bean-full-city.webp" alt=""> <div><b>Everyday</b> <small>Full City roast<span>, Guatemala and Brazil</span></small></div></div></th> <td>$11.40</td> <td>$10.80</td> <td>$10.20</td></tr>
+        <tr><th scope="row"><div class="prices-coffee"><img src="assets/bean-dark.webp" alt=""> <div><b>Night Shift</b> <small>Dark roast<span>, Sumatra and Brazil</span></small></div></div></th> <td>$11.90</td> <td>$11.30</td> <td>$10.70</td></tr>
+      </tbody>
+    </table>
+    <p class="prices-foot">Order by noon on Monday. We roast on Tuesday, deliver within 30 miles on Wednesday and send the rest by mail.</p>
+  </section>
+</section>
+</main>
+
+<footer class="foot">
+  <p>Loose Hinge Coffee, in the old tire shop on Fifth. On Tuesdays the drum turns from 7 to 3 and the door is open, so come and hear it.</p>
+</footer>
+</body>
+</html>

@@ -1,0 +1,34 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- First Crack's wholesale price list on a page of its own: copy the section, with price-list.css and the beans it shows from assets/. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Price list</title>
+<link rel="stylesheet" href="../../_design/design.css">
+<link rel="stylesheet" href="price-list.css">
+<style>
+  body { box-sizing: border-box; margin: 0; padding: 32px; background: var(--color-surface); color: var(--color-on-surface); font: var(--type-body-md); }
+  h1, h2, h3 { text-wrap: balance; }
+  p { text-wrap: pretty; }
+  @media print { body { padding: 0; background: none; } }
+</style>
+</head>
+<body>
+<section class="prices">
+  <h3 class="prices-title">Prices from October&nbsp;1</h3>
+  <p>Each price is for one pound, and the weight at the top is what you take in a week. At 18 g a cup, 20 lb makes about 500 cups.</p>
+  <table>
+    <thead><tr><th scope="col">Coffee</th> <th scope="col">5 lb</th> <th scope="col">20 lb</th> <th scope="col">60 lb</th></tr></thead>
+    <tbody>
+      <tr><th scope="row"><div class="prices-coffee"><img src="../../assets/bean-light.webp" alt=""> <div><b>Station Two</b> <small>Light roast<span>, Ethiopia</span></small></div></div></th> <td>$15.60</td> <td>$14.80</td> <td>$14.00</td></tr>
+      <tr><th scope="row"><div class="prices-coffee"><img src="../../assets/bean-city.webp" alt=""> <div><b>Finca La Bisagra</b> <small>City roast<span>, Guatemala</span></small></div></div></th> <td>$13.20</td> <td>$12.50</td> <td>$11.80</td></tr>
+      <tr><th scope="row"><div class="prices-coffee"><img src="../../assets/bean-full-city.webp" alt=""> <div><b>Everyday</b> <small>Full City roast<span>, Guatemala and Brazil</span></small></div></div></th> <td>$11.40</td> <td>$10.80</td> <td>$10.20</td></tr>
+      <tr><th scope="row"><div class="prices-coffee"><img src="../../assets/bean-dark.webp" alt=""> <div><b>Night Shift</b> <small>Dark roast<span>, Sumatra and Brazil</span></small></div></div></th> <td>$11.90</td> <td>$11.30</td> <td>$10.70</td></tr>
+    </tbody>
+  </table>
+  <p class="prices-foot">Order by noon on Monday. We roast on Tuesday, deliver within 30 miles on Wednesday and send the rest by mail.</p>
+</section>
+</body>
+</html>
