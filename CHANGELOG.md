@@ -46,6 +46,14 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 
 - **A menu closes when you click in the document.** With a mouse, a menu open over a document stayed open until you chose an item or pressed its button again, because a click in the document never reaches the app around it. It now closes on that click, as it already did on a touch screen.
 
+### Security
+
+- **`semver` moves to 7.8.6 and 6.3.2.** A crafted version range could make it spend seconds parsing. It reaches the app only through build tools, and the functions and operator scripts through `firebase-admin`, which hands it nothing a visitor wrote.
+
+### Changed
+
+- **`playwright-core` moves to 1.66.0 and `@types/node` to 24.19.5, for development only.** The new `playwright-core` drives Chromium r1259 (160) in place of r1255, and the end-to-end harness still prefers the cached build that matches it.
+
 ## 0.57.0 — 2026-12-15
 
 ### Added
