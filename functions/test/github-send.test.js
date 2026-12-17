@@ -3331,7 +3331,13 @@ test("a placed document whose file name clashes in Handbook is refused, naming t
   // And the listed one renamed to a name only Guides holds is refused there, though its home holds nothing of the name.
   const anas = w.doc("anotes").fileName;
   assert.ok(![...w.store].some(([p, d]) => p.startsWith("docs/") && d.folderId === "bens" && d.fileName === anas), "Ben's folder has no such name");
-  await assert.rejects(w.run(() => renameFile(ctxOf(w, "dana"), "notes", anas, { typed: true })), { message: namesake(anas) });
+  const asDana = () => w.run(() => renameFile(ctxOf(w, "dana"), "notes", anas, { typed: true }));
+  // Dana edits Guides, so they are a member of what is at home there, as publishing into it makes them; `publish` here names its owner alone.
+  w.doc("anotes").members = w.store.get("folders/guides").members;
+  await assert.rejects(asDana(), { message: namesake(anas) });
+  // To an editor of the listed document who can't open the other, it is taken, and by what is not said.
+  w.doc("anotes").members = ["ana@example.com"];
+  await assert.rejects(asDana(), { message: "Something you can't open already has that name there. Names inside a folder synced with GitHub can't match, with or without an extension, in any letter case." });
   assert.equal(w.doc("notes").fileName, listed);
 });
 

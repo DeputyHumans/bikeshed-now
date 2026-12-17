@@ -228,7 +228,7 @@ export const FOLDER_TOOLS: ToolDefinition[] = [
       const parent = await resolveFolderTarget(ctx.db, args.parent, ctx.caller, space ?? undefined);
       if (!parent.ok) throw new Error(parent.error);
       // Only inside a synced tree, whose marker the parent read already carries (SPEC §27).
-      if (parent.marker && parent.id) await refuseSyncedName(ctx.db, name, parent.id);
+      if (parent.marker && parent.id) await refuseSyncedName(ctx, name, parent.id);
       return createFolderRecord(ctx.db, ctx.caller, name, parent, space ?? "document");
     },
   },

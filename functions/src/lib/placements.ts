@@ -274,8 +274,8 @@ export async function fileDocument(
   const renameTo = named !== undefined && named !== was ? named : undefined;
   if (renameTo !== undefined) {
     if (!isDocEditor(data as DocAclData, uid, emailLower)) throw new ManagementError(403, "you cannot rename that document's file");
-    if (typeof data.folderId === "string") await refuseDocumentNamesake(ctx.db, renameTo, data.folderId, ref.id);
-    if (target.id !== null && target.marker) await refuseDocumentNamesake(ctx.db, renameTo, target.id, ref.id);
+    if (typeof data.folderId === "string") await refuseDocumentNamesake(ctx, renameTo, data.folderId, ref.id);
+    if (target.id !== null && target.marker) await refuseDocumentNamesake(ctx, renameTo, target.id, ref.id);
   }
 
   let asked = parseRole(request.role);

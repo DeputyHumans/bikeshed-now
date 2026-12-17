@@ -764,7 +764,7 @@ export const createFolder = onRequest(PLAIN, async (req, res) => {
   // Only inside a synced tree, whose marker the parent read already carries (SPEC §27).
   if (parent.marker && parent.id) {
     try {
-      await refuseSyncedName(db(), name, parent.id);
+      await refuseSyncedName({ db: db(), caller }, name, parent.id);
     } catch (error) {
       managementFailure(error, res);
       return;

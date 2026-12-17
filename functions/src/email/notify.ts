@@ -141,7 +141,8 @@ export async function sendSyncPaused(to: string, props: Omit<SyncPausedProps, "o
   const full: SyncPausedProps = {
     origin,
     url: `${origin}/folder/${encodeURIComponent(props.folderId)}`,
-    folder: props.folder,
+    // One line, as a subject has to be: a folder's name from GitHub is kept as it came, a line break and all (SPEC §27).
+    folder: props.folder.replace(/[\p{Cc}\s]+/gu, " ").trim(),
     repo: props.repo,
     branch: props.branch,
     reason: props.reason,

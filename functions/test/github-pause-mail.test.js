@@ -269,6 +269,14 @@ test("a folder newly connected to a connection already paused is mailed: it is i
   assert.equal(mailed.length, 1);
 });
 
+test("a folder's name is one line in the email, whatever is in it: a name from GitHub is kept as it came", async () => {
+  const w = world();
+  const named = (f) => ({ ...f, name: "Hand\r\nBcc: x@y.example\u2028book\t 2" });
+  await w.write("f1", named(connected("ana", C1, "f1")), named(paused("ana", C1, "f1", "deletes")));
+  assert.equal(mailed[0].subject, "Syncing Hand Bcc: x@y.example book 2 with GitHub is paused");
+  assert.ok(mailed[0].text.startsWith("Bikeshed paused syncing Hand Bcc: x@y.example book 2 with "), mailed[0].text);
+});
+
 test("no mailed reason claims nothing was deleted on GitHub, and only the app's own clauses say what was left alone", async () => {
   const p = { folder: "Handbook", repo: "acme/handbook", branch: "main" };
   const SAID = { deletes: "so the latest weren't removed here.", "path-gone": "Nothing was removed here.", "branch-gone": "Nothing was removed here.", "ignore-too-large": "Nothing was changed." };

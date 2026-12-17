@@ -18,6 +18,10 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 
 ### Security
 
+- **A file or folder name that is taken no longer says what took it to somebody who can't open that.** An editor of one document in a synced folder, with no access to the folder, read the exact name of whatever beside it was in the way.
+
+- **A folder's name is one line in the email that says its sync is paused,** even when the folder came from GitHub with a line break in its name.
+
 - **What people write in Bikeshed can no longer act on a connected repository.** A version's note is the subject of its commit, and file, folder and people's names are in its words, so anyone who could edit a document could close an issue with "Closes #12", mention somebody or skip the repository's checks with "[skip ci]", with no access to the repository at all. Those now read the same and do nothing, in commits and in the pull requests Bikeshed opens. A line break in a file's old path can no longer add a line of its own to a commit, such as a co-author.
 
 ## 0.58.0 — 2026-12-17

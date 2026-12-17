@@ -405,10 +405,13 @@ const UNLIKE: Record<string, string> = {
   "folder document": "Inside a folder synced with GitHub, a folder can't take a document's name, with or without its extension, in any letter case.",
   "document folder": "Inside a folder synced with GitHub, a document can't take a folder's name, with or without its extension, in any letter case.",
   "document document": "Inside a folder synced with GitHub, two documents can't share a name, with or without their extensions, in any letter case.",
+  hidden: "Names inside a folder synced with GitHub can't match, with or without an extension, in any letter case.",
 };
 
 /** Something in a folder that already has a name: a folder by its name, a document by its file name. */
-interface Namesake { kind: "folder" | "document"; name: string }
+interface Namesake { kind: "folder" | "document"; name: string; /** Whether who is told may open it. */ open: boolean }
+/** Who asks, and of which database. */
+type Asking = Pick<ManagementContext, "db" | "caller">;
 
 /**
  * What in `parentId` already holds one of `keys` (SPEC §27, N5): a folder
@@ -420,11 +423,11 @@ interface Namesake { kind: "folder" | "document"; name: string }
  * clear of what is there. Folders first, so a clash with one reads no
  * documents.
  */
-async function namesakeIn(db: Firestore, parentId: string, keys: Set<string>, self: { folder?: string; document?: string }): Promise<Namesake | null> {
+async function namesakeIn({ db, caller }: Asking, parentId: string, keys: Set<string>, self: { folder?: string; document?: string }): Promise<Namesake | null> {
   const folders = await db.collection("folders").where("parentId", "==", parentId).get();
   for (const d of folders.docs) {
     const f = d.data();
-    if (d.id !== self.folder && !isTrashed(f) && typeof f.name === "string" && keys.has(nameKey(f.name))) return { kind: "folder", name: f.name };
+    if (d.id !== self.folder && !isTrashed(f) && typeof f.name === "string" && keys.has(nameKey(f.name))) return { kind: "folder", name: f.name, open: canReadFolder(f as FolderAclData, caller.uid, caller.emailLower) };
   }
   const [home, listed] = await Promise.all([
     db.collection("docs").where("folderId", "==", parentId).get(),
@@ -433,15 +436,17 @@ async function namesakeIn(db: Firestore, parentId: string, keys: Set<string>, se
   for (const d of [...home.docs, ...listed.docs]) {
     const x = d.data();
     if (d.id === self.document || isTrashed(x) || isPurged(x) || typeof x.fileName !== "string" || x.fileName === "") continue;
-    if ([...fileKeys(x.fileName)].some((k) => keys.has(k))) return { kind: "document", name: x.fileName };
+    if ([...fileKeys(x.fileName)].some((k) => keys.has(k))) return { kind: "document", name: x.fileName, open: canRead(x as DocAclData, caller) };
   }
   return null;
 }
 
-const already = (other: Namesake) => `there's already a ${other.kind} named “${shownName(other.name)}” there`;
-/** A namesake refusal, naming the other item. */
+/** Of one the caller can't open: that the name is taken, which the refusal says anyway, and never what took it, or its name's spelling. */
+const HIDDEN = "Something you can't open already has that name there.";
+const already = (other: Namesake) => (other.open ? `there's already a ${other.kind} named “${shownName(other.name)}” there` : "something you can't open already has that name there");
+/** A namesake refusal, naming the other item to somebody who can open it: an editor of one document may be nobody to those beside it. */
 const clash = (kind: Namesake["kind"], other: Namesake) =>
-  new ManagementError(409, `There's already a ${other.kind} named “${shownName(other.name)}” there. ${UNLIKE[`${kind} ${other.kind}`]}`);
+  new ManagementError(409, other.open ? `There's already a ${other.kind} named “${shownName(other.name)}” there. ${UNLIKE[`${kind} ${other.kind}`]}` : `${HIDDEN} ${UNLIKE.hidden}`);
 
 /**
  * A folder's name inside a synced tree (SPEC §27): one somebody typed must
@@ -453,10 +458,10 @@ const clash = (kind: Namesake["kind"], other: Namesake) =>
  * came from GitHub is kept as it came. Asked only when `parentId` carries a
  * marker, so a folder outside every tree reads nothing more (O3).
  */
-export async function refuseSyncedName(db: Firestore, name: string, parentId: string, { self, typed = true }: { self?: string; typed?: boolean } = {}): Promise<void> {
+export async function refuseSyncedName(asking: Asking, name: string, parentId: string, { self, typed = true }: { self?: string; typed?: boolean } = {}): Promise<void> {
   const problem = typed ? portabilityProblem(name) : null;
   if (problem) throw new ManagementError(409, `${problem} ${PORTABLE}`);
-  const other = await namesakeIn(db, parentId, new Set([nameKey(name)]), { folder: self });
+  const other = await namesakeIn(asking, parentId, new Set([nameKey(name)]), { folder: self });
   if (other) throw clash("folder", other);
 }
 
@@ -466,8 +471,8 @@ export async function refuseSyncedName(db: Firestore, name: string, parentId: st
  * only when the folder carries a marker and the document has a file name, so
  * a document outside every tree, or one never sent, reads nothing more (O3).
  */
-export async function refuseDocumentNamesake(db: Firestore, fileName: string, folderId: string, self: string): Promise<void> {
-  const other = await namesakeIn(db, folderId, fileKeys(fileName), { document: self });
+export async function refuseDocumentNamesake(asking: Asking, fileName: string, folderId: string, self: string): Promise<void> {
+  const other = await namesakeIn(asking, folderId, fileKeys(fileName), { document: self });
   if (other) throw clash("document", other);
 }
 
@@ -538,7 +543,7 @@ export async function moveDocument(
   if (!target.ok) throw new ManagementError(target.status, target.error);
   // Only a document with a file name, into a synced folder, whose marker the target read carries (SPEC §27): the name it will have there.
   if (target.marker && target.id && name !== null) {
-    await refuseDocumentNamesake(ctx.db, name, target.id, ref.id);
+    await refuseDocumentNamesake(ctx, name, target.id, ref.id);
   }
   // persistDocMembership, not a bare field write: a document's effective
   // membership is its own grants unioned with its folder's, so moving it
@@ -600,13 +605,13 @@ export function refuseNameProblems(problems: NameProblem[]): void {
  * and every folder's beneath it. Each problem is listed in one refusal, the
  * folder's own first, by its name.
  */
-async function refuseIncoming(db: Firestore, id: string, name: string, parentId: string): Promise<void> {
+async function refuseIncoming(asking: Asking, id: string, name: string, parentId: string): Promise<void> {
   const problems: NameProblem[] = [];
   const why = whyNotPortable(name);
   if (why !== null) problems.push({ entry: name, why, folders: [{ id, name }] });
-  const other = await namesakeIn(db, parentId, new Set([nameKey(name)]), { folder: id });
+  const other = await namesakeIn(asking, parentId, new Set([nameKey(name)]), { folder: id });
   if (other) problems.push({ entry: name, why: already(other), folders: [{ id, name }] });
-  problems.push(...folderNameProblems({ id, name }, await foldersBeneath(db, id)));
+  problems.push(...folderNameProblems({ id, name }, await foldersBeneath(asking.db, id)));
   refuseNameProblems(problems);
 }
 
@@ -659,10 +664,10 @@ export async function renameFile(ctx: ManagementContext, docId: string, fileName
   }
   const from = typeof data.fileName === "string" && data.fileName !== "" ? data.fileName : null;
   if (from === name) return name;
-  if (typeof data.folderId === "string") await refuseDocumentNamesake(ctx.db, name, data.folderId, ref.id);
+  if (typeof data.folderId === "string") await refuseDocumentNamesake(ctx, name, data.folderId, ref.id);
   // Listed by somebody else in the synced folder it syncs through: its name is that folder's too (ruling R46).
   const via = viaOf(data);
-  if (via !== null && via !== data.folderId) await refuseDocumentNamesake(ctx.db, name, via, ref.id);
+  if (via !== null && via !== data.folderId) await refuseDocumentNamesake(ctx, name, via, ref.id);
   if (unless) {
     await ctx.db.runTransaction(async (tx) => {
       const current = (await tx.get(ref)).data() ?? {};
@@ -707,7 +712,7 @@ export async function organizeFolder(ctx: ManagementContext, id: string, op: "re
     if (typed && (!name || name.length > 120)) bad("folder name is required (up to 120 characters)");
     // Its own marker, read already, says it is inside a synced tree, so a rename outside every tree reads
     // nothing more. A mapped folder's own name is no name in the repository: its path is the mapping's (SPEC §27).
-    if (markerOf(data) && !isMappingRoot(id, data) && typeof data.parentId === "string") await refuseSyncedName(ctx.db, name, data.parentId, { self: id, typed });
+    if (markerOf(data) && !isMappingRoot(id, data) && typeof data.parentId === "string") await refuseSyncedName(ctx, name, data.parentId, { self: id, typed });
     await written(ctx.db, ref, { name, slug: slugify(name), updatedAt: stamp(), ...placedBy(ctx) }, unless);
   } else {
     const renamed = renameTo === undefined ? undefined : typed ? renameTo.trim() : untypedName(renameTo, "a folder's name");
@@ -722,8 +727,8 @@ export async function organizeFolder(ctx: ManagementContext, id: string, op: "re
       // A folder coming in from outside the tree brings its names, which must work there; one moving within it brings none,
       // but a name it takes on the way, which must work there as a rename's would.
       const name = renamed ?? String(data.name ?? "");
-      if (markerOf(data)?.root !== target.marker.root) await refuseIncoming(ctx.db, id, name, target.id);
-      else await refuseSyncedName(ctx.db, name, target.id, { self: id, typed: typed && renamed !== undefined });
+      if (markerOf(data)?.root !== target.marker.root) await refuseIncoming(ctx, id, name, target.id);
+      else await refuseSyncedName(ctx, name, target.id, { self: id, typed: typed && renamed !== undefined });
     }
     await written(ctx.db, ref, { parentId: target.id, ...(renamed !== undefined ? { name: renamed, slug: slugify(renamed) } : {}), updatedAt: stamp(), ...placedBy(ctx) }, unless);
     await recomputeSubtree(ctx.db, id);

@@ -668,6 +668,31 @@ test("the fileName op refuses a wrong extension, a reserved stem, a path and a n
   assert.equal((await world(TYPED).post(organize, { kind: "doc", id: "hb-gone", op: "fileName", name: "back.md" })).status, 409);
 });
 
+test("a name refused as taken names what holds it only to somebody who can open that, whether a file or a folder is renamed", async () => {
+  // An editor of one document and one folder in Handbook, and of nothing beside them.
+  const ed = { uid: "u-ed", email: "ed@example.com", email_verified: true };
+  const given = { ...emptyGrants(), editors: [ed.email] };
+  const shared = { ...given, ...computeMembership(owner.email, given, null, new Map()) };
+  const seed = { ...TYPED, "docs/hb-guide": { ...TYPED["docs/hb-guide"], ...shared }, "folders/notes": { ...TYPED["folders/notes"], ...shared } };
+  const asEditor = (w, body) => withFakeAdmin({ db: w.ops.db, sessions: { r: ed } }, () => invoke(organize, { headers: { cookie: "__session=r" }, body }));
+  const HIDDEN = "Something you can't open already has that name there. Names inside a folder synced with GitHub can't match, with or without an extension, in any letter case.";
+  for (const body of [
+    { kind: "doc", id: "hb-guide", op: "fileName", name: "Travel.md" },
+    { kind: "doc", id: "hb-guide", op: "fileName", name: "reports.md" },
+    { kind: "folder", id: "notes", op: "rename", name: "REPORTS" },
+    { kind: "folder", id: "notes", op: "rename", name: "travel" },
+  ]) {
+    const w = world(seed);
+    const before = w.snapshot();
+    assert.deepEqual(answer(await asEditor(w, body)), { status: 409, body: { error: HIDDEN } }, JSON.stringify(body));
+    assert.equal(w.snapshot(), before, "nothing written");
+  }
+  // One they can open is named, as it is to its owner, and a free name is taken.
+  const open = world({ ...seed, "docs/hb-travel": { ...TYPED["docs/hb-travel"], ...shared } });
+  assert.deepEqual(answer(await asEditor(open, { kind: "doc", id: "hb-guide", op: "fileName", name: "Travel.md" })), { status: 409, body: { error: DOC_BY_DOC("travel.md") } });
+  assert.deepEqual(answer(await asEditor(open, { kind: "doc", id: "hb-guide", op: "fileName", name: "trips.md" })), { status: 200, body: { fileName: "trips.md" } });
+});
+
 test("the fileName op answers somebody open editing lets in the same of a synced document and an unsynced one, frozen or not, and an editor what is wrong", async () => {
   const passer = { uid: "u-pa", email: "pa@example.com", email_verified: true };
   const ask = async (id, more = {}, session = passer) => {

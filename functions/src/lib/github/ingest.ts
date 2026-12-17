@@ -2407,7 +2407,7 @@ class Run {
       await fileDocument(ctx, { id: a.docId, ref, data }, { folder: d.folderId, dryRun: true }, { movedFrom: d.folderId, ...(fromName !== undefined ? { fromName } : {}) });
     }
     const was = typeof data.fileName === "string" && data.fileName !== "" ? data.fileName : null;
-    if (named !== undefined && named !== was && typeof data.folderId === "string") await refuseDocumentNamesake(this.db, named, data.folderId, a.docId);
+    if (named !== undefined && named !== was && typeof data.folderId === "string") await refuseDocumentNamesake(ctx, named, data.folderId, a.docId);
   }
 
   /**
@@ -2510,7 +2510,7 @@ class Run {
         continue;
       }
       await guard(this.p);
-      await refuseSyncedName(this.db, name, id, { typed: false });
+      await refuseSyncedName(ctx, name, id, { typed: false });
       const target = await resolveFolderTarget(this.db, id, ctx.caller);
       if (!target.ok) throw new ManagementError(target.status, target.error);
       const { folderId } = await createFolderRecord(this.db, ctx.caller, name, target);
