@@ -1,0 +1,11 @@
+{
+  "oracle": "A24.2g3 the page cannot slide sideways under an open menu",
+  "what": "the menu is placed by the root's clientWidth alone (app/src/components/Menu.tsx), which in Chrome counts the strip reserved for a scroll bar on a page too short to have one, so the menu reaches into it and the page slides",
+  "target": {
+    "spec": "e2e/specs/functional/a24-responsive-a11y.spec.mjs",
+    "case": "A24.2g3 the open More menu keeps clear of the strip reserved for a scroll bar, so the page cannot slide sideways under it and close it"
+  },
+  "expect": {
+    "message": "the page does not slide sideways under an open menu"
+  }
+}

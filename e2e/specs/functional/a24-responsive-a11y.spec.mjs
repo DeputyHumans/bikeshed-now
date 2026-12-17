@@ -1046,6 +1046,26 @@ scenario("A24.2g2 a press in the document closes the More menu with a mouse, on 
   assert.equal(await menu.isVisible(), true, "scrolling the document leaves the menu open");
 });
 
+scenario("A24.2g3 the open More menu keeps clear of the strip reserved for a scroll bar, so the page cannot slide sideways under it and close it", {
+  tiers: BOTH,
+  timeoutMs: 120_000,
+  inconclusiveOnCaseTimeout: true,
+}, async (ctx) => {
+  const { u, owner } = await ownerOnPage(ctx);
+  const { docId } = await publishPlain(owner, "menu-slide");
+  await openDoc(ctx, u, docId);
+  // The strip is Chromium's: the engine that has none cannot show the slide.
+  const strip = await u.page.evaluate(() => window.innerWidth - document.documentElement.offsetWidth);
+  precondition(strip > 0, `the page reserves a strip for its scroll bar (${strip}px)`);
+  await u.page.getByRole("button", { name: "More actions", exact: true }).click();
+  const menu = u.page.getByRole("menu", { name: "More actions", exact: true });
+  await menu.waitFor({ state: "visible", timeout: 5_000 });
+  ctx.step("push the page sideways as far as it goes");
+  const slid = await u.page.evaluate(() => { window.scrollTo(200, 0); return window.scrollX; });
+  await u.page.waitForTimeout(300); // an absence: nothing says that the menu has decided to stay
+  assert.deepEqual({ slid, open: await menu.isVisible() }, { slid: 0, open: true }, "the page does not slide sideways under an open menu");
+});
+
 /** The rail's current slide, by its accessible name. */
 const railCurrent = (u) => u.page.evaluate(() => document.querySelector(".slide-rail [aria-current='true']")?.getAttribute("aria-label") ?? null);
 const overview = (u) => u.page.locator('[role="dialog"][aria-label="All slides"]');

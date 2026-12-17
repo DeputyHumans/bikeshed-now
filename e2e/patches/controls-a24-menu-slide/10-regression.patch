@@ -1,0 +1,11 @@
+--- a/app/src/components/Menu.tsx
++++ b/app/src/components/Menu.tsx
+@@ -95,7 +95,7 @@
+  */
+ function viewSize(): { width: number; height: number } {
+   const root = document.documentElement;
+-  return { width: Math.min(root.clientWidth, root.offsetWidth || root.clientWidth), height: root.clientHeight };
++  return { width: root.clientWidth, height: root.clientHeight };
+ }
+ 
+ /**
