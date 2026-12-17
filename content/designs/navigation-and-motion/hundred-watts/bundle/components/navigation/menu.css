@@ -17,7 +17,8 @@ body:has(.desk-menu:popover-open) .desk-page { translate: 0 var(--desk-open); tr
 /* The page passes under the button, and some of it is as black as the button is */
 .desk-bar .desk-tab { box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-on-desk) 62%, transparent); }
 .desk-window > .desk-tab { position: absolute; z-index: 1; top: 18px; right: var(--desk-edge); }
-.desk-mark { width: 22px; height: 26px; background: url("../../graphics/hundred-watts-dark.svg") center / contain no-repeat; }
+/* The layer with no size fetches the other mark early, so that it is there the first time the menu opens */
+.desk-mark { width: 22px; height: 26px; background: url("../../graphics/hundred-watts-dark.svg") center / contain no-repeat, url("../../logo/hundred-watts.svg") 0 0 / 0 0 no-repeat; }
 .desk-tab:hover .desk-word { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
 .desk-tab:focus-visible { outline: 3px solid #f0b41c; outline-offset: -4px; }
 .desk-menu .desk-tab { background: var(--color-on-desk); color: var(--color-desk); }

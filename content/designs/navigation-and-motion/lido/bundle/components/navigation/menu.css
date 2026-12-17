@@ -16,7 +16,8 @@ body:has(> .push-menu:popover-open) .push-page::after { opacity: 1; }
 
 .push-button { display: inline-flex; align-items: center; gap: 12px; box-sizing: border-box; height: 48px; padding: 0 20px; border: 0; border-radius: var(--radius-md); background: var(--surface-raised); color: var(--color-on-surface); font: var(--type-label-lg); cursor: pointer; }
 /* Two painted lines, the page's edge and where it will go */
-.push-button::before { content: ""; width: 14px; height: 18px; border: solid var(--color-secondary); border-width: 0 3px; transition: width var(--duration-fast) var(--ease-standard); }
+/* The layers with no size fetch the menu's pictures early, so that it is whole the first time it opens */
+.push-button::before { content: ""; width: 14px; height: 18px; background: url("../../assets/water.svg") 0 0 / 0 0 no-repeat, url("../../assets/lane-water.svg") 0 0 / 0 0 no-repeat; border: solid var(--color-secondary); border-width: 0 3px; transition: width var(--duration-fast) var(--ease-standard); }
 .push-button:hover::before { width: 20px; }
 .push-button:hover { color: var(--color-primary); }
 .push-button:focus-visible { outline: 3px solid var(--color-on-band); outline-offset: 3px; }
@@ -65,7 +66,7 @@ body:has(> .push-menu:popover-open) .push-page::after { opacity: 1; }
 .push-menu-foot { margin: 24px 0 0; font: var(--type-body-sm); text-wrap: pretty; }
 
 @media (max-height: 560px) { .push-menu-links { margin-top: 8px; } .push-menu-links a { padding: 4px 0 12px; font: var(--type-headline-md); } }
-@media (prefers-color-scheme: dark) { .push-menu-water::after { background-image: url("../../assets/water-dark.svg"); } }
+@media (prefers-color-scheme: dark) { .push-menu-water::after { background-image: url("../../assets/water-dark.svg"); } .push-button::before { background-image: url("../../assets/water-dark.svg"), url("../../assets/lane-water.svg"); } }
 @media (prefers-reduced-motion: reduce) {
   .push-page, .push-page::after, .push-button::before, .push-menu, .push-menu::after, .push-menu-water, .push-menu-links a::after { transition: none; }
 }
