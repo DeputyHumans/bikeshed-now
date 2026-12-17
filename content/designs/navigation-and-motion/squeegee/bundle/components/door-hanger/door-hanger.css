@@ -1,0 +1,43 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Squeegee's door hanger: a card 3.5 by 8.5 inches with a hole and a slit for the knob. The front says when the ladder is
+   coming and what it would cost; the back is filled in with a pen at the door. On a screen it is drawn at its real size.
+   Put two in a hanger-pair and they print side by side on one Letter sheet, with marks to cut along.
+   Link _design/design.css before this file, and keep assets/ and graphics/ beside components/. */
+
+.hanger { box-sizing: border-box; width: 3.5in; max-width: 100%; filter: drop-shadow(0 2px 2px rgb(5 34 74 / 0.2)) drop-shadow(0 10px 14px rgb(5 34 74 / 0.22)); }
+.hanger-card { position: relative; isolation: isolate; display: flex; flex-direction: column; box-sizing: border-box; min-height: 8.5in; padding: 224px 24px 20px; border-radius: var(--radius-md); background: var(--color-band); color: var(--color-on-band); font: var(--type-body-md); -webkit-mask: radial-gradient(circle at 50% 104px, transparent 64px, #000 64.75px); mask: radial-gradient(circle at 50% 104px, transparent 64px, #000 64.75px); print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+/* The soap on the cover, its edge where the blade began */
+.hanger-card::before { content: ""; position: absolute; z-index: -1; inset: 0 0 auto; height: 240px; border-radius: var(--radius-md) var(--radius-md) 0 0; background: url("../../assets/suds.webp") 0 0 / 1010px auto no-repeat; }
+/* The slit the knob goes in by: from the hole to the top edge, and on the back where the front's comes through */
+.hanger-card::after { content: ""; position: absolute; top: 0; left: calc(50% + 46px); width: 2px; height: 56px; background: var(--color-glass); transform: skewX(-18deg); }
+.hanger.is-back .hanger-card::after { left: calc(50% - 48px); background: color-mix(in srgb, var(--color-on-glass) 55%, var(--color-glass)); transform: skewX(18deg); }
+.hanger :is(h1, h2, h3, h4, p, ul, dl, dd) { margin: 0; padding: 0; }
+.hanger-title { font: var(--type-display-sm); letter-spacing: var(--tracking-display-sm); text-wrap: balance; }
+.hanger-card > p { margin-top: 12px; text-wrap: pretty; }
+.hanger-ticks { display: grid; gap: 8px; margin-top: 16px !important; list-style: none; font: var(--type-label-lg); text-wrap: balance; }
+.hanger-ticks li { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 12px; align-items: center; }
+.hanger-ticks li::before { content: ""; box-sizing: border-box; width: 24px; height: 24px; border: 3px solid #05224a; border-radius: var(--radius-sm); background: #f8fbff; }
+/* Somewhere to write: a line after a word, or under it */
+.hanger-line::after { content: ""; display: block; height: 36px; border-bottom: 2px solid currentcolor; }
+.hanger-line.is-two::after { height: 64px; background: linear-gradient(currentcolor, currentcolor) 0 32px / 100% 2px no-repeat; }
+.hanger-foot { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 0 12px; align-items: center; margin-top: auto !important; padding-top: 16px !important; font: var(--type-body-sm); }
+.hanger-mark { width: 40px; height: 40px; background: url("../../graphics/squeegee-on-primary.svg") center / contain no-repeat; }
+.hanger-foot b { display: block; font: var(--type-title-md); }
+/* The back, left after the work: the glass is clean, with a pale sheet on it that takes a pen */
+.hanger.is-back .hanger-card { background: var(--color-glass); color: var(--color-on-glass); }
+.hanger.is-back .hanger-card::before { content: none; }
+.hanger.is-back .hanger-mark { background-image: url("../../graphics/squeegee-dark.svg"); }
+.hanger-sheet { margin: 12px -8px 0; padding: 8px 16px 14px; border-radius: var(--radius-md); background: #f8fbff; color: #05224a; }
+.hanger-sheet .hanger-line { margin-top: 16px; font: var(--type-label-lg); }
+.hanger-blanks { display: grid; gap: 4px; font: var(--type-label-lg); }
+.hanger-blanks div { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; align-items: end; height: 36px; }
+.hanger-blanks dd { height: 24px; border-bottom: 2px solid currentcolor; }
+@media (prefers-color-scheme: dark) { .hanger-card::before { opacity: 0.68; } .hanger:not(.is-back) .hanger-mark { background-image: url("../../graphics/squeegee-on-primary-dark.svg"); } .hanger { filter: drop-shadow(0 10px 16px rgb(2 7 18 / 0.5)); } }
+/* Two of them, for one Letter sheet: side by side in print, with marks to cut along, above and below and between the cards */
+.hanger-pair { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 32px; }
+@media print {
+  .hanger-pair { position: relative; flex-wrap: nowrap; gap: 0; box-sizing: border-box; width: 7in; margin-left: calc(50% - 3.5in); padding: 0.25in 0; break-inside: avoid; background: linear-gradient(90deg, #05224a 0.75pt, #fff 0.75pt calc(3.5in - 0.375pt), #05224a calc(3.5in - 0.375pt) calc(3.5in + 0.375pt), #fff calc(3.5in + 0.375pt) calc(7in - 0.75pt), #05224a calc(7in - 0.75pt)); print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .hanger-pair > .hanger { flex: none; }
+  .hanger-pair::after { content: ""; position: absolute; inset: 0.25in calc(50% - 0.375pt); background: #fff; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+}
+@media print { .hanger { width: 3.5in; filter: none; break-inside: avoid; } .hanger-card { border-radius: 0; -webkit-mask: none; mask: none; clip-path: path(evenodd, "M0 0H336V2000H0ZM168 40a64 64 0 1 0 0.01 0Z"); } .hanger-card::before { border-radius: 0; } }

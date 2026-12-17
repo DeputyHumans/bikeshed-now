@@ -1,0 +1,147 @@
+/* SPDX-License-Identifier: Apache-2.0
+   The layout of Squeegee's poster and nothing else: its cover, its parts and its foot. The components have stylesheets of
+   their own in components/. */
+
+html { scroll-behavior: smooth; scroll-padding-top: 16px; }
+body { margin: 0; overflow-x: clip; background: var(--color-surface); color: var(--color-on-surface); font: var(--type-body-md); -webkit-text-size-adjust: 100%; }
+h1, h2, h3 { margin: 0; text-wrap: balance; }
+p { margin: 0; text-wrap: pretty; }
+code { font: inherit; font-weight: 700; overflow-wrap: anywhere; }
+:focus-visible { outline: 3px solid var(--color-primary); outline-offset: 3px; }
+
+.button { display: inline-flex; align-items: center; flex: none; box-sizing: border-box; min-height: 48px; padding: 0 22px; border: 0; border-radius: var(--radius-md); background: var(--color-glass); color: var(--color-on-glass); font: var(--type-label-lg); text-decoration: none; cursor: pointer; }
+.button:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+
+/* The cover is a window, and everything on it is measured in --u, a pixel of the 1280 by 612 it was drawn at: the soap, the
+   tool at the end of its pass, and the name along the clean glass. */
+.cover { container-type: size; position: relative; isolation: isolate; height: 47.82vw; overflow: hidden; background: var(--gradient-brand); color: var(--color-on-band); }
+.pane, .cover-sweep, .cover-words { --u: calc(100cqw / 1280); }
+.pane { position: absolute; z-index: -1; top: 0; left: 0; width: calc(var(--u) * 1280); height: calc(var(--u) * 612); }
+.pane-suds { display: block; width: 100%; height: 100%; }
+.pane-tool { position: absolute; left: calc(var(--u) * 1010.5); top: calc(var(--u) * 261.9); width: calc(var(--u) * 268.8); height: auto; transform-origin: 12.5% 50%; transform: translate(-10.5%, -50%) rotate(-13deg); }
+.cover h1 { font: var(--type-display-lg); }
+.cover-sweep { position: absolute; top: 0; left: 0; width: calc(var(--u) * 1280); height: calc(var(--u) * 612); overflow: visible; }
+.cover-sweep text { font-family: inherit; font-size: 184px; letter-spacing: -1px; fill: currentcolor; }
+.cover-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.cover-words { position: absolute; left: calc(var(--u) * 72); top: calc(var(--u) * 416); display: flex; align-items: center; gap: 36px; width: calc(var(--u) * 820); transform: rotate(-1.5deg); transform-origin: 0 0; }
+.cover-words p { max-width: 17.2em; font: var(--type-body-lg); font-size: clamp(16px, calc(var(--u) * 20.5), 28px); font-weight: 700; line-height: 1.38; text-wrap: balance; }
+.cover :focus-visible { outline-color: var(--color-on-band); }
+
+/* A part: the words, then the piece */
+.part { box-sizing: border-box; padding: clamp(64px, 8vw, 112px) max(24px, calc(50% - 560px)); }
+.part.tinted { background: var(--color-surface-variant); }
+:is(.part, .bucket) h2 { font: var(--type-display-md); letter-spacing: var(--tracking-display-md); }
+.part-words { max-width: 660px; }
+.part-words > p { margin-top: var(--spacing-md); }
+.part-words > .aside { color: var(--color-on-surface-variant); font: var(--type-body-sm); }
+.by-side { display: grid; grid-template-columns: minmax(0, 320px) minmax(0, 740px); justify-content: space-between; align-items: start; }
+/* One window large, and what was said to draw it */
+.said { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 20px; align-items: end; margin: var(--spacing-xl) 0 0; }
+.said .sash { --pane: 52px; --bar: 8px; display: block; }
+.said figcaption { font: var(--type-body-sm); }
+.said figcaption b { display: block; margin-bottom: 4px; font: var(--type-title-md); }
+#route .route { margin-top: var(--spacing-xl); }
+
+/* Two doorknobs, with a card on each */
+.doors { display: grid; grid-template-columns: 336px 336px minmax(0, 1fr); gap: var(--spacing-lg); align-items: center; }
+.door { position: relative; }
+.door-knob { position: absolute; z-index: 1; left: 50%; top: 104px; width: 300px; height: auto; transform: translate(-40%, -36.7%); pointer-events: none; }
+/* A shade does not show on glass this dark, so the knob's is left out there */
+.door:has(.is-back) .door-knob { clip-path: circle(87.5px at 40% 36.7%); }
+.doors .part-words { grid-area: 1 / 3; }
+.door + .door { margin-top: 112px; }
+
+/* One window of three lights, a coat in each */
+.coats { background: var(--gradient-brand); color: var(--color-on-band); print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.lights { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; margin: var(--spacing-xl) 0 0; padding: 0; list-style: none; }
+.light { display: grid; align-content: start; justify-items: start; }
+.light-pane { container-type: inline-size; position: relative; justify-self: stretch; box-sizing: border-box; height: 400px; margin-bottom: 16px; overflow: hidden; border: solid var(--color-glass); border-width: 14px 7px 22px; background: var(--color-band); }
+.light:first-child .light-pane { border-left-width: 14px; border-radius: var(--radius-md) 0 0 var(--radius-md); }
+.light:last-child .light-pane { border-right-width: 14px; border-radius: 0 var(--radius-md) var(--radius-md) 0; }
+.light .coat { display: block; transform: none; transition: none; }
+.light .coat-suds { --up: 92px; }
+.light .coat-water { --up: 84px; }
+.light .coat-glass { --up: 40px; left: -1px; right: -1px; padding: 16px 24px; color: var(--color-on-glass); }
+.light u { display: block; padding: 4px 0; font: var(--type-headline-lg); font-size: min(31px, (100cqi - 52px) / 8.4); letter-spacing: var(--tracking-headline-lg); text-decoration: none; }
+.light > b { font: var(--type-headline-md); letter-spacing: var(--tracking-headline-md); }
+.light > b, .light > span:last-child { padding-inline: 7px; }
+.light:first-child > :not(.light-pane) { padding-left: 14px; }
+.coats .actions { margin-top: var(--spacing-lg); }
+.coats .aside { font: var(--type-body-sm); }
+.coats :focus-visible { outline-color: var(--color-on-band); }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; }
+
+/* The bucket: what there is to copy, on the dark glass, and the foot of the page */
+.bucket { box-sizing: border-box; padding: clamp(64px, 8vw, 104px) max(24px, calc(50% - 560px)) 48px; background: var(--color-glass); color: var(--color-on-glass); print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.bucket { position: relative; overflow: hidden; }
+/* The tool, dropped in after the last pane */
+.bucket-tool { position: absolute; top: 50%; right: max(0px, calc(50% - 600px)); width: 330px; height: auto; transform: translateY(-54%) rotate(-38deg); }
+.bucket dl { display: grid; gap: var(--spacing-md); max-width: 640px; margin: var(--spacing-lg) 0 var(--spacing-xl); }
+.bucket dt { font: var(--type-title-md); }
+.bucket dd { max-width: 34em; margin: 4px 0 0; text-wrap: pretty; }
+.bucket footer p { max-width: 46em; font: var(--type-body-sm); }
+.bucket :focus-visible { outline-color: var(--color-on-glass); }
+
+@media (max-width: 1159px) {
+  .by-side { grid-template-columns: minmax(0, 1fr); gap: var(--spacing-xl); }
+  .bucket-tool { display: none; }
+  .doors { grid-template-columns: repeat(2, 336px); justify-content: start; }
+  .doors .part-words { grid-area: 1 / 1 / 2 / 3; max-width: none; }
+}
+@media (min-width: 761px) and (max-width: 960px) { .cover-words { gap: 18px; width: calc(var(--u) * 870); } .cover .button { min-height: 44px; padding-inline: 14px; font: var(--type-label-md); } }
+/* Narrow: the pass goes off the left of the page, the tool stays at the right, and the name stands on the glass between */
+@media screen and (max-width: 760px) {
+  .cover { height: 640px; }
+  .pane, .cover-sweep, .cover-words { --u: calc(100cqh / 612); }
+  .pane { left: min(0px, 100cqw - 20px - var(--u) * 1010); }
+  .cover-sweep { display: none; }
+  .cover-name { left: 22px; top: calc(300px - 1em); width: auto; height: auto; overflow: visible; clip-path: none; font-size: min(15vw, 80px); line-height: 1; letter-spacing: -0.005em; transform: rotate(-9deg); transform-origin: 0 100%; }
+  .cover-words { left: 24px; top: 338px; width: min(270px, 100cqw - 106px); flex-direction: column; align-items: flex-start; gap: 16px; transform: none; }
+  .cover-words p { font: var(--type-label-lg); font-size: 18px; }
+  .cover .button { padding-inline: clamp(12px, 4.4vw, 22px); white-space: nowrap; }
+}
+@media (max-width: 899px) { :is(.part, .bucket) h2 { font: var(--type-display-sm); letter-spacing: var(--tracking-display-sm); } }
+@media screen and (max-width: 899px) {
+  .lights { grid-template-columns: minmax(0, 1fr); gap: var(--spacing-lg); }
+  .light .light-pane { border-width: 14px 14px 22px !important; border-radius: var(--radius-md) !important; height: 240px; }
+  .light:last-child .light-pane { height: auto; }
+  .light .coat-glass { position: relative; inset: auto; margin-bottom: 40px; }
+  .light:nth-child(n) > :not(.light-pane) { padding-inline: 0; }
+}
+@media screen and (max-width: 759px) {
+  /* The knob is wider than a narrow phone: its shade runs off the edge of the page */
+  .part { overflow-x: clip; }
+  .doors { grid-template-columns: minmax(0, 336px); justify-content: start; }
+  .doors .part-words { grid-area: auto; }
+  .door + .door { margin-top: 0; }
+}
+@media (max-width: 480px) { .part, .bucket { padding-inline: 16px; } }
+@media (prefers-color-scheme: dark) {
+  /* The soap at dusk: some of the sky's blue comes through it */
+  .pane-suds { opacity: 0.56; }
+  .pane-tool, .door-knob { filter: brightness(0.86); }
+  .light-pane { border-color: color-mix(in srgb, var(--color-on-glass) 14%, var(--color-glass)); }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+@media print {
+  .cover { height: 47.82vw; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .cover-words { top: calc(var(--u) * 406); }
+  .cover-words p { font-size: max(13px, calc(var(--u) * 20.5)); line-height: 1.3; }
+  .part, .bucket { padding-block: 24px; }
+  .part-words { break-after: avoid; break-inside: avoid; }
+  .by-side { display: block; }
+  .by-side .part-words { break-after: auto; }
+  .doors { grid-template-columns: repeat(2, 286px); gap: 24px 32px; align-items: start; break-before: page; break-inside: avoid; }
+  .door { zoom: 0.85; }
+  .doors .aside, .actions .aside { display: none; }
+  .door + .door { margin-top: 0; }
+  #route, #coats { break-before: page; }
+  #route .route { margin-top: var(--spacing-lg); }
+  .lights { margin-top: var(--spacing-lg); }
+  .light .light-pane { height: 320px; }
+  .light .coat-glass { padding: 12px; }
+  .light .coat::after { box-shadow: none; }
+  .light u { font: var(--type-headline-sm); font-size: 16px; letter-spacing: 0; }
+  .lights, .bucket { break-inside: avoid; }
+  .button { display: none; }
+}

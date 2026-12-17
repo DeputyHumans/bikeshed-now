@@ -1,0 +1,179 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Squeegee's poster: how a window-washing crew's papers are built in it. Every component here is a folder in components/. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Squeegee, shown by One Ladder Window Washing</title>
+<meta name="description" content="How a window-washing crew's quotes, door hangers and daily routes are built in the Squeegee design system.">
+<link rel="stylesheet" href="_design/design.css">
+<link rel="stylesheet" href="components/navigation/menu.css">
+<link rel="stylesheet" href="components/pane-quote/pane-quote.css">
+<link rel="stylesheet" href="components/door-hanger/door-hanger.css">
+<link rel="stylesheet" href="components/route/route.css">
+<link rel="stylesheet" href="assets/poster.css">
+<script src="components/navigation/menu.js" defer></script>
+</head>
+<body>
+<div class="wash-bar">
+  <button class="wash-button" type="button" popovertarget="menu"><span class="wash-mark" aria-hidden="true"></span> <span class="wash-word">Menu</span></button>
+</div>
+
+<nav class="wash-menu" id="menu" popover aria-label="Menu">
+  <div class="coat coat-suds"></div>
+  <div class="coat coat-water"></div>
+  <div class="coat coat-glass">
+    <button class="wash-button" type="button" popovertarget="menu" popovertargetaction="hide"><span class="wash-mark" aria-hidden="true"></span> <span class="wash-word">Close</span></button>
+    <ul class="wash-places">
+      <li><a href="#quote">Count the panes</a></li>
+      <li><a href="#hanger">The door hanger</a></li>
+      <li><a href="#route">Thursday’s route</a></li>
+      <li><a href="#coats">Three coats</a></li>
+      <li><a href="#bucket">In the bucket</a></li>
+      <li><a href="#top">Back to the top</a></li>
+    </ul>
+    <p class="wash-note">Or call, 7 am to 7 pm: <a href="tel:555-0119">555-0119</a></p>
+  </div>
+</nav>
+
+<main>
+<section class="cover" id="top">
+  <div class="pane">
+    <img class="pane-suds" src="assets/suds.webp" alt="A soaped window with one clean pass across it, and the blue of the morning behind" width="2000" height="956">
+    <img class="pane-tool" src="assets/tool.webp" alt="" width="420" height="630">
+  </div>
+  <h1><span class="cover-name">Squeegee</span><svg class="cover-sweep" viewBox="0 0 1280 612" aria-hidden="true"><path id="sweep" d="M62 346C260 376 520 378 760 340S960 292 1010 276" fill="none"/><text><textPath href="#sweep">Squeegee</textPath></text></svg></h1>
+  <div class="cover-words">
+    <p>For a window washer with one ladder and a whole street to do.</p>
+    <a class="button" href="#quote">See a price by the pane</a>
+  </div>
+</section>
+
+<section class="part by-side" id="quote">
+  <div class="part-words">
+    <h2>Count the panes yourself</h2>
+    <p>A window washer’s price is a count, so the quote is one too. Each window stands there with the panes it really has, and the price is under it.</p>
+    <p class="aside">On paper it is one Letter sheet.</p>
+    <figure class="said"><i class="sash" style="--across: 2; --down: 3"></i> <figcaption><b>2 across, 3 down</b> That is all you say, and the window is drawn.</figcaption></figure>
+  </div>
+  <article class="quote">
+    <header class="quote-head"><span class="quote-mark" aria-hidden="true"></span> <b>One Ladder Window Washing</b> <span>For Rosalind Teague, 12 Clover Street</span></header>
+    <h3 class="quote-title">40 panes, $111</h3>
+    <p>We counted from the sidewalk and again from the kitchen. Every pane you have is drawn here.</p>
+    <ul class="quote-windows">
+      <li><span class="sashes" aria-hidden="true"><i class="sash" style="--across: 2; --down: 3"></i><i class="sash" style="--across: 2; --down: 3"></i></span> <b>Front room</b> <span>2 windows of 6 panes <small>Both sides</small></span> <strong>$36</strong></li>
+      <li><span class="sashes" aria-hidden="true"><i class="sash is-large" style="--across: 2; --down: 2"></i></span> <b>Kitchen</b> <span>1 window of 4 panes <small>Both sides</small></span> <strong>$12</strong></li>
+      <li><span class="sashes" aria-hidden="true"><i class="sash" style="--across: 2; --down: 4"></i></span> <b>Stairs</b> <span>1 window of 8 panes <small>Outside only</small></span> <strong>$16</strong></li>
+      <li><span class="sashes" aria-hidden="true"><i class="sash" style="--across: 1; --down: 2"></i><i class="sash" style="--across: 1; --down: 2"></i><i class="sash" style="--across: 1; --down: 2"></i></span> <b>Bedrooms</b> <span>3 windows of 2 panes <small>Both sides</small></span> <strong>$18</strong></li>
+      <li><span class="sashes" aria-hidden="true"><i class="sash is-round"></i></span> <b>Attic</b> <span>1 round window <small>Outside only</small></span> <strong>$2</strong></li>
+      <li><span class="sashes" aria-hidden="true"><i class="sash" style="--across: 3; --down: 3"></i></span> <b>Back door</b> <span>1 window of 9 panes <small>Both sides</small></span> <strong>$27</strong></li>
+    </ul>
+    <dl class="quote-sum">
+      <div><dt>Both sides, 31 panes at $3</dt> <dd>$93</dd></div>
+      <div><dt>Outside only, 9 panes at $2</dt> <dd>$18</dd></div>
+      <div><dt>All 40 panes, sills wiped</dt> <dd>$111</dd></div>
+    </dl>
+    <p class="quote-foot">We come on Thursday, April&nbsp;8, at 9&nbsp;am. If it rains we come the Thursday after, for the same money. To say yes, call or text Odette Vasko, 555-0119. Pay within two weeks of the work, by cash or check.</p>
+  </article>
+</section>
+
+<section class="part tinted doors" id="hanger">
+  <div class="part-words">
+    <h2>A note for the doorknob</h2>
+    <p>One side goes up a few days before, at the house between two customers. The other stays behind when the work is done, and says what we found.</p>
+    <p class="aside">It is drawn here at its real size, 3.5 by 8.5 inches, and prints two to a sheet.</p>
+  </div>
+  <div class="door"><img class="door-knob" src="assets/doorknob.webp" alt="" width="600" height="600">
+    <article class="hanger">
+      <div class="hanger-card">
+        <h3 class="hanger-title">We are next door on Thursday</h3>
+        <p>We are washing number 12 and number 20 on April&nbsp;8, and we can do yours the same day.</p>
+        <p>From the sidewalk we count 18 panes at number 16. Check one and hang this back outside by Tuesday night.</p>
+        <ul class="hanger-ticks">
+          <li>Outside only, $2&nbsp;a&nbsp;pane:&nbsp;$36</li>
+          <li>Both sides, $3&nbsp;a&nbsp;pane:&nbsp;$54</li>
+          <li>Not this time, thank you</li>
+        </ul>
+        <p class="hanger-line">If you want a call first, your number:</p>
+        <p class="hanger-foot"><span class="hanger-mark" aria-hidden="true"></span> <span><b>One Ladder</b> 555-0119, 7 am to 7 pm</span></p>
+      </div>
+    </article>
+  </div>
+  <div class="door"><img class="door-knob" src="assets/doorknob.webp" alt="" width="600" height="600">
+    <article class="hanger is-back">
+      <div class="hanger-card">
+        <h3 class="hanger-title">All done. Have a look out.</h3>
+          <p>Please pay within two weeks, by cash or a check to One Ladder.</p>
+        <div class="hanger-sheet">
+          <dl class="hanger-blanks">
+            <div><dt>Panes</dt> <dd></dd></div>
+            <div><dt>To pay, $</dt> <dd></dd></div>
+            <div><dt>Finished at</dt> <dd></dd></div>
+          </dl>
+          <ul class="hanger-ticks">
+            <li>Washed as quoted</li>
+            <li>Sills wiped, screens back</li>
+            <li>Nothing broken</li>
+          </ul>
+          <p class="hanger-line is-two">What we found:</p>
+        </div>
+        <p class="hanger-foot"><span class="hanger-mark" aria-hidden="true"></span> <span><b>Odette and Ignacio</b> 555-0119, 7 am to 7 pm</span></p>
+      </div>
+    </article>
+  </div>
+</section>
+
+<section class="part" id="route">
+  <div class="part-words">
+    <h2>Up one side, down the other</h2>
+    <p>You do not lift the blade in the middle of a pane, and you do not cross the street seven times. The day is one pass: along, back and along again, and whoever reads it knows which door is next.</p>
+  </div>
+  <article class="route">
+    <h3 class="route-title">Seven doors, 162 panes</h3>
+    <p class="route-when">Thursday, April&nbsp;8. Odette drives, Ignacio has the ladder.</p>
+    <ol>
+      <li><time datetime="08:00">8:00</time> <b>4 Clover Street</b> <span>22 panes, both sides</span> <em>Knock hard. The bell is broken.</em></li>
+      <li><time datetime="09:00">9:00</time> <b>12 Clover Street</b> <span>40 panes, as on the quote</span> <em>The attic one needs the ladder.</em></li>
+      <li><time datetime="10:15">10:15</time> <b>20 Clover Street</b> <span>16 panes, outside only</span> <em>Shut the gate behind you.</em></li>
+      <li><time datetime="11:00">11:00</time> <b>19 Clover Street</b> <span>24 panes, outside only</span> <em>Fresh paint on two sills. Go gently.</em></li>
+      <li><time datetime="11:45">11:45</time> <b>Lunch</b> <span>On the wall at number 15</span> <em>They bring out lemonade.</em></li>
+      <li><time datetime="12:30">12:30</time> <b>7 Clover Street</b> <span>30 panes, both sides</span> <em>Start outside. The baby sleeps until 1:00.</em></li>
+      <li><time datetime="14:00">2:00</time> <b>3 Foundry Row</b> <span>12 panes, outside only</span> <em>The bakery. Big ones, so bring the wide blade.</em></li>
+      <li><time datetime="15:00">3:00</time> <b>8 Foundry Row</b> <span>18 panes, both sides</span> <em>New here. Count again before you start.</em></li>
+    </ol>
+  </article>
+</section>
+
+<section class="part coats" id="coats">
+  <div class="part-words">
+    <h2>Suds, water, clear glass</h2>
+    <p>Choose Menu and the side of the page is washed while you watch. A mop brings the suds down, they let go and run, and the blade leaves the places on clean glass.</p>
+  </div>
+  <ol class="lights">
+    <li class="light"><span class="light-pane" aria-hidden="true"><i class="coat coat-suds"></i></span> <b>Suds</b> <span>The mop puts them on.</span></li>
+    <li class="light"><span class="light-pane" aria-hidden="true"><i class="coat coat-water"></i></span> <b>Water</b> <span>The soap lets go and runs.</span></li>
+    <li class="light"><span class="light-pane" aria-hidden="true"><i class="coat coat-glass"><u>Count the panes</u><u>The door hanger</u><u>Thursday’s route</u><u>Three coats</u><u>In the bucket</u><u>Back to the top</u></i></span> <b>Clear glass</b> <span>One pull of the blade.</span></li>
+  </ol>
+  <div class="actions"><button class="button" type="button" popovertarget="menu">Open the menu</button> <p class="aside">It needs no script.</p></div>
+</section>
+
+<section class="bucket" id="bucket">
+  <img class="bucket-tool" src="assets/tool.webp" alt="" width="420" height="630">
+  <div class="part-words">
+    <h2>In the bucket</h2>
+    <p>Four folders to copy. Keep <code>assets/</code>, <code>graphics/</code> and <code>logo/</code> beside them for their pictures.</p>
+  </div>
+  <dl>
+    <div><dt><code>components/navigation</code></dt> <dd>The three coats, for four to seven places with short names.</dd></div>
+    <div><dt><code>components/pane-quote</code></dt> <dd>A price somebody can count. Every window is drawn from two numbers, its panes across and its panes down.</dd></div>
+    <div><dt><code>components/door-hanger</code></dt> <dd>A front to hang a few days before and a back to leave behind.</dd></div>
+    <div><dt><code>components/route</code></dt> <dd>A day in order, seven to nine stops, for whoever is driving.</dd></div>
+  </dl>
+  <footer>
+    <p>One Ladder Window Washing is Odette Vasko and Ignacio Bell, of Clover Street. They wash from March to the first frost, and they do their own windows last.</p>
+  </footer>
+</section>
+</main>
+</body>
+</html>

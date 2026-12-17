@@ -1,0 +1,59 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Squeegee's door hanger on a page of its own, front and back: copy an article, or the two in their
+     hanger-pair, with door-hanger.css, assets/ and graphics/. As it stands it prints one of each on a Letter sheet, to cut out and
+     glue back to back. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Door hanger</title>
+<link rel="stylesheet" href="../../_design/design.css">
+<link rel="stylesheet" href="door-hanger.css">
+<style>
+  body { box-sizing: border-box; margin: 0; padding: 32px; background: var(--color-surface); color: var(--color-on-surface); font: var(--type-body-md); }
+  h1, h2, h3 { text-wrap: balance; }
+  p { text-wrap: pretty; }
+  @media (max-width: 480px) { body { padding: 16px; } }
+  @media print { body { padding: 0; background: none; } }
+</style>
+</head>
+<body>
+<div class="hanger-pair">
+<article class="hanger">
+  <div class="hanger-card">
+    <h3 class="hanger-title">We are next door on Thursday</h3>
+    <p>We are washing number 12 and number 20 on April&nbsp;8, and we can do yours the same day.</p>
+    <p>From the sidewalk we count 18 panes at number 16. Check one and hang this back outside by Tuesday night.</p>
+    <ul class="hanger-ticks">
+      <li>Outside only, $2&nbsp;a&nbsp;pane:&nbsp;$36</li>
+      <li>Both sides, $3&nbsp;a&nbsp;pane:&nbsp;$54</li>
+      <li>Not this time, thank you</li>
+    </ul>
+    <p class="hanger-line">If you want a call first, your number:</p>
+    <p class="hanger-foot"><span class="hanger-mark" aria-hidden="true"></span> <span><b>One Ladder</b> 555-0119, 7 am to 7 pm</span></p>
+  </div>
+</article>
+<article class="hanger is-back">
+  <div class="hanger-card">
+    <h3 class="hanger-title">All done. Have a look out.</h3>
+    <p>Please pay within two weeks, by cash or a check to One Ladder.</p>
+    <div class="hanger-sheet">
+      <dl class="hanger-blanks">
+        <div><dt>Panes</dt> <dd></dd></div>
+        <div><dt>To pay, $</dt> <dd></dd></div>
+        <div><dt>Finished at</dt> <dd></dd></div>
+      </dl>
+      <ul class="hanger-ticks">
+        <li>Washed as quoted</li>
+        <li>Sills wiped, screens back</li>
+        <li>Nothing broken</li>
+      </ul>
+      <p class="hanger-line is-two">What we found:</p>
+    </div>
+    <p class="hanger-foot"><span class="hanger-mark" aria-hidden="true"></span> <span><b>Odette and Ignacio</b> 555-0119, 7 am to 7 pm</span></p>
+  </div>
+</article>
+</div>
+</body>
+</html>

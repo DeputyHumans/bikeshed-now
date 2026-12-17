@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Sample logo">
+  <!-- SPDX-License-Identifier: Apache-2.0
+     Squeegee's sample logo for the sky: the same window, its stripe the sky itself. -->
+  <clipPath id="pane"><path d="M9 7.500h30a1.500 1.500 0 0 1 1.500 1.500v30a1.500 1.500 0 0 1 -1.500 1.500h-30a1.500 1.500 0 0 1 -1.500 -1.500v-30a1.500 1.500 0 0 1 1.500 -1.500Z"/></clipPath>
+  <path d="M8 3h32a5 5 0 0 1 5 5v32a5 5 0 0 1 -5 5h-32a5 5 0 0 1 -5 -5v-32a5 5 0 0 1 5 -5Z" fill="#05224a"/>
+  <g clip-path="url(#pane)"><path d="M7 7h34v34h-34Z" fill="#ffffff"/><path d="M26.2 13.4L33.8 27.8L-1.5 46.6L-9.2 32.1Z" fill="#5ea8f9"/><path d="M26.9 11.4L35.9 28.3" stroke="#05224a" stroke-width="4.600"/><path d="M31.8 19.7L44.1 13.1" stroke="#05224a" stroke-width="3.800"/></g>
+</svg>

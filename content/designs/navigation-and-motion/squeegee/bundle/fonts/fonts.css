@@ -1,0 +1,30 @@
+/* SPDX-License-Identifier: Apache-2.0
+ * Bikeshed Squeegee Display and Text, renamed subsets of Paytone One and Andika. OFL 1.1: see OFL.txt. */
+
+@font-face {
+  font-family: "Bikeshed Squeegee Display";
+  src: url("squeegee-display.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Squeegee Text";
+  src: url("squeegee-text.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Squeegee Text";
+  src: url("squeegee-text-bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Squeegee Text";
+  src: url("squeegee-text-italic.woff2") format("woff2");
+  font-weight: 400;
+  font-style: italic;
+}

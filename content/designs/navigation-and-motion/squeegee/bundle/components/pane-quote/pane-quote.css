@@ -1,0 +1,61 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Squeegee's quote by the pane: every window drawn with as many panes as it has, so the price can be counted.
+   Link _design/design.css before this file, and keep logo/ beside components/ if the mark is your own. */
+
+.quote { container: quote / inline-size; box-sizing: border-box; max-width: 760px; padding: var(--spacing-lg); border-radius: var(--radius-lg); background: var(--surface-raised); color: var(--color-on-surface); box-shadow: var(--shadow-2); font: var(--type-body-md); }
+.quote :is(h1, h2, h3, h4, p, ul, dl, dd) { margin: 0; padding: 0; }
+.quote-head { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0 12px; }
+.quote-mark { grid-row: span 2; width: 44px; height: 44px; background: var(--logo) center / contain no-repeat; }
+.quote-head b { font: var(--type-title-md); }
+.quote-head span:last-child { color: var(--color-on-surface-variant); font: var(--type-body-sm); }
+.quote-title { margin-top: var(--spacing-md) !important; font: var(--type-display-md); letter-spacing: var(--tracking-display-md); }
+.quote-title + p { max-width: 34em; margin-top: var(--spacing-sm); text-wrap: pretty; }
+
+/* The front of the house: windows in a row on one sill, whatever their size */
+.quote-windows { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 var(--spacing-md); margin-top: var(--spacing-lg) !important; list-style: none; }
+.quote-windows li { display: grid; grid-row: span 4; grid-template-rows: subgrid; align-content: start; }
+.quote-windows li:nth-child(n + 4) { margin-top: var(--spacing-lg); }
+.sashes { container-type: inline-size; display: flex; flex-wrap: wrap; align-items: flex-end; align-content: flex-end; gap: 8px; min-height: 104px; padding: 0 4px; border-bottom: 8px solid color-mix(in srgb, var(--color-outline) 36%, var(--color-surface-variant)); }
+/* A window: --across by --down panes, the sky behind them paler toward the rooftops, with glazing bars between them. A wide one has smaller panes, so it stays in its column;
+   they are whole pixels, or a sliver of one more would show at the edge. */
+.sash { --most: 24px; --pane: round(down, min(var(--most), calc((100cqw - 4px) / var(--across) - 4px)), 1px); --deep: round(var(--pane) * 1.14, 1px); --bar: 4px; --frame: var(--color-on-surface); position: relative; flex: none; box-sizing: border-box; width: calc(var(--across) * (var(--pane) + var(--bar)) + var(--bar)); height: calc(var(--down) * (var(--deep) + var(--bar)) + var(--bar)); border: var(--bar) solid var(--frame); border-radius: 2px;
+  background: linear-gradient(90deg, transparent var(--pane), var(--frame) 0) 0 0 / calc(var(--pane) + var(--bar)) 100%, linear-gradient(transparent var(--deep), var(--frame) 0) 0 0 / 100% calc(var(--deep) + var(--bar)), linear-gradient(#4f9cf3, #b4d8fd); print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.sash.is-round { --pane: 46px; width: 54px; height: 54px; margin-bottom: 12px; border-radius: 50%; background: linear-gradient(#4f9cf3, #b4d8fd); }
+.sash.is-large { --most: 34px; }
+/* A shop front: one big pane, and two of them still stand side by side on paper */
+.sash.is-shop { --most: 80px; }
+.quote-windows b { margin-top: 12px; font: var(--type-title-md); overflow-wrap: anywhere; }
+.quote-windows span:not(.sashes) { color: var(--color-on-surface-variant); font: var(--type-body-sm); text-wrap: balance; }
+.quote-windows small { display: block; font: inherit; }
+.quote-windows strong { margin-top: 2px; font: var(--type-headline-md); letter-spacing: var(--tracking-headline-md); }
+
+.quote-sum { margin-top: var(--spacing-lg) !important; border-top: var(--rule-weight) var(--rule-style) var(--color-outline); }
+.quote-sum div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--spacing-md); padding: 8px 0; border-bottom: 1px solid color-mix(in srgb, var(--color-outline) 45%, transparent); }
+.quote-sum dd { font-variant-numeric: tabular-nums; }
+.quote-sum div:last-child { border-bottom: var(--rule-weight) var(--rule-style) var(--color-outline); font: var(--type-title-md); }
+.quote-foot { margin-top: var(--spacing-md) !important; text-wrap: pretty; }
+@media screen { @container quote (max-width: 560px) {
+  .quote-title { font: var(--type-display-sm); letter-spacing: var(--tracking-display-sm); }
+  .quote-windows { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .quote-windows li:nth-child(n + 3) { margin-top: var(--spacing-lg); }
+} }
+@media screen { @container quote (max-width: 300px) { .quote-windows { grid-template-columns: minmax(0, 1fr); } .quote-windows li + li { margin-top: var(--spacing-lg); } } }
+@media (max-width: 480px) { .quote { padding: var(--spacing-md); } }
+@media print {
+  .quote { max-width: none; padding: 24px; border: 1px solid var(--color-outline); box-shadow: none; break-inside: avoid; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+  .quote-head, .quote-title, .quote-title + p { break-after: avoid; }
+  .quote-windows li, .quote-sum { break-inside: avoid; }
+  .quote-sum { break-after: avoid; }
+  .quote-windows, .quote-sum { margin-top: var(--spacing-md) !important; }
+  .quote-windows li:nth-child(n + 4) { margin-top: var(--spacing-md); }
+  .quote-sum div { padding: 4px 0; }
+  /* More than six rooms: smaller windows, so nine still fit one sheet */
+  .quote:has(.quote-windows > :nth-child(7)) { padding: 16px 24px; }
+  .quote:has(.quote-windows > :nth-child(7)) :is(.quote-windows, .quote-sum) { margin-top: var(--spacing-sm) !important; }
+  .quote-windows:has(> :nth-child(7)) li:nth-child(n + 4) { margin-top: var(--spacing-sm); }
+  .quote-windows:has(> :nth-child(7)) .sashes { min-height: 64px; }
+  .quote-windows:has(> :nth-child(7)) .sash { --most: 16px; }
+  .quote-windows:has(> :nth-child(7)) .sash.is-large { --most: 22px; }
+  .quote-windows:has(> :nth-child(7)) .sash.is-shop { --most: 48px; }
+  .quote-windows:has(> :nth-child(7)) :is(b, strong, span) { margin-top: 0; line-height: 1.25; }
+}

@@ -1,0 +1,45 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Squeegee's menu on a page of its own: copy the button and the nav to the top of body, and take menu.css, menu.js, graphics/, logo/ and the four pictures it is washed with from assets/: foam, mop, water and fringe. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Menu</title>
+<link rel="stylesheet" href="../../_design/design.css">
+<link rel="stylesheet" href="menu.css">
+<style>
+  body { box-sizing: border-box; margin: 0; padding: 32px; background: var(--color-surface); color: var(--color-on-surface); font: var(--type-body-md); }
+  h1, h2, h3 { text-wrap: balance; }
+  p { text-wrap: pretty; }
+  @media (max-width: 480px) { body { padding: 16px; } }
+  @media print { body { padding: 0; background: none; } }
+</style>
+</head>
+<body>
+<div class="wash-bar">
+  <button class="wash-button" type="button" popovertarget="menu"><span class="wash-mark" aria-hidden="true"></span> <span class="wash-word">Menu</span></button>
+</div>
+
+<nav class="wash-menu" id="menu" popover aria-label="Menu">
+  <div class="coat coat-suds"></div>
+  <div class="coat coat-water"></div>
+  <div class="coat coat-glass">
+    <button class="wash-button" type="button" popovertarget="menu" popovertargetaction="hide"><span class="wash-mark" aria-hidden="true"></span> <span class="wash-word">Close</span></button>
+    <ul class="wash-places">
+      <li><a href="#quote">Get a quote</a></li>
+      <li><a href="#streets">Streets we wash</a></li>
+      <li><a href="#prices">Prices</a></li>
+      <li><a href="#crew">The crew</a></li>
+      <li><a href="#rain">Rain days</a></li>
+    </ul>
+    <p class="wash-note">Or call, 7 am to 7 pm: <a href="tel:555-0119">555-0119</a></p>
+  </div>
+</nav>
+
+<main style="box-sizing: border-box; min-height: 100vh; padding-top: 64px">
+  <p>Choose the button, then press Escape.</p>
+</main>
+<script src="menu.js"></script>
+</body>
+</html>

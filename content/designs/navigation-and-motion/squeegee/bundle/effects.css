@@ -1,0 +1,58 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Squeegee's effects (SPEC §25):
+   - a document's cover is a clear morning sky seen through clean glass, a little paler toward its foot (`--gradient-brand`,
+     `--gradient-accent`); by night the same sky after sunset;
+   - suds cling to a cover's top-right corner, with one clean pass through them (`--pattern`), and one pass on its side
+     runs under a title (`--ornament`);
+   - the desk under every sheet is the same sky washed almost white (`--gradient-surface`);
+   - a card has one short blue shade, and only the menu stands in front of the page;
+   - a section comes down 10 px into place as it arrives, once, the way a blade is pulled, and stops. */
+
+:root {
+  --shadow-1: 0 1px 2px rgb(5 34 74 / 0.14), 0 3px 8px rgb(5 34 74 / 0.09);
+  --shadow-2: 0 1px 3px rgb(5 34 74 / 0.16), 0 8px 18px rgb(5 34 74 / 0.14);
+  --shadow-3: 0 3px 8px rgb(5 34 74 / 0.22), 0 16px 34px rgb(5 34 74 / 0.28);
+
+  --rule-weight: 2px;
+  --rule-style: solid;
+  --display-case: none;
+  --initial-letter: normal;
+
+  --gradient-brand: linear-gradient(180deg, #5ea8f9 0%, #5ea8f9 60%, #6db1fb 100%);
+  --gradient-accent: linear-gradient(180deg, #5ea8f9 0%, #5ea8f9 60%, #6db1fb 100%);
+  --gradient-surface: linear-gradient(180deg, #d8e7f8 0%, #e3edf9 70%, #e9f2fc 100%);
+  --surface-raised: #f8fbff;
+
+  --logo: url("logo/squeegee.svg");
+  --logo-dark: url("graphics/squeegee-dark.svg");
+  --logo-on-primary: url("graphics/squeegee-on-primary.svg");
+  --pattern: url("graphics/suds-corner.svg");
+  --ornament: url("graphics/pass-rule.svg");
+
+  --motion-enter: bs-pulled-down 320ms cubic-bezier(0.3, 0, 0.15, 1) both;
+  --motion-ambient: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --shadow-1: 0 1px 2px rgb(2 7 18 / 0.5), 0 3px 8px rgb(2 7 18 / 0.3);
+    --shadow-2: 0 1px 3px rgb(2 7 18 / 0.5), 0 8px 18px rgb(2 7 18 / 0.36);
+    --shadow-3: 0 3px 8px rgb(2 7 18 / 0.5), 0 16px 34px rgb(2 7 18 / 0.58);
+
+    --gradient-brand: linear-gradient(180deg, #3c52ad 0%, #435ab8 60%, #4a62bf 100%);
+    --gradient-accent: linear-gradient(180deg, #3c52ad 0%, #435ab8 60%, #4a62bf 100%);
+    --gradient-surface: linear-gradient(180deg, #081730 0%, #0b1c38 70%, #0e2142 100%);
+    --surface-raised: #142747;
+
+    --logo: url("graphics/squeegee-dark.svg");
+    --logo-on-primary: url("graphics/squeegee-on-primary-dark.svg");
+    --pattern: url("graphics/suds-corner-dark.svg");
+    --ornament: url("graphics/pass-rule-dark.svg");
+  }
+}
+
+/* A section comes down into its place, as a blade is pulled down a pane, and stays where it is put */
+@keyframes bs-pulled-down {
+  from { opacity: 0; transform: translateY(-10px); }
+  to { opacity: 1; transform: none; }
+}

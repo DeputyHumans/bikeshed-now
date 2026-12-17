@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 32" width="300" height="32">
+  <!-- SPDX-License-Identifier: Apache-2.0
+     Squeegee's ornament by night. -->
+  <path d="M9 7.500C5 9 8 12 6 15C4 19 9 20 8 24.500H201V7.500Z" fill="#82b4f6"/>
+  <g fill="#2a4678" stroke="#b9cdf2" stroke-width="1.200"><circle cx="285.6" cy="14.0" r="4.4"/><circle cx="257.2" cy="23.9" r="4.4"/><circle cx="255.5" cy="6.3" r="3"/><circle cx="257.6" cy="13.7" r="3"/><circle cx="250.9" cy="16.7" r="3.6"/><circle cx="274.3" cy="20.1" r="3.6"/><circle cx="268.6" cy="11.9" r="4.4"/><circle cx="232.6" cy="5.7" r="3.6"/><circle cx="248.1" cy="24.2" r="3"/><circle cx="217.6" cy="9.6" r="3"/><circle cx="266.1" cy="24.6" r="3.6"/><circle cx="290.2" cy="22.4" r="3"/><circle cx="277.9" cy="7.6" r="3"/><circle cx="225.3" cy="8.2" r="3.6"/><circle cx="223.1" cy="23.4" r="4.4"/><circle cx="233.2" cy="22.3" r="3.6"/><circle cx="248.1" cy="6.5" r="3"/><circle cx="239.8" cy="26.0" r="3"/><circle cx="279.7" cy="26.9" r="3"/><circle cx="213.5" cy="25.4" r="3"/><circle cx="285.7" cy="5.1" r="3"/><circle cx="263.2" cy="6.0" r="3"/><circle cx="262.7" cy="18.1" r="3"/></g>
+  <path d="M208 16H240" stroke="#e9b45c" stroke-width="6" stroke-linecap="round"/><path d="M206.500 4V28" stroke="#e9b45c" stroke-width="5"/><path d="M202 3V29" stroke="#ffffff" stroke-width="4"/>
+</svg>
