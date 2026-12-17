@@ -78,6 +78,7 @@
 
 import assert from "node:assert/strict";
 import { createHmac, randomUUID } from "node:crypto";
+import { join } from "node:path";
 import { after } from "node:test";
 import { currentTarget, precondition, scenario } from "../../lib/test.mjs";
 import { cast, castSecondSuperadmin, castSuperadmin, rand4, runTag } from "../../lib/accounts.mjs";
@@ -86,7 +87,7 @@ import { shareFolder } from "../../lib/grant.mjs";
 import { closeAdmin, queryCollection, readDoc } from "../../lib/admin.mjs";
 import { eventually } from "../../lib/assert.mjs";
 import { egressMark, readEgress } from "../../lib/egress.mjs";
-import { connectionIdOf, fakeRepository, gitBlobSha, githubFake, githubScenario, scenarioRepo } from "../../lib/github-fake.mjs";
+import { connectionIdOf, fakeRepository, GITHUB_FAKE_CONFIG_IN_TREE, gitBlobSha, githubFake, githubScenario, readGithubFakeConfig, scenarioRepo } from "../../lib/github-fake.mjs";
 import { choosePath, CONNECT_ITEM, connectedLine, connectTitle, deliverPush, dialogOf, folderActions, folderMenu, listButton, MANAGE_ITEM, manageTitle, openList, person, UI_MS } from "../../lib/github-case.mjs";
 
 const target = currentTarget();
@@ -132,6 +133,11 @@ function page(title) {
  * page's own answer, read as it arrived, must be the same whenever the
  * browser kept its body.
  */
+/** The slug of the App this stack made, read from its tree: GET /github names it to anyone once sync is configured (SPEC §27), and it must be this App's, not merely a string. */
+function stackAppSlug(target) {
+  return readGithubFakeConfig(join(target.stack.treeDir, GITHUB_FAKE_CONFIG_IN_TREE)).slug;
+}
+
 async function openFolder(u, s, folderId) {
   await u.page.goto("about:blank", { timeout: UI_MS });
   const gets = u.capture({ paths: ["/github"], method: "GET" });
@@ -195,7 +201,7 @@ scenario("A43.1 a folder's owner connects it to GitHub through the fake round tr
 
     ctx.step("GitHub's account is signed in in this browser; the folder's menu offers Connect to GitHub…");
     await fake.signIn(u, sid);
-    assert.deepEqual(await openFolder(u, s, F.folderId), { available: true, web: fake.origin }, "sync is on for the superadmin, and GitHub's address is the fake's");
+    assert.deepEqual(await openFolder(u, s, F.folderId), { available: true, web: fake.origin, app: stackAppSlug(target) }, "sync is on for the superadmin, and GitHub's address is the fake's");
     const { menu, labels } = await folderMenu(u, name, CONNECT_ITEM);
     assert.ok(labels.includes(CONNECT_ITEM), `the owner's menu offers ${CONNECT_ITEM}: ${JSON.stringify(labels)}`);
     await menu.getByRole("menuitem", { name: CONNECT_ITEM, exact: true }).click();
@@ -358,7 +364,7 @@ scenario("A43.2 an account that isn't a superadmin is told sync is off and is of
   const F = await createFolder(s.http, { name, ownerEmail: owner.email, timeoutMs: 150 * SECOND });
   precondition(F.status === 200 && F.folderId, `create the folder: ${F.status}`);
   ctx.step("GET /github answers no for this account, and the folder's menu has no GitHub item");
-  assert.deepEqual(await openFolder(u, s, F.folderId), { available: false, web: githubFake(target).origin }, "sync is off for an account the flag does not let in, and GitHub's address is still the fake's");
+  assert.deepEqual(await openFolder(u, s, F.folderId), { available: false, web: githubFake(target).origin, app: stackAppSlug(target) }, "sync is off for an account the flag does not let in, and GitHub's address is still the fake's");
   const { labels } = await folderMenu(u, name);
   assert.ok(labels.includes("Rename…"), `the menu is the owner's: ${JSON.stringify(labels)}`);
   assert.deepEqual(labels.filter((l) => /GitHub/.test(l)), [], `no GitHub item: ${JSON.stringify(labels)}`);
@@ -372,7 +378,7 @@ scenario("A43.2 with sync open to every folder owner, an account that isn't a su
   const F = await createFolder(s.http, { name, ownerEmail: owner.email, timeoutMs: 150 * SECOND });
   precondition(F.status === 200 && F.folderId, `create the folder: ${F.status}`);
   ctx.step("GET /github answers yes for this account, and the folder's menu offers Connect to GitHub…");
-  assert.deepEqual(await openFolder(u, s, F.folderId), { available: true, web: githubFake(target).origin }, "sync is on for every signed-in account when the flag is everyone, and GitHub's address is the fake's");
+  assert.deepEqual(await openFolder(u, s, F.folderId), { available: true, web: githubFake(target).origin, app: stackAppSlug(target) }, "sync is on for every signed-in account when the flag is everyone, and GitHub's address is the fake's");
   const { labels } = await folderMenu(u, name);
   assert.ok(labels.includes("Rename…"), `the menu is the owner's: ${JSON.stringify(labels)}`);
   assert.deepEqual(labels.filter((l) => /GitHub/.test(l)), [CONNECT_ITEM], `the one GitHub item is Connect: ${JSON.stringify(labels)}`);
@@ -397,7 +403,7 @@ scenario("A43.3 a flow one account started is never finished by another: B, a su
     precondition(shared.status === 200, `share the folder with B: ${shared.status}`);
 
     ctx.step("A starts a flow, and stops at GitHub's sign-in: no GitHub account is signed in in A's browser");
-    assert.deepEqual(await openFolder(a.u, a.s, F.folderId), { available: true, web: fake.origin });
+    assert.deepEqual(await openFolder(a.u, a.s, F.folderId), { available: true, web: fake.origin, app: stackAppSlug(target) });
     const { menu } = await folderMenu(a.u, name);
     await menu.getByRole("menuitem", { name: CONNECT_ITEM, exact: true }).click();
     await dialogOf(a.u, connectTitle(name)).getByRole("button", { name: "Continue on GitHub", exact: true }).click();
