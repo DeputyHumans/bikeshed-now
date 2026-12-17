@@ -9,7 +9,7 @@ People choosing a design for a station, a club or anything volunteers keep going
 
 ## What each file is for
 
-Start with `poster.html`: it is the author's own page made in this design, and every piece on it is a folder you can copy. Link `_design/design.css` first, then the piece's own stylesheet, and keep `assets/` beside `components/`.
+Start with `poster.html`: it is the author's own page made in this design, and every piece on it is a folder you can copy. Link `_design/design.css` first, then the piece's own stylesheet, and keep `assets/`, `graphics/` and `logo/` beside `components/`.
 
 - `poster.html`: the whole system in use, for an invented station. `assets/poster.css` lays out that page alone; take the components, not this.
 - `components/navigation/`: the button, and the strip behind the page. `menu.html` is the markup, `menu.css` everything it needs to open and close, `menu.js` an optional extra that keeps the Tab key inside, moves along the places with the arrows, closes it after a link on the same page and gives the keyboard back. Put the whole page in one element with the class `desk-page`, and put the button and then the menu before it, first inside `body`, so a keyboard meets them before the page. Give the popover and its buttons the same id. Use three groups of two to four places, set `--places` on each to how many it has, and `--desk-rows` on `:root` to the most any of them has; how far the page moves follows from that. Nothing inside `desk-page` can stay fixed to the window while the menu is open. Leave the top-right corner of the page clear, 180 by 80 px.

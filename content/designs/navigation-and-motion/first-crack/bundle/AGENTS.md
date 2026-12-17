@@ -9,7 +9,7 @@ People choosing a design for a roaster, a café or anything that is cooked in ba
 
 ## What each file is for
 
-Start with `poster.html`: it is the author's own page made in this design, and every piece on it is a folder you can copy. Link `_design/design.css` first, then the piece's own stylesheet, and keep `assets/` beside `components/`.
+Start with `poster.html`: it is the author's own page made in this design, and every piece on it is a folder you can copy. Link `_design/design.css` first, then the piece's own stylesheet, and keep `assets/` and `graphics/` beside `components/`.
 
 - `poster.html`: the whole system in use, for an invented roastery. `assets/poster.css` lays out that page alone; take the components, not this.
 - `components/navigation/`: the pill and the card that slides out from behind it, beans first. `menu.html` is the markup, `menu.css` everything it needs to open and close, `menu.js` an optional extra that keeps the Tab key inside, moves along the places with the arrows, closes it after a link on the same page and gives the keyboard back. Put the pill and then the menu first inside `body`, so a keyboard meets them before the page; give the popover and its buttons the same id, list three to five places, and give each one a bean, in the order they roast. The row is measured for lines 76 px tall: a place on two lines needs `--line` changed with it. Leave the top-left corner of the page clear, 208 by 84 px.

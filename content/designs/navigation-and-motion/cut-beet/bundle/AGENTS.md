@@ -9,7 +9,7 @@ People choosing a design for a co-op's, a grocer's or a farm share's paperwork o
 
 ## What each file is for
 
-Start with `poster.html`: it is the author's own page made in this design, and every piece on it is a folder you can copy. Link `_design/design.css` first, then the piece's own stylesheet, and keep `assets/` beside `components/`.
+Start with `poster.html`: it is the author's own page made in this design, and every piece on it is a folder you can copy. Link `_design/design.css` first, then the piece's own stylesheet, and keep `assets/`, `graphics/` and `logo/` beside `components/`.
 
 - `poster.html`: the whole system in use, for an invented co-op. `assets/poster.css` lays out that page alone; take the components, not this.
 - `components/navigation/`: the pill and the card that grows out of it. `menu.html` is the markup, `menu.css` everything it needs to open and close, `menu.js` an optional extra that keeps the Tab key inside, moves along the places with the arrows, closes it after a link on the same page and lets a finger pull the card down. Keep the bar and the menu directly inside `body`, give a place that is food its slice and any other place `is-plain`, give the popover and its buttons the same id, and leave 108 px clear at the foot of the page. `--foot-end` moves both off the middle of a wide screen.
