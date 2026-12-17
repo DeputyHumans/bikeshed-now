@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Where a ⋮ menu opens, below its trigger or above it at the bottom of the window, and how it drills into a submenu (SPEC §7, §13, ADR 0057).
 
-import { fireEvent, render } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Menu, menuPosition, tidySeparators, type MenuEntry } from "./Menu";
 
 /** The window the menu was reported cropped in, and a document card's menu. */
@@ -117,6 +117,55 @@ describe("Menu", () => {
     expect(queryByRole("menu")).toBeTruthy();
     fireEvent.click(container.querySelector(".menu-backdrop") as HTMLElement);
     expect(queryByRole("menu")).toBeNull();
+  });
+
+  describe("a press in the document, which lands in a frame the page never hears", () => {
+    let frame: HTMLIFrameElement;
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+      frame = document.createElement("iframe");
+      document.body.append(frame);
+    });
+    afterEach(() => {
+      frame.remove();
+      vi.useRealTimers();
+    });
+
+    function opened() {
+      const view = render(
+        <Menu label="Menu" entries={[{ id: "a", label: "A" }]} trigger={(props) => <button {...props}>Open</button>} />,
+      );
+      fireEvent.click(view.getByRole("button", { name: "Open" }));
+      expect(view.queryByRole("menu")).toBeTruthy();
+      return view;
+    }
+    const settle = () => act(() => vi.runAllTimers());
+
+    it("closes the menu: the focus goes to the frame, then the window says it lost it (Chrome, Safari)", () => {
+      const { queryByRole } = opened();
+      frame.focus();
+      expect(document.activeElement).toBe(frame);
+      fireEvent.blur(window);
+      settle();
+      expect(queryByRole("menu")).toBeNull();
+      expect(document.activeElement).toBe(frame);
+    });
+
+    it("closes the menu: the window says it lost the focus before the frame has it (Firefox)", () => {
+      const { queryByRole } = opened();
+      fireEvent.blur(window);
+      frame.focus();
+      settle();
+      expect(queryByRole("menu")).toBeNull();
+    });
+
+    it("leaves the menu open when the person goes to another window, where no frame has the focus", () => {
+      const { queryByRole } = opened();
+      fireEvent.blur(window);
+      settle();
+      expect(queryByRole("menu")).toBeTruthy();
+    });
   });
 
   /** A document card's menu, its trigger 10px from the bottom of the window. */

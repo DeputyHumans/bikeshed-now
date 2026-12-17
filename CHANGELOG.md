@@ -34,6 +34,8 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 
 - **A design whose `fonts.css` uses one font file for two faces opens.** Its file was listed twice in the version, and a version that lists a file twice is refused whole when it is read, so every page of the design answered 404. The file is now written once and both faces are kept.
 
+- **A menu closes when you click in the document.** With a mouse, a menu open over a document stayed open until you chose an item or pressed its button again, because a click in the document never reaches the app around it. It now closes on that click, as it already did on a touch screen.
+
 ## 0.57.0 — 2026-12-15
 
 ### Added

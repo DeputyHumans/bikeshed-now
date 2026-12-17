@@ -227,10 +227,23 @@ export function Menu({
       if (window.scrollX !== from.x || window.scrollY !== from.y) setOpen(false);
     };
     window.addEventListener("scroll", onScroll);
+    // A press in the document lands in its frame, whose events never reach this page, and in Safari could not be listened for there
+    // either. What the page does see is the focus leaving for the frame. Firefox moves it only after the blur, so it is read a moment
+    // later; going to another window or tab leaves it where it was, and the menu open.
+    let reading: number | undefined;
+    const onBlur = () => {
+      window.clearTimeout(reading);
+      reading = window.setTimeout(() => {
+        if (document.activeElement instanceof HTMLIFrameElement) setOpen(false);
+      });
+    };
+    window.addEventListener("blur", onBlur);
     return () => {
+      window.clearTimeout(reading);
       document.removeEventListener("mousedown", onDown);
       document.removeEventListener("keydown", onKey);
       window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("blur", onBlur);
     };
   }, [open, fixed]);
 
