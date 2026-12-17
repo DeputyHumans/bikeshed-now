@@ -89,6 +89,16 @@ export function menuPosition(
 }
 
 /**
+ * The window less its scrollbars, and less the strip the stylesheet reserves for the vertical one (`scrollbar-gutter`). Chrome leaves
+ * that strip out of the root's `clientWidth` only while the page has a scrollbar in it, and always out of the root's own box. A menu
+ * reaching into it made the page wider than its window, so the page slid sideways under the menu, and the slide closed the menu.
+ */
+function viewSize(): { width: number; height: number } {
+  const root = document.documentElement;
+  return { width: Math.min(root.clientWidth, root.offsetWidth || root.clientWidth), height: root.clientHeight };
+}
+
+/**
  * What to add to a place in the window to get `menu.style.top` and `left`.
  *
  * The document's scroll, unless the menu sits in something positioned, which it
@@ -149,9 +159,7 @@ export function Menu({
     menu.style.left = "0px";
     const { top, left } = menuPosition(
       rect,
-      // The window less its scrollbars: the stylesheet reserves the vertical
-      // one's gutter, and the window's own width counts it.
-      { width: document.documentElement.clientWidth, height: document.documentElement.clientHeight },
+      viewSize(),
       // jsdom measures nothing; the stylesheet's min-width makes it about 200.
       { width: menu.offsetWidth || 200, height: menu.offsetHeight },
       fixed ? { x: 0, y: 0 } : originOf(menu),

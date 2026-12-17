@@ -82,6 +82,23 @@ describe("Menu", () => {
     host.remove();
   });
 
+  it("keeps clear of the strip the page reserves for a scrollbar it does not show, or the page slides and closes it", () => {
+    // Chrome with a 15px scrollbar, a page too short to scroll: the root's clientWidth counts the strip, the root's own box does not.
+    const root = document.documentElement;
+    vi.spyOn(root, "clientWidth", "get").mockReturnValue(1280);
+    vi.spyOn(root, "clientHeight", "get").mockReturnValue(720);
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function (this: HTMLElement) {
+      return this === root ? 1265 : this.classList.contains("menu") ? 209 : 0;
+    });
+    const { getByRole } = render(
+      <Menu label="Menu" entries={[{ id: "a", label: "A" }]} trigger={(props) => <button {...props}>Open</button>} />,
+    );
+    const trigger = getByRole("button", { name: "Open" });
+    vi.spyOn(trigger, "getBoundingClientRect").mockReturnValue(new DOMRect(1230, 8, 34, 34));
+    fireEvent.click(trigger);
+    expect(getByRole("menu").style.left).toBe(`${1265 - 209 - 8}px`);
+  });
+
   it("marks the one chosen of a set as a ticked radio item, and leaves an ordinary item an ordinary one (ADR 0050)", () => {
     const { getByRole, container } = render(
       <Menu
