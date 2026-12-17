@@ -1,0 +1,17 @@
+{
+  "$comment": "SPDX-License-Identifier: Apache-2.0",
+  "business": "Late Bus Records",
+  "tagline": "A small record label in Duluth, with four bands and 13 releases.",
+  "headline": "Past Our Stop is out on February 5, on clear orange",
+  "paragraph": "The Umbrella Office made their second LP in nine nights, in the lost-and-found room of a bus station, after the last bus had gone. It has eight songs on two sides and runs for 38 minutes. We pressed 500 copies, and we mail on Mondays.",
+  "quote": "We put it out because we could not stop playing it, and then we wrote to the pressing plant.",
+  "figure": "$39",
+  "figureLabel": "Two records and the shipping",
+  "cta": "Hear side one",
+  "items": [
+    { "label": "Past Our Stop, LP, clear orange", "amount": "$24" },
+    { "label": "Two Coats, 7-inch", "amount": "$9" },
+    { "label": "Shipping, both in one box", "amount": "$6" }
+  ],
+  "total": "$39"
+}

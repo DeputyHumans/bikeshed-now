@@ -1,0 +1,37 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Run-Out's menu on a page of its own: copy the button and the nav to the top of body, put your page in bin-page after them, and take menu.css, menu.js and graphics/run-out-on-wax.svg. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Menu</title>
+<link rel="stylesheet" href="../../_design/design.css">
+<link rel="stylesheet" href="menu.css">
+<style>
+  body { box-sizing: border-box; margin: 0; padding: 0; background: var(--color-surface); color: var(--color-on-surface); font: var(--type-body-md); }
+  h1, h2, h3 { text-wrap: balance; }
+  p { text-wrap: pretty; }
+</style>
+</head>
+<body>
+<div class="bin-bar">
+  <button class="bin-button" type="button" popovertarget="menu"><span class="bin-mark" aria-hidden="true"></span> <span class="bin-word">Menu</span></button>
+</div>
+
+<nav class="bin" id="menu" popover aria-label="Menu">
+  <button class="bin-button" type="button" popovertarget="menu" popovertargetaction="hide"><span class="bin-mark" aria-hidden="true"></span> <span class="bin-word">Close</span></button>
+  <ul class="bin-rack">
+    <li class="bin-divider"><a href="#out-now"><b>Out now</b> <span>The newest record, and where to hear it</span></a></li>
+    <li class="bin-divider"><a href="#artists"><b>Artists</b> <span>Everybody we have put out</span></a></li>
+    <li class="bin-divider"><a href="#catalogue"><b>Catalogue</b> <span>Every release, first to last</span></a></li>
+    <li class="bin-divider"><a href="#shops"><b>Shops</b> <span>Who stocks us, town by town</span></a></li>
+  </ul>
+</nav>
+
+<main class="bin-page" style="box-sizing: border-box; min-height: 100vh; padding: 96px 32px 32px">
+  <p>Choose the button, then press Escape.</p>
+</main>
+<script src="menu.js"></script>
+</body>
+</html>

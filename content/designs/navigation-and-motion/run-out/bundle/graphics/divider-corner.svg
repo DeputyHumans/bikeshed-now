@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1600" width="1600" height="1600">
+  <!-- SPDX-License-Identifier: Apache-2.0
+     Run-Out's pattern: a record standing behind one record-bin divider, at a cover's top-right corner. Both are inside the last 208 px
+     of the 1600 px tile and its first 168, clear of the title on a slide and on a wide page. Drawn by tools/render-run-out.py. -->
+  <circle cx="1468" cy="70" r="62" fill="#f2a3c9"/><circle cx="1468" cy="70" r="43" fill="none" stroke="#3a0533" stroke-width="5"/><circle cx="1468" cy="70" r="8" fill="#3a0533"/><path d="M1479.6 63.4Q1479.3 61.6 1481.1 61.3L1495.3 59.1Q1497.1 58.8 1497.5 57.1L1501.5 39.6Q1501.9 37.8 1503.6 37.5L1557.4 29.0Q1559.1 28.7 1560.1 30.3L1569.2 45.7Q1570.2 47.2 1571.9 47.0L1617.8 39.7Q1619.6 39.4 1619.8 41.2L1635.5 140.4Q1635.8 142.1 1634.0 142.4L1497.4 164.1Q1495.6 164.3 1495.3 162.6Z" fill="#c9b2ff" stroke="#3a0533" stroke-width="10" paint-order="stroke"/>
+</svg>

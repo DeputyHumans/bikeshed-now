@@ -1,0 +1,103 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Run-Out's release page: the facts, then each side of the record seen from above, with its songs beside it. A song's band on
+   the record is as wide as the song is long, and its line in the list starts level with it. Where short songs would crowd their
+   names, the line moves down as far as its name needs and a short slanted line joins it to its band.
+   Link _design/design.css before this file. On a side, set --minutes to how long it runs and --song-2, --song-3 and so on to the
+   minute each song after the first starts at, as decimals. On release-sides set --longest to the length of the longer side: both
+   are drawn to that scale, and the shorter one gets the wider run-out, as it would on the record. Up to ten songs a side. */
+
+/* --line is the ornament's orange, dark enough to follow on a pale page; by night the record's own */
+.release { --line: #e2611a; container: release / inline-size; color: var(--color-on-surface); font: var(--type-body-md); }
+.release :is(h1, h2, h3, h4, p, dl, dd, ol) { margin: 0; padding: 0; }
+/* The facts stand over the two sides below them: one over each picture and one over each list */
+.release { --gap: var(--spacing-lg); }
+.release-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: var(--spacing-md) var(--spacing-lg); }
+.release-title { font: var(--type-display-lg); font-size: clamp(52px, 9.4cqi, 104px); line-height: 0.94; letter-spacing: var(--tracking-display-lg); text-wrap: balance; }
+/* What a reader does next: hear it, or buy it */
+.release-do { display: flex; flex-wrap: wrap; align-items: center; gap: 8px var(--spacing-md); }
+.release-do a { display: inline-flex; align-items: center; box-sizing: border-box; min-height: 48px; color: var(--color-primary); font: var(--type-label-lg); text-underline-offset: 4px; }
+.release-do a.is-buy { padding: 0 24px; border-radius: var(--radius-full); background: var(--color-primary); color: var(--color-on-primary); text-decoration: none; }
+.release-do a.is-buy:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px; }
+.release-by { margin-top: 4px !important; font: var(--type-title-lg); }
+.release-facts { --half: calc((100cqi - var(--gap)) / 2); --first: calc(0.44 * var(--half) + 34px); display: grid; grid-template-columns: var(--first) calc(var(--half) - var(--first) + var(--gap)) var(--first) minmax(0, 1fr); grid-column: 1 / -1; padding: 12px 0 !important; border-block: var(--rule-weight) var(--rule-style) var(--color-on-surface); }
+.release-facts dt { color: var(--color-on-surface-variant); font: var(--type-body-sm); }
+.release-facts dd { font: var(--type-title-md); }
+.release-sides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--spacing-xl) var(--gap); margin-top: var(--spacing-lg); }
+
+/* A side. Its picture shows 11 cm of the record, from 15.2 cm out to 4.2, and everything is measured from that: --per is a
+   minute of music, --rim where the first song starts, --row the least a line needs, which is a name of two lines. Every --at is
+   where a line starts: level with its band, or under the line before it. A side of seven songs or more is drawn larger */
+.side { --tall: 540px; --disc: 44cqi; --lead: 20px; --row: 64px; --cm: calc(var(--tall) / 11); --rim: calc(0.65 * var(--cm)); --per: calc(7.6 * var(--cm) / var(--longest, var(--minutes))); container: side / inline-size; position: relative; box-sizing: border-box; min-width: 0; min-height: calc(40px + var(--tall)); overflow: hidden; overflow: clip; }
+.release-sides:has(li:nth-child(7)) .side { --tall: 700px; }
+.side :is(h2, h4, ol, .side-etched) {
+  --at-1: var(--rim);
+  --at-2: max(var(--rim) + var(--per) * var(--song-2, var(--minutes)), var(--at-1) + var(--row));
+  --at-3: max(var(--rim) + var(--per) * var(--song-3, var(--minutes)), var(--at-2) + var(--row));
+  --at-4: max(var(--rim) + var(--per) * var(--song-4, var(--minutes)), var(--at-3) + var(--row));
+  --at-5: max(var(--rim) + var(--per) * var(--song-5, var(--minutes)), var(--at-4) + var(--row));
+  --at-6: max(var(--rim) + var(--per) * var(--song-6, var(--minutes)), var(--at-5) + var(--row));
+  --at-7: max(var(--rim) + var(--per) * var(--song-7, var(--minutes)), var(--at-6) + var(--row));
+  --at-8: max(var(--rim) + var(--per) * var(--song-8, var(--minutes)), var(--at-7) + var(--row));
+  --at-9: max(var(--rim) + var(--per) * var(--song-9, var(--minutes)), var(--at-8) + var(--row));
+  --at-10: max(var(--rim) + var(--per) * var(--song-10, var(--minutes)), var(--at-9) + var(--row));
+  --at-11: max(var(--rim) + var(--per) * var(--song-11, var(--minutes)), var(--at-10) + var(--row));
+}
+.side-name { display: flex; align-items: baseline; justify-content: space-between; height: 40px; padding-left: calc(var(--disc) + var(--lead) + 14px) !important; font: var(--type-headline-sm); }
+.side-name time { font: var(--type-body-md); font-variant-numeric: tabular-nums; }
+.side-disc { position: absolute; top: 40px; left: 0; width: var(--disc); height: var(--tall); object-fit: cover; object-position: 100% 0; }
+.side-songs { padding-top: var(--rim) !important; list-style: none; }
+.side-songs li { --from: 0; --to: var(--song-2, var(--minutes)); --here: var(--at-1); --next: var(--at-2); display: flex; align-items: baseline; justify-content: space-between; gap: 12px; box-sizing: border-box; height: calc(var(--next) - var(--here)); margin-left: calc(var(--disc) + var(--lead)); padding: 8px 0 0 14px; border-top: 2px solid var(--line); }
+.side-songs li:nth-child(2) { --from: var(--song-2); --to: var(--song-3, var(--minutes)); --here: var(--at-2); --next: var(--at-3); }
+.side-songs li:nth-child(3) { --from: var(--song-3); --to: var(--song-4, var(--minutes)); --here: var(--at-3); --next: var(--at-4); }
+.side-songs li:nth-child(4) { --from: var(--song-4); --to: var(--song-5, var(--minutes)); --here: var(--at-4); --next: var(--at-5); }
+.side-songs li:nth-child(5) { --from: var(--song-5); --to: var(--song-6, var(--minutes)); --here: var(--at-5); --next: var(--at-6); }
+.side-songs li:nth-child(6) { --from: var(--song-6); --to: var(--song-7, var(--minutes)); --here: var(--at-6); --next: var(--at-7); }
+.side-songs li:nth-child(7) { --from: var(--song-7); --to: var(--song-8, var(--minutes)); --here: var(--at-7); --next: var(--at-8); }
+.side-songs li:nth-child(8) { --from: var(--song-8); --to: var(--song-9, var(--minutes)); --here: var(--at-8); --next: var(--at-9); }
+.side-songs li:nth-child(9) { --from: var(--song-9); --to: var(--song-10, var(--minutes)); --here: var(--at-9); --next: var(--at-10); }
+.side-songs li:nth-child(10) { --from: var(--song-10); --to: var(--song-11, var(--minutes)); --here: var(--at-10); --next: var(--at-11); }
+.side-songs b { font: var(--type-title-lg); line-height: 1.12; text-wrap: balance; }
+.side-songs time { flex: none; font: var(--type-body-md); font-variant-numeric: tabular-nums; }
+/* Its band: a quarter of a ring from where it starts, going in, to where it ends. The line where it starts is the gap between two
+   songs, which is clear, so it is the colour of the page. Every other band is a shade deeper, to tell neighbours apart */
+.side-songs li::before { --r1: calc(14.55 * var(--cm) - var(--per) * var(--from)); --ink: rgb(122 22 0 / 0.34); content: ""; position: absolute; top: calc(40px + 15.2 * var(--cm) - var(--r1)); left: calc(var(--disc) - var(--r1)); box-sizing: border-box; width: var(--r1); height: var(--r1); border: 0 solid var(--ink); border-width: calc(var(--per) * (var(--to) - var(--from))) 0 0 calc(var(--per) * (var(--to) - var(--from))); border-top-left-radius: 100%; box-shadow: 0 0 0 2px var(--color-surface); forced-color-adjust: none; clip-path: inset(-2px 0 calc(4.2 * var(--cm)) calc(var(--r1) - var(--disc))); pointer-events: none; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.side-songs li:nth-child(even)::before { --ink: rgb(122 22 0 / 0.1); }
+/* A side that ends early has a wider run-out: smooth vinyl from its last song in to where the picture's own
+   begins, in the colour it has there. If side.webp is ever drawn again, match it again */
+.side-songs li:last-child b::before { --r1: calc(14.55 * var(--cm) - var(--per) * var(--minutes)); content: ""; position: absolute; top: calc(40px + 15.2 * var(--cm) - var(--r1)); left: calc(var(--disc) - var(--r1)); box-sizing: border-box; width: var(--r1); height: var(--r1); forced-color-adjust: none; border: 0 solid #fb9644; border-width: calc(var(--r1) - 6.93 * var(--cm)) 0 0 calc(var(--r1) - 6.93 * var(--cm)); border-top-left-radius: 100%; clip-path: inset(0 0 calc(4.2 * var(--cm)) calc(var(--r1) - var(--disc))); pointer-events: none; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+/* From the band to the line, level where they are level. The last song draws the one after it too, where the run-out starts */
+.side-songs li::after, .side-songs li:last-child b::after { --down: calc(var(--here) - var(--rim) - var(--per) * var(--from)); --thick: calc(2px + 0.06 * var(--down)); content: ""; position: absolute; top: calc(40px + var(--here) - var(--down)); left: var(--disc); width: var(--lead); height: calc(var(--down) + var(--thick)); forced-color-adjust: none; background: var(--line); clip-path: polygon(0 0, 100% calc(100% - 2 * var(--thick) + 2px), 100% calc(100% - var(--thick) + 2px), 0 var(--thick)); print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.side-songs li:last-child b::after { --here: var(--next); --from: var(--to); }
+@media (hover: hover) { .side-songs li:hover::before { --ink: rgb(255 240 221 / 0.5); } .side-songs li:hover b { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; } }
+/* After the last song: the run-out, and what somebody scratched in it */
+.side-etched { box-sizing: border-box; min-height: calc(2.75 * var(--cm)); margin-left: calc(var(--disc) + var(--lead)) !important; padding: 8px 0 0 14px !important; border-top: 2px solid var(--line); color: var(--color-on-surface-variant); font: var(--type-body-sm); text-wrap: pretty; }
+.side-etched b { display: block; color: var(--color-on-surface); font: var(--type-title-md); }
+
+@container release (max-width: 1040px) { .side { --disc: 40cqi; --row: 56px; } .side-songs b { font: var(--type-title-md); line-height: 1.18; } }
+/* Too narrow for four facts in a row: two over each side */
+@container release (max-width: 760px) { .side { --disc: 38cqi; } .release-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px var(--gap); } }
+/* A small tablet or a phone: one side under the other, and the facts in the same two columns as the songs. Paper keeps them
+   side by side, because the two of them share a sheet */
+@media screen {
+  @container release (max-width: 760px) {
+    .release-facts { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+    .release-facts div { display: grid; grid-template-columns: calc(38cqi + 34px) minmax(0, 1fr); align-items: baseline; }
+    .release-sides { grid-template-columns: minmax(0, 1fr); gap: var(--spacing-lg); }
+  }
+  @container release (max-width: 560px) {
+    .release-head { grid-template-columns: minmax(0, 1fr); }
+    .release-do { justify-self: start; }
+  }
+}
+@container release (max-width: 330px) { .side { --disc: 32cqi; --lead: 16px; } .side-songs li { padding-left: 10px; gap: 8px; } .side-songs b { font: var(--type-title-sm); line-height: 1.25; } .side-songs time { font: var(--type-body-sm); } .side-etched { padding-left: 10px !important; } .side-name { padding-left: calc(var(--disc) + var(--lead) + 10px) !important; } .release-facts div { grid-template-columns: calc(32cqi + 26px) minmax(0, 1fr); } }
+/* On paper both sides and the facts share one Letter sheet, up to ten songs a side */
+@media print {
+  @page { size: letter; margin: 0.75in; }
+  .side, .release-sides:has(li:nth-child(7)) .side { --tall: 480px; --row: 39px; break-inside: avoid; }
+  .side-songs b { font: var(--type-title-sm) !important; line-height: 1.15 !important; }
+  .side-songs li { padding-top: 5px; }
+  .side-songs time { font: var(--type-body-sm); }
+  .release-do { display: none; }
+}
+@media (prefers-color-scheme: dark) { .release { --line: var(--color-wax); } }
+@media print { .release { --line: #e2611a; } }

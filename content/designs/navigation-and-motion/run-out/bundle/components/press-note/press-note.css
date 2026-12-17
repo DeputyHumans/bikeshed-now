@@ -1,0 +1,35 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Run-Out's press note: one Letter sheet that goes in the envelope with a record. When it is out, which song to play first, how
+   it was made and by whom, every song, the facts to check, and where to get the files. Link _design/design.css before this file. */
+
+.note { container: note / inline-size; box-sizing: border-box; max-width: 720px; padding: clamp(24px, 6vw, 56px); border-radius: var(--radius-sm); background: var(--surface-raised); color: var(--color-on-surface); box-shadow: var(--shadow-2); font: var(--type-body-md); }
+.note :is(h1, h2, h3, p, dl, dd) { margin: 0; }
+.note :is(p, dd) { text-wrap: pretty; }
+.note a { color: var(--color-primary); }
+.note-head { display: flex; align-items: center; justify-content: space-between; gap: var(--spacing-md); color: var(--color-on-surface-variant); font: var(--type-body-sm); }
+.note-mark { display: flex; align-items: center; gap: 12px; color: var(--color-on-surface); font: var(--type-title-md); }
+.note-mark img { flex: none; width: 44px; height: 44px; }
+.note-date { margin-top: var(--spacing-lg) !important; font: var(--type-title-md); color: var(--color-primary); }
+.note-title { margin-top: 4px !important; font: var(--type-headline-lg); letter-spacing: var(--tracking-headline-lg); text-wrap: balance; }
+/* The one thing in a box: what to play if there is time for one song */
+.note-first { margin: var(--spacing-md) 0 var(--spacing-lg) !important; padding: 14px 18px 16px; border-radius: var(--radius-sm); background: var(--color-wax); color: var(--color-on-wax); print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.note-first b { display: block; font: var(--type-title-lg); }
+.note-words { display: grid; grid-template-columns: minmax(0, 1fr) 168px; gap: var(--spacing-md) var(--spacing-lg); align-items: start; }
+.note-words p + p { margin-top: 12px; }
+.note-facts { border-top: var(--rule-weight) var(--rule-style) var(--color-on-surface); font: var(--type-body-sm); }
+.note-facts div { padding: 7px 0 8px; border-bottom: 1px solid var(--color-outline); }
+.note-facts dt { font: var(--type-label-md); }
+/* Every song and its length, a side to a column. */
+.note-songs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--spacing-sm) var(--spacing-lg); margin-top: var(--spacing-md); font: var(--type-body-sm); }
+.note-songs :is(h2, h3, h4) { margin: 0; font: var(--type-label-md); }
+.note-songs ol { margin: 0; padding: 0; list-style: none; }
+.note-songs li { display: flex; justify-content: space-between; gap: 12px; }
+.note-songs time { font-variant-numeric: tabular-nums; }
+/* The facts to check, three to a row under the whole sheet */
+.note-facts.is-wide { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: var(--spacing-md); column-gap: var(--spacing-md); }
+/* Where to get the files and whom to ask, under the two columns of songs, and larger than the facts, because they are what a reader comes back for */
+.note-call { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--spacing-lg); margin-top: var(--spacing-md) !important; }
+.note-call dt { font: var(--type-label-md); }
+.note-call dd a { font: var(--type-title-md); }
+@container note (max-width: 470px) { .note-head { align-items: flex-start; flex-direction: column; gap: 8px; } .note-words { grid-template-columns: minmax(0, 1fr); } .note-facts.is-wide { grid-template-columns: repeat(2, minmax(0, 1fr)); } .note-call { grid-template-columns: minmax(0, 1fr); row-gap: 10px; } }
+@media print { @page { size: letter; margin: 0.75in; } .note { max-width: none; padding: 0; border-radius: 0; box-shadow: none; background: none; } .note :is(.note-first, .note-facts div, .note-songs, .note-call) { break-inside: avoid; } }

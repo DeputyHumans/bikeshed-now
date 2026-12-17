@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       The sample mark for a dark ground: the divider in peach. -->
+  <path fill-rule="evenodd" d="M6.6 26.3A19.2 19.2 0 1 1 40.74 31.8H19.4L16.65 26.3ZM17.8 20.8a7.2 7.2 0 1 0 14.4 0a7.2 7.2 0 1 0 -14.4 0Z" fill="#ff8533"/>
+  <path fill-rule="evenodd" d="M20.1 20.8a4.9 4.9 0 1 0 9.8 0a4.9 4.9 0 1 0 -9.8 0ZM23.4 20.8a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0ZM2 46V30.9Q2 28.9 4 28.9H15L17.75 34.4H44Q46 34.4 46 36.4V46Z" fill="#ffdcbf"/>
+</svg>

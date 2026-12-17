@@ -1,0 +1,59 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Run-Out's release page on a page of its own: copy the article, with release.css and assets/side.webp. Inside a longer page its headings go down to the level that fits. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Release page</title>
+<link rel="stylesheet" href="../../_design/design.css">
+<link rel="stylesheet" href="release.css">
+<style>
+  body { box-sizing: border-box; margin: 0; padding: clamp(16px, 4vw, 32px); background: var(--color-surface); color: var(--color-on-surface); font: var(--type-body-md); }
+  h1, h2, h3 { text-wrap: balance; }
+  p { text-wrap: pretty; }
+  @media print { body { padding: 0; background: none; } }
+</style>
+</head>
+<body>
+<article class="release">
+  <header class="release-head">
+    <div>
+      <h1 class="release-title">Past Our Stop</h1>
+      <p class="release-by">The Umbrella Office</p>
+    </div>
+    <p class="release-do"><a class="is-buy" href="https://example.com/lbr-013">Buy the record, $24</a> <a href="https://example.com/lbr-013/side-one">Hear side one</a></p>
+    <dl class="release-facts">
+      <div><dt>Out</dt> <dd>Friday, February 5, 2027</dd></div>
+      <div><dt>Format</dt> <dd>LP, 12-inch, 33⅓&nbsp;rpm</dd></div>
+      <div><dt>Pressed</dt> <dd>500, on clear orange</dd></div>
+      <div><dt>Catalogue number</dt> <dd>LBR-013</dd></div>
+    </dl>
+  </header>
+  <div class="release-sides" style="--longest: 19.7">
+    <section class="side" style="--minutes: 19.7; --song-2: 4.97; --song-3: 8.92; --song-4: 12.77; --song-5: 16.2">
+      <h2 class="side-name">Side one <time datetime="PT19M42S">19:42</time></h2>
+      <img class="side-disc" src="../../assets/side.webp" alt="" width="1170" height="1430">
+      <ol class="side-songs">
+        <li><b>Every Red Light</b> <time datetime="PT4M58S">4:58</time></li>
+        <li><b>Cold Spoons</b> <time datetime="PT3M57S">3:57</time></li>
+        <li><b>Exact Change</b> <time datetime="PT3M51S">3:51</time></li>
+        <li><b>The Borrowed Ladder</b> <time datetime="PT3M26S">3:26</time></li>
+        <li><b>Snow Day Rules</b> <time datetime="PT3M30S">3:30</time></li>
+      </ol>
+      <p class="side-etched">Etched in the run-out <b>LBR-013-A Watch your step</b></p>
+    </section>
+    <section class="side" style="--minutes: 18.52; --song-2: 6.55; --song-3: 8.95">
+      <h2 class="side-name">Side two <time datetime="PT18M31S">18:31</time></h2>
+      <img class="side-disc" src="../../assets/side.webp" alt="" width="1170" height="1430">
+      <ol class="side-songs">
+        <li><b>Past Our Stop</b> <time datetime="PT6M33S">6:33</time></li>
+        <li><b>Two Coats</b> <time datetime="PT2M24S">2:24</time></li>
+        <li><b>Lights Off in the Hall</b> <time datetime="PT9M34S">9:34</time></li>
+      </ol>
+      <p class="side-etched">Etched in the run-out <b>LBR-013-B Go to bed</b></p>
+    </section>
+  </div>
+</article>
+</body>
+</html>

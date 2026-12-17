@@ -1,0 +1,107 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Run-Out's menu: the page steps back to the foot of the window, and the dividers of a record bin drop in in front of it,
+   tilted, and stand up. Each divider is a place, and its tab has the place's name on it, as in a shop. It opens on the
+   browser's own popover, so it needs no script; with menu.js the page itself shrinks, and without it the page stays its
+   own size and only its edges come in.
+   Link _design/design.css before this file. Put the whole page in one element with the class bin-page, after the menu. */
+
+/* Four of these are yours to set on :root. --bin-letters is the length of the longest name, and a short one lets the names be
+   larger. --bin-stand is how far down the window the dividers' feet are when they stand side by side. --bin-dark is the bin and
+   --bin-scale what the page shrinks to. The rest is worked out: --bin-side is 1 side by side and 0 one behind another. */
+:root { --bin-letters: 14; --bin-stand: max(min(470px, 78dvh), 62dvh); --bin-dark: #1a0119; --bin-scale: 0.82;
+  --bin-side: 0; --bin-places: 4; --bin-beat: 90ms; --bin-edge: 16px; --bin-foot: 100vh;
+  --bin-head: 76px;
+  --bin-step: min(94px, (100dvh - var(--bin-head) - 20px) / (var(--bin-places) + 0.63));
+  --bin-tab: calc(var(--bin-side) * 66px + (1 - var(--bin-side)) * min(58px, var(--bin-step) * 0.63));
+  --bin-low: calc(var(--bin-side) * var(--bin-stand) + (1 - var(--bin-side)) * (var(--bin-head) + var(--bin-step) * var(--bin-places) + var(--bin-tab)));
+  --bin-tall: min(150px, var(--bin-low) - 80px - var(--bin-tab));
+  --bin-rack: calc(var(--bin-tab) + var(--bin-side) * var(--bin-tall) + (1 - var(--bin-side)) * var(--bin-step) * var(--bin-places));
+  --bin-top: calc(var(--bin-low) - 6px - var(--bin-side) * (var(--bin-tall) - 30px));
+  --bin-drop: calc((1 - var(--bin-side)) * (var(--bin-top) - (1 - var(--bin-scale)) * 100dvh)); }
+:root:has(.bin-divider:nth-child(3):last-child) { --bin-places: 3; }
+:root:has(.bin-divider:nth-child(5)) { --bin-places: 5; --bin-beat: 72ms; }
+/* Side by side once each has 300 px, which is what a name of 14 letters needs */
+@media (min-width: 950px) and (min-height: 481px) { :root:not(:has(.bin-divider:nth-child(4))) { --bin-side: 1; } }
+@media (min-width: 1240px) and (min-height: 481px) { :root { --bin-edge: 24px; } :root:not(:has(.bin-divider:nth-child(5))) { --bin-side: 1; } }
+@media (min-width: 1530px) and (min-height: 481px) { :root { --bin-side: 1; } }
+/* Low and wide, a phone on its side: side by side again, low, and the names in the plain face */
+@media (max-height: 480px) { :root { --bin-stand: min(260px, 100dvh - 32px); --bin-tab: min(34px, var(--bin-step) * 0.63); } }
+/* Very low: they start right under the button and go down to the foot, so that each still has 44 px of its own */
+@media (max-height: 344px) { :root { --bin-head: 64px; --bin-step: min(94px, (100dvh - 72px) / (var(--bin-places) + 0.63)); } }
+@media (max-height: 480px) and (min-width: 521px) { :root:not(:has(.bin-divider:nth-child(5))) { --bin-side: 1; } }
+@media (max-height: 480px) and (min-width: 700px) { :root { --bin-side: 1; } }
+
+html:has(.bin) { background: var(--bin-dark); }
+/* Only the page itself is light, so nothing pale shows round it as it shrinks */
+html:has(.bin) body { background: none; }
+
+/* The page shrinks about the foot of the window, wherever it has been scrolled to: menu.js says where that is */
+.bin-page { position: relative; overflow-anchor: none; background: var(--color-surface); transform-origin: 50% var(--bin-foot); transition: scale 420ms cubic-bezier(0.5, 0, 0.3, 1), translate 420ms cubic-bezier(0.5, 0, 0.3, 1); }
+body:has(.bin.is-live:popover-open) .bin-page { scale: var(--bin-scale); translate: 0 var(--bin-drop); transition: scale 560ms cubic-bezier(0.3, 0, 0.15, 1), translate 560ms cubic-bezier(0.3, 0, 0.15, 1); }
+/* With no script the dividers stay down when a place on the page is chosen, so the place stops below their feet */
+html:has(.bin:popover-open:not(.is-live)) .bin-page [id] { scroll-margin-top: min(var(--bin-low) + 8px, 100dvh - 96px); }
+
+/* The button, and the one in the menu that lies exactly over it. Its dark edge tells it from white paper and orange alike */
+.bin-button { display: flex; align-items: center; gap: 10px; box-sizing: border-box; height: 44px; padding: 0 18px 0 12px; border: 0; border-radius: var(--radius-full); background: var(--color-wax); box-shadow: 0 0 0 2px var(--color-on-wax); color: var(--color-on-wax); font: var(--type-label-lg); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.bin-bar { position: fixed; z-index: 10; top: 16px; right: var(--bin-edge); }
+.bin > .bin-button { position: absolute; z-index: 2; top: 16px; right: var(--bin-edge); pointer-events: auto; }
+.bin-mark { width: 26px; height: 26px; background: url("../../graphics/run-out-on-wax.svg") center / contain no-repeat; }
+.bin-button:hover .bin-word { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.bin-button:focus-visible { outline: 3px solid var(--color-on-wax); outline-offset: -6px; }
+
+/* The menu fills the window. All of it but the dividers lets a click through, so a click beside them shuts it */
+/* Shut, it is still in the page and only hidden, so that every browser can show the dividers leaving */
+.bin { position: fixed; z-index: 20; inset: 0; display: block; visibility: hidden; box-sizing: border-box; width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; padding: 0; border: 0; overflow: hidden auto; background: none; color: var(--color-on-wax); pointer-events: none; perspective: 1100px; perspective-origin: 50% 30%; transition: visibility 0s 420ms, overlay 420ms allow-discrete; }
+.bin:popover-open { visibility: visible; transition: none; }
+.bin::backdrop { background: none; }
+/* Everything round the page goes dark: this box's edges are the page's own, a pixel and a half in, because an edge that is
+   shrinking lets a line of what is behind it through. Its shade reaches past the window */
+.bin::before { content: ""; position: absolute; inset: 1.5px 1.5px 0; box-shadow: 0 0 0 100vmax var(--bin-dark); transition: inset 420ms cubic-bezier(0.5, 0, 0.3, 1), border-radius 420ms; }
+.bin:popover-open::before { inset: calc(var(--bin-top) + 1.5px) 12px 0; border-radius: 28px 28px 0 0; transition: inset 560ms cubic-bezier(0.3, 0, 0.15, 1), border-radius 560ms; }
+.bin.is-live:popover-open::before { inset-inline: calc((1 - var(--bin-scale)) * 50% + 1.5px); }
+
+/* The rack the dividers stand in, and each one's place in it: across, or down. A divider is its tab and its card together */
+.bin-rack { position: absolute; top: calc(var(--bin-low) - var(--bin-rack)); height: var(--bin-rack); left: var(--bin-edge); right: var(--bin-edge); max-width: 1520px; margin: 0 auto; padding: 0; list-style: none; }
+.bin-divider { --n: 0; --tilt: -9deg; container-type: inline-size; position: absolute; left: calc(var(--bin-side) * var(--n) * (100% - 10px) / var(--bin-places)); top: calc((1 - var(--bin-side)) * var(--n) * var(--bin-step)); box-sizing: border-box; width: calc(100% - var(--bin-side) * (100% - 10px) * (1 - 1 / var(--bin-places))); height: calc(var(--bin-tab) + var(--bin-side) * var(--bin-tall) + (1 - var(--bin-side)) * var(--bin-step)); transform-origin: 50% 100%;
+  translate: 0 calc(-1 * var(--bin-low) - 90px); rotate: var(--tilt); transform: rotateX(-58deg); transition: translate 360ms cubic-bezier(0.5, 0, 0.7, 0.4), rotate 360ms ease-in, transform 360ms ease-in; }
+.bin-divider:nth-child(2) { --n: 1; --tilt: 7deg; }
+.bin-divider:nth-child(3) { --n: 2; --tilt: -6deg; }
+.bin-divider:nth-child(4) { --n: 3; --tilt: 8deg; }
+.bin-divider:nth-child(5) { --n: 4; }
+/* They land first and stand up after: the turn takes longer than the fall */
+.bin:popover-open .bin-divider { --fall: calc(var(--n) * var(--bin-beat)); translate: none; rotate: 0deg; transform: rotateX(0deg); transition: translate 480ms cubic-bezier(0.3, 0.5, 0.4, 1) var(--fall), rotate 700ms cubic-bezier(0.5, 0, 0.2, 1) var(--fall), transform 480ms cubic-bezier(0.3, 0.5, 0.4, 1) var(--fall); }
+/* The link is as large as both, and only the tab and the card can be pressed, not the empty corner beside the tab. The card
+   is drawn behind the words, and no two neighbours have their tabs in the same place */
+.bin-divider a { --card: var(--color-wax); position: relative; isolation: isolate; display: block; box-sizing: border-box; height: 100%; padding: calc(var(--bin-tab) + 7px + var(--bin-side) * 15px) 22px 0; color: var(--color-on-wax); font: var(--type-body-md); line-height: 1.4; text-decoration: none; transition: translate 160ms cubic-bezier(0.2, 0.7, 0.2, 1); }
+.bin-divider:nth-child(2) a { --card: var(--color-on-band); }
+.bin-divider:nth-child(3) a { --card: var(--color-rose); }
+.bin-divider:nth-child(4) a { --card: var(--color-lilac); }
+.bin-divider a::before { content: ""; position: absolute; z-index: -1; inset: var(--bin-tab) 0 0; border-radius: 4px; background: var(--card); box-shadow: var(--shadow-3); }
+.bin-divider :is(b, span), .bin-divider a::before { pointer-events: auto; }
+.bin-divider b { position: absolute; top: 0; left: 12px; display: flex; align-items: center; box-sizing: border-box; height: calc(var(--bin-tab) + 1px); padding: 5px 20px 0; background: var(--card); clip-path: polygon(0 100%, 13px 0, calc(100% - 13px) 0, 100% 100%); font: var(--type-display-lg); font-size: min(52px + var(--bin-side) * 12px, var(--bin-tab) - 2px, (100cqi - 64px) / (var(--bin-letters) * 0.432)); line-height: 1; white-space: nowrap; }
+.bin-divider:nth-child(even) b { left: auto; right: 12px; }
+.bin-divider:nth-child(3) b { left: 50%; transform: translateX(-50%); }
+.bin-divider span { display: block; max-width: 22em; text-wrap: pretty; }
+/* One behind another, a divider is as wide as the window, so the line goes where its tab is: at the right, or in the middle */
+.bin-divider:nth-child(n + 2) span { --over: calc((1 - var(--bin-side)) * 100%); position: relative; left: var(--over); width: fit-content; transform: translateX(calc(-1 * var(--over))); }
+.bin-divider:nth-child(3) span { --over: calc((1 - var(--bin-side)) * 50%); }
+.bin-divider:nth-child(5) span { --over: 0%; }
+.bin-divider a:is(:hover, :focus-visible) { translate: 0 calc(-5px - var(--bin-side) * 11px); }
+/* The ring is drawn on the card, inside its edge; the outline itself only shows where the reader's own colours are forced */
+.bin-divider a:focus-visible { outline: 3px solid transparent; outline-offset: -1px; }
+.bin-divider a:focus-visible::before { --in: calc(5px + var(--bin-side) * 3px); box-shadow: var(--shadow-3), inset 0 0 0 var(--in) var(--card), inset 0 0 0 calc(var(--in) + 3px) var(--color-on-wax); }
+
+@media (min-width: 1240px) and (min-height: 481px) { .bin-divider a { font: var(--type-body-lg); line-height: 1.3; } }
+@media (max-width: 620px) { .bin-divider span { display: none; } }
+@media (max-height: 480px) {
+  .bin-divider a { padding: calc(var(--bin-tab) + 2px + var(--bin-side) * 12px) 16px 0; font: var(--type-body-sm); line-height: 1.35; }
+  .bin-divider b { left: 6px; padding: 2px 12px 0; font: var(--type-title-lg); font-size: min(21px, (100cqi - 38px) / (var(--bin-letters) * 0.54)); line-height: 1; clip-path: polygon(0 100%, 8px 0, calc(100% - 8px) 0, 100% 100%); }
+  .bin-divider:nth-child(even) b { right: 6px; }
+}
+@media (max-height: 480px) and (min-width: 521px) { .bin-divider span { display: block; } }
+@media (max-height: 400px) and (max-width: 760px) { .bin-divider span { display: none; } }
+@media (prefers-reduced-motion: reduce) { .bin-page, body:has(.bin.is-live:popover-open) .bin-page, .bin, .bin::before, .bin:popover-open::before, .bin-divider, .bin:popover-open .bin-divider, .bin-divider a { transition: none; } }
+@media print { .bin-bar, .bin { display: none; } html:has(.bin) { background: none; } }
+/* The script gives a chosen place the keyboard, so that Tab goes on from there. It is not a button, so it gets no ring. */
+.bin-page [tabindex="-1"]:focus { outline: none; box-shadow: none; }
+@media (forced-colors: active) { .bin-divider a::before, .bin-divider b { border: 1px solid; } }

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       The mark of Late Bus Records, the invented label on the poster: the last bus of the night, its windows lit, on two records. It is theirs: leave it out of your own papers. -->
+  <path d="M9 6H39A7 7 0 0 1 46 13V30.200A9.800 9.800 0 0 0 25.900 34H22.100A9.800 9.800 0 0 0 2 30.200V13A7 7 0 0 1 9 6ZM7 12V22H16.400V12ZM19.300 12V22H28.700V12ZM31.600 12V22H41V12Z" fill="#cf4f12" fill-rule="evenodd"/>
+  <path d="M7 12H16.400V22H7ZM19.300 12H28.700V22H19.300ZM31.600 12H41V22H31.600Z" fill="#ffdcbf"/>
+  <path d="M12 26.200A7.800 7.800 0 1 1 12 41.800 7.800 7.800 0 0 1 12 26.200ZM36 26.200A7.800 7.800 0 1 1 36 41.800 7.800 7.800 0 0 1 36 26.200Z" fill="#cf4f12"/>
+  <circle cx="12" cy="34" r="2.400" fill="#ffdcbf"/><circle cx="36" cy="34" r="2.400" fill="#ffdcbf"/>
+</svg>

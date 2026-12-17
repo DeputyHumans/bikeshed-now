@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 22" width="300" height="22">
+  <!-- SPDX-License-Identifier: Apache-2.0
+     Run-Out's ornament: one side of a record pulled out straight. Five songs, each as long as it lasts, then the run-out, which goes
+     on to the label by itself. One orange, which holds on a dark cover and on the page. Drawn by tools/render-run-out.py. -->
+  <path d="M1.5 5h54.3M1.5 11h54.3M1.5 17h54.3M60.8 5h42.8M60.8 11h42.8M60.8 17h42.8M108.6 5h41.7M108.6 11h41.7M108.6 17h41.7M155.3 5h37.2M155.3 11h37.2M155.3 17h37.2M197.5 5h38.0M197.5 11h38.0M197.5 17h38.0M240.5 11H278.5" fill="none" stroke="#e2611a" stroke-width="3"/><circle cx="289" cy="11" r="8.5" fill="none" stroke="#e2611a" stroke-width="3"/><circle cx="289" cy="11" r="2.4" fill="#e2611a"/>
+</svg>

@@ -1,0 +1,56 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Run-Out's effects (SPEC §25):
+   - every cover is aubergine, darkest at its head and redder toward its foot, where the record lies (`--gradient-brand`,
+     `--gradient-accent`), the same by day and by night;
+   - a record behind one bin divider is in a cover's top-right corner (`--pattern`), and one side of a record, pulled out
+     straight, runs under a title (`--ornament`);
+   - a rule is two thin lines, as two grooves lie side by side (`--rule-weight`, `--rule-style`): 3 px is the least that
+     draws both and the gap between them;
+   - the desk under every sheet is mauve card, darker toward its near edge (`--gradient-surface`);
+   - one lamp above, so every shade falls straight down, at three heights: a card, a sheet of paper, and a divider that
+     stands (`--shadow-3`, the menu's dividers and the tour card);
+   - a section arrives a little small and comes up to its size, as the page does when the menu shuts. */
+
+:root {
+  --shadow-1: 0 1px 2px rgb(58 5 51 / 0.12), 0 3px 10px rgb(58 5 51 / 0.07);
+  --shadow-2: 0 1px 2px rgb(58 5 51 / 0.12), 0 8px 24px rgb(58 5 51 / 0.12);
+  --shadow-3: 0 2px 4px rgb(26 1 25 / 0.2), 0 12px 26px rgb(26 1 25 / 0.26);
+
+  --rule-weight: 3px;
+  --rule-style: double;
+  --display-case: none;
+  --initial-letter: normal;
+
+  --gradient-brand: linear-gradient(180deg, #2a0328 0%, #5d0550 100%);
+  --gradient-accent: linear-gradient(180deg, #2a0328 0%, #5d0550 100%);
+  --gradient-surface: linear-gradient(180deg, #f3e2ef 0%, #ead3e5 100%);
+  --surface-raised: #fffbfe;
+
+  --logo: url("logo/run-out.svg");
+  --logo-dark: url("graphics/run-out-dark.svg");
+  --logo-on-primary: url("graphics/run-out-dark.svg");
+  --pattern: url("graphics/divider-corner.svg");
+  --ornament: url("graphics/side-in-line.svg");
+
+  --motion-enter: bs-comes-up 420ms cubic-bezier(0.3, 0, 0.15, 1) both;
+  --motion-ambient: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --shadow-1: 0 1px 2px rgb(10 2 9 / 0.5), 0 3px 10px rgb(10 2 9 / 0.3);
+    --shadow-2: 0 1px 2px rgb(10 2 9 / 0.5), 0 8px 24px rgb(10 2 9 / 0.4);
+    --shadow-3: 0 2px 4px rgb(10 2 9 / 0.5), 0 12px 26px rgb(10 2 9 / 0.55);
+
+    --gradient-surface: linear-gradient(180deg, #2b1128 0%, #1c0a1a 100%);
+    --surface-raised: #30152c;
+
+    --logo: url("graphics/run-out-dark.svg");
+  }
+}
+
+/* A section comes up to its own size, about its foot, and stops */
+@keyframes bs-comes-up {
+  from { opacity: 0; transform: translateY(1.5%) scale(0.97); }
+  to { opacity: 1; transform: none; }
+}

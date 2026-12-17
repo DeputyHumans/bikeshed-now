@@ -1,0 +1,56 @@
+/* SPDX-License-Identifier: Apache-2.0
+ * Bikeshed Run-Out Display and Text, renamed subsets of Zen Tokyo Zoo and Inria Sans. OFL 1.1: see OFL.txt.
+ * Striped figures are hard to tell apart, so the display face has none: under its name, figures, sums and the points
+ * between them are the text face's bold. Its hyphen is two strokes, which reads as an equals sign, so the hyphen is the
+ * text face's as well. */
+
+@font-face {
+  font-family: "Bikeshed Run-Out Display";
+  src: url("run-out-display.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Run-Out Display";
+  src: url("run-out-text-bold.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  unicode-range: U+24-25, U+2B-2C, U+2E, U+30-3B, U+A2-A5, U+B0-B3, U+B9, U+BC-BE, U+D7, U+F7, U+2013, U+2074, U+20A0-20C0, U+2150-215E, U+2212, U+2215;
+}
+
+@font-face {
+  font-family: "Bikeshed Run-Out Display";
+  src: url("run-out-text.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  unicode-range: U+2D;
+}
+
+@font-face {
+  font-family: "Bikeshed Run-Out Text";
+  src: url("run-out-text.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Run-Out Text";
+  src: url("run-out-text-bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Run-Out Text";
+  src: url("run-out-text-italic.woff2") format("woff2");
+  font-weight: 400;
+  font-style: italic;
+}
+
+@font-face {
+  font-family: "Bikeshed Run-Out Text";
+  src: url("run-out-text-bold-italic.woff2") format("woff2");
+  font-weight: 700;
+  font-style: italic;
+}

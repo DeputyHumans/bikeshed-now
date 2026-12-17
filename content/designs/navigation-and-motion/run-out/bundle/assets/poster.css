@@ -1,0 +1,139 @@
+/* SPDX-License-Identifier: Apache-2.0
+   The layout of Run-Out's poster and nothing else: its cover, its parts and its foot. The components have stylesheets of
+   their own in components/. */
+
+body { margin: 0; overflow-x: clip; color: var(--color-on-surface); font: var(--type-body-md); -webkit-text-size-adjust: 100%; }
+h1, h2, h3 { margin: 0; text-wrap: balance; }
+p { margin: 0; text-wrap: pretty; }
+code { font: inherit; font-weight: 700; overflow-wrap: anywhere; }
+:focus-visible { outline: 3px solid var(--color-primary); outline-offset: 3px; }
+
+.button { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-height: 48px; padding: 0 24px; border: 0; border-radius: var(--radius-full); background: var(--color-primary); color: var(--color-on-primary); font: var(--type-label-lg); text-decoration: none; white-space: nowrap; cursor: pointer; }
+.button:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px; }
+
+/* The cover: the name, two small things under it, and the record as a horizon. --disc is how wide the record's picture is;
+   its rim is highest in the middle, 0.046 of that below the picture's top, and has fallen to 0.05 where the words end. --sky is how far down the picture starts, and the words have all of it and that much more. In a wide, short window the
+   name is as large as that leaves room for. */
+.cover { --tall: max(100svh, 470px); --disc: max(100vw, 900px, 135svh); --rim: 0.046; --show: min(0.29 * var(--disc), 0.247 * var(--disc) + (var(--tall) - 612px) * 0.4); --sky: calc(var(--tall) - var(--show)); --name: min(22.2vw, 0.45 * var(--tall)); position: relative; isolation: isolate; display: flex; flex-direction: column; justify-content: center; box-sizing: border-box; height: var(--tall); padding: max(28px, 0.15 * var(--name)) 56px calc(var(--show) - var(--rim) * var(--disc) + 14px); overflow: hidden; background: var(--gradient-brand); color: var(--color-on-band); }
+.cover-disc { position: absolute; z-index: -1; top: var(--sky); left: 50%; width: var(--disc); max-width: none; height: auto; transform: translateX(-50%); }
+/* With these two the box is the letters and no more: the capitals start at its top and stand on its foot, less 2 hundredths */
+.cover h1 { height: calc(0.82 * var(--name)); font: var(--type-display-lg); font-size: var(--name); line-height: 0.9; letter-spacing: -0.015em; text-align: center; white-space: nowrap; }
+.cover-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; margin-top: 18px; }
+.cover-lead { width: 13.6em; font: var(--type-body-lg); line-height: 1.32; text-wrap: balance; }
+/* Both stand under the ends of the name, the first under the stem of its R, which is 0.05 of the size in from its box. That
+   also keeps the button out of the corner the menu's is fixed in */
+@media (min-width: 701px) { .cover-row { box-sizing: border-box; width: max(540px, 3.52 * var(--name)); margin-inline: auto; padding-left: calc(0.05 * var(--name)); } }
+.cover .button { background: var(--color-on-band); color: var(--color-band); }
+.cover :focus-visible { outline-color: var(--color-on-band); }
+/* Open, the dividers stand on the record's horizon, past the words behind them, so that no line is cut in half */
+:root { --bin-letters: 8; --bin-stand: max(66dvh, 18dvh + 308px); }
+@media (max-height: 480px) { :root { --bin-stand: calc(18dvh + 182px); } }
+@media (max-height: 480px) and (min-width: 701px) { :root { --bin-stand: calc(18dvh + 262px); } }
+/* With no script the page keeps its size behind them, so its first line stands higher than when it has stepped back */
+@media (max-height: 480px) and (min-width: 521px) and (max-width: 700px) { :root:not(:has(.bin.is-live)) { --bin-stand: 230px; } }
+/* Wide enough for the whole record: where the words end, nearest the middle, its rim has begun to fall away */
+@media (min-aspect-ratio: 27/20) and (min-width: 701px) { .cover { --rim: 0.05; --name: min(max(0.278 * (100vw - 272px), 153px), 0.45 * var(--tall), 1.025 * (var(--sky) + var(--rim) * var(--disc) - 149px)); } .cover-lead { width: 18em; } }
+
+/* A part: the words, then the piece */
+.part { box-sizing: border-box; padding: clamp(64px, 8vw, 112px) max(24px, calc(50% - 560px)); }
+/* The face has no letters that hang below the line, so two lines of a heading can stand close */
+.part h2 { font: var(--type-display-lg); line-height: 0.88; letter-spacing: var(--tracking-display-lg); }
+.part-words > p { max-width: 32em; margin-top: var(--spacing-md); }
+.part-words.is-wide { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 8fr); gap: var(--spacing-md) clamp(40px, 6vw, 88px); align-items: start; }
+.part-words.is-wide > p { margin-top: 2px; }
+.part-words > h2 + p { font: var(--type-body-lg); }
+.built { color: var(--color-on-surface-variant); font: var(--type-body-sm); }
+.part > .release { margin-top: var(--spacing-xl); }
+.part > .built { margin-top: var(--spacing-lg); }
+
+/* The press note on a wall of the record's own orange, the words beside it: what is on the sheet, in its order */
+.is-wax, .is-turned { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 8fr); gap: clamp(40px, 6vw, 88px); align-items: start; }
+.is-wax { background: var(--color-wall); color: var(--color-on-wall); print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.is-wax .built { color: inherit; }
+.is-wax :focus-visible { outline-color: var(--color-on-wall); }
+.is-wax .part-words ol { margin: var(--spacing-lg) 0 0; padding: 0; list-style: none; counter-reset: step; border-bottom: 1px solid currentColor; }
+.is-wax .part-words li { position: relative; padding: 13px 0 15px 1.7em; border-top: 1px solid currentColor; counter-increment: step; text-wrap: pretty; }
+.is-wax .part-words li::before { content: counter(step); position: absolute; left: 0; font-weight: 700; }
+.is-turned { grid-template-columns: minmax(0, 8fr) minmax(0, 5fr); }
+
+/* The menu 440 ms after it is opened: the page stepping back, and four dividers at four points of the fall */
+.is-dark { background: var(--gradient-brand); color: var(--color-on-band); print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.is-dark .built { color: inherit; }
+.is-dark .button { background: var(--color-on-band); color: var(--color-band); }
+.is-dark :focus-visible { outline-color: var(--color-on-band); }
+.tip { container-type: inline-size; position: relative; height: 420px; margin-top: var(--spacing-xl); overflow: hidden; border-radius: var(--radius-md); background: var(--bin-dark); color: var(--color-on-wax); }
+.tip-page { position: absolute; inset: 200px 7% 0; border-radius: 22px 22px 0 0; background: linear-gradient(#2a0328, #5d0550); }
+.tip-card { --card: var(--color-wax); position: absolute; top: 186px; left: 2.5%; box-sizing: border-box; width: 24.5%; height: 150px; border-radius: 4px; background: var(--card); box-shadow: var(--shadow-3); transform-origin: 50% 100%; }
+.tip-card b { position: absolute; bottom: calc(100% - 1px); left: 10px; display: flex; align-items: center; box-sizing: border-box; height: 62px; padding: 2px 25px 0; background: var(--card); clip-path: polygon(0 100%, 12px 0, calc(100% - 12px) 0, 100% 100%); font: var(--type-display-lg); font-size: 52px; line-height: 1; white-space: nowrap; }
+.tip-card:nth-child(3) { --card: var(--color-on-band); left: 26%; transform: translateY(-16px) rotate(2.5deg); }
+.tip-card:nth-child(4) { --card: var(--color-rose); left: 49.5%; transform: translateY(-58px) rotate(-4deg); }
+.tip-card:nth-child(5) { --card: var(--color-lilac); left: 73%; transform: translateY(-100px) rotate(7deg); }
+.tip-card:is(:nth-child(3), :nth-child(5)) b { left: auto; right: 10px; }
+.tip-card:nth-child(3) b { right: 18%; }
+.tip-card:nth-child(4) b { left: 50%; transform: translateX(-50%); }
+.tip-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--spacing-md) var(--spacing-lg); margin-top: var(--spacing-md); }
+.tip-foot p { max-width: 32em; }
+.is-dark > .built { margin-top: var(--spacing-sm); }
+
+/* The foot: the ornament, who the label is, and what is on the cover */
+.foot { box-sizing: border-box; padding: var(--spacing-xl) max(24px, calc(50% - 560px)); color: var(--color-on-surface-variant); font: var(--type-body-sm); }
+.foot p { max-width: 33em; }
+.foot::before { content: ""; display: block; width: 300px; max-width: 100%; height: 22px; margin-bottom: var(--spacing-md); background: var(--ornament) 0 50% / contain no-repeat; }
+
+/* From a small desk up, every part keeps clear of the menu's button, which stands at the right of the window as the page goes by */
+@media (min-width: 1000px) { .part, .foot { padding-right: max(152px, calc(50% - 560px)); padding-left: max(48px, min(50% - 560px, 100% - 1272px)); } }
+@media (max-width: 999px) {
+  .is-wax, .is-turned { grid-template-columns: minmax(0, 1fr); gap: var(--spacing-xl); }
+  .is-wax .note, .is-turned .tour { width: 100%; justify-self: center; }
+  .is-turned .part-words { grid-row: 1; }
+}
+/* Where the dividers are too narrow for the striped face, their names are in the plain one, as they are in the menu */
+@media (max-width: 1099px) { .tip-card b { height: 40px; font: var(--type-title-lg); } }
+@media (max-width: 1023px) { .part h2 { font-size: 52px; } .part-words.is-wide { grid-template-columns: minmax(0, 1fr); } .part-words.is-wide > p { margin-top: 0; } }
+/* A phone, or a window held upright: the name, the words and the button down the left, over the middle of a larger record */
+@media (max-width: 700px) {
+  .cover { --tall: max(100svh, 632px); --disc: max(1000px, 150svh); --show: calc(0.3 * var(--disc)); --name: min(25.5vw, 138px); padding: 72px 20px calc(var(--show) - 0.046 * var(--disc) + 20px); }
+  .cover-row { flex-direction: column; gap: 22px; margin-top: 22px; }
+  .cover-lead { width: auto; max-width: 17em; }
+  .cover h1 { text-align: left; }
+  .cover-row { padding-left: calc(0.05 * var(--name)); }
+  .part { padding-inline: 16px; }
+  .tip { height: 330px; }
+  .tip-page { top: 170px; }
+  .tip-card { height: 120px; top: 150px; }
+  .tip-card b { left: 4px; height: 30px; padding: 2px 9px 0; clip-path: polygon(0 100%, 6px 0, calc(100% - 6px) 0, 100% 100%); font: var(--type-label-md); }
+  .tip-card:nth-child(3) b { right: 16px; }
+  .tip-card:nth-child(5) b { right: 4px; }
+  .tip-card:nth-child(5) { transform: translateY(-92px) rotate(7deg); }
+  .tip-foot { flex-direction: column; align-items: flex-start; }
+  .foot { padding-inline: 16px; }
+}
+/* A phone on its side: the button stands beside the words */
+@media (max-width: 700px) and (min-width: 521px) and (max-height: 480px) { .cover { padding-top: 54px; } .cover-row { flex-direction: row; } }
+/* On paper: five sheets, the cover and then a part on each, and a sheet with a colour of its own is filled to its foot */
+@media print {
+  @page { size: letter; margin: 0.75in; }
+  .cover, .is-wax { min-height: calc(100vh - 1px); }
+  .is-dark { min-height: calc(100vh - 180px); }
+  .cover { --tall: calc(100vh - 1px); --disc: 1450px; --show: calc(0.3 * var(--disc)); --name: 23vw; padding: 24px 40px calc(var(--show) - 0.046 * var(--disc)); print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .part { break-before: page; padding: 28px; }
+  .part > .release { margin-top: 28px; }
+  .release .side, .release-sides:has(li:nth-child(7)) .side { --tall: 330px; --row: 39px; }
+  .is-wax, .is-turned { gap: 28px; }
+  .is-wax { align-content: start; }
+  .is-wax .part-words ol, .is-wax .built { display: none; }
+  .is-wax { gap: 16px; padding-block: 16px; }
+  .is-wax .part-words p { margin-top: 10px; font: var(--type-body-md); }
+  .is-wax .note { padding: 20px 28px; background: var(--surface-raised); font: var(--type-body-sm); }
+  .is-wax .note .note-title { font: var(--type-headline-md); }
+  .is-wax .note :is(.note-date, .note-songs, .note-call, .is-wide) { margin-top: 10px !important; }
+  .is-wax .note .note-first { margin-block: 10px 12px !important; padding-block: 9px 11px; }
+  .is-wax .note-mark img { width: 34px; height: 34px; }
+  .is-wax .note .note-call dd { line-height: 1.35; }
+  .is-wax .note .note-words p + p { margin-top: 6px; }
+  .is-wax .note .note-facts div { padding-block: 2px 3px; }
+  .is-turned .tour { width: 100%; min-height: 0; padding: 24px 32px; }
+  .tip { margin-top: 32px; break-inside: avoid; }
+  .foot { padding: 24px 28px; break-inside: avoid; }
+  .button { display: none; }
+}

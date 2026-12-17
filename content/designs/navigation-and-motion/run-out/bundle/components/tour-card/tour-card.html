@@ -1,0 +1,34 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Run-Out's tour card on a page of its own: copy the article, with tour-card.css. Inside a longer page its heading goes down to the level that fits. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tour card</title>
+<link rel="stylesheet" href="../../_design/design.css">
+<link rel="stylesheet" href="tour-card.css">
+<style>
+  body { box-sizing: border-box; margin: 0; padding: clamp(16px, 4vw, 32px); background: var(--color-surface); color: var(--color-on-surface); font: var(--type-body-md); }
+  h1, h2, h3 { text-wrap: balance; }
+  p { text-wrap: pretty; }
+  @media print { @page { size: letter; margin: 0.75in; } body { padding: 0; background: none; } }
+</style>
+</head>
+<body>
+<article class="tour">
+  <p class="tour-act">The Umbrella Office</p>
+  <h1 class="tour-title">Six nights</h1>
+  <p class="tour-what">With songs from Past Our Stop, out now on Late Bus Records</p>
+  <ol>
+    <li><time datetime="2027-02-11">Thu, Feb 11</time> <b>Duluth</b> <span>The Net Loft</span> <i>Doors 7 pm</i></li>
+    <li><time datetime="2027-02-12">Fri, Feb 12</time> <b>Eau Claire</b> <span>Basement of the old library</span> <i>Doors 7 pm</i></li>
+    <li><time datetime="2027-02-13">Sat, Feb 13</time> <b>Madison</b> <span>Pinwheel Lanes, after league night</span> <i>Doors 8 pm</i></li>
+    <li><time datetime="2027-02-15">Mon, Feb 15</time> <b>Dubuque</b> <span>Grange Hall 9</span> <i>Doors 6 pm</i></li>
+    <li><time datetime="2027-02-16">Tue, Feb 16</time> <b>Iowa City</b> <span>The Long Table</span> <i>Doors 7 pm</i></li>
+    <li><time datetime="2027-02-17">Wed, Feb 17</time> <b>Des Moines</b> <span>Cass Street Laundry</span> <i>Doors 7 pm</i></li>
+  </ol>
+  <p class="tour-foot">$12 at the door, all ages. Every night is over by 10:30, so you can get a bus home.</p>
+</article>
+</body>
+</html>

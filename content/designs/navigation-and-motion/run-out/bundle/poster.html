@@ -1,0 +1,194 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Run-Out's poster: how a small record label's pages are built in it. Every component here is a folder in components/. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Run-Out, shown by Late Bus Records</title>
+<meta name="description" content="How a small record label's release page, press note and tour card are built in the Run-Out design system.">
+<link rel="stylesheet" href="_design/design.css">
+<link rel="stylesheet" href="components/navigation/menu.css">
+<link rel="stylesheet" href="components/release/release.css">
+<link rel="stylesheet" href="components/press-note/press-note.css">
+<link rel="stylesheet" href="components/tour-card/tour-card.css">
+<link rel="stylesheet" href="assets/poster.css">
+<script src="components/navigation/menu.js" defer></script>
+</head>
+<body>
+<div class="bin-bar">
+  <button class="bin-button" type="button" popovertarget="menu"><span class="bin-mark" aria-hidden="true"></span> <span class="bin-word">Menu</span></button>
+</div>
+
+<nav class="bin" id="menu" popover aria-label="Menu">
+  <button class="bin-button" type="button" popovertarget="menu" popovertargetaction="hide"><span class="bin-mark" aria-hidden="true"></span> <span class="bin-word">Close</span></button>
+  <ul class="bin-rack">
+    <li class="bin-divider"><a href="#record"><b>Out now</b> <span>Past Our Stop, song by song</span></a></li>
+    <li class="bin-divider"><a href="#press"><b>Press</b> <span>The sheet that goes with the record</span></a></li>
+    <li class="bin-divider"><a href="#tour"><b>On tour</b> <span>Six nights, and a card for the shop</span></a></li>
+    <li class="bin-divider"><a href="#bin"><b>The bin</b> <span>How these dividers fall</span></a></li>
+  </ul>
+</nav>
+
+<div class="bin-page">
+<main>
+<section class="cover" id="top">
+  <img class="cover-disc" src="assets/record.webp" alt="A clear orange record lying flat, seen low across its grooves, with one bright wedge of light on it." width="2400" height="816">
+  <h1>Run-Out</h1>
+  <div class="cover-row">
+    <p class="cover-lead">For a small record label: the release page, the press note and the card that stands in the shop.</p>
+    <a class="button" href="#record">See the new record</a>
+  </div>
+</section>
+
+<section class="part" id="record">
+  <div class="part-words is-wide">
+    <h2>Every band is a song</h2>
+    <p>Tilt a record to the light and you can see how long its songs are. This page keeps that. Each band is as wide as its song is long, and a line leads from it to the song’s name.</p>
+  </div>
+  <article class="release">
+    <header class="release-head">
+      <div>
+        <h3 class="release-title">Past Our Stop</h3>
+        <p class="release-by">The Umbrella Office</p>
+      </div>
+      <p class="release-do"><a class="is-buy" href="https://example.com/lbr-013">Buy the record, $24</a> <a href="https://example.com/lbr-013/side-one">Hear side one</a></p>
+      <dl class="release-facts">
+        <div><dt>Out</dt> <dd>Friday, February 5, 2027</dd></div>
+        <div><dt>Format</dt> <dd>LP, 12-inch, 33⅓&nbsp;rpm</dd></div>
+        <div><dt>Pressed</dt> <dd>500, on clear orange</dd></div>
+        <div><dt>Catalogue number</dt> <dd>LBR-013</dd></div>
+      </dl>
+    </header>
+    <div class="release-sides" style="--longest: 19.7">
+      <section class="side" style="--minutes: 19.7; --song-2: 4.97; --song-3: 8.92; --song-4: 12.77; --song-5: 16.2">
+        <h4 class="side-name">Side one <time datetime="PT19M42S">19:42</time></h4>
+        <img class="side-disc" src="assets/side.webp" alt="" width="1170" height="1430">
+        <ol class="side-songs">
+          <li><b>Every Red Light</b> <time datetime="PT4M58S">4:58</time></li>
+          <li><b>Cold Spoons</b> <time datetime="PT3M57S">3:57</time></li>
+          <li><b>Exact Change</b> <time datetime="PT3M51S">3:51</time></li>
+          <li><b>The Borrowed Ladder</b> <time datetime="PT3M26S">3:26</time></li>
+          <li><b>Snow Day Rules</b> <time datetime="PT3M30S">3:30</time></li>
+        </ol>
+        <p class="side-etched">Etched in the run-out <b>LBR-013-A Watch your step</b></p>
+      </section>
+      <section class="side" style="--minutes: 18.52; --song-2: 6.55; --song-3: 8.95">
+        <h4 class="side-name">Side two <time datetime="PT18M31S">18:31</time></h4>
+        <img class="side-disc" src="assets/side.webp" alt="" width="1170" height="1430">
+        <ol class="side-songs">
+          <li><b>Past Our Stop</b> <time datetime="PT6M33S">6:33</time></li>
+          <li><b>Two Coats</b> <time datetime="PT2M24S">2:24</time></li>
+          <li><b>Lights Off in the Hall</b> <time datetime="PT9M34S">9:34</time></li>
+        </ol>
+        <p class="side-etched">Etched in the run-out <b>LBR-013-B Go to bed</b></p>
+      </section>
+    </div>
+  </article>
+  <p class="built"><code>components/release</code> draws the bands. You give it the length of the side and the minute each song starts.</p>
+</section>
+
+<section class="part is-wax" id="press">
+  <div class="part-words">
+    <h2>One sheet in the envelope</h2>
+    <p>Most reviewers get more records than they have evenings. This sheet tells one of them whether to play yours tonight, and then has everything needed to write about it, in this order.</p>
+    <ol>
+      <li><b>When it is out,</b> and whether there is a date to hold it for.</li>
+      <li><b>One song to start with,</b> and something to listen for in it.</li>
+      <li><b>How it was made,</b> in three short paragraphs with no praise in them.</li>
+      <li><b>Who plays what,</b> and who recorded them.</li>
+      <li><b>Every song,</b> with its length.</li>
+      <li><b>The facts to check:</b> format, length, price, catalogue number.</li>
+      <li><b>Where the files are,</b> and a number that a person answers.</li>
+    </ol>
+    <p class="built"><code>components/press-note</code>, which prints on one Letter sheet.</p>
+  </div>
+  <article class="note">
+    <header class="note-head">
+      <p class="note-mark"><img src="assets/late-bus.svg" alt="" width="48" height="48"> Late Bus Records</p>
+      <p>18 Depot Street<br>Duluth, MN 55802</p>
+    </header>
+    <p class="note-date">Out Friday, February 5, 2027. Write about it any day you like.</p>
+    <h3 class="note-title">Past Our Stop, the second LP by The Umbrella Office</h3>
+    <p class="note-first"><b>If you have time for one song, play Every Red Light.</b> It is the first one on side one. The drums come in at 2:10.</p>
+    <div class="note-words">
+      <div>
+        <p>The Umbrella Office is four people who met at a bus station in Duluth, where three of them worked. They practise in its lost-and-found room, which has more umbrellas in it than anything else.</p>
+        <p>They made this record in that room in nine nights. The songs are slow, for two guitars, with an organ on the long ones, and sung low because people live upstairs. The heat was off, because it hums. On two songs somebody forgot, and you can hear it.</p>
+        <p>There are eight songs, and no short versions of the long ones. The last, Lights Off in the Hall, runs for nine and a half minutes, and for two of those the band is already putting its coats on.</p>
+      </div>
+      <dl class="note-facts">
+        <div><dt>Voice, guitar</dt> <dd>Dot Quimby</dd></div>
+        <div><dt>Guitar, organ</dt> <dd>Wes Tolliver</dd></div>
+        <div><dt>Bass</dt> <dd>June Haskell</dd></div>
+        <div><dt>Drums</dt> <dd>Theo Nyberg</dd></div>
+          <div><dt>Recorded, mixed</dt> <dd>Bev Maki</dd></div>
+      </dl>
+    </div>
+    <div class="note-songs">
+      <section><h4>Side one</h4> <ol><li>Every Red Light <time datetime="PT4M58S">4:58</time></li> <li>Cold Spoons <time datetime="PT3M57S">3:57</time></li> <li>Exact Change <time datetime="PT3M51S">3:51</time></li> <li>The Borrowed Ladder <time datetime="PT3M26S">3:26</time></li> <li>Snow Day Rules <time datetime="PT3M30S">3:30</time></li></ol></section>
+      <section><h4>Side two</h4> <ol><li>Past Our Stop <time datetime="PT6M33S">6:33</time></li> <li>Two Coats <time datetime="PT2M24S">2:24</time></li> <li>Lights Off in the Hall <time datetime="PT9M34S">9:34</time></li></ol></section>
+    </div>
+    <dl class="note-facts is-wide">
+      <div><dt>Format</dt> <dd>LP, 12-inch, 33⅓&nbsp;rpm</dd></div>
+      <div><dt>Runs for</dt> <dd>38:13, on two sides</dd></div>
+      <div><dt>Price</dt> <dd>$24</dd></div>
+      <div><dt>Catalogue number</dt> <dd>LBR-013</dd></div>
+      <div><dt>Pressed</dt> <dd>500, on clear orange</dd></div>
+      <div><dt>On tour</dt> <dd>February 11 to 17</dd></div>
+    </dl>
+    <dl class="note-call">
+      <div><dt>The songs and the pictures</dt> <dd><a href="https://example.com/lbr-013">example.com/lbr-013</a></dd></div>
+      <div><dt>A word with Dot, or another copy</dt> <dd>Mira Ostby, (218) 555-0187 after noon</dd> <dd><a href="mailto:mira@example.com">mira@example.com</a></dd></div>
+    </dl>
+  </article>
+</section>
+
+<section class="part is-turned" id="tour">
+  <article class="tour">
+    <p class="tour-act">The Umbrella Office</p>
+    <h3 class="tour-title">Six nights</h3>
+    <p class="tour-what">With songs from Past Our Stop, out now on Late Bus Records</p>
+    <ol>
+      <li><time datetime="2027-02-11">Thu, Feb 11</time> <b>Duluth</b> <span>The Net Loft</span> <i>Doors 7 pm</i></li>
+      <li><time datetime="2027-02-12">Fri, Feb 12</time> <b>Eau Claire</b> <span>Basement of the old library</span> <i>Doors 7 pm</i></li>
+      <li><time datetime="2027-02-13">Sat, Feb 13</time> <b>Madison</b> <span>Pinwheel Lanes, after league night</span> <i>Doors 8 pm</i></li>
+      <li><time datetime="2027-02-15">Mon, Feb 15</time> <b>Dubuque</b> <span>Grange Hall 9</span> <i>Doors 6 pm</i></li>
+      <li><time datetime="2027-02-16">Tue, Feb 16</time> <b>Iowa City</b> <span>The Long Table</span> <i>Doors 7 pm</i></li>
+      <li><time datetime="2027-02-17">Wed, Feb 17</time> <b>Des Moines</b> <span>Cass Street Laundry</span> <i>Doors 7 pm</i></li>
+    </ol>
+    <p class="tour-foot">$12 at the door, all ages. Every night is over by 10:30, so you can get a bus home.</p>
+  </article>
+  <div class="part-words">
+    <h2>It stands in the bin</h2>
+    <p>A shop has no wall left for a poster, but there is always room in the bin. This card has a tab on it, like the dividers, and is clipped to the one in front of the record. Somebody flipping through finds the band, the album and the night they are in town, in that order.</p>
+    <p class="built"><code>components/tour-card</code>, which prints 7 inches square, with its tab above.</p>
+  </div>
+</section>
+
+<section class="part is-dark" id="bin">
+  <div class="part-words is-wide">
+    <h2>Flip through</h2>
+    <p>Choose the orange button and the page steps back to the foot of the window. The dividers fall in front of it, all at a slant, and then each one stands up straight.</p>
+  </div>
+  <div class="tip" aria-hidden="true">
+    <div class="tip-page"></div>
+    <div class="tip-card"><b>Out now</b></div>
+    <div class="tip-card"><b>Press</b></div>
+    <div class="tip-card"><b>On tour</b></div>
+    <div class="tip-card"><b>The bin</b></div>
+  </div>
+  <div class="tip-foot">
+    <p>Not half a second in. The first has landed and the others are still falling, each let go a beat after the one before.</p>
+    <button class="button" type="button" popovertarget="menu">Open the menu</button>
+  </div>
+  <p class="built"><code>components/navigation</code>, for up to five places.</p>
+</section>
+</main>
+
+<footer class="foot">
+  <p>Late Bus Records, its bands, its people and its telephone number are made up for this page. The record on the cover is side one of Past Our Stop: five songs, and then the silent groove that this design is named after.</p>
+</footer>
+</div>
+</body>
+</html>
