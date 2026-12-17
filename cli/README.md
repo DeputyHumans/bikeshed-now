@@ -18,6 +18,7 @@ You need Node 22 or later. It works with [bikeshed.now](https://bikeshed.now) or
 
 - **Over SSH,** create a token under **Access tokens** in [Account](https://bikeshed.now/account) and run `bikeshed login --paste`. Browser sign-in needs the browser and the terminal on one computer.
 - **In CI,** set `BIKESHED_ORIGIN` and `BIKESHED_TOKEN` instead of signing in. They come before whatever `login` saved.
+- **To see who you are signed in as,** run `bikeshed whoami`. It names the account and where the token came from, and exits 1 if the sign-in no longer works.
 - **To sign out,** run `bikeshed logout`. It revokes a token from browser sign-in. A pasted one is only forgotten, because CI may be using it too: revoke it in Account.
 
 A token carries your own permissions and no more.
@@ -68,6 +69,7 @@ bikeshed update deck index.html --watch  # publish on every save
 - **Choose the id** with `--id`. Put the date first on something time-bound (`2026-10-09-storage-review`) and the project on something that lives on (`billing-storage-migration`). If it is taken, a few characters are added and it says so.
 - **Use a link anywhere a command takes an id.** A document shared by link needs its link, because the key is in it. Quote it, so your shell leaves the `?` alone.
 - **`bikeshed folders`** lists your folders, with how many people can read each. `bikeshed folder <id>` names them.
+- **`bikeshed stats`** counts what you own: how much space it takes, which documents are the largest, how many are open to anyone, and how much they are read.
 - **`bikeshed access document <id>`** shows who can read a document, and `--add`, `--role` and `--remove` change that. `bikeshed visibility <id>` sets the level.
 
 ## Read a document

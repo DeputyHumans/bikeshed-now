@@ -46,7 +46,14 @@ function headers(token, extra = {}) {
   };
 }
 
-export class CliError extends Error {}
+/** A failure worth showing as it is. `status` is the HTTP answer's, and `code` a JSON-RPC error's. */
+export class CliError extends Error {
+  constructor(message, { status, code } = {}) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
 
 async function readError(res, fallback) {
   try {
@@ -74,6 +81,7 @@ export async function callTool(origin, token, name, args = {}) {
   if (res.status === 401) {
     throw new CliError(
       "That token was not accepted. Run `bikeshed login` again, or check BIKESHED_ORIGIN.",
+      { status: 401 },
     );
   }
   if (!res.ok) {
@@ -81,7 +89,7 @@ export async function callTool(origin, token, name, args = {}) {
   }
 
   const body = await res.json();
-  if (body.error) throw new CliError(body.error.message);
+  if (body.error) throw new CliError(body.error.message, { code: body.error.code });
 
   const result = body.result;
   if (result?.isError) {
@@ -289,7 +297,6 @@ export async function exchangeCode(tokenEndpoint, { code, verifier, redirectUri,
   return token;
 }
 
-/** Check that a token works, and say who it belongs to. */
 /**
  * Revoke the token being presented, and only it (SPEC §23).
  *
@@ -324,11 +331,50 @@ export async function revokeOwnToken(origin, token) {
   throw new CliError(`the server returned ${probe.status}`);
 }
 
+/** What a deployment answers for a tool it does not have. */
+const NO_SUCH_TOOL = -32601;
+
+/**
+ * Ask for the account, and say apart the three ways of not getting it: a
+ * refusal, an address that is not a Bikeshed, and one nobody answers at, where
+ * the sign-in may be perfectly good.
+ */
+async function account(origin, token, args) {
+  try {
+    return await callTool(origin, token, "get_account", args);
+  } catch (e) {
+    if (e instanceof CliError) throw e;
+    if (e instanceof SyntaxError) throw new CliError(`${origin} answered, but not as a Bikeshed does. Check the address.`);
+    const why = printable(e.cause?.code ?? e.message, 80);
+    throw new CliError(`could not reach ${origin} (${why}). Your sign-in may be fine: try again, or check the address.`);
+  }
+}
+
+/**
+ * Check that a token works, and say whose it is. A deployment from before
+ * `get_account` can only be asked whether the token works: `email` and
+ * `credential` are null there.
+ */
 export async function whoami(origin, token) {
-  // list_documents is the cheapest authenticated call, and a token that can
-  // list is a token that works.
-  await callTool(origin, token, "list_documents", { limit: 1 });
-  return true;
+  try {
+    const { email, credential } = await account(origin, token, {});
+    return { email: email ?? null, credential: credential ?? null };
+  } catch (e) {
+    if (e.code !== NO_SUCH_TOOL) throw e;
+    await callTool(origin, token, "list_documents", { limit: 1 });
+    return { email: null, credential: null };
+  }
+}
+
+/** What the account holds, counted and measured when asked (SPEC §19 "What an account holds"). */
+export async function accountUsage(origin, token) {
+  try {
+    const { email, usage } = await account(origin, token, { usage: true });
+    return { email, ...usage };
+  } catch (e) {
+    if (e.code === NO_SUCH_TOOL) throw new CliError(`${origin} is too old to count what you have there.`);
+    throw e;
+  }
 }
 
 /**

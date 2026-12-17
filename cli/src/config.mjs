@@ -49,7 +49,8 @@ export const HOSTED_ORIGIN = "https://bikeshed.now";
  * Resolve the deployment and the token.
  *
  * Environment first, so a CI job can supply both without writing a file, and so
- * a token can be scoped to one shell rather than to the whole machine.
+ * a token can be scoped to one shell rather than to the whole machine. `from`
+ * says which of the three the token is: "flag", "environment" or "saved".
  */
 export function resolveAuth(flags = {}) {
   const config = readConfig();
@@ -59,6 +60,10 @@ export function resolveAuth(flags = {}) {
     config.origin ||
     HOSTED_ORIGIN
   ).replace(/\/+$/, "");
-  const token = flags.token || process.env.BIKESHED_TOKEN || config.token || "";
-  return { origin, token };
+  const [from, token] = [
+    ["flag", flags.token],
+    ["environment", process.env.BIKESHED_TOKEN],
+    ["saved", config.token],
+  ].find(([, value]) => value) ?? [null, ""];
+  return { origin, token, from };
 }

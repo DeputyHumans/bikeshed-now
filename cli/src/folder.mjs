@@ -137,7 +137,8 @@ export function describeLeftOut(leftOut) {
 }
 
 export function megabytes(n) {
+  if (n === 0) return "0 KB";
   if (n < 1024 * 1024) return `${Math.max(1, Math.round(n / 1024))} KB`;
-  const mb = (n / 1024 / 1024).toFixed(1);
-  return `${mb.endsWith(".0") ? mb.slice(0, -2) : mb} MB`;
+  const [size, unit] = n < 1024 ** 3 ? [n / 1024 ** 2, "MB"] : [n / 1024 ** 3, "GB"];
+  return `${size.toFixed(1).replace(/\.0$/, "")} ${unit}`;
 }

@@ -101,7 +101,7 @@ Each of those opens a page on this deployment that says which app is asking, whe
 
 Claude can also be connected with no page at all. If the person's organisation uses Claude's managed authorization and this deployment trusts that organisation, Claude connects them by itself, provided they already have an account here under the same address. Their account screen lists the connection as made by their organisation. If they revoke it there, their organisation can't reconnect it.
 
-**From a terminal**, `bikeshed login --origin https://<deployment>` prints an address, opens the browser if it can, and waits up to five minutes for the person to approve. Without `--origin` it signs in to `BIKESHED_ORIGIN`, or else the deployment it last signed in to, or else the CLI's default, and its first line says which, so keep `--origin`. It needs no terminal of its own, so you can run it for them; give the command a long timeout, because it is waiting for a human. Over SSH, where no browser can open, `bikeshed login --paste` takes a token instead. `bikeshed logout` signs out again: it revokes a token from browser sign-in and deletes it; a pasted token is deleted but not revoked.
+**From a terminal**, first run `bikeshed whoami --origin https://<deployment>`, which prints the account it is already signed in to and exits 0 when the sign-in still works, so you don't ask your person for one they have given. If it says it could not reach the deployment, signing in again won't help. Otherwise `bikeshed login --origin https://<deployment>` prints an address, opens the browser if it can, and waits up to five minutes for the person to approve. Without `--origin` it signs in to `BIKESHED_ORIGIN`, or else the deployment it last signed in to, or else the CLI's default, and its first line says which, so keep `--origin`. It needs no terminal of its own, so you can run it for them; give the command a long timeout, because it is waiting for a human. Over SSH, where no browser can open, `bikeshed login --paste` takes a token instead. `bikeshed logout` signs out again: it revokes a token from browser sign-in and deletes it; a pasted token is deleted but not revoked.
 
 **For CI and scripts**, where no browser will ever open, ask the person to create a personal access token at `/account` → **Access tokens**. It is shown once. Send it as `Authorization: Bearer bsk_...`. When the job is done, a token can end itself: `POST /tokens` with `{"op":"revoke"}` and the token as its bearer revokes that token and nothing else. A token cannot create or list tokens.
 
@@ -178,6 +178,8 @@ Each tool's description says what it takes and returns; this is what each is for
 ```
 bikeshed login [--paste] [--no-browser]
 bikeshed logout
+bikeshed whoami [--json]
+bikeshed stats [--json]
 bikeshed list [--json]
 bikeshed versions <id|link> [--limit 20] [--cursor …] [--all] [--json]
 bikeshed publish <file|folder> [--title …] [--id …] [--folder …] [--note …] [--design <id|none>] [--watch]
@@ -234,7 +236,7 @@ export BIKESHED_ORIGIN=https://<deployment>
 export BIKESHED_TOKEN=bsk_...
 ```
 
-Every command takes `--json`, and where a command takes `<id>` it also takes the link you were sent. The two variables work instead of `login` where no browser will ever open, such as CI. `bikeshed --version` prints which version is installed: folders, loose files and large media need 0.24.0 or later, templates, designs and notes 0.25.0 or later, and `get --out` 0.30.0 or later. An older one fails quietly: before 0.24.0 it sends a stylesheet as the page, and 0.24.0 publishes a template unstyled, reporting success.
+Every command takes `--json`, and where a command takes `<id>` it also takes the link you were sent. The two variables work instead of `login` where no browser will ever open, such as CI. `bikeshed --version` prints which version is installed: folders, loose files and large media need 0.24.0 or later, templates, designs and notes 0.25.0 or later, `get --out` 0.30.0 or later, and `whoami` and `stats` 0.33.0 or later. An older one fails quietly: before 0.24.0 it sends a stylesheet as the page, and 0.24.0 publishes a template unstyled, reporting success.
 
 `bikeshed get` reads what `get_document` reads, every page of it, with the `AGENTS.md` first on stderr, and `--out <file|dir>` saves it instead: `bs-publish`, "Reading a document".
 

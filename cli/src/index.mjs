@@ -11,6 +11,7 @@ import { CONFIG_PATH, readConfig, resolveAuth, writeConfig } from "./config.mjs"
 import {
   CliError,
   VERSION,
+  accountUsage,
   callTool,
   exchangeCode,
   fetchFile,
@@ -26,6 +27,7 @@ import {
   uploadFile,
   whoami,
 } from "./client.mjs";
+import { refusal, statsLines, whoamiLines } from "./account.mjs";
 import { describeLeftOut, folderProblems, megabytes, readEntries, splitForSessions, walkFolder } from "./folder.mjs";
 import { createHash } from "node:crypto";
 import { createReadStream, statSync as statOf } from "node:fs";
@@ -85,6 +87,10 @@ const USAGE = `bikeshed ${VERSION} — publish and revise documents
 
   bikeshed login                       sign in through your browser (--paste for a token)
   bikeshed logout                      sign out (revokes a token from browser sign-in)
+  bikeshed whoami                      the account you are signed in to, with what,
+                                       and whether it still works
+  bikeshed stats                       what you own: how many, how large, who can
+                                       read it, and how much it is read
   bikeshed list                        your documents and those shared with you
   bikeshed publish <file|folder>       create a new document
   bikeshed update <id> <file|folder>   publish a new version; several files, or a
@@ -606,7 +612,7 @@ async function browserLogin(flags) {
     resource,
   });
   // Checked before it is stored, the same as a pasted one.
-  await whoami(where, token);
+  const { email } = await whoami(where, token);
   // `via` is what lets `logout` revoke this token: one made by browser sign-in
   // belongs to this computer alone, where a pasted one may be in CI as well.
   writeConfig({ ...readConfig(), origin: where, token, via: "browser" });
@@ -625,9 +631,12 @@ async function browserLogin(flags) {
     console.error("BIKESHED_TOKEN and BIKESHED_ORIGIN are set in this shell, and they outrank what was just saved. Unset them to use this sign-in.");
   }
 
-  out(flags.json, { origin: where, saved: CONFIG_PATH, via: "browser" }, () =>
-    console.log(`Signed in to ${where}. Saved to ${CONFIG_PATH} (readable only by you).`),
-  );
+  out(flags.json, { origin: where, email, saved: CONFIG_PATH, via: "browser" }, () => console.log(signedIn(where, email)));
+}
+
+/** How both sign-ins end: where, as whom when the deployment can say, and where the token is now. */
+function signedIn(where, email) {
+  return `Signed in to ${where}${email ? ` as ${printable(email)}` : ""}. Saved to ${CONFIG_PATH} (readable only by you).`;
 }
 
 /**
@@ -648,11 +657,9 @@ async function pasteLogin(flags) {
 
     // Verified before it is stored, so a typo fails here rather than on the
     // next command with a confusing message.
-    await whoami(where, token);
+    const { email } = await whoami(where, token);
     writeConfig({ ...readConfig(), origin: where, token, via: "paste" });
-    out(flags.json, { origin: where, saved: CONFIG_PATH, via: "paste" }, () =>
-      console.log(`\nSaved to ${CONFIG_PATH} (readable only by you).`),
-    );
+    out(flags.json, { origin: where, email, saved: CONFIG_PATH, via: "paste" }, () => console.log(`\n${signedIn(where, email)}`));
   } finally {
     rl.close();
   }
@@ -721,6 +728,26 @@ async function logout(flags) {
     console.error(`${why} It still works until you revoke it at ${origin}/account, under Access tokens.`);
   }
   shadowed();
+}
+
+/** Whose token this is, and which of the places a token can come from it came from. */
+async function whoamiCommand(flags) {
+  const { origin, token, from } = resolveAuth(flags);
+  let who;
+  try {
+    who = await whoami(origin, token);
+  } catch (e) {
+    if (e.status === 401) fail(refusal(origin, from));
+    throw e;
+  }
+  out(flags.json, { origin, ...who, tokenFrom: from }, () => console.log(whoamiLines({ origin, ...who, from }).join("\n")));
+}
+
+/** What the account owns. Measured as it is asked for, so a large account waits for it. */
+async function stats(flags) {
+  const { origin, token } = resolveAuth(flags);
+  const held = { origin, ...(await accountUsage(origin, token)) };
+  out(flags.json, held, () => console.log(statsLines(held).join("\n")));
 }
 
 async function list(flags) {
@@ -1970,6 +1997,8 @@ async function watchFile(file, run) {
 const COMMANDS = {
   login,
   logout,
+  whoami: whoamiCommand,
+  stats,
   list,
   publish,
   update,

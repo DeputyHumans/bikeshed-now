@@ -36,6 +36,7 @@ const client = await import(`${SRC}/client.mjs`);
 
 const SECRET = "s3cr3t-Secret_value-s3cr3t-Secret_val";
 const TOKEN = `bsk_${"0123456789abcdef".repeat(2)}.${SECRET}`;
+const EMAIL = "ana@example.com";
 const LONG = { timeout: 20_000 };
 
 // --- The fake deployment ----------------------------------------------------
@@ -91,10 +92,13 @@ async function withDeployment(options, body) {
       if (req.method === "POST" && req.url === "/mcp") {
         seen.mcp.push({ authorization: req.headers.authorization, body: JSON.parse(raw) });
         if (revoked || req.headers.authorization !== `Bearer ${TOKEN}`) return json(res, 401, { error: "unauthorized" });
+        // An older one has no get_account, and answers so (SPEC §19).
+        const { name } = JSON.parse(raw).params;
+        if (name === "get_account" && options.old) return json(res, 200, { jsonrpc: "2.0", id: 1, error: { code: -32601, message: 'no tool named "get_account"' } });
         return json(res, 200, {
           jsonrpc: "2.0",
           id: 1,
-          result: { structuredContent: { documents: [], nextCursor: null } },
+          result: { structuredContent: name === "get_account" ? { email: EMAIL, credential: { channel: "cli", via: "CLI on mbp", createdAt: null } } : { documents: [], nextCursor: null } },
         });
       }
       if (req.method === "POST" && req.url === "/tokens") {
@@ -318,7 +322,7 @@ test("--json leaves stdout parseable, and a token in the environment is called o
       const { code, stdout, stderr } = await run.exited;
       assert.equal(code, 0, stderr);
       // The address went to stderr; stdout is the result and nothing else.
-      assert.deepEqual(JSON.parse(stdout), { origin, saved: run.configPath, via: "browser" });
+      assert.deepEqual(JSON.parse(stdout), { origin, email: EMAIL, saved: run.configPath, via: "browser" });
       assert.match(stderr, /BIKESHED_TOKEN is set in this shell, and it outranks what was just saved/);
       assert.doesNotMatch(stderr, /BIKESHED_ORIGIN/);
     } finally {
@@ -653,6 +657,32 @@ test("--paste reads a token from stdin and checks it, in CI too", LONG, async ()
   });
 });
 
+test("both ways of signing in end by naming the account, and an older deployment by not guessing it", LONG, async () => {
+  for (const old of [false, true]) {
+    const flow = {};
+    await withDeployment({ flow, old }, async ({ origin }) => {
+      const who = old ? origin : `${origin} as ${EMAIL}`;
+      const browser = runLogin(["--origin", origin, "--no-browser"]);
+      const paste = runLogin(["--paste", "--origin", origin], { stdin: `${TOKEN}\n` });
+      const json = runLogin(["--paste", "--json", "--origin", origin], { stdin: `${TOKEN}\n` });
+      try {
+        const authorize = await browser.authorizeUrl();
+        flow.challenge = authorize.searchParams.get("code_challenge");
+        flow.code = "c";
+        await visit(callbackFor(authorize, { code: "c", state: authorize.searchParams.get("state"), iss: origin }));
+        for (const run of [browser, paste]) {
+          const { code, stdout, stderr } = await run.exited;
+          assert.equal(code, 0, stderr);
+          assert.ok(stdout.includes(`Signed in to ${who}. Saved to ${run.configPath} (readable only by you).`), stdout);
+        }
+        assert.equal(JSON.parse((await json.exited).stdout).email, old ? null : EMAIL);
+      } finally {
+        for (const run of [browser, paste, json]) run.cleanup();
+      }
+    });
+  }
+});
+
 test("--paste --json prints only the saved-result object and prompts on stderr", LONG, async () => {
   await withDeployment({}, async ({ origin }) => {
     const run = runLogin(["--paste", "--json", "--origin", origin], { stdin: `${TOKEN}\n` });
@@ -660,7 +690,7 @@ test("--paste --json prints only the saved-result object and prompts on stderr",
       const { code, stdout, stderr } = await run.exited;
       assert.equal(code, 0, stderr);
       assert.doesNotThrow(() => JSON.parse(stdout), "--json emits one JSON value");
-      assert.deepEqual(JSON.parse(stdout), { origin, saved: run.configPath, via: "paste" });
+      assert.deepEqual(JSON.parse(stdout), { origin, email: EMAIL, saved: run.configPath, via: "paste" });
       assert.match(stderr, /Create a token at .*\/account/);
       assert.match(stderr, /Token: /);
       assert.equal((stdout + stderr).includes(TOKEN), false);
