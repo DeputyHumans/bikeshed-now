@@ -352,12 +352,22 @@ export function inlineSvgStyles(doc: Document, firstScreen?: number): void {
  * large picture went into the image whole, and one such cover was 118 MB of
  * text before anything was drawn. A `style` is never drawn and still counts.
  *
+ * A menu that is seen closing waits with `visibility: hidden` instead, because
+ * Safari and Firefox take a popover's `display` away at once. That is off too
+ * when it stands out of the flow, so that nothing moves into its place, and
+ * nothing in it asks to be seen again.
+ *
  * The namespace, not `instanceof`, because the nodes belong to a frame's
  * window; and HTML alone, because an SVG `defs` is used without being shown.
  */
 function switchedOff(el: Element): boolean {
   if (el.namespaceURI !== "http://www.w3.org/1999/xhtml" || el.localName === "style") return false;
-  return el.ownerDocument.defaultView?.getComputedStyle(el).display === "none";
+  const view = el.ownerDocument.defaultView;
+  const computed = view?.getComputedStyle(el);
+  if (!view || !computed) return false;
+  if (computed.display === "none") return true;
+  if (computed.visibility !== "hidden" || !["absolute", "fixed"].includes(computed.position)) return false;
+  return !Array.from(el.querySelectorAll("*")).some((inner) => view.getComputedStyle(inner).visibility === "visible");
 }
 
 /** What can put a picture in a `::before` or an `::after`. */
@@ -435,7 +445,8 @@ export async function inlinePseudoPictures(
  *
  * Each is held at the size it has, because a new address takes a moment to
  * measure and the library reads sizes at once. `shown` limits it to what is
- * drawn; one that will not load becomes the same empty picture as elsewhere.
+ * drawn, and nothing is drawn in something that is not; one that will not load
+ * becomes the same empty picture as elsewhere.
  */
 export async function inlinePictures(
   root: HTMLElement,
@@ -443,9 +454,10 @@ export async function inlinePictures(
   load: (url: string) => Promise<string | null> = dataUrl,
 ): Promise<void> {
   const view = root.ownerDocument.defaultView;
+  const copied = (el: Element | null): boolean => !el || el === root || (shown(el as HTMLElement) && copied(el.parentElement));
   const found = Array.from(root.querySelectorAll<HTMLImageElement | SVGImageElement>("img, image")).flatMap((el) => {
     const address = "currentSrc" in el ? el.currentSrc || el.src : el.href.baseVal;
-    return address && !address.startsWith("data:") && shown(el as HTMLElement) ? [{ el, url: new URL(address, root.ownerDocument.baseURI).href }] : [];
+    return address && !address.startsWith("data:") && copied(el) ? [{ el, url: new URL(address, root.ownerDocument.baseURI).href }] : [];
   });
   const pictures = new Map(
     await Promise.all(Array.from(new Set(found.map((f) => f.url)), async (url) => [url, (await load(url)) ?? PLACEHOLDER] as const)),

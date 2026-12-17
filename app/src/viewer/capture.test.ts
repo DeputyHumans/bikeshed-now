@@ -277,6 +277,13 @@ describe("inlinePictures", () => {
     expect((document.getElementById("below") as HTMLImageElement).src).toContain("/d/below.webp");
   });
 
+  it("asks for nothing that stands in something left out", async () => {
+    document.body.innerHTML = '<nav id="closed"><p><img src="/d/closed.webp"></p></nav><img src="/d/shown.webp">';
+    const asked: string[] = [];
+    await inlinePictures(document.body, (node) => node.id !== "closed", async (url) => (asked.push(new URL(url).pathname), null));
+    expect(asked).toEqual(["/d/shown.webp"]);
+  });
+
   it("runs in every engine, before the library copies anything", () => {
     const src = readFileSync(join(__dirname, "capture.ts"), "utf8");
     const draw = src.slice(src.indexOf("async function toPicture("));
@@ -400,6 +407,15 @@ describe("a page's frames on its cover", () => {
     document.body.innerHTML = '<nav style="display: none"></nav><p>shown</p><style>p { color: red }</style><svg><defs style="display: none"></defs></svg>';
     const [nav, p, style] = Array.from(document.body.children);
     expect([nav, p, style, document.querySelector("defs")!].map((el) => onCover(el))).toEqual([false, true, true, true]);
+  });
+
+  it("leaves out a panel that waits hidden over the page, unless it holds its place there or shows something of its own", () => {
+    document.body.innerHTML =
+      '<nav style="position: fixed; visibility: hidden"><b>Closed</b></nav>' +
+      '<p style="visibility: hidden">keeps its place</p>' +
+      '<div style="position: absolute; visibility: hidden"><b style="visibility: visible">shown</b></div>' +
+      '<nav style="position: fixed"><b>Open</b></nav>';
+    expect(Array.from(document.body.children).map((el) => onCover(el))).toEqual([false, true, true, true]);
   });
 
   it("ends a frame's first screen where the page's does, not a whole screen down the frame", () => {
