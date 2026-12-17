@@ -1,0 +1,39 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Seven Ply's menu on a page of its own: copy the button and the nav to the top of body, put your page in ply-page after them, and take menu.css, menu.js, logo/, graphics/ and assets/edge.webp. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Menu</title>
+<link rel="stylesheet" href="../../_design/design.css">
+<link rel="stylesheet" href="menu.css">
+<style>
+  body { box-sizing: border-box; margin: 0; padding: 0; background: var(--color-surface); color: var(--color-on-surface); font: var(--type-body-md); }
+  p { text-wrap: pretty; }
+</style>
+</head>
+<body>
+<button class="ply-key" type="button" popovertarget="menu"><span class="ply-mark" aria-hidden="true"></span> <span class="ply-word">Menu</span></button>
+
+<nav class="ply-menu" id="menu" popover aria-label="Menu">
+  <div class="ply-sheet">
+    <button class="ply-key" type="button" popovertarget="menu" popovertargetaction="hide"><span class="ply-mark" aria-hidden="true"></span> <span class="ply-word">Close</span></button>
+    <ul class="ply-places" style="--letters: 12">
+      <li><a href="#decks">Decks</a></li>
+      <li><a href="#sizes">Sizes</a></li>
+      <li><a href="#team">Team</a></li>
+      <li><a href="#press">How we press</a></li>
+    </ul>
+    <p class="ply-note">Dry Ditch Skateboards
+Tuesday to Saturday, 11 to 6
+555-0162</p>
+  </div>
+</nav>
+
+<main class="ply-page" style="box-sizing: border-box; min-height: 100vh; padding: 96px 32px 32px">
+  <p>Choose the button, then press Escape.</p>
+</main>
+<script src="menu.js"></script>
+</body>
+</html>

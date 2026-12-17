@@ -1,0 +1,18 @@
+{
+  "$comment": "SPDX-License-Identifier: Apache-2.0",
+  "business": "Dry Ditch Skateboards",
+  "tagline": "Decks pressed at the back of the shop.",
+  "headline": "The Drainpipe is back, a quarter inch wider",
+  "paragraph": "We ran out in June. The new batch came out of the press on Tuesday: 8.25 in wide, where the last one was 8, with a nose of 7 in and the same seven sheets in the same order.",
+  "quote": "If it comes back snapped, bring both halves. We like to see which sheet went first.",
+  "figure": "$99",
+  "figureLabel": "One deck, and the rest of the bag",
+  "cta": "See the sizes",
+  "items": [
+    { "label": "Drainpipe deck, 8.25 in, grip on", "amount": "$64" },
+    { "label": "Eight bolts, black", "amount": "$5" },
+    { "label": "Wax, one bar", "amount": "$6" },
+    { "label": "Team shirt, large", "amount": "$24" }
+  ],
+  "total": "$99"
+}

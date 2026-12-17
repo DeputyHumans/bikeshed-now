@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Sample logo">
+  <!-- SPDX-License-Identifier: Apache-2.0
+     Seven Ply's sample logo: the edge of a deck where its nose turns up, four sheets deep and cut off at both ends. No letters, so it never
+     contradicts the shop a document names. -->
+  <path d="M2 16.20H14C27 16.20 33 7.62 46 -0.30V8.90C33 16.82 27 25.40 14 25.40H2Z" fill="#0a1f0c"/>
+  <path d="M2 25.20H14C27 25.20 33 16.62 46 8.70V16.10C33 24.02 27 32.60 14 32.60H2Z" fill="#d5341f"/>
+  <path d="M2 32.40H14C27 32.40 33 23.82 46 15.90V22.50C33 30.42 27 39.00 14 39.00H2Z" fill="#dfae66"/>
+  <path d="M2 38.80H14C27 38.80 33 30.22 46 22.30V29.70C33 37.62 27 46.20 14 46.20H2Z" fill="#1b6fa8"/>
+</svg>

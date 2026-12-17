@@ -1,0 +1,127 @@
+/* SPDX-License-Identifier: Apache-2.0
+   The layout of Seven Ply's poster and nothing else: its cover, its parts and its foot. The components have stylesheets of their
+   own in components/. */
+
+html { scroll-behavior: smooth; scroll-padding-top: 0; }
+body { margin: 0; overflow-x: clip; color: var(--color-on-surface); font: var(--type-body-md); -webkit-text-size-adjust: 100%; }
+h1, h2, h3 { margin: 0; text-wrap: balance; }
+p { margin: 0; text-wrap: pretty; }
+code { font: inherit; font-weight: 600; overflow-wrap: anywhere; }
+/* Cream between two bands of black, as on the menu's key: it shows on the maple, on the green and by night */
+:focus-visible { outline: 3px solid #fff6df; outline-offset: 3px; box-shadow: 0 0 0 9px #0a1f0c; }
+
+.button { display: inline-flex; align-items: center; flex: none; box-sizing: border-box; min-height: 48px; padding: 0 22px; border: 0; border-radius: var(--radius-md); background: var(--color-grip); color: var(--color-on-grip); font: var(--type-label-lg); letter-spacing: var(--tracking-label-lg); text-decoration: none; cursor: pointer; }
+.button:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+/* On the green a button takes the cover's two colours the other way around, as a dressed document's does */
+.green .button { background: var(--color-on-band); color: var(--color-band); }
+
+/* The cover: the edge of a deck from corner to corner, the name above it and the words on the pale maple below */
+.cover { --tall: clamp(560px, 100vh, 1000px); position: relative; isolation: isolate; box-sizing: border-box; height: var(--tall); overflow: hidden; background: var(--color-band); color: var(--color-on-band); }
+.cover-deck { position: absolute; z-index: -1; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.cover h1 { position: absolute; left: 56px; top: 64px; font: var(--type-display-lg); font-size: min(16vw, 0.315 * var(--tall), 264px); line-height: 0.95; letter-spacing: 0.012em; color: var(--color-on-grip); }
+.cover-words { position: absolute; right: 64px; bottom: 48px; display: grid; gap: 18px; justify-items: end; width: 360px; color: #0a1f0c; text-align: right; }
+.cover-words p { font: var(--type-title-lg); text-wrap: balance; }
+
+/* A part: a big plain heading, then the piece across the whole width */
+.part, .jigs { box-sizing: border-box; padding: clamp(72px, 9vw, 120px) max(24px, calc(50% - 560px)); background: var(--color-surface); }
+.part.deeper { background: var(--color-surface-variant); }
+:is(.part, .jigs) h2 { font: var(--type-display-lg); letter-spacing: var(--tracking-display-lg); }
+.part-words > p { max-width: 34em; margin-top: var(--spacing-md); font: var(--type-body-lg); }
+.part > .part-words + * { margin-top: 56px; }
+.built { max-width: 46em; margin-top: var(--spacing-lg); color: var(--color-on-surface-variant); }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-top: 28px; }
+
+/* How the menu opens: the sheet nearly down, over a small cover that is already leaning */
+.part.green { background: var(--color-band); color: var(--color-on-band); print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+#opens { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: var(--spacing-xl); align-items: center; }
+#opens > .part-words { margin: 0; }
+#opens h2 { font: var(--type-display-md); letter-spacing: var(--tracking-display-md); }
+.slide { margin: 0; container-type: inline-size; }
+/* Everything in it is measured in u, a 1280th of its width, so it is the real menu in a window of 1280 by 720 */
+.slide-window { --u: calc(100cqi / 1280); --p: calc(15.12 * var(--u)); --slope: 0.22; position: relative; isolation: isolate; height: calc(720 * var(--u)); overflow: hidden; border-radius: var(--radius-md); background: var(--color-grip); print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.slide-page { position: absolute; z-index: -1; inset: 0; background: var(--color-band); transform: translateY(calc(40 * var(--u))) skewY(5deg); transform-origin: 0 0; }
+.slide-page img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.slide-sheet { position: relative; display: flex; flex-direction: column; align-items: flex-start; box-sizing: border-box; height: 100%; padding: calc(84 * var(--u)) calc(42 * var(--u)) 0; color: var(--color-on-grip); font: var(--type-display-lg); font-size: calc(71 * var(--u)); line-height: 1.12; letter-spacing: 0.005em; }
+.slide-sheet::before, .slide-sheet::after { content: ""; position: absolute; z-index: -1; inset: 0 -1px calc(7 * var(--p) - 1px); transform: skewY(calc(-1 * atan(var(--slope)))); transform-origin: 0 100%; background: var(--color-grip); }
+.slide-sheet::after { inset: auto -1px 0; height: calc(7 * var(--p)); background: url("edge.webp") 0 0 / max(100%, calc(75 * var(--p))) 100%; }
+.slide-sheet > span:not(.slide-key) { padding: 0 calc(14 * var(--u)); border-radius: calc(4 * var(--u)); }
+.slide-sheet .is-picked { background: #efd2a2; color: #0a1f0c; }
+.slide-key { position: absolute; top: calc(18 * var(--u)); left: calc(24 * var(--u)); display: flex; align-items: center; gap: calc(12 * var(--u)); box-sizing: border-box; height: calc(48 * var(--u)); padding: 0 calc(18 * var(--u)) 0 calc(14 * var(--u)); border-radius: calc(4 * var(--u)); background: var(--color-on-grip); color: var(--color-grip); font-size: calc(21 * var(--u)); line-height: 1; }
+.slide-key i { width: calc(30 * var(--u)); height: calc(30 * var(--u)); background: url("../logo/seven-ply.svg") center / contain no-repeat; }
+
+/* The jigs: the foot of the page, under the edge of one more deck, rising to the right by 10 degrees in any window */
+.jigs { --p: clamp(9px, 1.5vw, 17px); --slope: 0.18; --rise: calc(var(--slope) * 100vw); position: relative; isolation: isolate; overflow: hidden; padding-top: calc(var(--rise) + 7 * var(--p) + 40px); background: var(--color-band); color: var(--color-on-band); print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.jigs::before, .jigs::after { content: ""; position: absolute; z-index: -1; inset: -1px -1px auto; height: calc(var(--rise) + 2px); transform: skewY(calc(-1 * atan(var(--slope)))); transform-origin: 0 0; background: var(--color-surface); }
+.jigs::after { top: var(--rise); height: calc(7 * var(--p)); background: url("edge.webp") 0 0 / max(100%, calc(75 * var(--p))) 100%; }
+.jig-wall { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--spacing-xl); margin: 56px 0 0; padding: 0; list-style: none; }
+.jig-wall h3 { font: var(--type-display-sm); letter-spacing: var(--tracking-display-sm); }
+.jig-wall p { max-width: 30em; margin-top: 4px; }
+.jigs footer { margin-top: 72px; }
+.jigs footer p { max-width: 40em; font: var(--type-body-sm); }
+
+@media (max-width: 960px) {
+  #opens { grid-template-columns: minmax(0, 1fr); gap: 48px; }
+  .slide { order: 2; }
+}
+/* Upright, the name can be larger, because the edge starts lower down */
+@media screen and (max-aspect-ratio: 1/1) and (min-width: 701px) { .cover h1 { font-size: min(24vw, 0.27 * var(--tall)); } }
+/* A phone: the words go up onto the green, under the name, and the edge crosses below them */
+@media screen and (max-width: 700px) and (min-height: 481px) {
+  .cover { --tall: clamp(600px, 100svh, 740px); }
+  .cover-deck { inset: 110px auto auto -330px; width: 1338px; max-width: none; height: 640px; }
+  .cover h1 { left: 22px; top: 76px; font-size: min(32vw, 122px); }
+  .cover-words { right: auto; bottom: auto; left: 24px; top: calc(96px + 1.9 * min(32vw, 122px)); justify-items: start; width: 250px; color: var(--color-on-band); text-align: left; }
+  .cover-words p { font-size: 18px; }
+  .cover .button { background: var(--color-on-band); color: var(--color-band); }
+}
+@media screen and (max-width: 700px) {
+  :is(.part, .jigs) h2, #opens h2 { font: var(--type-display-md); letter-spacing: var(--tracking-display-md); }
+  .part-words > p { font: var(--type-body-md); }
+  .part > .part-words + * { margin-top: 40px; }
+  .jig-wall { grid-template-columns: minmax(0, 1fr); gap: 36px; margin-top: 40px; }
+  /* The still is of a phone here: the same menu in a window of 390 by 600 */
+  .slide-window { --u: calc(100cqi / 390); --p: calc(8 * var(--u)); --slope: 0.36; height: calc(600 * var(--u)); }
+  .slide-page { transform: translateY(calc(28 * var(--u))) skewY(5deg); }
+  .slide-page img { inset: calc(110 * var(--u)) auto auto calc(-330 * var(--u)); width: calc(1338 * var(--u)); max-width: none; height: calc(640 * var(--u)); }
+  .slide-sheet { padding: calc(80 * var(--u)) calc(10 * var(--u)) 0; font-size: calc(55 * var(--u)); }
+  .slide-key { left: calc(16 * var(--u)); }
+}
+@media screen and (min-width: 701px) and (max-width: 860px) and (max-height: 700px) { .cover-words { right: 40px; bottom: 36px; } .cover-words p { font: var(--type-title-md); } }
+/* A phone on its side */
+@media screen and (max-height: 480px) {
+  .cover { --tall: max(100vh, 390px); }
+  .cover-deck { object-fit: fill; }
+  .cover h1 { left: 40px; top: 71px; font-size: min(18vw, 0.27 * var(--tall)); }
+  .cover-words { right: 32px; bottom: 28px; gap: 14px; width: 270px; }
+  .cover-words p { font: var(--type-title-md); }
+}
+@media screen and (max-height: 480px) and (max-width: 700px) { .cover-words { width: 200px; } }
+/* By night the bench is darker than the page, so that a card on it still stands out */
+@media (prefers-color-scheme: dark) { .part.deeper { background: color-mix(in srgb, var(--color-surface) 62%, #000); } .cover-deck, .slide-page img { filter: brightness(0.94); } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+@page { margin: 0.75in; }
+@media print {
+  html:has(.ply-menu), body { background: var(--color-surface); }
+  /* The cover takes the first sheet, with the edge lower down and the name above it */
+  .cover { --tall: 9.48in; print-color-adjust: exact; -webkit-print-color-adjust: exact; break-inside: avoid; }
+  .cover-deck { object-position: 26% 50%; }
+  .cover h1 { left: 40px; top: 36px; font-size: 2.2in; }
+  .cover-words { right: 40px; bottom: 40px; }
+  .part { padding-block: 12px 0; }
+  .part.deeper { background: none; }
+  .part, .jigs { break-before: page; }
+  .part h2, #opens h2 { font: var(--type-display-sm); letter-spacing: var(--tracking-display-sm); }
+  .part-words > p { margin-top: var(--spacing-sm); font: var(--type-body-md); }
+  .built, .actions { display: none; }
+  .part > .part-words + * { margin-top: 24px; }
+  .part-words { break-after: avoid; break-inside: avoid; }
+  .slide, .jigs { break-inside: avoid; }
+  /* On paper the two edges are drawings of seven plain shapes, because some printers draw slanted stripes from a picture in steps */
+  .slide-sheet::before { inset: 0; transform: none; background: url("edge-menu.svg") 0 0 / 100% 100%; }
+  .jigs::before { inset: 0 0 auto; height: 130px; transform: none; background: url("edge-foot.svg") 0 0 / 100% 100%; }
+  .slide-sheet::after, .jigs::after { content: none; }
+  .jigs { padding-top: 150px; padding-bottom: 32px; }
+  .jig-wall { gap: 24px var(--spacing-lg); margin-top: 24px; }
+  .jigs footer { margin-top: 24px; }
+  .button { display: none; }
+}

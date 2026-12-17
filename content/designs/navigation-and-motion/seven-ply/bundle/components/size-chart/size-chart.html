@@ -1,0 +1,35 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Seven Ply's size chart on a page of its own: copy the section, with size-chart.css, assets/grain.webp and assets/grain-up.webp. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Size chart</title>
+<link rel="stylesheet" href="../../_design/design.css">
+<link rel="stylesheet" href="size-chart.css">
+<style>
+  body { box-sizing: border-box; margin: 0; padding: clamp(16px, 5vw, 32px); background: var(--color-surface); color: var(--color-on-surface); font: var(--type-body-md); }
+  h1, h2, h3 { text-wrap: balance; }
+  p { text-wrap: pretty; }
+  @page { margin: 0.75in; }
+  @media print { body { padding: 0; background: none; } }
+</style>
+</head>
+<body>
+<section class="sizes">
+  <header class="sizes-head">
+    <h3 class="sizes-title">Start with your shoe</h3>
+    <p>US men’s sizes. For a women’s size, take off 1.5 first.</p>
+  </header>
+  <ol class="sizes-decks">
+    <li class="size"><span class="size-deck" style="--wide: 7.75; --long: 31.5; --stain: #d5341f" aria-hidden="true"></span> <h4 style="--wide: 7.75">7.75 <small>in</small></h4> <p class="size-shoe">Shoe 6 to 7.5</p> <p>Flip tricks and lighter riders</p></li>
+    <li class="size"><span class="size-deck" style="--wide: 8; --long: 31.75; --stain: #f1b51c" aria-hidden="true"></span> <h4 style="--wide: 8">8 <small>in</small></h4> <p class="size-shoe">Shoe 7.5 to 9</p> <p>Curbs, ledges and stairs</p></li>
+    <li class="size"><span class="size-deck" style="--wide: 8.25; --long: 32; --stain: #1b6fa8" aria-hidden="true"></span> <h4 style="--wide: 8.25">8.25 <small>in</small></h4> <p class="size-shoe">Shoe 9 to 10.5</p> <p>A bit of everything</p></li>
+    <li class="size"><span class="size-deck" style="--wide: 8.5; --long: 32.25; --stain: #12a08a" aria-hidden="true"></span> <h4 style="--wide: 8.5">8.5 <small>in</small></h4> <p class="size-shoe">Shoe 10.5 to 12</p> <p>Bowls, banks and bigger feet</p></li>
+    <li class="size"><span class="size-deck" style="--wide: 8.75; --long: 32.5; --stain: #efd2a2" aria-hidden="true"></span> <h4 style="--wide: 8.75">8.75 <small>in</small></h4> <p class="size-shoe">Shoe 12 and up</p> <p>Ramps, ditches and going fast</p></li>
+  </ol>
+  <p class="sizes-foot">Between two? Take the narrower one to flip it and the wider one to land on it. This is a place to start, not a rule.</p>
+</section>
+</body>
+</html>

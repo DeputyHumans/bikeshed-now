@@ -1,0 +1,6 @@
+<svg preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 130" width="1000" height="130">
+  <!-- SPDX-License-Identifier: Apache-2.0
+     The edge of a deck in seven plain shapes: the foot of the poster, under the end of the page, on paper. It stretches to whatever it is laid over.
+     Drawn by tools/render-seven-ply.py. -->
+  <path d="M0 0H1000V1.0L0 61.0Z" fill="#f4e2bf"/><path d="M0 60.0L1000 0.0V10.4L0 70.4Z" fill="#efd2a2"/><path d="M0 70.0L1000 10.0V20.4L0 80.4Z" fill="#d5341f"/><path d="M0 80.0L1000 20.0V30.4L0 90.4Z" fill="#f1b51c"/><path d="M0 90.0L1000 30.0V40.4L0 100.4Z" fill="#efd2a2"/><path d="M0 100.0L1000 40.0V50.4L0 110.4Z" fill="#1b6fa8"/><path d="M0 110.0L1000 50.0V60.4L0 120.4Z" fill="#12a08a"/><path d="M0 120.0L1000 60.0V70.4L0 130.4Z" fill="#efd2a2"/><path d="M0 60.0L1000 0.0V1.6L0 61.6Z" fill="#86744b"/><path d="M0 128.4L1000 68.4V70.0L0 130.0Z" fill="#86744b"/>
+</svg>

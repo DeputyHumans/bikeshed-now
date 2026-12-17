@@ -1,0 +1,38 @@
+/* SPDX-License-Identifier: Apache-2.0
+ * Bikeshed Seven Ply Display and Text, renamed subsets of Londrina Solid and Fira Sans. OFL 1.1: see OFL.txt.
+ * Londrina Solid is asked for at its one heavy weight, 900. */
+
+@font-face {
+  font-family: "Bikeshed Seven Ply Display";
+  src: url("seven-ply-display.woff2") format("woff2");
+  font-weight: 900;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Seven Ply Text";
+  src: url("seven-ply-text.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Seven Ply Text";
+  src: url("seven-ply-text-semibold.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Seven Ply Text";
+  src: url("seven-ply-text-italic.woff2") format("woff2");
+  font-weight: 400;
+  font-style: italic;
+}
+
+@font-face {
+  font-family: "Bikeshed Seven Ply Text";
+  src: url("seven-ply-text-semibold-italic.woff2") format("woff2");
+  font-weight: 600;
+  font-style: italic;
+}

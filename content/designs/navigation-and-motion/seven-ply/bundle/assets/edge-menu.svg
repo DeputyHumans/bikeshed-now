@@ -1,0 +1,6 @@
+<svg preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720">
+  <!-- SPDX-License-Identifier: Apache-2.0
+     The edge of a deck in seven plain shapes: the menu's sheet, for the still of it on the poster, on paper. It stretches to whatever it is laid over.
+     Drawn by tools/render-seven-ply.py. -->
+  <path d="M0 0H1280V333.6L0 615.2Z" fill="#0a1f0c"/><path d="M0 614.2L1280 332.6V348.1L0 629.7Z" fill="#efd2a2"/><path d="M0 629.3L1280 347.7V363.2L0 644.8Z" fill="#d5341f"/><path d="M0 644.4L1280 362.8V378.3L0 659.9Z" fill="#f1b51c"/><path d="M0 659.5L1280 377.9V393.4L0 675.0Z" fill="#efd2a2"/><path d="M0 674.6L1280 393.0V408.6L0 690.2Z" fill="#1b6fa8"/><path d="M0 689.8L1280 408.2V423.7L0 705.3Z" fill="#12a08a"/><path d="M0 704.9L1280 423.3V438.8L0 720.4Z" fill="#efd2a2"/><path d="M0 614.2L1280 332.6V334.2L0 615.8Z" fill="#86744b"/><path d="M0 718.4L1280 436.8V438.4L0 720.0Z" fill="#86744b"/>
+</svg>

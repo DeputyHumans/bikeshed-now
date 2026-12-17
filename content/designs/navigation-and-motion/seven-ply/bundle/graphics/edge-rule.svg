@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 306 23" width="306" height="23">
+  <!-- SPDX-License-Identifier: Apache-2.0
+     Seven Ply's ornament: the sanded edge of a deck, seven sheets deep, set under a title. The plain sheets are a little browner than the page,
+     or they would vanish into it. -->
+  <path d="M42.0 1H302.0L295.5 4.25H35.5Z" fill="#c08a45"/><path d="M36.0 4H296.0L289.5 7.25H29.5Z" fill="#d5341f"/><path d="M30.0 7H290.0L283.5 10.25H23.5Z" fill="#f1b51c"/><path d="M24.0 10H284.0L277.5 13.25H17.5Z" fill="#c08a45"/><path d="M18.0 13H278.0L271.5 16.25H11.5Z" fill="#1b6fa8"/><path d="M12.0 16H272.0L265.5 19.25H5.5Z" fill="#12a08a"/><path d="M6.0 19H266.0L260.0 22H0.0Z" fill="#c08a45"/>
+</svg>

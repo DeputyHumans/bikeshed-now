@@ -670,10 +670,11 @@ def picture(raw, exposure: float = 1.0, shade: float = 0.0, shade_colour=(0.0, 0
     return np.concatenate([np.where(alpha > 0.002, c, 0), np.where(alpha > 0.002, alpha, 0)], -1)
 
 
-def write(path: Path, image, quality: int = 84) -> None:
+def write(path: Path, image, quality: int = 84, alpha: int = 100) -> None:
+    """Save a picture. A clear one whose edges are all texture, such as foam, stands a lower `alpha` and is half the size."""
     path = Path(path)
     mode = "RGBA" if image.shape[-1] == 4 else "RGB"
-    Image.fromarray((np.clip(image, 0, 1) * 255 + 0.5).astype(np.uint8), mode).save(path, quality=quality, method=6)
+    Image.fromarray((np.clip(image, 0, 1) * 255 + 0.5).astype(np.uint8), mode).save(path, quality=quality, alpha_quality=alpha, method=6)
     print(f"{path.name}  {image.shape[1]}x{image.shape[0]}  {path.stat().st_size / 1024:.0f} KB")
 
 

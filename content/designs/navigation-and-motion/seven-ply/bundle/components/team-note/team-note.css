@@ -1,0 +1,49 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Seven Ply's team note: one dyed sheet with good news on it, and the deck of whoever it is about lying across it on the slant,
+   running off the right-hand side. The deck stands in for a portrait. On the article set --stain, the deck's colour, and --wide
+   and --long, its inches; --nose and --tail too, if they are not 7 and 6.5, and
+   --letters, how many letters the longest word of the title has, if that is more than nine. The sheet is blue. It is red for a deck of --stain: #1b6fa8, and is-red makes it so
+   for any other blue.
+   Link _design/design.css before this file. It draws on assets/grain.webp, so keep assets/ beside components/. */
+
+.joins { --dyed: #1b6fa8; container: joins / inline-size; border-radius: var(--radius-lg); background: var(--dyed); color: #fff6df; overflow: hidden; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+/* A deck in the design's own blue would vanish into the blue sheet, so that one turns red by itself */
+.joins:is(.is-red, [style*="--stain: #1b6fa8" i], [style*="--stain:#1b6fa8" i]) { --dyed: #a3270f; }
+.joins :is(h3, p, dl, dd) { margin: 0; padding: 0; }
+/* The room under the words is the deck's: the whole of its near end shows, and it leaves by the side */
+.joins-sheet { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--spacing-md); box-sizing: border-box; padding: clamp(24px, 6cqi, 48px) clamp(24px, 6cqi, 48px) calc((39.5 + 3.7 * var(--wide, 8.25)) * 1cqi); }
+.joins-title { font: var(--type-display-lg); font-size: min(clamp(36px, 15.5cqi, 104px), calc((100cqi - 2 * clamp(24px, 6cqi, 48px)) / (0.5 * var(--letters, 9)))); line-height: 1; letter-spacing: 0.01em; text-wrap: balance; overflow-wrap: break-word; }
+/* For a name with a letter the display face does not have, such as Łukasz */
+.joins-title.is-text { font: var(--type-title-lg); font-size: clamp(32px, 11cqi, 76px); line-height: 1.08; letter-spacing: -0.01em; }
+.joins-sheet > p { max-width: 27em; text-wrap: pretty; }
+.joins-facts { display: grid; gap: 6px var(--spacing-md); grid-template-columns: max-content minmax(0, 1fr); max-width: 27em; }
+.joins-facts dt { font: var(--type-title-md); }
+.joins-facts dd { text-wrap: balance; }
+.joins-house { font: var(--type-body-sm); }
+.joins-deck { --in: 3.9cqi; forced-color-adjust: none; position: absolute; left: 8cqi; bottom: 26cqi; width: calc(var(--long, 32) * var(--in)); height: calc(var(--wide, 8.25) * var(--in)); border-radius: calc(0.48 * var(--wide, 8.25) * var(--in)) / 50%; transform: rotate(-27deg);
+  background: linear-gradient(90deg, rgb(255 255 255 / 0.24), rgb(255 255 255 / 0.05) 13%, rgb(0 0 0 / 0.08) 19.5%, transparent 34%, transparent 67%, rgb(0 0 0 / 0.08) 81.5%, rgb(255 255 255 / 0.05) 87%, rgb(255 255 255 / 0.2)), linear-gradient(0deg, rgb(0 0 0 / 0.16), transparent 20%, transparent 82%, rgb(255 255 255 / 0.24)), url("../../assets/grain.webp") center / 100% 100%, var(--stain, #f1b51c);
+  background-blend-mode: normal, normal, multiply, normal; box-shadow: 0 2px 2px rgb(4 16 26 / 0.4), 0 10px 22px rgb(4 16 26 / 0.36); print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.joins-deck::before, .joins-deck::after { --dot: max(1.8px, calc(0.21 * var(--in))); content: ""; position: absolute; left: calc(var(--nose, 7) * var(--in) - var(--dot) / 2); top: calc(50% - 0.8125 * var(--in) - var(--dot) / 2); width: var(--dot); height: var(--dot); border-radius: 50%; background: #17120a; box-shadow: calc(2.125 * var(--in)) 0 #17120a, 0 calc(1.625 * var(--in)) #17120a, calc(2.125 * var(--in)) calc(1.625 * var(--in)) #17120a; }
+.joins-deck::after { left: calc((var(--long, 32) - var(--tail, 6.5) - 2.125) * var(--in) - var(--dot) / 2); }
+
+/* Wide: the words on the left, and the deck beside them */
+@container joins (min-width: 880px) {
+  .joins-sheet { grid-template-columns: minmax(0, calc(44cqi - 56px)); gap: 20px; min-height: 50cqi; padding: 52px 56px; align-content: center; }
+  .joins-title { font-size: min(8.6cqi, 104px, calc((44cqi - 56px) / (0.5 * var(--letters, 9)))); }
+  .joins-title.is-text { font-size: min(6.4cqi, 76px); }
+  .joins-deck { --in: 2.05cqi; left: 45cqi; top: 49%; bottom: auto; margin: calc(var(--wide, 8.25) / -2 * var(--in)) 0 0; }
+}
+/* By night both sheets are a fifth darker */
+@media (prefers-color-scheme: dark) { .joins { background: color-mix(in srgb, var(--dyed) 80%, #000); } .joins-deck { filter: brightness(0.9); } }
+/* On paper, no soft shades and no see-through light: some printers draw them as boxes. The deck lies beside the words, so a longer
+   note makes the sheet no taller than its words. */
+@media print {
+  .joins { break-inside: avoid; }
+  .joins-deck { background: var(--stain, #f1b51c) url("../../assets/grain.webp") center / 100% 100%; background-blend-mode: multiply; box-shadow: none; }
+  @container joins (min-width: 560px) {
+    .joins-sheet { grid-template-columns: minmax(0, calc(50cqi - 32px)); gap: 14px; min-height: 54cqi; padding: 32px; align-content: center; }
+    .joins-title { font-size: min(9cqi, 104px, calc((50cqi - 32px) / (0.5 * var(--letters, 9)))); }
+    .joins-title.is-text { font-size: min(6.6cqi, 76px); }
+    .joins-deck { --in: 2.05cqi; left: 50cqi; top: 49%; bottom: auto; margin: calc(var(--wide, 8.25) / -2 * var(--in)) 0 0; }
+  }
+}

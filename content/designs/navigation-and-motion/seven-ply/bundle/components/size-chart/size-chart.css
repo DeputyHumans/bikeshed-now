@@ -1,0 +1,64 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Seven Ply's size chart: three to six decks side by side, each drawn to the same scale as the one beside it, with the shoe it
+   suits and what it is good for. On a deck set --wide and --long, in inches, and --stain, the colour of its wood.
+   Link _design/design.css before this file. It draws on assets/grain.webp and assets/grain-up.webp, so keep assets/ beside
+   components/. */
+
+/* An inch, with the decks lying down: the longest there can be, 34 in, takes the whole width */
+.sizes { --in: calc(100cqi / 34); --n: 3; container: sizes / inline-size; color: var(--color-on-surface); }
+.sizes:has(.size:nth-child(4)) { --n: 4; }
+.sizes:has(.size:nth-child(5)) { --n: 5; }
+.sizes:has(.size:nth-child(6)) { --n: 6; }
+.sizes :is(h3, h4, p, ol) { margin: 0; padding: 0; }
+.sizes-title { font: var(--type-headline-lg); letter-spacing: var(--tracking-headline-lg); }
+.sizes-head p { margin-top: var(--spacing-xs); color: var(--color-on-surface-variant); }
+.sizes-decks { display: grid; gap: var(--spacing-lg); margin-top: var(--spacing-md) !important; list-style: none; }
+.size { display: grid; grid-template-columns: max(6.5rem, 34cqi) minmax(0, 1fr); gap: 0 var(--spacing-md); align-items: center; break-inside: avoid; }
+.sizes h4 { grid-row: 2 / span 2; font: var(--type-display-sm); font-size: min(42px, 11cqi); letter-spacing: var(--tracking-display-sm); white-space: nowrap; }
+.sizes h4 small { margin-left: -0.3em; font: var(--type-title-md); }
+.size-shoe { align-self: end; font: var(--type-title-md); }
+.size p { text-wrap: balance; }
+.size p:last-child { align-self: start; }
+.sizes-foot { max-width: 38em; margin-top: var(--spacing-lg) !important; text-wrap: pretty; }
+
+/* A deck from above, lying down: stained maple, a little light along its far edge, and the two kicks turning up at its ends */
+.size-deck { forced-color-adjust: none; position: relative; grid-column: 1 / -1; display: block; width: calc(var(--long) * var(--in)); height: calc(var(--wide) * var(--in)); margin-bottom: var(--spacing-sm); border-radius: calc(0.48 * var(--wide) * var(--in)) / 50%;
+  background: linear-gradient(90deg, rgb(255 255 255 / 0.24), rgb(255 255 255 / 0.05) 13%, rgb(0 0 0 / 0.08) 19.5%, transparent 34%, transparent 67%, rgb(0 0 0 / 0.08) 81.5%, rgb(255 255 255 / 0.05) 87%, rgb(255 255 255 / 0.2)), linear-gradient(0deg, rgb(0 0 0 / 0.16), transparent 20%, transparent 82%, rgb(255 255 255 / 0.24)), url("../../assets/grain.webp") var(--from, 0 0) / var(--cut, 100% 100%), var(--stain, #efd2a2);
+  background-blend-mode: normal, normal, multiply, normal; box-shadow: 0 1px 1px rgb(44 28 4 / 0.5), 0 5px 10px rgb(44 28 4 / 0.28); print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+/* No two sheets come off a log alike, so each deck shows another part of the grain */
+.size:nth-child(6n + 2) .size-deck { --cut: 118% 175%; --from: 70% 100%; --cut-up: 175% 118%; --from-up: 100% 30%; }
+.size:nth-child(6n + 3) .size-deck { --cut: 150% 240%; --from: 0 4%; --cut-up: 240% 150%; --from-up: 4% 100%; }
+.size:nth-child(6n + 4) .size-deck { --cut: 190% 130%; --from: 100% 60%; --cut-up: 130% 190%; --from-up: 60% 0; }
+.size:nth-child(6n + 5) .size-deck { --cut: 132% 300%; --from: 30% 96%; --cut-up: 300% 132%; --from-up: 96% 70%; }
+.size:nth-child(6n + 6) .size-deck { --cut: 220% 190%; --from: 46% 0; --cut-up: 190% 220%; --from-up: 0 54%; }
+/* Four bolt holes at each end, 1.625 in across and 2.125 in along, behind a nose of 7 in and a tail of 6.5 unless --nose and --tail say otherwise */
+.size-deck::before, .size-deck::after { --dot: max(1.8px, calc(0.21 * var(--in))); content: ""; position: absolute; left: calc(var(--nose, 7) * var(--in) - var(--dot) / 2); top: calc(50% - 0.8125 * var(--in) - var(--dot) / 2); width: var(--dot); height: var(--dot); border-radius: 50%; background: #17120a; box-shadow: calc(2.125 * var(--in)) 0 #17120a, 0 calc(1.625 * var(--in)) #17120a, calc(2.125 * var(--in)) calc(1.625 * var(--in)) #17120a; }
+.size-deck::after { left: calc((var(--long) - var(--tail, 6.5) - 2.125) * var(--in) - var(--dot) / 2); }
+
+/* Wide enough to stand them up, side by side, with a line under each from one edge to the other. A seventh would start a
+   second row. */
+@container sizes (min-width: 600px) {
+  .sizes-decks { --in: min(calc(100cqi / 72), calc(100cqi / (12 * var(--n) + 12))); grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 0 var(--spacing-md); align-items: end; margin-top: var(--spacing-lg) !important; }
+  .size { grid-template-columns: minmax(0, 1fr); grid-template-rows: subgrid; grid-row: span 4; justify-items: center; align-items: end; text-align: center; }
+  .size:nth-child(n + 7) { margin-top: var(--spacing-lg); }
+  .size-deck { width: calc(var(--wide) * var(--in)); height: calc(var(--long) * var(--in)); margin: 0; border-radius: 50% / calc(0.48 * var(--wide) * var(--in));
+    background: linear-gradient(180deg, rgb(255 255 255 / 0.24), rgb(255 255 255 / 0.05) 13%, rgb(0 0 0 / 0.08) 19.5%, transparent 34%, transparent 67%, rgb(0 0 0 / 0.08) 81.5%, rgb(255 255 255 / 0.05) 87%, rgb(255 255 255 / 0.2)), linear-gradient(270deg, rgb(0 0 0 / 0.16), transparent 20%, transparent 82%, rgb(255 255 255 / 0.24)), url("../../assets/grain-up.webp") var(--from-up, 0 0) / var(--cut-up, 100% 100%), var(--stain, #efd2a2); background-blend-mode: normal, normal, multiply, normal; }
+  .size-deck::before, .size-deck::after { left: calc(50% - 0.8125 * var(--in) - var(--dot) / 2); top: calc(var(--nose, 7) * var(--in) - var(--dot) / 2); box-shadow: calc(1.625 * var(--in)) 0 #17120a, 0 calc(2.125 * var(--in)) #17120a, calc(1.625 * var(--in)) calc(2.125 * var(--in)) #17120a; }
+  .size-deck::after { top: calc((var(--long) - var(--tail, 6.5) - 2.125) * var(--in) - var(--dot) / 2); }
+  .sizes h4 { position: relative; grid-row: auto; justify-self: stretch; margin-top: var(--spacing-md); padding-top: 14px; font: var(--type-display-md); letter-spacing: var(--tracking-display-md); }
+  .size h4::before { content: ""; position: absolute; top: 0; left: calc(50% - var(--wide) / 2 * var(--in)); width: calc(var(--wide) * var(--in)); height: 10px; box-sizing: border-box; border: solid currentColor; border-width: 0 2px; background: linear-gradient(currentColor, currentColor) center / 100% 2px no-repeat; }
+  .size-shoe { padding-top: 2px; }
+}
+@container sizes (min-width: 600px) and (max-width: 860px) {
+  .sizes h4 { font: var(--type-headline-lg); }
+  .size p:last-child { font: var(--type-body-sm); }
+  .sizes-decks:has(.size:nth-child(6)) :is(h4, .size-shoe) { font: var(--type-headline-md); }
+  .sizes-decks:has(.size:nth-child(6)) .size-shoe { font: var(--type-title-sm); }
+}
+@media (prefers-color-scheme: dark) { .size-deck { filter: brightness(0.86); } }
+/* On paper, no soft shades and no see-through light: some printers draw them as boxes */
+@media print {
+  .sizes { break-inside: avoid; }
+  .size .size-deck { background: var(--stain, #efd2a2) url("../../assets/grain.webp") var(--from, 0 0) / var(--cut, 100% 100%); background-blend-mode: multiply; box-shadow: none; }
+  @container sizes (min-width: 600px) { .size .size-deck { background: var(--stain, #efd2a2) url("../../assets/grain-up.webp") var(--from-up, 0 0) / var(--cut-up, 100% 100%); } }
+}

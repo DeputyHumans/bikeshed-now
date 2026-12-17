@@ -1,0 +1,94 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Seven Ply's menu: a sheet of black grip slides down over the page on a slant, with a deck's seven plies along its lower edge,
+   and the page leans out of its way. It opens and closes on the browser's own popover, so it needs no script for that.
+   Link _design/design.css before this file. It draws on logo/seven-ply.svg, graphics/seven-ply-dark.svg and assets/edge.webp,
+   so keep logo/, graphics/ and assets/ beside components/. Put the whole page in one element with the class ply-page. */
+
+/* --slope is how far the edge rises for each pixel across: 12 degrees, and between 10 and 20 in windows of other shapes.
+   --ply is the thickness of one sheet of the seven, --ply-top where the first place starts, --ply-line the space a place takes. */
+:root { --slope: 0.22; --ply: clamp(8px, min(1.5vw, 2.1dvh), 17px); --ply-side: 56px; --ply-top: 84px; --ply-line: 1.2; --ply-most: 96px; --ply-drop: 40px; }
+html:has(.ply-menu) { background: var(--color-grip); }
+
+/* The page leans, its left edge upright. A lean is the one tilt that looks the same at the top of a long page and at its foot. */
+.ply-page { position: relative; background: var(--color-surface); transform-origin: 0 0; transition: transform 460ms cubic-bezier(0.3, 0.6, 0.3, 1); }
+body:has(.ply-menu:popover-open) { overflow-x: clip; }
+body:has(.ply-menu:popover-open) .ply-page { transform: translateY(var(--ply-drop)) skewY(5deg); transition: transform 640ms cubic-bezier(0.22, 0.7, 0.2, 1); }
+/* While the page is lower, a link in it has to stop that much sooner */
+body:has(.ply-menu:popover-open) .ply-page [id] { scroll-margin-top: var(--ply-drop); }
+
+/* The button, and the one on the sheet that lies exactly over it */
+.ply-key { position: fixed; z-index: 10; top: 18px; left: 24px; display: flex; align-items: center; gap: 12px; box-sizing: border-box; height: 48px; padding: 0 18px 0 14px; border: 0; border-radius: 4px; background: var(--color-grip); color: var(--color-on-grip); font: var(--type-label-lg); letter-spacing: var(--tracking-label-lg); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+/* The page passes under the button, and by night some of it is nearly as dark as the button is */
+body > .ply-key { box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-on-grip) 76%, transparent); }
+.ply-mark { width: 30px; height: 30px; background: url("../../graphics/seven-ply-dark.svg") center / contain no-repeat; }
+.ply-key:hover .ply-word { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+/* Cream between two bands of black, so the ring is seen on maple, on the green and by night alike */
+.ply-key:focus-visible { outline: 3px solid #fff6df; outline-offset: 3px; box-shadow: 0 0 0 9px #0a1f0c; }
+.ply-menu .ply-key { position: absolute; background: var(--color-on-grip); color: var(--color-grip); pointer-events: auto; }
+.ply-menu .ply-mark { background-image: url("../../logo/seven-ply.svg"); }
+
+/* Shut, the menu is still in the page and only hidden. That way every browser can show it leaving, and its pictures are
+   fetched with the page, so it is whole the first time it opens. */
+.ply-menu { position: fixed; z-index: 11; inset: 0; display: block; visibility: hidden; box-sizing: border-box; width: 100%; max-width: none; height: 100dvh; max-height: none; margin: 0; padding: 0; border: 0; overflow: hidden; background: none; color: var(--color-on-grip); pointer-events: none; transition: visibility 0s 460ms, overlay 460ms allow-discrete; }
+.ply-menu:popover-open { visibility: visible; transition: none; }
+.ply-menu::backdrop { background: transparent; }
+.ply-sheet { position: absolute; inset: 0; transform: translateY(calc(-100% - 1px)); transition: transform 460ms cubic-bezier(0.3, 0.6, 0.3, 1); }
+.ply-menu:popover-open .ply-sheet { transform: none; transition: transform 680ms cubic-bezier(0.22, 0.7, 0.2, 1); }
+/* Grip above, and under it the sanded edge of the deck on the cover, both sheared so that their right ends stand higher */
+.ply-sheet::before, .ply-sheet::after { content: ""; position: absolute; z-index: -1; inset: 0 -1px calc(7 * var(--ply) - 1px); pointer-events: auto; transform: skewY(calc(-1 * atan(var(--slope)))); transform-origin: 0 100%; background: var(--color-grip); }
+.ply-sheet::after { inset: auto -1px 0; height: calc(7 * var(--ply)); background: url("../../assets/edge.webp") 0 0 / max(100%, calc(75 * var(--ply))) 100%; }
+
+/* The places. A name is as large as it can be without reaching the slant: what is left of the window's height, shared among
+   them, less what the edge rises over the longest of them. --letters is how many letters that one has; say it when it is
+   shorter than 16 and the names come out larger. A place is never lower than 44 px, whatever its name's size. */
+.ply-places { --n: 4; --em: calc(0.47 * var(--letters, 16)); box-sizing: border-box; margin: 0; padding: var(--ply-top) var(--ply-side) 0 calc(var(--ply-side) - 14px); list-style: none;
+  --left: calc(100dvh - 7 * var(--ply) - var(--ply-top) - 24px - var(--slope) * var(--ply-side));
+  --size: max(20px, min(var(--ply-most), calc((100vw - 2 * var(--ply-side) - 14px) / var(--em)), calc(var(--left) / (var(--ply-line) * var(--n) + var(--em) * var(--slope))), calc((var(--left) - 44px * var(--n)) / (var(--em) * var(--slope))))); }
+.ply-places:has(li:nth-child(5)) { --n: 5; }
+.ply-places:has(li:nth-child(6)) { --n: 6; }
+.ply-places li { width: fit-content; transform: translateX(-60px); opacity: 0; transition: transform 200ms, opacity 120ms; }
+.ply-menu:popover-open .ply-places li { transform: none; opacity: 1; transition: transform 440ms cubic-bezier(0.2, 0.7, 0.2, 1), opacity 200ms; transition-delay: var(--wait, 240ms); }
+.ply-places a { display: flex; align-items: center; min-height: max(44px, calc(var(--ply-line) * 1em)); padding: 0 14px; border-radius: 4px; color: var(--color-on-grip); font: var(--type-display-lg); font-size: var(--size); line-height: 1; letter-spacing: 0.005em; text-decoration: none; pointer-events: none; }
+/* The places pass under a pointer that has just pressed the key, so they take no notice of it until they are nearly there */
+.ply-menu:popover-open .ply-places a { pointer-events: auto; transition: pointer-events 0s 480ms allow-discrete; }
+/* Point at one and it takes the colour of a sheet, from the red one down */
+.ply-places a:is(:hover, :focus-visible) { background: var(--dye, #d5341f); color: var(--on-dye, #fff6df); }
+.ply-places a:focus-visible { outline: 3px solid #fff6df; outline-offset: -3px; box-shadow: inset 0 0 0 6px #0a1f0c; }
+.ply-places li:nth-child(2) { --dye: #f1b51c; --on-dye: #0a1f0c; --wait: 285ms; }
+.ply-places li:nth-child(3) { --dye: #efd2a2; --on-dye: #0a1f0c; --wait: 330ms; }
+.ply-places li:nth-child(4) { --dye: #1b6fa8; --wait: 375ms; }
+.ply-places li:nth-child(5) { --dye: #12a08a; --on-dye: #0a1f0c; --wait: 420ms; }
+.ply-places li:nth-child(6) { --dye: #efd2a2; --on-dye: #0a1f0c; --wait: 465ms; }
+/* What people open a shop's menu for, where the sheet is at its widest */
+.ply-note { position: absolute; top: 30px; right: var(--ply-side); margin: 0; font: var(--type-body-md); text-align: right; white-space: pre; pointer-events: auto; }
+.ply-note a { color: inherit; }
+
+/* Wide and low: a shallower slant, and no note where the sheet has no room for it */
+@media (min-aspect-ratio: 2/1) { :root { --slope: 0.18; } }
+@media (min-aspect-ratio: 3/1) { .ply-note { display: none; } }
+/* Narrower, the first name would run into the note, so it starts below it */
+@media (max-width: 1100px) and (min-height: 561px) { :root { --ply-top: 120px; } }
+@media (max-width: 1100px) and (max-height: 560px) { .ply-note { display: none; } }
+/* Taller than wide: there is room, and the names take it */
+@media (max-aspect-ratio: 1/1) and (min-height: 700px) { :root { --slope: 0.26; --ply-top: 132px; --ply-line: 1.28; --ply-most: 120px; } }
+@media (max-width: 700px) {
+  :root { --slope: 0.36; --ply: clamp(8px, 1.25dvh, 11px); --ply-side: 24px; --ply-top: 80px; --ply-most: 64px; --ply-drop: 28px; }
+  .ply-key { left: 16px; }
+  .ply-note { position: static; margin: 12px var(--ply-side) 0; text-align: left; white-space: pre-line; }
+}
+@media (max-width: 700px) and (max-height: 719px) { .ply-note { display: none; } }
+/* A phone on its side: the places in two columns beside the button */
+@media (max-height: 480px) and (min-width: 481px) {
+  :root { --slope: 0.18; --ply: 7px; --ply-drop: 20px; }
+  .ply-places { --size: min(34px, calc((100vw - 232px) / 2 / var(--em))); display: grid; grid-template-columns: repeat(2, max-content); gap: 2px 8px; padding: 14px 0 0 158px; }
+  .ply-places a { min-height: 44px; padding: 0 12px; white-space: nowrap; }
+  .ply-note { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ply-page, .ply-menu, .ply-sheet, .ply-menu:popover-open .ply-sheet, .ply-places li, .ply-menu:popover-open .ply-places :is(li, a), body:has(.ply-menu:popover-open) .ply-page { transition: none; }
+  body:has(.ply-menu:popover-open) .ply-page { transform: none; }
+  body:has(.ply-menu:popover-open) .ply-page [id] { scroll-margin-top: 0; }
+}
+@media print { .ply-key, .ply-menu { display: none; } }
+/* The script gives a chosen place the keyboard, so that Tab goes on from there. It is not a button, so it gets no ring. */
+.ply-page [tabindex="-1"]:focus { outline: none; box-shadow: none; }

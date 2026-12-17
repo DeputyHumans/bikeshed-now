@@ -1,0 +1,168 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Seven Ply's poster: how a skateboard maker's pages are built in it. Every component here is a folder in components/. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Seven Ply, shown by Dry Ditch Skateboards</title>
+<meta name="description" content="How a skateboard maker's spec sheets, size charts and team news are built in the Seven Ply design system.">
+<link rel="stylesheet" href="_design/design.css">
+<link rel="stylesheet" href="components/navigation/menu.css">
+<link rel="stylesheet" href="components/size-chart/size-chart.css">
+<link rel="stylesheet" href="components/deck-spec/deck-spec.css">
+<link rel="stylesheet" href="components/team-note/team-note.css">
+<link rel="stylesheet" href="assets/poster.css">
+<script src="components/navigation/menu.js" defer></script>
+</head>
+<body>
+<button class="ply-key" type="button" popovertarget="menu"><span class="ply-mark" aria-hidden="true"></span> <span class="ply-word">Menu</span></button>
+
+<nav class="ply-menu" id="menu" popover aria-label="Menu">
+  <div class="ply-sheet">
+    <button class="ply-key" type="button" popovertarget="menu" popovertargetaction="hide"><span class="ply-mark" aria-hidden="true"></span> <span class="ply-word">Close</span></button>
+    <ul class="ply-places" style="--letters: 12">
+      <li><a href="#sizes">Sizes</a></li>
+      <li><a href="#spec">A spec sheet</a></li>
+      <li><a href="#opens">How it opens</a></li>
+      <li><a href="#team">Team news</a></li>
+      <li><a href="#jigs">The jigs</a></li>
+    </ul>
+    <p class="ply-note">Dry Ditch Skateboards
+Tuesday to Saturday, 11 to 6
+555-0162</p>
+  </div>
+</nav>
+
+<main class="ply-page">
+<section class="cover" id="top">
+  <img class="cover-deck" src="assets/deck.webp" alt="The sanded edge of a skateboard deck, very close: seven sheets of maple, plain, red, yellow, plain, blue, teal and plain." width="2400" height="1148">
+  <h1>Seven <br>Ply</h1>
+  <div class="cover-words">
+    <p>For a shop that presses its own skateboards, seven sheets at a time.</p>
+    <a class="button" href="#sizes">See the sizes</a>
+  </div>
+</section>
+
+<section class="part" id="sizes">
+  <div class="part-words">
+    <h2>Finding your width</h2>
+    <p>The first question at the counter is which one to buy, and the answer is mostly in your shoes. A deck has to be wide enough for your feet to find it again on the way down. These five are drawn to one scale. The colour is only the stain.</p>
+  </div>
+  <section class="sizes">
+    <header class="sizes-head">
+      <h3 class="sizes-title">Start with your shoe</h3>
+      <p>US men’s sizes. For a women’s size, take off 1.5 first.</p>
+    </header>
+    <ol class="sizes-decks">
+      <li class="size"><span class="size-deck" style="--wide: 7.75; --long: 31.5; --stain: #d5341f" aria-hidden="true"></span> <h4 style="--wide: 7.75">7.75 <small>in</small></h4> <p class="size-shoe">Shoe 6 to 7.5</p> <p>Flip tricks and lighter riders</p></li>
+      <li class="size"><span class="size-deck" style="--wide: 8; --long: 31.75; --stain: #f1b51c" aria-hidden="true"></span> <h4 style="--wide: 8">8 <small>in</small></h4> <p class="size-shoe">Shoe 7.5 to 9</p> <p>Curbs, ledges and stairs</p></li>
+      <li class="size"><span class="size-deck" style="--wide: 8.25; --long: 32; --stain: #1b6fa8" aria-hidden="true"></span> <h4 style="--wide: 8.25">8.25 <small>in</small></h4> <p class="size-shoe">Shoe 9 to 10.5</p> <p>A bit of everything</p></li>
+      <li class="size"><span class="size-deck" style="--wide: 8.5; --long: 32.25; --stain: #12a08a" aria-hidden="true"></span> <h4 style="--wide: 8.5">8.5 <small>in</small></h4> <p class="size-shoe">Shoe 10.5 to 12</p> <p>Bowls, banks and bigger feet</p></li>
+      <li class="size"><span class="size-deck" style="--wide: 8.75; --long: 32.5; --stain: #efd2a2" aria-hidden="true"></span> <h4 style="--wide: 8.75">8.75 <small>in</small></h4> <p class="size-shoe">Shoe 12 and up</p> <p>Ramps, ditches and going fast</p></li>
+    </ol>
+    <p class="sizes-foot">Between two? Take the narrower one to flip it and the wider one to land on it. This is a place to start, not a rule.</p>
+  </section>
+</section>
+
+<section class="part deeper" id="spec">
+  <div class="part-words">
+    <h2>One deck, written down</h2>
+    <p>A spec sheet says what a hand would find out: how long it is, where the holes are and which way each sheet of maple runs. The deck is drawn from its numbers, so a wider one comes out wider.</p>
+  </div>
+  <article class="spec" style="--wide: 8.25; --long: 32; --nose: 7; --base: 14.25; --tail: 6.5; --stain: #efd2a2">
+    <div class="spec-sheet">
+      <header class="spec-head">
+        <h3 class="spec-name">Drainpipe</h3>
+        <p class="spec-size">8.25 by 32 in</p>
+        <p>The one we hand to people who say they do not know. Wide enough to land on and narrow enough to flip.</p>
+      </header>
+      <figure class="spec-plan">
+        <div class="spec-deck" role="img" aria-label="The deck from above, plain maple, its nose to the left, with four bolt holes at each end."></div>
+        <dl class="spec-marks">
+          <div><dt>Nose</dt> <dd>7 in</dd></div>
+          <div><dt>Wheelbase</dt> <dd>14.25 in</dd></div>
+          <div><dt>Tail</dt> <dd>6.5 in</dd></div>
+        </dl>
+      </figure>
+      <section class="spec-press">
+        <h4>Seven sheets, from the top</h4>
+        <ol class="spec-sheets">
+          <li><b>Natural</b> <span>nose to tail</span></li>
+          <li class="is-red"><b>Red</b> <span>nose to tail</span></li>
+          <li class="is-yellow is-across"><b>Yellow</b> <span>side to side</span></li>
+          <li><b>Natural</b> <span>nose to tail</span></li>
+          <li class="is-blue is-across"><b>Blue</b> <span>side to side</span></li>
+          <li class="is-teal"><b>Teal</b> <span>nose to tail</span></li>
+          <li><b>Natural</b> <span>nose to tail</span></li>
+        </ol>
+      </section>
+      <section class="spec-facts">
+        <h4>What you get</h4>
+        <dl>
+          <div><dt>Wood</dt> <dd>Hard maple, seven sheets, glued and left in the press overnight</dd></div>
+          <div><dt>Concave</dt> <dd>Medium: you can feel both edges through a thin sole</dd></div>
+          <div><dt>Holes</dt> <dd>Drilled for eight bolts, 1.625&nbsp;by&nbsp;2.125&nbsp;in</dd></div>
+          <div><dt>Grip</dt> <dd>A sheet in the box. We’ll put it on if you ask</dd></div>
+          <div><dt>Price</dt> <dd>$64</dd></div>
+        </dl>
+      </section>
+      <p class="spec-foot"><b>Dry Ditch Skateboards</b>, batch 112, pressed Tuesday, October 13, 2026</p>
+    </div>
+  </article>
+  <p class="built">Five sheets run the length of the deck, which makes it stiff. Two run across, which keeps it from splitting. On paper it is one Letter sheet.</p>
+</section>
+
+<section class="part green" id="opens">
+  <figure class="slide">
+    <div class="slide-window" aria-hidden="true">
+      <div class="slide-page"><img src="assets/deck.webp" alt=""></div>
+      <div class="slide-sheet">
+        <span class="slide-key"><i></i>Close</span>
+        <span>Sizes</span><span>A spec sheet</span><span class="is-picked">How it opens</span><span>Team news</span><span>The jigs</span>
+      </div>
+    </div>
+  </figure>
+  <div class="part-words">
+    <h2>The last sheet is the menu</h2>
+    <p>A finished deck gets a sheet of black grip on top. Choose Menu and that is what slides down, on the slant, with the seven plies along its edge. The page leans out of the way, and stands up again when you close it.</p>
+    <div class="actions"><button class="button" type="button" popovertarget="menu">Slide it down</button> <p>It opens and closes without a script.</p></div>
+  </div>
+</section>
+
+<section class="part" id="team">
+  <div class="part-words">
+    <h2>Somebody new on the team</h2>
+    <p>Good news is short. Say who it is, what they ride and where to find them on Saturday. The deck is the portrait.</p>
+  </div>
+  <article class="joins" style="--wide: 8.5; --long: 32.25; --stain: #f1b51c">
+    <div class="joins-sheet">
+      <span class="joins-deck" aria-hidden="true"></span>
+      <h3 class="joins-title">Wren rides for us now</h3>
+      <p>Wren Castellano has skated the Fourth Street ditch since seventh grade. We have been sending boards for a year, and every one has come back with notes. Now it’s official.</p>
+      <dl class="joins-facts">
+        <dt>Rides</dt> <dd>The 8.5, stained yellow</dd>
+        <dt>Say hello</dt> <dd>Saturday, October&nbsp;17, 10&nbsp;to&nbsp;noon, at the ditch. Bring a broom</dd>
+      </dl>
+      <p class="joins-house">Dry Ditch Skateboards</p>
+    </div>
+  </article>
+  <p class="built">Set the stain and the width to the rider’s own and it is their deck. For a blue one the sheet turns red.</p>
+</section>
+
+<section class="jigs" id="jigs">
+  <div class="part-words">
+    <h2>The jigs</h2>
+    <p>A jig is the shape you run the router around, so that the next deck comes out like the last one. These four are ours, each a folder in <code>components/</code>.</p>
+  </div>
+  <ul class="jig-wall">
+    <li><h3>Menu</h3> <p><code>navigation/</code> For a site with four to six places. Put the whole page in one element, <code>ply-page</code>, so that it can lean.</p></li>
+    <li><h3>Size chart</h3> <p><code>size-chart/</code> Three to six decks. Give each its inches and its stain.</p></li>
+    <li><h3>Spec sheet</h3> <p><code>deck-spec/</code> One deck, five numbers and seven sheets. It prints on one page.</p></li>
+    <li><h3>Team note</h3> <p><code>team-note/</code> One piece of news, with a deck where a portrait would be.</p></li>
+  </ul>
+  <footer><p>Dry Ditch Skateboards presses at the back of 418 Culvert Street, Tuesday to Saturday, 11&nbsp;to&nbsp;6. If the router is running, knock hard.</p></footer>
+</section>
+</main>
+</body>
+</html>

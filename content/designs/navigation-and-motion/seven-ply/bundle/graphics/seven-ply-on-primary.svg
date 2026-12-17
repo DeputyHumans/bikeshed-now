@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Sample logo">
+  <!-- SPDX-License-Identifier: Apache-2.0
+     Seven Ply's sample logo in one colour, for the green and for the blue: the same four sheets in cream, a little apart. -->
+  <path d="M2 16.20H14C27 16.20 33 7.62 46 -0.30V8.30C33 16.22 27 24.80 14 24.80H2Z" fill="#fff6df"/>
+  <path d="M2 26.80H14C27 26.80 33 18.22 46 10.30V14.90C33 22.82 27 31.40 14 31.40H2Z" fill="#fff6df"/>
+  <path d="M2 33.40H14C27 33.40 33 24.82 46 16.90V21.50C33 29.42 27 38.00 14 38.00H2Z" fill="#fff6df"/>
+  <path d="M2 40.00H14C27 40.00 33 31.42 46 23.50V29.70C33 37.62 27 46.20 14 46.20H2Z" fill="#fff6df"/>
+</svg>
