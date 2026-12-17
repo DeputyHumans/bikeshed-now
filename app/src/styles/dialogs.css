@@ -183,6 +183,24 @@
 .github-window .modal-body > h3 { margin: 0 0 var(--s-2); }
 .github-window .modal-body > h3 + .caption { margin: calc(-1 * var(--s-1)) 0 var(--s-3); }
 .github-window .modal-body > p { margin: 0 0 var(--s-3); }
+/* Connected, and only its owner can read it: the step after Connected, Share. */
+.github-window .github-next {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  margin-top: var(--s-3);
+  padding: var(--s-3);
+  border-radius: var(--radius-md);
+  background: var(--color-accent-soft);
+  font-size: var(--fs-small);
+}
+.github-window .github-next p { margin: 0; }
+.github-window .github-next-actions { display: flex; flex-wrap: wrap; gap: var(--s-2); flex: none; }
+@media (max-width: 600px) {
+  .github-window .github-next { flex-direction: column; align-items: stretch; }
+  .github-window .github-next-actions .btn { width: 100%; }
+}
 .github-window .modal-body > p:last-child,
 .github-window .modal-body > .member-list:last-child { margin-bottom: 0; }
 .github-window .modal-foot { justify-content: flex-end; }

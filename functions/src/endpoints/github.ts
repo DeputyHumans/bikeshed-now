@@ -7,7 +7,7 @@ import { onRequest } from "firebase-functions/v2/https";
 import { Timestamp } from "firebase-admin/firestore";
 import { GITHUB_FN, bucket, db } from "./runtime";
 import { managementFailure } from "./sharing";
-import { GITHUB_WEBHOOK_SECRET } from "../config";
+import { GITHUB_WEBHOOK_SECRET, githubAppSlug } from "../config";
 import { jsonBody, noStore, rejectMethod } from "../lib/http";
 import { actorFrom, resolveCaller } from "../lib/actor";
 import { NOT_OUR_PAGE, SIGN_IN, deciding, sameOrigin } from "../lib/decider";
@@ -281,8 +281,9 @@ async function ops(req: Request, res: Response): Promise<void> {
 }
 
 /**
- * `GET /github` answers `{ available, web }`, `web` being GitHub's address, per caller and uncached, for whatever
- * credential the request carries. `POST /github` is the ops, decided as `ops`
+ * `GET /github` answers `{ available, web, app? }`, `web` being GitHub's address, per caller and uncached, for whatever
+ * credential the request carries. `app`, the App's slug, is there for anyone once sync is configured, and never before: the
+ * welcome page, which anyone who installed the App may open, links to the App's page on GitHub, where it is uninstalled. `POST /github` is the ops, decided as `ops`
  * says. `/github/webhook` is GitHub's, signed rather than signed in, and
  * `/github/callback` is the browser's way back from GitHub.
  */
@@ -298,5 +299,6 @@ export const github = onRequest(GITHUB_FN, async (req, res) => {
   if (rejectMethod(req, res, ["GET", "POST"])) return;
   if (req.method === "POST") return ops(req, res);
   const caller = await resolveCaller(req);
-  res.status(200).json({ available: githubAllowed(caller?.emailLower) && githubConfigured(), web: webBase() });
+  const configured = githubConfigured();
+  res.status(200).json({ available: githubAllowed(caller?.emailLower) && configured, web: webBase(), ...(configured ? { app: githubAppSlug() } : {}) });
 });

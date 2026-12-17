@@ -19,6 +19,7 @@ Disallow: /everything
 Disallow: /shared
 Disallow: /signup
 Disallow: /trash
+Disallow: /welcome/
 
 # Earlier versions, so an answer does not quote what has since been revised.
 Disallow: /d/*/

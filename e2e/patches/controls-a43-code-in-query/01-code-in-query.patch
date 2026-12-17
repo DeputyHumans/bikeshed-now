@@ -1,11 +1,11 @@
 --- a/functions/src/lib/github/connect.ts
 +++ b/functions/src/lib/github/connect.ts
-@@ -139,7 +139,7 @@ export async function returnAddress(db: Firestore, query: Record<string, unknown
-   const folder = `/folder/${encodeURIComponent(link.folderId)}`;
-   const code = once(query.code);
-   if (query.error !== undefined || !code || code.length > MAX_CODE) return `${folder}#github=failed`;
--  return `${folder}#github=${encodeURIComponent(state)}&code=${encodeURIComponent(code)}`;
-+  return `${folder}?github=${encodeURIComponent(state)}&code=${encodeURIComponent(code)}#github=${encodeURIComponent(state)}&code=${encodeURIComponent(code)}`;
- }
- 
- export function visibilityOf(repo: { visibility?: unknown; private?: unknown }): VerifiedRepo["visibility"] {
+@@ -183,7 +183,7 @@ export async function returnAddress(db: Firestore, query: Record<string, unknown
+     if (requested) return `${to}#github=requested`;
+     const code = once(query.code);
+     if (query.error !== undefined || !code || code.length > MAX_CODE) return `${to}#github=failed`;
+-    return `${to}#github=${encodeURIComponent(state)}&code=${encodeURIComponent(code)}`;
++    return `${to}?github=${encodeURIComponent(state)}&code=${encodeURIComponent(code)}#github=${encodeURIComponent(state)}&code=${encodeURIComponent(code)}`;
+   }
+   if (requested) return `${WELCOME}#github=requested`;
+   if (isState(state)) return `${WELCOME}#github=expired`;

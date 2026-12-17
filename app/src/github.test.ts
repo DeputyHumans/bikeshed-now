@@ -38,6 +38,7 @@ import {
   stripGitHubReturnFromAddress,
   syncNow,
   syncRootOf,
+  welcomeReturnOf,
   syncedLinks,
   verifiedRepos,
   withoutGitHubReturn,
@@ -148,7 +149,34 @@ describe("whether GitHub sync is offered", () => {
   });
 });
 
+describe("the App the welcome links to", () => {
+  it("keeps the server's slug only when it is one, and none at all when the server names none", async () => {
+    for (const [app, want] of [
+      ["bikeshed-now", "bikeshed-now"],
+      ["Example-App2", "Example-App2"],
+      ["../evil", undefined],
+      ["a/b", undefined],
+      ["-dash", undefined],
+      ["", undefined],
+      [7, undefined],
+      [undefined, undefined],
+    ] as const) {
+      forgetGitHubAvailability();
+      answer = () => json({ available: false, web: "https://github.com", app });
+      const got = await githubAvailability("");
+      expect(got.app, String(app)).toBe(want);
+      expect("app" in got, String(app)).toBe(want !== undefined);
+    }
+  });
+});
+
 describe("each op", () => {
+  it("starts the welcome page's own flow with no folder at all", async () => {
+    await startConnect({});
+    await startConnect({ install: true });
+    expect(sent.map((s) => s.body)).toEqual([{ op: "start" }, { op: "start", install: true }]);
+  });
+
   it("posts its body to /github with the account's ID token", async () => {
     await startConnect({ folderId: "plans" });
     await startConnect({ folderId: "plans", install: true });
@@ -255,8 +283,21 @@ describe("the way back from GitHub", () => {
     expect(gitHubReturnOf("#github=STATE&code=CODE")).toEqual({ kind: "finish", state: "STATE", code: "CODE" });
     expect(gitHubReturnOf("#github=failed")).toEqual({ kind: "failed" });
     expect(gitHubReturnOf("#github=STATE")).toEqual({ kind: "failed" });
+    expect(gitHubReturnOf("#github=requested")).toEqual({ kind: "requested" });
     expect(gitHubReturnOf("#top")).toBeNull();
     expect(gitHubReturnOf("")).toBeNull();
+  });
+
+  it("reads the welcome page's own: a code to exchange, or which welcome to show, and never a code beside a word", () => {
+    expect(welcomeReturnOf("#github=STATE&code=CODE")).toEqual({ kind: "finish", state: "STATE", code: "CODE" });
+    for (const kind of ["installed", "requested", "expired", "failed"] as const) {
+      expect(welcomeReturnOf(`#github=${kind}`)).toEqual({ kind });
+      expect(welcomeReturnOf(`#github=${kind}&code=CODE`), kind).toEqual({ kind });
+    }
+    expect(welcomeReturnOf("#github=STATE")).toEqual({ kind: "failed" });
+    expect(welcomeReturnOf("#code=CODE")).toBeNull();
+    expect(welcomeReturnOf("#top")).toBeNull();
+    expect(welcomeReturnOf("")).toBeNull();
   });
 
   it("takes both out of the address bar at once, keeping the query and the history entry's state", () => {

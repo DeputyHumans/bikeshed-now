@@ -69,6 +69,8 @@ export type GitHubStart =
   | { kind: "finish"; state: string; code: string }
   /** Back from GitHub without one. */
   | { kind: "failed" }
+  /** Back from GitHub, which asked an organisation's owners to install the App: news, not a failure. */
+  | { kind: "requested" }
   /** The same flow again after Share, from where it was left. */
   | { kind: "carryOn"; state: string; at: "choose" | "audience"; draft: Draft };
 
@@ -85,12 +87,15 @@ export interface GitHubDialogProps {
   web?: string;
   /** "Open Share" on a folder that has to be public first; the flow carries on from `carryOn` once Share closes. */
   onShare: (folder: FolderMeta, carryOn: GitHubStart) => void;
+  /** Share on a folder just connected that only its owner can read, opened in place of this window. */
+  onShareFolder?: (folder: FolderMeta) => void;
   onClose: () => void;
 }
 
 /** The server allows this many in one connect (functions/src/lib/github/connect.ts). */
 const MAX_ROWS = 20;
 const RETURN_FAILED = "GitHub didn't connect this folder: the sign-in was cancelled, or GitHub said no. You can try again.";
+const RETURN_REQUESTED = "Your request is with the organisation's owners. Once they approve it on GitHub, choose Continue on GitHub. Until then nothing is installed and nothing syncs.";
 const ONE_WHOLE = "The whole repository can sync with only one folder. Choose a folder on GitHub for each of these.";
 
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -118,7 +123,7 @@ export function GitHubDialog(props: GitHubDialogProps) {
 
 type Step = "intro" | "checking" | "choose" | "audience" | "confirm" | "progress";
 
-function ConnectFlow({ folder, folders, me, builtIn, start, web = GITHUB_WEB, onShare, onClose: closed }: GitHubDialogProps) {
+function ConnectFlow({ folder, folders, me, builtIn, start, web = GITHUB_WEB, onShare, onShareFolder, onClose: closed }: GitHubDialogProps) {
   // From a mapping's root, the flow adds another folder to a connection.
   const [adding] = useState(() => syncRootOf(folder));
   const [step, setStep] = useState<Step>(start.kind === "finish" || start.kind === "carryOn" ? "checking" : "intro");
@@ -355,6 +360,11 @@ function ConnectFlow({ folder, folders, me, builtIn, start, web = GITHUB_WEB, on
         }
       >
         {error ? <ErrorBanner>{error}</ErrorBanner> : null}
+        {start.kind === "requested" && !error ? (
+          <div className="banner banner-unpublished" role="status">
+            {RETURN_REQUESTED}
+          </div>
+        ) : null}
         <h3>Keep it in step with GitHub</h3>
         <p>
           {folder.name} syncs with a folder in a GitHub repository. Changes here become commits there, and pushes there become new versions here. Comments, suggestions and sharing stay in Bikeshed.
@@ -395,6 +405,11 @@ function ConnectFlow({ folder, folders, me, builtIn, start, web = GITHUB_WEB, on
       headline = "Disconnecting";
       line = `${listed(going.map((r) => r.name))} ${are(going.length)} being disconnected.`;
     }
+    // A synced folder that only its owner can read has done nothing for anyone else yet, so Connected is not the end of it.
+    const unshared = done ? rows.flatMap((r) => {
+      const f = byId.get(r.folderId);
+      return f && readership(f, me).level === "private" ? [f] : [];
+    }) : [];
     return (
       <Modal
         title={title}
@@ -420,6 +435,29 @@ function ConnectFlow({ folder, folders, me, builtIn, start, web = GITHUB_WEB, on
             </li>
           ))}
         </ul>
+        {unshared.length > 0 && onShareFolder ? (
+          <div className="github-next">
+            <p>
+              <strong>{`Only you can read ${listed(unshared.map((f) => f.name))} here.`}</strong>
+              {` Share ${unshared.length === 1 ? "it" : "them"} with the people who should read and comment.`}
+            </p>
+            <span className="github-next-actions">
+              {unshared.map((f) => (
+                <button
+                  key={f.folderId}
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => {
+                    onClose();
+                    onShareFolder(f);
+                  }}
+                >
+                  {`Share ${f.name}`}
+                </button>
+              ))}
+            </span>
+          </div>
+        ) : null}
       </Modal>
     );
   }

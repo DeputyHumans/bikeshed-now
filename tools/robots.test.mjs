@@ -103,6 +103,7 @@ const CLOSED = [
   "/activity",
   "/view",
   "/verify/abc123",
+  "/welcome/github",
 ];
 
 for (const url of OPEN) {

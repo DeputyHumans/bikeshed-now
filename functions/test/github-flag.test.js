@@ -92,7 +92,7 @@ test("a caller the flag allows is told sync is available only once the App's thr
   }
   Object.assign(process.env, APP);
   assert.equal(githubAllowed("admin@example.com"), true);
-  assert.deepEqual((await call("GET", "admin")).body, { available: true, web: WEB });
+  assert.deepEqual((await call("GET", "admin")).body, { available: true, web: WEB, app: "example-app" });
   // Only a caller the flag allows learns it: anyone else reads false either way.
   assert.equal(githubAllowed("member@example.com"), false);
 });
@@ -101,14 +101,14 @@ test("the bare root path answers as /github does", async () => {
   flag("superadmins");
   const r = await withFakeAdmin({ db: fakeFirestore({}), sessions }, () =>
     invoke(http.github, { method: "GET", path: "/", headers: { cookie: "__session=admin" } }));
-  assert.deepEqual(r.body, { available: true, web: WEB });
+  assert.deepEqual(r.body, { available: true, web: WEB, app: "example-app" });
 });
 
 test("GET /github under superadmins: only a superadmin may", async () => {
   flag("superadmins");
   for (const [who, available] of [["admin", true], ["member", false], [undefined, false]]) {
     const r = await call("GET", who);
-    assert.deepEqual({ status: r.status, body: r.body, cache: r.headers["cache-control"] }, { status: 200, body: { available, web: WEB }, cache: "private, no-store" }, String(who));
+    assert.deepEqual({ status: r.status, body: r.body, cache: r.headers["cache-control"] }, { status: 200, body: { available, web: WEB, app: "example-app" }, cache: "private, no-store" }, String(who));
   }
 });
 
@@ -136,11 +136,25 @@ test("GET /github under everyone: a signed-in caller may, an anonymous one may n
   assert.equal((await call("GET", undefined)).body.available, false);
 });
 
-test("GET /github with the flag off or unset: nobody", async () => {
+test("GET /github with the flag off or unset: nobody, and no App is named", async () => {
   for (const v of ["off", undefined, "everyon"]) {
     flag(v);
-    for (const who of ["admin", "member", undefined]) assert.equal((await call("GET", who)).body.available, false, `${v} ${who}`);
+    for (const who of ["admin", "member", undefined]) {
+      const body = (await call("GET", who)).body;
+      assert.equal(body.available, false, `${v} ${who}`);
+      assert.equal("app" in body, false, `${v} ${who}: nothing about GitHub shows where sync is off`);
+    }
   }
+});
+
+test("GET /github names the App to anyone, signed in or not, once sync is configured: the welcome links to its page on GitHub", async () => {
+  for (const v of ["superadmins", "everyone"]) {
+    flag(v);
+    for (const who of ["admin", "member", undefined]) assert.equal((await call("GET", who)).body.app, "example-app", `${v} ${who}`);
+  }
+  flag("everyone");
+  process.env.GITHUB_CLIENT_SECRET = " ";
+  assert.equal("app" in (await call("GET", "member")).body, false, "not while a secret is missing");
 });
 
 test("POST /github: 404 and empty for who may not, 400 unknown op for who may, 401 for nobody", async () => {

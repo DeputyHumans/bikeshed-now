@@ -196,6 +196,7 @@ export default defineConfig({
       VITE_LEGAL_CONTACT: "",
       VITE_LANDING_MEDIA_BASE_URL: "",
       VITE_SENTRY_DSN: "",
+      VITE_GITHUB_SYNC: "",
     },
     coverage: {
       provider: "v8",

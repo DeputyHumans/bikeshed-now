@@ -92,7 +92,12 @@ export const GITHUB_WEB = "https://github.com";
 export interface Availability {
   available: boolean;
   web: string;
+  /** The App's slug, which names its page on GitHub, once sync is configured: told to anyone, signed in or not. */
+  app?: string;
 }
+
+/** A slug as GitHub makes one for an App: letters, digits and inner hyphens, and nothing that could leave its page's address. */
+const SLUG = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,98}[A-Za-z0-9])?$/;
 
 /** The server's web address when it is an http or https one, else GitHub's own. */
 function webOf(value: unknown): string {
@@ -115,8 +120,12 @@ function webOf(value: unknown): string {
 export function githubAvailability(account: string): Promise<Availability> {
   const known = availability.get(account);
   if (known) return known;
-  const asked = get<{ available?: unknown; web?: unknown }>("/github", {}).then(
-    (answer) => ({ available: answer?.available === true, web: webOf(answer?.web) }),
+  const asked = get<{ available?: unknown; web?: unknown; app?: unknown }>("/github", {}).then(
+    (answer) => ({
+      available: answer?.available === true,
+      web: webOf(answer?.web),
+      ...(typeof answer?.app === "string" && SLUG.test(answer.app) ? { app: answer.app } : {}),
+    }),
     () => {
       availability.delete(account);
       return { available: false, web: GITHUB_WEB };
@@ -132,12 +141,20 @@ export function forgetGitHubAvailability(): void {
 }
 
 /**
- * Where GitHub's way back left the folder's page: a code to exchange once, or
- * a refusal (functions/src/lib/github/connect.ts `returnAddress`). Both come
- * in the address's fragment, which no browser sends a server, so the folder
- * page's own request, and whatever logs or caches it, never holds the code.
+ * Where GitHub's way back left the folder's page: a code to exchange once, a
+ * request an organisation's owners now hold, or a refusal
+ * (functions/src/lib/github/connect.ts `returnAddress`). All come in the
+ * address's fragment, which no browser sends a server, so the folder page's
+ * own request, and whatever logs or caches it, never holds the code.
  */
-export type GitHubReturn = { kind: "finish"; state: string; code: string } | { kind: "failed" };
+export type GitHubReturn = { kind: "finish"; state: string; code: string } | { kind: "requested" } | { kind: "failed" };
+
+/**
+ * Where it left the welcome page: a code to exchange once, for a flow the
+ * page started, or only which welcome to show. A word never comes with a
+ * code: the server sends on no code that came without the page's own state.
+ */
+export type WelcomeReturn = { kind: "finish"; state: string; code: string } | { kind: "installed" | "requested" | "expired" | "failed" };
 
 /** The fragment's parameters, `#github=…&code=…` read as a query. */
 const fragment = (hash: string) => new URLSearchParams(hash.startsWith("#") ? hash.slice(1) : hash);
@@ -147,8 +164,19 @@ export function gitHubReturnOf(hash: string): GitHubReturn | null {
   const params = fragment(hash);
   const github = params.get("github");
   if (github === null) return null;
+  if (github === "requested") return { kind: "requested" };
   const code = params.get("code");
   return github !== "failed" && code ? { kind: "finish", state: github, code } : { kind: "failed" };
+}
+
+/** What the welcome page's fragment says, or null when it says nothing: a plain visit. */
+export function welcomeReturnOf(hash: string): WelcomeReturn | null {
+  const params = fragment(hash);
+  const github = params.get("github");
+  if (github === null) return null;
+  if (github === "installed" || github === "requested" || github === "expired" || github === "failed") return { kind: github };
+  const code = params.get("code");
+  return code ? { kind: "finish", state: github, code } : { kind: "failed" };
 }
 
 /**
@@ -185,9 +213,13 @@ async function op<T>(body: Record<string, unknown>, words: IdTokenOptions): Prom
   return postWithIdToken<T>("/github", body, token, words);
 }
 
-/** The address of GitHub's sign-in, or with `install` its page for installing the App on a repository, for this folder's flow. */
-export function startConnect({ folderId, install = false }: { folderId: string; install?: boolean }): Promise<{ url: string }> {
-  return op({ op: "start", folderId, ...(install ? { install: true } : {}) }, {
+/**
+ * The address of GitHub's sign-in, or with `install` its page for installing
+ * the App on a repository, for this folder's flow; with no folder, for the
+ * welcome page's own, which comes back to it.
+ */
+export function startConnect({ folderId, install = false }: { folderId?: string; install?: boolean }): Promise<{ url: string }> {
+  return op({ op: "start", ...(folderId !== undefined ? { folderId } : {}), ...(install ? { install: true } : {}) }, {
     notFound: "GitHub sync isn't available for this folder.",
     forbidden: "Only the folder's owner can connect it to GitHub.",
   });

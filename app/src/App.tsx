@@ -22,7 +22,11 @@ import { SignUp } from "./pages/SignUp";
 import { Account } from "./pages/Account";
 import { Connect } from "./pages/Connect";
 import { captureAuthorizeRequest } from "./oauth";
-import { forgetGitHubAvailability, gitHubReturnOf, stripGitHubReturnFromAddress, withoutGitHubReturn, type GitHubReturn } from "./github";
+import { forgetGitHubAvailability, gitHubReturnOf, stripGitHubReturnFromAddress, welcomeReturnOf, withoutGitHubReturn } from "./github";
+import { GITHUB_SYNC, type GitHubSyncBuild } from "./config";
+import { GitHubWelcome, GitHubWelcomeSignedOut, WELCOME_PATH } from "./pages/GitHubWelcome";
+import type { GitHubStart } from "./components/GitHubDialog";
+import { handOff, handedTo } from "./components/githubDraft";
 
 /**
  * Publish the header's MEASURED height as `--header-h`, so every full-height
@@ -137,16 +141,22 @@ export function ConnectRoute() {
  * navigation brings it in line once it listens, and nothing it writes later
  * puts the code back. The workspace takes the start once it mounts, and only
  * once, and opens it only where sync is on.
+ *
+ * The welcome page hands its flow to the folder it made or chose the same
+ * way, in memory rather than the address, to open at Who can read it; taken,
+ * it is dropped, so it opens once.
  */
 export function WorkspaceRoute({ view, signedOut }: { view?: Exclude<WorkspaceView, "folder">; signedOut?: React.ReactNode }) {
   const { folderId = "" } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
-  const [githubReturn, setGithubReturn] = useState<{ folderId: string; start: GitHubReturn } | null>(() => {
+  const [githubReturn, setGithubReturn] = useState<{ folderId: string; start: GitHubStart } | null>(() => {
     if (!folderId) return null;
     const start = gitHubReturnOf(location.hash);
     stripGitHubReturnFromAddress();
-    return start ? { folderId, start } : null;
+    if (start) return { folderId, start };
+    const handed = handedTo(folderId);
+    return handed ? { folderId, start: { kind: "carryOn", state: handed.state, at: "audience", draft: handed.draft } } : null;
   });
   // An effect, not a layout effect: the router listens from a layout effect of
   // its own, which runs after this component's, and would miss the change.
@@ -157,10 +167,43 @@ export function WorkspaceRoute({ view, signedOut }: { view?: Exclude<WorkspaceVi
   }, [folderId, location, navigate]);
   // A start its folder's page never took is dropped with the page.
   useEffect(() => setGithubReturn((held) => (held && held.folderId !== folderId ? null : held)), [folderId]);
-  const taken = useCallback(() => setGithubReturn(null), []);
+  const taken = useCallback(() => {
+    setGithubReturn(null);
+    handOff(null);
+  }, []);
   return (
     <RequireAccount signedOut={signedOut}>
       <DocList view={view} githubReturn={githubReturn} onGithubReturnTaken={taken} />
+    </RequireAccount>
+  );
+}
+
+/**
+ * `/welcome/github`, where someone who installed the GitHub App from GitHub's
+ * own page lands, and where a flow started there comes back to (SPEC §27).
+ * Like a folder's address, its fragment is read and stripped, all of it, in a
+ * state initialiser, outside the sign-in gate, before analytics or the router see
+ * it. The route stays mounted while the gate goes to signed out and back, so
+ * Continue with GitHub, pressed signed out, carries on once signed in.
+ */
+export function GitHubWelcomeRoute({ build }: { build: GitHubSyncBuild }) {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [arrived] = useState(() => {
+    const start = welcomeReturnOf(location.hash);
+    // The whole fragment, not only the flow's: the page has no other use for one, and whatever else came with it stays out of analytics.
+    if (window.location.hash) window.history.replaceState(window.history.state, "", `${window.location.pathname}${window.location.search}`);
+    return start;
+  });
+  useEffect(() => {
+    if (location.hash === "") return;
+    navigate({ pathname: location.pathname, search: location.search, hash: "" }, { replace: true, state: location.state });
+  }, [location, navigate]);
+  const [continuing, setContinuing] = useState(false);
+  const onContinue = useCallback(() => setContinuing(true), []);
+  return (
+    <RequireAccount signedOut={<GitHubWelcomeSignedOut arrived={arrived} build={build} onContinue={onContinue} />}>
+      <GitHubWelcome arrived={arrived} continuing={continuing} />
     </RequireAccount>
   );
 }
@@ -228,6 +271,8 @@ export function App() {
           <Route path="/terms" element={<Terms />} />
           <Route path="/privacy" element={<Privacy />} />
           <Route path="/connect" element={<ConnectRoute />} />
+          {/* Where sync is off, nothing about GitHub shows: the page isn't there, and its address goes home (SPEC §27, O1). */}
+          {GITHUB_SYNC !== "off" ? <Route path={WELCOME_PATH} element={<GitHubWelcomeRoute build={GITHUB_SYNC} />} /> : null}
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
         <CookieConsent />

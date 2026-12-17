@@ -695,6 +695,19 @@ test("the consent page and the sign-in page cannot be framed", () => {
   assert.equal(headersFor("/connect")["Referrer-Policy"], "no-referrer");
 });
 
+test("the GitHub welcome cannot be framed, sends no referrer and is never cached, as the consent page", () => {
+  // It is where GitHub sends a code after an install, and where the welcome's own flow comes back with one (SPEC §27).
+  const config = JSON.parse(readFileSync(join(__dirname, "..", "..", "firebase.json"), "utf8"));
+  const rule = config.hosting.headers.find((h) => h.source === "/welcome/**");
+  const h = Object.fromEntries((rule?.headers ?? []).map((x) => [x.key, x.value]));
+  assert.deepEqual(h, {
+    "X-Frame-Options": "DENY",
+    "Content-Security-Policy": "frame-ancestors 'none'",
+    "Referrer-Policy": "no-referrer",
+    "Cache-Control": "no-store",
+  });
+});
+
 test("the consent endpoint takes no cross-origin calls and no personal token", () => {
   const src = sourceDeclaring("export const oauthConsent = onRequest(");
   const start = src.indexOf("export const oauthConsent = onRequest(");
@@ -723,6 +736,7 @@ test("the dev proxy sends discovery to the function and leaves mcp.json to Hosti
   assert.ok(proxied("/oauth/token"));
   assert.ok(!proxied("/.well-known/mcp.json"));
   assert.ok(!proxied("/connect"), "the consent page is the app's own route");
+  assert.ok(!proxied("/welcome/github"), "and so is the GitHub welcome");
 });
 
 test("every version write and withdrawal moves its document's summary, through the trigger that records the event", () => {

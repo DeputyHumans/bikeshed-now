@@ -71,6 +71,29 @@ export function readDraft(account: string, folderId: string, now: number = Date.
   return d as unknown as Draft;
 }
 
+/** A flow the welcome page hands to the folder it made or chose, for the connect window there to carry on from Who can read it. */
+export interface HandOff {
+  folderId: string;
+  state: string;
+  draft: Draft;
+}
+
+let handed: HandOff | null = null;
+
+/**
+ * Hand a flow over, or with null take it back. In this tab's memory only: a
+ * reload, another tab or a visit after the window opened finds nothing, so
+ * the window never opens again by surprise.
+ */
+export function handOff(next: HandOff | null): void {
+  handed = next;
+}
+
+/** The flow handed to this folder, left in place until `handOff(null)`, since React may run a state initialiser twice. */
+export function handedTo(folderId: string): HandOff | null {
+  return handed !== null && handed.folderId === folderId ? handed : null;
+}
+
 /** A name GitHub takes for a repository, from whatever was typed: what it doesn't take is a hyphen, as GitHub itself makes it. */
 export const repositoryName = (text: string) => text.trim().replace(/[^A-Za-z0-9._-]+/g, "-").slice(0, 100);
 

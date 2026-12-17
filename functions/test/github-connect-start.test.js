@@ -323,28 +323,46 @@ test("a code GitHub refuses is logged with GitHub's word for why, and nothing el
   }
 });
 
-test("the return with an unknown, malformed or expired state goes home, and with an error or no code says it failed; it writes nothing either way", async () => {
+test("a return with no live state never carries GitHub's code on, and says only which welcome to show; one with a folder's state goes back to the folder; it writes nothing either way", async () => {
   const expired = "e".repeat(43);
   const w = world({
     [`githubLinks/${expired}`]: { uid: "u-ana", folderId: "handbook", createdAt: Timestamp.fromMillis(Date.now() - 31 * 60 * 1000), expireAt: Timestamp.fromMillis(Date.now() - 60 * 1000) },
   });
   const state = await start(w);
   const before = w.snapshot();
-  const cases = [
-    [{ state: "u".repeat(43), code: CODE }, "/"],
-    [{ state: "../folders/handbook", code: CODE }, "/"],
-    [{ state: [state, state], code: CODE }, "/"],
-    [{ code: CODE }, "/"],
-    [{}, "/"],
-    [{ state: expired, code: CODE }, "/"],
+  const welcome = "/welcome/github";
+  // Installed from GitHub's own page: GitHub signs the person in and sends a code, with no state of ours. Whoever sent the person
+  // here could have sent their own code, so it goes nowhere: Continue starts a flow of the page's own.
+  const stateless = [
+    [{ code: CODE, installation_id: "7", setup_action: "install" }, `${welcome}#github=installed`],
+    [{ code: CODE }, `${welcome}#github=installed`],
+    [{ installation_id: "7", setup_action: "install" }, `${welcome}#github=installed`],
+    [{ setup_action: "update" }, `${welcome}#github=installed`],
+    [{ state: "../folders/handbook", code: CODE }, `${welcome}#github=installed`],
+    [{ state: [state, state], code: CODE }, `${welcome}#github=installed`],
+    [{ setup_action: "request" }, `${welcome}#github=requested`],
+    [{ code: CODE, setup_action: "request" }, `${welcome}#github=requested`],
+    [{ state: expired, setup_action: "request" }, `${welcome}#github=requested`],
+    [{ state: "u".repeat(43), code: CODE }, `${welcome}#github=expired`],
+    [{ state: expired, code: CODE }, `${welcome}#github=expired`],
+    [{ state: expired }, `${welcome}#github=expired`],
+    // Nothing GitHub sends: the welcome that is true for anyone.
+    [{}, welcome],
+    [{ error: "access_denied" }, welcome],
+    [{ setup_action: ["request", "request"] }, welcome],
+    [{ setup_action: "<b>request</b>" }, welcome],
+  ];
+  const folder = [
     [{ state, error: "access_denied", error_description: "The user has denied your application access." }, "/folder/handbook#github=failed"],
     [{ state, code: CODE, error: "access_denied" }, "/folder/handbook#github=failed"],
     [{ state }, "/folder/handbook#github=failed"],
     [{ state, code: "" }, "/folder/handbook#github=failed"],
     [{ state, code: [CODE, CODE] }, "/folder/handbook#github=failed"],
+    [{ state, setup_action: "request" }, "/folder/handbook#github=requested"],
+    [{ state, code: CODE, setup_action: "request" }, "/folder/handbook#github=requested"],
     [{ state, code: "a&b c/d" }, `/folder/handbook#github=${state}&code=a%26b%20c%2Fd`],
   ];
-  for (const [query, location] of cases) {
+  for (const [query, location] of [...stateless, ...folder]) {
     const r = await w.callback(query);
     const label = JSON.stringify(query);
     assert.equal(r.status, 302, label);
@@ -353,13 +371,52 @@ test("the return with an unknown, malformed or expired state goes home, and with
     assert.equal(r.headers["referrer-policy"], "no-referrer", label);
     assert.equal(r.body, undefined, label);
   }
+  for (const [query] of stateless) {
+    const to = (await w.callback(query)).headers.location;
+    assert.ok(!to.includes(CODE) && !to.includes("code="), `${JSON.stringify(query)}: no code goes on`);
+  }
   const post = await w.callback({ state, code: CODE }, "POST");
   assert.equal(post.status, 405);
   assert.equal(post.headers["referrer-policy"], "no-referrer");
   process.env.BIKESHED_GITHUB_SYNC = "off";
-  assert.equal((await w.callback({ state, code: CODE })).headers.location, "/", "unconfigured, it goes home");
+  for (const query of [{ state, code: CODE }, { code: CODE }, { setup_action: "request" }]) {
+    assert.equal((await w.callback(query)).headers.location, "/", `unconfigured, ${JSON.stringify(query)} goes home`);
+  }
   assert.equal(w.snapshot(), before);
   assert.equal(w.gh.requests.length, 0);
+});
+
+test("start with no folder: a flow of the welcome page's own, which comes back to it and finishes as any other", async () => {
+  const w = world();
+  const r = await w.op({ op: "start" });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const url = new URL(r.body.url);
+  assert.equal(url.origin + url.pathname, "https://github.com/login/oauth/authorize");
+  const state = url.searchParams.get("state");
+  const link = w.store.get(`githubLinks/${state}`);
+  assert.deepEqual(Object.keys(link).sort(), ["createdAt", "expireAt", "uid"], "bound to the account, and to no folder");
+  assert.equal(link.uid, "u-ana");
+
+  const welcome = "/welcome/github";
+  for (const [query, location] of [
+    [{ state, code: CODE }, `${welcome}#github=${state}&code=${CODE}`],
+    [{ state, code: CODE, installation_id: "8", setup_action: "install" }, `${welcome}#github=${state}&code=${CODE}`],
+    [{ state }, `${welcome}#github=failed`],
+    [{ state, error: "access_denied" }, `${welcome}#github=failed`],
+    [{ state, setup_action: "request" }, `${welcome}#github=requested`],
+  ]) {
+    assert.equal((await w.callback(query)).headers.location, location, JSON.stringify(query));
+  }
+  const done = await w.op({ op: "finish", state, code: CODE });
+  assert.deepEqual(answer(done), { status: 200, body: { login: "ana-gh", repos: PUSHABLE, accounts: ACCOUNTS } });
+  assert.equal((await w.op({ op: "finish", state, code: CODE }, { as: "ben-id" })).status, 404, "only the account that started it");
+  assert.deepEqual(answer(await w.op({ op: "verified", state })), { status: 200, body: { login: "ana-gh", repos: PUSHABLE, accounts: ACCOUNTS } });
+
+  const install = await w.op({ op: "start", install: true });
+  assert.equal(install.status, 200);
+  const page = new URL(install.body.url);
+  assert.equal(page.origin + page.pathname, "https://github.com/apps/bikeshed-test/installations/new");
+  assert.deepEqual(Object.keys(w.store.get(`githubLinks/${page.searchParams.get("state")}`)).sort(), ["createdAt", "expireAt", "uid"]);
 });
 
 test("every op is refused without an ID token, with a personal access token or the session alone, and from another site", async () => {
@@ -367,8 +424,8 @@ test("every op is refused without an ID token, with a personal access token or t
   const pat = fakeToken({ uid: "u-ana", email: "ana@example.com", channel: "cli" });
   w.store.set(pat.path, pat.record);
   // Both are good credentials where a credential of theirs is taken.
-  assert.deepEqual((await w.get({ authorization: `Bearer ${pat.bearer}` })).body, { available: true, web: "https://github.com" });
-  assert.deepEqual((await w.get({ cookie: "__session=ana-session" })).body, { available: true, web: "https://github.com" });
+  assert.deepEqual((await w.get({ authorization: `Bearer ${pat.bearer}` })).body, { available: true, web: "https://github.com", app: "bikeshed-test" });
+  assert.deepEqual((await w.get({ cookie: "__session=ana-session" })).body, { available: true, web: "https://github.com", app: "bikeshed-test" });
   const state = await start(w);
   const before = w.snapshot();
   const sign = { status: 401, body: { error: "Sign in to continue." } };
@@ -440,7 +497,8 @@ test("start: a stranger's or a reader's folder, a trashed folder and a built-in 
   assert.equal((await w.op({ op: "start", folderId: "shared" }, { as: "ben-id" })).status, 403, "a reader");
   assert.equal((await w.op({ op: "start", folderId: "missing" })).status, 404);
   assert.equal((await w.op({ op: "start", folderId: "a/b" })).status, 400);
-  assert.equal((await w.op({ op: "start" })).status, 400);
+  assert.equal((await w.op({ op: "start", folderId: null })).status, 400, "a folder that is none is not the welcome's flow");
+  assert.equal((await w.op({ op: "start", folderId: "" })).status, 400);
   const binned = await w.op({ op: "start", folderId: "binned" });
   assert.equal(binned.status, 409);
   assert.equal(binned.body.trashed, true);

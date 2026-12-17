@@ -84,6 +84,7 @@ Vite inlines every `VITE_*` value into the built bundle. Nothing here can be sec
 | `VITE_EXPORT_MARK_FOOTER` | no | Footer line, ≤300 characters |
 | `VITE_LANDING_MEDIA_BASE_URL` | no | The explainer's media revision, from `scripts/media.mjs publish`. Needs `mediaBucket`. Unset hides the video and keeps the written introduction |
 | `VITE_LEGAL_CONTACT` | no | Who to contact about `/terms` and `/privacy`, which describe this deployment's handling of data. Unset, the pages say no contact is published |
+| `VITE_GITHUB_SYNC` | no | **The GitHub welcome**, `/welcome/github`: `superadmins` or `everyone`, as `BIKESHED_GITHUB_SYNC` is for the functions, and set with it. Unset is off: the page isn't built in and its address goes home (SPEC §27) |
 
 ### Analytics is opt-in, and quiet by default
 

@@ -98,7 +98,7 @@ import { FolderReadme } from "../components/ReadmeFrame";
 import { MakeTemplateDialog } from "../components/MakeTemplateDialog";
 import { FolderDesignDialog } from "../components/FolderDesignDialog";
 import { GitHubDialog, type GitHubStart } from "../components/GitHubDialog";
-import { docOnGitHub, folderOnGitHub, githubAvailability, insideSyncedTree, syncRootOf, type GitHubReturn } from "../github";
+import { docOnGitHub, folderOnGitHub, githubAvailability, insideSyncedTree, syncRootOf } from "../github";
 import { useGitHubWeb } from "../hooks/useGitHubWeb";
 import { githubEntries } from "../viewer/githubEntries";
 import { catalogueItems, readership, USE_INTENT, type CatalogueItem, type Readership } from "../templates";
@@ -343,7 +343,7 @@ export function DocList({
 }: {
   view?: Exclude<WorkspaceView, "folder">;
   /** Back from GitHub to this folder, as the route read it from the address and took it out (App.tsx `WorkspaceRoute`, SPEC §27). */
-  githubReturn?: { folderId: string; start: GitHubReturn } | null;
+  githubReturn?: { folderId: string; start: GitHubStart } | null;
   /** Called once the dialog has it, so a later mount does not open it again. */
   onGithubReturnTaken?: () => void;
 } = {}) {
@@ -1563,6 +1563,7 @@ export function DocList({
             setGithub({ folderId: github.folderId, start: carryOn });
             shareFolder(target);
           }}
+          onShareFolder={shareFolder}
           onClose={() => setGithub(null)}
         />
       ) : null}

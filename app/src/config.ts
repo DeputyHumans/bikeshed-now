@@ -27,6 +27,23 @@ function flag(name: string): boolean {
 
 export const USE_EMULATORS = flag("VITE_USE_EMULATORS");
 
+/**
+ * Who this build shows the welcome to, the page someone lands on after
+ * installing the GitHub App from GitHub's own page (SPEC §27): `off`, the
+ * default, leaves the page out; `superadmins` tells anyone the server does not
+ * let in yet that sync isn't open; `everyone` shows the welcome to all. A
+ * bundle cannot read the server's BIKESHED_GITHUB_SYNC, so this is set beside
+ * it, to the same value. The server still decides who may connect.
+ */
+export type GitHubSyncBuild = "off" | "superadmins" | "everyone";
+
+export function githubSyncOf(raw: string): GitHubSyncBuild {
+  const value = raw.trim().toLowerCase();
+  return value === "superadmins" || value === "everyone" ? value : "off";
+}
+
+export const GITHUB_SYNC = githubSyncOf(env("VITE_GITHUB_SYNC"));
+
 export const firebaseConfig = {
   apiKey: env("VITE_FIREBASE_API_KEY"),
   authDomain: env("VITE_FIREBASE_AUTH_DOMAIN"),

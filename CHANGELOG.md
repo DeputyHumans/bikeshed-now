@@ -12,11 +12,17 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 
 ### Added
 
+- **Whoever installs the GitHub App from GitHub's own page is welcomed.** GitHub sends them to `/welcome/github`, which says the App is installed and that nothing syncs yet, and takes them, with an account here or not yet, to a repository connected to a folder: the repository, its `docs` folder and a new folder of its name filled in, and nothing made before **Continue**. Whoever asked their organisation's owners for it is told the request is with them, with a note to send. The code GitHub sends back from that install is never used, since nothing ties it to the person in the browser; the page starts a sign-in of its own instead. The page is there only where the new build setting `VITE_GITHUB_SYNC` is `superadmins` or `everyone`: set it as `BIKESHED_GITHUB_SYNC` is, in `app/.env.local` and in CI's `PRODUCTION_APP_ENV`. `GET /github` now names the App, as `app`, to anyone once sync is configured, so the page can link its page on GitHub.
+
+- **Connecting a folder only you can read ends with an offer to share it,** with a Share button for each such folder.
+
 - **A deployment open to anybody can register a GitHub App anybody can install.** `scripts/github-app.mjs --public` asks GitHub for one. Private stays the default, so a company's own deployment connects only its own repositories. A public App can't be made private again once another account has installed it, and the script says so first.
 
 ### Changed
 
 - **Removing a folder's documents a few at a time on GitHub now pauses it too.** The safeguard weighed each push alone, so small pushes one after another could put a whole folder in the Trash without asking: 59 of 60 documents in a trial. It now adds up what GitHub removed over a day, and pauses the folder when that passes five documents and a fifth of what it held. **GitHub…** says how many had already gone, and **Put them in the Trash** starts the count again.
+
+- **Asking an organisation's owners to install the App, from a folder's Connect to GitHub…, comes back saying the request is with them,** and that nothing is installed or syncs until they approve it. It used to say GitHub hadn't signed you in.
 
 - **Each GitHub sync pass has an instance to itself.** Up to 80 shared one, 2 GiB between them, and a single commit may hold 200 MiB of files. At most 20 passes run at a time, and the rest wait their turn.
 

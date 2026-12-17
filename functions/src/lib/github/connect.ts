@@ -120,19 +120,25 @@ function mine(link: DocumentData | undefined, uid: string, nowMs: number): link 
  * `start`: a new flow for a folder the caller owns, neither in the Trash nor
  * built in. The folder is only where the person comes back to; whether each
  * folder may be mapped is decided at connect, so a mapping root its owner
- * holds may start one, which is how a mapping is added. `install` opens the
- * App's install page instead of the sign-in, for a repository it cannot see
- * yet. Neither sends a `redirect_uri`: GitHub uses the App's registered
- * callback, so no address here is derived from a request's Host.
+ * holds may start one, which is how a mapping is added. Without a folder at
+ * all, the flow is the welcome page's own and comes back to it: connect
+ * never needed the folder. `install` opens the App's install page instead of
+ * the sign-in, for a repository it cannot see yet. Neither sends a
+ * `redirect_uri`: GitHub uses the App's registered callback, so no address
+ * here is derived from a request's Host.
  */
 export async function startConnect(ctx: ManagementContext, folderId: unknown, install: boolean): Promise<{ url: string }> {
-  const { id, data } = await load(ctx, "folder", typeof folderId === "string" ? folderId : "", true);
-  await refuseUnconnectable(ctx.db, id, data);
+  let folder: { folderId: string } | Record<string, never> = {};
+  if (folderId !== undefined) {
+    const { id, data } = await load(ctx, "folder", typeof folderId === "string" ? folderId : "", true);
+    await refuseUnconnectable(ctx.db, id, data);
+    folder = { folderId: id };
+  }
   const state = randomBytes(32).toString("base64url");
   const nowMs = Date.now();
   await links(ctx.db).doc(state).create({
     uid: ctx.caller.uid,
-    folderId: id,
+    ...folder,
     createdAt: Timestamp.fromMillis(nowMs),
     expireAt: Timestamp.fromMillis(nowMs + LINK_TTL_MS),
   });
@@ -142,27 +148,47 @@ export async function startConnect(ctx: ManagementContext, folderId: unknown, in
   return { url };
 }
 
+/** The page someone who installed the App from GitHub lands on, and where a flow started there comes back to. */
+export const WELCOME = "/welcome/github";
+
 /**
- * Where `GET /github/callback` sends the browser, always a relative address:
- * home for a state that names no live flow; the folder with `github=failed`
- * when GitHub says the person cancelled, or gives no code; otherwise the
- * folder with the state and the code, for its page to finish with. Both go in
- * the fragment, never the query: a browser sends no fragment to any server,
- * so the code stays out of the folder page's request, `docShell`'s log and
- * any cached address. Only this callback's own request carries it, as GitHub
- * sent it. One read, no write, no exchange. The `installation_id` and
- * `setup_action` an install adds are ignored: what the person can use comes
- * only from GitHub's own lists.
+ * Where `GET /github/callback` sends the browser, always a relative address.
+ * One read, no write, no exchange.
+ *
+ * With a state that names a live flow, back to where the flow started, the
+ * folder or the welcome page: with the state and the code, for its page to
+ * finish with; `github=requested` when GitHub says the person asked an owner
+ * to install the App; `github=failed` when GitHub says the person cancelled,
+ * or gives no code. Both go in the fragment, never the query: a browser sends
+ * no fragment to any server, so the code stays out of the page's request,
+ * `docShell`'s log and any cached address. Only this callback's own request
+ * carries it, as GitHub sent it.
+ *
+ * Without one, the welcome page, which is where someone lands who installed
+ * the App from GitHub's own page: GitHub signs them in and sends a code with
+ * no state of ours. That code is never exchanged and never passed on, since
+ * whoever sent the person here could have sent their own; the page starts a
+ * flow of its own instead. What the address says chooses only which welcome
+ * is shown, `requested`, `expired` for a state that has run out, `installed`
+ * for anything GitHub sends after an install, and none for nothing, and it is
+ * never shown or trusted: what the person can use comes only from GitHub's own
+ * lists, once GitHub has confirmed who they are.
  */
 export async function returnAddress(db: Firestore, query: Record<string, unknown>, nowMs = Date.now()): Promise<string> {
   const state = once(query.state);
-  if (!isState(state)) return "/";
-  const link = (await links(db).doc(state).get()).data();
-  if (!live(link, nowMs) || typeof link?.folderId !== "string" || link.folderId === "") return "/";
-  const folder = `/folder/${encodeURIComponent(link.folderId)}`;
-  const code = once(query.code);
-  if (query.error !== undefined || !code || code.length > MAX_CODE) return `${folder}#github=failed`;
-  return `${folder}#github=${encodeURIComponent(state)}&code=${encodeURIComponent(code)}`;
+  const requested = once(query.setup_action) === "request";
+  const link = isState(state) ? (await links(db).doc(state).get()).data() : undefined;
+  if (isState(state) && live(link, nowMs)) {
+    const to = typeof link?.folderId === "string" && link.folderId !== "" ? `/folder/${encodeURIComponent(link.folderId)}` : WELCOME;
+    if (requested) return `${to}#github=requested`;
+    const code = once(query.code);
+    if (query.error !== undefined || !code || code.length > MAX_CODE) return `${to}#github=failed`;
+    return `${to}#github=${encodeURIComponent(state)}&code=${encodeURIComponent(code)}`;
+  }
+  if (requested) return `${WELCOME}#github=requested`;
+  if (isState(state)) return `${WELCOME}#github=expired`;
+  const installed = query.code !== undefined || query.installation_id !== undefined || ["install", "update"].includes(once(query.setup_action) ?? "");
+  return installed ? `${WELCOME}#github=installed` : WELCOME;
 }
 
 export function visibilityOf(repo: { visibility?: unknown; private?: unknown }): VerifiedRepo["visibility"] {

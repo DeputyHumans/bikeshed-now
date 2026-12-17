@@ -93,6 +93,7 @@ import { PublicFolder } from "./Templates";
 import { WorkspaceRoute } from "../App";
 import { auth as firebaseAuth } from "../firebase";
 import { forgetGitHubAvailability } from "../github";
+import { handOff } from "../components/githubDraft";
 import { renameItem as renamed } from "../folders";
 import { forgetViewChoices } from "../workspace/prefs";
 import { ToastProvider } from "../components/Toast";
@@ -1325,9 +1326,48 @@ describe("GitHub sync from a folder", () => {
     expect(posted).toEqual([]);
   });
 
+  it("opens with the owners' request when GitHub says the person asked one, and takes that out of the address too", async () => {
+    serve({ available: true });
+    await openFolderAt("/folder/plans#github=requested", [folderMeta()]);
+    expect(where().textContent).toBe("/folder/plans");
+    expect(where().dataset.how).toBe("REPLACE");
+    const dialog = await screen.findByRole("dialog", { name: "Connect “Plans” to GitHub" });
+    expect(within(dialog).getByRole("status").textContent).toMatch(/^Your request is with the organisation's owners\./);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(posted).toEqual([]);
+  });
+
+  it("carries on from the welcome page's hand-off at Who can read it, once: a later visit opens nothing", async () => {
+    serve({ available: true });
+    handOff({ folderId: "plans", state: STATE, draft: { repoId: 1, branch: "main", rows: [{ folderId: "plans", path: "docs" }] } });
+    const first = await openFolderAt("/folder/plans", [folderMeta()]);
+    expect(await screen.findByRole("heading", { name: "Who can read it" })).toBeTruthy();
+    expect(posted).toEqual([{ op: "verified", state: STATE }]);
+    first.unmount();
+    posted.length = 0;
+    await openFolderAt("/folder/plans", [folderMeta()]);
+    await waitFor(() => expect(asksForAvailability()).toBeGreaterThan(0));
+    await act(async () => {});
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(posted).toEqual([]);
+  });
+
+  it("leaves a hand-off for another folder alone, and never opens it here", async () => {
+    serve({ available: true });
+    handOff({ folderId: "elsewhere", state: STATE, draft: { repoId: 1, branch: "main", rows: [{ folderId: "elsewhere", path: "" }] } });
+    try {
+      await openFolderAt("/folder/plans", [folderMeta()]);
+      await act(async () => {});
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(posted).toEqual([]);
+    } finally {
+      handOff(null);
+    }
+  });
+
   it("shows nothing of GitHub for a way back while sync is off for the account, made-up or not, and still takes it out of the address", async () => {
     // Anyone can send a link that looks like a way back; with sync off, no screen may show anything of GitHub (SPEC §27, O1).
-    for (const back of [`#github=${STATE}&code=CODE`, "#github=failed"]) {
+    for (const back of [`#github=${STATE}&code=CODE`, "#github=failed", "#github=requested"]) {
       serve({ available: false });
       forgetGitHubAvailability();
       const view = await openFolderAt(`/folder/plans?k=key${back}`, [folderMeta()]);

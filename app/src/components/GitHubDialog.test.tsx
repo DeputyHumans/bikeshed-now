@@ -96,21 +96,23 @@ afterEach(() => {
 
 interface Mounted {
   onShare: ReturnType<typeof vi.fn>;
+  onShareFolder: ReturnType<typeof vi.fn>;
   onClose: ReturnType<typeof vi.fn>;
   rerender: (folders: FolderMeta[], origin?: FolderMeta) => void;
 }
 
 function mount(start: GitHubStart, origin: FolderMeta = HANDBOOK, folders: FolderMeta[] = FOLDERS, strict = false): Mounted {
   const onShare = vi.fn();
+  const onShareFolder = vi.fn();
   const onClose = vi.fn();
   const ui = (o: FolderMeta, fs: FolderMeta[]) => {
     const dialog = (
-      <GitHubDialog folder={o} folders={fs} me={ME} builtIn={new Set(["built"])} start={start} onShare={onShare} onClose={onClose} />
+      <GitHubDialog folder={o} folders={fs} me={ME} builtIn={new Set(["built"])} start={start} onShare={onShare} onShareFolder={onShareFolder} onClose={onClose} />
     );
     return strict ? <StrictMode>{dialog}</StrictMode> : dialog;
   };
   const view = render(ui(origin, folders));
-  return { onShare, onClose, rerender: (fs, o = origin) => view.rerender(ui(o, fs)) };
+  return { onShare, onShareFolder, onClose, rerender: (fs, o = origin) => view.rerender(ui(o, fs)) };
 }
 
 const heading = (name: string | RegExp) => screen.findByRole("heading", { name });
@@ -179,6 +181,17 @@ describe("before GitHub", () => {
     expect(screen.getByRole("alert").className).toContain("banner-error");
     expect(screen.getByRole("alert").textContent).toMatch(/GitHub didn't connect/);
     expect(button("Continue on GitHub").disabled).toBe(false);
+  });
+
+  it("opens with the owners' request when GitHub says the person asked one, as news and not a failure, and lets them carry on", async () => {
+    mount({ kind: "requested" });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("status").textContent).toBe(
+      "Your request is with the organisation's owners. Once they approve it on GitHub, choose Continue on GitHub. Until then nothing is installed and nothing syncs.",
+    );
+    fireEvent.click(button("Continue on GitHub"));
+    await waitFor(() => expect(goToGitHub).toHaveBeenCalled());
+    expect(posted).toEqual([{ op: "start", folderId: "handbook" }]);
   });
 });
 
@@ -458,6 +471,31 @@ describe("connecting", () => {
     act(() => rerender([done, POLICIES], done));
     expect(screen.getByRole("status").textContent).toBe("Handbook is connected to acme/handbook on main.");
     await heading("Connected");
+    // Handbook is shared already: nothing to send anyone to.
+    expect(screen.queryByRole("button", { name: /^Share / })).toBeNull();
+  });
+
+  it("once connected, asks to share a folder only its owner can read, and opens Share on it in place of the window", async () => {
+    replies.connect = () => json({ repo: "acme/handbook", branch: "main", mappings: [{ folderId: "policies", path: "docs/policies", state: "marking" }] });
+    const { rerender, onShareFolder, onClose } = mount({ kind: "finish", state: STATE, code: "CODE" }, POLICIES);
+    await heading("Where it syncs");
+    fireEvent.change(screen.getByLabelText("Repository"), { target: { value: "1" } });
+    await listsIn();
+    fireEvent.click(button("Next"));
+    await heading("Who can read it");
+    fireEvent.click(button("Next"));
+    await confirmed();
+    fireEvent.click(button("Connect"));
+    await heading(/^Connecting/);
+    expect(screen.queryByRole("button", { name: /^Share / }), "not while it is still connecting").toBeNull();
+    const done = root(POLICIES, "connected");
+    act(() => rerender([HANDBOOK, done], done));
+    await heading("Connected");
+    const box = screen.getByText((_, el) => el?.classList.contains("github-next") === true);
+    expect(box.querySelector("p")?.textContent).toBe("Only you can read Policies here. Share it with the people who should read and comment.");
+    fireEvent.click(button("Share Policies"));
+    expect(onShareFolder).toHaveBeenCalledWith(done);
+    expect(onClose).toHaveBeenCalled();
   });
 
   const NONE = { markdown: 0, markdownBundles: 0, html: 0, htmlBundles: 0, folders: 0, templates: 0, designs: 0, notSynced: 0, ifShown: 0, leftAlone: 0, matched: 0, sent: 0 };

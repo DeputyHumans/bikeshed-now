@@ -1,5 +1,13 @@
 **Keeps a Bikeshed folder and a folder in your repository in step.** Your team reviews and comments in [Bikeshed](https://bikeshed.now), and the people who work in git keep working in git. A version published in Bikeshed becomes a commit on the branch, and a push to the branch becomes the document's next version. Comments, suggestions and sharing stay in Bikeshed.
 
+### What happens after you install it
+
+GitHub sends you to Bikeshed, which says the App is installed and that nothing syncs yet. Sign in, choose a repository and a folder for it in Bikeshed, and connect them. Nothing syncs until you press Connect. If you installed it for your team, you're done: anyone who can push to those repositories connects them from their own Bikeshed account.
+
+### You're not an owner?
+
+GitHub sends your request to your organisation's owners, and nothing is installed until one of them approves it. Meanwhile you can install it on your own account and try it with a repository of yours.
+
 ### What it asks for, and why
 
 - **Contents: read and write**, to commit what a connected folder holds, to read what was pushed, and to keep a `bikeshed/` branch for a document changed on both sides.
