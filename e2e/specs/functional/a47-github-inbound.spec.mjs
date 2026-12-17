@@ -135,7 +135,8 @@ const OPEN_ON_GITHUB = "Open on GitHub ↗";
 const noAccessFact = (file) => `The person who connected this folder can't edit it, so GitHub's change to ${file} waits.`;
 /** sync.ts pausedWords, and removedLine for the manage view's `deletes` line. */
 const DELETES_WORDS = "Paused. GitHub removed many of its documents, so the latest weren't removed here. Choose Put them in the Trash to remove them here too, or Put them back on GitHub.";
-const removedLine = (n, path, head) => `GitHub removed ${n} documents from ${path} in ${head.slice(0, 7)}.`;
+/** sync.ts removedLine: how many one commit removed, and how many removed in the day before went here too. */
+const removedLine = (n, path, head, earlier = 0) => `GitHub removed ${n} documents from ${path} in ${head.slice(0, 7)}.${earlier > 0 ? ` ${earlier} more, removed in the day before, ${earlier === 1 ? "was" : "were"} removed here too.` : ""}`;
 const branchGoneWords = (branch, repo) => `Paused. ${branch} is gone from ${repo}. Nothing was removed here. Put the branch back, or connect another branch.`;
 /** sync.ts audienceSentence, the filing preview's line; docChip's for a document synced through somebody's folder. */
 const alsoGoes = (repo) => `It also goes to ${repo} on GitHub.`;
@@ -540,7 +541,7 @@ scenario("A47.1 GitHub's changes come home through the pages: an edit is a new v
     const line = manage.locator(".member-row").first();
     await line.getByRole("button", { name: PUT_BACK, exact: true }).waitFor({ timeout: UI_MS });
     const subs = (await line.locator(".share-sub").allInnerTexts()).map(squash);
-    assert.deepEqual(subs.slice(0, 2), [DELETES_WORDS, removedLine(4, "wiki", many.commit)], "the pause's words, then how many, from where, in which commit");
+    assert.deepEqual(subs.slice(0, 2), [DELETES_WORDS, removedLine(4, "wiki", many.commit, 1)], "the pause's words, then how many, from where, in which commit, and A, which GitHub removed earlier that day and went to the Trash here");
     assert.deepEqual((await line.locator(".member-actions button").allInnerTexts()).map(squash), [TRASH_THEM, PUT_BACK, "Remove…"], "both answers, and no Sync now");
 
     ctx.step("on a phone 390 wide, the same view: both answers and Remove… lie wholly on the screen, and the sheet doesn't scroll sideways");
