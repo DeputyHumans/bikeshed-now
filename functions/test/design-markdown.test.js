@@ -3,6 +3,9 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { readFileSync, readdirSync } = require("node:fs");
+const { join } = require("node:path");
+const { parse } = require("yaml");
 
 const { renderMarkdown } = require("../lib/lib/markdown/render.js");
 const { htmlToMarkdown } = require("../lib/lib/markdown/serialize.js");
@@ -161,5 +164,36 @@ test("with a design or without, a section's heading keeps twice its room below a
     const narrow = [...css.matchAll(/@media screen and \(max-width: 600px\) \{([\s\S]*?)\n\}/g)].map((m) => m[1]).join("\n");
     assert.match(narrow, /\btable \{ display: block; max-width: 100%; overflow-x: auto; \}/);
     assert.match(css, /\np, li, dd, blockquote \{ text-wrap: pretty; \}/);
+  }
+});
+
+/** Two sRGB colours mixed in OKLab, as `color-mix(in oklab, a share, b)` mixes them, and what WCAG makes of two colours. */
+const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+const times = (m, v) => m.map((row) => row[0] * v[0] + row[1] * v[1] + row[2] * v[2]);
+const TO_LMS = [[0.4122214708, 0.5363325363, 0.0514459929], [0.2119034982, 0.6806995451, 0.1073969566], [0.0883024619, 0.2817188376, 0.6299787005]];
+const FROM_LMS = [[4.0767416621, -3.3077115913, 0.2309699292], [-1.2684380046, 2.6097574011, -0.3413193965], [-0.0041960863, -0.7034186147, 1.707614701]];
+// OKLab is a straight change of axes from the cube roots, so a mix of those is the same mix.
+const mixed = (a, b, share) => {
+  const [x, y] = [a, b].map((c) => times(TO_LMS, c).map(Math.cbrt));
+  return times(FROM_LMS, x.map((v, i) => (v * share + y[i] * (1 - share)) ** 3)).map((c) => Math.min(1, Math.max(0, c)));
+};
+const light = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+const contrast = (a, b) => (Math.max(light(a), light(b)) + 0.05) / (Math.min(light(a), light(b)) + 0.05);
+
+test("an alert's label reads on the paper of every built-in design, by day and by night", () => {
+  const labels = [...MARKDOWN_DESIGN_THEME_CSS.matchAll(/> \.markdown-alert-title \{ color: color-mix\(in oklab, (#[0-9a-f]{6}) (\d+)%, var\(--color-on-surface, (#[0-9a-f]{6})\)\); \}/g)];
+  assert.equal(labels.length, 5);
+  for (const [, own, , fallback] of labels) assert.equal(fallback, own, "without the design's file the label keeps its own colour");
+  const root = join(__dirname, "..", "..", "content", "designs");
+  const sources = readdirSync(root, { recursive: true }).filter((p) => /(^|[\\/])DESIGN\.md$/.test(p));
+  assert.ok(sources.length > 60, `${sources.length} built-in designs`);
+  for (const source of sources) {
+    const { colors } = parse(/^---\n([\s\S]*?)\n---/.exec(readFileSync(join(root, source), "utf8"))[1]);
+    for (const [scheme, c] of [["light", colors], ["dark", { ...colors, ...colors.dark }]]) {
+      for (const [, own, share] of labels) {
+        const found = contrast(mixed(rgb(own), rgb(c["on-surface"]), Number(share) / 100), rgb(c.surface));
+        assert.ok(found >= 4.5, `${source}, ${scheme}: ${own} reads at ${found.toFixed(2)}:1`);
+      }
+    }
   }
 });
