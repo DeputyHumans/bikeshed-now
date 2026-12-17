@@ -10,6 +10,8 @@
  *   A9.2  autosave: dirty → saving → saved, the save at least 1 s after the
  *         last keystroke, ONE POST /draft per pause, carrying the current
  *         baseVersion (v2 here, so a hard-coded "v1" cannot pass)
+ *   A9.2b typing with no one-second pause in it: saved every 5 s while it
+ *         goes on, one save at a time, and once more when it stops
  *   A9.3  Bold, Italic, Underline, Strikethrough, Text colour, Font and the
  *         block select each change the text they were used on, and neither
  *         the frame nor the draft holds a <font>
@@ -516,6 +518,45 @@ scenario("A9.2 autosave goes dirty → saving → saved at least 1 s after the l
   assert.equal(meta.draft?.baseVersion, "v2", "the stored draft is of v2");
   const stored = await draftObject(docId);
   assert.ok(stored?.includes(t1) && stored.includes(t2), "the stored draft holds both bursts");
+  noPageErrors([o]);
+});
+
+/** The longest typing that never pauses goes unsaved (AUTOSAVE_LIMIT_MS, app/src/viewer/useInlineEditor.ts). */
+const AUTOSAVE_LIMIT_MS = 5000;
+
+scenario("A9.2b typing that never pauses for a second is saved at least every 5 s while it goes on, in single saves, and the pause at the end takes the last key", { tiers: ["local", "prod"], timeoutMs: CASE_MS, ...ON_STACK }, async (ctx) => {
+  const { accounts, docId } = await stage(ctx, { name: "a92b-steady", title: "A9.2b steady typing" });
+  const o = await signedIn(ctx, "owner", accounts[0], docId);
+  await openEditor(o);
+  const rec = await o.recordSaveStates();
+  const posts = o.capture({ paths: "/draft" });
+  const first = tok("first");
+  const last = tok("last");
+  ctx.step("type for about twelve seconds at 100 ms a key, then stop");
+  const save = await o.typeAndAutosave("#e2e-3", `${first} ${"steady words ".repeat(8)}${last}`, { delay: 100, timeout: SAVE_MS, expectStatus: null });
+  answered(save.entry, "the owner's last autosave, POST /draft");
+  await sleep(QUIET_MS); // an absence: no save follows the one that took the last key
+  judgeRows(o, posts, "steady typing");
+  const { armed, inputs, states } = await rec.read();
+  precondition(armed, "the save-state recorder is still armed (no navigation)");
+  ctx.ev.json("steady", { inputs, states, posts: postRows(posts) });
+  const gap = Math.max(...inputs.slice(1).map((x, k) => x - inputs[k]));
+  if (gap >= AUTOSAVE_MS) ctx.inconclusive(`a gap of ${Math.round(gap)} ms between keys: the typing paused, and the pause saves`);
+  const lasted = inputs.at(-1) - inputs[0];
+  precondition(lasted > 2 * AUTOSAVE_LIMIT_MS, `the typing lasted ${Math.round(lasted)} ms, longer than two limits`);
+  const begun = states.filter((x, i) => x.s === "saving" && states[i - 1]?.s !== "saving").map((x) => x.t);
+  const during = begun.filter((t) => t < inputs.at(-1));
+  ctx.step(`typed for ${Math.round(lasted)} ms; saves began ${begun.map((t) => Math.round(t - inputs[0])).join(", ")} ms after the first key`);
+  assert.ok(during.length > 0, "the draft is saved while the typing goes on");
+  const waits = [inputs[0], ...during].slice(0, -1).map((t, i) => during[i] - t);
+  assert.ok(Math.max(...waits) < AUTOSAVE_LIMIT_MS + 1_500, `no longer than the limit between saves: ${waits.map(Math.round).join(", ")} ms`);
+  assert.ok(during.length <= Math.ceil(lasted / AUTOSAVE_LIMIT_MS), `one save a limit, not one after another: ${during.length} in ${Math.round(lasted)} ms`);
+  assert.ok(posts[0].postJson.html.includes(first) && !posts[0].postJson.html.includes(last), "the first save holds what had been typed by then");
+  assert.ok(posts.at(-1).postJson.html.includes(last), "the last save holds the last key");
+  posts.stop();
+  await rec.stop();
+  const stored = await draftObject(docId);
+  assert.ok(stored?.includes(first) && stored.includes(last), "the stored draft holds the first and the last of it");
   noPageErrors([o]);
 });
 

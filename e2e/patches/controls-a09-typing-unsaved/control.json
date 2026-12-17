@@ -1,0 +1,11 @@
+{
+  "oracle": "A9.2b typing that never pauses is saved while it goes on",
+  "what": "the five-second limit is never started (app/src/viewer/useInlineEditor.ts), so typing with no one-second pause in it is saved only once it stops",
+  "target": {
+    "spec": "e2e/specs/functional/a09-editing.spec.mjs",
+    "case": "A9.2b typing that never pauses for a second is saved at least every 5 s while it goes on, in single saves, and the pause at the end takes the last key"
+  },
+  "expect": {
+    "message": "the draft is saved while the typing goes on"
+  }
+}

@@ -1,0 +1,11 @@
+--- a/app/src/viewer/useInlineEditor.ts
++++ b/app/src/viewer/useInlineEditor.ts
+@@ -253,7 +253,7 @@
+   const arm = (wait = AUTOSAVE_LIMIT_MS) => {
+     if (saveToRef.current) return;
+     timer.current ??= setTimeout(() => { timer.current = null; void saveRef.current(true); }, AUTOSAVE_MS);
+-    if (!refused.current) limit.current ??= setTimeout(() => { limit.current = null; void saveRef.current(false); }, wait);
++    if (false) limit.current ??= setTimeout(() => { limit.current = null; void saveRef.current(false); }, wait);
+   };
+   const armRef = useRef(arm);
+   armRef.current = arm;

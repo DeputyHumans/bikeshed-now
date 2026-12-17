@@ -1,10 +1,12 @@
 --- a/app/src/pages/DocViewer.tsx
 +++ b/app/src/pages/DocViewer.tsx
-@@ -371,5 +371,6 @@
+@@ -662,7 +662,8 @@
+     isEditing: mode.kind === "editing",
      liveEditorEmails: shared.state === "shared" ? presence.peers.filter((peer) => peer.mode === "edit").map((peer) => peer.email) : [],
      showsDraft: mode.kind === "reading" && mode.draft,
 -    hold: suggesting !== null || commenting,
 +    // e2e negative control: reload even under an open suggestion form.
 +    hold: false,
      onPeerSavedDraft: frame.reload,
+     onCoEditorSaved: editor.coEditorSaved,
    });
