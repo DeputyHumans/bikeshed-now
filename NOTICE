@@ -550,6 +550,55 @@ inside this repository and are not covered by the Apache License above.
      Bikeshed Vitrine Text       (c) 2022 The Mona Sans Project Authors;
                                  https://github.com/github/mona-sans;
                                  Reserved Font Name "Mona"
+     Bikeshed Plie Display       Elsie 1.002, (c) 2010-2012 Alejandro Inler;
+                                 Reserved Font Name "Elsie";
+                                 https://github.com/google/fonts/tree/main/ofl/elsie;
+                                 and, for the figures, Abril Fatface 1.001,
+                                 (c) 2011 TypeTogether; Reserved Font Names
+                                 "Abril" and "Abril Fatface";
+                                 https://github.com/google/fonts/tree/main/ofl/abrilfatface
+     Bikeshed Plie Text          Asap 3.002
+                                 (c) 2018 The Asap Project Authors;
+                                 https://github.com/Omnibus-Type/Asap
+     Bikeshed First Crack Display
+                                 Dela Gothic One 1.005
+                                 (c) 2020 The Dela Gothic Project Authors;
+                                 https://github.com/syakuzen/DelaGothic
+     Bikeshed First Crack Text   Andada Pro 3.003
+                                 (c) 2011 The Andada Pro Project Authors;
+                                 https://github.com/huertatipografica/Andada
+     Bikeshed Hundred Watts Display
+                                 Radio Canada Big 1.001, which also draws the
+                                 text face's round brackets
+                                 (c) 2022 The Radio Canada Big Project
+                                 Authors;
+                                 https://github.com/googlefonts/radiocanadadisplay
+     Bikeshed Hundred Watts Text B612 1.008
+                                 (c) 2012 The B612 Project Authors;
+                                 https://github.com/polarsys/b612
+     Bikeshed Squeegee Display   Paytone One 1.002
+                                 (c) 2011 The Paytone Project Authors;
+                                 Reserved Font Names "Paytone" and
+                                 "Paytone One";
+                                 https://github.com/googlefonts/paytoneFont
+     Bikeshed Squeegee Text      Andika 6.101
+                                 (c) 2004-2022 SIL International; Reserved Font
+                                 Names "Andika" and "SIL";
+                                 https://github.com/silnrsi/font-andika
+     Bikeshed Seven Ply Display  Londrina Solid 1.002
+                                 (c) 2011 The Londrina Solid Authors; Reserved
+                                 Font Name "Londrina Solid";
+                                 https://github.com/marcelommp/Londrina-Typeface
+     Bikeshed Seven Ply Text     Fira Sans 4.203
+                                 (c) 2012-2015, The Mozilla Foundation and
+                                 Telefonica S.A.;
+                                 https://github.com/mozilla/Fira
+     Bikeshed Run-Out Display    Zen Tokyo Zoo 1.002
+                                 (c) 2021 The TokyoZoo Project Authors;
+                                 https://github.com/googlefonts/zen-tokyo-zoo
+     Bikeshed Run-Out Text       Inria Sans 1.2
+                                 (c) 2017 The Inria Sans Project Authors;
+                                 https://github.com/BlackFoundryCom/InriaFonts
 
    content/designs/quiet-and-classic/bikeshed/bundle/fonts/ holds item 2, Bikeshed
    Sans, with the hyphen and the minus, and the forms that stand in for

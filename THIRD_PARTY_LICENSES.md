@@ -158,6 +158,20 @@ Derivatives of upstream faces under the **SIL Open Font License 1.1**, each take
 | Cut Beet | Bikeshed Cut Beet Text (roman, italic; 400–700) | Familjen Grotesk, version 2.002 | © 2021 The Familjen Grotesk Project Authors | none |
 | Vitrine | Bikeshed Vitrine Display (600) | Mona Sans, version 2.000 | © 2022 The Mona Sans Project Authors | "Mona" |
 | Vitrine | Bikeshed Vitrine Text (roman, italic; 400–700) | Mona Sans, version 2.000 | © 2022 The Mona Sans Project Authors | "Mona" |
+| Plié | Bikeshed Plie Display (900) | Elsie, version 1.002 | © 2010-2012 Alejandro Inler | "Elsie" |
+| Plié | Bikeshed Plie Display (figures and currency signs only; 900) | Abril Fatface, version 1.001 | © 2011 TypeTogether | "Abril" and "Abril Fatface" |
+| Plié | Bikeshed Plie Text (roman, italic; 400–700) | Asap, version 3.002 | © 2018 The Asap Project Authors | none |
+| First Crack | Bikeshed First Crack Display (400) | Dela Gothic One, version 1.005 | © 2020 The Dela Gothic Project Authors | none |
+| First Crack | Bikeshed First Crack Text (roman, italic; 400–700) | Andada Pro, version 3.003 | © 2011 The Andada Pro Project Authors | none |
+| Hundred Watts | Bikeshed Hundred Watts Display (700) | Radio Canada Big, version 1.001 | © 2022 The Radio Canada Big Project Authors | none |
+| Hundred Watts | Bikeshed Hundred Watts Text (roman, italic; 400, 700) | B612, version 1.008 | © 2012 The B612 Project Authors | none |
+| Hundred Watts | Bikeshed Hundred Watts Text (round brackets only; 400, 700) | Radio Canada Big, version 1.001 | © 2022 The Radio Canada Big Project Authors | none |
+| Squeegee | Bikeshed Squeegee Display (400) | Paytone One, version 1.002 | © 2011 The Paytone Project Authors | "Paytone" and "Paytone One" |
+| Squeegee | Bikeshed Squeegee Text (roman, italic; 400, and 700 in roman) | Andika, version 6.101 | © 2004-2022 SIL International | "Andika" and "SIL" |
+| Seven Ply | Bikeshed Seven Ply Display (900) | Londrina Solid, version 1.002 | © 2011 The Londrina Solid Authors | "Londrina Solid" |
+| Seven Ply | Bikeshed Seven Ply Text (roman, italic; 400, 600) | Fira Sans, version 4.203 | © 2012-2015, The Mozilla Foundation and Telefonica S.A. | none |
+| Run-Out | Bikeshed Run-Out Display (400) | Zen Tokyo Zoo, version 1.002 | © 2021 The TokyoZoo Project Authors | none |
+| Run-Out | Bikeshed Run-Out Text (roman, italic; 400, 700) | Inria Sans, version 1.2 | © 2017 The Inria Sans Project Authors | none |
 
 Where the upstream declares a Reserved Font Name, the OFL forbids a modified version to carry it; where it declares none, the rename is made for the same reason as Bikeshed Sans's. Each design's `fonts/OFL.txt` names the exact upstream files, the changes and the `tools/build-font.py` command that rebuilds each file byte for byte, followed by the upstream licence verbatim. **The OFL applies to the font files only** — it does not extend to the designs or any other part of this work.
 

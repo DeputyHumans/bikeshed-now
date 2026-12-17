@@ -10,11 +10,27 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 
 ## Unreleased
 
+### Added
+
+- **Six more built-in designs complete Navigation and motion.** Plié, a neighbourhood dance school, whose menu is silk that drops from a barre, bends once and rises; First Crack, a coffee roaster, whose dark pill slides out a card of beans from raw to black; Hundred Watts, a community radio station, whose page slides down like a fader; Squeegee, a window-washing crew, whose menu is soap, water and one clean pass of the blade; Seven Ply, a skateboard maker, whose menu sweeps in on the cut edge of a board; and Run-Out, a record label, whose page drops to the foot of the window while the dividers of a record bin fall in front of it. Each brings a poster with its menu working in it, three pieces its readers would use, and pictures a script in `tools/` draws. The menus work without a script, as the first four do. That makes 72 designs.
+
 ### Fixed
 
 - **A Markdown document's own zip can be uploaded as its next version.** "All files (.zip)" holds the Markdown and the HTML made from it, and the upload read the HTML as the page, so it was refused as HTML sent to a Markdown document. It now opens with the document's own page, so a version's download can be sent back, changed or not. A web page that keeps a `DESIGN.md` beside it was refused the same way, and is not any more.
 
 - **A design system takes its DESIGN.md in "Upload a new version…".** The window refused the file, and a folder holding it, as Markdown sent to an HTML document. Only a zip got through.
+
+- **A menu is seen closing in every browser.** In Safari and Firefox the menus of Endpaper, Lido, Cut Beet and Vitrine vanished at once, and Lido's page slid back beside an empty white strip. A copy of one of these menus in a page of your own needs the new `menu.css`.
+
+- **Choosing a place in a menu takes the keyboard there.** The next press of Tab went on from the Menu button, so it left the place that had just been chosen. The four menus' `menu.js` now goes on from the place, with no ring drawn round it. Their instructions also name every folder a copied menu needs, and Lido's water is there the first time its menu opens on a slow connection.
+
+- **A cover is drawn in Safari when its first screen holds a picture.** Safari runs no listener in a document whose scripts are off, so the capture waited for ever and the document got no cover. In every browser, a picture inside a `picture` element or an SVG came out blank, and Safari squared every rounded corner. Covers now show all three. A menu that waits hidden, as the ones above now do, is left out of them, where its pictures could slow a cover down or stop it.
+
+- **An alert's label in a Markdown document reads on any design.** Note, Tip, Important, Warning and Caution kept colours chosen for a white page, and under a design they fell below 4.5:1 in two cases out of three. They now lean on the design's own ink; the lowest across the built-in designs is 5.89:1. The stylesheet is part of the document's bytes, so a Markdown document that wears a design gets one new version at its next save.
+
+- **A design's sample landing page keeps its pattern out from under the headline on a phone.** The words run the full width there, so the pattern behind them is left out, as a cover already does.
+
+- **Cut Beet and Vitrine speak for themselves in their samples.** Both quoted a happy customer who does not exist.
 
 ## 0.57.0 — 2026-12-15
 
