@@ -1,0 +1,7 @@
+--- a/app/src/components/Menu.tsx
++++ b/app/src/components/Menu.tsx
+@@ -236,3 +236,3 @@
+       reading = window.setTimeout(() => {
+-        if (document.activeElement instanceof HTMLIFrameElement) setOpen(false);
++        void document.activeElement;
+       });

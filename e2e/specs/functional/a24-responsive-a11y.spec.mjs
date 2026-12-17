@@ -1007,6 +1007,45 @@ scenario("A24.2g the More menu by keyboard: Tab to More actions, Enter opens it 
   assertRings(ctx, stops);
 });
 
+scenario("A24.2g2 a press in the document closes the More menu with a mouse, on blank page and on text, and scrolling the document leaves it open", {
+  tiers: BOTH,
+  timeoutMs: 120_000,
+  inconclusiveOnCaseTimeout: true,
+}, async (ctx) => {
+  const { u, owner } = await ownerOnPage(ctx);
+  const { docId } = await publishPlain(owner, "menu-press");
+  await openDoc(ctx, u, docId);
+  // The press has to land in the document's own frame: the page around it never hears one there, which is how the menu used to stay.
+  const box = await u.page.locator("iframe.doc-frame").first().boundingBox();
+  const text = await (await u.frame()).locator("p").first().boundingBox();
+  precondition(box && text, `the document's frame and its first paragraph are on the page: ${JSON.stringify({ box, text })}`);
+  const menu = u.page.getByRole("menu", { name: "More actions", exact: true });
+  const open = async () => {
+    await u.page.getByRole("button", { name: "More actions", exact: true }).click();
+    await menu.waitFor({ state: "visible", timeout: 5_000 });
+  };
+  const places = { "blank page": { x: box.x + 24, y: box.y + box.height - 40 }, text: { x: text.x + 12, y: text.y + text.height / 2 } };
+  const left = {};
+  for (const [name, { x, y }] of Object.entries(places)) {
+    ctx.step(`the menu open, a press on ${name} at ${Math.round(x)},${Math.round(y)}`);
+    await open();
+    const under = await u.page.evaluate(([a, b]) => document.elementFromPoint(a, b)?.tagName, [x, y]);
+    precondition(under === "IFRAME", `the press lands in the document's frame, not on ${under}`);
+    await u.page.mouse.click(x, y);
+    left[name] = await menu.waitFor({ state: "detached", timeout: 3_000 }).then(() => "closed", () => "open");
+    if (left[name] === "open") await u.page.keyboard.press("Escape").catch(() => undefined);
+    if (await menu.isVisible()) await u.page.getByRole("button", { name: "More actions", exact: true }).click();
+  }
+  assert.deepEqual(left, { "blank page": "closed", text: "closed" }, "a press in the document closes the menu");
+
+  ctx.step("the menu open, the wheel turned over the document");
+  await open();
+  await u.page.mouse.move(places["blank page"].x, places["blank page"].y);
+  await u.page.mouse.wheel(0, 120);
+  await u.page.waitForTimeout(500); // an absence: nothing says that the menu has decided to stay
+  assert.equal(await menu.isVisible(), true, "scrolling the document leaves the menu open");
+});
+
 /** The rail's current slide, by its accessible name. */
 const railCurrent = (u) => u.page.evaluate(() => document.querySelector(".slide-rail [aria-current='true']")?.getAttribute("aria-label") ?? null);
 const overview = (u) => u.page.locator('[role="dialog"][aria-label="All slides"]');

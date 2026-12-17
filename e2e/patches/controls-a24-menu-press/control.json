@@ -1,0 +1,11 @@
+{
+  "oracle": "A24.2g2 a press in the document closes an open menu",
+  "what": "the menu no longer closes when the focus goes to the document's frame (app/src/components/Menu.tsx), so with a mouse a press in the document leaves it open",
+  "target": {
+    "spec": "e2e/specs/functional/a24-responsive-a11y.spec.mjs",
+    "case": "A24.2g2 a press in the document closes the More menu with a mouse, on blank page and on text, and scrolling the document leaves it open"
+  },
+  "expect": {
+    "message": "a press in the document closes the menu"
+  }
+}
