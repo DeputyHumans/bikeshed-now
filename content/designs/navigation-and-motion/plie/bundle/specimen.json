@@ -1,0 +1,17 @@
+{
+  "$comment": "SPDX-License-Identifier: Apache-2.0",
+  "business": "Quince Street Dance",
+  "tagline": "A dance school for the whole neighbourhood, ages 3 to 80.",
+  "headline": "Your first class is free, and socks are fine",
+  "paragraph": "Come to any level 1 class for your age, in socks and anything you can bend in. We start at the barre with the smallest movement there is, down and up again, and finish with one short dance that everybody knows by the end. Bring water, and a grandparent if you have one.",
+  "quote": "Nobody here could do it the first time, and that includes the teachers.",
+  "figure": "$148",
+  "figureLabel": "The winter term, all of it",
+  "cta": "Book a free first class",
+  "items": [
+    { "label": "Ballet, level 1, ten classes", "amount": "$120" },
+    { "label": "Soft shoes, child’s 12", "amount": "$18" },
+    { "label": "Recital costume, to borrow", "amount": "$10" }
+  ],
+  "total": "$148"
+}

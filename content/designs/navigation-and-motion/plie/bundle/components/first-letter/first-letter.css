@@ -1,0 +1,20 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Plié's first-class letter: when and where, what to wear, what happens, and who to call. On paper it is one Letter sheet.
+   Link _design/design.css before this file. */
+
+.letter { box-sizing: border-box; max-width: 720px; padding: clamp(24px, 6vw, 64px); background: var(--surface-raised); color: var(--color-on-surface); box-shadow: var(--shadow-2); font: var(--type-body-md); }
+.letter :is(h3, p, dl, dd) { margin: 0; }
+.letter p { max-width: 34em; }
+.letter :is(p, dd) { text-wrap: pretty; }
+.letter > p + p { margin-top: var(--spacing-md); }
+.letter-head { display: flex; align-items: center; gap: 14px; padding-bottom: var(--spacing-md); border-bottom: var(--rule-weight) var(--rule-style) var(--color-on-surface); font: var(--type-title-md); }
+.letter-mark { flex: none; width: 48px; height: 48px; background: var(--logo) center / contain no-repeat; }
+.letter-head small { margin-left: auto; color: var(--color-on-surface-variant); font: var(--type-body-sm); text-align: right; }
+.letter-title { margin: var(--spacing-lg) 0 var(--spacing-md) !important; font: var(--type-headline-lg); letter-spacing: var(--tracking-headline-lg); text-wrap: balance; }
+.letter-wear { display: grid; gap: 0; margin: var(--spacing-lg) 0 !important; }
+.letter-wear div { display: grid; grid-template-columns: 8em minmax(0, 1fr); gap: 4px var(--spacing-md); padding: 10px 0; border-top: 1px solid var(--color-outline); }
+.letter-wear dt { font: var(--type-title-md); }
+.letter-sign { margin-top: var(--spacing-lg) !important; }
+.letter-sign b { display: block; font: var(--type-headline-sm); }
+@media (max-width: 520px) { .letter-head { flex-wrap: wrap; } .letter-head small { flex-basis: 100%; margin-left: 62px; text-align: left; } .letter-wear div { grid-template-columns: minmax(0, 1fr); } }
+@media print { .letter { max-width: none; padding: 0; box-shadow: none; background: none; } .letter-wear div { break-inside: avoid; } }

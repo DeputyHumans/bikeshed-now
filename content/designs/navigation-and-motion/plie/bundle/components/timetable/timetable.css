@@ -1,0 +1,56 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Plié's timetable: a barre for every day, and each class hung from it as a length of silk. Where it hangs is when it is,
+   its width is how long, and how far it dips is its level. Its words say all three again.
+   Link _design/design.css before this file. On a class set --from and --to in hours after noon (4.75 is 4:45 pm); the
+   barre runs from --open to --shut, which the timetable sets, in whole or half hours. */
+
+.week { container: week / inline-size; --open: 3.5; --shut: 8.5; --quarters: calc((var(--shut) - var(--open)) * 4); --silk-ink: #21102c; }
+.week :is(h3, h4, p, ol) { margin: 0; padding: 0; }
+.week ol { list-style: none; }
+.week-title { font: var(--type-headline-lg); letter-spacing: var(--tracking-headline-lg); text-wrap: balance; }
+.week-note { max-width: 40em; margin-top: var(--spacing-sm) !important; color: var(--color-on-surface-variant); font: var(--type-body-sm); text-wrap: pretty; }
+.week-hours, .week-barre { display: grid; grid-template-columns: repeat(20, minmax(0, 1fr)); }
+.week-hours { margin: var(--spacing-lg) 0 var(--spacing-sm) 104px !important; color: var(--color-on-surface-variant); font: var(--type-label-md); font-variant-numeric: tabular-nums; }
+.week-hours li { grid-row: 1; grid-column: calc((var(--at) - var(--open)) * 4 + 1) / span 4; }
+.week-day { display: grid; grid-template-columns: 104px minmax(0, 1fr); align-items: start; padding-bottom: 20px; break-inside: avoid; }
+.week-day h4 { margin-top: -5px !important; font: var(--type-title-md); }
+/* The barre itself, in ash */
+.week-barre { position: relative; min-height: 112px; }
+.week-barre::before, .week-class::before { content: ""; position: absolute; z-index: 1; inset: 0 0 auto; height: 12px; border-radius: 6px; background: url("../../assets/barre.webp") 50% / 100% 100% no-repeat; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+/* A cloth is a picture of real silk hung from its head. Each colour's file holds three lengths side by side, one for each
+   level, and the level chooses between them. */
+.week-class { position: relative; isolation: isolate; grid-row: 1; grid-column: calc((var(--from) - var(--open)) * 4 + 1) / calc((var(--to) - var(--open)) * 4 + 1); align-self: start; display: grid; align-content: start; box-sizing: border-box; min-width: max-content; min-height: calc(90px + var(--level, 1) * 17px); margin-right: 4px; padding: 21px 8px 0 13px; color: var(--silk-ink); font: var(--type-label-sm); }
+.week-class::before { content: none; }
+.week-class::after { content: ""; position: absolute; z-index: -1; inset: 5px 0 0; background: var(--cloth) calc((var(--level, 1) - 1) * 50%) 0 / 300% 100% no-repeat; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+/* Every second cloth is turned over, so two side by side never fold alike */
+.week-class:nth-child(even)::after { transform: scaleX(-1); }
+.week-class b { font: var(--type-title-sm); }
+.week-class time { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.week-class.is-ballet { --cloth: url("../../assets/cloth-ballet.webp"); }
+.week-class.is-tap { --cloth: url("../../assets/cloth-tap.webp"); }
+.week-class.is-jazz { --cloth: url("../../assets/cloth-jazz.webp"); }
+.week-class.is-swing { --cloth: url("../../assets/cloth-swing.webp"); }
+
+/* Narrower than this and half an hour's cloth is too short for its own words, so the cloths hang side by side, three to a barre */
+@media screen and (max-width: 1023px) {
+  .week-hours { display: none; }
+  .week-day { grid-template-columns: minmax(0, 1fr); gap: 10px; padding-top: var(--spacing-md); }
+  .week-day h4 { margin: 0 !important; font: var(--type-title-lg); }
+  .week-barre { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--spacing-md) 8px; min-height: 0; }
+  .week-class { grid-area: auto; min-width: 0; margin-right: 0; padding-right: 4px; }
+  .week-class time { white-space: normal; text-wrap: balance; }
+  /* A fourth class starts a second row, and brings the length of barre it hangs from */
+  .week-class:nth-child(n + 4)::before { content: ""; }
+}
+/* Narrower still, whatever the window is, a time takes two lines, so every cloth is longer by one */
+@media screen { @container week (max-width: 350px) { .week-barre { column-gap: 4px; } .week-class { min-height: calc(112px + var(--level, 1) * 17px); padding-inline: 7px 4px; } } }
+@media screen and (min-width: 600px) and (max-width: 1023px) { .week-day { grid-template-columns: 104px minmax(0, 1fr); } .week-barre { column-gap: 12px; } }
+/* One sheet, and the whole week on it */
+@media print {
+  .week { break-inside: avoid; }
+  .week-hours { margin: var(--spacing-md) 0 var(--spacing-sm) 72px !important; }
+  .week-day { grid-template-columns: 72px minmax(0, 1fr); padding-bottom: 14px; }
+  .week-day h4 { font: var(--type-title-sm); }
+  .week-barre { min-height: 0; }
+  .week-class { min-height: calc(82px + var(--level, 1) * 14px); margin-right: 2px; padding-inline: 6px; font-size: 8.5pt; }
+}

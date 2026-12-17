@@ -1,0 +1,34 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Plié's first-class letter on a page of its own: copy the article, with first-letter.css. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>First-class letter</title>
+<link rel="stylesheet" href="../../_design/design.css">
+<link rel="stylesheet" href="first-letter.css">
+<style>
+  body { box-sizing: border-box; margin: 0; padding: 32px; background: var(--color-surface); color: var(--color-on-surface); font: var(--type-body-md); }
+  h1, h2, h3 { text-wrap: balance; }
+  p { text-wrap: pretty; }
+  @media print { body { padding: 0; background: none; } }
+</style>
+</head>
+<body>
+<article class="letter">
+  <header class="letter-head"><span class="letter-mark" aria-hidden="true"></span> Quince Street Dance <small>41 Quince Street, upstairs<br>555-0134</small></header>
+  <h3 class="letter-title">See you on Monday, Nell and Arlo</h3>
+  <p>Your first class is on Monday, January&nbsp;4, from 4 to 4:45&nbsp;pm. It is free, and it stays free if you decide dancing is not for you.</p>
+  <dl class="letter-wear">
+    <div><dt>On your feet</dt> <dd>Socks. If you come back, we have a box of soft shoes to borrow from.</dd></div>
+    <div><dt>On the rest</dt> <dd>Anything you can bend your knees in. Please, no jeans.</dd></div>
+    <div><dt>In your bag</dt> <dd>Water, and a hair tie if your hair needs one.</dd></div>
+    <div><dt>With you</dt> <dd>A grown-up, who may sit down or join in. There is room at the barre.</dd></div>
+  </dl>
+  <p>We begin with a plié, which is French for bent. You bend your knees, and then you straighten them. Ballet classes everywhere start that way, and by 4:05 yours will have too.</p>
+  <p>If you are running late, come in anyway. The door at the top of the stairs is never locked during a class.</p>
+  <p class="letter-sign"><b>Yolanda Pruitt</b> Teaches ballet on Mondays and Fridays</p>
+</article>
+</body>
+</html>

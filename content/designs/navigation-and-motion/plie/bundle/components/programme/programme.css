@@ -1,0 +1,26 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Plié's recital programme: the silk and the name at the head, then the dances in order, who dances them and at what minute.
+   Link _design/design.css before this file. */
+
+.programme { container: programme / inline-size; box-sizing: border-box; max-width: 480px; overflow: hidden; border-radius: var(--radius-md); background: var(--surface-raised); color: var(--color-on-surface); box-shadow: var(--shadow-2); font: var(--type-body-sm); }
+.programme :is(h3, p, ol) { margin: 0; padding: 0; }
+.programme-head { position: relative; padding: 28.5% 20% var(--spacing-lg); background: var(--gradient-brand); color: var(--color-on-band); text-align: center; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+/* The cover in small: the barre from edge to edge, and the name under the dip, between the two ends of the silk */
+.programme-silk { position: absolute; top: 0; left: 0; width: 100%; height: auto; }
+.programme-title, .programme-when { position: relative; }
+.programme-title { font: var(--type-display-sm); letter-spacing: var(--tracking-display-sm); text-wrap: balance; }
+.programme-when { margin-top: var(--spacing-sm) !important; font: var(--type-label-lg); text-wrap: balance; }
+.programme ol { padding: var(--spacing-md) var(--spacing-lg); list-style: none; counter-reset: dance; }
+.programme li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--spacing-md); padding: 10px 0; }
+.programme li + li { border-top: 1px solid color-mix(in srgb, var(--color-outline) 45%, transparent); }
+.programme li b { font: var(--type-title-md); }
+.programme li span { grid-column: 1; color: var(--color-on-surface-variant); text-wrap: balance; }
+.programme li time { grid-area: 1 / 2; font: var(--type-label-md); line-height: 24px; font-variant-numeric: tabular-nums; }
+.programme .programme-intermission + li { border-top: 0; }
+/* The intermission, when everybody rises */
+.programme .programme-intermission { display: block; margin: 6px 0; padding: 8px 0; border-block: var(--rule-weight) var(--rule-style) var(--color-on-surface) !important; font: var(--type-label-md); text-align: center; text-wrap: balance; }
+.programme-foot { padding: 0 var(--spacing-lg) var(--spacing-lg) !important; text-wrap: pretty; }
+@media (max-width: 400px) { .programme ol, .programme-foot { padding-inline: var(--spacing-md) !important; } }
+@media screen { @container programme (max-width: 400px) { .programme-title { font: var(--type-headline-lg); letter-spacing: var(--tracking-headline-lg); } } }
+/* Half a Letter sheet with ten dances on it; a longer recital makes the sheet longer, and never loses its end */
+@media print { .programme { display: flex; flex-direction: column; width: 5.5in; max-width: none; min-height: 8.5in; break-inside: avoid; box-shadow: none; border: 1px solid var(--color-outline); } .programme ol { padding-block: var(--spacing-sm); } .programme li { padding: 3px 0; } .programme li :is(b, time) { line-height: 20px; } .programme li span { line-height: 18px; } .programme-head { padding-bottom: var(--spacing-md); } .programme .programme-intermission { margin: 4px 0; padding: 5px 0; } .programme-foot { margin-top: auto !important; padding-bottom: var(--spacing-md) !important; } }

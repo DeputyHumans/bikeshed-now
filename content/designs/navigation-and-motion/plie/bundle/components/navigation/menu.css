@@ -1,0 +1,78 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Plié's menu: a slim white bar. It widens, silk drops from it, goes a little past its length once and rises back. A cloth
+   of its own follows the place you point at. It opens on the browser's own popover, so it needs no script. The bar in the
+   page and the one at the head of the silk lie exactly on one another, which is why it seems to grow.
+   Link _design/design.css before this file. */
+
+:root { --barre-top: 14px; --barre-shut: min(260px, 100vw - 48px); --barre-wide: min(680px, 100vw - 24px); }
+
+.barre, .barre-menu { position: fixed; top: calc(var(--barre-top) + env(safe-area-inset-top, 0px)); right: auto; bottom: auto; left: 50%; transform: translateX(-50%); margin: 0; }
+.barre { z-index: 10; width: var(--barre-shut); }
+.barre-rail { display: flex; align-items: center; justify-content: space-between; box-sizing: border-box; width: 100%; height: 48px; padding: 0 20px 0 14px; border: 0; border-radius: 24px; background: var(--color-bar); color: var(--color-on-bar); font: var(--type-label-lg); text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+/* A thin edge of the ink, because a sheet of paper that passes under the bar is nearly as pale as the bar */
+.barre > .barre-rail { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--color-on-bar) 58%, transparent), var(--shadow-2); }
+.barre-mark { width: 32px; height: 32px; background: var(--barre-mark, url("../../logo/plie.svg")) center / contain no-repeat; }
+.barre-rail:hover .barre-word { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px; }
+.barre-rail:focus-visible { outline: 3px solid var(--color-on-bar); outline-offset: -5px; }
+
+/* The popover is a place and a shadow. Its bar widens, then its silk drops from behind the bar, and the words come into
+   view as the silk passes them. */
+.barre-menu { isolation: isolate; box-sizing: border-box; width: var(--barre-wide); max-width: none; max-height: none; padding: 0; border: 0; overflow: visible; background: none; color: var(--color-on-silk); filter: drop-shadow(0 16px 22px rgb(37 30 62 / 0.4)); transition: display 340ms allow-discrete, overlay 340ms allow-discrete; }
+.barre-menu > .barre-rail { position: absolute; z-index: 1; inset: 0 0 auto; width: var(--barre-shut); margin: 0 auto; transition: width 150ms cubic-bezier(0.3, 0, 0.4, 1) 190ms; }
+/* The silk: a picture of it, hung from behind the bar and stretched to the length of the list */
+.barre-menu::before { content: ""; position: absolute; z-index: -1; inset: 14px 8px -24px; background: url("../../assets/silk-menu.webp") 0 0 / 100% 100% no-repeat; transform: scaleY(0); transform-origin: 50% 0; transition: transform 230ms cubic-bezier(0.5, 0, 0.6, 1); }
+.barre-silk { box-sizing: border-box; display: grid; grid-template-columns: minmax(0, 1fr) 232px; gap: 0 24px; max-height: calc(100dvh - 64px); padding: 64px 28px 36px; clip-path: inset(0 0 100%); transition: clip-path 230ms cubic-bezier(0.5, 0, 0.6, 1); }
+.barre-menu:popover-open > .barre-rail { width: 100%; animation: barre-stand 190ms cubic-bezier(0.4, 0, 0.2, 1) both; }
+.barre-menu:popover-open::before { transform: none; animation: barre-plie 600ms 180ms both; }
+.barre-menu:popover-open .barre-silk { clip-path: inset(0 0 0); animation: barre-words 600ms 180ms both; }
+/* Stand, bend, rise: the bar widens, the silk goes an eighth past its length, and comes back once */
+@keyframes barre-stand { from { width: var(--barre-shut); } }
+@keyframes barre-plie {
+  0% { transform: scaleY(0); animation-timing-function: cubic-bezier(0.45, 0, 0.35, 1); }
+  58% { transform: scaleY(1.125); animation-timing-function: cubic-bezier(0.4, 0, 0.3, 1); }
+  100% { transform: none; }
+}
+@keyframes barre-words {
+  0% { clip-path: inset(0 0 100%); animation-timing-function: cubic-bezier(0.45, 0, 0.35, 1); }
+  58% { clip-path: inset(0 0 -12.5%); animation-timing-function: cubic-bezier(0.4, 0, 0.3, 1); }
+  100% { clip-path: inset(0 0 0); }
+}
+
+.barre-menu::backdrop { background: rgb(37 18 79 / 0); transition: background-color 340ms linear, display 340ms allow-discrete, overlay 340ms allow-discrete; }
+.barre-menu:popover-open::backdrop { background: rgb(37 18 79 / 0.5); }
+@starting-style { .barre-menu:popover-open::backdrop { background: rgb(37 18 79 / 0); } }
+
+.barre-places { min-height: 0; margin: 0; padding: 4px; overflow: hidden auto; list-style: none; }
+.barre-places a { display: flex; align-items: center; justify-content: space-between; gap: 12px; box-sizing: border-box; min-height: 50px; padding: 4px 14px; border-radius: 12px; color: var(--color-on-silk); font: var(--type-headline-lg); letter-spacing: var(--tracking-headline-lg); text-decoration: none; }
+.barre-places small { font: var(--type-label-md); letter-spacing: normal; white-space: nowrap; }
+.barre-places a:is(:hover, :focus-visible) { background: var(--color-on-silk); color: var(--color-bar); }
+.barre-places a:focus-visible { outline: 3px solid var(--color-bar); outline-offset: -3px; }
+
+/* A cloth for the place you point at. The first stands there until you do. */
+.barre-seen { position: relative; align-self: stretch; min-height: 188px; margin-top: 8px; overflow: hidden; border-radius: var(--radius-md); }
+.barre-seen img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 220ms linear; }
+.barre-seen img:first-child { opacity: 1; }
+.barre-silk:has(li:nth-child(2) a:is(:hover, :focus-visible)) img:nth-child(2),
+.barre-silk:has(li:nth-child(3) a:is(:hover, :focus-visible)) img:nth-child(3),
+.barre-silk:has(li:nth-child(4) a:is(:hover, :focus-visible)) img:nth-child(4),
+.barre-silk:has(li:nth-child(5) a:is(:hover, :focus-visible)) img:nth-child(5) { opacity: 1; }
+
+@media (max-width: 700px) {
+  /* Long enough to cover the silk on the page behind it */
+  .barre-silk { grid-template-columns: minmax(0, 1fr); align-content: start; min-height: min(356px, 100dvh - 64px); padding-inline: 14px; }
+  .barre-places a { min-height: 62px; }
+  .barre-seen { display: none; }
+}
+/* A phone on its side: the places in two columns, and no picture */
+@media (max-height: 420px) {
+  .barre-silk { grid-template-columns: minmax(0, 1fr); padding-bottom: 24px; }
+  .barre-places { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 8px; }
+  .barre-places a { min-height: 46px; font: var(--type-headline-sm); }
+  .barre-seen { display: none; }
+}
+@media (prefers-color-scheme: dark) { .barre > .barre-rail { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--color-on-bar) 58%, transparent), var(--shadow-3); } .barre-menu { filter: drop-shadow(0 16px 22px rgb(8 5 16 / 0.7)); } .barre-menu::before { filter: brightness(0.88); } .barre-seen { filter: brightness(0.64); } }
+@media (prefers-reduced-motion: reduce) {
+  .barre-menu, .barre-menu::before, .barre-menu::backdrop, .barre-menu > .barre-rail, .barre-silk, .barre-seen img { transition: none; }
+  .barre-menu:popover-open::before, .barre-menu:popover-open :is(.barre-rail, .barre-silk) { animation: none; }
+}
+@media print { .barre, .barre-menu { display: none; } }

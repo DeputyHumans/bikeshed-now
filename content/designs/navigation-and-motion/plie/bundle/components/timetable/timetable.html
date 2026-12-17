@@ -1,0 +1,66 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Plié's timetable on a page of its own: copy the section, with timetable.css. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Timetable</title>
+<link rel="stylesheet" href="../../_design/design.css">
+<link rel="stylesheet" href="timetable.css">
+<style>
+  body { box-sizing: border-box; margin: 0; padding: clamp(16px, 5vw, 32px); background: var(--color-surface); color: var(--color-on-surface); font: var(--type-body-md); }
+  h1, h2, h3 { text-wrap: balance; }
+  p { text-wrap: pretty; }
+  @media print { body { padding: 0; background: none; } }
+</style>
+</head>
+<body>
+<section class="week">
+  <h3 class="week-title">Winter term, January&nbsp;4 to March&nbsp;12</h3>
+  <p class="week-note">The deeper the silk dips, the higher the level. Level 1 is for anybody new; level 3 has danced with us for two years.</p>
+  <ol class="week-hours" aria-hidden="true"><li style="--at: 4">4 pm</li><li style="--at: 5">5 pm</li><li style="--at: 6">6 pm</li><li style="--at: 7">7 pm</li><li style="--at: 8">8 pm</li></ol>
+  <ol>
+    <li class="week-day">
+      <h4>Monday</h4>
+      <ol class="week-barre">
+        <li class="week-class is-ballet" style="--from: 4; --to: 4.75; --level: 1"><b>Ballet</b> <span>Ages 6 to 8</span> <span>Level 1</span> <time>4 to 4:45 pm</time></li>
+        <li class="week-class is-tap" style="--from: 5; --to: 6; --level: 2"><b>Tap</b> <span>Ages 9 to 12</span> <span>Level 2</span> <time>5 to 6 pm</time></li>
+        <li class="week-class is-swing" style="--from: 7; --to: 8.25; --level: 1"><b>Swing</b> <span>Adults</span> <span>Level 1</span> <time>7 to 8:15 pm</time></li>
+      </ol>
+    </li>
+    <li class="week-day">
+      <h4>Tuesday</h4>
+      <ol class="week-barre">
+        <li class="week-class is-jazz" style="--from: 4.25; --to: 5.25; --level: 1"><b>Jazz</b> <span>Ages 9 to 12</span> <span>Level 1</span> <time>4:15 to 5:15 pm</time></li>
+        <li class="week-class is-ballet" style="--from: 6; --to: 7.25; --level: 2"><b>Ballet</b> <span>Adults</span> <span>Level 2</span> <time>6 to 7:15 pm</time></li>
+        <li class="week-class is-tap" style="--from: 7.5; --to: 8.5; --level: 1"><b>Tap</b> <span>Adults</span> <span>Level 1</span> <time>7:30 to 8:30 pm</time></li>
+      </ol>
+    </li>
+    <li class="week-day">
+      <h4>Wednesday</h4>
+      <ol class="week-barre">
+        <li class="week-class is-ballet" style="--from: 3.5; --to: 4; --level: 1"><b>Ballet</b> <span>Ages 3 to 5</span> <span>Level 1</span> <time>3:30 to 4 pm</time></li>
+        <li class="week-class is-ballet" style="--from: 4.25; --to: 5.5; --level: 3"><b>Ballet</b> <span>Ages 9 to 12</span> <span>Level 3</span> <time>4:15 to 5:30 pm</time></li>
+        <li class="week-class is-swing" style="--from: 7; --to: 8.25; --level: 2"><b>Swing</b> <span>Adults</span> <span>Level 2</span> <time>7 to 8:15 pm</time></li>
+      </ol>
+    </li>
+    <li class="week-day">
+      <h4>Thursday</h4>
+      <ol class="week-barre">
+        <li class="week-class is-tap" style="--from: 4; --to: 4.75; --level: 1"><b>Tap</b> <span>Ages 6 to 8</span> <span>Level 1</span> <time>4 to 4:45 pm</time></li>
+        <li class="week-class is-jazz" style="--from: 5; --to: 6.25; --level: 2"><b>Jazz</b> <span>Ages 13 to 17</span> <span>Level 2</span> <time>5 to 6:15 pm</time></li>
+        <li class="week-class is-ballet" style="--from: 6.5; --to: 7.5; --level: 1"><b>Ballet</b> <span>60 and over</span> <span>Level 1</span> <time>6:30 to 7:30 pm</time></li>
+      </ol>
+    </li>
+    <li class="week-day">
+      <h4>Friday</h4>
+      <ol class="week-barre">
+        <li class="week-class is-ballet" style="--from: 4; --to: 5; --level: 2"><b>Ballet</b> <span>Ages 6 to 8</span> <span>Level 2</span> <time>4 to 5 pm</time></li>
+        <li class="week-class is-jazz" style="--from: 5.5; --to: 6.5; --level: 1"><b>Jazz</b> <span>Adults</span> <span>Level 1</span> <time>5:30 to 6:30 pm</time></li>
+      </ol>
+    </li>
+  </ol>
+</section>
+</body>
+</html>

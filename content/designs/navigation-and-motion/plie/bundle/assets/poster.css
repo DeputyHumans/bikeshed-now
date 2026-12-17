@@ -1,0 +1,140 @@
+/* SPDX-License-Identifier: Apache-2.0
+   The layout of Plié's poster and nothing else: its cover, its parts and its foot. The components have stylesheets of their
+   own in components/. */
+
+html { scroll-behavior: smooth; scroll-padding-top: 96px; }
+body { margin: 0; overflow-x: clip; background: var(--color-surface); color: var(--color-on-surface); font: var(--type-body-md); -webkit-text-size-adjust: 100%; }
+h1, h2, h3 { margin: 0; text-wrap: balance; }
+p { margin: 0; text-wrap: pretty; }
+code { font: inherit; font-weight: 600; overflow-wrap: anywhere; }
+:focus-visible { outline: 3px solid var(--color-primary); outline-offset: 3px; }
+
+.button { display: inline-flex; align-items: center; box-sizing: border-box; min-height: 48px; padding: 0 24px; border: 0; border-radius: var(--radius-full); background: var(--color-primary); color: var(--color-on-primary); font: var(--type-label-lg); text-decoration: none; cursor: pointer; }
+.button:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px; }
+
+/* The cover: a barre from edge to edge, silk dipping from it, and the name under the dip. --silk is how wide the picture is;
+   the dip ends 0.2636 of that below the picture's top, which is where the words may start. The barre stays 10 px clear of the
+   menu's bar, whatever the window. */
+.cover { --silk: max(102.6vw, 900px); --silk-top: calc(72px - var(--silk) * 0.0632); position: relative; isolation: isolate; display: flex; flex-direction: column; box-sizing: border-box; min-height: 100vh; padding: calc(var(--silk) * 0.2636 + var(--silk-top) + 14px) 24px 22px; overflow: hidden; background: var(--gradient-brand); color: var(--color-on-band); text-align: center; }
+.cover-silk { position: absolute; z-index: -1; top: var(--silk-top); left: 50%; width: var(--silk); max-width: none; height: auto; transform: translateX(-50%); }
+.cover-words { display: flex; flex-direction: column; align-items: center; margin: auto; }
+.cover h1 { font: var(--type-display-lg); font-size: clamp(112px, 13.1vw, 230px); line-height: 0.86; letter-spacing: -0.02em; }
+.cover-lead { max-width: 36em; margin: 14px 0 16px; font: var(--type-body-lg); text-wrap: balance; }
+.cover .button { background: var(--color-on-band); color: var(--color-surface); }
+.cover :focus-visible { outline-color: var(--color-on-band); }
+
+/* A part: the words, then the piece under them */
+.part { box-sizing: border-box; padding: clamp(64px, 8vw, 112px) max(24px, calc(50% - 560px)); }
+.part-words { max-width: 640px; margin-inline: auto; text-align: center; }
+:is(.part, .papers, .knees) h2 { font: var(--type-display-md); letter-spacing: var(--tracking-display-md); }
+:is(.part-words, .paper-words) > p { margin-top: var(--spacing-md); }
+.paper-words { text-align: center; }
+.part > .week { margin-top: var(--spacing-xl); }
+.built, .foot p { text-wrap: balance; }
+.built { color: var(--color-on-surface-variant); font: var(--type-body-sm); }
+.part > .built { margin: var(--spacing-md) auto 0; max-width: 42em; text-align: center; }
+
+/* Two papers by the door, tucked behind one barre that crosses the whole page */
+.papers { position: relative; display: grid; grid-template-columns: 460px minmax(0, 1fr); grid-template-rows: auto auto; gap: 40px clamp(40px, 7vw, 100px); padding: clamp(64px, 8vw, 104px) max(24px, calc(50% - 560px)); overflow: hidden; background: var(--color-surface-variant); }
+.paper-words { grid-row: 1; }
+.paper { position: relative; grid-row: 2; padding-top: 18px; }
+/* One barre, drawn from the first paper and wide enough for any window */
+.paper::before { content: ""; position: absolute; z-index: 1; top: 0; left: 0; height: 30px; background: url("barre.webp") 50% / 100% 100% no-repeat; box-shadow: 0 8px 12px -4px rgb(37 30 62 / 0.4); print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.paper:nth-child(2)::before { left: calc(-1 * max(24px, 50vw - 560px)); width: 100vw; }
+.paper :is(.programme, .letter) { width: 100%; max-width: none; border-radius: 0 0 4px 4px; }
+/* Here the programme hangs from the big barre, so the small one in its own picture stays at home */
+.paper .programme-head { padding: 64px 12% var(--spacing-lg); }
+.paper .programme-silk { display: none; }
+.paper .letter { padding: 56px clamp(24px, 4vw, 52px) 48px; }
+
+/* The menu in three stills, on the wall it hangs on: stand, bend, rise */
+.knees { box-sizing: border-box; padding: clamp(64px, 8vw, 104px) max(24px, calc(50% - 560px)); background: var(--gradient-brand); color: var(--color-on-band); print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.knees .built { margin-top: var(--spacing-md); color: inherit; text-align: center; }
+.knees :focus-visible { outline-color: var(--color-on-band); }
+.stills { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--spacing-xl); margin: var(--spacing-xl) 0 0; padding: 0; list-style: none; }
+.still { --bar: 100%; position: relative; height: 306px; }
+/* Where the silk comes to rest, all the way along */
+.stills::before { content: ""; position: absolute; z-index: 2; inset: 252px 0 auto; border-top: 2px dashed var(--color-on-band); }
+.still-bar, .still-silk { position: absolute; top: 0; left: 0; right: 0; width: var(--bar); margin: 0 auto; }
+.still-bar { z-index: 1; display: flex; align-items: center; justify-content: space-between; box-sizing: border-box; height: 36px; padding: 0 14px 0 11px; border-radius: 18px; background: var(--color-bar); color: var(--color-on-bar); font: var(--type-title-sm); }
+.still-bar i { width: 24px; height: 24px; background: url("../logo/plie.svg") center / contain no-repeat; }
+.still-silk { top: 12px; box-sizing: border-box; width: calc(100% - 14px); height: var(--falls); padding: 40px 24px 0; background: url("silk-menu.webp") 0 0 / 100% 100% no-repeat; color: var(--color-on-silk); font: var(--type-headline-md); }
+.still-silk span { display: block; line-height: 40px; }
+.stills p { max-width: 300px; margin: var(--spacing-sm) auto 0; text-align: center; text-wrap: balance; }
+.stills b { display: block; font: var(--type-headline-sm); }
+.is-standing .still { --bar: 160px; }
+.is-bending .still { --falls: 270px; }
+.is-risen .still { --falls: 240px; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px 24px; margin-top: var(--spacing-xl); }
+.knees .button { background: var(--color-on-band); color: var(--color-surface); }
+
+/* The foot: the ornament, and who made what, in the middle like everything else */
+.foot { box-sizing: border-box; max-width: 688px; margin-inline: auto; padding: var(--spacing-xl) 24px; color: var(--color-on-surface-variant); font: var(--type-body-sm); text-align: center; }
+.foot::before { content: ""; display: block; width: 300px; max-width: 100%; height: 32px; margin: 0 auto var(--spacing-md); background: var(--ornament) 50% / contain no-repeat; }
+
+@media (max-width: 999px) {
+  /* One above the other, each from a barre of its own */
+  .papers { grid-template-columns: minmax(0, 560px); grid-template-rows: none; justify-content: center; gap: var(--spacing-lg); padding-inline: 24px; }
+  .paper-words, .paper { grid-row: auto; }
+  .paper::before, .paper:nth-child(2)::before { left: 50%; width: 100vw; transform: translateX(-50%); }
+  .paper + .paper-words { margin-top: var(--spacing-xl); }
+}
+/* On a phone the classes hang side by side, so where they hang says nothing */
+@media screen and (max-width: 1023px) { .by-the-hour { display: none; } }
+@media (max-width: 899px) {
+  :is(.part, .papers, .knees) h2 { font: var(--type-display-sm); letter-spacing: var(--tracking-display-sm); }
+}
+/* A low window, and the cover's own picture: closer together, so the button is in it */
+@media (max-height: 680px) and (min-width: 701px) {
+  .cover { padding-top: calc(var(--silk) * 0.2636 + var(--silk-top) + 8px); }
+  .cover h1 { font-size: clamp(104px, 11.4vw, 200px); }
+  .cover-lead { margin: 8px 0 12px; }
+}
+/* Low and wide, the line about the school fits between the two hanging ends, and the name gets the room */
+@media (max-height: 680px) and (min-width: 1200px) {
+  .cover { padding-top: calc(var(--silk) * 0.2636 + var(--silk-top) + 20px); }
+  .cover-lead { max-width: none; font: var(--type-body-md); }
+}
+/* A tablet held upright has room for a larger name */
+@media (min-width: 701px) and (orientation: portrait) { .cover h1 { font-size: clamp(150px, 21vw, 230px); } }
+/* A phone: one end of the silk and most of its dip, with the rest off the side, and the name under the end that hangs */
+@media (max-width: 700px) {
+  .cover { --silk: max(116vw, min(195vw, 90vh)); --silk-top: 34px; padding: calc(var(--silk) * 0.446 + var(--silk-top) + 12px) 20px 32px; }
+  /* The ends are out of sight, so their shade goes with them */
+  .cover-silk { left: calc(var(--silk) * -0.06); transform: none; }
+  .cover h1 { font-size: clamp(104px, 30vw, 190px); }
+  .cover-lead { margin: 20px 0; font: var(--type-body-md); }
+  :is(.part, .papers, .knees) { padding-inline: 16px; }
+  .stills { grid-template-columns: minmax(0, 340px); justify-content: center; gap: var(--spacing-lg); }
+  .stills::before { content: none; }
+  .still::before { content: ""; position: absolute; z-index: 2; inset: 252px 0 auto; border-top: 2px dashed var(--color-on-band); }
+  .is-standing .still { height: 52px; }
+  .is-standing .still::before { content: none; }
+}
+/* By night the two papers are lighter than the wall behind them, so they still lie on it */
+@media (prefers-color-scheme: dark) { .papers { background: color-mix(in srgb, var(--color-surface) 60%, #000); } }
+@media (prefers-color-scheme: dark) { .cover-silk, .programme-silk, .still-silk { filter: brightness(0.86); } :is(.cover, .knees) .button { color: var(--color-band); } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+@media print {
+  .cover { --silk: 112vw; min-height: 0; padding-bottom: 48px; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  :is(.part, .papers, .knees) { padding-block: 16px; }
+  .part > .week { margin-top: var(--spacing-md); }
+  .part > .built { max-width: none; margin-top: var(--spacing-sm); break-before: avoid; break-inside: avoid; }
+  .part-words, .paper-words { break-after: avoid; break-inside: avoid; }
+  .papers { display: block; background: none; }
+  .paper { margin: var(--spacing-md) 0 var(--spacing-lg); break-inside: avoid; }
+  .paper .programme { width: 5.5in; min-height: 0; zoom: 0.84; margin-inline: auto; }
+  .paper .programme ol { padding-block: 4px; }
+  .paper .programme li { padding: 3px 0; }
+  .paper-words > p { margin-top: var(--spacing-sm); }
+  .paper + .paper-words { margin-top: 0; padding-top: 16px; break-before: page; }
+  .paper:last-child { margin-bottom: 0; }
+  /* A sheet of paper is as narrow as a phone to a browser, but it has room for the three side by side */
+  .stills { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--spacing-lg); }
+  .stills::before { content: ""; }
+  .still::before { content: none; }
+  .stills .still { height: 306px; }
+  .still-silk { padding-inline: 16px; }
+  .knees, .foot { break-inside: avoid; }
+  .button { display: none; }
+}

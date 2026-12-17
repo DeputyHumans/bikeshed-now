@@ -1,0 +1,173 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Plié's poster: how a dance school's pages are built in it. Every component here is a folder in components/. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plié, shown by Quince Street Dance</title>
+<meta name="description" content="How a dance school's timetable, recital programme and first-class letter are built in the Plié design system.">
+<link rel="stylesheet" href="_design/design.css">
+<link rel="stylesheet" href="components/navigation/menu.css">
+<link rel="stylesheet" href="components/timetable/timetable.css">
+<link rel="stylesheet" href="components/programme/programme.css">
+<link rel="stylesheet" href="components/first-letter/first-letter.css">
+<link rel="stylesheet" href="assets/poster.css">
+<script src="components/navigation/menu.js" defer></script>
+</head>
+<body>
+<div class="barre">
+  <button class="barre-rail" type="button" popovertarget="menu"><span class="barre-mark" aria-hidden="true"></span> <span class="barre-word">Menu</span></button>
+</div>
+
+<nav class="barre-menu" id="menu" popover aria-label="Menu">
+  <button class="barre-rail" type="button" popovertarget="menu" popovertargetaction="hide"><span class="barre-mark" aria-hidden="true"></span> <span class="barre-word">Close</span></button>
+  <div class="barre-silk">
+    <ul class="barre-places">
+      <li><a href="#week"><span>Timetable</span> <small>14 classes</small></a></li>
+      <li><a href="#recital"><span>The recital</span> <small>May 22</small></a></li>
+      <li><a href="#first"><span>First class</span> <small>Free</small></a></li>
+      <li><a href="#menu-how"><span>The plié</span> <small>How this bar moves</small></a></li>
+    </ul>
+    <div class="barre-seen" aria-hidden="true">
+      <img src="assets/class-ballet.webp" alt=""><img src="assets/class-tap.webp" alt=""><img src="assets/class-jazz.webp" alt=""><img src="assets/class-swing.webp" alt="">
+    </div>
+  </div>
+</nav>
+
+<main>
+<section class="cover" id="top">
+  <img class="cover-silk" src="assets/silk.webp" alt="Coral silk hung in one deep dip over a wooden barre." width="2400" height="1248">
+  <div class="cover-words">
+    <h1>Plié</h1>
+    <p class="cover-lead">For a neighbourhood dance school: small children, grandparents and everyone in between.</p>
+    <p><a class="button" href="#first">What to bring to a first class</a></p>
+  </div>
+</section>
+
+<section class="part" id="week">
+  <div class="part-words">
+    <h2>A week at the barre</h2>
+    <p>Every day is a barre, and every class hangs from it. <span class="by-the-hour">Where it hangs is when it starts, and its width is how long it lasts.</span></p>
+  </div>
+  <section class="week">
+    <h3 class="week-title">Winter term, January&nbsp;4 to March&nbsp;12</h3>
+    <p class="week-note">The deeper the silk dips, the higher the level. Level 1 is for anybody new; level 3 has danced with us for two years.</p>
+    <ol class="week-hours" aria-hidden="true"><li style="--at: 4">4 pm</li><li style="--at: 5">5 pm</li><li style="--at: 6">6 pm</li><li style="--at: 7">7 pm</li><li style="--at: 8">8 pm</li></ol>
+    <ol>
+      <li class="week-day">
+        <h4>Monday</h4>
+        <ol class="week-barre">
+          <li class="week-class is-ballet" style="--from: 4; --to: 4.75; --level: 1"><b>Ballet</b> <span>Ages 6 to 8</span> <span>Level 1</span> <time>4 to 4:45 pm</time></li>
+          <li class="week-class is-tap" style="--from: 5; --to: 6; --level: 2"><b>Tap</b> <span>Ages 9 to 12</span> <span>Level 2</span> <time>5 to 6 pm</time></li>
+          <li class="week-class is-swing" style="--from: 7; --to: 8.25; --level: 1"><b>Swing</b> <span>Adults</span> <span>Level 1</span> <time>7 to 8:15 pm</time></li>
+        </ol>
+      </li>
+      <li class="week-day">
+        <h4>Tuesday</h4>
+        <ol class="week-barre">
+          <li class="week-class is-jazz" style="--from: 4.25; --to: 5.25; --level: 1"><b>Jazz</b> <span>Ages 9 to 12</span> <span>Level 1</span> <time>4:15 to 5:15 pm</time></li>
+          <li class="week-class is-ballet" style="--from: 6; --to: 7.25; --level: 2"><b>Ballet</b> <span>Adults</span> <span>Level 2</span> <time>6 to 7:15 pm</time></li>
+          <li class="week-class is-tap" style="--from: 7.5; --to: 8.5; --level: 1"><b>Tap</b> <span>Adults</span> <span>Level 1</span> <time>7:30 to 8:30 pm</time></li>
+        </ol>
+      </li>
+      <li class="week-day">
+        <h4>Wednesday</h4>
+        <ol class="week-barre">
+          <li class="week-class is-ballet" style="--from: 3.5; --to: 4; --level: 1"><b>Ballet</b> <span>Ages 3 to 5</span> <span>Level 1</span> <time>3:30 to 4 pm</time></li>
+          <li class="week-class is-ballet" style="--from: 4.25; --to: 5.5; --level: 3"><b>Ballet</b> <span>Ages 9 to 12</span> <span>Level 3</span> <time>4:15 to 5:30 pm</time></li>
+          <li class="week-class is-swing" style="--from: 7; --to: 8.25; --level: 2"><b>Swing</b> <span>Adults</span> <span>Level 2</span> <time>7 to 8:15 pm</time></li>
+        </ol>
+      </li>
+      <li class="week-day">
+        <h4>Thursday</h4>
+        <ol class="week-barre">
+          <li class="week-class is-tap" style="--from: 4; --to: 4.75; --level: 1"><b>Tap</b> <span>Ages 6 to 8</span> <span>Level 1</span> <time>4 to 4:45 pm</time></li>
+          <li class="week-class is-jazz" style="--from: 5; --to: 6.25; --level: 2"><b>Jazz</b> <span>Ages 13 to 17</span> <span>Level 2</span> <time>5 to 6:15 pm</time></li>
+          <li class="week-class is-ballet" style="--from: 6.5; --to: 7.5; --level: 1"><b>Ballet</b> <span>60 and over</span> <span>Level 1</span> <time>6:30 to 7:30 pm</time></li>
+        </ol>
+      </li>
+      <li class="week-day">
+        <h4>Friday</h4>
+        <ol class="week-barre">
+          <li class="week-class is-ballet" style="--from: 4; --to: 5; --level: 2"><b>Ballet</b> <span>Ages 6 to 8</span> <span>Level 2</span> <time>4 to 5 pm</time></li>
+          <li class="week-class is-jazz" style="--from: 5.5; --to: 6.5; --level: 1"><b>Jazz</b> <span>Adults</span> <span>Level 1</span> <time>5:30 to 6:30 pm</time></li>
+        </ol>
+      </li>
+    </ol>
+  </section>
+  <p class="built">A class is one line in <code>components/timetable</code>: a start, an end and a level.</p>
+</section>
+
+<section class="papers" aria-label="Two papers by the door">
+  <div class="paper-words" id="recital">
+    <h2>Who dances when</h2>
+    <p>A grandparent in row F wants to know when their dancer is on, and when they can stand up. Every dance has the minute it starts, and the intermission sits between the only two heavy lines.</p>
+    <p class="built"><code>components/programme</code>, which prints at 5.5 by 8.5 inches, half a Letter sheet.</p>
+  </div>
+  <div class="paper">
+    <article class="programme">
+      <header class="programme-head">
+        <img class="programme-silk" src="assets/silk.webp" alt="" width="2400" height="1248">
+        <h3 class="programme-title">Twice Around the Room</h3>
+        <p class="programme-when">The spring&nbsp;recital, Saturday, May&nbsp;22, at 2&nbsp;pm</p>
+      </header>
+      <ol>
+        <li><b>Rain on a tin roof</b> <span>Tap, ages 6 to 8</span> <time datetime="14:00">2:00</time></li>
+        <li><b>The bakery line</b> <span>Ballet, ages 6 to 8, level 1</span> <time datetime="14:03">2:03</time></li>
+        <li><b>Left foot, other left foot</b> <span>Swing, adults, level 1</span> <time datetime="14:07">2:07</time></li>
+        <li><b>Kites</b> <span>Ballet, ages 3 to 5</span> <time datetime="14:12">2:12</time></li>
+        <li><b>Night bus</b> <span>Jazz, ages 9 to 12</span> <time datetime="14:14">2:14</time></li>
+        <li class="programme-intermission">Intermission at 2:18, for 15&nbsp;minutes. Lemonade in the hall.</li>
+        <li><b>Seventy years of Sundays</b> <span>Ballet, 60 and over</span> <time datetime="14:33">2:33</time></li>
+        <li><b>Dominoes</b> <span>Tap, ages 9 to 12</span> <time datetime="14:38">2:38</time></li>
+        <li><b>Low tide</b> <span>Ballet, ages 9 to 12, level 3</span> <time datetime="14:42">2:42</time></li>
+        <li><b>Paper boats</b> <span>Ballet, ages 6 to 8, level 2</span> <time datetime="14:48">2:48</time></li>
+        <li><b>Everybody</b> <span>The whole school, and anyone in the front row</span> <time datetime="14:52">2:52</time></li>
+      </ol>
+      <p class="programme-foot">43 minutes of dancing, and done by 3.</p>
+    </article>
+  </div>
+  <div class="paper-words" id="first">
+    <h2>The letter before a first class</h2>
+    <p>People stay away because they do not know what to wear. This says it in four lines, then says what will happen, so nobody has to ask at the door.</p>
+    <p class="built"><code>components/first-letter</code>, one Letter sheet, for anybody’s first day.</p>
+  </div>
+  <div class="paper">
+    <article class="letter">
+      <header class="letter-head"><span class="letter-mark" aria-hidden="true"></span> Quince Street Dance <small>41 Quince Street, upstairs<br>555-0134</small></header>
+      <h3 class="letter-title">See you on Monday, Nell and Arlo</h3>
+      <p>Your first class is on Monday, January&nbsp;4, from 4 to 4:45&nbsp;pm. It is free, and it stays free if you decide dancing is not for you.</p>
+      <dl class="letter-wear">
+        <div><dt>On your feet</dt> <dd>Socks. If you come back, we have a box of soft shoes to borrow from.</dd></div>
+        <div><dt>On the rest</dt> <dd>Anything you can bend your knees in. Please, no jeans.</dd></div>
+        <div><dt>In your bag</dt> <dd>Water, and a hair tie if your hair needs one.</dd></div>
+        <div><dt>With you</dt> <dd>A grown-up, who may sit down or join in. There is room at the barre.</dd></div>
+      </dl>
+      <p>We begin with a plié, which is French for bent. You bend your knees, and then you straighten them. Ballet classes everywhere start that way, and by 4:05 yours will have too.</p>
+      <p>If you are running late, come in anyway. The door at the top of the stairs is never locked during a class.</p>
+      <p class="letter-sign"><b>Yolanda Pruitt</b> Teaches ballet on Mondays and Fridays</p>
+    </article>
+  </div>
+</section>
+
+<section class="knees" id="menu-how">
+  <div class="part-words">
+    <h2>Down, and up again</h2>
+    <p>The white bar at the head of this page does what the school teaches first. Choose it and it stands, it bends, and it comes back up.</p>
+  </div>
+  <ol class="stills">
+    <li class="is-standing"><div class="still" aria-hidden="true"><span class="still-bar"><i></i>Menu</span></div><p><b>Stand</b> A slim bar, with the school’s mark at one end and one word at the other.</p></li>
+    <li class="is-bending"><div class="still" aria-hidden="true"><span class="still-bar"><i></i>Close</span><div class="still-silk"><span>Timetable</span><span>The recital</span><span>First class</span><span>The plié</span></div></div><p><b>Bend</b> Half a second in, the silk is an eighth longer than it will be, well past the dashed line.</p></li>
+    <li class="is-risen"><div class="still" aria-hidden="true"><span class="still-bar"><i></i>Close</span><div class="still-silk"><span>Timetable</span><span>The recital</span><span>First class</span><span>The plié</span></div></div><p><b>Rise</b> It comes back up to the line and stays there for as long as you need it.</p></li>
+  </ol>
+  <div class="actions"><button class="button" type="button" popovertarget="menu">Open the menu</button></div>
+  <p class="built"><code>components/navigation</code>, for up to six places.</p>
+</section>
+</main>
+
+<footer class="foot">
+  <p>Nobody drew the silk on the cover. It is a net of threads that a script dropped over a barre and left to hang until it was still.</p>
+</footer>
+</body>
+</html>

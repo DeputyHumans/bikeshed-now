@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Sample logo">
+  <!-- SPDX-License-Identifier: Apache-2.0
+     Plié's sample logo: one length of silk over a barre, dipping once, as knees do. No letters, so it never contradicts the school a
+     document names. -->
+  <path d="M5 13C12.600 49 35.400 49 43 13H34C30 22.330 18 22.330 14 13Z" fill="#f2735f"/>
+  <path d="M5 13C12.600 49 35.400 49 43 13H39.850C33.510 39.930 14.490 39.930 8.150 13Z" fill="#c9432f"/>
+  <path d="M11.480 13C16.490 29.800 31.510 29.800 36.520 13" fill="none" stroke="#c9432f" stroke-width="1.800"/>
+  <path d="M3 12H45" stroke="#4c1b82" stroke-width="5" stroke-linecap="round"/>
+</svg>

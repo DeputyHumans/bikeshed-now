@@ -1,0 +1,40 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Plié's menu on a page of its own: copy the bar and the nav to the top of body, with menu.css and menu.js, and the pictures it shows from assets/. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Menu</title>
+<link rel="stylesheet" href="../../_design/design.css">
+<link rel="stylesheet" href="menu.css">
+<style>
+  body { box-sizing: border-box; margin: 0; padding: 96px 32px 32px; background: var(--color-surface); color: var(--color-on-surface); font: var(--type-body-md); }
+  h1, h2, h3 { text-wrap: balance; }
+  p { text-wrap: pretty; }
+</style>
+</head>
+<body>
+<div class="barre">
+  <button class="barre-rail" type="button" popovertarget="menu"><span class="barre-mark" aria-hidden="true"></span> <span class="barre-word">Menu</span></button>
+</div>
+
+<nav class="barre-menu" id="menu" popover aria-label="Menu">
+  <button class="barre-rail" type="button" popovertarget="menu" popovertargetaction="hide"><span class="barre-mark" aria-hidden="true"></span> <span class="barre-word">Close</span></button>
+  <div class="barre-silk">
+    <ul class="barre-places">
+      <li><a href="#ballet"><span>Ballet</span> <small>Ages 3 and up</small></a></li>
+      <li><a href="#tap"><span>Tap</span> <small>Ages 6 and up</small></a></li>
+      <li><a href="#jazz"><span>Jazz</span> <small>Ages 9 and up</small></a></li>
+      <li><a href="#swing"><span>Swing</span> <small>Adults</small></a></li>
+    </ul>
+    <div class="barre-seen" aria-hidden="true">
+      <img src="../../assets/class-ballet.webp" alt=""><img src="../../assets/class-tap.webp" alt=""><img src="../../assets/class-jazz.webp" alt=""><img src="../../assets/class-swing.webp" alt="">
+    </div>
+  </div>
+</nav>
+
+<p>Choose the bar, then press Escape.</p>
+<script src="menu.js"></script>
+</body>
+</html>
