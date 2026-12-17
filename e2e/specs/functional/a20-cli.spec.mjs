@@ -171,6 +171,7 @@ const NAMES = {
   n: "A20.7n open prints the document's address, keeping a pasted link's key, and hands exactly that address to the system opener",
   o: "A20.7o open --json prints a JSON value on stdout, as SPEC §19 says every command takes --json",
   p: "A20.7p login --json signs in through the browser flow and saves a cli token marked via browser; logout --json revokes it on the deployment (401 after) and keeps the origin; a token revoking another token's id is refused 403",
+  p2: "A20.7p2 whoami --json names the account, the credential and where the token came from, and exits 1 on a revoked one; stats --json counts that account's documents and versions, to the byte of the current ones",
   q: "A20.7q logout --json only forgets a pasted token (it keeps working), never touches BIKESHED_TOKEN, and with nothing saved says so",
   r: "A20.7r login --paste --json prints a JSON value on stdout, as SPEC §19 says every command takes --json",
   s: "A20.7s publish --watch --json publishes once per burst of saves: the first save, then one update per burst (two new versions, then an identical burst deduped), one JSON result each",
@@ -237,6 +238,10 @@ const SETUP = {
   },
   k: () => ready("k", { docs: [{ body: page("Renamed soon", ["A document to retitle."]), title: `CLI rename ${tag()}`, name: "cli-rename" }] }),
   p: () => ready("p"),
+  p2: () => {
+    const title = `CLI stats ${tag()}`;
+    return ready("p2", { fresh: true, tokens: 2, docs: [{ body: page(title, ["Counted and measured."]), title, name: "cli-stats" }] });
+  },
   q: () => ready("q"),
   r: () => ready("r"),
   s: () => ready("s"),
@@ -1058,7 +1063,7 @@ scenario(NAMES.p, { tiers: BOTH, timeoutMs: 480_000, inconclusiveOnStackTimeout:
     // The run holds this token from here: ledgered as soon as its id is known, its name once the account lists it.
     if (tokenId) ledgerToken(target, { tokenId, uid: o.session.uid, channel: "cli", name: fresh?.find((t) => t.tokenId === tokenId)?.name ?? null, via: "cli-login" });
   }
-  assert.deepEqual(j, { origin: target.origin, saved: configPath, via: "browser" });
+  assert.deepEqual(j, { origin: target.origin, email: o.email.toLowerCase(), saved: configPath, via: "browser" });
   assert.deepEqual({ origin: config.origin, via: config.via, shaped }, { origin: target.origin, via: "browser", shaped: true });
   assert.deepEqual(fresh.map((t) => ({ tokenId: t.tokenId, channel: t.channel, revoked: t.revoked })), [{ tokenId, channel: "cli", revoked: false }], "one new cli token (SPEC §23)");
 
@@ -1099,6 +1104,40 @@ scenario(NAMES.p, { tiers: BOTH, timeoutMs: 480_000, inconclusiveOnStackTimeout:
   assert.deepEqual(JSON.parse(readFileSync(configPath, "utf8")), { origin: target.origin }, "logout forgets an already-dead credential and retains the origin");
 });
 
+scenario(NAMES.p2, { tiers: BOTH, timeoutMs: 300_000, inconclusiveOnStackTimeout: true }, async (ctx) => {
+  const o = await setup(ctx, "p2");
+  const [kept, dead] = o.tokens;
+  const home = cliHome(target);
+  mkdirSync(join(home.config, "bikeshed"), { recursive: true });
+  writeFileSync(join(home.config, "bikeshed", "config.json"), JSON.stringify({ origin: target.origin, token: kept.token, via: "paste" }));
+  const [saved, shell] = await Promise.all([
+    cli(ctx, null, ["whoami", "--json"], { home, token: null }),
+    cli(ctx, o, ["whoami", "--json"], { home: cliHome(target) }),
+  ]);
+  const who = okJson(saved, "whoami --json with a saved sign-in");
+  assert.deepEqual(
+    { ...who, credential: { ...who.credential, createdAt: Number.isFinite(Date.parse(who.credential?.createdAt)) } },
+    { origin: target.origin, email: o.email.toLowerCase(), credential: { channel: "cli", via: "CLI token “e2e a20-cli p2 1”", createdAt: true }, tokenFrom: "saved" },
+    "whose token, which one, and that it was the saved one",
+  );
+  assert.equal(okJson(shell, "whoami --json with BIKESHED_TOKEN").tokenFrom, "environment", "a token from the shell is said to be");
+
+  ctx.step("stats: this account's one document, measured");
+  const stats = okJson(await cli(ctx, o, ["stats", "--json"]), "stats --json");
+  const { docId } = o.docs[0];
+  const held = (await readDoc(target, `docs/${docId}/versions/v1`)).sizes.reduce((a, b) => a + b, 0);
+  assert.deepEqual(
+    { origin: stats.origin, email: stats.email, owned: stats.owned, complete: stats.sizes.complete, current: stats.sizes.current, largest: stats.largest.map((d) => d.id), readableBy: stats.readableBy },
+    { origin: target.origin, email: o.email.toLowerCase(), owned: { documents: 1, templates: 0, designs: 0, folders: 0, versions: 1 }, complete: true, current: held, largest: [docId], readableBy: { onlyYou: 1, people: 0, unlisted: 0, public: 0, withEndDate: 0 } },
+    "what the account holds",
+  );
+
+  ctx.step("a revoked token: exit 1, naming where it came from, beside a saved sign-in that still works");
+  const gone = await bearerHttp(target, dead.token, { actor: "revoke-self", timeoutMs: REQUEST_MS }).postJson("/tokens", { op: "revoke" });
+  assert.equal(answered(gone, "POST /tokens revoke").status, 200, "the token revokes itself");
+  refused(await cli(ctx, null, ["whoami"], { home, token: dead.token }), "whoami with a revoked token", /did not accept the token in BIKESHED_TOKEN\. .* Unset it to use the saved sign-in\./);
+});
+
 scenario(NAMES.q, { tiers: BOTH, timeoutMs: 300_000, inconclusiveOnStackTimeout: true }, async (ctx) => {
   const o = await setup(ctx, "q");
   const home = cliHome(target);
@@ -1128,7 +1167,7 @@ scenario(NAMES.r, { tiers: BOTH, timeoutMs: 180_000, inconclusiveOnStackTimeout:
   const home = cliHome(target);
   const r = await cli(ctx, null, ["login", "--paste", "--json"], { home, token: null, input: `${o.token}\n` });
   const saved = join(home.config, "bikeshed", "config.json");
-  assert.deepEqual(okJson(r, "login --paste --json"), { origin: target.origin, saved, via: "paste" }, "paste login --json reports the saved credential source");
+  assert.deepEqual(okJson(r, "login --paste --json"), { origin: target.origin, email: o.email.toLowerCase(), saved, via: "paste" }, "paste login --json reports the saved credential source");
   assert.deepEqual(JSON.parse(readFileSync(saved, "utf8")), { origin: target.origin, token: o.token, via: "paste" });
   assert.match(r.stderr, /Create a token at .*\/account/);
   assert.match(r.stderr, /Token: /, "the paste prompt stays on stderr");

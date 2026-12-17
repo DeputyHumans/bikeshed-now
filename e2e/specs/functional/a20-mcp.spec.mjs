@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// A20 MCP: the thirty-eight tools each succeeding and refused, JSON-RPC errors, the 401 challenge, client headers, the link key, 2026-07-28 and the skills (SPEC §19).
+// A20 MCP: the thirty-nine tools each succeeding and refused, JSON-RPC errors, the 401 challenge, client headers, the link key, 2026-07-28 and the skills (SPEC §19).
 
 /**
  * Catalogue A20.1–A20.6, A20.8–A20.9. The CLI's A20.7 is another unit's.
  *
- *   A20.1          tools/list is SPEC §19's thirty-eight, and initialize says so
+ *   A20.1          tools/list is SPEC §19's thirty-nine, and initialize says so
  *   A20.2.<tool>   one case per tool: what it does when it works, and each
  *                  way it is refused, with the server's exact words. The
  *                  plan's particulars live in their tool's case: idTaken
@@ -71,7 +71,7 @@ const SPEC_TOOLS = Object.freeze([
   "list_documents", "list_versions", "get_document", "publish_document", "fork_document", "get_lineage", "update_document", "commit_draft",
   "suggest_edit", "revise_suggestion", "withdraw_suggestion", "accept_suggestion", "reject_suggestion", "list_folders",
   "get_folder", "create_folder", "move_document", "rename_document", "get_comments", "get_changes", "add_comment",
-  "reply_to_comment", "resolve_thread", "reopen_thread", "list_templates", "set_folder_design",
+  "reply_to_comment", "resolve_thread", "reopen_thread", "list_templates", "set_folder_design", "get_account",
 ]);
 /** Required argument names are the public protocol, independent of tools/list's own declarations. */
 const REQUIRED_ARGS = Object.freeze({
@@ -168,6 +168,7 @@ const REQUIRED_ARGS = Object.freeze({
   ],
   list_templates: [],
   set_folder_design: ["folder", "design"],
+  get_account: [],
 });
 const EXTRA_KEY_TOOLS = ["fork_document", "get_lineage", "revise_suggestion", "withdraw_suggestion"];
 
@@ -371,7 +372,7 @@ async function threadOf(who, docId, threadId, o = {}) {
 
 // --- A20.1 ---------------------------------------------------------------------------------
 
-scenario("A20.1 tools/list names exactly SPEC §19's thirty-eight tools, each described with an object schema that declares its required arguments; initialize answers protocol 2025-06-18, tools.listChanged false and the tree's version", {
+scenario("A20.1 tools/list names exactly SPEC §19's thirty-nine tools, each described with an object schema that declares its required arguments; initialize answers protocol 2025-06-18, tools.listChanged false and the tree's version", {
   tiers: BOTH,
   inconclusiveOnStackTimeout: true,
   timeoutMs: 240_000,
@@ -387,8 +388,8 @@ scenario("A20.1 tools/list names exactly SPEC §19's thirty-eight tools, each de
   const tools = await o.mcp.listTools();
   const names = tools.map((t) => t.name);
   ctx.step(`tools/list: ${names.join(", ")}`);
-  assert.equal(names.length, 38, `exactly 38 tools: ${names.join(", ")}`);
-  assert.equal(new Set(names).size, 38, "the names are unique");
+  assert.equal(names.length, 39, `exactly 39 tools: ${names.join(", ")}`);
+  assert.equal(new Set(names).size, 39, "the names are unique");
   assert.deepEqual([...names].sort(), [...SPEC_TOOLS].sort(), "the tool set is SPEC §19's table");
   const bad = [];
   for (const t of tools) {
@@ -894,6 +895,41 @@ scenario("A20.2.list_folders lists every folder the caller can see with its whol
   ctx.step("refused: a stranger's listing holds none of them");
   const xs = await ok(x, "list_folders", {});
   assert.deepEqual(xs, { folders: [], truncated: false }, "a stranger sees no folder of the owner's");
+});
+
+scenario("A20.2.get_account names the account and the credential, and with usage counts what that account owns: a private document in a public folder is public, the Trash is apart, and what somebody shared is only counted", {
+  tiers: ["local"], // a folder's level and the Trash are management, which the guard keeps off production
+  inconclusiveOnStackTimeout: true,
+  timeoutMs: 300_000,
+}, async (ctx) => {
+  const [o, x] = await crew(ctx, ["owner", "stranger"]);
+  const me = await ok(o, "get_account", {});
+  assert.deepEqual({ email: me.email, channel: me.credential.channel, via: me.credential.via, keys: Object.keys(me).sort() }, { email: o.email.toLowerCase(), channel: "mcp", via: "personal token “e2e a20 owner”", keys: ["credential", "email"] }, "whose credential this is, and nothing measured");
+  assert.ok(Math.abs(Date.parse(me.credential.createdAt) - Date.now()) < 3_600_000, `when it was made: ${me.credential.createdAt}`);
+
+  ctx.step("one private document at the root, one in a public folder, one in the Trash, and one of somebody else's shared with the owner");
+  const open = await folder(o, `A20 open ${tag()}`);
+  await ok(o, "set_folder_visibility", { id: open, visibility: "public" });
+  const [root, filed, gone, theirs] = [
+    await publishDoc(o, "account-root"),
+    await publishDoc(o, "account-filed"),
+    await publishDoc(o, "account-gone"),
+    await publishDoc(x, "account-theirs"),
+  ];
+  await ok(o, "move_document", { id: filed.id, folder: open });
+  await ok(o, "trash_document", { id: gone.id });
+  await shareAs(x, theirs.id, o, "viewer");
+
+  const { usage } = await ok(o, "get_account", { usage: true });
+  const sizes = await Promise.all([root, filed].map(async (d) => (await readDoc(target, `docs/${d.id}/versions/v1`)).sizes.reduce((a, b) => a + b, 0)));
+  assert.deepEqual(usage.owned, { documents: 2, templates: 0, designs: 0, folders: 1, versions: 2 }, "owned");
+  assert.deepEqual(usage.readableBy, { onlyYou: 1, people: 0, unlisted: 0, public: 1, withEndDate: 0 }, "the one in the public folder is open to anyone (SPEC §17)");
+  assert.deepEqual({ complete: usage.sizes.complete, measured: usage.sizes.measured, of: usage.sizes.of, current: usage.sizes.current }, { complete: true, measured: 3, of: 3, current: sizes[0] + sizes[1] }, "the current versions, to the byte");
+  assert.ok(usage.sizes.stored >= usage.sizes.current, "everything kept is at least the current versions");
+  assert.deepEqual({ items: usage.trash.items, folders: usage.trash.folders, held: usage.trash.bytes > 0 }, { items: 1, folders: 0, held: true }, "the Trash, apart");
+  assert.deepEqual(usage.sharedWithYou, { documents: 1, folders: 0 }, "what somebody shared is counted and no more");
+  assert.deepEqual(usage.largest.map((d) => d.id).sort(), [root.id, filed.id].sort(), "the largest are the owner's own, the Trash left out");
+  for (const secret of [o.tokenId, o.token, x.email]) assert.equal(JSON.stringify({ me, usage }).includes(secret), false, "no token and nobody else's address");
 });
 
 scenario("A20.2.get_folder names who can read and edit a folder; a stranger and an absent folder id get the same refusal", {

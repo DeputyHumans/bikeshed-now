@@ -90,7 +90,7 @@ export const COMMENT_ROUTES = Object.freeze([
 /** MCP tools, every one classified. An unclassified name is refused on production. */
 export const READ_TOOLS = Object.freeze(new Set([
   "list_documents", "list_versions", "get_document", "get_lineage", "list_folders", "get_folder", "get_comments", "get_changes", "get_document_access", "get_folder_access",
-  "list_trash", "list_templates",
+  "list_trash", "list_templates", "get_account",
 ]));
 /** Management mutations run only on isolated stacks: grants send invitations, and the Trash takes access away. */
 export const MANAGEMENT_TOOLS = Object.freeze(new Set([
@@ -155,7 +155,7 @@ export const TRIGGER_COVERAGE = Object.freeze({
 
 /** CLI commands by what they do. The CLI reaches the deployment through /mcp. */
 export const CLI_COMMANDS = Object.freeze({
-  read: new Set(["list", "get", "comments", "changes", "lineage", "folders", "folder", "skills", "open", "help", "--help", "--version"]),
+  read: new Set(["list", "get", "comments", "changes", "lineage", "folders", "folder", "skills", "open", "whoami", "stats", "help", "--help", "--version"]),
   comment: new Set(["comment", "reply", "resolve", "reopen", "suggest", "revise", "withdraw", "accept", "reject"]),
   act: new Set(["update", "commit", "mv", "rename", "fork"]),
   create: new Set(["publish", "mkdir"]),

@@ -15,7 +15,7 @@
  *          card says where it sends you and that the name is the app's own
  *          claim → Approve arms only after a second of focus AND a pointer or
  *          key event → the redirect carries code, state and iss → a one-hour
- *          bsa_ and a bsr_; bsa_ sees the 38 tools at /mcp and nothing else.
+ *          bsa_ and a bsr_; bsa_ sees the 39 tools at /mcp and nothing else.
  *          Cancel sends access_denied with state and iss
  *   A22.2b real tab focus loss disarms the consent card; returning focus
  *          requires a fresh second before approval can arm again
@@ -288,7 +288,7 @@ async function signInAtConnect(u, acct) {
   precondition(s.status === 200, `POST /session from /connect answered ${s.status}`);
 }
 
-scenario("A22.2 connect: DCR gives a bsdcr_ id; /connect opened signed out strips its query, keeps it ten minutes and survives the sign-in; the card says where you go back to and that the name is chosen by the app, not checked; Approve arms only after a second of focus and a pointer or key event; the redirect carries code, state and iss; the exchange gives a one-hour bsa_ and a bsr_, and bsa_ sees the 38 tools at /mcp and nothing else; Cancel sends access_denied with state and iss", {
+scenario("A22.2 connect: DCR gives a bsdcr_ id; /connect opened signed out strips its query, keeps it ten minutes and survives the sign-in; the card says where you go back to and that the name is chosen by the app, not checked; Approve arms only after a second of focus and a pointer or key event; the redirect carries code, state and iss; the exchange gives a one-hour bsa_ and a bsr_, and bsa_ sees the 39 tools at /mcp and nothing else; Cancel sends access_denied with state and iss", {
   tiers: BOTH,
   inconclusiveOnCaseTimeout: true,
   timeoutMs: 360_000,
@@ -355,7 +355,7 @@ scenario("A22.2 connect: DCR gives a bsdcr_ id; /connect opened signed out strip
     assert.match((await card.textContent()).replace(/\s+/g, " "), new RegExp(`Signed in as ${acct.email.toLowerCase().replace(/[.+]/g, "\\$&")}`));
 
     assert.deepEqual(await card.locator(".connect-list:not(.connect-list-not) li").allTextContents(), [
-      "Read what you can read", "Publish, revise and rename documents", "Comment, reply, suggest edits and resolve threads",
+      "Read what you can read, and see your account's email and totals", "Publish, revise and rename documents", "Comment, reply, suggest edits and resolve threads",
       "Accept or reject suggested edits where you can, and save them as a new version", "Create folders and file documents in them, and set the design of folders you can edit",
       "Manage sharing on documents and folders you own, sending invitations to new readers",
       "Change visibility, open editing and expiry on documents you own, and visibility and expiry on folders you own",
@@ -435,8 +435,8 @@ scenario("A22.2 connect: DCR gives a bsdcr_ id; /connect opened signed out strip
     const viaGrant = await toolNames(ctx, x.json.access_token, "oauth-mcp");
     const personal = await mintToken(session, { name: `e2e a22 compare ${t}`, channel: "mcp" });
     const viaPersonal = await toolNames(ctx, personal.token, "personal-mcp");
-    assert.equal(viaGrant.length, 38, viaGrant.join(", "));
-    assert.deepEqual(viaGrant, viaPersonal, "the same 38 tools as a personal token");
+    assert.equal(viaGrant.length, 39, viaGrant.join(", "));
+    assert.deepEqual(viaGrant, viaPersonal, "the same 39 tools as a personal token");
     const pub = await bearerHttp(target, x.json.access_token, { actor: "oauth-bsa", cutoffError: true }).request("POST", "/publish", { body: "<!doctype html><p>e2e a22", headers: { "content-type": "text/html" } });
     assert.equal(pub.status, 401, `POST /publish with a bsa_: ${pub.status} (SPEC §23: /mcp only)`);
 
