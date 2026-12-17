@@ -74,3 +74,5 @@
   .pod-menu:popover-open :is(.pod-paper, .pod-places a > :is(img, span, small)) { animation: none; }
 }
 @media print { .pod, .pod-menu { display: none; } }
+/* The script gives a chosen place the keyboard, so that Tab goes on from there. It is not a button, so it gets no ring. */
+:target:focus { outline: none; box-shadow: none; }

@@ -12,7 +12,7 @@ People choosing a design for a shop's paperwork or its site, and agents making e
 Start with `poster.html`: it is the author's own page made in this design, and every piece on it is a folder you can copy. Link `_design/design.css` first, then the piece's own stylesheet.
 
 - `poster.html`: the whole system in use, for an invented shop. `assets/poster.css` lays out that page alone; take the components, not this.
-- `components/navigation/`: the contents menu. `menu.html` is the markup, `menu.css` everything it needs to open and close, `menu.js` an optional extra that keeps the Tab key inside, moves along the links with the arrows and closes it after a link on the same page. Give the popover and its two buttons the same id.
+- `components/navigation/`: the contents menu. `menu.html` is the markup, `menu.css` everything it needs to open and close, `menu.js` an optional extra that keeps the Tab key inside, moves along the links with the arrows, closes it after a link on the same page, and gives the keyboard back to the button, or to the place that was chosen. Give the popover and its two buttons the same id.
 - `components/inside-cover/`: the endpaper print in its turned-in cloth, for one large thing to lie on. It needs the two prints in `assets/`.
 - `components/staff-pick/`: a jacket, the book, the reason and who says so; `is-lead` makes the one large pick.
 - `components/event-card/`: the next date, large, and how to come.

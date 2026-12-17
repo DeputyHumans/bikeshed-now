@@ -12,7 +12,7 @@ People choosing a design for a pool's paperwork or its site, and agents making e
 Start with `poster.html`: it is the author's own page made in this design, and every piece on it is a folder you can copy. Link `_design/design.css` first, then the piece's own stylesheet, and keep `assets/` beside `components/`.
 
 - `poster.html`: the whole system in use, for an invented pool. `assets/poster.css` lays out that page alone; take the components, not this.
-- `components/navigation/`: the menu under the page. `menu.html` is the markup, `menu.css` everything it needs to open and close, `menu.js` an optional extra that keeps the Tab key inside, closes it after a link on the same page and lets a finger push the page back. Put everything except the menu in one `.push-page` directly inside `body`, and the menu straight after it: the wrapper is what moves.
+- `components/navigation/`: the menu under the page. `menu.html` is the markup, `menu.css` everything it needs to open and close, `menu.js` an optional extra that keeps the Tab key inside, closes it after a link on the same page, gives the keyboard back to the button, or to the place that was chosen, and lets a finger push the page back. Put everything except the menu in one `.push-page` directly inside `body`, and the menu straight after it: the wrapper is what moves.
 - `components/doors/`: a row of doors. `is-coral`, `is-yellow` and `is-blue` paint them, and `is-taken` puts somebody behind one.
 - `components/board/`: the one figure people check daily, when it was read, and three facts.
 - `components/timetable/`: a week of sessions as lanes. Give each session its `data-days` too, because a phone shows those in place of the columns.

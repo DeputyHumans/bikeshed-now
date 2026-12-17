@@ -79,3 +79,5 @@
   .barre-menu:popover-open::before, .barre-menu:popover-open :is(.barre-rail, .barre-silk) { animation: none; }
 }
 @media print { .barre, .barre-menu { display: none; } }
+/* The script gives a chosen place the keyboard, so that Tab goes on from there. It is not a button, so it gets no ring. */
+:target:focus { outline: none; box-shadow: none; }

@@ -1,19 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
 // Lido's menu, its extras. The page slides aside, comes back and answers Escape without this file.
 
-// It adds what a stylesheet cannot: the Tab key stays inside the menu while it is open, choosing a place on the same page
-// brings the page back, closing gives the keyboard back to the button, and the page can be pushed back with a finger.
-// Safari skips links on Tab and does not focus a button that is clicked, so both are done here by hand.
+// It adds what a stylesheet cannot: the Tab key stays inside the menu while it is open, choosing a place on the same
+// page brings the page back and takes the keyboard there, closing gives it back to the button, and the page can be
+// pushed back with a finger. Safari skips links on Tab and does not focus a button that is clicked, so both are done
+// here by hand.
 for (const menu of document.querySelectorAll(".push-menu[popover]")) {
   const page = document.querySelector(".push-page");
   const stops = () => [...menu.querySelectorAll("a[href], button")];
   const openers = [...document.querySelectorAll(`button[popovertarget="${menu.id}"]`)].filter((button) => !menu.contains(button));
   let opener = null;
+  let place = null;
   for (const button of openers) button.addEventListener("click", () => { opener = button; });
 
   menu.addEventListener("toggle", (event) => {
     if (event.newState === "open") menu.querySelector(".push-menu-links a")?.focus({ preventScroll: true });
-    else if (document.activeElement === document.body || menu.contains(document.activeElement)) opener?.focus({ preventScroll: true });
+    else if (place) {
+      // So that the next Tab goes on from the place, not from the button at the top of the page
+      if (!place.hasAttribute("tabindex")) {
+        place.tabIndex = -1;
+        place.addEventListener("blur", (left) => left.currentTarget.removeAttribute("tabindex"), { once: true });
+      }
+      place.focus({ preventScroll: true });
+      // Firefox selects the first letter of a place as it arrives there, and the next Tab would go astray
+      setTimeout(() => getSelection().removeAllRanges(), 100);
+      place = null;
+    } else if (document.activeElement === document.body || menu.contains(document.activeElement)) opener?.focus({ preventScroll: true });
   });
 
   menu.addEventListener("keydown", (event) => {
@@ -25,7 +37,10 @@ for (const menu of document.querySelectorAll(".push-menu[popover]")) {
   });
 
   menu.addEventListener("click", (event) => {
-    if (event.target.closest('a[href^="#"]')) menu.hidePopover();
+    const link = event.target.closest('a[href^="#"]');
+    if (!link || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    place = document.getElementById(decodeURIComponent(link.hash.slice(1)));
+    menu.hidePopover();
   });
 
   // A finger on the water, moving left, takes the page with it; past a third of the way the page goes home.

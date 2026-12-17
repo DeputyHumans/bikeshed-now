@@ -70,3 +70,5 @@ body:has(> .push-menu:popover-open) .push-page::after { opacity: 1; }
   .push-page, .push-page::after, .push-button::before, .push-menu, .push-menu:popover-open, .push-menu::after, .push-menu-water, .push-menu-links a::after { transition: none; }
 }
 @media print { .push-menu, .push-button { display: none; } .push-page { transform: none !important; } }
+/* The script gives a chosen place the keyboard, so that Tab goes on from there. It is not a button, so it gets no ring. */
+:target:focus { outline: none; box-shadow: none; }

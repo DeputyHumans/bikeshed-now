@@ -143,3 +143,5 @@
   .contents, .contents:popover-open, .contents li, .contents:popover-open li, .contents .contents-foot, .contents:popover-open .contents-foot, .contents-list a { transition: none; }
 }
 @media print { .contents, .contents-button { display: none; } }
+/* The script gives a chosen place the keyboard, so that Tab goes on from there. It is not a button, so it gets no ring. */
+:target:focus { outline: none; box-shadow: none; }

@@ -67,3 +67,5 @@
   .foot-links a:is(:hover, :focus-visible) img { transform: none; }
 }
 @media print { .foot-bar, .foot-menu { display: none; } }
+/* The script gives a chosen place the keyboard, so that Tab goes on from there. It is not a button, so it gets no ring. */
+:target:focus { outline: none; box-shadow: none; }

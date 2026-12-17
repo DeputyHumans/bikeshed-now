@@ -207,3 +207,5 @@ body:has(.glass-menu:popover-open) .loupe { opacity: 0; }
   .glass-bend::before, .glass-bend::after, .glass-bend b { display: none; }
   .glass .glass-frost { -webkit-mask: none; mask: none; clip-path: inset(9px round calc((var(--glass-r) - 9) * 1px)); }
 }
+/* The script gives a chosen place the keyboard, so that Tab goes on from there. It is not a button, so it gets no ring. */
+:target:focus { outline: none; box-shadow: none; }

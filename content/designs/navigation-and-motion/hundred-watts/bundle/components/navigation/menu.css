@@ -83,3 +83,5 @@ body:has(.desk-menu:popover-open) .desk-page [id] { scroll-margin-top: var(--des
 }
 @media (prefers-reduced-motion: reduce) { .desk-page, body:has(.desk-menu:popover-open) .desk-page, .desk-menu, .desk-menu:popover-open, .desk-menu :is(.desk-strip, .desk-tab), .desk-menu:popover-open :is(.desk-strip, .desk-tab), .channel-slot img { transition: none; } }
 @media print { .desk-bar, .desk-menu { display: none; } }
+/* The script gives a chosen place the keyboard, so that Tab goes on from there. It is not a button, so it gets no ring. */
+:target:focus { outline: none; box-shadow: none; }
