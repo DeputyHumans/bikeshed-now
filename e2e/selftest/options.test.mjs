@@ -15,7 +15,7 @@ import { verifyBuild } from "../lib/stack.mjs";
 import { LOCAL_CAPABILITIES, localTarget, serializeTarget } from "../lib/target.mjs";
 import {
   APP_ENV_ALLOWLIST, capabilitiesFor, dummyMeasurementId, isMeasurementIdShape, normalizeStackOptions,
-  parseAppEnvArgs, parseStackOptionArgs, stackOptionArgs, viteEnvFor,
+  githubSyncOf, parseAppEnvArgs, parseStackOptionArgs, stackOptionArgs, viteEnvFor,
 } from "../lib/options.mjs";
 import { dummyAdc, operatorEnv } from "../lib/operator.mjs";
 import { installEgressGuard } from "../lib/egress.mjs";
@@ -77,6 +77,16 @@ test("viteEnvFor: .env.example's VITE_ values, the database moved onto the stack
   assert.equal(viteEnvFor(example, { databasePort: 1, projectId: "demo-bikeshed", origin: "o" })[M], "", "without the option the example's empty value stays");
   assert.throws(() => viteEnvFor({ ...example, VITE_FIREBASE_PROJECT_ID: "not-demo" }, { databasePort: 1, projectId: "demo-bikeshed", origin: "o" }), /not demo-bikeshed/);
   assert.throws(() => viteEnvFor(example, { databasePort: 1, projectId: "demo-bikeshed", origin: "o", appEnv: { VITE_X: "1" } }), /not allowlisted/);
+});
+
+test("viteEnvFor: a --github-fake stack's app is built with the flag its functions get, so its GitHub welcome is there; any other stack's has the example's, off", () => {
+  const example = { VITE_FIREBASE_PROJECT_ID: "demo-bikeshed", VITE_GITHUB_SYNC: "" };
+  const at = { databasePort: 1, projectId: "demo-bikeshed", origin: "o" };
+  assert.equal(viteEnvFor(example, at).VITE_GITHUB_SYNC, "", "no fake GitHub: the example's empty value, which the app reads as off");
+  for (const flag of ["superadmins", "everyone"]) assert.equal(viteEnvFor(example, { ...at, githubSync: flag }).VITE_GITHUB_SYNC, flag);
+  assert.equal(viteEnvFor(example, { ...at, githubSync: githubSyncOf({ githubFake: true }) }).VITE_GITHUB_SYNC, "superadmins", "the default flag of a --github-fake stack");
+  assert.throws(() => viteEnvFor(example, { ...at, githubSync: "off" }), /superadmins or everyone/);
+  assert.throws(() => viteEnvFor(example, { ...at, appEnv: { VITE_GITHUB_SYNC: "everyone" } }), /not allowlisted/, "only --github-sync sets it, never --app-env");
 });
 
 test("capabilities follow the record: email off swaps email for email-off; options and harness features add theirs; an old record gets only the base", () => {

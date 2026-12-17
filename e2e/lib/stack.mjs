@@ -145,7 +145,7 @@ import { captureRtdbRuntime, prepareRtdbRuntime } from "./rtdb-runtime.mjs";
 import { tailLog } from "./logs.mjs";
 import { localTarget, writeTarget } from "./target.mjs";
 import { describeGuard, egressEnv, installEgressGuard } from "./egress.mjs";
-import { E2E_LANDING_MEDIA_PATH, LANDING_MEDIA_FILES, appEnvBundleRule, normalizeStackOptions, stackGates, viteEnvFor } from "./options.mjs";
+import { E2E_LANDING_MEDIA_PATH, LANDING_MEDIA_FILES, appEnvBundleRule, githubSyncOf, normalizeStackOptions, stackGates, viteEnvFor } from "./options.mjs";
 import { amplifyClientGates } from "./gates.mjs";
 import { installJavaWrapper, jvmEvents, jvmFailures, jvmPaths, normalizeJvmHeap } from "./jvm.mjs";
 import { DATABASE_LOG, databaseLogPaths, debugLogMaxBytes, drainDatabaseLog, pinDebugLog, prepareDebugLogs, unpinDebugLog } from "./debuglogs.mjs";
@@ -299,7 +299,7 @@ async function buildTree(rec, { nodeBin, log }) {
   // With --rtdb-proxy the bundle dials the proxy, never the emulator itself.
   const databasePort = rec.options?.rtdbProxy ? rec.ports.rtdbProxy : rec.ports.database;
   const gateUrl = rec.aux?.gates ? rec.aux.url : null;
-  const viteEnv = viteEnvFor(example, { databasePort, projectId: PROJECT_ID, origin: rec.origin, appEnv: rec.options?.appEnv ?? {}, gateUrl });
+  const viteEnv = viteEnvFor(example, { databasePort, projectId: PROJECT_ID, origin: rec.origin, appEnv: rec.options?.appEnv ?? {}, gateUrl, githubSync: rec.options?.githubFake ? githubSyncOf(rec.options) : null });
   say(log, `build: app (vite)${Object.keys(rec.options?.appEnv ?? {}).length ? ` with ${Object.keys(rec.options.appEnv).join(", ")}` : ""}`);
   await run(join(nodeBin, "npx"), ["--no-install", "vite", "build"], {
     cwd: join(tree, "app"),

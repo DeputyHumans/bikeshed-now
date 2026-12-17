@@ -14,9 +14,12 @@
  * WHAT IT SERVES, on its own port (the origin is both bases):
  *
  *   GET  /login/oauth/authorize?client_id&state    GitHub's sign-in
- *   GET  /apps/<slug>/installations/new?state      the App's install page
+ *   GET  /apps/<slug>/installations/new[?state]    the App's install page,
+ *        also as GitHub's own page for the App reaches it, with no state
  *        Each 302s to the stack's `<hosting>/github/callback?code=<fresh
- *        code>&state=<state>`, the App's registered callback: the product
+ *        code>&state=<state>`, the App's registered callback (the install
+ *        page sends what the scenario's `installReturn` says, INSTALL_RETURNS,
+ *        and the state only when it was given one): the product
  *        sends no redirect_uri (ruling P1), so the fake is configured with
  *        it. The code is the GitHub account signed in IN THIS BROWSER: the
  *        cookie GITHUB_FAKE_COOKIE names a scenario (signIn below), as
@@ -123,7 +126,8 @@
  * log. The control routes live on the aux process's control port (the block
  * role `gate`), never on the fake's own, so the fake's surface is GitHub's:
  *
- *   POST   /github-fake/scenarios          {user, installations} → {sid}
+ *   POST   /github-fake/scenarios          {user, installations[, installReturn]}
+ *          → {sid}
  *   GET    /github-fake/scenarios/<sid>    {sid, user, counts, requests}
  *   DELETE /github-fake/scenarios/<sid>    forget it (a case's finally)
  *   POST   /github-fake/scenarios/<sid>/installations/<id>/repositories
@@ -390,10 +394,11 @@ export const GITHUB_SECRETS = Object.freeze([...SECRETS]);
  * blob paths on the default branch, every folder above each one a tree
  * entry; `empty: true` is one with no commit yet. With no repositories the
  * App is installed on `owner` and may use none of its repositories. `all`
- * is an installation on every repository of its account. Every id and sha is
- * random.
+ * is an installation on every repository of its account. `installReturn` is
+ * what the App's install page sends back (INSTALL_RETURNS). Every id and sha
+ * is random.
  */
-export function githubScenario({ login, userId = fakeId(), repos = [], owner = null, all = false } = {}) {
+export function githubScenario({ login, userId = fakeId(), repos = [], owner = null, all = false, installReturn = undefined } = {}) {
   if (typeof login !== "string" || !/^[A-Za-z0-9-]{1,39}$/.test(login)) throw new TypeError(`githubScenario: login is a GitHub login, got ${JSON.stringify(login)}`);
   if (!Array.isArray(repos) || (repos.length === 0 && !owner)) throw new TypeError("githubScenario: repos is a non-empty list, or owner names the account");
   const installationId = fakeId();
@@ -401,6 +406,7 @@ export function githubScenario({ login, userId = fakeId(), repos = [], owner = n
   return {
     user: { id: userId, login },
     installations: [{ id: installationId, account: { login: owner ?? repositories[0].owner.login }, repository_selection: all ? "all" : "selected", repositories }],
+    ...(installReturn === undefined ? {} : { installReturn }),
   };
 }
 
@@ -448,6 +454,15 @@ export function scenarioRepo(def, fullName) {
   throw new Error(`scenarioRepo: no repository ${fullName} in the scenario`);
 }
 
+/**
+ * What the App's install page sends back to the callback, per scenario:
+ * `install` (the default) a code, the installation and `setup_action=install`;
+ * `request` only `setup_action=request`, as for a member who may only ask the
+ * organisation's owners; `code` only a code, all GitHub documents of this
+ * return. A state given to the page comes back with each.
+ */
+export const INSTALL_RETURNS = Object.freeze(["install", "request", "code"]);
+
 /** A scenario as POSTed, checked; throws a 400's message. */
 function checkScenario(def) {
   const bad = (m) => {
@@ -458,6 +473,7 @@ function checkScenario(def) {
   id(def.user?.id, "user.id");
   if (typeof def.user?.login !== "string" || def.user.login === "") bad("user.login is a string");
   if (!Array.isArray(def.installations) || def.installations.length === 0 || def.installations.length > 10) bad("installations is a list of 1 to 10");
+  if (def.installReturn !== undefined && !INSTALL_RETURNS.includes(def.installReturn)) bad("installReturn is install, request or code");
   for (const inst of def.installations) {
     id(inst?.id, "installation.id");
     if (!Array.isArray(inst.repositories) || inst.repositories.length > 50) bad("installation.repositories is a list of at most 50");
@@ -589,18 +605,23 @@ export async function startGithubFake({ listenPort = 0, host = "127.0.0.1", conf
     const sc = signedIn(req);
     if (sc && row.redirectUri) sc.counts.redirectUris += 1;
     if (!install && url.searchParams.get("client_id") !== cfg.clientId) return [sc, 404, page("Not Found", "No such application.")];
-    if (!state) return [sc, 400, page("Bad request", "A sign-in needs its state.")];
+    // The install page is also reached from GitHub's own page for the App, which carries no state.
+    if (!state && !install) return [sc, 400, page("Bad request", "A sign-in needs its state.")];
     if (!sc) return [null, 200, page("Sign in to GitHub", "e2e fake: no GitHub account is signed in in this browser.")];
-    const code = hex(10);
-    codes.set(code, { sid: sc.sid, at: now(), used: false });
-    sc.counts.authorized += 1;
     const back = new URL(cfg.callbackUrl);
-    back.searchParams.set("code", code);
-    if (install) {
-      back.searchParams.set("installation_id", String(sc.def.installations[0].id));
-      back.searchParams.set("setup_action", "install");
+    const returns = install ? sc.def.installReturn ?? "install" : "sign-in";
+    if (returns === "request") back.searchParams.set("setup_action", "request");
+    else {
+      const code = hex(10);
+      codes.set(code, { sid: sc.sid, at: now(), used: false });
+      sc.counts.authorized += 1;
+      back.searchParams.set("code", code);
+      if (returns === "install") {
+        back.searchParams.set("installation_id", String(sc.def.installations[0].id));
+        back.searchParams.set("setup_action", "install");
+      }
     }
-    back.searchParams.set("state", state);
+    if (state) back.searchParams.set("state", state);
     return [sc, 302, "", { location: back.toString() }];
   }
 

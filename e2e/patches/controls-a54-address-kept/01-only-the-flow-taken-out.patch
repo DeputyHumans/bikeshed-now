@@ -1,0 +1,19 @@
+--- a/app/src/App.tsx
++++ b/app/src/App.tsx
+@@ -192,12 +192,13 @@ export function GitHubWelcomeRoute({ build }: { build: GitHubSyncBuild }) {
+   const [arrived] = useState(() => {
+     const start = welcomeReturnOf(location.hash);
+     // The whole fragment, not only the flow's: the page has no other use for one, and whatever else came with it stays out of analytics.
+-    if (window.location.hash) window.history.replaceState(window.history.state, "", `${window.location.pathname}${window.location.search}`);
++    stripGitHubReturnFromAddress();
+     return start;
+   });
+   useEffect(() => {
+-    if (location.hash === "") return;
+-    navigate({ pathname: location.pathname, search: location.search, hash: "" }, { replace: true, state: location.state });
++    const hash = withoutGitHubReturn(location.hash);
++    if (hash === null) return;
++    navigate({ pathname: location.pathname, search: location.search, hash }, { replace: true, state: location.state });
+   }, [location, navigate]);
+   const [continuing, setContinuing] = useState(false);
+   const onContinue = useCallback(() => setContinuing(true), []);

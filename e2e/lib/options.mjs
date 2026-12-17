@@ -289,7 +289,7 @@ export function parseStackOptionArgs(args = []) {
  * the database URL moved onto the stack, the origin, then the allowlisted
  * overrides.
  */
-export function viteEnvFor(example, { databasePort, projectId, origin, appEnv = {}, gateUrl = null }) {
+export function viteEnvFor(example, { databasePort, projectId, origin, appEnv = {}, gateUrl = null, githubSync = null }) {
   const env = {};
   for (const [k, v] of Object.entries(example ?? {})) if (k.startsWith("VITE_")) env[k] = v;
   if (env.VITE_FIREBASE_PROJECT_ID !== projectId) throw new Error(`app/.env.example project is ${env.VITE_FIREBASE_PROJECT_ID}, not ${projectId}`);
@@ -298,6 +298,11 @@ export function viteEnvFor(example, { databasePort, projectId, origin, appEnv = 
   for (const [k, v] of Object.entries(appEnv)) {
     if (!APP_ENV_ALLOWLIST[k]) throw new Error(`app env ${k} is not allowlisted`);
     env[k] = v;
+  }
+  // A --github-fake stack's app shows the GitHub welcome to whom its functions' flag lets in (app/src/config.ts GITHUB_SYNC).
+  if (githubSync != null) {
+    if (!GITHUB_SYNCS.includes(githubSync)) throw new Error(`VITE_GITHUB_SYNC on a stack is superadmins or everyone, as its functions' flag, got ${JSON.stringify(githubSync)}`);
+    env.VITE_GITHUB_SYNC = githubSync;
   }
   // Only a gated stack's build has it: a client gate without it fails closed (lib/gates.mjs).
   if (gateUrl != null) {

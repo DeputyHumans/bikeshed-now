@@ -1,0 +1,16 @@
+{
+  "oracle": "A54.1 a code GitHub sends with no state of ours goes no further than the callback",
+  "what": "the callback hands the code of a return with no live state on to the welcome in the fragment, beside the word installed, so it reaches the page and whatever reads the address there",
+  "target": {
+    "spec": "e2e/specs/functional/a54-github-welcome.spec.mjs",
+    "case": "A54.1 signed out, from GitHub's own page: each return its install page can make lands on a welcome that says what happened, with no code handed on or exchanged, nothing kept in the address, and the page's own headers"
+  },
+  "stack": [
+    "--github-fake",
+    "--github-sync",
+    "everyone"
+  ],
+  "expect": {
+    "message": "GitHub's code goes no further than the callback"
+  }
+}

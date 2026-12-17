@@ -1,0 +1,16 @@
+{
+  "oracle": "A54.3 nothing that comes in the welcome's address stays in it",
+  "what": "the welcome takes only the flow's own words, github and code, out of its address, so whatever else came with them stays there for analytics and anyone who copies the address",
+  "target": {
+    "spec": "e2e/specs/functional/a54-github-welcome.spec.mjs",
+    "case": "A54.3 nothing that comes in the address is shown or kept: a made-up fragment reads as installed, a forged callback as run out, and neither asks GitHub anything"
+  },
+  "stack": [
+    "--github-fake",
+    "--github-sync",
+    "everyone"
+  ],
+  "expect": {
+    "message": "nothing that came in the address stays in it"
+  }
+}

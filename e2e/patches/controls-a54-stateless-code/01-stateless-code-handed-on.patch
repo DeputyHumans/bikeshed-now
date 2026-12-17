@@ -1,0 +1,12 @@
+--- a/functions/src/lib/github/connect.ts
++++ b/functions/src/lib/github/connect.ts
+@@ -188,7 +188,8 @@ export async function returnAddress(db: Firestore, query: Record<string, unknown
+   if (requested) return `${WELCOME}#github=requested`;
+   if (isState(state)) return `${WELCOME}#github=expired`;
+   const installed = query.code !== undefined || query.installation_id !== undefined || ["install", "update"].includes(once(query.setup_action) ?? "");
+-  return installed ? `${WELCOME}#github=installed` : WELCOME;
++  const code = once(query.code);
++  return installed ? `${WELCOME}#github=installed${code ? `&code=${encodeURIComponent(code)}` : ""}` : WELCOME;
+ }
+ 
+ export function visibilityOf(repo: { visibility?: unknown; private?: unknown }): VerifiedRepo["visibility"] {

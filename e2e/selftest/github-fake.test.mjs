@@ -163,6 +163,41 @@ test("the web flow: no GitHub account in this browser is GitHub's sign-in page; 
   assert.ok(stray.requests.some((r) => r.path === "/login/oauth/authorize" && r.status === 200), "the signed-out sign-in is nobody's");
 });
 
+test("installed from GitHub's own page: no state is needed there, and what comes back is the scenario's: the full return, a request to the owners, or GitHub's documented code alone", async (t) => {
+  const f = await fake(t);
+  const control = await controlServer(t, f);
+  const install = (sid, q = {}) => fetch(`${f.url}/apps/${APP.fake.slug}/installations/new?${new URLSearchParams(q)}`, { redirect: "manual", headers: cookie(sid) });
+  const params = (r) => {
+    assert.equal(r.status, 302);
+    const back = new URL(r.headers.get("location"));
+    assert.equal(`${back.origin}${back.pathname}`, APP.fake.callbackUrl);
+    return Object.fromEntries(back.searchParams);
+  };
+  const made = async (installReturn) => (await control("POST", "/scenarios", { ...githubScenario({ login: `octo-${installReturn ?? "full"}`, repos: [{ fullName: "acme/handbook" }] }), ...(installReturn ? { installReturn } : {}) })).json.sid;
+
+  const full = await made();
+  const plain = params(await install(full));
+  assert.deepEqual(Object.keys(plain).sort(), ["code", "installation_id", "setup_action"], "no state asked for, none sent");
+  assert.equal(plain.setup_action, "install");
+  assert.deepEqual(Object.keys(params(await install(full, { state: "S3" }))).sort(), ["code", "installation_id", "setup_action", "state"], "a state given comes back");
+  assert.equal((await fetch(`${f.url}/login/oauth/authorize?client_id=${APP.fake.clientId}`, { redirect: "manual", headers: cookie(full) })).status, 400, "the sign-in page still needs its state: only the install page is reached from GitHub's own");
+
+  const asks = await made("request");
+  assert.deepEqual(params(await install(asks)), { setup_action: "request" }, "a member who can't install asks the owners: no code, no installation");
+  assert.deepEqual(params(await install(asks, { state: "S4" })), { setup_action: "request", state: "S4" });
+
+  const bare = await made("code");
+  const only = params(await install(bare));
+  assert.deepEqual(Object.keys(only), ["code"], "all GitHub documents of this return");
+
+  const { json: stats } = await control("GET", `/scenarios/${full}`);
+  assert.equal(stats.counts.authorized, 2, "each code handed out is one sign-in");
+  assert.equal((await control("GET", `/scenarios/${asks}`)).json.counts.authorized, 0, "a request hands out no code");
+  const refused = await control("POST", "/scenarios", { ...githubScenario({ login: "octo-odd", repos: [{ fullName: "acme/handbook" }] }), installReturn: "maybe" });
+  assert.equal(refused.status, 400);
+  assert.match(JSON.stringify(refused.json), /installReturn is install, request or code/);
+});
+
 test("as the person and as the App: the JWT is GitHub's to judge, an installation token opens only the repositories it names, and every route the github function calls answers in GitHub's shape", async (t) => {
   const f = await fake(t);
   const control = await controlServer(t, f);
