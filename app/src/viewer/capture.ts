@@ -422,6 +422,51 @@ export async function inlinePseudoPictures(
 }
 
 /**
+ * Put the pictures an `<img>` or an SVG `<image>` shows into the capture's own
+ * copy as data.
+ *
+ * html-to-image does this itself, then waits for each copy to say it has
+ * loaded. The copies belong to the preview's document, which runs no scripts,
+ * and Safari's engine calls no listener there: the wait never ended, so no
+ * page with a picture on its first screen got a cover. It also resolves an
+ * address inside a `<picture>` or an `<svg>` against this page rather than the
+ * document, in every engine, and left those blank. A picture that is already
+ * data is one the library has nothing to fetch or to wait for.
+ *
+ * Each is held at the size it has, because a new address takes a moment to
+ * measure and the library reads sizes at once. `shown` limits it to what is
+ * drawn; one that will not load becomes the same empty picture as elsewhere.
+ */
+export async function inlinePictures(
+  root: HTMLElement,
+  shown: (node: HTMLElement) => boolean = () => true,
+  load: (url: string) => Promise<string | null> = dataUrl,
+): Promise<void> {
+  const view = root.ownerDocument.defaultView;
+  const found = Array.from(root.querySelectorAll<HTMLImageElement | SVGImageElement>("img, image")).flatMap((el) => {
+    const address = "currentSrc" in el ? el.currentSrc || el.src : el.href.baseVal;
+    return address && !address.startsWith("data:") && shown(el as HTMLElement) ? [{ el, url: new URL(address, root.ownerDocument.baseURI).href }] : [];
+  });
+  const pictures = new Map(
+    await Promise.all(Array.from(new Set(found.map((f) => f.url)), async (url) => [url, (await load(url)) ?? PLACEHOLDER] as const)),
+  );
+  for (const { el, url } of found) {
+    const data = pictures.get(url) ?? PLACEHOLDER;
+    if (!("currentSrc" in el)) {
+      el.removeAttributeNS("http://www.w3.org/1999/xlink", "href");
+      el.setAttribute("href", data);
+      continue;
+    }
+    const { width, height } = view?.getComputedStyle(el) ?? { width: "", height: "" };
+    if (width && width !== "auto") el.style.setProperty("width", width, "important");
+    if (height && height !== "auto") el.style.setProperty("height", height, "important");
+    el.src = data;
+    el.removeAttribute("srcset");
+    if (el.parentElement?.localName === "picture") for (const source of Array.from(el.parentElement.querySelectorAll("source"))) source.remove();
+  }
+}
+
+/**
  * Draw again and again until two drawings agree, at least `REDRAW_MIN_MS` after
  * the first. Safari's engine calls an SVG ready, and decoded, before the
  * pictures inside a heavy one are: the first drawing leaves them out, and is
@@ -440,11 +485,23 @@ export async function drawUntilSettled(
   }
 }
 
+/**
+ * Every style property but the shape of a corner. Safari's engine writes a
+ * rounded corner out as one `corner` property, radius and shape together, and
+ * cannot read that back inside an image: every rounded corner came out square.
+ * Without the shape it writes `border-radius`.
+ */
+export function withoutCornerShapes(names: Iterable<string>): string[] {
+  return Array.from(names).filter((name) => !name.startsWith("corner-"));
+}
+
 /** html-to-image's `toCanvas`, and in Safari's engine the same picture drawn until it holds everything. */
 async function toPicture(node: HTMLElement, options: NonNullable<Parameters<typeof toCanvas>[1]> & { width: number; height: number }): Promise<HTMLCanvasElement> {
+  await inlinePictures(node, options.filter);
   if (!("GestureEvent" in window)) return toCanvas(node, options);
   const img = new Image();
-  img.src = await toSvg(node, options);
+  const includeStyleProperties = withoutCornerShapes(Array.from(window.getComputedStyle(document.documentElement)));
+  img.src = await toSvg(node, { ...options, includeStyleProperties });
   await img.decode();
   const canvas = document.createElement("canvas");
   canvas.width = options.width * THUMB_PIXEL_RATIO;

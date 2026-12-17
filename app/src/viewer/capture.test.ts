@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { backgroundOf, cropOnCanvas, drawUntilSettled, embedFontCss, fontsFor, framesShown, inlinePseudoPictures, inlineSvgStyles, isUniform, lightColorScheme, onCover, settleFrame, standIn } from "./capture";
+import { backgroundOf, cropOnCanvas, drawUntilSettled, embedFontCss, fontsFor, framesShown, inlinePictures, inlinePseudoPictures, inlineSvgStyles, isUniform, lightColorScheme, onCover, settleFrame, standIn, withoutCornerShapes } from "./capture";
 
 /** An RGBA buffer of `n` pixels, each from `colour(i)`. */
 function pixels(n: number, colour: (i: number) => [number, number, number]): Uint8ClampedArray {
@@ -234,6 +234,63 @@ describe("inlinePseudoPictures", () => {
     expect(capture.indexOf("toPicture(doc.body")).toBeGreaterThan(capture.indexOf("await inlinePseudoPictures(doc"));
     const settle = src.slice(src.indexOf("export async function settleFrame("), src.indexOf("export function standIn("));
     expect(settle).toContain("await inlinePseudoPictures(inner");
+  });
+});
+
+describe("inlinePictures", () => {
+  const XLINK = "http://www.w3.org/1999/xlink";
+  afterEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  it("turns every picture into data, asking for each address once, and holds its size", async () => {
+    document.body.innerHTML =
+      '<style>#a{width:300px;height:200px}</style><img id="a" src="/d/pics/a.webp" srcset="/d/pics/a2.webp 2x">' +
+      '<picture><source srcset="/d/pics/wide.webp"><img id="b" src="/d/pics/a.webp"></picture>' +
+      `<svg><image id="c" xmlns:xlink="${XLINK}" xlink:href="/d/pics/c.webp"></image></svg>` +
+      '<img id="d" src="data:image/gif;base64,AAAA">';
+    document.querySelector("#c")!.setAttributeNS(XLINK, "xlink:href", "/d/pics/c.webp");
+    // jsdom has no `href` on an SVG image; a browser reads either spelling through it.
+    Object.defineProperty(document.querySelector("#c"), "href", { value: { baseVal: "/d/pics/c.webp" } });
+    const asked: string[] = [];
+
+    await inlinePictures(document.body, undefined, async (url) => (asked.push(new URL(url).pathname), `data:image/webp;base64,${btoa(url.slice(-6))}`));
+
+    expect(asked).toEqual(["/d/pics/a.webp", "/d/pics/c.webp"]);
+    const [a, b, d] = ["a", "b", "d"].map((id) => document.getElementById(id) as HTMLImageElement);
+    expect(a.src).toBe(`data:image/webp;base64,${btoa("a.webp")}`);
+    expect(a.hasAttribute("srcset")).toBe(false);
+    expect(a.style.width).toBe("300px");
+    expect(a.style.getPropertyPriority("height")).toBe("important");
+    // A <source> would be asked before the img, at an address an image may not load.
+    expect(b.src).toBe(a.src);
+    expect(document.querySelector("source")).toBeNull();
+    expect(document.querySelector("#c")!.getAttribute("href")).toBe(`data:image/webp;base64,${btoa("c.webp")}`);
+    expect(document.querySelector("#c")!.hasAttributeNS(XLINK, "href")).toBe(false);
+    expect(d.src).toBe("data:image/gif;base64,AAAA");
+  });
+
+  it("leaves out what is not drawn, and gives one that will not load an empty picture", async () => {
+    document.body.innerHTML = '<img id="lost" src="/d/lost.webp"><img id="below" src="/d/below.webp">';
+    await inlinePictures(document.body, (node) => node.id !== "below", async () => null);
+    expect((document.getElementById("lost") as HTMLImageElement).src).toMatch(/^data:image\/gif/);
+    expect((document.getElementById("below") as HTMLImageElement).src).toContain("/d/below.webp");
+  });
+
+  it("runs in every engine, before the library copies anything", () => {
+    const src = readFileSync(join(__dirname, "capture.ts"), "utf8");
+    const draw = src.slice(src.indexOf("async function toPicture("));
+    expect(draw.indexOf("await inlinePictures(node, options.filter)")).toBeGreaterThan(0);
+    expect(draw.indexOf('"GestureEvent" in window')).toBeGreaterThan(draw.indexOf("await inlinePictures("));
+    expect(draw.indexOf("toSvg(node")).toBeGreaterThan(draw.indexOf("await inlinePictures("));
+  });
+});
+
+describe("withoutCornerShapes", () => {
+  it("leaves out the shapes and keeps the radii, and Safari's drawing uses it", () => {
+    expect(withoutCornerShapes(["border-top-left-radius", "corner-top-left-shape", "corner-start-end-shape", "color"])).toEqual(["border-top-left-radius", "color"]);
+    const src = readFileSync(join(__dirname, "capture.ts"), "utf8");
+    expect(src).toContain("toSvg(node, { ...options, includeStyleProperties })");
   });
 });
 
