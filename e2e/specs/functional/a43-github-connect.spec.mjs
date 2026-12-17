@@ -458,12 +458,14 @@ async function atChoose(ctx, fake, sid, name, title) {
   return { u, F, doc, dialog };
 }
 
-/** Next, Next and Connect, with the connected line at the end; `before` runs at Ready to connect. */
+/** Next, Next and Connect, with the connected line at the end; `before` runs at Ready to connect, once its preview has answered. */
 async function throughToConnected(dialog, name, repo, branch, before) {
   await dialog.getByRole("button", { name: "Next", exact: true }).click();
   await dialog.getByRole("heading", { name: "Who can read it", exact: true }).waitFor({ timeout: UI_MS });
   await dialog.getByRole("button", { name: "Next", exact: true }).click();
   await dialog.getByRole("heading", { name: "Ready to connect", exact: true }).waitFor({ timeout: UI_MS });
+  // The step shows before its preview has answered, and Connect waits for the answer. So does `before`, or it would count what GitHub was sent while the preview is still asking.
+  await dialog.getByRole("button", { name: "Connect", exact: true, disabled: false }).waitFor({ timeout: UI_MS });
   await before();
   await dialog.getByRole("button", { name: "Connect", exact: true }).click();
   await dialog.getByRole("status").filter({ hasText: connectedLine(name, repo, branch) }).waitFor({ timeout: RECONCILE_MS });
