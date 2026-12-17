@@ -1,11 +1,11 @@
 --- a/app/src/viewer/useInlineEditor.ts
 +++ b/app/src/viewer/useInlineEditor.ts
-@@ -182,7 +182,7 @@
+@@ -224,7 +224,7 @@
            setSaveState("error");
            if (e instanceof StaleVersionError) onStaleRef.current(e.currentVersion);
            setSaveError((e as Error).message);
--          setReloadRequired(e instanceof StaleVersionError || (e instanceof ConflictError && (e.detail.reloadRequired === true || e.detail.liveReset === true)));
-+          setReloadRequired(e instanceof ConflictError && (e.detail.reloadRequired === true || e.detail.liveReset === true));
+-          refused.current = e instanceof StaleVersionError || (e instanceof ConflictError && (e.detail.reloadRequired === true || e.detail.liveReset === true));
++          refused.current = e instanceof ConflictError && (e.detail.reloadRequired === true || e.detail.liveReset === true);
+           setReloadRequired(refused.current);
            return false;
          }
-         // A file saved by hand is one snapshot: what was typed during it waits for the next Save.

@@ -1,17 +1,17 @@
 --- a/app/src/viewer/useLiveSync.ts
 +++ b/app/src/viewer/useLiveSync.ts
-@@ -53,7 +53,7 @@
+@@ -55,7 +55,7 @@
        const first = lastDraftAt.current === 0;
        lastDraftAt.current = draftAt;
        if (byPeer) {
--        if (isEditing && !liveEditorEmails.includes(draft.updatedByEmail)) {
-+        if (isEditing) {
+-        if (isEditing && liveEditorEmails.includes(draft.updatedByEmail)) {
++        if (false) {
+           onCoEditorSaved?.();
+         } else if (isEditing) {
            // Last-writer-wins, never auto-clobbered: the choice is offered, and
-           // silence keeps YOUR work rather than theirs.
-           setConflict({ byEmail: draft.updatedByEmail });
-@@ -79,7 +79,7 @@
+@@ -83,7 +83,7 @@
    }, [hold, showsDraft, isEditing, onPeerSavedDraft]);
-
+ 
    return {
 -    conflict: conflict && !liveEditorEmails.includes(conflict.byEmail) ? conflict : null,
 +    conflict,

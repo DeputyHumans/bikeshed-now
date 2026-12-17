@@ -152,4 +152,23 @@ describe("useLiveSync: render-level announcements", () => {
     view.rerender({ document: saved(2, "outside@example.com") });
     expect(view.result.current.conflict).toEqual({ byEmail: "outside@example.com" });
   });
+
+  it("tells an editor of a live co-editor's save, once each, and of no other", () => {
+    const saved = (at: number, email: string) => ({ ...meta("v1"), draft: { updatedAt: { toMillis: () => at }, updatedByEmail: email } }) as unknown as DocMeta;
+    const told: number[] = [];
+    const onCoEditorSaved = () => { told.push(told.length + 1); };
+    const reload = () => {};
+    const live = ["peer@example.com"];
+    const view = renderHook(({ document, isEditing }) => useLiveSync({
+      meta: document, shownVersion: "v1", emailLower: "reader@example.com", isEditing,
+      showsDraft: false, liveEditorEmails: live, onPeerSavedDraft: reload, onCoEditorSaved,
+    }), { initialProps: { document: meta("v1"), isEditing: true } });
+    view.rerender({ document: saved(1, "peer@example.com"), isEditing: true });
+    expect(told).toEqual([1]);
+    view.rerender({ document: saved(1, "peer@example.com"), isEditing: true });
+    view.rerender({ document: saved(2, "reader@example.com"), isEditing: true });
+    view.rerender({ document: saved(3, "outside@example.com"), isEditing: true });
+    view.rerender({ document: saved(4, "peer@example.com"), isEditing: false });
+    expect(told, "the same save again, the reader's own, an outsider's, and one seen while only reading").toEqual([1]);
+  });
 });

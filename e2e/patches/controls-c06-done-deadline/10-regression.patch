@@ -1,11 +1,11 @@
 --- a/app/src/viewer/useInlineEditor.ts
 +++ b/app/src/viewer/useInlineEditor.ts
-@@ -24,5 +24,5 @@
--
-+
+@@ -27,7 +27,7 @@
+ export type SaveState = "idle" | "dirty" | "saving" | "saved" | "error";
+ 
  const AUTOSAVE_MS = 1000;
 -const DONE_TIMEOUT_MS = 30_000;
 +const DONE_TIMEOUT_MS = 90_000;
--
-+
- /**
+ 
+ /** How long typing that never pauses that long may go unsaved. */
+ const AUTOSAVE_LIMIT_MS = 5000;

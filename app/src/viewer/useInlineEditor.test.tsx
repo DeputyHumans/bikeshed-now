@@ -277,6 +277,153 @@ describe("saving on the way out of the editor", () => {
   });
 });
 
+describe("autosave while the typing goes on", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    saveDraft.mockReset();
+    saveDraft.mockResolvedValue({});
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  /** A key every 200 ms, so the one-second pause never comes; each key adds its number to the text. */
+  const keys = async ({ type, doc }: Pick<ReturnType<typeof setup>, "type" | "doc">, from: number, to: number) => {
+    for (let ms = from; ms < to; ms += 200) {
+      act(() => { doc.querySelector("p")!.textContent += ` k${ms}`; type(); });
+      await act(() => vi.advanceTimersByTimeAsync(200));
+    }
+  };
+
+  it("saves at least every five seconds of typing that never pauses, each time with the latest words", async () => {
+    const editor = setup();
+    const at: number[] = [];
+    const t0 = Date.now();
+    saveDraft.mockImplementation(async () => { at.push(Date.now() - t0); return {}; });
+    await keys(editor, 0, 20_000);
+    expect(at.length, "the draft is saved while the person is still typing").toBeGreaterThanOrEqual(3);
+    [0, ...at].slice(0, -1).forEach((t, i) => expect(at[i] - t).toBeLessThanOrEqual(5_200));
+    expect(at.length, "and not at every key").toBeLessThanOrEqual(4);
+    expect(saveDraft.mock.calls[0][2]).toContain(`k${at[0] - 200}`);
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    expect(saveDraft.mock.calls.at(-1)![2], "the pause at the end takes the last key").toContain("k19800");
+    const settled = saveDraft.mock.calls.length;
+    await act(() => vi.advanceTimersByTimeAsync(20_000));
+    expect(saveDraft, "a document nobody is typing in is not saved again").toHaveBeenCalledTimes(settled);
+  });
+
+  it("a save made while typing goes on is one save, not one after another for as long as the typing lasts", async () => {
+    const editor = setup();
+    saveDraft.mockImplementation(() => new Promise((resolve) => { setTimeout(() => resolve({}), 600); }));
+    await keys(editor, 0, 9_000);
+    expect(saveDraft).toHaveBeenCalledTimes(1);
+    expect(editor.view.result.current.saveState).toBe("dirty");
+  });
+
+  it.each(["flushUnsaved", "flushNow"] as const)("Done and publishing during such a save still save what was typed after it (%s)", async (leave) => {
+    const editor = setup();
+    const releases: (() => void)[] = [];
+    saveDraft.mockImplementation(() => new Promise((resolve) => { releases.push(() => resolve({})); }));
+    await keys(editor, 0, 5_400);
+    expect(releases).toHaveLength(1);
+    let done!: Promise<boolean>;
+    act(() => { done = editor.view.result.current[leave](); });
+    await act(async () => { releases[0](); await Promise.resolve(); });
+    expect(releases, "it waits for a second save, of the keys pressed during the first").toHaveLength(2);
+    expect(saveDraft.mock.calls[1][2]).toContain("k5200");
+    releases[1]();
+    await act(async () => { expect(await done).toBe(true); });
+  });
+
+  it("keys pressed during a save slower than the limit are saved after it", async () => {
+    const editor = setup();
+    saveDraft.mockImplementationOnce(() => new Promise((resolve) => { setTimeout(() => resolve({}), 12_000); }));
+    await keys(editor, 0, 16_000);
+    await act(() => vi.advanceTimersByTimeAsync(6_500));
+    expect(saveDraft.mock.calls.at(-1)![2]).toContain("k15800");
+    expect(editor.view.result.current.saveState).toBe("saved");
+  });
+
+  it("a save refused because others' edits are still on their way is tried again, and is no error", async () => {
+    const editor = setup();
+    saveDraft.mockRejectedValueOnce(new ConflictError("Other edits are still arriving. Keep this editor open and retry saving after they merge.", { draftChanged: true }));
+    await keys(editor, 0, 6_000);
+    expect(saveDraft).toHaveBeenCalledTimes(1);
+    expect(editor.view.result.current.saveState).toBe("dirty");
+    expect(editor.view.result.current.saveError).toBeNull();
+    expect(editor.view.result.current.saveFailed()).toBe(false);
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    expect(saveDraft).toHaveBeenCalledTimes(2);
+    expect(saveDraft.mock.calls[1][2]).toContain("k5800");
+    expect(editor.view.result.current.saveState).toBe("saved");
+  });
+
+  it("such a refusal of the last keys typed is tried again with no key after it", async () => {
+    const editor = setup();
+    await keys(editor, 0, 4_800);
+    let refuse!: () => void;
+    saveDraft.mockImplementationOnce(() => new Promise((_r, no) => { refuse = () => no(new ConflictError("Other edits are still arriving.", { draftChanged: true })); }));
+    await keys(editor, 4_800, 5_000);
+    expect(saveDraft).toHaveBeenCalledTimes(1);
+    await act(async () => { refuse(); await Promise.resolve(); });
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    expect(saveDraft).toHaveBeenCalledTimes(2);
+    expect(editor.view.result.current.saveState).toBe("saved");
+  });
+
+  it.each([
+    ["another editor published", new StaleVersionError("v2")],
+    ["the draft was replaced", new ConflictError("Someone saved a newer draft. Reload.", { draftChanged: true, reloadRequired: true })],
+    ["the live session was replaced", new ConflictError("This live editing session has been replaced.", { liveReset: true })],
+  ])("says so once and does not keep saving under the typing when %s", async (_what, refusal) => {
+    const onStale = vi.fn();
+    const editor = setup(undefined, { onStale });
+    saveDraft.mockRejectedValue(refusal);
+    await keys(editor, 0, 20_000);
+    expect(saveDraft).toHaveBeenCalledTimes(1);
+    expect(onStale.mock.calls.length).toBeLessThanOrEqual(1);
+    expect(editor.view.result.current.reloadRequired).toBe(true);
+    expect(editor.view.result.current.saveFailed()).toBe(true);
+    expect(editor.doc.body.textContent).toContain("k19800");
+  });
+
+  it("a live co-editor's save, which holds these edits too, starts the wait again", async () => {
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    const editor = setup();
+    await keys(editor, 0, 4_000);
+    act(() => editor.view.result.current.coEditorSaved());
+    await keys(editor, 4_000, 8_800);
+    expect(saveDraft).not.toHaveBeenCalled();
+    await keys(editor, 8_800, 9_400);
+    expect(saveDraft).toHaveBeenCalledTimes(1);
+  });
+
+  it("editors who saw the same save do not all save together again", async () => {
+    vi.spyOn(Math, "random").mockReturnValue(0.99);
+    const editor = setup();
+    await keys(editor, 0, 4_000);
+    act(() => editor.view.result.current.coEditorSaved());
+    await keys(editor, 4_000, 7_200);
+    expect(saveDraft, "this one drew a shorter wait").toHaveBeenCalledTimes(1);
+  });
+
+  it("a co-editor's save starts no wait in an editor with nothing to save", async () => {
+    const { view } = setup();
+    act(() => view.result.current.coEditorSaved());
+    await act(() => vi.advanceTimersByTimeAsync(20_000));
+    expect(saveDraft).not.toHaveBeenCalled();
+  });
+
+  it("saves nothing once the editor has been left", async () => {
+    const editor = setup();
+    await keys(editor, 0, 4_600);
+    editor.view.unmount();
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    expect(saveDraft).not.toHaveBeenCalled();
+  });
+});
+
 describe("a file saved by hand (the source-file editor)", () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -292,9 +439,11 @@ describe("a file saved by hand (the source-file editor)", () => {
     const { view, type } = setup(undefined, { saveTo });
     act(type);
     expect(view.result.current.saveState).toBe("dirty");
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(5000);
-    });
+    for (let i = 0; i < 40; i += 1) {
+      act(type);
+      await act(() => vi.advanceTimersByTimeAsync(200));
+    }
+    await act(() => vi.advanceTimersByTimeAsync(5000));
     expect(saveTo).not.toHaveBeenCalled();
     expect(saveDraft).not.toHaveBeenCalled();
     expect(view.result.current.saveState).toBe("dirty");

@@ -29,6 +29,19 @@ export type SaveState = "idle" | "dirty" | "saving" | "saved" | "error";
 const AUTOSAVE_MS = 1000;
 const DONE_TIMEOUT_MS = 30_000;
 
+/** How long typing that never pauses that long may go unsaved. */
+const AUTOSAVE_LIMIT_MS = 5000;
+/** How much sooner an editor may save after a co-editor did, so that those who saw the same save do not all save together. */
+const AUTOSAVE_SPREAD_MS = 2000;
+
+/**
+ * Did the server turn a save away only because somebody else's edits have not reached this editor yet (`lib/draft.ts`)? They will
+ * merge, and the save goes through then. A replaced draft or session is refused with a reason to reload, and is not this.
+ */
+function stillArriving(e: unknown): boolean {
+  return e instanceof ConflictError && e.detail.draftChanged === true && e.detail.reloadRequired !== true && e.detail.liveReset !== true;
+}
+
 /**
  * LEG 3 of the four: the UNCONDITIONAL strip on editor entry, plus an assertion.
  *
@@ -122,10 +135,14 @@ export function useInlineEditor(options: {
    */
   const unsaved = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Running from the first edit no save has taken, whatever is typed after it: `timer` starts again at every key. */
+  const limit = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** The last save was refused for good: only a reload helps, so nothing more is sent from under the typing. */
+  const refused = useRef(false);
   const bodyAttributes = useRef<EditingBodyAttributes | undefined>(undefined);
   const session = useRef(0);
   const writeSession = useRef<{ liveEpoch: string; draftRevision?: string }>({ liveEpoch: "initial" });
-  const inFlight = useRef<{ session: number; promise: Promise<boolean> } | null>(null);
+  const inFlight = useRef<{ session: number; drain: boolean; promise: Promise<boolean> } | null>(null);
 
   /**
    * `onStale` is held in a ref so it cannot destabilise `flush`.
@@ -145,25 +162,31 @@ export function useInlineEditor(options: {
   const onStaleRef = useRef(onStale);
   onStaleRef.current = onStale;
 
-  /** Save in order and wait until this session's latest edit is durable. */
-  const flush = useCallback(async (): Promise<boolean> => {
+  const clearTimers = () => {
+    if (timer.current) clearTimeout(timer.current);
+    if (limit.current) clearTimeout(limit.current);
+    timer.current = null;
+    limit.current = null;
+  };
+
+  /**
+   * One ordered save. `drain` waits until this session's latest edit is durable, saving again for what was typed meanwhile. Without
+   * it, one snapshot is saved from under typing that goes on: draining would save again and again for as long as the typing lasts.
+   */
+  const save = useCallback(async (drain: boolean): Promise<boolean> => {
     if (!doc || mode.kind !== "editing" || !readyRef.current) return false;
-    if (timer.current) {
-      clearTimeout(timer.current);
-      timer.current = null;
-    }
     const currentSession = session.current;
-    if (inFlight.current?.session === currentSession) return inFlight.current.promise;
-    const flight = { session: currentSession, promise: Promise.resolve(false) };
+    if (inFlight.current?.session === currentSession) {
+      if (drain) inFlight.current.drain = true;
+      return inFlight.current.promise;
+    }
+    const flight = { session: currentSession, drain, promise: Promise.resolve(false) };
     const run = async (): Promise<boolean> => {
       do {
         if (session.current !== currentSession) return false;
-        // An input may arm the debounce while the previous snapshot is saving.
-        // This ordered drain owns that edit now; the timer must not save it again.
-        if (timer.current) {
-          clearTimeout(timer.current);
-          timer.current = null;
-        }
+        // An input may arm the timers while the previous snapshot is saving.
+        // This ordered save owns that edit now; neither may save it again.
+        clearTimers();
         setSaveState("saving");
         unsaved.current = false;
         try {
@@ -185,20 +208,28 @@ export function useInlineEditor(options: {
             if (saved.liveEpoch) writeSession.current.liveEpoch = saved.liveEpoch;
           }
           lastSaveFailed.current = false;
+          refused.current = false;
           setSaveError(null);
           setReloadRequired(false);
         } catch (e) {
           if (session.current !== currentSession) return false;
           unsaved.current = true;
+          // Nobody asked for this save and nothing is wrong: it is made again with the next pause, or the next limit.
+          if (!flight.drain && stillArriving(e)) {
+            armRef.current();
+            setSaveState("dirty");
+            return false;
+          }
           lastSaveFailed.current = true;
           setSaveState("error");
           if (e instanceof StaleVersionError) onStaleRef.current(e.currentVersion);
           setSaveError((e as Error).message);
-          setReloadRequired(e instanceof StaleVersionError || (e instanceof ConflictError && (e.detail.reloadRequired === true || e.detail.liveReset === true)));
+          refused.current = e instanceof StaleVersionError || (e instanceof ConflictError && (e.detail.reloadRequired === true || e.detail.liveReset === true));
+          setReloadRequired(refused.current);
           return false;
         }
         // A file saved by hand is one snapshot: what was typed during it waits for the next Save.
-      } while (unsaved.current && !saveToRef.current);
+      } while (unsaved.current && flight.drain && !saveToRef.current);
       setSaveState(unsaved.current ? "dirty" : "saved");
       return true;
     };
@@ -211,9 +242,21 @@ export function useInlineEditor(options: {
     return flight.promise;
   }, [doc, mode, docId, authoredAssets]);
 
-  /** Held in a ref for the same reason, so the effect can close over it safely. */
-  const flushRef = useRef(flush);
-  flushRef.current = flush;
+  /** Save in order and wait until this session's latest edit is durable. */
+  const flush = useCallback(() => save(true), [save]);
+
+  /** Held in refs for the same reason, so the effect and the timers can close over them safely. */
+  const saveRef = useRef(save);
+  saveRef.current = save;
+
+  /** Start whichever timer an unsaved edit is missing. Saved by hand, the source-file editor has none: every save of it is a version. */
+  const arm = (wait = AUTOSAVE_LIMIT_MS) => {
+    if (saveToRef.current) return;
+    timer.current ??= setTimeout(() => { timer.current = null; void saveRef.current(true); }, AUTOSAVE_MS);
+    if (!refused.current) limit.current ??= setTimeout(() => { limit.current = null; void saveRef.current(false); }, wait);
+  };
+  const armRef = useRef(arm);
+  armRef.current = arm;
 
   useEffect(() => {
     if (!editing || !doc) return;
@@ -221,6 +264,7 @@ export function useInlineEditor(options: {
     writeSession.current = mode.kind === "editing" ? { liveEpoch: mode.liveEpoch ?? "initial", ...(mode.draftRevision ? { draftRevision: mode.draftRevision } : {}) } : { liveEpoch: "initial" };
     unsaved.current = false;
     lastSaveFailed.current = false;
+    refused.current = false;
     setSaveState("idle");
     setSaveError(null);
     setReloadRequired(false);
@@ -263,8 +307,8 @@ export function useInlineEditor(options: {
       unsaved.current = true;
       setSaveState("dirty");
       if (timer.current) clearTimeout(timer.current);
-      // Saved by hand, the source-file editor arms no autosave: every save of it is a version.
-      if (!saveToRef.current) timer.current = setTimeout(() => void flushRef.current(), AUTOSAVE_MS);
+      timer.current = null;
+      armRef.current();
     };
     // Descendants may carry their own authored contenteditable=true. A body
     // override alone cannot prevent their input while the shared host joins.
@@ -293,7 +337,7 @@ export function useInlineEditor(options: {
       doc.removeEventListener("input", onInput);
       changedRef.current = null;
       doc.removeEventListener("beforeinput", beforeInput, true);
-      if (timer.current) clearTimeout(timer.current);
+      clearTimers();
       placeholders.disconnect();
       clearGeneratedContainers(doc);
       clearSourceLabel(doc);
@@ -313,6 +357,16 @@ export function useInlineEditor(options: {
     saveError,
     reloadRequired,
     markChanged: useCallback(() => changedRef.current?.(), []),
+    /**
+     * A co-editor whose edits merge with these saved the draft, which therefore holds these too. The limit starts again, so that a
+     * document several people type in is saved about as often as one, not once for each of them.
+     */
+    coEditorSaved: useCallback(() => {
+      if (!limit.current) return;
+      clearTimeout(limit.current);
+      limit.current = null;
+      armRef.current(AUTOSAVE_LIMIT_MS - Math.random() * AUTOSAVE_SPREAD_MS);
+    }, []),
     /**
      * Save now, changed or not: before a commit, which publishes the draft's
      * bytes. Resolves false when the save failed, which a commit must heed:

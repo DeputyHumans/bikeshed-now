@@ -1,6 +1,6 @@
 --- a/app/src/viewer/useInlineEditor.ts
 +++ b/app/src/viewer/useInlineEditor.ts
-@@ -169,8 +169,7 @@
+@@ -204,8 +204,7 @@
            } else {
              const saved = await saveDraft(docId, mode.baseVersion, html, { ...writeSession.current, ...(causal ? { causal } : {}) });
              if (session.current !== currentSession) return false;
@@ -9,4 +9,4 @@
 +            void saved;
            }
            lastSaveFailed.current = false;
-           setSaveError(null);
+           refused.current = false;

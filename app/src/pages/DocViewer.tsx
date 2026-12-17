@@ -664,6 +664,7 @@ export function DocViewer({
     showsDraft: mode.kind === "reading" && mode.draft,
     hold: suggesting !== null || commenting,
     onPeerSavedDraft: frame.reload,
+    onCoEditorSaved: editor.coEditorSaved,
   });
 
   // A link to a thread (SPEC §6e): whether this reader's threads can be looked

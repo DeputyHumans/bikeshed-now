@@ -22,6 +22,8 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 
 ### Fixed
 
+- **What you type is saved while you type.** A draft was saved only after a pause of one second, so while somebody typed steadily nothing reached the draft until they stopped. It is now also saved at least every five seconds while the typing goes on. When several people edit one document, they share those saves instead of each making their own.
+
 - **A Markdown document's own zip can be uploaded as its next version.** "All files (.zip)" holds the Markdown and the HTML made from it, and the upload read the HTML as the page, so it was refused as HTML sent to a Markdown document. It now opens with the document's own page, so a version's download can be sent back, changed or not. A web page that keeps a `DESIGN.md` beside it was refused the same way, and is not any more.
 
 - **A design system takes its DESIGN.md in "Upload a new version…".** The window refused the file, and a folder holding it, as Markdown sent to an HTML document. Only a zip got through.

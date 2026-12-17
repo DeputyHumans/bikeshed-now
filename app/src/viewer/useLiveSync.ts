@@ -32,8 +32,10 @@ export function useLiveSync(options: {
   /** The reader is writing something a reload would throw away; catch up once they finish. */
   hold?: boolean;
   onPeerSavedDraft: () => void;
+  /** One of `liveEditorEmails` saved the draft while this reader edits too, so it holds what this reader typed. */
+  onCoEditorSaved?: () => void;
 }) {
-  const { meta, shownVersion, emailLower, isEditing, showsDraft, liveEditorEmails = [], hold = false, onPeerSavedDraft } = options;
+  const { meta, shownVersion, emailLower, isEditing, showsDraft, liveEditorEmails = [], hold = false, onPeerSavedDraft, onCoEditorSaved } = options;
 
   const lastDraftAt = useRef<number>(0);
   const owedReload = useRef(false);
@@ -53,7 +55,9 @@ export function useLiveSync(options: {
       const first = lastDraftAt.current === 0;
       lastDraftAt.current = draftAt;
       if (byPeer) {
-        if (isEditing && !liveEditorEmails.includes(draft.updatedByEmail)) {
+        if (isEditing && liveEditorEmails.includes(draft.updatedByEmail)) {
+          onCoEditorSaved?.();
+        } else if (isEditing) {
           // Last-writer-wins, never auto-clobbered: the choice is offered, and
           // silence keeps YOUR work rather than theirs.
           setConflict({ byEmail: draft.updatedByEmail });
@@ -69,7 +73,7 @@ export function useLiveSync(options: {
       setNewVersion(meta.currentVersion);
     }
     lastVersion.current = meta.currentVersion;
-  }, [meta, emailLower, isEditing, showsDraft, liveEditorEmails, hold, onPeerSavedDraft]);
+  }, [meta, emailLower, isEditing, showsDraft, liveEditorEmails, hold, onPeerSavedDraft, onCoEditorSaved]);
 
   // The reload a reader was spared while writing, made once they are done.
   useEffect(() => {
