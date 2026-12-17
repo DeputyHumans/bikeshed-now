@@ -505,14 +505,17 @@ export const githubFolderWrites = onDocumentWritten(
  * the retried pass carries on, since every step writes only what changes; a
  * lasting one from GitHub is a pause, never a retry. 540 seconds, of which a
  * pass uses 480 before a continuation kick carries on, and 2 GiB, the size
- * sending to GitHub needs (lib/github/send.ts), set before sending was built
- * so that it added no second change to the pin. It binds the App's private key alone: it acts as the App, never as
- * a person, and needs neither the webhook's secret nor the client's. Like
+ * sending to GitHub needs (lib/github/send.ts). One pass to an instance: a
+ * commit may hold 200 MiB of files, so the platform's own 80 sharing those
+ * 2 GiB could end one another. Twenty instances at most; past them an event
+ * waits with the platform, and the alert on event delivery says so when it
+ * waits long. It binds the App's private key alone: it acts as the App, never
+ * as a person, and needs neither the webhook's secret nor the client's. Like
  * every trigger that retries, it deploys by name only with `--force`, which
  * the deploy passes (functions/test/wiring.test.js).
  */
 export const githubReconcile = onDocumentCreated(
-  { document: "githubKicks/{id}", region: REGION, retry: true, timeoutSeconds: 540, memory: "2GiB", secrets: [GITHUB_APP_PRIVATE_KEY] },
+  { document: "githubKicks/{id}", region: REGION, retry: true, timeoutSeconds: 540, memory: "2GiB", concurrency: 1, maxInstances: 20, secrets: [GITHUB_APP_PRIVATE_KEY] },
   async (event) => {
     const k = event.data?.data() as { conn?: unknown; source?: unknown; ref?: unknown; type?: unknown } | undefined;
     if (!k || typeof k.conn !== "string") return;

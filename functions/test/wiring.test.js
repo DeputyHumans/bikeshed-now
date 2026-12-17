@@ -453,7 +453,13 @@ test("github binds the three App secrets, and githubReconcile the private key al
   assert.match(runtime, /GITHUB_FN = \{ region: REGION, secrets: \[GITHUB_APP_PRIVATE_KEY, GITHUB_WEBHOOK_SECRET, GITHUB_CLIENT_SECRET\] \}/);
   // The reconciler acts as the App and never as a person, so it needs neither the webhook's secret nor the client's.
   const triggers = sourceDeclaring("export const githubReconcile = onDocumentCreated(");
-  assert.match(triggers, /export const githubReconcile = onDocumentCreated\(\n\s+\{ document: "githubKicks\/\{id\}", region: REGION, retry: true, timeoutSeconds: 540, memory: "2GiB", secrets: \[GITHUB_APP_PRIVATE_KEY\] \}/);
+  assert.match(triggers, /export const githubReconcile = onDocumentCreated\(\n\s+\{ document: "githubKicks\/\{id\}", region: REGION, retry: true, timeoutSeconds: 540, memory: "2GiB", concurrency: 1, maxInstances: 20, secrets: \[GITHUB_APP_PRIVATE_KEY\] \}/);
+});
+
+test("githubReconcile runs one pass to an instance: one may hold 200 MiB of a commit's files, so strangers' passes sharing 2 GiB could end each other", () => {
+  // Read from what is deployed, not from the source: an option spelled wrongly would be in the one and not the other.
+  const { availableMemoryMb, concurrency, maxInstances } = require("../lib/index.js").githubReconcile.__endpoint;
+  assert.deepEqual({ availableMemoryMb, concurrency, maxInstances }, { availableMemoryMb: 2048, concurrency: 1, maxInstances: 20 });
 });
 
 test("only github and githubReconcile bind the GitHub App's secrets, as they are built to deploy", () => {
