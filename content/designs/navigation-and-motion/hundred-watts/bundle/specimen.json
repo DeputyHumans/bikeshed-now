@@ -1,0 +1,18 @@
+{
+  "$comment": "SPDX-License-Identifier: Apache-2.0",
+  "business": "Pigeon Loft Radio",
+  "tagline": "98.3 FM, from the room above the bike shop.",
+  "headline": "The Wednesday repair show needs a second pair of hands",
+  "paragraph": "You would answer the phone, keep an eye on the clock and say the weather at half past. We show you the desk on a Saturday morning and stand behind you for the first two shows. Most of us had never touched a fader either.",
+  "quote": "I said the weather wrong twice, and a man called to thank me for it.",
+  "figure": "$310",
+  "figureLabel": "Pledged on Saturday",
+  "cta": "Learn the desk",
+  "items": [
+    { "label": "Slow Start, $10 a month for a year", "amount": "$120" },
+    { "label": "From the Hall, two gifts of $50", "amount": "$100" },
+    { "label": "Long Players, one gift", "amount": "$50" },
+    { "label": "Test Tone, from somebody awake", "amount": "$40" }
+  ],
+  "total": "$310"
+}

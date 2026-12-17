@@ -1,0 +1,62 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Hundred Watts's menu on a page of its own: copy the button and the nav to the top of body, put your page in desk-page after them, and take menu.css, menu.js and the caps it uses from assets/. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Menu</title>
+<link rel="stylesheet" href="../../_design/design.css">
+<link rel="stylesheet" href="menu.css">
+<style>
+  body { box-sizing: border-box; margin: 0; padding: 0; background: var(--color-surface); color: var(--color-on-surface); font: var(--type-body-md); }
+  h1, h2, h3 { text-wrap: balance; }
+  p { text-wrap: pretty; }
+</style>
+</head>
+<body>
+<div class="desk-bar">
+  <button class="desk-tab" type="button" popovertarget="menu"><span class="desk-mark" aria-hidden="true"></span> <span class="desk-word">Menu</span></button>
+</div>
+
+<nav class="desk-menu" id="menu" popover aria-label="Menu">
+  <div class="desk-window">
+    <button class="desk-tab" type="button" popovertarget="menu" popovertargetaction="hide"><span class="desk-mark" aria-hidden="true"></span> <span class="desk-word">Close</span></button>
+    <div class="desk-strip">
+      <div class="channel" style="--places: 3">
+        <span class="channel-slot" aria-hidden="true"><img src="../../assets/cap-red.webp" alt=""></span>
+        <h2 id="group-1">Listen</h2>
+        <ul aria-labelledby="group-1">
+          <li><a href="#live">Live now</a></li>
+          <li><a href="#week">This week</a></li>
+          <li><a href="#past">Past shows</a></li>
+        </ul>
+      </div>
+      <div class="channel" style="--places: 3">
+        <span class="channel-slot" aria-hidden="true"><img src="../../assets/cap-yellow.webp" alt=""></span>
+        <h2 id="group-2">Take part</h2>
+        <ul aria-labelledby="group-2">
+          <li><a href="#host">Host a show</a></li>
+          <li><a href="#learn">Learn the desk</a></li>
+          <li><a href="#pledge">Pledge</a></li>
+        </ul>
+      </div>
+      <div class="channel" style="--places: 3">
+        <span class="channel-slot" aria-hidden="true"><img src="../../assets/cap-blue.webp" alt=""></span>
+        <h2 id="group-3">Station</h2>
+        <ul aria-labelledby="group-3">
+          <li><a href="#who">Who we are</a></li>
+          <li><a href="#mast">The mast</a></li>
+          <li><a href="#write">Write to us</a></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</nav>
+
+<main class="desk-page" style="box-sizing: border-box; min-height: 100vh; padding: 96px 32px 32px">
+  <p>Choose the button, then press Escape.</p>
+</main>
+<script src="menu.js"></script>
+</body>
+</html>

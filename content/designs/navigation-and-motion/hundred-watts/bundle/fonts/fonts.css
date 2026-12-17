@@ -1,0 +1,71 @@
+/* SPDX-License-Identifier: Apache-2.0
+ * Bikeshed Hundred Watts Display and Text, renamed subsets of Radio Canada Big and B612. OFL 1.1: see OFL.txt.
+ * B612's round brackets are nearly square, so a telephone number looked like a gap to fill in. The text family takes its
+ * round brackets from Radio Canada Big. */
+
+@font-face {
+  font-family: "Bikeshed Hundred Watts Display";
+  src: url("hundred-watts-display.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Hundred Watts Text";
+  src: url("hundred-watts-text.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Hundred Watts Text";
+  src: url("hundred-watts-text-bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Hundred Watts Text";
+  src: url("hundred-watts-text-italic.woff2") format("woff2");
+  font-weight: 400;
+  font-style: italic;
+}
+
+@font-face {
+  font-family: "Bikeshed Hundred Watts Text";
+  src: url("hundred-watts-text-bold-italic.woff2") format("woff2");
+  font-weight: 700;
+  font-style: italic;
+}
+
+@font-face {
+  font-family: "Bikeshed Hundred Watts Text";
+  src: url("hundred-watts-brackets.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  unicode-range: U+28-29;
+}
+
+@font-face {
+  font-family: "Bikeshed Hundred Watts Text";
+  src: url("hundred-watts-brackets-bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  unicode-range: U+28-29;
+}
+
+@font-face {
+  font-family: "Bikeshed Hundred Watts Text";
+  src: url("hundred-watts-brackets.woff2") format("woff2");
+  font-weight: 400;
+  font-style: italic;
+  unicode-range: U+28-29;
+}
+
+@font-face {
+  font-family: "Bikeshed Hundred Watts Text";
+  src: url("hundred-watts-brackets-bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: italic;
+  unicode-range: U+28-29;
+}

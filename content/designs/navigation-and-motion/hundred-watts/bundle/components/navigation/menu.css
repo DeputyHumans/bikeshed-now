@@ -1,0 +1,83 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Hundred Watts's menu: choose it and the whole page slides down like a fader, and a dark strip is there behind it, with a
+   column for each group of places. A fader in every column moves to the place you point at. It opens on the browser's own
+   popover, so it needs no script, and it works from wherever the page has been scrolled to.
+   Link _design/design.css before this file. Put the whole page in one element with the class desk-page, and set --desk-rows
+   to the number of places in the longest group; how far the page moves follows from it. */
+
+:root { --desk-rows: 3; --desk-head: 0px; --desk-open: calc(94px + var(--desk-head) + var(--desk-rows) * 82px); --desk-edge: 56px; --desk-round: 28px; }
+html:has(.desk-menu) { background: var(--color-desk); }
+
+.desk-page { position: relative; background: var(--color-surface); transition: translate 380ms cubic-bezier(0.5, 0, 0.3, 1); }
+body:has(.desk-menu:popover-open) .desk-page { translate: 0 var(--desk-open); transition: translate 560ms cubic-bezier(0.35, 0, 0.15, 1); }
+
+/* The button, and the one on the strip that lies exactly over it */
+.desk-tab { display: flex; align-items: center; gap: 10px; box-sizing: border-box; height: 44px; padding: 0 18px 0 12px; border: 0; border-radius: 6px; background: var(--color-desk); color: var(--color-on-desk); font: var(--type-label-lg); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.desk-bar { position: fixed; z-index: 10; top: 18px; right: var(--desk-edge); }
+/* The page passes under the button, and some of it is as black as the button is */
+.desk-bar .desk-tab { box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-on-desk) 62%, transparent); }
+.desk-window > .desk-tab { position: absolute; z-index: 1; top: 18px; right: var(--desk-edge); }
+.desk-mark { width: 22px; height: 26px; background: url("../../graphics/hundred-watts-dark.svg") center / contain no-repeat; }
+.desk-tab:hover .desk-word { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.desk-tab:focus-visible { outline: 3px solid #f0b41c; outline-offset: -4px; }
+.desk-menu .desk-tab { background: var(--color-on-desk); color: var(--color-desk); }
+.desk-menu .desk-mark { background-image: url("../../logo/hundred-watts.svg"); }
+.desk-menu .desk-tab:focus-visible { outline-color: var(--color-desk); }
+
+/* The strip stands still while its lower edge travels with the page: the box comes down, and what is in it goes up by as
+   much. The window in the box ends exactly where the page begins, so nothing on the strip is ever drawn over the page;
+   below it hang two dark corners, so the page is round at the top wherever it was scrolled to. */
+.desk-menu { position: fixed; inset: 0 0 auto; box-sizing: border-box; width: 100%; max-width: none; height: calc(var(--desk-open) + var(--desk-round)); max-height: none; margin: 0; padding: 0; border: 0; overflow: hidden; color: var(--color-on-desk); pointer-events: none;
+  background: radial-gradient(circle at 100% 100%, transparent calc(var(--desk-round) - 0.5px), var(--color-desk) var(--desk-round)) 0 100% / var(--desk-round) var(--desk-round) no-repeat, radial-gradient(circle at 0 100%, transparent calc(var(--desk-round) - 0.5px), var(--color-desk) var(--desk-round)) 100% 100% / var(--desk-round) var(--desk-round) no-repeat, linear-gradient(var(--color-desk), var(--color-desk)) 0 0 / 100% calc(100% - var(--desk-round) + 1px) no-repeat;
+  transform: translateY(calc(-1 * var(--desk-open) - 1px)); transition: transform 380ms cubic-bezier(0.5, 0, 0.3, 1), display 380ms allow-discrete, overlay 380ms allow-discrete; }
+.desk-window { position: relative; height: var(--desk-open); overflow: hidden; }
+.desk-strip, .desk-window > .desk-tab { pointer-events: auto; transform: translateY(var(--desk-open)); transition: transform 380ms cubic-bezier(0.5, 0, 0.3, 1); }
+.desk-strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 var(--spacing-lg); box-sizing: border-box; height: var(--desk-open); padding: calc(20px + var(--desk-head)) var(--desk-edge) 0; }
+.desk-menu:popover-open, .desk-menu:popover-open :is(.desk-strip, .desk-tab) { transform: none; transition-duration: 560ms; transition-timing-function: cubic-bezier(0.35, 0, 0.15, 1); }
+@starting-style { .desk-menu:popover-open { transform: translateY(calc(-1 * var(--desk-open) - 1px)); } .desk-menu:popover-open :is(.desk-strip, .desk-tab) { transform: translateY(var(--desk-open)); } }
+.desk-menu::backdrop { background: transparent; }
+
+/* With the menu open the page is lower by as much, so a link in it has to stop that much sooner */
+body:has(.desk-menu:popover-open) .desk-page [id] { scroll-margin-top: var(--desk-open); }
+
+/* A channel: a heading, its places, and a fader that stands at the first of them until you point at another */
+.channel { --to: 0; position: relative; display: grid; grid-template-rows: 48px minmax(0, 1fr); min-width: 0; padding: 0 0 24px 72px; }
+.channel :is(h2, ul) { margin: 0; padding: 0; }
+.channel h2 { align-self: center; font: var(--type-headline-md); letter-spacing: var(--tracking-headline-md); }
+.channel ul { display: grid; grid-auto-rows: minmax(44px, 1fr); list-style: none; }
+.channel a { display: flex; align-items: center; box-sizing: border-box; height: 100%; padding: 0 14px; margin-left: -14px; border-radius: 6px; color: var(--color-on-desk); font: var(--type-body-lg); text-decoration: none; }
+.channel a:is(:hover, :focus-visible) { background: var(--color-on-desk); color: var(--color-desk); }
+.channel a:focus-visible { outline: 3px solid #f0b41c; outline-offset: -3px; }
+.channel-slot { position: absolute; inset: 48px auto 24px 22px; width: 7px; border-radius: 4px; background: #020404; box-shadow: 0 0 0 1px #3a4a47; }
+.channel-slot::before { content: ""; position: absolute; inset: 8px -20px; background: repeating-linear-gradient(#66797500 0 10px, #667975 10px 11.5px, #66797500 11.5px 18px); clip-path: polygon(0 0, 9px 0, 9px 100%, 0 100%, 0 0, 100% 0, 100% 100%, calc(100% - 9px) 100%, calc(100% - 9px) 0, 100% 0); }
+.channel-slot img { position: absolute; left: 50%; top: calc((var(--to) + 0.5) / var(--places, 3) * 100%); width: 88px; max-width: none; transform: translate(-50%, -45%); transition: top 320ms cubic-bezier(0.3, 0, 0.15, 1); }
+.channel:has(li:nth-child(2) a:is(:hover, :focus-visible)) { --to: 1; }
+.channel:has(li:nth-child(3) a:is(:hover, :focus-visible)) { --to: 2; }
+.channel:has(li:nth-child(4) a:is(:hover, :focus-visible)) { --to: 3; }
+
+/* Where the last heading would run into Close, the columns start below it */
+@media (max-width: 960px) and (min-width: 701px) and (min-height: 481px) { :root { --desk-head: 48px; } }
+/* Narrow: the groups one under another, two places to a row, each headed by a short fader */
+@media (max-width: 700px) {
+  :root { --desk-open: min(235px + round(up, var(--desk-rows) / 2, 1) * 132px, 100dvh - 72px); --desk-edge: 16px; --desk-round: 22px; }
+  .desk-strip { grid-template-columns: minmax(0, 1fr); align-content: start; gap: 10px; padding: 66px 16px 12px; overflow: hidden auto; }
+  .channel { grid-template: 44px auto / 24px minmax(0, 1fr); column-gap: 8px; padding: 0; }
+  .channel h2 { font: var(--type-title-md); letter-spacing: normal; }
+  .channel ul { grid-column: 1 / -1; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 44px; gap: 0 14px; border-top: 1px solid #3a4a47; }
+  .channel a { margin-inline: -10px; padding-inline: 10px; font: var(--type-body-md); }
+  .channel-slot { position: relative; inset: auto; justify-self: center; width: 5px; height: 40px; }
+  .channel-slot::before { content: none; }
+  .channel-slot img { top: 50%; width: 34px; transform: translate(-50%, -48%); }
+}
+/* Low and wide, a phone on its side: three columns again, closer together, and no faders */
+@media (max-height: 480px) and (min-width: 521px) {
+  :root { --desk-open: min(78px + var(--desk-rows) * 45px, 100dvh - 72px); --desk-edge: 20px; --desk-round: 20px; }
+  .desk-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 12px; padding: 14px 148px 0 20px; overflow: hidden auto; }
+  .channel { grid-template-rows: 44px auto; padding: 0 0 12px; }
+  .channel ul { grid-template-columns: minmax(0, 1fr); grid-auto-rows: 44px; border-top: 1px solid #3a4a47; }
+  .channel h2 { font: var(--type-title-md); letter-spacing: normal; }
+  .channel a { margin-inline: -10px; padding-inline: 10px; font: var(--type-body-md); }
+  .channel-slot { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .desk-page, body:has(.desk-menu:popover-open) .desk-page, .desk-menu, .desk-menu:popover-open, .desk-menu :is(.desk-strip, .desk-tab), .desk-menu:popover-open :is(.desk-strip, .desk-tab), .channel-slot img { transition: none; } }
+@media print { .desk-bar, .desk-menu { display: none; } }

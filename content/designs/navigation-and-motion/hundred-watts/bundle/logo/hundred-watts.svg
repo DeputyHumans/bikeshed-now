@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Sample logo">
+  <!-- SPDX-License-Identifier: Apache-2.0
+     Hundred Watts's sample logo: a fader most of the way up its slot. No letters, so it never contradicts the station a document
+     names. -->
+  <path d="M24 4V44" stroke="#141b19" stroke-width="5" stroke-linecap="round"/>
+  <path d="M6 8H14M6 24H14M6 40H14M34 8H42M34 24H42M34 40H42" stroke="#141b19" stroke-width="3" stroke-linecap="round"/>
+  <path d="M13 9.500H35L37 27H11Z" fill="#c5341b"/>
+  <path d="M12.500 18.500H35.500" stroke="#ffffff" stroke-width="3"/>
+</svg>

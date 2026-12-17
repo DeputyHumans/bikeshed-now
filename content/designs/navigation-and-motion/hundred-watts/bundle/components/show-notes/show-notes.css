@@ -1,0 +1,22 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Hundred Watts's show notes: one show as it went out, minute by minute, with what was played and what was said.
+   Link _design/design.css before this file. */
+
+.notes { box-sizing: border-box; width: 100%; max-width: 560px; overflow: hidden; border-radius: var(--radius-md); background: var(--surface-raised); color: var(--color-on-surface); box-shadow: var(--shadow-2); font: var(--type-body-sm); }
+.notes :is(h3, p, ol) { margin: 0; padding: 0; }
+.notes-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px var(--spacing-md); align-items: end; padding: var(--spacing-md) 24px; background: var(--gradient-brand); color: var(--color-on-band); print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.notes-title { font: var(--type-headline-lg); letter-spacing: var(--tracking-headline-lg); text-wrap: balance; }
+.notes-head p { font: var(--type-label-md); }
+.notes-knob { grid-row: 1 / span 2; grid-column: 2; width: 92px; height: 92px; margin: -6px -14px -10px 0; align-self: center; }
+.notes ol { padding: 8px 24px 20px; list-style: none; }
+.notes li { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 0 var(--spacing-sm); padding: 9px 0; border-bottom: 1px solid color-mix(in srgb, var(--color-outline) 45%, transparent); break-inside: avoid; }
+.notes li:last-child { border-bottom: 0; }
+/* Across a wide page the list runs in two columns, the first half of the show and then the second */
+.notes.is-wide { max-width: none; }
+@media (min-width: 900px) { .notes.is-wide ol { columns: 2; column-gap: 56px; } }
+.notes time { color: var(--color-on-surface-variant); font: var(--type-label-md); line-height: 21px; font-variant-numeric: tabular-nums; }
+.notes li b { font: var(--type-title-md); line-height: 21px; }
+.notes li span { display: block; text-wrap: pretty; }
+/* What was said sits back from what was played */
+.notes .is-said { color: var(--color-on-surface-variant); }
+@media print { .notes { box-shadow: none; border: 1px solid var(--color-outline); max-width: none; } .notes.is-wide ol { columns: 2; column-gap: 32px; } }

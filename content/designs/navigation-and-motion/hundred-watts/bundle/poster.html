@@ -1,0 +1,201 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Hundred Watts's poster: how a community radio station's pages are built in it. Every component here is a folder in components/. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hundred Watts, shown by Pigeon Loft Radio</title>
+<meta name="description" content="How a community radio station's schedule, show notes and pledge letter are built in the Hundred Watts design system.">
+<link rel="stylesheet" href="_design/design.css">
+<link rel="stylesheet" href="components/navigation/menu.css">
+<link rel="stylesheet" href="components/schedule/schedule.css">
+<link rel="stylesheet" href="components/show-notes/show-notes.css">
+<link rel="stylesheet" href="components/pledge-letter/pledge-letter.css">
+<link rel="stylesheet" href="assets/poster.css">
+<script src="components/navigation/menu.js" defer></script>
+</head>
+<body>
+<div class="desk-bar">
+  <button class="desk-tab" type="button" popovertarget="menu"><span class="desk-mark" aria-hidden="true"></span> <span class="desk-word">Menu</span></button>
+</div>
+
+<nav class="desk-menu" id="menu" popover aria-label="Menu">
+  <div class="desk-window">
+    <button class="desk-tab" type="button" popovertarget="menu" popovertargetaction="hide"><span class="desk-mark" aria-hidden="true"></span> <span class="desk-word">Close</span></button>
+    <div class="desk-strip">
+      <div class="channel" style="--places: 2">
+        <span class="channel-slot" aria-hidden="true"><img src="assets/cap-red.webp" alt=""></span>
+        <h2 id="group-1">On the air</h2>
+        <ul aria-labelledby="group-1">
+          <li><a href="#week">The week</a></li>
+          <li><a href="#notes">Show notes</a></li>
+        </ul>
+      </div>
+      <div class="channel" style="--places: 2">
+        <span class="channel-slot" aria-hidden="true"><img src="assets/cap-yellow.webp" alt=""></span>
+        <h2 id="group-2">In the drawer</h2>
+        <ul aria-labelledby="group-2">
+          <li><a href="#pledge">A pledge letter</a></li>
+          <li><a href="#parts">Spare parts</a></li>
+        </ul>
+      </div>
+      <div class="channel" style="--places: 2">
+        <span class="channel-slot" aria-hidden="true"><img src="assets/cap-blue.webp" alt=""></span>
+        <h2 id="group-3">The desk</h2>
+        <ul aria-labelledby="group-3">
+          <li><a href="#down">How it moves</a></li>
+          <li><a href="#top">Back to the top</a></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</nav>
+
+<main class="desk-page">
+<section class="cover" id="top">
+  <h1>Hundred Wa<span class="tied">t</span>ts</h1>
+  <div class="cover-words">
+    <p>Schedules, show notes and pledge letters for a community radio station.</p>
+    <a class="button" href="#week">Open this week’s schedule</a>
+  </div>
+  <ul class="cover-desk" role="img" aria-label="Twelve channels of a mixing desk, each with a knob and a fader in bone, blue, yellow, black or red.">
+    <li><b>Mic 1</b><img class="cover-knob" src="assets/knob-bone.webp" alt=""><span class="cover-slot" style="--at: 0.5"><img src="assets/cap-bone.webp" alt=""></span></li>
+    <li><b>Mic 2</b><img class="cover-knob" src="assets/knob-bone-right.webp" alt=""><span class="cover-slot" style="--at: 0.32"><img src="assets/cap-bone.webp" alt=""></span></li>
+    <li><b>Guest 1</b><img class="cover-knob" src="assets/knob-bone-left.webp" alt=""><span class="cover-slot" style="--at: 0.56"><img src="assets/cap-bone.webp" alt=""></span></li>
+    <li><b>Guest 2</b><img class="cover-knob" src="assets/knob-bone.webp" alt=""><span class="cover-slot" style="--at: 0.64"><img src="assets/cap-bone.webp" alt=""></span></li>
+    <li><b>Deck A</b><img class="cover-knob" src="assets/knob-blue-right.webp" alt=""><span class="cover-slot" style="--at: 0.3"><img src="assets/cap-blue.webp" alt=""></span></li>
+    <li><b>Deck B</b><img class="cover-knob" src="assets/knob-blue.webp" alt=""><span class="cover-slot" style="--at: 0.16"><img src="assets/cap-blue.webp" alt=""></span></li>
+    <li><b>Phone</b><img class="cover-knob" src="assets/knob-yellow-left.webp" alt=""><span class="cover-slot" style="--at: 0.42"><img src="assets/cap-yellow.webp" alt=""></span></li>
+    <li><b>Line</b><img class="cover-knob" src="assets/knob-yellow-right.webp" alt=""><span class="cover-slot" style="--at: 0.56"><img src="assets/cap-yellow.webp" alt=""></span></li>
+    <li><b>Tape</b><img class="cover-knob" src="assets/knob-yellow.webp" alt=""><span class="cover-slot" style="--at: 0.68"><img src="assets/cap-yellow.webp" alt=""></span></li>
+    <li><b>Hall</b><img class="cover-knob" src="assets/knob-ink.webp" alt=""><span class="cover-slot" style="--at: 0.48"><img src="assets/cap-ink.webp" alt=""></span></li>
+    <li><b>Echo</b><img class="cover-knob" src="assets/knob-ink-left.webp" alt=""><span class="cover-slot" style="--at: 0.36"><img src="assets/cap-ink.webp" alt=""></span></li>
+    <li><b>On air</b><img class="cover-knob" src="assets/knob-red-right.webp" alt=""><span class="cover-slot" style="--at: 0.1"><img src="assets/cap-red.webp" alt=""></span></li>
+  </ul>
+</section>
+
+<section class="part tinted" id="down">
+  <div class="part-words">
+    <h2>The page is the fader</h2>
+    <p>Choose Menu and nothing drops over what you were reading. The page itself slides down, from wherever you had got to, and the places turn out to have been behind it all along.</p>
+  </div>
+  <figure class="push">
+    <div class="push-window" aria-hidden="true">
+      <div class="still-channel" style="--at: 0"><span class="still-slot"><img src="assets/cap-red.webp" alt=""></span><b>On the air</b><span>The week</span><span>Show notes</span></div>
+      <div class="still-channel" style="--at: 1"><span class="still-slot"><img src="assets/cap-yellow.webp" alt=""></span><b>In the drawer</b><span>A pledge letter</span><span class="is-picked">Spare parts</span></div>
+      <div class="still-channel" style="--at: 0"><span class="still-slot"><img src="assets/cap-blue.webp" alt=""></span><b>The desk</b><span>How it moves</span><span>Back to the top</span></div>
+      <i class="push-tab">Close</i>
+      <span class="push-page"><b>Hundred Wa<span class="tied">t</span>ts</b></span>
+    </div>
+    <figcaption>The page pushed down, and the strip that was behind it. <span class="push-faders">Somebody is pointing at Spare parts, so the yellow fader has gone there.</span></figcaption>
+  </figure>
+  <div class="actions"><button class="button" type="button" popovertarget="menu">Push the page down</button> <p class="built">It needs no script.</p></div>
+</section>
+
+<section class="part" id="week">
+  <div class="part-words">
+    <h2>The week, on tape</h2>
+    <p>Someone sticks a length of tape along the desk and writes on it who is on which fader. The schedule is that tape: a strip runs across the days a show is on, in the order of the day.</p>
+  </div>
+  <section class="air">
+    <div class="air-head">
+      <h3 class="air-title">On the air, from September 14</h3>
+    </div>
+    <ol class="air-days" aria-hidden="true"><li>Monday</li><li>Tuesday</li><li>Wednesday</li><li>Thursday</li><li>Friday</li><li>Saturday</li><li>Sunday</li></ol>
+    <ol class="air-shows">
+      <li class="show is-talk" style="--from: 1; --days: 5"><b>Morning Table</b> <time>Mon to Fri, 7&nbsp;to&nbsp;9&nbsp;am</time> <span>News, weather and whoever walks in, with Marisol and Gus</span> <em>Talk</em></li>
+      <li class="show is-music" style="--from: 6; --days: 2"><b>Slow Start</b> <time>Sat and Sun, 8&nbsp;to&nbsp;10&nbsp;am</time> <span>Nothing faster than a kettle, with Lorraine</span> <em>Music</em></li>
+      <li class="show is-talk" style="--from: 1; --days: 2"><b>Lunch Counter</b> <time>Mon and Tue, 12&nbsp;to&nbsp;1&nbsp;pm</time> <span>One cook, one dish, with Ray</span> <em>Talk</em></li>
+      <li class="show is-talk" style="--from: 3; --days: 1"><b>Repair Desk</b> <time>Wed, 12&nbsp;to&nbsp;1&nbsp;pm</time> <span>Bring it in, or call us</span> <em>Talk</em></li>
+      <li class="show is-talk" style="--from: 4; --days: 2"><b>School Hour</b> <time>Thu and Fri, 12&nbsp;to&nbsp;1&nbsp;pm</time> <span>Made by the ninth grade at Bell Street</span> <em>Talk</em></li>
+      <li class="show is-music" style="--from: 6; --days: 2"><b>Long Players</b> <time>Sat and Sun, 1&nbsp;to&nbsp;3&nbsp;pm</time> <span>Whole records, start to finish, with Winnie</span> <em>Music</em></li>
+      <li class="show is-live" style="--from: 1; --days: 1"><b>Council, Live</b> <time>Mon, 6&nbsp;to&nbsp;8&nbsp;pm</time> <span>The whole meeting</span> <em>Live</em></li>
+      <li class="show is-music" style="--from: 2; --days: 3"><b>Loud Kitchen</b> <time>Tue to Thu, 6&nbsp;to&nbsp;8&nbsp;pm</time> <span>Songs to do the dishes to, with Desmond</span> <em>Music</em></li>
+      <li class="show is-live" style="--from: 5; --days: 2"><b>From the Hall</b> <time>Fri and Sat, 8&nbsp;to&nbsp;10&nbsp;pm</time> <span>A band a night, one microphone</span> <em>Live</em></li>
+      <li class="show is-talk" style="--from: 7; --days: 1"><b>Read to Me</b> <time>Sun, 7&nbsp;to&nbsp;8&nbsp;pm</time> <span>One chapter, with Bea</span> <em>Talk</em></li>
+      <li class="show is-music" style="--from: 1; --days: 7"><b>Test Tone</b> <time>Every night, 11&nbsp;pm&nbsp;to&nbsp;7&nbsp;am</time> <span>Records picked by nobody, in the order they stand on the shelf</span> <em>Music</em></li>
+    </ol>
+  </section>
+  <p class="built">Every strip says its days, its hours and its kind in words, so on a phone it becomes a plain list.</p>
+</section>
+
+<section class="part tinted" id="notes">
+  <div class="part-words">
+    <h2>What was that song?</h2>
+    <p>Somebody always calls to ask. What was played is in full ink, and what was said sits back.</p>
+  </div>
+  <article class="notes is-wide">
+    <header class="notes-head">
+      <h3 class="notes-title">Long Players, no. 48</h3>
+      <p>Saturday, October 3, 1&nbsp;to&nbsp;3&nbsp;pm, with Winnie</p>
+      <img class="notes-knob" src="assets/knob-blue-right.webp" alt="" width="288" height="288">
+    </header>
+    <ol>
+      <li class="is-said"><time>1:00</time> <div><b>Hello from Winnie</b> <span>The heating is off, so there are gloves on this one.</span></div></li>
+      <li><time>1:04</time> <div><b>Harbour Lights, side one</b> <span>The Marlow Five, 1962. Twenty-two minutes, with one scratch.</span></div></li>
+      <li class="is-said"><time>1:26</time> <div><b>The scratch, explained</b> <span>It was a birthday party, and a cat.</span></div></li>
+      <li><time>1:31</time> <div><b>Harbour Lights, side two</b> <span>Nineteen minutes. The piano is out of tune on purpose.</span></div></li>
+      <li class="is-said"><time>1:50</time> <div><b>Mrs. Kowalczyk calls</b> <span>She saw them play at the roller rink, and she has the ticket.</span></div></li>
+      <li><time>1:58</time> <div><b>A Train Is Not a Place</b> <span>Cora Lund, 2019. Her only record, all forty-one minutes of it.</span></div></li>
+      <li class="is-said"><time>2:39</time> <div><b>What it says on the sleeve</b> <span>Read out, because you cannot see it.</span></div></li>
+      <li><time>2:44</time> <div><b>Two from the request box</b> <span>Paper Umbrella, for a wedding in June. Slow Left Turn, for somebody called Buddy.</span></div></li>
+    </ol>
+  </article>
+  <p class="built">The knob takes the colour of the kind of show.</p>
+</section>
+
+<section class="part" id="pledge">
+  <div class="part-words">
+    <h2>How to ask for money</h2>
+    <p>Say the sum, what it is for and how far along it is. The meter from the desk shows how close the station is to another year, and the list is the whole bill.</p>
+  </div>
+  <article class="pledge">
+    <div class="pledge-sheet">
+      <div class="meter" style="--lit: 23">
+        <div class="meter-lights" aria-hidden="true"></div>
+        <p class="meter-goal"><b>$24,000</b> by December&nbsp;1</p>
+        <p class="meter-now"><b>$18,400</b> pledged</p>
+      </div>
+      <div class="pledge-words">
+        <h3 class="pledge-title">Seven lights to go</h3>
+        <p>Dear Wen,</p>
+        <p>We are allowed a hundred watts, which is about what an old light bulb used, and on a good day it reaches from the reservoir to the bus depot. Nobody here is paid, and we may not sell advertisements. The money comes from the people who listen.</p>
+        <p>Each light is $800, and 23 of the 30 are on. Sixteen gifts of $50 turn on one more. If money is tight, come and learn the desk instead.</p>
+        <p class="pledge-sign"><b>Marisol Tate</b> has the early show, and the keys</p>
+      </div>
+      <div class="pledge-bill">
+        <h4>Where it goes</h4>
+        <dl>
+          <div><dt>Tower rent, one year</dt> <dd>$9,600</dd></div>
+          <div><dt>Power and internet</dt> <dd>$4,200</dd></div>
+          <div><dt>Music licences</dt> <dd>$3,900</dd></div>
+          <div><dt>The desk, taken apart and mended</dt> <dd>$3,600</dd></div>
+          <div><dt>Insurance</dt> <dd>$2,700</dd></div>
+          <div><dt>Another year on the air</dt> <dd>$24,000</dd></div>
+        </dl>
+      </div>
+      <p class="pledge-foot"><span class="pledge-mark" aria-hidden="true"></span> <b>Pigeon Loft Radio</b> <span>98.3 FM, above the bike shop</span> <span>555-0134</span></p>
+    </div>
+  </article>
+  <p class="built">On paper it is one Letter sheet, with the meter down the side.</p>
+</section>
+
+<section class="parts" id="parts">
+  <div class="part-words">
+    <h2>Spare parts</h2>
+    <p>Caps in five colours, knobs at three turns and a screw are in <code>assets/</code>. These are the folders they go with.</p>
+  </div>
+  <dl class="shelf">
+    <div><dt><code>components/navigation</code></dt> <dd>The strip behind the page, for three groups of two to four places. The whole page goes in one element, <code>desk-page</code>, so that it can move.</dd></div>
+    <div><dt><code>components/schedule</code></dt> <dd>Anything that repeats by the week. Say which day a strip starts on and how many days it runs.</dd></div>
+    <div><dt><code>components/show-notes</code></dt> <dd>An hour or two in order: a show, a meeting, a service.</dd></div>
+    <div><dt><code>components/pledge-letter</code></dt> <dd>A letter that asks for something, with thirty lights to say how far along you are.</dd></div>
+  </dl>
+  <footer>
+    <p>Pigeon Loft Radio sends out on 98.3 FM from the room above the bike shop. Ring the bell twice, because somebody may be on the air.</p>
+  </footer>
+</section>
+</main>
+</body>
+</html>

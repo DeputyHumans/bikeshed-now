@@ -1,0 +1,39 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Hundred Watts's schedule on a page of its own: copy the section, with schedule.css. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Schedule</title>
+<link rel="stylesheet" href="../../_design/design.css">
+<link rel="stylesheet" href="schedule.css">
+<style>
+  body { box-sizing: border-box; margin: 0; padding: 32px; background: var(--color-surface); color: var(--color-on-surface); font: var(--type-body-md); }
+  h1, h2, h3 { text-wrap: balance; }
+  p { text-wrap: pretty; }
+  @media print { body { padding: 0; background: none; } }
+</style>
+</head>
+<body>
+<section class="air">
+  <div class="air-head">
+    <h3 class="air-title">On the air, from September 14</h3>
+  </div>
+  <ol class="air-days" aria-hidden="true"><li>Monday</li><li>Tuesday</li><li>Wednesday</li><li>Thursday</li><li>Friday</li><li>Saturday</li><li>Sunday</li></ol>
+  <ol class="air-shows">
+    <li class="show is-talk" style="--from: 1; --days: 5"><b>Morning Table</b> <time>Mon to Fri, 7&nbsp;to&nbsp;9&nbsp;am</time> <span>News, weather and whoever walks in, with Marisol and Gus</span> <em>Talk</em></li>
+    <li class="show is-music" style="--from: 6; --days: 2"><b>Slow Start</b> <time>Sat and Sun, 8&nbsp;to&nbsp;10&nbsp;am</time> <span>Nothing faster than a kettle, with Lorraine</span> <em>Music</em></li>
+    <li class="show is-talk" style="--from: 1; --days: 2"><b>Lunch Counter</b> <time>Mon and Tue, 12&nbsp;to&nbsp;1&nbsp;pm</time> <span>One cook, one dish, with Ray</span> <em>Talk</em></li>
+    <li class="show is-talk" style="--from: 3; --days: 1"><b>Repair Desk</b> <time>Wed, 12&nbsp;to&nbsp;1&nbsp;pm</time> <span>Bring it in, or call us</span> <em>Talk</em></li>
+    <li class="show is-talk" style="--from: 4; --days: 2"><b>School Hour</b> <time>Thu and Fri, 12&nbsp;to&nbsp;1&nbsp;pm</time> <span>Made by the ninth grade at Bell Street</span> <em>Talk</em></li>
+    <li class="show is-music" style="--from: 6; --days: 2"><b>Long Players</b> <time>Sat and Sun, 1&nbsp;to&nbsp;3&nbsp;pm</time> <span>Whole records, start to finish, with Winnie</span> <em>Music</em></li>
+    <li class="show is-live" style="--from: 1; --days: 1"><b>Council, Live</b> <time>Mon, 6&nbsp;to&nbsp;8&nbsp;pm</time> <span>The whole meeting</span> <em>Live</em></li>
+    <li class="show is-music" style="--from: 2; --days: 3"><b>Loud Kitchen</b> <time>Tue to Thu, 6&nbsp;to&nbsp;8&nbsp;pm</time> <span>Songs to do the dishes to, with Desmond</span> <em>Music</em></li>
+    <li class="show is-live" style="--from: 5; --days: 2"><b>From the Hall</b> <time>Fri and Sat, 8&nbsp;to&nbsp;10&nbsp;pm</time> <span>A band a night, one microphone</span> <em>Live</em></li>
+    <li class="show is-talk" style="--from: 7; --days: 1"><b>Read to Me</b> <time>Sun, 7&nbsp;to&nbsp;8&nbsp;pm</time> <span>One chapter, with Bea</span> <em>Talk</em></li>
+    <li class="show is-music" style="--from: 1; --days: 7"><b>Test Tone</b> <time>Every night, 11&nbsp;pm&nbsp;to&nbsp;7&nbsp;am</time> <span>Records picked by nobody, in the order they stand on the shelf</span> <em>Music</em></li>
+  </ol>
+</section>
+</body>
+</html>

@@ -1,0 +1,124 @@
+/* SPDX-License-Identifier: Apache-2.0
+   The layout of Hundred Watts's poster and nothing else: its cover, its parts and its foot. The components have stylesheets
+   of their own in components/. */
+
+:root { --desk-rows: 2; }
+html { scroll-behavior: smooth; scroll-padding-top: 16px; }
+body { margin: 0; overflow-x: clip; color: var(--color-on-surface); font: var(--type-body-md); -webkit-text-size-adjust: 100%; }
+h1, h2, h3 { margin: 0; text-wrap: balance; }
+p { margin: 0; text-wrap: pretty; }
+code { font: inherit; font-weight: 700; overflow-wrap: anywhere; }
+:focus-visible { outline: 3px solid var(--color-primary); outline-offset: 3px; }
+
+.button { display: inline-flex; align-items: center; flex: none; box-sizing: border-box; min-height: 48px; padding: 0 20px; border: 0; border-radius: var(--radius-md); background: var(--color-primary); color: var(--color-on-primary); font: var(--type-label-lg); text-decoration: none; cursor: pointer; }
+.button:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+
+/* The cover: the name printed on the desk's blank panel, and twelve channels under it that run off the foot of the page */
+.cover { position: relative; display: flex; flex-direction: column; box-sizing: border-box; min-height: 100vh; padding: 76px 56px 0; overflow: hidden; background: var(--gradient-brand); color: var(--color-on-band); }
+/* Two screws hold the panel down */
+.cover::before, .cover::after { content: ""; position: absolute; top: 10px; left: 10px; width: 34px; height: 34px; background: url("screw.webp") center / contain no-repeat; }
+.cover::after { right: 10px; left: auto; transform: rotate(52deg); }
+.cover h1 { margin-left: -0.03em; font: var(--type-display-lg); font-size: clamp(88px, 11.3vw, 191px); line-height: 1; letter-spacing: -0.018em; white-space: nowrap; }
+.cover-words { display: flex; align-items: center; justify-content: space-between; gap: var(--spacing-lg); margin-top: 18px; }
+.cover-words p { max-width: 32em; font: var(--type-body-lg); text-wrap: balance; }
+.cover .button { background: var(--color-desk); color: var(--color-on-desk); }
+.cover :focus-visible { outline-color: var(--color-on-band); }
+.cover-desk { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); flex: 1; min-height: 330px; margin: 22px -16px -34px; padding: 0; list-style: none; }
+.cover-desk li { position: relative; display: flex; flex-direction: column; align-items: center; padding-top: 8px; border-left: 1px solid rgb(17 26 25 / 0.34); box-shadow: inset 1px 0 0 rgb(255 255 255 / 0.26); }
+.cover-desk li:last-child { border-right: 1px solid rgb(17 26 25 / 0.34); }
+.cover-desk b { font: var(--type-label-sm); white-space: nowrap; }
+.cover-knob { width: 84px; height: 84px; margin-top: -2px; }
+.cover-slot { position: relative; isolation: isolate; flex: 1; width: 7px; margin: 6px 0 14px; border-radius: 4px; background: linear-gradient(90deg, #030606, #1b2523); box-shadow: 0 0 0 1px rgb(255 255 255 / 0.22); }
+.cover-slot::before { content: ""; position: absolute; z-index: -1; inset: 6px -24px; background: repeating-linear-gradient(rgb(17 26 25 / 0.55) 0 2px, transparent 2px 22px); clip-path: polygon(0 0, 10px 0, 10px 100%, 0 100%, 0 0, 100% 0, 100% 100%, calc(100% - 10px) 100%, calc(100% - 10px) 0, 100% 0); }
+.cover-slot img { position: absolute; left: 50%; top: clamp(50px, calc(var(--at) * (100% - 60px) + 30px), calc(100% - 30px)); width: 108px; max-width: none; transform: translate(-50%, -45%); }
+
+/* A part: the words, then the piece */
+.part, .parts { box-sizing: border-box; padding: clamp(64px, 8vw, 112px) max(24px, calc(50% - 560px)); background: var(--color-surface); }
+.part.tinted { background: var(--color-surface-variant); }
+:is(.part, .parts) h2 { font: var(--type-display-md); letter-spacing: var(--tracking-display-md); }
+/* A section is labelled the way the desk is: its name on the left, and what it does beside it */
+.part-words { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: var(--spacing-xl); align-items: start; }
+.part-words > p { max-width: 36em; padding-top: 6px; }
+:is(.part, .parts) > .part-words + * { margin-top: var(--spacing-xl); }
+.part .built { color: var(--color-on-surface-variant); font: var(--type-body-sm); }
+.part > .built { max-width: none; margin-top: var(--spacing-lg); }
+.part > .actions { margin-top: var(--spacing-lg); }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; }
+/* The page pushed down, at the size it really is: the strip, and the top of the page with its name */
+.push { margin: 0; }
+.push-window { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 var(--spacing-lg); box-sizing: border-box; height: 432px; padding: 20px 56px 0 32px; overflow: hidden; border-radius: var(--radius-md); background: var(--color-desk); color: var(--color-on-desk); print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.still-channel { position: relative; display: grid; grid-template-rows: 48px 70px 70px; align-items: center; justify-items: start; height: 188px; padding-left: 72px; font: var(--type-body-lg); }
+.still-channel b { font: var(--type-headline-md); letter-spacing: var(--tracking-headline-md); white-space: nowrap; }
+.still-channel .is-picked { align-self: stretch; justify-self: stretch; display: flex; align-items: center; margin-left: -14px; padding: 0 14px; border-radius: 6px; background: var(--color-on-desk); color: var(--color-desk); }
+.still-slot { position: absolute; inset: 48px auto 0 22px; width: 7px; border-radius: 4px; background: #020404; box-shadow: 0 0 0 1px #3a4a47; }
+.still-slot::before { content: ""; position: absolute; inset: 8px -20px; background: repeating-linear-gradient(#66797500 0 10px, #667975 10px 11.5px, #66797500 11.5px 18px); clip-path: polygon(0 0, 9px 0, 9px 100%, 0 100%, 0 0, 100% 0, 100% 100%, calc(100% - 9px) 100%, calc(100% - 9px) 0, 100% 0); }
+.still-slot img { position: absolute; left: 50%; top: calc((var(--at) + 0.5) / 2 * 100%); width: 88px; max-width: none; transform: translate(-50%, -45%); }
+.push-tab { position: absolute; top: 18px; right: 24px; display: flex; align-items: center; height: 44px; padding: 0 18px; border-radius: 6px; background: var(--color-on-desk); color: var(--color-desk); font: var(--type-label-lg); }
+.push-page { position: absolute; inset: 236px 0 0; padding: 60px 56px 0; border-radius: 28px 28px 0 0; background: var(--gradient-brand); color: var(--color-on-band); }
+/* The two t's share one crossbar, as they would in a ligature; every other pair stands clear */
+.tied { letter-spacing: -0.05em; }
+.push-page b { display: block; margin-left: -0.03em; font: var(--type-display-lg); font-size: clamp(88px, 11.3vw, 123px); line-height: 1; letter-spacing: -0.018em; white-space: nowrap; }
+.push figcaption { max-width: 40em; margin-top: var(--spacing-md); text-wrap: pretty; }
+
+/* Spare parts: a list on the desk's paint, its lines scored like the ones between channels, and the foot of the page under it */
+.parts { padding-bottom: 48px; background: var(--gradient-brand); color: var(--color-on-band); print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.parts :focus-visible { outline-color: var(--color-on-band); }
+.shelf { margin: 0; }
+.shelf div { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 2px var(--spacing-xl); padding: 14px 0; border-top: 1px solid rgb(17 26 25 / 0.34); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.26); break-inside: avoid; }
+.shelf dt { font: var(--type-title-md); }
+.shelf dd { max-width: 36em; margin: 0; text-wrap: balance; }
+.parts footer { margin-top: var(--spacing-xl); }
+.parts footer p { max-width: 44em; font: var(--type-body-sm); }
+
+@media (max-width: 1023px) { .cover-desk { grid-template-columns: repeat(8, minmax(0, 1fr)); } .cover-desk li:nth-child(-n + 3), .cover-desk li:nth-child(9) { display: none; } }
+@media (max-width: 899px) {
+  :is(.part, .parts) h2 { font: var(--type-display-sm); letter-spacing: var(--tracking-display-sm); }
+  .push-window { padding: 20px 20px 0 12px; gap: 0 12px; }
+  .still-channel { font: var(--type-body-md); }
+  .push-window { padding-top: 66px; height: 440px; }
+  .push-page { top: 282px; padding: 48px 32px 0; }
+  .push-page b { font-size: 11.6vw; }
+  .part-words, .shelf div { grid-template-columns: minmax(0, 1fr); gap: var(--spacing-md); }
+  .shelf div { gap: 2px; }
+  .part-words > p { padding-top: 0; }
+}
+/* Upright: the name on two lines, and four channels. A sheet of paper is as narrow and keeps its eight */
+@media screen and (max-width: 700px) { .cover-desk li:nth-child(-n + 4), .cover-desk li:nth-child(n + 8):nth-child(-n + 11) { display: none; } }
+@media (max-width: 700px) {
+  .cover { padding: 84px 20px 0; }
+  .cover h1 { font-size: min(23vw, 150px); line-height: 0.92; white-space: normal; }
+  .cover-words { flex-direction: column; align-items: flex-start; gap: 18px; margin-top: 16px; }
+  .cover-words p { font: var(--type-body-md); }
+  .cover-desk { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-inline: -6px; }
+  .cover::before, .cover::after { display: none; }
+  .part, .parts { padding-inline: 16px; }
+  /* The strip as it is on a phone: the groups one under another, two places to a row, each headed by a short fader */
+  .push-window { display: block; height: 488px; padding: 66px 16px 0; }
+  .still-channel { grid-template: 44px 44px / repeat(2, minmax(0, 1fr)); height: auto; gap: 0 14px; margin-bottom: 10px; padding: 0; }
+  .still-channel b { grid-column: 1 / -1; align-self: stretch; justify-self: stretch; display: flex; align-items: center; padding-left: 32px; border-bottom: 1px solid #3a4a47; font: var(--type-title-md); letter-spacing: normal; }
+  .still-channel .is-picked { margin: 0 -10px; padding: 0 10px; }
+  .still-slot { inset: 2px auto auto 10px; width: 5px; height: 40px; }
+  .still-slot::before { content: none; }
+  .still-slot img { top: 50%; width: 34px; transform: translate(-50%, -48%); }
+  .push-page { top: 370px; padding: 32px 20px 0; border-radius: 22px 22px 0 0; }
+  .push-page b { font-size: 11vw; }
+  .push-faders { display: none; }
+}
+/* By night the notes are lighter than the wall they are pinned to */
+@media (prefers-color-scheme: dark) { #notes { background: color-mix(in srgb, var(--color-surface) 60%, #000); } }
+@media (prefers-color-scheme: dark) { .cover-desk img { filter: brightness(0.88); } .shelf div { border-color: rgb(8 14 13 / 0.5); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.1); } .cover-desk li { border-color: rgb(8 14 13 / 0.5); box-shadow: inset 1px 0 0 rgb(255 255 255 / 0.1); } .cover-slot::before { background: repeating-linear-gradient(rgb(241 247 245 / 0.45) 0 2px, transparent 2px 22px); } .cover .button { background: var(--color-on-band); color: var(--color-desk); } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+@media print {
+  html:has(.desk-menu), body { background: var(--color-surface); }
+  .cover { min-height: 5.4in; padding: 32px 24px 0; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .cover h1 { font-size: 0.95in; }
+  .cover-desk { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+  .cover-desk li:nth-child(-n + 3), .cover-desk li:nth-child(9) { display: none; }
+  .part { padding-block: 16px; }
+  .part > .built { margin-top: var(--spacing-sm); }
+  .part-words { break-after: avoid; break-inside: avoid; }
+  :is(.part, .parts) > .part-words + * { margin-top: var(--spacing-md); }
+  #notes { break-before: page; }
+  .push, .parts { break-inside: avoid; }
+  .button { display: none; }
+}
