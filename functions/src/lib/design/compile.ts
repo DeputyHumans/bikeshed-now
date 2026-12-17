@@ -312,7 +312,8 @@ export async function compileDesign(input: DesignInput): Promise<CompiledDesign>
   const css = designCss(vocabulary, fonts, libDeclarations);
   const output = [
     { rel: DESIGN_CSS, data: Buffer.from(css, "utf8") },
-    ...fonts.map((f): NextFile => {
+    // Two faces may share one file, which is written once: a version that lists a path twice is refused whole when it is read.
+    ...fonts.filter((f, i) => fonts.findIndex((g) => g.file === f.file) === i).map((f): NextFile => {
       const file = input.files.get(f.source);
       const rel = `${DESIGN_DIR}/fonts/${f.file}`;
       return Buffer.isBuffer(file) ? { rel, data: file } : { rel, size: file?.size ?? 0, sha256: file?.sha256 ?? "" };

@@ -267,6 +267,15 @@ test("a shipped face may be scaled with size-adjust, a percentage from 50% to 20
   }
 });
 
+test("a font file two faces share is written once, and both faces are kept", async () => {
+  // A version that lists a path twice is refused whole when it is read, so nothing of the design would open.
+  const face = (family) => `@font-face { font-family: "${family}"; src: url("AcmeSans-Regular.woff2") format("woff2"); }\n`;
+  const c = await compileDesign({ source: acmeSource, files: acmeFiles({ "fonts/fonts.css": face("Acme Sans") + face("Acme Display") }) });
+  assert.deepEqual(c.output.map((o) => o.rel), [DESIGN_CSS, "_design/fonts/AcmeSans-Regular.woff2"]);
+  assert.match(c.css, /@font-face \{[^}]*font-family: "Acme Sans";/);
+  assert.match(c.css, /@font-face \{[^}]*font-family: "Acme Display";/);
+});
+
 test("a family named but not shipped is a warning; shipped or installed is not", async () => {
   const named = minimal('colors:\n  primary: "#000000"\ntypography:\n  body-md:\n    fontFamily: Inter\n    fontSize: 16px');
   const missing = await compile(named);

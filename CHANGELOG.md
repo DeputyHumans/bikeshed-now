@@ -32,6 +32,8 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 
 - **Cut Beet and Vitrine speak for themselves in their samples.** Both quoted a happy customer who does not exist.
 
+- **A design whose `fonts.css` uses one font file for two faces opens.** Its file was listed twice in the version, and a version that lists a file twice is refused whole when it is read, so every page of the design answered 404. The file is now written once and both faces are kept.
+
 ## 0.57.0 — 2026-12-15
 
 ### Added
