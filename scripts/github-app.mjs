@@ -20,8 +20,12 @@ const PLACEHOLDER_REDIRECT = "http://127.0.0.1:<port>/done";
  * pull requests, reports a status, and reads repository metadata. It is never
  * given `workflows`, which would let a synced document change CI, nor
  * `administration`, which would let it change a repository's settings.
+ *
+ * Private unless asked: only the account it is registered under can install
+ * it. `isPublic` lets any account on GitHub install it, for a deployment
+ * anybody can sign up to (ADR 0054).
  */
-export function buildManifest({ origin, name, redirectUrl = PLACEHOLDER_REDIRECT }) {
+export function buildManifest({ origin, name, redirectUrl = PLACEHOLDER_REDIRECT, isPublic = false }) {
   let base;
   try { base = new URL(origin); } catch { throw new Error("origin must be an absolute URL such as https://example.com"); }
   if (!/^https?:$/.test(base.protocol)) throw new Error("origin must be an http or https URL");
@@ -35,7 +39,7 @@ export function buildManifest({ origin, name, redirectUrl = PLACEHOLDER_REDIRECT
     // GitHub documents that request_oauth_on_install makes setup_url unavailable, so neither it nor
     // setup_on_update is set: the connect flow proves the installation through the user authorisation.
     request_oauth_on_install: true,
-    public: false,
+    public: isPublic,
     default_permissions: { contents: "write", pull_requests: "write", statuses: "write", metadata: "read" },
     // `installation` and `installation_repositories` are absent on purpose: every GitHub App is sent them
     // whatever it subscribes to, they are not selectable, and listing them risks a rejected manifest.
@@ -116,7 +120,7 @@ const minutes = (ms) => (ms >= 60_000 ? `${Math.round(ms / 60_000)} minutes` : `
  * read the form, or finish the flow, through it. And it stops after `timeoutMs`, so a run nobody finishes
  * does not leave a port open on the operator's machine.
  */
-export function register({ origin, name, org, store, convertCode = convert, timeoutMs = REGISTRATION_TIMEOUT_MS, onListening = printAddress }) {
+export function register({ origin, name, org, isPublic = false, store, convertCode = convert, timeoutMs = REGISTRATION_TIMEOUT_MS, onListening = printAddress }) {
   const state = newState();
   return new Promise((resolve, reject) => {
     let manifest;
@@ -161,7 +165,7 @@ export function register({ origin, name, org, store, convertCode = convert, time
     server.listen(0, "127.0.0.1", () => {
       const { port } = server.address();
       self = `127.0.0.1:${port}`;
-      manifest = buildManifest({ origin, name, redirectUrl: `http://${self}/done` });
+      manifest = buildManifest({ origin, name, redirectUrl: `http://${self}/done`, isPublic });
       timer = setTimeout(() => {
         server.closeAllConnections();
         stop(reject, new Error(`No answer from GitHub within ${minutes(timeoutMs)}, so the local page has stopped and nothing was stored. ` +
@@ -176,6 +180,9 @@ function printAddress(url, timeoutMs) {
   console.log(`Open this address in a browser signed in to GitHub:\n\n  ${url}\n\nIt stops by itself after ${minutes(timeoutMs)}.\n`);
 }
 
+/** Said before anything is registered: GitHub lets a public App go private only while no other account has it. */
+const PUBLIC_NOTE = "Any account on GitHub will be able to install this App. It can't be made private again once another account has installed it.";
+
 function defaultName(origin) {
   return `Bikeshed ${new URL(origin).host}`.slice(0, 34);
 }
@@ -183,12 +190,13 @@ function defaultName(origin) {
 async function main() {
   const { values } = parse({
     account: { type: "string" }, project: { type: "string" }, origin: { type: "string" }, name: { type: "string" }, org: { type: "string" },
-    "dry-run": { type: "boolean", default: false },
+    public: { type: "boolean", default: false }, "dry-run": { type: "boolean", default: false },
   }, {
     allowPositionals: false,
-    usage: "github-app.mjs --dry-run [--origin <url>] [--org <login>] [--name <app name>]\n" +
-      "github-app.mjs --account <email> --project <id> [--origin <url>] [--org <login>] [--name <app name>]\n\n" +
-      "Registers this deployment's own GitHub App through GitHub's manifest flow and stores its private key, webhook secret and client secret as new versions of GITHUB_APP_PRIVATE_KEY, GITHUB_WEBHOOK_SECRET and GITHUB_CLIENT_SECRET. Prints the three BIKESHED_GITHUB_* lines; writes no file.",
+    usage: "github-app.mjs --dry-run [--origin <url>] [--org <login>] [--name <app name>] [--public]\n" +
+      "github-app.mjs --account <email> --project <id> [--origin <url>] [--org <login>] [--name <app name>] [--public]\n\n" +
+      "Registers this deployment's own GitHub App through GitHub's manifest flow and stores its private key, webhook secret and client secret as new versions of GITHUB_APP_PRIVATE_KEY, GITHUB_WEBHOOK_SECRET and GITHUB_CLIENT_SECRET. Prints the three BIKESHED_GITHUB_* lines; writes no file.\n\n" +
+      "The App is private, so only the account it is registered under can install it. --public lets any account on GitHub install it.",
   });
   const dry = values["dry-run"];
   if (!dry && (!values.account || !values.project)) fail("a real run requires --account and --project (use --dry-run to preview)");
@@ -198,13 +206,15 @@ async function main() {
   if (dry) {
     console.log(`GitHub page the operator opens: ${newAppUrl(values.org)}`);
     console.log("It is reached through a one-shot form served on 127.0.0.1 during a real run.\n");
-    console.log(JSON.stringify(buildManifest({ origin, name }), null, 2));
+    console.log(JSON.stringify(buildManifest({ origin, name, isPublic: values.public }), null, 2));
+    if (values.public) console.log(`\n${PUBLIC_NOTE}`);
     console.log("\nA real run then reads the redirect's code, exchanges it once at POST /app-manifests/{code}/conversions, and writes three secret versions.");
     return;
   }
   const project = getProjectId(values.project);
   const write = (secret, value) => addSecretVersion(secret, value, { project, account: values.account });
-  const app = await register({ origin, name, org: values.org, store: (registered) => storeSecrets(registered, write) });
+  if (values.public) console.log(`${PUBLIC_NOTE}\n`);
+  const app = await register({ origin, name, org: values.org, isPublic: values.public, store: (registered) => storeSecrets(registered, write) });
   console.log("The App is registered and its three secrets are stored. Put these in functions/.env and in CI's PRODUCTION_FUNCTIONS_ENV:\n");
   console.log(`BIKESHED_GITHUB_APP_ID=${app.id}`);
   console.log(`BIKESHED_GITHUB_CLIENT_ID=${app.clientId}`);

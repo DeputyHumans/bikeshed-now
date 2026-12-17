@@ -10,6 +10,10 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 
 ## Unreleased
 
+### Added
+
+- **A deployment open to anybody can register a GitHub App anybody can install.** `scripts/github-app.mjs --public` asks GitHub for one. Private stays the default, so a company's own deployment connects only its own repositories. A public App can't be made private again once another account has installed it, and the script says so first.
+
 ### Changed
 
 - **Removing a folder's documents a few at a time on GitHub now pauses it too.** The safeguard weighed each push alone, so small pushes one after another could put a whole folder in the Trash without asking: 59 of 60 documents in a trial. It now adds up what GitHub removed over a day, and pauses the folder when that passes five documents and a fifth of what it held. **GitHub…** says how many had already gone, and **Put them in the Trash** starts the count again.

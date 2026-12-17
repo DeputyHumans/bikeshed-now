@@ -26,6 +26,34 @@ test("the manifest names the permissions, events and URLs, and nothing more", ()
   assert.equal(m.public, false);
 });
 
+test("the App is private unless --public asks for one anybody can install, and only `public` differs", () => {
+  const closed = buildManifest({ origin, name: "x" });
+  const open = buildManifest({ origin, name: "x", isPublic: true });
+  assert.deepEqual([closed.public, open.public], [false, true]);
+  assert.deepEqual({ ...open, public: false }, closed, "no other permission, event or address");
+  const dry = (...more) => spawnSync(process.execPath, [script, "--dry-run", "--origin", origin, ...more], { encoding: "utf8", env: { PATH: process.env.PATH, HOME: "/nonexistent" } });
+  assert.match(dry().stdout, /"public": false/);
+  assert.doesNotMatch(dry().stdout, /can't be made private again/);
+  const asked = dry("--public");
+  assert.equal(asked.status, 0, asked.stderr);
+  assert.match(asked.stdout, /"public": true/);
+  assert.match(asked.stdout, /can't be made private again once another account has installed it/, "said before anything is registered");
+});
+
+test("a real run registers the App as it was asked to: --public reaches the form GitHub is sent", async () => {
+  for (const isPublic of [false, true]) {
+    let page;
+    const done = register({ origin, name: "x", isPublic, store: () => {}, convertCode: async () => ({ id: 1, client_id: "c", slug: "s" }), onListening: (url) => { page = url; } });
+    while (page === undefined) await new Promise((r) => setTimeout(r, 5));
+    const html = await (await fetch(page)).text();
+    // Finished before anything is asserted, so a failure leaves no page of the script's open.
+    const state = /state=([^"&]+)"/.exec(html)[1];
+    await (await fetch(`${page}done?code=k&state=${state}`)).text();
+    await done;
+    assert.ok(html.includes(`&quot;public&quot;:${isPublic}`), `public: ${isPublic}`);
+  }
+});
+
 test("the manifest never asks for workflows or administration", () => {
   const text = JSON.stringify(buildManifest({ origin, name: "x" }));
   assert.ok(!text.includes("workflows"));
