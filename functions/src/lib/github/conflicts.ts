@@ -15,6 +15,7 @@
  */
 
 import { isGitSha } from "./gitsha";
+import { inert } from "./message";
 
 /** The item record's `pr`: the pull request a conflict is carried in. */
 export interface PullRecord {
@@ -221,13 +222,14 @@ function trimmed(s: string): string {
 /**
  * A stem as one part of a git ref, every rule git's `check-ref-format` has
  * for one met: NFC; each control character, space, `/`, `~ ^ : ? * [ \`,
- * `]` and `@{` a hyphen; runs of hyphens one; `..` a single dot; no leading
+ * `]` and `@{` a hyphen, and an `@` or a `#` a merge commit naming the
+ * branch would mention or link by; runs of hyphens one; `..` a single dot; no leading
  * or trailing `-` or `.`, nor a trailing `.lock`; at most 100 bytes, never
  * cut inside a character. Nothing left, or `@` alone, is `document`.
  */
 export function refSafe(stem: string): string {
   let s = String(stem ?? "").normalize("NFC");
-  s = s.replace(/[\p{Cc} /~^:?*[\\\]]/gu, "-").replace(/@\{/g, "-");
+  s = s.replace(/[\p{Cc} /~^:?*[\\\]]/gu, "-").replace(/@\{/g, "-").replace(/(?<![A-Za-z0-9])@|#(?=\d)/g, "-");
   s = s.replace(/-{2,}/g, "-");
   while (s.includes("..")) s = s.replace(/\.\.+/g, ".");
   s = trimmed(s);
@@ -247,18 +249,22 @@ export function branchName(stem: string, taken: ReadonlySet<string>): string | n
   return null;
 }
 
-/** A pull request's title: Bikeshed's copy of the file, `docs: ` before it where the branch writes conventional subjects. Plain text on GitHub. */
+/**
+ * A pull request's title: Bikeshed's copy of the file, `docs: ` before it where the branch writes conventional subjects. Plain text on
+ * GitHub, and a commit's subject once it is squashed, so it is made `inert` (message.ts) as a commit's is.
+ */
 export function pullTitle(fileName: string, conventional: boolean): string {
-  return `${conventional ? "docs: " : ""}Bikeshed's copy of ${fileName}`;
+  return inert(`${conventional ? "docs: " : ""}Bikeshed's copy of ${fileName}`);
 }
 
 /**
  * A name as a Markdown code span, so GitHub reads it as itself: never a mention (`@octocat-notes.md`), a link (`[x](y).md`) or
  * anything else, whatever a file or a branch is called. The fence is a run of backticks longer than any in the name, and a name that
  * starts or ends with a backtick, or starts and ends with a space, gets a space inside the fence at each end, which a reader drops
- * (CommonMark 6.1).
+ * (CommonMark 6.1). A squash merge may write the body as a commit, which is not Markdown, so the name is made `inert` as well.
  */
-export function codeSpan(name: string): string {
+export function codeSpan(raw: string): string {
+  const name = inert(raw);
   const longest = Math.max(0, ...(name.match(/`+/g) ?? []).map((run) => run.length));
   const fence = "`".repeat(longest + 1);
   const pad = name.startsWith("`") || name.endsWith("`") || (name.startsWith(" ") && name.endsWith(" ") && name.trim() !== "") ? " " : "";

@@ -57,11 +57,31 @@ function capped(text: string, max: number): string {
   return chars.length <= max ? text : `${chars.slice(0, max - 1).join("")}…`;
 }
 
+/** Breaks what it follows, and shows as nothing. */
+const BREAK = "\u200b";
+/**
+ * What GitHub, and the builds that read its commits, act on, each up to where a break undoes it: an issue or a pull request by number
+ * (`#12`, `owner/repo#12`), by `GH-12` or by its address, which a word like "Closes" before it closes; `@name`, unless it is inside an
+ * address; and every spelling that skips a check, `[skip ci]`, `[ci skip]`, `[no ci]`, another service's `[skip …]`, `skip-checks:`
+ * and `***NO_CI***`.
+ */
+const ACTS = /#(?=\d)|\bGH-(?=\d)|:\/\/\S*?\/(?:issues|pulls?|discussions)\/(?=\d)|(?<![A-Za-z0-9])@(?=[A-Za-z0-9])|\[(?!\u200b)(?=[^\][\r\n]*\bskip\b[^\][\r\n]*\]|\s*no[ -]ci\s*\])|skip-(?=checks)|\*\*\*(?=NO_CI)/gi;
+
+/**
+ * Words people wrote, for a commit or a pull request, so that they are only words there. Anyone who can edit a document writes its
+ * note and its names, and needs no access to the repository for it, so none of them may close its issues, notify anybody or skip its
+ * checks. Nothing is taken out: a character that shows as nothing goes inside each, and any other text is as it was.
+ */
+export function inert(text: string): string {
+  return text.replace(ACTS, (found) => found + BREAK);
+}
+
 /**
  * The subject: the note of one document's update; otherwise one change says
  * what it is, `Add`, `Update`, `Remove` or `Move <old> to <new>`, and several
  * say how many files and where. `docs: ` goes in front on a branch that
- * writes conventional subjects, and the whole is at most 72 characters.
+ * writes conventional subjects, and the whole, made `inert`, is at most 72
+ * characters.
  */
 export function commitSubject(input: MessageInput): string {
   let subject: string;
@@ -70,8 +90,8 @@ export function commitSubject(input: MessageInput): string {
   else if (input.changes.length === 1) {
     const c = input.changes[0];
     subject = c.kind === "move" ? `Move ${shownName(c.from ?? "")} to ${shownName(c.path)}` : `${VERB[c.kind]} ${shownName(c.path)}`;
-  } else subject = `Update ${input.changes.length} files in ${input.where}`;
-  return capped(input.prefix ? `docs: ${subject}` : subject, SUBJECT_MAX);
+  } else subject = `Update ${input.changes.length} files in ${shownName(input.where)}`;
+  return capped(inert(input.prefix ? `docs: ${subject}` : subject), SUBJECT_MAX);
 }
 
 /**
@@ -82,7 +102,7 @@ export function commitSubject(input: MessageInput): string {
 export function commitMessage(input: MessageInput): string {
   const lines = [...input.docs]
     .sort((a, b) => byString(a.path, b.path))
-    .map((d) => `- ${shownName(d.path)}: ${d.what}${d.addedTo !== undefined ? ` (added to ${shownName(d.addedTo)} by ${d.by})` : ` by ${d.by}`}`);
+    .map((d) => inert(`- ${shownName(d.path)}: ${shownName(d.what)}${d.addedTo !== undefined ? ` (added to ${shownName(d.addedTo)} by ${d.by})` : ` by ${d.by}`}`));
   return lines.length > 0 ? `${commitSubject(input)}\n\n${lines.join("\n")}` : commitSubject(input);
 }
 

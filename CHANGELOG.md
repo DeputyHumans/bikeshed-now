@@ -14,6 +14,10 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 
 - **Removing a folder's documents a few at a time on GitHub now pauses it too.** The safeguard weighed each push alone, so small pushes one after another could put a whole folder in the Trash without asking: 59 of 60 documents in a trial. It now adds up what GitHub removed over a day, and pauses the folder when that passes five documents and a fifth of what it held. **GitHub…** says how many had already gone, and **Put them in the Trash** starts the count again.
 
+### Security
+
+- **What people write in Bikeshed can no longer act on a connected repository.** A version's note is the subject of its commit, and file, folder and people's names are in its words, so anyone who could edit a document could close an issue with "Closes #12", mention somebody or skip the repository's checks with "[skip ci]", with no access to the repository at all. Those now read the same and do nothing, in commits and in the pull requests Bikeshed opens. A line break in a file's old path can no longer add a line of its own to a commit, such as a co-author.
+
 ## 0.58.0 — 2026-12-17
 
 ### Added

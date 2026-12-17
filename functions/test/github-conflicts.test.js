@@ -143,10 +143,10 @@ test("a taken pull request of a directory says the folder there differs: merging
 test("a file or a branch named in the pull request's Markdown is a code span: no mention, no link, and a backtick in it never ends the span (CommonMark 6.1)", () => {
   const { pullBody, closingComment, codeSpan } = lib();
   // A name GitHub would read as a mention, or as a link, says only itself.
-  assert.match(pullBody({ fileName: "@octocat-notes.md", branch: "main", kind: "changed", draft: false }), /^`@octocat-notes\.md` changed in Bikeshed/);
-  assert.equal(closingComment("@octocat-notes.md", "trash", "main"), "Bikeshed closed this: `@octocat-notes.md` is in the Trash in Bikeshed.");
+  assert.match(pullBody({ fileName: "@octocat-notes.md", branch: "main", kind: "changed", draft: false }), /^`@\u200boctocat-notes\.md` changed in Bikeshed/);
+  assert.equal(closingComment("@octocat-notes.md", "trash", "main"), "Bikeshed closed this: `@\u200boctocat-notes.md` is in the Trash in Bikeshed.");
   assert.match(pullBody({ fileName: "[x](y).md", branch: "main", kind: "taken", draft: false }), /^`\[x\]\(y\)\.md` is new in Bikeshed/);
-  assert.equal(closingComment("[x](y).md", "stopped", "release/@team"), "Bikeshed closed this: `[x](y).md` no longer syncs with `release/@team`.");
+  assert.equal(closingComment("[x](y).md", "stopped", "release/@team"), "Bikeshed closed this: `[x](y).md` no longer syncs with `release/@\u200bteam`.");
   // A backtick inside: a longer fence than any run in the name; at either end, a space inside the fence too, which a reader drops.
   assert.equal(codeSpan("a`b.md"), "``a`b.md``");
   assert.equal(codeSpan("a``b.md"), "```a``b.md```");
@@ -156,8 +156,20 @@ test("a file or a branch named in the pull request's Markdown is a code span: no
   // A name that starts and ends with a space keeps both: a reader drops one of each, so one more goes on.
   assert.equal(codeSpan(" a.md "), "`  a.md  `");
   assert.equal(closingComment("a`b.md", "stopped", "main"), "Bikeshed closed this: ``a`b.md`` no longer syncs with `main`.");
-  // Titles are plain text on GitHub, and stay as they were.
-  assert.equal(lib().pullTitle("@octocat-notes.md", false), "Bikeshed's copy of @octocat-notes.md");
+});
+
+test("a squash merge writes the pull request's title and body as a commit, where a code span is nothing: neither closes an issue, mentions anybody or skips a check", () => {
+  const { pullTitle, pullBody, branchName } = lib();
+  for (const fileName of ["Closes #12.md", "fixes GH-12.md", "@octocat.md", "Plan [skip ci].md"]) {
+    for (const text of [pullTitle(fileName, false), pullTitle(fileName, true), ...["changed", "taken"].map((kind) => pullBody({ fileName, branch: "main", kind, draft: true, folder: fileName }))]) {
+      assert.doesNotMatch(text, /#\d|\bGH-\d|(?:^|[^A-Za-z0-9])@[A-Za-z0-9]|\[skip ci\]/i, text);
+      assert.ok(text.replaceAll("\u200b", "").includes(fileName), "and every word of the name is there");
+    }
+  }
+  // A merge commit's subject names the branch, where nothing invisible belongs: the mark goes.
+  assert.equal(branchName("Closes #12", new Set()), "bikeshed/Closes-12");
+  assert.equal(branchName("@octocat notes", new Set()), "bikeshed/octocat-notes");
+  assert.equal(branchName("C# notes", new Set()), "bikeshed/C#-notes");
 });
 
 test("a record's pr is read as written, anything else dropped; one seen closed is no longer carried", () => {

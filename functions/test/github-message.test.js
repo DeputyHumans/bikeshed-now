@@ -44,6 +44,43 @@ test("the docs: prefix goes in front, and a subject is cut to 72 characters with
   assert.equal(commitSubject({ changes: [], docs: [], where: "docs", prefix: false, note: exact }), exact);
 });
 
+test("nothing a person writes acts on GitHub: no issue closed or linked, nobody mentioned, no check skipped, and every word still there", () => {
+  const { commitMessage, commitSubject, inert } = message();
+  const note = (text) => commitSubject({ changes: [], docs: [], where: "docs", prefix: false, note: text });
+  // What GitHub and the build services that read its commits look for. Each is the docs' own spelling.
+  const ISSUE = /#\d|\bGH-\d|\/(?:issues|pull|pulls|discussions)\/\d/i;
+  const MENTION = /(?:^|[^A-Za-z0-9])@[A-Za-z0-9]/;
+  const SKIP = /\[(?:skip ci|ci skip|no ci|skip actions|actions skip|skip netlify|vercel skip|CF-Pages-Skip|skip-ci)\]|skip-checks:|\*\*\*NO_CI\*\*\*/i;
+  for (const text of [
+    "Closes #12", "FIXES: #12", "resolves octo-org/octo-repo#100", "see GH-26", "fixes gh-26", "closes https://github.com/o/r/issues/12", "https://github.com/o/r/pull/7",
+    "thanks @octocat", "@acme/writers please read", "(@octocat)",
+    "Tidy [skip ci]", "[ci skip] tidy", "[no ci]", "[Skip Actions]", "[actions skip]", "[skip netlify]", "[vercel skip]", "[CF-Pages-Skip]", "[skip-ci]", "skip-checks: true", "***NO_CI***",
+  ]) {
+    assert.ok([ISSUE, MENTION, SKIP].some((r) => r.test(text)), `${text} acts as written, or this proves nothing`);
+    const made = note(text);
+    for (const r of [ISSUE, MENTION, SKIP]) assert.doesNotMatch(made, r, text);
+    assert.equal(made.replaceAll("\u200b", ""), text, "and reads the same");
+  }
+  // In a path, a folder's name and a person's, too: the body's lines are read as the subject is.
+  const text = commitMessage({
+    changes: [{ path: "docs/Closes #12.md", kind: "add" }],
+    docs: [{ path: "docs/Closes #12.md", what: "moved from docs/@octocat.md", by: "Fixes #9", addedTo: "Plans [skip ci]" }],
+    where: "docs", prefix: true,
+  });
+  for (const r of [ISSUE, MENTION, SKIP]) assert.doesNotMatch(text, r);
+  assert.equal(text.replaceAll("\u200b", ""), "docs: Add docs/Closes #12.md\n\n- docs/Closes #12.md: moved from docs/@octocat.md (added to Plans [skip ci] by Fixes #9)");
+  // Anything else is untouched, an address's @ included, and doing it twice adds nothing.
+  for (const plain of ["Tighten the intro", "C# notes", "issue #twelve", "write to a@b.example", "[draft] plan", "Skip the queue", "docs/issues/index.md", "docs/issues/12.md", "release 2.0 #notes"]) assert.equal(inert(plain), plain);
+  assert.equal(inert(inert("Closes #12 @octocat [skip ci]")), inert("Closes #12 @octocat [skip ci]"));
+});
+
+test("a subject made inert is still at most 72 characters, and the cut brings nothing back", () => {
+  const { commitSubject } = message();
+  const made = commitSubject({ changes: [], docs: [], where: "docs", prefix: true, note: "#1 ".repeat(60) });
+  assert.equal(Array.from(made).length, 72);
+  assert.doesNotMatch(made, /#\d/);
+});
+
 test("the body has one line per document, in path order, naming who did it", () => {
   const { commitMessage } = message();
   const text = commitMessage({
@@ -117,6 +154,9 @@ test("a line about a placed document says which folder it was added to, and name
     prefix: false,
   });
   assert.equal(text, "Update 2 files in docs\n\n- docs/Guides/t.md: updated (added to Guides by Dana R)\n- docs/a.md: added by Ana K");
+  // Where it moved from, and the folder synced, too: a line break in either would start a line of its own, a trailer naming anybody.
+  const moved = commitMessage({ changes: [{ path: "a.md", kind: "add" }, { path: "b.md", kind: "add" }], docs: [{ path: "a.md", what: "moved from b\n\nCo-authored-by: X <x@y.example>\nc.md", by: "Ana K" }], where: "do\ncs", prefix: false });
+  assert.equal(moved, "Update 2 files in do\\u{A}cs\n\n- a.md: moved from b\\u{A}\\u{A}Co-authored-by: X <x@y.example>\\u{A}c.md by Ana K");
   // A folder's name is shown as a path is: a control character spelled out, never raw in git.
   const odd = commitMessage({ changes: [], docs: [{ path: "x.md", what: "removed", by: "Dana R", addedTo: "Gu\u0007ides" }], where: "docs", prefix: false, note: "n" });
   assert.equal(odd, "n\n\n- x.md: removed (added to Gu\\u{7}ides by Dana R)");
