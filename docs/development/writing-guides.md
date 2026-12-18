@@ -22,9 +22,11 @@ Put a fact in the guide that owns it. Anywhere else, link to that section.
 | `docs-design-systems` | design systems | 1,100 |
 | `docs-embed` | a document on another site | 700 |
 | `docs-developers` | connecting by hand, the command line, the review loop | 1,500 |
+| `docs-github` | connecting a folder, starting from GitHub, what travels, who reads it there, chips, both sides, pauses, stopping | 1,100 |
+| `docs-github-developers` | the clone's layout, what arrives as what, names, `.bikeshedignore`, Markdown, GitHub's side, what Bikeshed won't take | 1,300 |
 | `docs-reference` | every tool and command, versions and write guards | no limit |
 
-`docs-github` and `docs-github-developers` are not published, so they have no limit yet. No other guide mentions GitHub sync until it opens to everyone (`docs/operations/overview.md`).
+`docs-github` and `docs-github-developers` describe what only a deployment with GitHub sync open to everyone offers, so a deployment publishes them when it opens it (`docs/operations/overview.md`, step 4). `docs` and `docs-developers` link to them, and the app links to `docs-github` only where sync is on.
 
 ## The shape of a guide
 

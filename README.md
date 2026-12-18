@@ -106,6 +106,12 @@ The Bikeshed plugin gives Claude the steps for publishing, answering comments, f
 
 [Work with your agent](https://bikeshed.now/d/docs-agents#skills) has the step for each app: Claude on the web and desktop, Claude Code, Codex, Grok Build (ex-Cursor) and others. If you run your own Bikeshed, its Account page gives the same steps with its own address.
 
+## Keep it in step with GitHub
+
+Connect a folder to a folder in a GitHub repository. What your team publishes in Bikeshed becomes a commit there, and what you push comes back as a new version, ready for comments. Comments, suggestions and sharing stay in Bikeshed. Nothing is overwritten: a document changed on both sides goes to a pull request, and whoever answers it decides.
+
+[Keep a folder in sync with GitHub](https://bikeshed.now/d/docs-github) shows how, and [GitHub sync for developers](https://bikeshed.now/d/docs-github-developers) says how documents become files.
+
 ## Who sees it
 
 | Who can see it | Means |
@@ -132,6 +138,8 @@ Not to be confused with [`speced/bikeshed`](https://github.com/speced/bikeshed),
 ## Run your own
 
 Bikeshed is open source and runs on your own Firebase project. Running it locally takes five commands and no Firebase account: [`CONTRIBUTING.md`](CONTRIBUTING.md) has them. [`docs/operations/overview.md`](docs/operations/overview.md) covers deploying one, [`CLAUDE.md`](CLAUDE.md) covers changing the source, and [`docs/README.md`](docs/README.md) lists every document.
+
+GitHub sync is off on a Bikeshed of your own until you register its own GitHub App, which `node scripts/github-app.mjs` does in one command, and turn it on ([`docs/operations/overview.md`](docs/operations/overview.md#keeping-folders-in-step-with-github)).
 
 It comes with two command-line tools that are easy to confuse: `bikeshed` is for anyone with an account, and the scripts in `scripts/` are for whoever runs the deployment.
 

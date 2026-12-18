@@ -167,6 +167,8 @@ const GUIDE_WORDS = {
   "docs-design-systems": 1100,
   "docs-embed": 700,
   "docs-developers": 1500,
+  "docs-github": 1100,
+  "docs-github-developers": 1300,
   "docs-reference": null,
 };
 
@@ -320,7 +322,7 @@ const EXPECTATIONS = {
       "markdown-reference must contain a <script> inside its raw-HTML block: it is the sample that proves the trust model reaches Markdown documents too.",
     );
   },
-  ...Object.fromEntries([...Object.keys(GUIDE_WORDS), "docs-github", "docs-github-developers"].map((name) => [name, guideRules(name)])),
+  ...Object.fromEntries(Object.keys(GUIDE_WORDS).map((name) => [name, guideRules(name)])),
 };
 
 for (const name of readdirSync(CONTENT)) {

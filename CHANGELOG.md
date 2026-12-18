@@ -10,6 +10,10 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 
 ## Unreleased
 
+### Added
+
+- **Two guides for GitHub sync.** "Keep a folder in sync with GitHub" says how to connect a folder, or start from GitHub's own page, what travels, who can read it there, what each chip means, what happens when both sides change a document, and what to do when sync pauses. "GitHub sync for developers" says how documents become files in a clone, what arrives as what, which names work, what `.bikeshedignore` keeps out, and what Bikeshed won't take. `docs` and `docs-developers` link to them.
+
 ### Fixed
 
 - **A film or recording over 40 MB no longer pauses a folder's GitHub sync.** GitHub's API makes no file larger, though a branch holds one of up to 100 MiB pushed with git: it took 41.5 MB and refused 42 MB with 422. Bikeshed sent files of up to 100 MiB, so a 95 MB recording paused its connection, and every retry sent it again. A file over 40 MB now stays in Bikeshed, and the rest of its document goes, marked Partly sent. One over 40 MB on GitHub doesn't come in.
