@@ -111,6 +111,12 @@ export async function uploadFile(origin, token, path, options = {}) {
 }
 
 /**
+ * The longest publish address the lists may make: Hosting answered one of
+ * 8,041 characters with 431. Past it they ride on the body's first line.
+ */
+export const MAX_PUBLISH_ADDRESS = 4000;
+
+/**
  * Upload bytes as if they were a file of that name: a page, or a `.zip` of a
  * folder. With `merge`, the zip holds loose files to lay over the current
  * version of `update`, each replacing the file of its name (SPEC §2). With
@@ -131,14 +137,24 @@ export async function uploadBytes(origin, token, bytes, filename, { title, folde
   if (design) params.set("design", design);
   if (template) params.set("template", template);
   if (space) params.set("space", space);
-  // Large media sent through sessions, and files the document already stores (SPEC §24).
-  for (const stagingId of media) params.append("media", stagingId);
-  for (const kept of have) params.append("have", kept);
+  // Large media sent through sessions, and files the document already stores
+  // (SPEC §24): in the address, which every deployment reads, while they fit
+  // in one, and otherwise on the body's first line, ahead of the bytes.
+  const listed = new URLSearchParams(params);
+  for (const stagingId of media) listed.append("media", stagingId);
+  for (const kept of have) listed.append("have", kept);
+  let body = bytes;
+  let query = listed;
+  if (`${origin}/publish?${listed}`.length > MAX_PUBLISH_ADDRESS) {
+    params.set("lists", "body");
+    query = params;
+    body = Buffer.concat([Buffer.from(`${JSON.stringify({ media, have })}\n`), bytes]);
+  }
 
-  const res = await fetch(`${origin}/publish?${params}`, {
+  const res = await fetch(`${origin}/publish?${query}`, {
     method: "POST",
     headers: headers(token, { "Content-Type": "application/octet-stream" }),
-    body: bytes,
+    body,
   });
 
   if (res.status === 401) {

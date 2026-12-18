@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isStageable, splitForSessions } from "../src/folder.mjs";
-import { sendToSession } from "../src/client.mjs";
+import { MAX_PUBLISH_ADDRESS, sendToSession, uploadBytes } from "../src/client.mjs";
 import { readStoredZip } from "../src/zip.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -190,4 +190,27 @@ test("an update names a film the document already stores, and sends none of it",
     assert.deepEqual(publish.url.searchParams.getAll("have"), [`film.mp4:${ask.sha256}`]);
     assert.match(r.stderr, /film\.mp4: already stored, not sent again/);
   } finally { d.close(); rmSync(root, { recursive: true, force: true }); }
+});
+
+test("kept files too many for an address go on the body's first line, and a few stay in it", async () => {
+  // Hosting answered 431 to a publish naming its kept films in an address of 8,041 characters.
+  const d = await deployment();
+  const zip = Buffer.from("PK the zip");
+  const many = Array.from({ length: 80 }, (_, i) => `film/part-${i}.mp4:${createHash("sha256").update(String(i)).digest("hex")}`);
+  try {
+    await uploadBytes(d.origin, "bsk_a.b", zip, "talk.zip", { update: "deck", have: many, media: ["st-1"] });
+    const long = d.seen.at(-1);
+    assert.equal(long.url.searchParams.get("lists"), "body");
+    assert.deepEqual([long.url.searchParams.getAll("have"), long.url.searchParams.getAll("media")], [[], []], "nothing listed in the address");
+    assert.ok(long.url.href.length <= MAX_PUBLISH_ADDRESS, long.url.href.length);
+    const end = long.body.indexOf(0x0a);
+    assert.deepEqual(JSON.parse(long.body.subarray(0, end).toString()), { media: ["st-1"], have: many });
+    assert.ok(long.body.subarray(end + 1).equals(zip), "the bytes follow the line untouched");
+
+    await uploadBytes(d.origin, "bsk_a.b", zip, "talk.zip", { update: "deck", have: many.slice(0, 2) });
+    const short = d.seen.at(-1);
+    assert.equal(short.url.searchParams.get("lists"), null, "an address every deployment reads");
+    assert.deepEqual(short.url.searchParams.getAll("have"), many.slice(0, 2));
+    assert.ok(short.body.equals(zip));
+  } finally { d.close(); }
 });
