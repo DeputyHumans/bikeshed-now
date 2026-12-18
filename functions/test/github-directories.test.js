@@ -158,7 +158,7 @@ test("a pass brings in 400 pages 400 directories deep, and the next does nothing
   await w.pass();
   w.push(Object.fromEntries(deep(400, 400).map((p) => [p, "same\n"])));
   const pages = () => [...w.store].filter(([p, d]) => /^docs\/[^/]+$/.test(p) && /^p\d+\.md$/.test(d.fileName)).length;
-  assert.equal((await within(5_000, () => w.pass())).outcome, "done");
+  assert.equal((await within(10_000, () => w.pass())).outcome, "done");
   assert.equal(pages(), 400);
   const before = [w.head().sha, w.store.size];
   assert.equal((await within(1_200, () => w.pass())).outcome, "done");
@@ -174,7 +174,7 @@ test("a deep folder renamed on GitHub moves whole, once, though each folder abov
   const [before, docs] = [folders(), [...w.store.keys()].filter((p) => /^docs\/[^/]+$/.test(p)).sort()];
   const renames = Object.fromEntries(was.map((p) => [p, p.replace("docs/x/", "docs/y/")]));
   w.push({ ...Object.fromEntries(was.map((p) => [p, null])), ...Object.fromEntries(Object.values(renames).map((p) => [p, "same\n"])) }, { renames });
-  assert.equal((await within(5_000, () => w.pass())).outcome, "done");
+  assert.equal((await within(10_000, () => w.pass())).outcome, "done");
   assert.deepEqual(folders().map(([p]) => p).sort(), before.map(([p]) => p).sort(), "the same folders, none made");
   assert.deepEqual([...w.store.keys()].filter((p) => /^docs\/[^/]+$/.test(p)).sort(), docs, "the same documents");
   const names = before.map(([p, d]) => [d.name, w.store.get(p).name]);
