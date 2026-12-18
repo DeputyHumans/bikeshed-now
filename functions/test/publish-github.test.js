@@ -36,6 +36,12 @@ async function withBucket(fn, { onSave } = {}) {
         if (opts?.preconditionOpts?.ifGenerationMatch === 0 && objects.has(name)) throw Object.assign(new Error("precondition failed"), { code: 412 });
         objects.set(name, Buffer.from(data));
       },
+      // Every object reads as just made, so a claim here is never old enough to be released as abandoned.
+      getMetadata: async () => {
+        if (!objects.has(name)) throw Object.assign(new Error("No such object"), { code: 404 });
+        return [{ generation: "1", timeCreated: new Date().toISOString() }];
+      },
+      delete: async () => { objects.delete(name); },
     }),
   };
   Object.defineProperty(admin, "storage", { configurable: true, value: () => ({ bucket: () => bucket }) });

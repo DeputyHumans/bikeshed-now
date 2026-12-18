@@ -604,6 +604,68 @@ export async function claimDocument(docId: DocId, bucket: StoreBucket = admin.st
   });
 }
 
+/**
+ * How long a claim must have stood before nothing can still be making the
+ * document it claims. The slowest create is a GitHub pass bringing a page in,
+ * which a function stops at 540 seconds (SPEC §27); a publish stops at 300.
+ */
+export const ABANDONED_CLAIM_MS = 15 * 60 * 1000;
+
+/** The part of a Storage bucket that releasing an abandoned claim uses, so a test can stand in for it. */
+export interface ClaimStore {
+  file(name: string): {
+    getMetadata(): Promise<[{ generation?: string | number; timeCreated?: string; metadata?: Record<string, unknown> | null } | undefined, ...unknown[]]>;
+    delete(options: Record<string, unknown>): Promise<unknown>;
+  };
+}
+
+function storageCode(e: unknown): unknown {
+  return (e as { code?: unknown } | null)?.code;
+}
+
+/**
+ * Release a new document's claim that the create which wrote it never
+ * finished: a process killed between the claim and the record, as production
+ * killed a publish for memory on 2026-12-18. Such a claim held the id for
+ * good, so every later publish asking for it was given a suffix instead.
+ *
+ * It is released only when it is older than `ABANDONED_CLAIM_MS`, names no
+ * document (an address change's claim names the one it is for), and neither a
+ * record nor the address registry holds the id. A deleted document leaves a
+ * tombstone record (SPEC §4), so its id stays retired. The delete is made
+ * against the generation read, so a claim made meanwhile is never touched.
+ * True when the id is free to claim again.
+ */
+export async function releaseAbandonedClaim(db: Db, docId: DocId, claims: ClaimStore, nowMs: number = Date.now()): Promise<boolean> {
+  const file = claims.file(`docs/${docId}/claim`);
+  let meta: Awaited<ReturnType<typeof file.getMetadata>>[0];
+  try {
+    [meta] = await file.getMetadata();
+  } catch (e) {
+    if (storageCode(e) === 404) return true;
+    throw e;
+  }
+  const holder = meta?.metadata?.docId;
+  if (typeof holder === "string" && holder !== "") return false;
+  const made = Date.parse(meta?.timeCreated ?? "");
+  if (meta?.generation === undefined || !Number.isFinite(made) || nowMs - made < ABANDONED_CLAIM_MS) return false;
+  const [held, entry] = await Promise.all([docRefOf(db, docId).get(), addressRef(db, docId).get()]);
+  if (held.exists || entry.exists) return false;
+  try {
+    await file.delete({ ifGenerationMatch: meta.generation });
+  } catch (e) {
+    if (storageCode(e) === 404) return true;
+    if (storageCode(e) === 412) return false;
+    throw e;
+  }
+  console.warn(`[publish] released an abandoned claim on ${docId}`);
+  return true;
+}
+
+function defaultClaimStore(): ClaimStore {
+  return admin.storage().bucket(bucketName()) as unknown as ClaimStore;
+}
+
 /** Thrown by `placeNewDocument` when an exact name was asked for and somebody holds it. */
 export class NameTaken extends Error {
   constructor() {
@@ -617,8 +679,10 @@ export class NameTaken extends Error {
  *
  * `put` claims the id it is given with `claimDocument`, then stores the files.
  * If the claim is refused, the id is in use even though no record says so
- * yet: a create racing this one, or a claim a failed create left behind. Both
- * mean "taken", so the id gets a random suffix and `put` runs once more.
+ * yet: a create racing this one, or a claim a failed create left behind. A
+ * claim left long enough ago is released and the id claimed again
+ * (`releaseAbandonedClaim`); otherwise the id is taken, so it gets a random
+ * suffix and `put` runs once more.
  *
  * `exact` asks for `wanted` and nothing else, as a fork given an address is
  * (SPEC §21), and a document GitHub brought (SPEC §27): a name a record, a
@@ -629,14 +693,24 @@ export async function placeNewDocument(
   db: Db,
   wanted: string,
   put: (docId: DocId) => Promise<void>,
-  { exact = false }: { exact?: boolean } = {},
+  { exact = false, claims }: { exact?: boolean; claims?: ClaimStore } = {},
 ): Promise<{ docId: DocId }> {
+  const released = (id: DocId) => releaseAbandonedClaim(db, id, claims ?? defaultClaimStore());
+  /** `put`, and once more if the claim it was refused was abandoned and is released. */
+  const putReclaiming = async (id: DocId) => {
+    try {
+      await put(id);
+    } catch (e) {
+      if (!isPreconditionFailure(e) || !(await released(id))) throw e;
+      await put(id);
+    }
+  };
   if (exact) {
     const named = asDocId(wanted);
     const [held, entry] = await Promise.all([docRefOf(db, named).get(), addressRef(db, named).get()]);
     if (held.exists || entry.exists) throw new NameTaken();
     try {
-      await put(named);
+      await putReclaiming(named);
     } catch (e) {
       if (isPreconditionFailure(e)) throw new NameTaken();
       throw e;
@@ -645,7 +719,7 @@ export async function placeNewDocument(
   }
   const docId = await uniqueDocId(db, wanted);
   try {
-    await put(docId);
+    await putReclaiming(docId);
     return { docId };
   } catch (e) {
     if (!isPreconditionFailure(e)) throw e;

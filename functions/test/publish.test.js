@@ -4,7 +4,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 
-const { claimDocument, compileBundle, compileRevision, placeNewDocument } = require("../lib/lib/publish.js");
+const { ABANDONED_CLAIM_MS, NameTaken, claimDocument, compileBundle, compileRevision, placeNewDocument, releaseAbandonedClaim } = require("../lib/lib/publish.js");
 const { extractBundle, zipBundle } = require("../lib/lib/bundle.js");
 const { HEAD_SCAN_BYTES } = require("../lib/lib/head.js");
 const { hashBundleFiles } = require("../lib/lib/hash.js");
@@ -195,6 +195,29 @@ const noRecords = {
 /** What Storage throws when a CREATE_ONLY write finds the object already there. */
 const preconditionFailed = () => Object.assign(new Error("412 Precondition Failed"), { code: 412 });
 
+/**
+ * Storage as far as claims go: each claim made `ageMs` ago at generation 7,
+ * naming `holder` when given, as an address change's does; deletes are
+ * recorded, and refused as Storage would when the generation moved.
+ */
+function claimStore({ ageMs, holder, generationNow = 7, absent = false } = {}) {
+  const deletes = [];
+  return {
+    deletes,
+    file: (name) => ({
+      getMetadata: async () => {
+        if (absent) throw Object.assign(new Error("No such object"), { code: 404 });
+        return [{ generation: "7", timeCreated: new Date(Date.now() - ageMs).toISOString(), metadata: holder === undefined ? undefined : { docId: holder } }];
+      },
+      delete: async (opts) => {
+        if (String(opts?.ifGenerationMatch) !== String(generationNow)) throw Object.assign(new Error("412"), { code: 412 });
+        deletes.push({ name, opts });
+      },
+    }),
+  };
+}
+const ABANDONED = ABANDONED_CLAIM_MS + 60_000;
+
 test("a new document's bytes go under the wanted id", async () => {
   const puts = [];
   const placed = await placeNewDocument(noRecords, "01-platform", async (docId) => {
@@ -217,10 +240,12 @@ test("a refused write moves the document to a suffixed id instead of failing", a
    * id is taken, and the publisher still gets a document.
    */
   const puts = [];
+  const claims = claimStore({ ageMs: 1000 });
   const placed = await placeNewDocument(noRecords, "01-platform", async (docId) => {
     puts.push(docId);
     if (puts.length === 1) throw preconditionFailed();
-  });
+  }, { claims });
+  assert.deepEqual(claims.deletes, [], "a claim made a second ago is a create still running, and is left alone");
   assert.equal(puts.length, 2);
   assert.equal(puts[0], "01-platform");
   assert.match(placed.docId, /^01-platform-[a-z0-9]{6}$/);
@@ -245,8 +270,54 @@ test("a second refusal fails the publish rather than retrying forever", async ()
     placeNewDocument(noRecords, "01-platform", async () => {
       calls++;
       throw preconditionFailed();
-    }),
+    }, { claims: claimStore({ ageMs: 1000 }) }),
     /412/,
   );
   assert.equal(calls, 2);
+});
+
+test("a claim a create left unfinished long ago is released, and the publish keeps the id it asked for", async () => {
+  // Production killed a publish for memory between its claim and its record, and every later publish asking for that id got a suffix.
+  const puts = [];
+  const claims = claimStore({ ageMs: ABANDONED });
+  const placed = await placeNewDocument(noRecords, "01-platform", async (docId) => {
+    puts.push(docId);
+    if (puts.length === 1) throw preconditionFailed();
+  }, { claims });
+  assert.deepEqual(placed, { docId: "01-platform" });
+  assert.deepEqual(puts, ["01-platform", "01-platform"]);
+  assert.deepEqual(claims.deletes, [{ name: "docs/01-platform/claim", opts: { ifGenerationMatch: "7" } }], "deleted against the generation it read");
+});
+
+test("an exact id held only by a claim left unfinished long ago is released rather than refused", async () => {
+  const puts = [];
+  const placed = await placeNewDocument(noRecords, "travel", async (docId) => {
+    puts.push(docId);
+    if (puts.length === 1) throw preconditionFailed();
+  }, { exact: true, claims: claimStore({ ageMs: ABANDONED }) });
+  assert.deepEqual(placed, { docId: "travel" });
+  assert.deepEqual(puts, ["travel", "travel"]);
+});
+
+test("a claim is kept when it is recent, names a document, was replaced meanwhile, or a record or address holds the id", async () => {
+  const held = (which) => ({
+    collection: (name) => ({ doc: () => ({ get: async () => ({ exists: name === which }) }) }),
+  });
+  const cases = [
+    ["made two minutes ago, a create that may still be running", noRecords, claimStore({ ageMs: 120_000 })],
+    ["naming a document, as an address change's claim does", noRecords, claimStore({ ageMs: ABANDONED, holder: "plan" })],
+    ["replaced since it was read", noRecords, claimStore({ ageMs: ABANDONED, generationNow: 8 })],
+    ["behind a record, a tombstone included", held("docs"), claimStore({ ageMs: ABANDONED })],
+    ["behind an address another document holds", held("addresses"), claimStore({ ageMs: ABANDONED })],
+  ];
+  for (const [label, db, claims] of cases) {
+    assert.equal(await releaseAbandonedClaim(db, "01-platform", claims), false, label);
+    assert.deepEqual(claims.deletes, [], label);
+  }
+  assert.equal(await releaseAbandonedClaim(noRecords, "01-platform", claimStore({ absent: true })), true, "no claim at all: the id is free to claim");
+  await assert.rejects(
+    placeNewDocument(noRecords, "travel", async () => { throw preconditionFailed(); }, { exact: true, claims: claimStore({ ageMs: 120_000 }) }),
+    NameTaken,
+    "an exact id a recent claim holds is still refused",
+  );
 });

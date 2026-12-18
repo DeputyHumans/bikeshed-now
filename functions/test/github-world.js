@@ -91,6 +91,14 @@ function fakeBucket() {
         if (opts?.preconditionOpts?.ifGenerationMatch === 0 && objects.has(name)) throw Object.assign(new Error("412"), { code: 412 });
         objects.set(name, Buffer.from(data));
       },
+      // Every object reads as just made, so a claim here is never old enough to be released as abandoned.
+      async getMetadata() {
+        if (!objects.has(name)) throw Object.assign(new Error("No such object"), { code: 404 });
+        return [{ generation: "1", timeCreated: new Date().toISOString() }];
+      },
+      async delete() {
+        objects.delete(name);
+      },
     }),
     async getFiles({ prefix }) {
       return [[...objects.keys()].filter((n) => n.startsWith(prefix)).sort().map((name) => ({ ...bucket.file(name), metadata: { size: String(objects.get(name).length) } }))];
