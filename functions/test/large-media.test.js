@@ -10,7 +10,7 @@ const { Timestamp } = require("firebase-admin/firestore");
 
 const { fakeFirestore, withFakeAdmin, invoke } = require("./fakes.js");
 const { createDoc, downloadBundle } = require("../lib/index.js");
-const { checkSessionRequest, readStaged, storeStaged } = require("../lib/lib/staging.js");
+const { MAX_LISTS_LINE, checkSessionRequest, readPublishLists, readStaged, storeStaged } = require("../lib/lib/staging.js");
 const { writeStoredZip } = require("../lib/lib/zipstream.js");
 const { setMediaSigner } = require("../lib/lib/medialink.js");
 const { sha256Hex } = require("../lib/lib/hash.js");
@@ -227,6 +227,50 @@ test("a new document takes its film beside its page, and an update carries what 
   assert.deepEqual(w.store.get("docs/d/versions/v2").files, ["film.mp4", "index.html"]);
   const missing = await w.publish(OWNER, { update: "d", filename: "deck.zip", have: `film.mp4:${"e".repeat(64)}` }, kept.toBuffer());
   assert.match(missing.body.error, /does not store film\.mp4 as sent/);
+});
+
+test("the lists may ride on the body's first line, as an address cannot hold a long one", async () => {
+  // Hosting answered 431 to a publish naming its kept films in an address of 8,041 characters.
+  const w = world();
+  const film = Buffer.from("a whole film");
+  w.bucket.objects.set(`docs/d/blobs/${sha256Hex(film)}`, film);
+  const kept = new AdmZip(); kept.addFile("index.html", Buffer.from("<p>new words<video src=film.mp4></video>"));
+  const line = Buffer.from(`${JSON.stringify({ have: [`film.mp4:${sha256Hex(film)}`] })}\n`);
+  const r = await w.publish(OWNER, { update: "d", filename: "deck.zip", lists: "body" }, Buffer.concat([line, kept.toBuffer()]));
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual(w.store.get("docs/d/versions/v2").files, ["film.mp4", "index.html"], "the kept film is in the version, and the zip after the line is read");
+
+  const both = await w.publish(OWNER, { update: "d", filename: "deck.zip", lists: "body", have: `film.mp4:${sha256Hex(film)}` }, Buffer.concat([line, kept.toBuffer()]));
+  assert.equal(both.status, 400);
+  assert.match(both.body.error, /not in the address/);
+});
+
+test("the first line is read strictly, and a deployment from before it refuses the body rather than misreading it", () => {
+  const zip = new AdmZip(); zip.addFile("index.html", Buffer.from("<p>x"));
+  const bytes = zip.toBuffer();
+  const line = (head) => Buffer.concat([Buffer.from(`${typeof head === "string" ? head : JSON.stringify(head)}\n`), bytes]);
+
+  assert.deepEqual(readPublishLists({ media: ["a", ""], have: "b" }, bytes), { media: ["a"], have: ["b"], body: bytes }, "the address, as every deployment reads it");
+  const read = readPublishLists({ lists: "body" }, line({ media: ["st-1"], have: ["a.png:" + "f".repeat(64)] }));
+  assert.deepEqual([read.media, read.have], [["st-1"], ["a.png:" + "f".repeat(64)]]);
+  assert.ok(read.body.equals(bytes), "the body is what follows the line");
+  assert.deepEqual(readPublishLists({ lists: "body" }, line({})), { media: [], have: [], body: bytes }, "a list left out is none");
+  assert.equal(readPublishLists({ lists: "body" }, Buffer.from("{}\n")).body.length, 0, "laying staged media over a version needs no body after it");
+
+  for (const [label, query, raw] of [
+    ["another value of lists", { lists: "query" }, bytes],
+    ["no first line", { lists: "body" }, Buffer.from(JSON.stringify({ have: [] }))],
+    ["no body at all", { lists: "body" }, null],
+    ["a line that is not JSON", { lists: "body" }, line("have=a")],
+    ["a line that is a list", { lists: "body" }, line(["a"])],
+    ["a name that is not a string", { lists: "body" }, line({ have: [7] })],
+    ["an empty name", { lists: "body" }, line({ media: [""] })],
+    ["a line past the cap", { lists: "body" }, Buffer.concat([Buffer.from(`{"have":["${"a".repeat(MAX_LISTS_LINE)}"]}\n`), bytes])],
+  ]) {
+    assert.ok("error" in readPublishLists(query, raw), label);
+  }
+  // What an older deployment does with the same body: it is no .zip, so the publish is refused and nothing is made.
+  assert.throws(() => new AdmZip(line({ have: ["film.mp4:" + "a".repeat(64)] })).getEntries());
 });
 
 // --- A large download ------------------------------------------------------------------

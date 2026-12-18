@@ -35,6 +35,57 @@ import { blobKey } from "./storage";
 import type { DocId } from "./address";
 import type { ListedFile } from "./hash";
 
+/** The longest first line `lists=body` may carry: 2,000 kept files, each a 256-byte path and a hash, with room to spare. */
+export const MAX_LISTS_LINE = 1024 * 1024;
+
+/** What a publish names beside its files: uploads sent through sessions, files the document already stores, and the body. */
+export interface PublishLists {
+  media: string[];
+  have: string[];
+  body: Buffer | null;
+}
+
+/** Every non-empty string a repeatable query parameter holds. */
+function queryList(v: unknown): string[] {
+  const all = Array.isArray(v) ? v : v === undefined ? [] : [v];
+  return all.filter((x): x is string => typeof x === "string" && x.length > 0);
+}
+
+/** A list on the first line: absent is none, anything but non-empty strings is refused. */
+function lineList(v: unknown): string[] | null {
+  if (v === undefined) return [];
+  return Array.isArray(v) && v.every((x) => typeof x === "string" && x.length > 0) ? (v as string[]) : null;
+}
+
+/**
+ * The lists a publish names (SPEC §2, §24): `media=` and `have=` in its
+ * address, or, with `lists=body`, on the body's first line, the JSON
+ * `{"media":[…],"have":[…]}` and a newline, ahead of the bytes. A long list
+ * does not fit in an address: Hosting answered a publish naming its kept
+ * films in one of 8,041 characters with 431. A body that starts with that
+ * line is no `.zip`, so a deployment from before this refuses the publish
+ * instead of taking it with the lists missing.
+ */
+export function readPublishLists(query: Record<string, unknown>, raw: Buffer | null): PublishLists | { error: string } {
+  const media = queryList(query.media);
+  const have = queryList(query.have);
+  if (query.lists === undefined) return { media, have, body: raw };
+  if (query.lists !== "body") return { error: "lists is body, or absent" };
+  if (media.length > 0 || have.length > 0) return { error: "with lists=body, media and have go on the body's first line, not in the address" };
+  const end = raw ? raw.subarray(0, MAX_LISTS_LINE + 1).indexOf(0x0a) : -1;
+  if (!raw || end < 0) return { error: "with lists=body, the body starts with one line of JSON naming media and have" };
+  let head: unknown = null;
+  try {
+    head = JSON.parse(raw.subarray(0, end).toString("utf8"));
+  } catch {
+    // Refused below, as any other first line that is not an object.
+  }
+  const fields = head !== null && typeof head === "object" && !Array.isArray(head) ? (head as Record<string, unknown>) : null;
+  const named = fields ? { media: lineList(fields.media), have: lineList(fields.have) } : null;
+  if (!named?.media || !named.have) return { error: "the first line is a JSON object whose media and have are lists of names" };
+  return { media: named.media, have: named.have, body: raw.subarray(end + 1) };
+}
+
 /** What may be staged: pictures, films and recordings. Never SVG, which is a document. */
 export const STAGEABLE_EXTENSIONS = new Set([
   "png", "jpg", "jpeg", "gif", "webp", "avif",

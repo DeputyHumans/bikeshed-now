@@ -16,6 +16,7 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 
 - **Publishing several documents at once no longer fails part of the way.** The service that takes every publish and update had 256 MiB, three quarters of which an idle instance already held, and production killed it for memory four times in a week, failing twelve publishes with 500 or 503. It now has 512 MiB, and so does the one that manages team members, killed once.
 - **A publish that dies part of the way no longer takes its id for good.** A publish killed between claiming its id and writing its record left the claim behind, so every later publish asking for that id got random characters on the end of it, as three did during the GitHub trial. A claim nobody finished, fifteen minutes old, naming no document and behind no record or address, is now released when a publish runs into it, and the publish gets the id it asked for.
+- **An update naming many films the document already stores is no longer refused by Hosting.** The CLI named each unchanged film in the publish address, and one naming about eighty of them reached 8,041 characters, which Hosting refused with 431 before the deployment saw it. A publish may now carry the two lists on its body's first line with `lists=body`, and bikeshed-now 0.33.1 does so once the address would pass 4,000 characters. A shorter publish is sent as before, so it still works against an older deployment, which refuses the longer form outright rather than publishing without the films.
 
 ## 0.59.0 — 2026-12-17
 

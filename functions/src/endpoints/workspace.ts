@@ -4,7 +4,7 @@
 import { onRequest, type Request } from "firebase-functions/v2/https";
 import { MAX_BUNDLE_BYTES, MAX_MEDIA_FILE_BYTES, UPLOAD_CHUNK_BYTES, isEmulated } from "../config";
 import { resourceOrigin } from "../oauth/metadata";
-import { checkSessionRequest, openSession, readStaged, type StagedFile, type StagingBucket } from "../lib/staging";
+import { checkSessionRequest, openSession, readPublishLists, readStaged, type StagedFile, type StagingBucket } from "../lib/staging";
 import { blobKey } from "../lib/storage";
 import { PublishRefusal } from "../lib/publish";
 import type { ListedFile } from "../lib/hash";
@@ -302,9 +302,14 @@ export const createDoc = onRequest({ ...MINTING, ...ROOM_TO_WORK }, async (req, 
   const updated = updating && safeSegment(updating) ? await resolveDoc(db(), updating) : null;
   const merging = strParam(req, "merge") === "1";
   // Large media sent through sessions, and files the document already stores
-  // that the client chose not to send again (SPEC §2, §24).
-  const stagingIds = listParam(req, "media");
-  const haves = listParam(req, "have");
+  // that the client chose not to send again (SPEC §2, §24), named in the
+  // address or, when there are too many for it, on the body's first line.
+  const lists = readPublishLists(req.query as Record<string, unknown>, rawBuffer(req));
+  if ("error" in lists) {
+    badRequest(res, lists.error);
+    return;
+  }
+  const { media: stagingIds, have: haves } = lists;
   if (stagingIds.length > MAX_STAGED || haves.length > 2000) {
     badRequest(res, `a publish names at most ${MAX_STAGED} staged uploads`);
     return;
@@ -332,7 +337,7 @@ export const createDoc = onRequest({ ...MINTING, ...ROOM_TO_WORK }, async (req, 
   const extra: ListedFile[] = [...staged.files.map((f) => ({ rel: f.rel, size: f.size, sha256: f.sha256 })), ...kept.files];
   const stagedInput = staged.files.length > 0 ? { staged: { bucket: bucket() as unknown as StagingBucket, files: staged.files } } : {};
 
-  const buffer = rawBuffer(req);
+  const buffer = lists.body;
   const empty = !buffer || buffer.length === 0;
   // Laying staged media over a version needs no body; anything else does.
   if (empty && !(merging && updating && extra.length > 0)) {
@@ -631,13 +636,6 @@ async function updateFromUpload(
 
 /** The most staged uploads one publish may name. */
 const MAX_STAGED = 20;
-
-/** Every value of a repeatable query parameter. */
-function listParam(req: Request, key: string): string[] {
-  const v = (req.query as Record<string, unknown>)[key];
-  const all = Array.isArray(v) ? v : v === undefined ? [] : [v];
-  return all.filter((x): x is string => typeof x === "string" && x.length > 0);
-}
 
 /**
  * Files the document already stores, which the client did not send again:
