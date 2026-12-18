@@ -8,16 +8,20 @@ Notable changes, newest first. This project follows [semantic versioning](https:
 
 A Markdown renderer bump is **not** breaking, but it is a migration: the rendered bytes are part of the content hash, so every Markdown document's next save mints a new version. `docs/operations/overview.md` says how to plan one.
 
-## Unreleased
+## 0.59.1 — 2026-12-18
 
 ### Fixed
 
 - **Somebody who only asked an organisation's owners for the GitHub App is no longer told to keep it installed or uninstall it.** While sync is open only to its testers, the welcome told everyone it wasn't open yet in the same words, which assume an install. After a request it now says the request is with the owners, and that the App does nothing until sync opens, even once they approve it.
 
 - **Publishing several documents at once no longer fails part of the way.** The service that takes every publish and update had 256 MiB, three quarters of which an idle instance already held, and production killed it for memory four times in a week, failing twelve publishes with 500 or 503. It now has 512 MiB, and so does the one that manages team members, killed once.
+
 - **A publish that dies part of the way no longer takes its id for good.** A publish killed between claiming its id and writing its record left the claim behind, so every later publish asking for that id got random characters on the end of it, as three did during the GitHub trial. A claim nobody finished, fifteen minutes old, naming no document and behind no record or address, is now released when a publish runs into it, and the publish gets the id it asked for.
+
 - **An update naming many films the document already stores is no longer refused by Hosting.** The CLI named each unchanged film in the publish address, and one naming about eighty of them reached 8,041 characters, which Hosting refused with 431 before the deployment saw it. A publish may now carry the two lists on its body's first line with `lists=body`, and bikeshed-now 0.33.1 does so once the address would pass 4,000 characters. A shorter publish is sent as before, so it still works against an older deployment, which refuses the longer form outright rather than publishing without the films.
+
 - **Moving, sharing or trashing a large folder no longer runs out of time.** Each of a folder's documents was recomputed one after another, about ten round trips each, so moving 300 of them into a synced folder took 47 of the 60 seconds a request has. A folder's documents are now recomputed sixteen at a time, as each needs only its folder, which is written first. A failure starts nothing more and is reported once everything already started has finished.
+
 - **A synced repository turned public mid-send gets nothing more of a folder that isn't public.** Sending read who may read the repository just before each commit and branch move, but uploaded the pictures and made the tree beforehand, on a read that could be minutes old by then. GitHub turns out to hand out a tree, and the files it names, to anybody who tries the first four characters of its SHA, so what went up in that window was findable. The pass now reads again before a tree's first upload, every ten seconds while uploads go on, and just before the tree, each in the order the commit's read already was, and stops with the mapping paused `visibility` when it fails. By estimate, not measured, the 300-document export makes about eighty more reads of GitHub for it.
 
 ## 0.59.0 — 2026-12-17
