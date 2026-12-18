@@ -18,6 +18,14 @@
  *   tree naming remembered blobs forgets them all, unless that was done under
  *   a day ago or all were remembered since, and the tree is left for the next
  *   loop (`forgotten`).
+ * - **Nothing goes up on a stale read.** GitHub hands out a tree, and the
+ *   blobs it names, to anybody who tries a few characters of its SHA, so the
+ *   caller's live read of who may read what is sent comes before the first
+ *   blob of a tree, again once `RECHECK_MS` has passed since the last while
+ *   blobs go up, and before the tree itself, each in the order the commit's
+ *   is: the second waited out, the read, the lease, the POST (`readFirst`).
+ *   A read that stops it leaves the tree unmade (`blocked`), having said why
+ *   itself.
  * - **The commit** (`checkedCommit`) waits its second first, then the
  *   caller's live read of who may read what it carries, then the lease, then
  *   the POST, with nothing between: GitHub serves any commit by its SHA, so
@@ -54,6 +62,8 @@ export const BLOB_MEMORY_MS = 24 * 60 * 60 * 1000;
 export const FORGET_AGAIN_MS = 24 * 60 * 60 * 1000;
 /** How long after one blob, tree or commit POST ends the next may start: GitHub asks for a second between requests that make content. */
 export const POST_SPACING_MS = 1000;
+/** How long blobs go up after the live read that let them before the next blob reads again (see the top of this file). */
+export const RECHECK_MS = 10 * 1000;
 
 /** How long a write of `bytes` may take: 10 s, and 1 s more per megabyte, at most 240 s. */
 export function writeTimeoutMs(bytes: number): number {
@@ -220,9 +230,20 @@ export class TreeFault extends Error {
 }
 
 /**
+ * Wait out the second GitHub asks for, then read live who may read what is sent, so nothing comes between the read and the
+ * write that follows it but the lease check. True when `blocks` stops it, having said why itself.
+ */
+async function readFirst(p: SendPass, bytes: number, blocks: () => Promise<boolean>): Promise<boolean> {
+  await pace(p, bytes);
+  p.lastPostAt = undefined;
+  return blocks();
+}
+
+/**
  * A tree on `base` holding `writes` (see the top of this file): its SHA, the remembered blobs it names with when each was
- * remembered, and the blobs it uploaded; or `forgotten`, when GitHub refused a tree naming remembered blobs and they were
- * forgotten to be sent again. `onGithub` holds every blob GitHub has, which is named rather than sent, and gains each one uploaded.
+ * remembered, and the blobs it uploaded; `forgotten`, when GitHub refused a tree naming remembered blobs and they were
+ * forgotten to be sent again; or `blocked`, when `blocks`, read live before the first blob, every `RECHECK_MS` of blobs and
+ * the tree, stops it. `onGithub` holds every blob GitHub has, which is named rather than sent, and gains each one uploaded.
  * A refusal for good is thrown as `Paused("write-refused")`, by `write`.
  */
 export async function buildTree(
@@ -232,7 +253,9 @@ export async function buildTree(
   base: string,
   writes: readonly TreeWrite[],
   onGithub: Set<string>,
-): Promise<{ tree: string; usedRemembered: Map<string, number>; uploaded: Set<string> } | "forgotten"> {
+  blocks: () => Promise<boolean>,
+): Promise<{ tree: string; usedRemembered: Map<string, number>; uploaded: Set<string> } | "forgotten" | "blocked"> {
+  let readAt: number | undefined;
   const entries: Record<string, unknown>[] = [];
   let inline = 0;
   // A blob an earlier pass uploaded for this commit is taken to be on GitHub still: it is named rather than sent.
@@ -260,8 +283,12 @@ export async function buildTree(
     }
     // A blob is the long part of a commit: none starts once the pass's deadline has come.
     if (p.now() >= p.deadline) throw new HandOver();
-    await guard(p);
     const content = bytes.toString("base64");
+    if (readAt === undefined || p.now() - readAt >= RECHECK_MS) {
+      readAt = p.now();
+      if (await readFirst(p, content.length + 64, blocks)) return "blocked";
+    }
+    await guard(p);
     const made = await write(p, api, `${repo}/git/blobs`, { content, encoding: "base64" }, content.length + 64);
     if (made?.sha !== w.gitSha) throw new TreeFault("blob-sha");
     await rememberBlob(p, w.gitSha);
@@ -271,9 +298,10 @@ export async function buildTree(
     uploaded.add(w.gitSha);
     entries.push({ ...at, sha: w.gitSha });
   }
-  await guard(p);
   // Deletions first, then the rest in path order: a path given up is gone before one that needs its place is added.
   const treeBody = { base_tree: base, tree: [...entries.filter((e) => e.sha === null), ...entries.filter((e) => e.sha !== null)] };
+  if (await readFirst(p, Buffer.byteLength(JSON.stringify(treeBody)), blocks)) return "blocked";
+  await guard(p);
   let tree: { sha?: unknown } | null;
   try {
     tree = await write(p, api, `${repo}/git/trees`, treeBody, Buffer.byteLength(JSON.stringify(treeBody)));
@@ -298,9 +326,7 @@ export async function buildTree(
  */
 export async function checkedCommit(p: SendPass, api: GithubApi, repo: string, commit: { message: string; tree: string; parents: string[] }, blocks: () => Promise<boolean>): Promise<string | null> {
   const bytes = Buffer.byteLength(commit.message) + 256;
-  await pace(p, bytes);
-  p.lastPostAt = undefined;
-  if (await blocks()) return null;
+  if (await readFirst(p, bytes, blocks)) return null;
   await guard(p);
   const made = await write(p, api, `${repo}/git/commits`, { message: commit.message, tree: commit.tree, parents: commit.parents }, bytes);
   const sha = made?.sha;

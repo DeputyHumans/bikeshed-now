@@ -35,8 +35,9 @@
  *    whole groups into this loop's commit within its budgets (`pack`); the
  *    rest wait for the next loop, which `dirty` asks for.
  * 3. **Execute.** Blobs, then the tree on `base_tree` with text inline and
- *    its deletions first, then the repository's visibility read live, then
- *    the commit, with no author and no committer, so GitHub signs it as the
+ *    its deletions first, the repository's visibility read live before the
+ *    first blob, every ten seconds of blobs and the tree; then read again,
+ *    then the commit, with no author and no committer, so GitHub signs it as the
  *    App; each of these POSTs a second after the last ended. Then the
  *    write-ahead record `pending`, the visibility read live again, the lease
  *    checked, and the branch fast-forwarded. Only then is each version the
@@ -2963,22 +2964,24 @@ async function execute(s: Send, g: Gathered, reader: Reader): Promise<SendOutcom
     });
     // Said only of a loop that uploads, or leaves some for the next: one of text alone is over in seconds, and writes no folder for it.
     if (loop.blobBytes > 0 || loop.deferred) await writeSending(s, sendingOf(plan), g.roots.keys());
+    const roots = new Set(loop.writes.flatMap((w) => w.owners).filter((d) => plan.items[d]).map((d) => plan.items[d].root));
+    // Every document whose files this commit carries, at home or filed: each read again, then its home folder with the roots, before
+    // the blobs, the tree, the commit and the move.
+    const carried = carriedBy(loop);
+    // Read live before anything is sent, not only before the branch moves: GitHub serves a commit by its SHA, even one no branch
+    // names, and a tree and the blobs it names by a few characters of its SHA, so none is ever made in a repository more people
+    // can read than its folders (lib/github/commit.ts).
+    const blocks = () => visibilityBlocks(s, api, repo, roots, carried, g.placed);
     let built: Awaited<ReturnType<typeof buildTree>>;
     try {
-      built = await buildTree(p, api, repo, head.tree, writes, onHead);
+      built = await buildTree(p, api, repo, head.tree, writes, onHead, blocks);
     } catch (error) {
       if (error instanceof TreeFault) throw new Skip(error.reason);
       throw error;
     }
-    if (built === "forgotten") return "done";
+    if (built === "forgotten" || built === "blocked") return "done";
     const { tree, usedRemembered, uploaded } = built;
     const message = await describe(s, g, plan, loop, github, await conventional(s, api, repo, branch));
-    const roots = new Set(loop.writes.flatMap((w) => w.owners).filter((d) => plan.items[d]).map((d) => plan.items[d].root));
-    // Every document whose files this commit carries, at home or filed: each read again, then its home folder with the roots, before the commit and the move.
-    const carried = carriedBy(loop);
-    // Read live before the commit is made, not only before the branch moves: GitHub serves a commit by its SHA, even one no branch
-    // names, and its page shows its whole change, so none is ever made in a repository more people can read than its folders.
-    const blocks = () => visibilityBlocks(s, api, repo, roots, carried, g.placed);
     const commit = await checkedCommit(p, api, repo, { message, tree, parents: [head.sha] }, blocks);
     if (commit === null) return "done";
 

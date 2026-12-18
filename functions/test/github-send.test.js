@@ -608,15 +608,15 @@ test("a lease lost before the branch moves moves no branch, and the pass stops",
   let reads = 0;
   w.tap({
     before: (req, path) => {
-      // The third read of the repository is the live check just before the branch would move: the first is the cycle's, the second before the commit.
-      if (req.method === "GET" && path === "/repositories/101" && ++reads === 3) {
+      // The fourth read of the repository is the live check just before the branch would move: the cycle's, the tree's, the commit's, then the move's.
+      if (req.method === "GET" && path === "/repositories/101" && ++reads === 4) {
         w.store.get(CONN).lease = { holder: "someone-else", run: "r", until: Timestamp.fromMillis(w.clock + 10 * MIN) };
       }
     },
   });
   const report = await w.pass();
   assert.equal(report.outcome, "lost");
-  assert.equal(reads, 3);
+  assert.equal(reads, 4);
   assert.equal(w.asked("POST", "/git/commits").length, 1, "the commit was made, and the branch never moved to it");
   assert.equal(w.asked("PATCH", "/git/refs/").length, 0);
   assert.equal(w.head().sha, BASE);
@@ -1476,8 +1476,8 @@ test("with too little time left before the hard stop for the branch to move, it 
   fiveDocs(w);
   const T = w.clock;
   let reads = 0;
-  // The repository is read at the cycle's start, before the commit is made, and before the branch moves: the third.
-  w.tap({ before: (req, path) => { if (req.method === "GET" && path === "/repositories/101" && ++reads === 3) w.clock = T + 512_000; } });
+  // The repository is read at the cycle's start, before the tree, before the commit is made, and before the branch moves: the fourth.
+  w.tap({ before: (req, path) => { if (req.method === "GET" && path === "/repositories/101" && ++reads === 4) w.clock = T + 512_000; } });
   assert.equal((await w.pass()).outcome, "continued");
   assert.equal(w.asked("PATCH", "/git/refs/").length, 0);
   assert.equal(w.head().sha, BASE);
@@ -2367,6 +2367,45 @@ test("a repository turning public before the commit is made makes no commit at a
   assert.equal(w.head().sha, BASE);
   assert.deepEqual([w.mapping("hb").state, w.mapping("hb").reason, w.conn().visibility, w.conn().pending], ["paused", "visibility", "public", undefined]);
   assert.equal(w.items().length, 0);
+});
+
+test("a repository turning public once the blobs are up makes no tree: GitHub serves a tree, and the blobs it names, by a few characters of its SHA", async () => {
+  const w = world();
+  picture(w);
+  w.tap({ after: (req, path) => { if (req.method === "POST" && path.endsWith("/git/blobs")) Object.assign(w.gh.state.repos[7][0], { visibility: "public", private: false }); } });
+  await w.pass();
+  assert.equal(w.asked("POST", "/git/blobs").length, 1);
+  assert.equal(w.asked("POST", "/git/trees").length, 0, "no tree was made");
+  assert.equal(w.asked("POST", "/git/commits").length, 0);
+  assert.equal(w.head().sha, BASE);
+  assert.deepEqual([w.mapping("hb").state, w.mapping("hb").reason, w.conn().visibility, w.conn().pending], ["paused", "visibility", "public", undefined]);
+});
+
+test("blobs going up read again once ten seconds have passed since the read that let them, and a repository turned public meanwhile gets no more", async () => {
+  const { RECHECK_MS } = require("../lib/lib/github/commit.js");
+  const w = world();
+  bins(w, "media", 3);
+  let flipped = false;
+  w.tap({
+    after: (req, path) => {
+      if (flipped || req.method !== "POST" || !path.endsWith("/git/blobs")) return;
+      flipped = true;
+      Object.assign(w.gh.state.repos[7][0], { visibility: "public", private: false });
+      w.clock += RECHECK_MS;
+    },
+  });
+  await w.pass();
+  assert.equal(w.asked("POST", "/git/blobs").length, 1, "the second blob read first, and went nowhere");
+  assert.equal(w.asked("POST", "/git/trees").length, 0);
+  assert.deepEqual([w.mapping("hb").state, w.mapping("hb").reason], ["paused", "visibility"]);
+});
+
+test("blobs sent within ten seconds of a read go on without reading again: the repository is read by the cycle, before the first blob, the tree, the commit and the move", async () => {
+  const w = world();
+  bins(w, "media", 3);
+  await w.pass();
+  assert.equal(w.asked("POST", "/git/blobs").length, 3);
+  assert.equal(w.asked("GET", "/repositories/101").filter((r) => r.path === "/repositories/101").length, 5);
 });
 
 test("a second pass with nothing new reads no document again to write its status: what the tree's listing read says it needs nothing", async () => {

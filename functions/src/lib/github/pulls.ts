@@ -815,9 +815,9 @@ async function commitOn(
   const blocks = () => visibilityBlocks(s, api, repo, new Set([planned.root]), [docId], g.placed);
   try {
     // Each blob it uploads joins the loop's `onGithub`, so a later conflict's commit names it rather than sending it again.
-    const built = await buildTree(p, api, repo, on.tree, writes, run.onGithub);
-    // GitHub may no longer hold a blob remembered for it: forgotten, they go again next loop.
-    if (built === "forgotten") return { stop: true };
+    const built = await buildTree(p, api, repo, on.tree, writes, run.onGithub, blocks);
+    // GitHub may no longer hold a blob remembered for it: forgotten, they go again next loop. Blocked, a live read stopped it.
+    if (built === "forgotten" || built === "blocked") return { stop: true };
     const message = pullTitle(fileName, (run.prefix ??= await conventional(s, api, repo, String(s.conn.branch))));
     const commit = await checkedCommit(p, api, repo, { message, tree: built.tree, parents: [on.sha] }, blocks);
     if (commit === null) return { stop: true };

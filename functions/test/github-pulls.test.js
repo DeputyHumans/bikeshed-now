@@ -374,6 +374,19 @@ test("a working copy no different from the branch's start opens nothing and wait
   assert.equal(w.item("plan").pr, undefined);
 });
 
+test("a conflict's pull request reads the repository live just before each tree it makes, as the send does", async () => {
+  const w = world();
+  await bothSides(w);
+  w.gh.requests.length = 0;
+  await w.pass();
+  // Every write, and the reads of the repository itself; other reads (branches, trees, comparisons) come before them all.
+  const seen = w.gh.requests.filter((r) => r.method !== "GET" || r.path === "/repositories/101");
+  const trees = seen.flatMap((r, i) => (r.method === "POST" && r.path.endsWith("/git/trees") ? [i] : []));
+  assert.equal(seen.filter((r) => r.method === "POST" && r.path.endsWith("/pulls")).length, 1, "a pull request was made");
+  assert.ok(trees.length >= 1, "with its tree");
+  for (const i of trees) assert.deepEqual([seen[i - 1]?.method, seen[i - 1]?.path], ["GET", "/repositories/101"], `the request before tree ${i}`);
+});
+
 test("a public repository: a document made private before the commit is never carried, read live as the send reads it", async () => {
   const w = world();
   const open = [{ folderId: "hb", visibility: "public", expiresAt: null }];
