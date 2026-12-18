@@ -19,13 +19,15 @@ import { layoutOf, type LayoutInput, type LayoutOutput } from "./layout";
 import { nameKey, seedFileName, type SeedFormat } from "./names";
 
 /**
- * The largest file Bikeshed sends to GitHub or reads from it. GitHub's API
- * makes no blob larger: it took one of 41.5 MB and refused 42 MB with 422,
- * "your input was too large to process", though a branch holds files up to
- * 100 MiB. One over it is never sent, read, hashed or agreed, so both sides
- * leave out the same files, and it never pauses a connection.
+ * The largest file Bikeshed sends to GitHub or reads from it, of any kind.
+ * GitHub's API makes no blob over about 42 MB: it took one of 41.5 MB and
+ * refused 42 MB with 422, "your input was too large to process", though a
+ * branch holds files up to 100 MiB. Half of that keeps clear of a limit
+ * GitHub doesn't document, and of a pass's time and memory: one of 39 MB took
+ * 23 s to send. One over it is never sent, read, hashed or agreed, so both
+ * sides leave out the same files, and it never pauses a connection.
  */
-export const MAX_FILE_BYTES = 40 * 1000 * 1000;
+export const MAX_FILE_BYTES = 20 * 1000 * 1000;
 /** How many documents one transaction of seeding names (lib/github/send.ts `seedFolder`). */
 export const SEED_CHUNK = 200;
 

@@ -413,7 +413,7 @@ export function itemWords(
     case "credential-on-github":
       return { fact: `${aFile} on GitHub looks like it holds a key or token, so Bikeshed won't take this change.`, fix: "Remove it from the file on GitHub." };
     case "too-large-on-github":
-      return { fact: `${aFile} on GitHub is larger than Bikeshed takes, so this change waits.`, fix: "Make it smaller on GitHub." };
+      return { fact: `${aFile} on GitHub is larger than Bikeshed takes, so this change waits.`, fix: "Make it smaller on GitHub, or leave it out with .bikeshedignore." };
     case "lfs-on-github":
       return { fact: `${aFile} is in Git LFS on GitHub, which Bikeshed can't read, so this change waits.`, fix: "Keep it in the repository itself, not in LFS." };
     case "link-on-github":
@@ -557,11 +557,11 @@ export function itemWords(
     case "too-large":
       return many
         ? {
-            fact: `${files} are over 40 MB, the most GitHub takes from Bikeshed, so they stay in Bikeshed. The rest of the document is on GitHub.`,
+            fact: `${files} are over 20 MB, the most Bikeshed syncs with GitHub, so they stay in Bikeshed. The rest of the document is on GitHub.`,
             fix: "Make them smaller in a new version, or leave them here.",
           }
         : {
-            fact: `${files || "A file"} is over 40 MB, the most GitHub takes from Bikeshed, so it stays in Bikeshed. The rest of the document is on GitHub.`,
+            fact: `${files || "A file"} is over 20 MB, the most Bikeshed syncs with GitHub, so it stays in Bikeshed. The rest of the document is on GitHub.`,
             fix: "Make it smaller in a new version, or leave it here.",
           };
     case "paths-too-long":
@@ -681,7 +681,7 @@ export function pageWords(reason: PageReason | undefined, page: { detail?: reado
     case "credential-on-github":
       return { fact: "It looks like it holds a key or token, so Bikeshed won't bring it in.", fix: "Remove it from the file on GitHub." };
     case "too-large-on-github":
-      return { fact: `${other ?? "A file of it"} is larger than Bikeshed takes, so this doesn't come in.`, fix: "Make it smaller on GitHub." };
+      return { fact: `${other ?? "A file of it"} is larger than Bikeshed takes, so this doesn't come in.`, fix: "Make it smaller on GitHub, or leave it out with .bikeshedignore." };
     case "lfs-on-github":
       return { fact: "It's in Git LFS, which Bikeshed can't read.", fix: "Keep it in the repository itself, not in LFS." };
     case "link-on-github":

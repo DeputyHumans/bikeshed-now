@@ -245,7 +245,7 @@ export const TOKEN_LIFE_MS = 60 * 60 * 1000;
 /** Rows kept per scenario, and of stray requests. */
 export const REQUESTS_KEPT = 500;
 const BODY_MAX = 256 * 1024;
-/** A Git Data write or a push carries files as base64, a third larger: the product sends a file of up to 40 MB, about 54 MB of body, and a scenario's push may carry one of up to 100 MB, about 134 MB. */
+/** A Git Data write or a push carries files as base64, a third larger: the product sends a file of up to 20 MB, about 27 MB of body, and a scenario's push may carry one of up to 100 MB, about 134 MB. */
 export const GIT_BODY_MAX = 140 * 1024 * 1024;
 /** The most commits a history answers, and a commits listing pages through. */
 export const HISTORY_MAX = 500;

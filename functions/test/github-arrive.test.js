@@ -12,6 +12,8 @@ useWorldEnv();
 
 const lease = () => require("../lib/lib/github/lease.js");
 const { UNREADABLE_SKIP_MS } = require("../lib/lib/github/ingest.js");
+const { MAX_FILE_BYTES } = require("../lib/lib/github/laidout.js");
+const { MAX_BUNDLE_BYTES } = require("../lib/config.js");
 
 /** Every document in Bikeshed, by id. */
 const docIds = (w) => [...w.store.keys()].filter((k) => /^docs\/[^/]+$/.test(k)).map((k) => k.slice("docs/".length)).sort();
@@ -47,6 +49,12 @@ function space(w, kind) {
 
 const ACME = readFileSync(join(__dirname, "fixtures", "design", "acme", "DESIGN.md"), "utf8");
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0xff, 0xfe]);
+const MiB = 1024 * 1024;
+/**
+ * A file a MiB inside the most Bikeshed syncs: every scenario here that needs a large file Bikeshed brings in is sized from it, and
+ * every count from the budget it exercises, so a change of the cap moves them all.
+ */
+const FILM = MAX_FILE_BYTES - MiB;
 
 // --- A page comes in ---------------------------------------------------------------------
 
@@ -1153,14 +1161,17 @@ test("a loop brings in at most 100 documents, arriving counts the rest, and they
 
 test("a loop brings in at most 200 MiB, by the sizes GitHub lists, the first however large", async () => {
   const w = world();
-  const names = Array.from({ length: 9 }, (_, n) => `docs/big${n}.md`);
-  const MiB24 = 24 * 1024 * 1024;
-  w.push(Object.fromEntries(names.map((p, n) => [p, `# Big ${n}\n`])), { sizes: Object.fromEntries(names.map((p) => [p, MiB24])) });
+  // Pages GitHub lists a MiB inside the most Bikeshed syncs of a file that isn't a picture, a film or a recording, one more than
+  // 200 MiB holds.
+  const size = Math.min(MAX_FILE_BYTES, MAX_BUNDLE_BYTES) - MiB;
+  const fit = Math.floor((200 * MiB) / size);
+  const names = Array.from({ length: fit + 1 }, (_, n) => `docs/big${String(n).padStart(3, "0")}.md`);
+  w.push(Object.fromEntries(names.map((p, n) => [p, `# Big ${n}\n`])), { sizes: Object.fromEntries(names.map((p) => [p, size])) });
   const watch = watchArriving(w);
   await w.pass();
   watch.stop();
-  assert.ok(watch.seen.some(([arriving, docs]) => arriving === 1 && docs === 8), `8 × 24 MiB, then the ninth waits: ${JSON.stringify(watch.seen)}`);
-  assert.equal(docIds(w).length, 9);
+  assert.ok(watch.seen.some(([arriving, docs]) => arriving === 1 && docs === fit), `${fit} × ${(size / MiB).toFixed(1)} MiB, then the next waits: ${JSON.stringify(watch.seen)}`);
+  assert.equal(docIds(w).length, fit + 1);
   assert.equal(w.mapping("hb").arriving, undefined);
 });
 
@@ -1493,42 +1504,53 @@ test("the next pass writes nothing, with a page's shown files and another page's
 
 // --- What a loose page carries, by the sizes GitHub lists (ruling 4b-R34) ----------------------------
 
-const MiB = 1024 * 1024;
 /** Each blob GitHub was asked for, by its SHA. */
 const blobReads = (w) => w.gh.requests.filter((r) => r.method === "GET" && r.path.includes("/git/blobs/")).map((r) => r.path.slice(r.path.lastIndexOf("/") + 1));
 
 test("a file that would take a loose page's version past what a version holds, by the size GitHub lists, is never read, and the rest still comes in", async () => {
   const w = world();
-  const films = Array.from({ length: 14 }, (_, n) => `img/v${String(n).padStart(2, "0")}.mp4`);
+  // Films a MiB inside the most Bikeshed syncs, one more than the 500 MiB a version holds has room for.
+  const fit = Math.floor((500 * MiB) / FILM);
+  const films = Array.from({ length: fit + 1 }, (_, n) => `img/v${String(n).padStart(3, "0")}.mp4`);
   const page = `# Films\n\n${films.map((f) => `![${f}](${f})`).join("\n")}\n\n![z](img/z.png)\n`;
   const files = { "docs/films.md": page, ...Object.fromEntries(films.map((f, n) => [`docs/${f}`, `film ${n}`])), "docs/img/z.png": PNG };
-  w.push(files, { sizes: Object.fromEntries(films.map((f) => [`docs/${f}`, 38 * MiB])) });
+  w.push(files, { sizes: Object.fromEntries(films.map((f) => [`docs/${f}`, FILM])) });
   await w.pass();
-  assert.deepEqual(filesOf(w, "films", "v1"), [...films.slice(0, 13), "img/z.png", "index.html", "index.md"], "13 films fit 500 MiB; the 14th doesn't, and what follows it still comes in");
-  assert.equal(blobReads(w).includes(gitSha("film 13")), false, "the 14th is never read");
-  assert.equal(Object.hasOwn(w.item("films").paths, "docs/img/v13.mp4"), false);
+  assert.deepEqual(filesOf(w, "films", "v1"), [...films.slice(0, fit), "img/z.png", "index.html", "index.md"], `${fit} films fit 500 MiB; the next doesn't, and what follows it still comes in`);
+  assert.equal(blobReads(w).includes(gitSha(`film ${fit}`)), false, "the film that doesn't fit is never read");
+  assert.equal(Object.hasOwn(w.item("films").paths, `docs/${films[fit]}`), false);
   await writesNothing(w);
 });
 
 test("a loose page whose files don't fit what is left of the loop's bytes waits for the next loop, and then comes in", async () => {
   const w = world();
-  const pages = { "docs/a.md": "# A\n\n![1](img/a1.mp4)\n![2](img/a2.mp4)\n![3](img/a3.mp4)\n", "docs/b.md": "# B\n\n![1](img/b1.mp4)\n![2](img/b2.mp4)\n![3](img/b3.mp4)\n" };
-  const films = ["a1", "a2", "a3", "b1", "b2", "b3"].map((n) => `docs/img/${n}.mp4`);
-  w.push({ ...pages, ...Object.fromEntries(films.map((f) => [f, f])) }, { sizes: Object.fromEntries(films.map((f) => [f, 38 * MiB])) });
+  // Each page shows as many films a MiB inside the most Bikeshed syncs as make the two of them more than a loop's 200 MiB.
+  const each = Math.floor((200 * MiB) / (2 * FILM)) + 1;
+  const shows = (p) => Array.from({ length: each }, (_, n) => `img/${p}${String(n + 1).padStart(3, "0")}.mp4`);
+  const page = (p) => `# ${p.toUpperCase()}\n\n${shows(p).map((f, n) => `![${n + 1}](${f})`).join("\n")}\n`;
+  const pages = { "docs/a.md": page("a"), "docs/b.md": page("b") };
+  const films = [...shows("a"), ...shows("b")].map((f) => `docs/${f}`);
+  w.push({ ...pages, ...Object.fromEntries(films.map((f) => [f, f])) }, { sizes: Object.fromEntries(films.map((f) => [f, FILM])) });
   const watch = watchArriving(w);
   const { loops } = await w.pass();
   watch.stop();
   assert.ok(watch.seen.some(([arriving, docs]) => arriving === 1 && docs === docIds(w).length - 1), `b waited a loop: ${JSON.stringify(watch.seen)}`);
   assert.ok(loops >= 2, `another loop brought it in: ${loops}`);
-  assert.deepEqual(filesOf(w, "b", "v1"), ["img/b1.mp4", "img/b2.mp4", "img/b3.mp4", "index.html", "index.md"], "and it came in whole");
+  assert.deepEqual(filesOf(w, "b", "v1"), [...shows("b"), "index.html", "index.md"], "and it came in whole");
   assert.equal(w.mapping("hb").arriving, undefined);
   await writesNothing(w);
 });
 
-test("a 42 MB film, over the 40 MB Bikeshed reads from GitHub, is never read: a bundle holding one waits too-large-on-github, and a loose page comes in without it", async () => {
+/** A bundle holding a film and a loose page showing one, each film listed at `size`. */
+const twoFilms = (w, size) =>
+  w.push(
+    { "docs/films/index.md": "# Films\n\n![v](v.mp4)\n", "docs/films/v.mp4": "film v", "docs/page.md": "# Page\n\n![w](img/w.mp4)\n", "docs/img/w.mp4": "film w" },
+    { sizes: { "docs/films/v.mp4": size, "docs/img/w.mp4": size } },
+  );
+
+test("a film one byte over the most Bikeshed syncs is never read: a bundle holding one waits too-large-on-github, and a loose page comes in without it", async () => {
   const w = world();
-  const films = { "docs/films/v.mp4": 42 * 1000 * 1000, "docs/img/w.mp4": 42 * 1000 * 1000 };
-  w.push({ "docs/films/index.md": "# Films\n\n![v](v.mp4)\n", "docs/films/v.mp4": "film v", "docs/page.md": "# Page\n\n![w](img/w.mp4)\n", "docs/img/w.mp4": "film w" }, { sizes: films });
+  twoFilms(w, MAX_FILE_BYTES + 1);
   await w.pass();
   assert.deepEqual(pages(w).map((p) => [p.state, p.reason, p.path]), [["refused", "too-large-on-github", "docs/films"]]);
   assert.deepEqual(filesOf(w, "page", "v1"), ["index.html", "index.md"], "the loose page, without its film");
@@ -1536,10 +1558,37 @@ test("a 42 MB film, over the 40 MB Bikeshed reads from GitHub, is never read: a 
   await writesNothing(w);
 });
 
-test("a 39 MB film beside a page comes in with it", async () => {
+test("a film of exactly the most Bikeshed syncs comes in, in a bundle or beside a loose page", async () => {
   const w = world();
-  w.push({ "docs/films.md": "# Films\n\n![v](img/v.mp4)\n", "docs/img/v.mp4": "film" }, { sizes: { "docs/img/v.mp4": 39 * 1000 * 1000 } });
+  twoFilms(w, MAX_FILE_BYTES);
   await w.pass();
-  assert.deepEqual(filesOf(w, "films", "v1"), ["img/v.mp4", "index.html", "index.md"]);
+  assert.deepEqual(pages(w), [], "nothing is refused");
+  assert.deepEqual(filesOf(w, "films", "v1"), ["index.html", "index.md", "v.mp4"], "the bundle, with its film");
+  assert.deepEqual(filesOf(w, "page", "v1"), ["img/w.mp4", "index.html", "index.md"], "the loose page, with its film");
+  await writesNothing(w);
+});
+
+test("a file that isn't a picture, a film or a recording, over the most Bikeshed syncs though a version could hold it, is never read, and the bundle holding it waits too-large-on-github", async () => {
+  const w = world();
+  const size = MAX_FILE_BYTES + 2_000_000;
+  assert.ok(size < MAX_BUNDLE_BYTES, `a version holds a file of ${size} bytes that isn't a picture, a film or a recording`);
+  w.push({ "docs/data/index.md": "# Data\n\n[Table](table.csv)\n", "docs/data/table.csv": "a,b\n" }, { sizes: { "docs/data/table.csv": size } });
+  await w.pass();
+  assert.deepEqual(pages(w).map((p) => [p.state, p.reason, p.path, p.detail]), [["refused", "too-large-on-github", "docs/data", ["docs/data/table.csv"]]]);
+  assert.deepEqual(blobReads(w).filter((sha) => sha === gitSha("a,b\n")), [], "it is never read");
+  assert.deepEqual(docIds(w), [], "nothing is made");
+  await writesNothing(w);
+});
+
+test("a .bikeshedignore line matching a film over the most Bikeshed syncs lets the bundle holding it come in without it: the film is never read and stays on GitHub", async () => {
+  const w = world();
+  w.push({ ".bikeshedignore": "docs/films/*.mp4\n", "docs/films/index.md": "# Films\n\n![v](v.mp4)\n", "docs/films/v.mp4": "film v" }, { sizes: { "docs/films/v.mp4": MAX_FILE_BYTES + 1 } });
+  await w.pass();
+  assert.deepEqual(pages(w), [], "nothing is refused");
+  assert.deepEqual(filesOf(w, "films", "v1"), ["index.html", "index.md"], "the bundle, without its film");
+  assert.deepEqual(stateOf(w, "films"), ["synced", undefined, "docs/films"]);
+  assert.deepEqual(Object.keys(w.item("films").paths), ["docs/films/index.md"], "its record never names the film");
+  assert.deepEqual(blobReads(w).filter((sha) => sha === gitSha("film v")), [], "the film is never read");
+  assert.equal(w.files()["docs/films/v.mp4"], "film v", "and stays on GitHub");
   await writesNothing(w);
 });

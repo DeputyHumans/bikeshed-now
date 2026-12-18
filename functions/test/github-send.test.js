@@ -1338,12 +1338,19 @@ test("a crash between two chunks of records leaves the write-ahead record, and t
 // --- Review round 2: a commit inside one pass, and a send pause with nothing behind it ---------------------
 
 const MiB = 1024 * 1024;
+const b64length = (n) => Math.ceil(n / 3) * 4;
+const { MAX_FILE_BYTES } = require("../lib/lib/github/laidout.js");
+const { writeTimeoutMs } = require("../lib/lib/github/send.js");
 /**
- * A film as large as these tests make one: under the 40 MB Bikeshed sends at most (lib/github/laidout.ts `MAX_FILE_BYTES`), so it goes.
- * Its 53,127,852 bytes of base64 are given 64 s to go up (`writeTimeoutMs`: 10 s, and 54 s for the 54 MB begun), and take 53.1 s at
- * the 1 MB/s `slowGithub` and `refusingTrees` stand in for. Five weigh 190 MiB and fit a commit's 200 MiB of blobs; a sixth doesn't.
+ * A film as large as these tests make one: a mebibyte under the most Bikeshed sends (lib/github/laidout.ts `MAX_FILE_BYTES`), so it
+ * goes. Every count of films below is worked out from it and the budget its test meets, never written down, so the tests follow
+ * that most when it changes.
  */
-const FILM = 38 * MiB;
+const FILM = MAX_FILE_BYTES - MiB;
+/** The longest a film's upload is allowed: `writeTimeoutMs` of its base64, 10 s and a second for each megabyte begun. */
+const FILM_ALLOWED_MS = writeTimeoutMs(b64length(FILM) + 64);
+/** The most films a commit's 200 MiB of blobs holds: one more is past it. */
+const COMMIT_FILMS = Math.floor((200 * MiB) / FILM);
 
 /** A document of `n` binary files, each claimed by its record to weigh `size` bytes (`size + i`, so the largest is the last). */
 function bins(w, id, n, size) {
@@ -1397,32 +1404,33 @@ test("a pass whose reading took up to its deadline starts no blob after it", asy
   assert.equal(w.asked("PATCH", "/git/refs/").length, 0);
 });
 
-test("a document of seven 38 MiB files goes up in one fresh pass, as one commit", async () => {
+test("a document of more files than a commit's 200 MiB of blobs holds goes up in one fresh pass, as one commit", async () => {
   const w = world();
-  // 266 MiB, past a commit's 200 MiB of blobs: a lone group goes all the same.
-  bins(w, "film", 7, FILM);
+  // One film past a commit's 200 MiB of blobs: a lone group goes all the same.
+  const n = COMMIT_FILMS + 1;
+  bins(w, "film", n, FILM);
   const T = w.clock;
-  // As long as the slowest upload each one is allowed, 64 s: the seventh starts at 384 s, inside the 480 s deadline, and all are up
-  // at 448 s, with time left before the 520 s hard stop for the tree, the commit and the branch's move. An eighth would end at 512 s.
-  w.tap({ before: (req, path) => { if (req.method === "POST" && path.endsWith("/git/blobs")) w.clock += 64_000; } });
+  // Each as long as the slowest upload it is allowed: the last starts well inside the 480 s deadline, and all are up with time left
+  // before the 520 s hard stop for the tree, the commit and the branch's move, each a second's wait and an 11 s write.
+  w.tap({ before: (req, path) => { if (req.method === "POST" && path.endsWith("/git/blobs")) w.clock += FILM_ALLOWED_MS; } });
   assert.deepEqual(await w.pass(), { outcome: "done", loops: 1 });
   assert.equal(w.commits().length, 2, "one commit");
-  assert.equal(w.asked("POST", "/git/blobs").length, 7);
+  assert.equal(w.asked("POST", "/git/blobs").length, n);
   assert.ok(w.clock - T < 520_000);
   assert.deepEqual(stateOf(w, "film"), ["synced", undefined, "docs/film"]);
 });
 
 test("a commit carries at most 200 MiB of blobs, the smaller document first: the larger waits for the next loop", async () => {
   const w = world();
-  // 190 MiB, which fits alone, and 38 MiB: 228 MiB together.
-  bins(w, "a-film", 5, FILM);
+  // As many films as a commit's blobs hold, which fit alone, and one more: past it together.
+  bins(w, "a-film", COMMIT_FILMS, FILM);
   bins(w, "b-film", 1, FILM);
-  w.tap({ before: (req, path) => { if (req.method === "POST" && path.endsWith("/git/blobs")) w.clock += 64_000; } });
+  w.tap({ before: (req, path) => { if (req.method === "POST" && path.endsWith("/git/blobs")) w.clock += FILM_ALLOWED_MS; } });
   assert.deepEqual(await w.pass(), { outcome: "done", loops: 2 });
   const [second, first] = w.commits();
   assert.equal(w.commits().length, 3);
   assert.deepEqual(Object.keys(w.files(first.tree)).filter((p) => p.startsWith("docs/")).sort(), ["docs/b-film/f0.bin", "docs/b-film/index.md"]);
-  assert.ok(Object.keys(w.files(second.tree)).includes("docs/a-film/f4.bin"));
+  assert.ok(Object.keys(w.files(second.tree)).includes(`docs/a-film/f${COMMIT_FILMS - 1}.bin`));
 });
 
 test("a loop takes documents smallest first, so a page goes in the first commit ahead of a larger one before it by name", async () => {
@@ -1439,21 +1447,21 @@ test("a loop takes documents smallest first, so a page goes in the first commit 
 
 test("while a loop uploads, its folder says how many documents are still to go to GitHub, and none once all have gone", async () => {
   const w = world();
-  // 190 MiB and 38 MiB, 228 MiB together: two loops, the smaller first.
-  bins(w, "a-film", 5, FILM);
+  // As many films as a commit's blobs hold, and one more: past it together, so two loops, the smaller first.
+  bins(w, "a-film", COMMIT_FILMS, FILM);
   bins(w, "b-film", 1, FILM);
   const seen = [];
   w.tap({
     before: (req, path) => {
       if (req.method === "POST" && path.endsWith("/git/blobs")) {
         seen.push([w.mapping("hb").sending, w.store.get("folders/hb").sync.sending]);
-        w.clock += 64_000;
+        w.clock += FILM_ALLOWED_MS;
       }
     },
   });
   assert.deepEqual(await w.pass(), { outcome: "done", loops: 2 });
-  // Both while the first loop uploads; the one left while the second does, at each of its five.
-  assert.deepEqual(seen, [[2, 2], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1]]);
+  // Both while the first loop uploads; the one left while the second does, at each of its films.
+  assert.deepEqual(seen, [[2, 2], ...Array.from({ length: COMMIT_FILMS }, () => [1, 1])]);
   assert.equal(w.mapping("hb").sending, undefined, "deleted at none");
   assert.equal(w.store.get("folders/hb").sync.sending, undefined);
 });
@@ -1569,7 +1577,6 @@ test("a write-refused pause drops the cached installation token, so the retry af
 // --- Review round 3: every pass moves a commit forward, and the next keeps what it did ---------------------
 
 const KiB = 1024;
-const b64length = (n) => Math.ceil(n / 3) * 4;
 
 /** A publish of `id` whose files are claimed by its record to weigh what `entries` says: bytes tiny, binary and tagged, so an upload names its file. */
 function claimed(id, entries, { title = id } = {}) {
@@ -1643,39 +1650,51 @@ test("a thousand 500 KiB pictures and a plan beside them land within three passe
   assert.equal(w.commits().length, 3, "the gallery fills a commit's 300 paths, so the plan follows in the next");
 });
 
-/**
- * `n` films of `FILM`, f0.bin onwards, as `claimed` takes them. Ten, at 53.1 s each, are the fewest whose uploads outlast a pass
- * with no reading in it, and the most it starts: the tenth starts at 478 s, inside the 480 s deadline, and ends at 531 s, past
- * 508 s, the last moment the tree's 1 s wait and 11 s write end by the 520 s hard stop. Nine are all up at 478 s, in time for it.
- */
+/** `n` films of `FILM`, f0.bin onwards, as `claimed` takes them. */
 const films = (n) => Array.from({ length: n }, (_, i) => [`f${i}.bin`, FILM]);
+/**
+ * How long a film takes to go up at the 1 MB/s `slowGithub` and `refusingTrees` stand in for, by its base64. A film started before
+ * the 480 s deadline is always up by 508 s, the last moment the tree's 1 s wait and 11 s write end by the 520 s hard stop: films
+ * outlast a pass only by being more than it starts.
+ */
+const FILM_MS = Math.ceil(b64length(FILM) / 1000);
+/** How many films one after another a pass starts when the first starts `leadMs` into it: each that starts before the 480 s deadline. */
+const startedIn = (leadMs) => Math.ceil((480_000 - leadMs) / FILM_MS);
+/**
+ * Reading before a pass's first film that puts its 480 s deadline halfway through an upload: the last film the pass starts starts
+ * half an upload before the deadline, and the next would start half an upload after it, each well clear of it.
+ */
+const LEAD_MS = (480_000 - Math.round(FILM_MS / 2)) % FILM_MS;
+/** The fewest films whose uploads outlast a pass that reads for `LEAD_MS`: it starts and remembers all but the last. */
+const OUTLASTING = startedIn(LEAD_MS) + 1;
 
-test("a document of eight 38 MiB files, with 95 s of reading in each pass, lands within three passes, each file uploaded once", async () => {
+test("a document of large files whose uploads outlast a pass, with 95 s of reading in each pass, lands within three passes, each file uploaded once", async () => {
   const w = world();
-  // After 95 s of reading, the eighth starts at 467 s and all are up at 520 s, too late for the tree: they outlast the pass.
-  w.publish("film", "hb", claimed("film", films(8)));
+  // The fewest that outlast a pass after 95 s of reading: it starts all but the last, which the next pass sends before the tree.
+  const n = startedIn(95_000) + 1;
+  w.publish("film", "hb", claimed("film", films(n)));
   const sim = slowGithub(w, () => FILM, { gatherMs: 95_000 });
   const passes = await passesUntil(w, () => stateOf(w, "film")[0] === "synced", 6, sim);
-  assert.ok(passes <= 3, `landed after ${passes} passes`);
-  assert.equal(sim.uploads.size, 8);
+  assert.ok(passes >= 2 && passes <= 3, `landed after ${passes} passes`);
+  assert.equal(sim.uploads.size, n);
   assert.ok(uploadedOnce(sim));
   assert.equal(w.commits().length, 2);
 });
 
-test("two documents in one clash group, each five 38 MiB files, land together within three passes, each file uploaded once", async () => {
+test("two documents in one clash group, each filling a commit's 200 MiB of blobs alone, land together within three passes, each file uploaded once", async () => {
   const w = world();
   w.publish("a", "hb", claimed("a", [["small.bin", 10]], { title: "Film" }));
   await w.pass();
-  // A moves to Guides with five new films; a new document B, titled the same, takes its old name in Handbook. Each is 190 MiB, which
-  // would fit a commit alone; together they are 380 MiB, and their ten uploads take 531 s, more than a pass.
+  // A moves to Guides with new films; a new document B, titled the same, takes its old name in Handbook. Each has as many films as
+  // fit a commit alone; together they are past it, and more than a pass starts.
   w.doc("a").folderId = "guides";
-  w.publish("a", "guides", claimed("a", films(5), { title: "Film" }));
-  w.publish("b", "hb", claimed("b", films(5), { title: "Film" }));
+  w.publish("a", "guides", claimed("a", films(COMMIT_FILMS), { title: "Film" }));
+  w.publish("b", "hb", claimed("b", films(COMMIT_FILMS), { title: "Film" }));
   w.clock += MIN;
-  const sim = slowGithub(w, () => FILM);
+  const sim = slowGithub(w, () => FILM, { gatherMs: LEAD_MS });
   const passes = await passesUntil(w, () => stateOf(w, "a")[0] === "synced" && stateOf(w, "b")[0] === "synced", 6, sim);
-  assert.ok(passes <= 3, `landed after ${passes} passes`);
-  assert.equal(sim.uploads.size, 10);
+  assert.ok(passes >= 2 && passes <= 3, `landed after ${passes} passes`);
+  assert.equal(sim.uploads.size, 2 * COMMIT_FILMS);
   assert.ok(uploadedOnce(sim));
   assert.equal(w.commits().length, 3, "the first sync, then one commit carrying both");
   assert.equal(w.doc("b").fileName, "film.md");
@@ -1696,10 +1715,10 @@ for (const latencyMs of [0, 200]) {
 
 test("a tree GitHub refuses with 422 for naming remembered blobs forgets them all, pauses nothing, and sends them again", async () => {
   const w = world();
-  w.publish("film", "hb", claimed("film", films(10)));
-  const sim = slowGithub(w, () => FILM);
+  w.publish("film", "hb", claimed("film", films(OUTLASTING)));
+  const sim = slowGithub(w, () => FILM, { gatherMs: LEAD_MS });
   assert.equal((await w.pass()).outcome, "continued", "the blobs outlast the pass");
-  assert.equal(blobRecords(w).length, 10, "each remembered");
+  assert.equal(blobRecords(w).length, OUTLASTING - 1, "each it sent remembered");
   // GitHub lost them meanwhile.
   for (const key of Object.keys(w.gh.state.blobs)) if (Buffer.from(w.gh.state.blobs[key], "base64").includes("@film/")) delete w.gh.state.blobs[key];
   setTransport(w.gh.transport);
@@ -1717,7 +1736,7 @@ test("a tree GitHub refuses with 422 for naming remembered blobs forgets them al
   assert.equal(w.conn().state, "active", "not a refusal");
   assert.deepEqual(notes, [null, w.clock], "when they were forgotten is noted before the tree is sent again");
   assert.equal(w.conn().blobsForgottenAt, undefined, "and cleared by the push that landed");
-  assert.equal(seen.length, 10, "each sent once more");
+  assert.equal(seen.length, 1 + OUTLASTING, "the last, which the first pass left, then each once more");
   assert.equal(stateOf(w, "film")[0], "synced");
   assert.equal(w.commits().length, 2);
   assert.deepEqual(blobRecords(w), []);
@@ -1740,18 +1759,18 @@ test("a tree refused with 422 when it named no remembered blob is a refusal: the
 
 test("a blob remembered for more than a day is uploaded again", async () => {
   const w = world();
-  w.publish("film", "hb", claimed("film", films(10)));
-  const sim = slowGithub(w, () => FILM);
+  w.publish("film", "hb", claimed("film", films(OUTLASTING)));
+  const sim = slowGithub(w, () => FILM, { gatherMs: LEAD_MS });
   assert.equal((await w.pass()).outcome, "continued");
-  assert.equal(blobRecords(w).length, 10);
+  assert.equal(blobRecords(w).length, OUTLASTING - 1);
   setTransport(w.gh.transport);
   const seen = [];
   w.tap({ before: (req, path) => { if (req.method === "POST" && path.endsWith("/git/blobs")) seen.push(path); } });
   w.clock += 25 * 60 * MIN;
   await w.drain();
-  assert.equal(seen.length, 10, "too old to trust, so sent again");
+  assert.equal(seen.length, OUTLASTING, "too old to trust, so each sent again, beside the last, which the first pass left");
   assert.equal(stateOf(w, "film")[0], "synced");
-  assert.equal(sim.uploads.size, 10);
+  assert.equal(sim.uploads.size, OUTLASTING - 1);
 });
 
 test("reading that runs to 300 s keeps every SHA it worked out, hands over, and the next pass reads only the rest", async () => {
@@ -1795,13 +1814,19 @@ test("a pass that starts past the reading's stop still works out one SHA before 
 
 test("a large blob whose upload could run past the hard stop is never started", async () => {
   const w = world();
-  // Big enough that its upload is given 44 s, with 41 s left.
-  const big = Buffer.alloc(24 * MiB, 7);
+  // As large as Bikeshed sends, its upload given `writeTimeoutMs` of its base64, with 5 s less than that left before the 520 s hard
+  // stop. No file Bikeshed sends is given as long as the 40 s from the 480 s deadline to the hard stop, so this pass's deadline is the
+  // hard stop itself: the hard stop alone keeps the blob from starting.
+  const big = Buffer.alloc(MAX_FILE_BYTES, 7);
   big[0] = 0;
+  const allowed = writeTimeoutMs(b64length(big.length) + 64);
   w.publish("big", "hb", { title: "Big", files: { "index.md": "# Big\n", "index.html": "<p>Big</p>", "data.bin": big }, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
   const T = w.clock;
-  w.tap({ before: (req, path) => { if (req.method === "GET" && path.includes("/git/trees/")) w.clock = T + 479_000; } });
-  assert.equal((await w.pass()).outcome, "continued");
+  // The repository is read at the cycle's start, and again live right before the blob, once every SHA is worked out: the second.
+  // Moved any earlier, the clock would stop the reading first, at 300 s.
+  let reads = 0;
+  w.tap({ before: (req, path) => { if (req.method === "GET" && path === "/repositories/101" && ++reads === 2) w.clock = T + 520_000 - allowed + 5_000; } });
+  assert.equal((await w.pass({ deadlineMs: 520_000 })).outcome, "continued");
   assert.equal(w.asked("POST", "/git/blobs").length, 0);
 });
 
@@ -1833,8 +1858,8 @@ test("clearing a send pause reads the connection where it changes it, and leaves
 
 test("a group larger than the blob budget goes alone, in the loop after the smaller ones", async () => {
   const w = world();
-  // Six films, 228 MiB: past the 200 MiB of blobs a commit carries, where five would fit beside the plan.
-  w.publish("a-film", "hb", claimed("a-film", films(6)));
+  // One film more than the 200 MiB of blobs a commit carries holds, where one fewer would fit beside the plan.
+  w.publish("a-film", "hb", claimed("a-film", films(COMMIT_FILMS + 1)));
   w.publish("b-plan", "hb", { title: "Plan B", ...md("# Plan B\n") });
   assert.deepEqual(await w.pass(), { outcome: "done", loops: 2 });
   assert.equal(w.commits().length, 3, "the plan first, then the film alone");
@@ -1844,11 +1869,18 @@ test("a group larger than the blob budget goes alone, in the loop after the smal
 
 // --- Review round 4: a tree refused for good forgets remembered blobs once, not for ever; kept SHAs read only for what changed ---------
 
-/** GitHub refusing every tree with 422 for good, and taking 1 MB/s on each blob by the size its record claims. Counts each file's uploads, and the trees. */
-function refusingTrees(w, size) {
-  const sim = { uploads: new Map(), trees: 0 };
+/**
+ * GitHub refusing every tree with 422 for good, taking 1 MB/s on each blob by the size its record claims, and `gatherMs` of reading
+ * before each pass's first look at the branch, as `slowGithub` does. Counts each file's uploads, and the trees.
+ */
+function refusingTrees(w, size, { gatherMs = 0 } = {}) {
+  const sim = { fresh: true, uploads: new Map(), trees: 0 };
   w.tap({
     before: (req, path) => {
+      if (sim.fresh && req.method === "GET" && path.includes("/branches/")) {
+        sim.fresh = false;
+        w.clock += gatherMs;
+      }
       if (req.method === "POST" && path.endsWith("/git/blobs")) {
         const tag = /@([^@]+)@/.exec(Buffer.from(JSON.parse(req.body).content, "base64").toString("latin1"))?.[1];
         sim.uploads.set(tag, (sim.uploads.get(tag) ?? 0) + 1);
@@ -1870,16 +1902,16 @@ const DAY = 24 * 60 * MIN;
 
 test("a tree GitHub keeps refusing with 422 while it names remembered blobs forgets them once, then pauses write-refused within three passes; a day on, blobs sent since are not forgotten again", async () => {
   const w = world();
-  w.publish("film", "hb", claimed("film", films(10)));
-  const sim = refusingTrees(w, FILM);
+  w.publish("film", "hb", claimed("film", films(OUTLASTING)));
+  const sim = refusingTrees(w, FILM, { gatherMs: LEAD_MS });
   let passes;
   const first = await logs(async () => {
-    passes = await passesUntil(w, () => w.conn().state === "paused", 6);
+    passes = await passesUntil(w, () => w.conn().state === "paused", 6, sim);
   });
   assert.ok(passes <= 3, `paused after ${passes} passes`);
   assert.equal(w.conn().reason, "write-refused");
   assert.equal(forgettings(first), 1, "forgotten once");
-  assert.deepEqual([...sim.uploads.values()], Array(10).fill(2), "each file sent, then sent once more after the forgetting");
+  assert.deepEqual([...sim.uploads.values()], Array(OUTLASTING).fill(2), "each file sent, then sent once more after the forgetting");
   assert.equal(typeof w.conn().blobsForgottenAt?.toMillis, "function", "when they were forgotten is noted");
 
   // Sync now within the day: refused again at once, with nothing forgotten or sent.
@@ -1887,7 +1919,7 @@ test("a tree GitHub keeps refusing with 422 while it names remembered blobs forg
   w.clock += MIN;
   const again = await logs(() => w.kick("op", "101", "syncNow"));
   assert.equal(sim.trees, trees + 1);
-  assert.deepEqual([...sim.uploads.values()], Array(10).fill(2), "nothing sent again");
+  assert.deepEqual([...sim.uploads.values()], Array(OUTLASTING).fill(2), "nothing sent again");
   assert.equal(forgettings(again), 0);
   assert.equal(w.conn().reason, "write-refused");
 
@@ -1896,11 +1928,11 @@ test("a tree GitHub keeps refusing with 422 while it names remembered blobs forg
   w.clock += DAY + MIN;
   const tried = w.conn().triedAt.toMillis();
   const later = await logs(async () => {
-    passes = await passesUntil(w, () => w.conn().triedAt.toMillis() > tried, 6);
+    passes = await passesUntil(w, () => w.conn().triedAt.toMillis() > tried, 6, sim);
   });
   assert.ok(passes <= 2, `refused again after ${passes} passes`);
   assert.equal(forgettings(later), 0, "blobs remembered since the last forgetting are not forgotten");
-  assert.deepEqual([...sim.uploads.values()], Array(10).fill(3));
+  assert.deepEqual([...sim.uploads.values()], Array(OUTLASTING).fill(3));
   assert.equal(w.conn().reason, "write-refused");
 });
 
@@ -1954,8 +1986,8 @@ test("a push that lands and ends the pause clears when blobs were last forgotten
   assert.equal(stateOf(w, "pics")[0], "synced");
 
   // Minutes later, a film whose blobs outlast a pass, and GitHub loses them before the tree names them.
-  w.publish("film", "hb", claimed("film", films(10)));
-  slowGithub(w, () => FILM);
+  w.publish("film", "hb", claimed("film", films(OUTLASTING)));
+  slowGithub(w, () => FILM, { gatherMs: LEAD_MS });
   w.clock += MIN;
   assert.equal((await w.pass()).outcome, "continued");
   for (const key of Object.keys(w.gh.state.blobs)) if (Buffer.from(w.gh.state.blobs[key], "base64").includes("@film/")) delete w.gh.state.blobs[key];
@@ -1965,7 +1997,7 @@ test("a push that lands and ends the pause clears when blobs were last forgotten
   w.clock += MIN;
   const lines = await logs(() => w.drain());
   assert.equal(forgettings(lines), 1);
-  assert.equal(seen.length, 10, "each sent once more");
+  assert.equal(seen.length, 1 + OUTLASTING, "the last, which the first pass left, then each once more");
   assert.equal(w.conn().state, "active");
   assert.equal(stateOf(w, "film")[0], "synced");
 });
@@ -1974,8 +2006,8 @@ test("a push that lands after a forgetting, with no pause, clears its note, so a
   const w = world();
   /** A film whose blobs outlast a pass, which GitHub loses before the tree names them; then the passes that follow, until none is left. */
   const film = async (id) => {
-    w.publish(id, "hb", claimed(id, films(10)));
-    slowGithub(w, () => FILM);
+    w.publish(id, "hb", claimed(id, films(OUTLASTING)));
+    slowGithub(w, () => FILM, { gatherMs: LEAD_MS });
     w.clock += MIN;
     assert.equal((await w.pass()).outcome, "continued");
     for (const key of Object.keys(w.gh.state.blobs)) if (Buffer.from(w.gh.state.blobs[key], "base64").includes(`@${id}/`)) delete w.gh.state.blobs[key];
@@ -1999,7 +2031,7 @@ test("a push that lands after a forgetting, with no pause, clears its note, so a
 
   const two = await film("two");
   assert.equal(two.forgotten, 1, "forgotten once more");
-  assert.equal(two.blobs, 10, "each sent once more");
+  assert.equal(two.blobs, 1 + OUTLASTING, "the last, which the first pass left, then each once more");
   assert.deepEqual(two.notes, [null, w.clock]);
   assert.deepEqual([...two.states], ["active/"], "never paused");
   assert.equal(w.conn().state, "active");
@@ -2069,10 +2101,10 @@ test("remembered blobs are forgotten only under the lease, every one or those na
 
 test("a lease lost as GitHub refuses the tree leaves the remembered blobs and the note of a forgetting alone, and the pass stops", async () => {
   const w = world();
-  w.publish("film", "hb", claimed("film", films(10)));
-  slowGithub(w, () => FILM);
+  w.publish("film", "hb", claimed("film", films(OUTLASTING)));
+  slowGithub(w, () => FILM, { gatherMs: LEAD_MS });
   assert.equal((await w.pass()).outcome, "continued");
-  assert.equal(blobRecords(w).length, 10);
+  assert.equal(blobRecords(w).length, OUTLASTING - 1);
   w.tap({
     before: (req, path) => {
       if (req.method !== "POST" || !path.endsWith("/git/trees")) return undefined;
@@ -2082,7 +2114,7 @@ test("a lease lost as GitHub refuses the tree leaves the remembered blobs and th
   });
   w.clock += MIN;
   assert.equal((await w.pass()).outcome, "lost");
-  assert.equal(blobRecords(w).length, 10, "nothing forgotten without the lease");
+  assert.equal(blobRecords(w).length, OUTLASTING, "nothing forgotten without the lease, and the last, sent this pass, remembered beside them");
   assert.equal(w.conn().blobsForgottenAt, undefined);
 });
 
@@ -5424,7 +5456,7 @@ test("a document sent in part for a file too large names only that file, and a f
   assert.deepEqual(w.mapping("hb").attention[0].detail, ["docs/film/video.mp4"]);
 });
 
-test("a film .bikeshedignore leaves out that Bikeshed makes over 100 MB keeps its agreed record, so GitHub's change to it waits once the line goes (ruling 4b-R52)", async () => {
+test("a film .bikeshedignore leaves out that Bikeshed makes too large to sync keeps its agreed record, so GitHub's change to it waits once the line goes (ruling 4b-R52)", async () => {
   const film = (bytes) => ({ title: "Film", files: { "index.md": "# Film\n", "index.html": "<p>Film</p>", "video.mp4": bytes }, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
   const w = world();
   w.publish("film", "hb", film("FILM"));
@@ -5536,7 +5568,7 @@ test("Review Focus 3: a copy changed in Bikeshed is not committed: its page read
   assert.deepEqual(onGithub(w, "docs/img/map.png"), PNG3, "nothing on GitHub is overwritten");
 });
 
-test("a copy Bikeshed made over 100 MB, which no hash can compare, reads partial shared-file, and waits as changed on both sides once GitHub changes it (ruling 4b-R52)", async () => {
+test("a copy Bikeshed made too large to sync, which no hash can compare, reads partial shared-file, and waits as changed on both sides once GitHub changes it (ruling 4b-R52)", async () => {
   const w = await sharedWorld();
   const huge = Buffer.concat([PNG, Buffer.from("huge here")]);
   w.publish("beta", "hb", { ...loosePage(SHARED["docs/beta.md"], { "img/map.png": huge }), sizes: { "img/map.png": 150 * 1024 * 1024 } });

@@ -10,8 +10,22 @@ const { Timestamp } = require("firebase-admin/firestore");
 const { useWorldEnv, world, md, html, gitSha, sha256, GIT, C, CONN, MIN, at, IN, folder, owned, account } = require("./github-world.js");
 const { setTransport } = require("../lib/lib/github/client.js");
 const { UNREADABLE_KEPT, rememberUnreadable, skipsUnreadable } = require("../lib/lib/github/ingest.js");
+const { MAX_FILE_BYTES } = require("../lib/lib/github/laidout.js");
+const { HARD_STOP_MS } = require("../lib/lib/github/send.js");
+const { MAX_BUNDLE_BYTES } = require("../lib/config.js");
 
 useWorldEnv();
+
+const MiB = 1024 * 1024;
+/**
+ * A file a MiB inside the most Bikeshed syncs: every scenario here that needs a large file both sides sync is sized from it, and
+ * every count and clock from the budget it exercises, so a change of the cap moves them all.
+ */
+const FILM = MAX_FILE_BYTES - MiB;
+/** How long ingest gives a read of `bytes` as GitHub lists them: 10 s, and a second a megabyte begun, at most 240 s. */
+const readMs = (bytes) => Math.min(240_000, 10_000 + Math.ceil(bytes / 1_000_000) * 1000);
+/** What a pass is started with to have `leftMs` before its hard stop on the world's clock, and, given `aheadMs`, its deadline that far ahead. */
+const leaving = (w, leftMs, aheadMs) => ({ startedAt: w.clock + leftMs - HARD_STOP_MS, ...(aheadMs === undefined ? {} : { deadlineMs: HARD_STOP_MS - leftMs + aheadMs }) });
 
 const stateOf = (w, id) => {
   const s = w.doc(id).sync ?? {};
@@ -404,6 +418,31 @@ test("a 26 MB text file holds too-large-on-github", async () => {
   assert.deepEqual(stateOf(w, "guide"), ["held", "too-large-on-github", "docs/guide"]);
 });
 
+test("a file that isn't a picture, a film or a recording, over the most Bikeshed syncs though a version could hold it, holds too-large-on-github, by the size GitHub lists or the read's cap", async () => {
+  const w = world();
+  w.publish("guide", "hb", { title: "Guide", files: { "index.md": "# Guide\n", "index.html": "<p>Guide</p>", "data.csv": "a,b\n" }, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
+  await w.pass();
+  const size = MAX_FILE_BYTES + 2_000_000;
+  assert.ok(size < MAX_BUNDLE_BYTES, `a version holds a file of ${size} bytes that isn't a picture, a film or a recording`);
+  const big = Buffer.alloc(size, "a,b\n");
+  w.push({ "docs/guide/index.md": "# Guide, edited\n", "docs/guide/data.csv": big });
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.doc("guide").currentVersion, "v1", "nothing of the change came in, its page included");
+  assert.deepEqual(stateOf(w, "guide"), ["held", "too-large-on-github", "docs/guide"]);
+  assert.deepEqual(w.doc("guide").sync.detail, ["docs/guide/data.csv"]);
+  assert.equal(w.asked("GET", `/git/blobs/${gitSha(big)}`).length, 0, "its size, as GitHub lists it, is enough: it is never read");
+  // GitHub listing no size, the read asks for no more than the most Bikeshed syncs, and stops there.
+  for (const e of w.gh.state.trees[`101:${w.head().tree}`].tree) delete e.size;
+  const caps = [];
+  w.tap({ before: (req, path) => { if (req.method === "GET" && path.endsWith(`/git/blobs/${gitSha(big)}`)) caps.push(req.maxBytes); } });
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(caps, [MAX_FILE_BYTES], "read once, capped at the most Bikeshed syncs");
+  assert.equal(w.doc("guide").currentVersion, "v1");
+  assert.deepEqual(stateOf(w, "guide"), ["held", "too-large-on-github", "docs/guide"]);
+});
+
 test("a file turned into an LFS pointer on GitHub holds lfs-on-github, and nothing of the change comes in", async () => {
   const w = world();
   w.publish("guide", "hb", { title: "Guide", files: { "index.md": "# Guide\n", "index.html": "<p>Guide</p>", "logo.png": "PNG bytes" }, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
@@ -510,28 +549,29 @@ test("a file GitHub fails to serve twice and serves the third time comes in", as
 
 test("a blob read has the time the size GitHub lists needs, and none starts that would run past the hard stop", async () => {
   const w = await sentPlan();
-  const big = 30 * 1024 * 1024;
   w.push({ "docs/plan.md": "# Plan, edited\n" }, { sizes: { "docs/plan.md": 1000 } });
   const asked = [];
   w.tap({ before: (req, path) => { if (req.method === "GET" && path.includes("/git/blobs/")) asked.push(req.timeoutMs); } });
   await w.pass();
   assert.deepEqual(asked, [11_000], "10 s, and a second a megabyte begun");
-  // A picture GitHub lists at 30 MB, with too little time left before the hard stop for it: the pass hands over, reading nothing.
+  // A picture GitHub lists a MiB inside the most Bikeshed syncs, with 9 s too little left before the hard stop for it: the pass
+  // hands over, reading nothing.
   const v = await sentPlan();
   v.publish("pic", "hb", { title: "Pic", files: { "index.md": "# Pic\n", "index.html": "<p>x</p>", "a.png": Buffer.from([1, 2, 3]) }, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
   v.clock += MIN;
   await v.pass();
-  v.push({ "docs/pic/a.png": Buffer.from([4, 5, 6]) }, { sizes: { "docs/pic/a.png": big } });
+  v.push({ "docs/pic/a.png": Buffer.from([4, 5, 6]) }, { sizes: { "docs/pic/a.png": FILM } });
   const started = [];
   v.tap({ before: (req, path) => { if (req.method === "GET" && path.includes("/git/blobs/")) started.push(req.timeoutMs); } });
   v.clock += MIN;
-  const { outcome } = await v.pass({ startedAt: v.clock - 500_000 });
-  assert.deepEqual(started, [], "no read starts with 20 s left for one that may take 42");
+  const left = readMs(FILM) - 9_000;
+  const { outcome } = await v.pass(leaving(v, left));
+  assert.deepEqual(started, [], `no read starts with ${left / 1000} s left for one that may take ${readMs(FILM) / 1000}`);
   assert.equal(outcome, "continued");
-  setTransport(v.gh.transport);
   v.clock += MIN;
   await v.drain();
   assert.equal(v.doc("pic").currentVersion, "v2", "the continuation, with its own time, takes it");
+  assert.deepEqual(started, [readMs(FILM)], "asking for the time its listed size needs, which the hard stop was weighed against");
 });
 
 test("a compare GitHub can't give, after three tries, is a loop without renames: nothing stalls, and a rename reads as a removal behind the breaker (ruling R86)", async () => {
@@ -571,10 +611,11 @@ test("three blobs GitHub can't serve in time hold their documents and let the re
   w.publish("bn", "ben-notes", { title: "bn", by: "ben", ...md("# Ben 1\n") });
   await w.pass();
   w.clock += MIN;
-  // Three 39 MB pictures, each read given the 48 s its size needs and taking all of it, as one GitHub never answers does.
+  // Three pictures a MiB inside the most Bikeshed syncs, each read given the time its size needs and taking all of it, as one GitHub
+  // never answers does.
   const pictures = { "docs/p1/a.png": Buffer.from([4]), "docs/p2/a.png": Buffer.from([5]), "docs/p3/a.png": Buffer.from([6]) };
   const stalled = new Set(Object.values(pictures).map(gitSha));
-  w.push({ ...pictures, "docs/other.md": "# Other, edited on GitHub\n" }, { sizes: Object.fromEntries(Object.keys(pictures).map((p) => [p, 39 * 1000 * 1000])) });
+  w.push({ ...pictures, "docs/other.md": "# Other, edited on GitHub\n" }, { sizes: Object.fromEntries(Object.keys(pictures).map((p) => [p, FILM])) });
   w.publish("bn", "ben-notes", { by: "ben", ...md("# Ben 2\n") });
   /** Each read of a stalled picture, with the pass it was asked in. */
   const reads = [];
@@ -697,17 +738,20 @@ test("compares failing for two mappings plan both with no renames, and aren't as
   const [seen, agreed] = [w.mapping("hb").seenSha, w.conn().headSha];
   assert.ok(seen && agreed && seen !== agreed);
   assert.equal(w.mapping("ben-notes").seenSha, seen);
-  // Each folder renames a document, and a picture changes, listed at 39 MB. GitHub gives neither compare.
+  // Each folder renames a document, and a picture changes, listed a MiB inside the most Bikeshed syncs. GitHub gives neither compare.
   w.clock += MIN;
   w.push(
     { "docs/plan.md": null, "docs/roadmap.md": "# Plan\n", "ben/bn.md": null, "ben/notes.md": "# Ben\n", "docs/pic/a.png": Buffer.from([4, 5, 6]) },
-    { renames: { "docs/plan.md": "docs/roadmap.md", "ben/bn.md": "ben/notes.md" }, sizes: { "docs/pic/a.png": 39 * 1000 * 1000 } },
+    { renames: { "docs/plan.md": "docs/roadmap.md", "ben/bn.md": "ben/notes.md" }, sizes: { "docs/pic/a.png": FILM } },
   );
   const head = w.head().sha;
   const compares = [];
   w.tap({ before: (req, path) => (req.method === "GET" && path.includes("/compare/") ? (compares.push(lastOf(path)), { status: 504, headers: {}, body: "{}" }) : undefined) });
-  // 20 s are left before the hard stop: time to compare, too little for the picture, so the pass hands over and neither folder finishes this head.
-  const { outcome } = await w.pass({ startedAt: w.clock - 500_000 });
+  // 5 s before the deadline, so the hard stop decides, and 9 s less than the picture's read needs before it: time for a compare's
+  // 10 s, too little for the picture, so the pass hands over and neither folder finishes this head.
+  const left = readMs(FILM) - 9_000;
+  assert.ok(left - 10_000 >= 5_000, `a compare has 5 s to spare at least: ${left} ms left`);
+  const { outcome } = await w.pass(leaving(w, left, 5_000));
   assert.equal(outcome, "continued");
   assert.deepEqual([...compares].sort(), [...Array(3).fill(`${agreed}...${head}`), ...Array(3).fill(`${seen}...${head}`)].sort(), "each base asked three times, once for both folders");
   assert.deepEqual(Object.keys(w.conn().unreadable ?? {}).sort(), [`compare:${agreed}...${head}`, `compare:${seen}...${head}`].sort());
@@ -726,10 +770,11 @@ test("a loop hands over only when it tried no unit, and keeps the holds it decid
   w.publish("pic", "hb", withPicture("Pic"));
   await w.pass();
   w.clock += MIN;
-  // GitHub renames plan with an edit whose file it can't serve in time, and changes pic's picture, listed at 39 MB.
+  // GitHub renames plan with an edit whose file it can't serve in time, and changes pic's picture, listed a MiB inside the most
+  // Bikeshed syncs.
   w.push(
     { "docs/plan.md": null, "docs/roadmap.md": "# Roadmap\n", "docs/pic/a.png": Buffer.from([4, 5, 6]) },
-    { renames: { "docs/plan.md": "docs/roadmap.md" }, sizes: { "docs/pic/a.png": 39 * 1000 * 1000 } },
+    { renames: { "docs/plan.md": "docs/roadmap.md" }, sizes: { "docs/pic/a.png": FILM } },
   );
   const roadmap = gitSha("# Roadmap\n");
   const reads = [];
@@ -740,8 +785,11 @@ test("a loop hands over only when it tried no unit, and keeps the holds it decid
       return lastOf(path) === roadmap ? timesOut() : undefined;
     },
   });
-  // 5 s before the deadline, 45 s before the hard stop: time for plan's file, too little for the picture's 48 s.
-  const { outcome, loops } = await w.pass({ startedAt: w.clock - 475_000 });
+  // 5 s before the deadline, and 9 s less than the picture's read needs before the hard stop: time for plan's file, too little for
+  // the picture.
+  const left = readMs(FILM) - 9_000;
+  assert.ok(left - readMs("# Roadmap\n".length) >= 5_000, `plan's file has 5 s to spare at least: ${left} ms left`);
+  const { outcome, loops } = await w.pass(leaving(w, left, 5_000));
   assert.equal(outcome, "continued");
   assert.deepEqual(reads, [roadmap, roadmap, roadmap], "plan's file asked three times, the picture never");
   assert.equal(loops, 2, "the loop that tried plan went on, the picture waiting for the next; that loop, trying nothing, handed over");
@@ -755,15 +803,15 @@ test("a loop hands over only when it tried no unit, and keeps the holds it decid
   assert.equal(w.doc("plan").fileName, "plan.md", "its rename waits with it");
   assert.deepEqual(reads.filter((s) => s === roadmap).length, 3);
   // A unit tried is also one read and ready, which is written before the next loop, and one held, unread, for the sizes GitHub lists.
-  // 14 pictures of 38 MiB, each within what GitHub's API takes, come to more than the 500 MiB a version holds.
-  const names = [..."abcdefghijklmn"].map((n) => `${n}.png`);
+  // Pictures a MiB inside the most Bikeshed syncs, one more than the 500 MiB a version holds has room for.
+  const names = Array.from({ length: Math.floor((500 * MiB) / FILM) + 1 }, (_, n) => `p${String(n).padStart(3, "0")}.png`);
   const rows = [
     ["ready", (v) => v.publish("other", "hb", { title: "Other", ...md("# Other\n") }), { "docs/other.md": "# Other, edited on GitHub\n" }, {}, (v) => assert.equal(v.doc("other").currentVersion, "v2", "written in the loop that read it")],
     [
       "held for its listed size",
       (v) => v.publish("album", "hb", { title: "Album", files: { "index.md": "# Album\n", "index.html": "<p>Album</p>", ...Object.fromEntries(names.map((n) => [n, `${n} one`])) }, format: "markdown", entry: "index.html", sourceEntry: "index.md" }),
       Object.fromEntries(names.map((n) => [`docs/album/${n}`, `${n} two`])),
-      Object.fromEntries(names.map((n) => [`docs/album/${n}`, 38 * 1024 * 1024])),
+      Object.fromEntries(names.map((n) => [`docs/album/${n}`, FILM])),
       (v) => assert.equal(v.doc("album").currentVersion, "v1"),
     ],
   ];
@@ -773,8 +821,8 @@ test("a loop hands over only when it tried no unit, and keeps the holds it decid
     publish(v);
     await v.pass();
     v.clock += MIN;
-    v.push({ ...change, "docs/pic/a.png": Buffer.from([4, 5, 6]) }, { sizes: { ...sizes, "docs/pic/a.png": 39 * 1000 * 1000 } });
-    const tried = await v.pass({ startedAt: v.clock - 475_000 });
+    v.push({ ...change, "docs/pic/a.png": Buffer.from([4, 5, 6]) }, { sizes: { ...sizes, "docs/pic/a.png": FILM } });
+    const tried = await v.pass(leaving(v, left, 5_000));
     assert.deepEqual([tried.outcome, tried.loops], ["continued", 2], label);
     kept(v);
   }
@@ -816,17 +864,18 @@ test("a Markdown document's rendering found on GitHub is never taken into its ve
   assert.deepEqual(stateOf(w, "guide"), ["synced", undefined, "docs/guide"]);
 });
 
-// --- A file over 100 MB that Bikeshed holds and never sends (ruling 4b-R52) ------------
+// --- A file over the most Bikeshed syncs, which Bikeshed holds and never sends (ruling 4b-R52) ------------
 
-const BIG = 150 * 1024 * 1024;
-/** A guide whose film Bikeshed holds: `film` its bytes, the film over what GitHub takes when `big`. */
+/** One byte over the most Bikeshed syncs: a film that never goes, as any larger one never does. */
+const BIG = MAX_FILE_BYTES + 1;
+/** A guide whose film Bikeshed holds: `film` its bytes, the film over the most Bikeshed syncs when the version's sizes say so. */
 const filmGuide = (film, page = "# Guide\n") => ({ title: "Guide", files: { "index.md": page, "index.html": "<p>Guide</p>", "film.mp4": film }, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
 
-test("a film over the 40 MB GitHub's API takes, though a branch would hold it, stays in Bikeshed too-large, and the connection carries on", async () => {
+test("a film one byte over the most Bikeshed syncs, though a branch would hold it, stays in Bikeshed too-large, and the connection carries on", async () => {
   const w = world();
   w.publish("guide", "hb", filmGuide("FILM"));
   await w.pass();
-  w.publish("guide", "hb", { ...filmGuide("FILM, longer here", "# Guide, revised\n"), sizes: { "film.mp4": 42 * 1000 * 1000 } });
+  w.publish("guide", "hb", { ...filmGuide("FILM, longer here", "# Guide, revised\n"), sizes: { "film.mp4": MAX_FILE_BYTES + 1 } });
   w.clock += MIN;
   await w.pass();
   assert.deepEqual(stateOf(w, "guide"), ["partial", "too-large", "docs/guide"], "the page went, the film never");
@@ -834,15 +883,20 @@ test("a film over the 40 MB GitHub's API takes, though a branch would hold it, s
   assert.equal(w.conn().state, "active", "nothing paused");
 });
 
-test("a film of 39 MB, within what GitHub's API takes, goes", async () => {
-  const w = world();
-  w.publish("guide", "hb", { ...filmGuide("FILM, 39 MB"), sizes: { "film.mp4": 39 * 1000 * 1000 } });
-  await w.pass();
-  assert.deepEqual(stateOf(w, "guide"), ["synced", undefined, "docs/guide"]);
-  assert.equal(w.item("guide").paths["docs/guide/film.mp4"], gitSha("FILM, 39 MB"));
+test("the most Bikeshed syncs either way is 20 MB, half the 42 MB GitHub's API refused, though a branch holds 100 MiB", () => {
+  // Measured on a real repository: GitHub's create-blob API took 41.5 MB and refused 42 MB with 422 (lib/github/laidout.ts).
+  assert.equal(MAX_FILE_BYTES, 20 * 1000 * 1000);
 });
 
-test("a film Bikeshed made over 100 MB, which GitHub can't hold, waits as changed on both sides when GitHub changes it, never replaced", async () => {
+test("a film of exactly the most Bikeshed syncs goes", async () => {
+  const w = world();
+  w.publish("guide", "hb", { ...filmGuide("FILM, at the most"), sizes: { "film.mp4": MAX_FILE_BYTES } });
+  await w.pass();
+  assert.deepEqual(stateOf(w, "guide"), ["synced", undefined, "docs/guide"]);
+  assert.equal(w.item("guide").paths["docs/guide/film.mp4"], gitSha("FILM, at the most"));
+});
+
+test("a film Bikeshed made over the most it syncs waits as changed on both sides when GitHub changes it, never replaced", async () => {
   const w = world();
   w.publish("guide", "hb", filmGuide("FILM"));
   await w.pass();
@@ -859,7 +913,7 @@ test("a film Bikeshed made over 100 MB, which GitHub can't hold, waits as change
   assert.deepEqual(stateOf(w, "guide").slice(0, 2), ["held", "changed-on-github"]);
 });
 
-test("GitHub's edit elsewhere in a document whose film Bikeshed holds over 100 MB still comes in, beside Bikeshed's film", async () => {
+test("GitHub's edit elsewhere in a document whose film Bikeshed holds over the most it syncs still comes in, beside Bikeshed's film", async () => {
   const w = world();
   w.publish("guide", "hb", filmGuide("FILM"));
   await w.pass();
@@ -878,7 +932,7 @@ test("GitHub's edit elsewhere in a document whose film Bikeshed holds over 100 M
   assert.deepEqual(stateOf(w, "guide"), ["partial", "too-large", "docs/guide"]);
 });
 
-test("a copy over 100 MB is never downloaded to be hashed, however many passes weigh it: what it comes to is known from its size", async () => {
+test("a copy over the most Bikeshed syncs is never downloaded to be hashed, however many passes weigh it: what it comes to is known from its size", async () => {
   const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]);
   const w = world();
   w.push({ "docs/alpha.md": "# Alpha\n\n![Map](img/map.png)\n", "docs/beta.md": "# Beta\n\n![Map](img/map.png)\n", "docs/img/map.png": PNG });
@@ -907,8 +961,8 @@ test("a copy over 100 MB is never downloaded to be hashed, however many passes w
 });
 
 /**
- * A guide sent without a film, then given one over 100 MB that never goes, so its record never names the film's path: one a
- * directory from the start, and one the film makes a directory, whose record names its page alone.
+ * A guide sent without a film, then given one over the most Bikeshed syncs that never goes, so its record never names the film's
+ * path: one a directory from the start, and one the film makes a directory, whose record names its page alone.
  */
 const UNSENT_FILM = [
   ["a directory from the start", { "notes.txt": "Notes\n" }],
@@ -935,7 +989,7 @@ const NOT_A_FILE = [
   ["a submodule", { mode: "160000", type: "commit", sha: "c".repeat(40) }],
 ];
 for (const [label, others] of UNSENT_FILM) {
-  test(`a film Bikeshed added over 100 MB and never sent waits as changed on both sides when GitHub adds a file at its path, Bikeshed's film kept: ${label}`, async () => {
+  test(`a film Bikeshed added over the most it syncs and never sent waits as changed on both sides when GitHub adds a file at its path, Bikeshed's film kept: ${label}`, async () => {
     const w = await unsentFilm(others);
     const v = w.doc("guide").currentVersion;
     w.push({ "docs/guide/film.mp4": "FILM, GitHub's" });
@@ -1028,6 +1082,99 @@ for (const [what, entry] of NOT_A_FILE) {
     assert.deepEqual(stateOf(w, "guide"), ["partial", "too-large", to]);
     assert.equal(textOf(w, "guide", w.doc("guide").currentVersion, "film.mp4"), "FILM, Bikeshed's");
     assert.deepEqual(fromGithub(w, "guide"), [], "no version came from GitHub");
+  });
+}
+
+/** A film's entry in the branch's tree now: its git SHA and the size GitHub lists. */
+const onGithub = (w, path) => w.gh.state.trees[`101:${w.head().tree}`].tree.find((e) => e.path === path);
+/** Over the most Bikeshed syncs now, though of a size it sent while its cap was 40 MB: a film that went to GitHub before then. */
+const SENT_BEFORE = MAX_FILE_BYTES + 10_000_000;
+const FILM_BEFORE = "FILM, sent under the cap before";
+
+/**
+ * A guide whose film both sides agreed while Bikeshed sent films of its size: the send's own record, naming the film's repository
+ * path at its git SHA and keeping that SHA under the film's SHA-256, as the send keyed it then, with the film the size it always
+ * was, in the version Bikeshed holds and as GitHub lists it. The film is sent small, then given its size on both sides, since no
+ * send makes that record now.
+ */
+async function filmSentBefore() {
+  const w = world();
+  w.publish("guide", "hb", filmGuide(FILM_BEFORE));
+  await w.pass();
+  const ver = versionOf(w, "guide", w.doc("guide").currentVersion);
+  ver.sizes[ver.files.indexOf("film.mp4")] = SENT_BEFORE;
+  onGithub(w, "docs/guide/film.mp4").size = SENT_BEFORE;
+  assert.deepEqual(stateOf(w, "guide"), ["synced", undefined, "docs/guide"]);
+  assert.equal(w.item("guide").paths["docs/guide/film.mp4"], gitSha(FILM_BEFORE), "its record agrees the film with GitHub");
+  assert.deepEqual(w.item("guide").gitOf[sha256(FILM_BEFORE)], { gitSha: gitSha(FILM_BEFORE), text: true }, "keyed by the film's bytes, as the send keys a file it sends");
+  w.gh.requests.length = 0;
+  return w;
+}
+
+test("a film both sides agreed before the most Bikeshed syncs came down below its size stays on GitHub as it is, and the document reads partial too-large naming it", async () => {
+  const w = await filmSentBefore();
+  const [head, v] = [w.head().sha, w.doc("guide").currentVersion];
+  for (let i = 0; i < 2; i++) {
+    w.clock += MIN;
+    await w.pass();
+  }
+  assert.deepEqual(gitWrites(w), [], "nothing written to GitHub, the film neither sent again nor deleted");
+  assert.equal(w.head().sha, head, "no commit");
+  assert.equal(onGithub(w, "docs/guide/film.mp4")?.sha, gitSha(FILM_BEFORE), "GitHub keeps the film both sides agreed");
+  assert.deepEqual(stateOf(w, "guide"), ["partial", "too-large", "docs/guide"]);
+  assert.deepEqual(w.doc("guide").sync.detail, ["docs/guide/film.mp4"]);
+  assert.equal(w.doc("guide").currentVersion, v, "nothing came in");
+  assert.deepEqual(fromGithub(w, "guide"), [], "no version came from GitHub");
+  assert.equal(w.item("guide").paths["docs/guide/film.mp4"], gitSha(FILM_BEFORE), "its record still names the film where it is");
+  assert.equal(w.conn().state, "active", "nothing paused");
+});
+
+/** That guide once a pass has met it with the cap where it is now: partial too-large, its record still naming the film. */
+async function filmLeftOut() {
+  const w = await filmSentBefore();
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(stateOf(w, "guide"), ["partial", "too-large", "docs/guide"]);
+  w.gh.requests.length = 0;
+  return w;
+}
+
+test("GitHub's edit elsewhere in a document whose film both sides agreed before the cap came down comes in, beside Bikeshed's film, which is never read from GitHub", async () => {
+  const w = await filmLeftOut();
+  w.push({ "docs/guide/index.md": "# Guide, edited on GitHub\n" });
+  for (let i = 0; i < 2; i++) {
+    w.clock += MIN;
+    await w.pass();
+  }
+  const v = w.doc("guide").currentVersion;
+  assert.deepEqual(fromGithub(w, "guide"), [`docs/guide/versions/${v}`], "GitHub's edit came in as the next version");
+  assert.equal(textOf(w, "guide", v, "index.md"), "# Guide, edited on GitHub\n");
+  assert.equal(textOf(w, "guide", v, "film.mp4"), FILM_BEFORE, "beside Bikeshed's film");
+  assert.equal(w.asked("GET", `/git/blobs/${gitSha(FILM_BEFORE)}`).length, 0, "the film is never read from GitHub");
+  assert.deepEqual(gitWrites(w), [], "nothing written to GitHub");
+  assert.equal(onGithub(w, "docs/guide/film.mp4")?.sha, gitSha(FILM_BEFORE), "GitHub keeps the film");
+  assert.deepEqual(stateOf(w, "guide"), ["partial", "too-large", "docs/guide"]);
+});
+
+for (const [label, sizes] of [
+  ["within the most Bikeshed syncs", {}],
+  ["over it", { "docs/guide/film.mp4": SENT_BEFORE }],
+]) {
+  test(`GitHub's change to a film both sides agreed before the cap came down waits as changed on both sides, never replacing Bikeshed's (ruling 4b-R52): GitHub's film ${label}`, async () => {
+    const w = await filmLeftOut();
+    const v = w.doc("guide").currentVersion;
+    w.push({ "docs/guide/film.mp4": "FILM, cut on GitHub" }, { sizes });
+    for (let i = 0; i < 2; i++) {
+      w.clock += MIN;
+      await w.pass();
+    }
+    assert.equal(w.doc("guide").currentVersion, v, label);
+    assert.equal(textOf(w, "guide", v, "film.mp4"), FILM_BEFORE, `${label}: Bikeshed's film is its current version's`);
+    assert.deepEqual(fromGithub(w, "guide"), [], `${label}: no version came from GitHub`);
+    assert.deepEqual(stateOf(w, "guide").slice(0, 2), ["held", "changed-on-github"], label);
+    assert.ok(w.doc("guide").sync.detail.includes("docs/guide/film.mp4"), `${label}: the film's path is named: ${w.doc("guide").sync.detail}`);
+    assert.deepEqual(gitWrites(w), [], `${label}: nothing written to GitHub`);
+    assert.equal(w.files()["docs/guide/film.mp4"], "FILM, cut on GitHub", `${label}: GitHub keeps its film`);
   });
 }
 
@@ -3340,23 +3487,24 @@ test("a loop takes at most 100 documents and 200 MiB, and the rest wait with dir
   assert.deepEqual(ids.filter((id) => w.doc(id).currentVersion !== "v2"), [], "and the second the rest");
   for (const id of ids) assert.deepEqual(stateOf(w, id)[0], "synced", id);
 
+  // Films a MiB inside the most Bikeshed syncs, one more than 200 MiB holds as GitHub lists them.
   const b = world();
-  const six = ["a", "b", "c", "d", "e", "f"];
-  for (const id of six) b.publish(id, "hb", { title: id, files: { "index.md": `# ${id}\n`, "index.html": `<p>${id}</p>`, "film.png": `${id} one` }, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
+  const fit = Math.floor((200 * MiB) / FILM);
+  const films = Array.from({ length: fit + 1 }, (_, n) => `f${String(n).padStart(3, "0")}`);
+  for (const id of films) b.publish(id, "hb", { title: id, files: { "index.md": `# ${id}\n`, "index.html": `<p>${id}</p>`, "film.png": `${id} one` }, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
   await b.pass();
-  const MiB = 1024 * 1024;
-  b.push(Object.fromEntries(six.map((id) => [`docs/${id}/film.png`, `${id} two`])), { sizes: Object.fromEntries(six.map((id) => [`docs/${id}/film.png`, 38 * MiB])) });
+  b.push(Object.fromEntries(films.map((id) => [`docs/${id}/film.png`, `${id} two`])), { sizes: Object.fromEntries(films.map((id) => [`docs/${id}/film.png`, FILM])) });
   b.clock += MIN;
   let bReads = 0;
   let bFirst = null;
   b.tap({
     before: (req, path) => {
-      if (req.method === "GET" && path.endsWith("/branches/main") && ++bReads === 2) bFirst = six.filter((id) => b.doc(id).currentVersion === "v2");
+      if (req.method === "GET" && path.endsWith("/branches/main") && ++bReads === 2) bFirst = films.filter((id) => b.doc(id).currentVersion === "v2");
     },
   });
   assert.deepEqual(await b.pass(), { outcome: "done", loops: 2 });
-  assert.deepEqual(bFirst, ["a", "b", "c", "d", "e"], "190 MiB in the first loop, as GitHub lists them; the sixth would pass 200");
-  assert.equal(b.doc("f").currentVersion, "v2");
+  assert.deepEqual(bFirst, films.slice(0, fit), `${fit} films, ${((fit * FILM) / MiB).toFixed(1)} MiB, in the first loop, as GitHub lists them; the next would pass 200`);
+  assert.equal(b.doc(films[fit]).currentVersion, "v2");
 });
 
 test("a rename the loop's budget left for the next loop is still a rename there", async () => {
@@ -3644,16 +3792,19 @@ test("a change GitHub lists as more than a version holds waits too-large-on-gith
 test("ingest maps too-large by code: a change that takes the version over Bikeshed's caps waits too-large-on-github, however the refusal is worded", async () => {
   const publish = require("../lib/lib/publish.js");
   const real = publish.reviseDocument;
-  const MiB = 1024 * 1024;
+  // As many pictures a MiB inside the most Bikeshed syncs as the 500 MiB a version holds has room for, as the version's record
+  // holds them; the bytes here are small. A picture GitHub adds a MiB larger than the room left, and so within the most Bikeshed
+  // syncs, takes the version over.
+  const kept = Math.floor((500 * MiB) / FILM);
+  const over = 500 * MiB - kept * FILM + MiB;
   for (const words of [null, "Bikeshed can't take this version as it is"]) {
     const w = world();
-    const names = [..."abcdefghijklm"].map((n) => `${n}.png`);
-    // 494 MiB as the version's record holds them, each a picture under its own cap; the bytes here are small.
-    w.publish("album", "hb", { title: "Album", files: { "index.md": "# Album\n", "index.html": "<p>Album</p>", ...Object.fromEntries(names.map((n) => [n, `${n} one`])) }, format: "markdown", entry: "index.html", sourceEntry: "index.md", sizes: Object.fromEntries(names.map((n) => [n, 38 * MiB])) });
+    const names = Array.from({ length: kept }, (_, n) => `p${String(n).padStart(3, "0")}.png`);
+    w.publish("album", "hb", { title: "Album", files: { "index.md": "# Album\n", "index.html": "<p>Album</p>", ...Object.fromEntries(names.map((n) => [n, `${n} one`])) }, format: "markdown", entry: "index.html", sourceEntry: "index.md", sizes: Object.fromEntries(names.map((n) => [n, FILM])) });
     await w.pass();
     assert.deepEqual(stateOf(w, "album"), ["synced", undefined, "docs/album"]);
     // What GitHub's change lists is well under a version's cap; what the version would come to is over it, so only the publish can say.
-    w.push({ "docs/album/index.md": "# Album, more\n", "docs/album/z.png": Buffer.alloc(7 * MiB, 1) });
+    w.push({ "docs/album/index.md": "# Album, more\n", "docs/album/z.png": Buffer.alloc(over, 1) });
     w.clock += MIN;
     // The control: the same refusal in other words.
     if (words) publish.reviseDocument = async (...args) => {
@@ -4744,6 +4895,25 @@ test("a file .bikeshedignore matches that GitHub adds inside a directory documen
   assert.equal(w.files()["docs/guide/art.psd"], "PSD");
 });
 
+test("a .bikeshedignore line matching a file over the most Bikeshed syncs that GitHub adds inside a directory document lets GitHub's change to the rest come in, that file never read", async () => {
+  const w = world();
+  w.publish("guide", "hb", { title: "Guide", files: { "index.md": "# Guide\n", "index.html": "<p>Guide</p>", "notes.txt": "Notes\n" }, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
+  await w.pass();
+  const page = "# Guide, edited on GitHub\n\n![v](v.mp4)\n";
+  w.push({ ".bikeshedignore": "docs/guide/*.mp4\n", "docs/guide/index.md": page, "docs/guide/v.mp4": "film v" }, { sizes: { "docs/guide/v.mp4": MAX_FILE_BYTES + 1 } });
+  const head = w.head().sha;
+  w.clock += MIN;
+  w.gh.requests.length = 0;
+  await w.pass();
+  assert.equal(w.doc("guide").currentVersion, "v2", "GitHub's change came in");
+  assert.equal(textOf(w, "guide", "v2", "index.md"), page);
+  assert.deepEqual(versionOf(w, "guide", "v2").files.slice().sort(), ["index.html", "index.md", "notes.txt"], "without the film");
+  assert.equal(w.asked("GET", `/git/blobs/${gitSha("film v")}`).length, 0, "the film is never read");
+  assert.deepEqual(stateOf(w, "guide"), ["synced", undefined, "docs/guide"]);
+  assert.equal(w.head().sha, head, "nothing written to GitHub");
+  assert.equal(w.files()["docs/guide/v.mp4"], "film v", "the film stays on GitHub");
+});
+
 test("a document GitHub moves to a place .bikeshedignore matches reads as removed, behind the breaker, and follows it nowhere", async () => {
   const w = world();
   w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
@@ -5292,19 +5462,20 @@ test("a page newly showing a file another page writes holds a copy of it, and a 
 
 test("a re-scan never takes a loose page's version past what a version holds, by the sizes GitHub lists, nor reads what doesn't fit (ruling 4b-R34)", async () => {
   const w = world();
-  const MiB = 1024 * 1024;
-  const films = Array.from({ length: 14 }, (_, n) => `img/v${String(n).padStart(2, "0")}.mp4`);
+  // Films a MiB inside the most Bikeshed syncs, one more than the 500 MiB a version holds has room for.
+  const fit = Math.floor((500 * MiB) / FILM);
+  const films = Array.from({ length: fit + 1 }, (_, n) => `img/v${String(n).padStart(3, "0")}.mp4`);
   const show = (list) => `# Films\n\n${list.map((f) => `![${f}](${f})`).join("\n")}\n`;
-  const sizes = Object.fromEntries(films.map((f) => [`docs/${f}`, 38 * MiB]));
-  w.push({ "docs/films.md": show(films.slice(0, 13)), ...Object.fromEntries(films.map((f, n) => [`docs/${f}`, `film ${n}`])), "docs/img/z.png": PNG }, { sizes });
+  const sizes = Object.fromEntries(films.map((f) => [`docs/${f}`, FILM]));
+  w.push({ "docs/films.md": show(films.slice(0, fit)), ...Object.fromEntries(films.map((f, n) => [`docs/${f}`, `film ${n}`])), "docs/img/z.png": PNG }, { sizes });
   await w.pass();
-  assert.equal(filesOf(w, "films", "v1").filter((f) => f.endsWith(".mp4")).length, 13);
+  assert.equal(filesOf(w, "films", "v1").filter((f) => f.endsWith(".mp4")).length, fit);
   w.gh.requests.length = 0;
   w.push({ "docs/films.md": show([...films, "img/z.png"]) }, { sizes });
   w.clock += MIN;
   await w.pass();
-  assert.deepEqual(filesOf(w, "films", "v2"), [...films.slice(0, 13), "img/z.png", "index.html", "index.md"], "the 14th film doesn't fit; what follows it does");
+  assert.deepEqual(filesOf(w, "films", "v2"), [...films.slice(0, fit), "img/z.png", "index.html", "index.md"], "the last film doesn't fit; what follows it does");
   const reads = w.gh.requests.filter((r) => r.method === "GET" && r.path.includes("/git/blobs/")).map((r) => r.path.slice(r.path.lastIndexOf("/") + 1));
-  assert.equal(reads.includes(gitSha("film 13")), false, "and it is never read");
+  assert.equal(reads.includes(gitSha(`film ${fit}`)), false, "and it is never read");
   await writesNothing(w);
 });

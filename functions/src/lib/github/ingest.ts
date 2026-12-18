@@ -48,11 +48,10 @@
  *    decides before any of a document's change is made, and a file Bikeshed
  *    won't take holds all of it, a rename included. A gate in Bikeshed is met
  *    only as the change is written, and a rename, which is no edit, comes in
- *    even when one then holds the edit (step 5). A file over 25 MB that isn't
- *    a picture, a film or a recording, or over 40 MB that is, holds it
- *    `too-large-on-github`, by the size GitHub lists or the read's cap, and
- *    so does a change whose files come to more than a version holds, weighed
- *    by the sizes GitHub lists before any is read; an
+ *    even when one then holds the edit (step 5). A file over 20 MB, of any
+ *    kind, holds it `too-large-on-github`, by the size GitHub lists or the
+ *    read's cap, and so does a change whose files come to more than a version
+ *    holds, weighed by the sizes GitHub lists before any is read; an
  *    AGENTS.md, CLAUDE.md or GEMINI.md holding a credential
  *    `credential-on-github`; a file that is an LFS pointer `lfs-on-github`;
  *    and a file GitHub refuses, fails three times to serve in the time its
@@ -531,8 +530,11 @@ interface Ready {
   kept?: Record<string, { gitSha: string; text: boolean }>;
 }
 
-/** The most bytes a file read from GitHub may have: 40 MB for a picture, a film or a recording, 25 MB for any other. */
-const fileCap = (rel: string): number => (isStageable(rel) ? MAX_FILE_BYTES : MAX_BUNDLE_BYTES);
+/**
+ * The most bytes a file read from GitHub may have: the most Bikeshed syncs either way, for a file of any kind, since one it read
+ * but would not send back could never take a change from Bikeshed; and no more than a version holds besides its media.
+ */
+const fileCap = (rel: string): number => (isStageable(rel) ? MAX_FILE_BYTES : Math.min(MAX_FILE_BYTES, MAX_BUNDLE_BYTES));
 
 /** A unit of work: a document, or a folder moved or put in the Trash whole. */
 const unitOf = (a: InboundAction) => ("docId" in a ? a.docId : `folder:${a.folderId}`);
@@ -2183,8 +2185,8 @@ class Run {
    * (lib/github/arrive.ts), every one read in the order given before
    * anything is written, and judged: held for a credential in an AGENTS.md,
    * CLAUDE.md or GEMINI.md, judged by its path on the branch, then an LFS
-   * pointer, then a size, a file over 25 MB, or 40 MB for a picture, a film
-   * or a recording, by the size GitHub lists or the read's cap. Each read has
+   * pointer, then a size, a file over 20 MB, of any kind, by the size GitHub
+   * lists or the read's cap. Each read has
    * the time the size GitHub lists for it needs (`readTimeoutMs`), and none
    * starts that could run past the hard stop (`late`). A file GitHub refuses
    * for good, fails to serve three times, or whose bytes aren't the blob

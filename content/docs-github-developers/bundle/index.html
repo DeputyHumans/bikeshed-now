@@ -194,8 +194,8 @@ drafts/**
       <thead><tr><th scope="col">What</th><th scope="col">What happens</th></tr></thead>
       <tbody>
         <tr><td>A key or token in <code>AGENTS.md</code>, <code>CLAUDE.md</code> or <code>GEMINI.md</code></td><td>Refused both ways. No other file is checked, and a plain password isn’t caught.</td></tr>
-        <tr><td>From GitHub, a file over 25 MB, or 40 MB for a picture, film or recording, or a document over 2,000 files or 500 MB</td><td>It doesn’t come in.</td></tr>
-        <tr><td>A file in Bikeshed over 40 MB, the most GitHub takes from Bikeshed</td><td>It stays, and the rest of its document goes.</td></tr>
+        <tr><td>A file over 20 MB, of any kind, either way</td><td>In Bikeshed it stays, and the rest of its document goes. On GitHub, the document holding it doesn’t come in, unless <code>.bikeshedignore</code> leaves the file out, though a page alone in its folder comes in without it.</td></tr>
+        <tr><td>From GitHub, a document over 2,000 files or 500 MB</td><td>It doesn’t come in.</td></tr>
         <tr><td>Git LFS, symbolic links and submodules</td><td>Bikeshed can’t read a file in Git LFS, doesn’t bring in a link and leaves a submodule alone.</td></tr>
         <tr><td><code>.github/</code> and other dot paths</td><td>Never written, and yours are left alone.</td></tr>
         <tr><td>A synced folder with more files than GitHub lists at once</td><td>Every folder on the branch pauses.</td></tr>

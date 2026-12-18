@@ -1804,23 +1804,33 @@ test("more than 100 documents or 50 MiB to compare is refused with the too-many 
   const row = (await at100.w.op({ op: "preview", ...at100.body })).body.rows[0];
   assert.deepEqual([row.refusal, row.counts.matched], [undefined, 100]);
 
-  // Two documents both sides have, one of 38 MiB and one of the rest: no file over the 40 MB that is ever sent or compared
-  // (lib/github/laidout.ts `MAX_FILE_BYTES`), and the bytes to compare counted over them together.
+  // Documents both sides have, each a mebibyte under the most that is ever sent or compared (lib/github/laidout.ts `MAX_FILE_BYTES`),
+  // as many as fit in 50 MiB, and one of the rest: no file over that most, and the bytes to compare counted over them together.
+  const { MAX_FILE_BYTES } = require("../lib/lib/github/laidout.js");
   const MiB = 1024 * 1024;
+  const LARGE = MAX_FILE_BYTES - MiB;
+  const LARGES = Math.floor((50 * MiB) / LARGE);
+  const REST = 50 * MiB - LARGES * LARGE;
   const big = (rest) => {
     const { w, body } = bothSides();
-    w.publish("big", "plain", { title: "Big", ...sync.md("# Big\n"), sizes: { "index.md": 38 * MiB } });
+    const files = { "notes/more.md": "# More\n" };
+    const sizes = { "notes/more.md": rest };
+    for (let i = 0; i < LARGES; i++) {
+      w.publish(`big${i}`, "plain", { title: `Big${i}`, ...sync.md(`# Big${i}\n`), sizes: { "index.md": LARGE } });
+      files[`notes/big${i}.md`] = `# Big${i}\n`;
+      sizes[`notes/big${i}.md`] = LARGE;
+    }
     w.publish("more", "plain", { title: "More", ...sync.md("# More\n"), sizes: { "index.md": rest } });
-    w.push({ "notes/big.md": "# Big\n", "notes/more.md": "# More\n" }, { sizes: { "notes/big.md": 38 * MiB, "notes/more.md": rest } });
+    w.push(files, { sizes });
     return { w, body };
   };
-  const heavy = big(12 * MiB + 1);
+  const heavy = big(REST + 1);
   assert.equal((await heavy.w.op({ op: "preview", ...heavy.body })).body.rows[0].refusal, TOO_MANY);
   assert.deepEqual(answer(await heavy.w.op({ op: "connect", ...heavy.body })), { status: 409, body: { error: TOO_MANY } });
   assert.deepEqual(heavy.w.bucket.downloads, []);
-  const atCap = big(12 * MiB);
+  const atCap = big(REST);
   const capRow = (await atCap.w.op({ op: "preview", ...atCap.body })).body.rows[0];
-  assert.deepEqual([capRow.refusal, capRow.counts.matched], [undefined, 2]);
+  assert.deepEqual([capRow.refusal, capRow.counts.matched], [undefined, LARGES + 1]);
 });
 
 /** The docs queries `w` runs, each with the number of records it read, by the field it filters on. */
