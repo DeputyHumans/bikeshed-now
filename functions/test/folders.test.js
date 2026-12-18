@@ -4,7 +4,8 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 
-const { computeMembership, isValidDocId, recomputeSubtree, slugify, uniqueDocId } = require("../lib/lib/folders.js");
+const { CASCADE_CONCURRENCY, computeMembership, eachBounded, isValidDocId, recomputeSubtree, slugify, uniqueDocId } = require("../lib/lib/folders.js");
+const { Moved } = require("../lib/lib/github/kicks.js");
 const { fakeFirestore } = require("./fakes.js");
 const { computeTeamMembers, referencedTeamIds } = require("../lib/lib/teams.js");
 const { emptyGrants } = require("../lib/lib/access.js");
@@ -289,3 +290,72 @@ test("allocation gives up rather than loop when every candidate is taken", async
   const db = { collection: () => ({ doc: () => ({ get: async () => ({ exists: true }) }) }) };
   await assert.rejects(uniqueDocId(db, "01-platform"), /could not allocate a document id/);
 });
+
+// --- A folder's documents, side by side ---------------------------------------------------
+
+test("a folder's documents are recomputed side by side, never more than the bound at once", async () => {
+  // One at a time, a move of 300 documents into a synced folder took 47 s of Hosting's 60.
+  const owned = (extra) => ({ ownerUid: "u-owner", ownerEmail: OWNER, ...emptyGrants(), ...Object.fromEntries(LADDER.map((k) => [k, [OWNER]])), ...extra });
+  const seed = { "folders/top": owned({ parentId: null, ancestors: [], viewers: ["reader@example.com"] }) };
+  for (let i = 0; i < 40; i++) seed[`docs/d${i}`] = owned({ folderId: "top" });
+  const { db, store } = fakeFirestore(seed);
+  const run = db.runTransaction.bind(db);
+  let open = 0;
+  let most = 0;
+  db.runTransaction = async (fn, o) => {
+    open++;
+    most = Math.max(most, open);
+    try {
+      await new Promise((r) => setImmediate(r));
+      return await run(fn, o);
+    } finally {
+      open--;
+    }
+  };
+  await recomputeSubtree(db, "top");
+  assert.ok(most > 1, `${most} at once: one at a time is what took 47 s`);
+  assert.ok(most <= CASCADE_CONCURRENCY, `${most} at once, past ${CASCADE_CONCURRENCY}`);
+  for (let i = 0; i < 40; i++) assert.ok(store.get(`docs/d${i}`).members.includes("reader@example.com"), `d${i}`);
+});
+
+test("a cascade that fails part way starts nothing more, and nothing it started is still writing when it throws", async () => {
+  const started = [];
+  let finished = 0;
+  let late = false;
+  const done = eachBounded(Array.from({ length: 40 }, (_, i) => i), async (i) => {
+    started.push(i);
+    await new Promise((r) => setTimeout(r, i === 3 ? 1 : 5));
+    if (i === 3) throw new Error("document 3 failed");
+    finished++;
+    if (settled) late = true;
+  }, 8);
+  let settled = false;
+  await assert.rejects(done.finally(() => { settled = true; }), /document 3 failed/);
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(late, false, "a write finished after the cascade said it failed");
+  assert.ok(started.length < 40, `${started.length} started: none starts after the failure`);
+  assert.equal(finished, started.length - 1);
+});
+
+test("a connection a document moved to is kicked once, and a document finding it already seen waits for that kick", async () => {
+  const flag = process.env.BIKESHED_GITHUB_SYNC;
+  process.env.BIKESHED_GITHUB_SYNC = "everyone";
+  try {
+    const created = [];
+    let release;
+    const landed = new Promise((r) => { release = r; });
+    const db = { collection: () => ({ doc: (id) => ({ create: async () => { await landed; created.push(id); } }) }) };
+    const moved = new Moved(db, "top");
+    const order = [];
+    const first = moved.add(["c1"]).then(() => order.push("first"));
+    const second = moved.add(["c1"]).then(() => order.push("second"));
+    await new Promise((r) => setTimeout(r, 5));
+    assert.deepEqual(order, [], "neither returns before the kick is written");
+    release();
+    await Promise.all([first, second]);
+    assert.equal(created.length, 1, "one kick, never one for each document");
+  } finally {
+    if (flag === undefined) delete process.env.BIKESHED_GITHUB_SYNC; else process.env.BIKESHED_GITHUB_SYNC = flag;
+  }
+});
+

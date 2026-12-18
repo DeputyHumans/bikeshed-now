@@ -626,6 +626,36 @@ function stampOf(opts: RecomputeOptions): { updatedAt?: FieldValue } {
   return opts.touchUpdatedAt === false ? {} : { updatedAt: FieldValue.serverTimestamp() };
 }
 
+/**
+ * How many of one folder's documents a cascade recomputes at once (SPEC §13).
+ * One at a time, a move of 300 documents into a synced folder took 47 s of
+ * Hosting's 60, at about ten round trips each. Siblings depend only on their
+ * folder, written before any of them, so they need no order among themselves.
+ */
+export const CASCADE_CONCURRENCY = 16;
+
+/**
+ * Run `fn` over `items`, at most `limit` at once. After the first failure no
+ * more start; every one already started is waited for, and then that failure
+ * is thrown, so nothing of a cascade is still writing once its caller hears
+ * that it failed.
+ */
+export async function eachBounded<T>(items: readonly T[], fn: (item: T) => Promise<unknown>, limit: number = CASCADE_CONCURRENCY): Promise<void> {
+  const state: { next: number; failure: { error: unknown } | null } = { next: 0, failure: null };
+  const worker = async (): Promise<void> => {
+    while (state.failure === null && state.next < items.length) {
+      const item = items[state.next++];
+      try {
+        await fn(item);
+      } catch (error) {
+        state.failure ??= { error };
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(Math.max(1, limit), items.length) }, worker));
+  if (state.failure) throw state.failure.error;
+}
+
 export async function recomputeSubtree(
   db: Db,
   rootId: string,
@@ -651,15 +681,15 @@ export async function recomputeSubtree(
     // repository: one syncing through somebody else's listing asks its connection for a pass, before any document here is
     // recomputed, so one that throws cannot lose it (ruling R61).
     if (result.publicMoved) await moved.add(docs.docs.flatMap((d) => (viaOf(d.data()) !== null ? [String(markerOf(d.data())?.conn)] : [])));
-    for (const doc of docs.docs) await persistDocMembership(db, doc.ref, undefined, undefined, opts);
+    // Each document is one transaction against this folder, already written,
+    // so a folder's documents go side by side, a bounded number at once.
+    await eachBounded(docs.docs, (doc) => persistDocMembership(db, doc.ref, undefined, undefined, opts));
     // And every document filed here by someone else that gives this folder's
     // people access (SPEC §13, ADR 0055). Its home is elsewhere, so its own
     // subtree is not walked; only its membership follows this folder's.
     const home = new Set(docs.docs.map((d) => d.id));
-    for (const id of await findGrantsForFolder(db, folderId)) {
-      if (home.has(id)) continue;
-      await persistDocMembership(db, docRefOf(db, asDocId(id)), undefined, undefined, opts);
-    }
+    const filed = (await findGrantsForFolder(db, folderId)).filter((id) => !home.has(id));
+    await eachBounded(filed, (id) => persistDocMembership(db, docRefOf(db, asDocId(id)), undefined, undefined, opts));
     const children = await db.collection("folders").where("parentId", "==", folderId).get();
     for (const child of children.docs) queue.push(child.id);
   }

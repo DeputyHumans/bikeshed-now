@@ -58,7 +58,8 @@ export async function kick(db: Firestore, eventId: string, k: Kick): Promise<voi
  * copy, which costs nothing more (O3).
  */
 export class Moved {
-  private readonly seen = new Set<string>();
+  /** Each connection seen, with its first kick: a document's write that finds it already seen waits for that kick too, as documents are written side by side. */
+  private readonly seen = new Map<string, Promise<void>>();
   private readonly event: string;
 
   constructor(
@@ -73,15 +74,19 @@ export class Moved {
   /** Take in connections a committed write moved a copy between, kicking each the first time it is seen. */
   async add(conns: Iterable<string>): Promise<void> {
     for (const conn of conns) {
-      if (conn === this.except || this.seen.has(conn)) continue;
-      this.seen.add(conn);
-      await this.ask(conn, "first");
+      if (conn === this.except) continue;
+      let asked = this.seen.get(conn);
+      if (asked === undefined) {
+        asked = this.ask(conn, "first");
+        this.seen.set(conn, asked);
+      }
+      await asked;
     }
   }
 
   /** The cascade is done: every connection seen is asked again. */
   async finish(): Promise<void> {
-    for (const conn of [...this.seen].sort()) await this.ask(conn, "end");
+    for (const conn of [...this.seen.keys()].sort()) await this.ask(conn, "end");
   }
 
   private async ask(conn: string, when: "first" | "end"): Promise<void> {
