@@ -1,15 +1,17 @@
+diff --git a/functions/src/endpoints/workspace.ts b/functions/src/endpoints/workspace.ts
+index 77be3578..f79414b8 100644
 --- a/functions/src/endpoints/workspace.ts
 +++ b/functions/src/endpoints/workspace.ts
 @@ -2,7 +2,7 @@
  // The workspace: suggestions, upload, folders, organizing and forking (SPEC §2, §13, §21, §22).
  
  import { onRequest, type Request } from "firebase-functions/v2/https";
--import { MAX_BUNDLE_BYTES, MAX_MEDIA_FILE_BYTES, UPLOAD_CHUNK_BYTES, isEmulated } from "../config";
-+import { MAX_BUNDLE_BYTES, MAX_MEDIA_FILE_BYTES, UPLOAD_CHUNK_BYTES, isEmulated, publicOrigin } from "../config";
+-import { MAX_BUNDLE_BYTES, MAX_BUNDLE_FILES, MAX_MEDIA_FILE_BYTES, UPLOAD_CHUNK_BYTES, isEmulated } from "../config";
++import { MAX_BUNDLE_BYTES, MAX_BUNDLE_FILES, MAX_MEDIA_FILE_BYTES, UPLOAD_CHUNK_BYTES, isEmulated, publicOrigin } from "../config";
  import { resourceOrigin } from "../oauth/metadata";
  import { checkSessionRequest, openSession, readPublishLists, readStaged, type StagedFile, type StagingBucket } from "../lib/staging";
  import { blobKey } from "../lib/storage";
-@@ -883,6 +883,11 @@
+@@ -915,6 +915,11 @@ export const organize = onRequest(PLAIN, async (req, res) => {
          { id: found.id, ref: found.ref, data: found.snap.data() ?? {} },
          { folder: body?.targetFolderId, role: body?.role, removeFrom: body?.removeFrom, dryRun: body?.dryRun === true },
        );

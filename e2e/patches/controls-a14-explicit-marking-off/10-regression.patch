@@ -1,11 +1,13 @@
+diff --git a/app/src/upload.ts b/app/src/upload.ts
+index 42b847b1..5a376576 100644
 --- a/app/src/upload.ts
 +++ b/app/src/upload.ts
-@@ -57,7 +57,7 @@
+@@ -56,7 +56,7 @@ function uploadNamed(body: Blob, filename: string, opts: UploadOptions, media: r
    if (opts.id) params.set("id", opts.id);
    if (opts.folderId) params.set("folderId", opts.folderId);
    if (opts.space) params.set("space", opts.space);
 -  if (opts.marking !== undefined) params.set("marking", JSON.stringify(opts.marking));
 +  if (opts.marking?.enabled) params.set("marking", JSON.stringify(opts.marking));
-   return send<UploadResult>(body, params, { forbidden: "You cannot upload to that folder.", ...opts });
+   const named = withMedia(params, body, media);
+   return send<UploadResult>(named.body, named.params, { forbidden: "You cannot upload to that folder.", ...opts });
  }
- 
