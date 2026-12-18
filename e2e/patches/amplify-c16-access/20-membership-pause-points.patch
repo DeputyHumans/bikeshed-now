@@ -8,17 +8,17 @@
      if (!result) continue;
 +    await e2eAccessGate("subtree-before-docs-read", folderId);
      // The traversal only discovers ids. Each write rereads its current node,
-@@ -653,3 +655,4 @@
-     if (result.publicMoved) await moved.add(docs.docs.flatMap((d) => (viaOf(d.data()) !== null ? [String(markerOf(d.data())?.conn)] : [])));
--    for (const doc of docs.docs) await persistDocMembership(db, doc.ref, undefined, undefined, opts);
+@@ -683,3 +685,4 @@
+     // so a folder's documents go side by side, a bounded number at once.
+-    await eachBounded(docs.docs, (doc) => persistDocMembership(db, doc.ref, undefined, undefined, opts));
 +    await e2eAccessGate("subtree-docs-before-write", folderId);
-+    for (const doc of docs.docs) await persistDocMembership(db, doc.ref, undefined, undefined, opts, true);
++    await eachBounded(docs.docs, (doc) => persistDocMembership(db, doc.ref, undefined, undefined, opts, true));
      // And every document filed here by someone else that gives this folder's
-@@ -617,3 +620,3 @@
-       if (home.has(id)) continue;
--      await persistDocMembership(db, docRefOf(db, asDocId(id)), undefined, undefined, opts);
-+      await persistDocMembership(db, docRefOf(db, asDocId(id)), undefined, undefined, opts, true);
-     }
+@@ -689,3 +692,3 @@
+     const filed = (await findGrantsForFolder(db, folderId)).filter((id) => !home.has(id));
+-    await eachBounded(filed, (id) => persistDocMembership(db, docRefOf(db, asDocId(id)), undefined, undefined, opts));
++    await eachBounded(filed, (id) => persistDocMembership(db, docRefOf(db, asDocId(id)), undefined, undefined, opts, true));
+     const children = await db.collection("folders").where("parentId", "==", folderId).get();
 @@ -686,3 +689,5 @@
    opts: RecomputeOptions = {},
 +  e2eFromCascade = false,

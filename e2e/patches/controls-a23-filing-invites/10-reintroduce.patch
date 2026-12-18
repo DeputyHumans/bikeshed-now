@@ -9,7 +9,7 @@ index dcc3c29c..f2928a1f 100644
 -import { MAX_BUNDLE_BYTES, MAX_MEDIA_FILE_BYTES, UPLOAD_CHUNK_BYTES, isEmulated } from "../config";
 +import { MAX_BUNDLE_BYTES, MAX_MEDIA_FILE_BYTES, UPLOAD_CHUNK_BYTES, isEmulated, publicOrigin } from "../config";
  import { resourceOrigin } from "../oauth/metadata";
- import { checkSessionRequest, openSession, readStaged, type StagedFile, type StagingBucket } from "../lib/staging";
+ import { checkSessionRequest, openSession, readPublishLists, readStaged, type StagedFile, type StagingBucket } from "../lib/staging";
  import { blobKey } from "../lib/storage";
 @@ -490,6 +490,12 @@ export const createDoc = onRequest(MINTING, async (req, res) => {
      res.status(500).json({ error: "could not create the document" });
