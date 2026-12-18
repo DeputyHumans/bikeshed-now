@@ -8,6 +8,12 @@ Notable changes, newest first. This project follows [semantic versioning](https:
 
 A Markdown renderer bump is **not** breaking, but it is a migration: the rendered bytes are part of the content hash, so every Markdown document's next save mints a new version. `docs/operations/overview.md` says how to plan one.
 
+## Unreleased
+
+### Fixed
+
+- **A film or recording over 40 MB no longer pauses a folder's GitHub sync.** GitHub's API makes no file larger, though a branch holds one of up to 100 MiB pushed with git: it took 41.5 MB and refused 42 MB with 422. Bikeshed sent files of up to 100 MiB, so a 95 MB recording paused its connection, and every retry sent it again. A file over 40 MB now stays in Bikeshed, and the rest of its document goes, marked Partly sent. One over 40 MB on GitHub doesn't come in.
+
 ## 0.59.1 — 2026-12-18
 
 ### Fixed

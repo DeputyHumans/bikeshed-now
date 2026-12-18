@@ -13,7 +13,7 @@
  *    and judged as a revise's are, by the one reader ingest has for both
  *    (`readWhole`): an AGENTS.md, CLAUDE.md or GEMINI.md, judged by its path
  *    on the branch, holding a credential is not synced `credential-on-github`;
- *    then an LFS pointer `lfs-on-github`; then a file over 25 MB, or 100 MB for
+ *    then an LFS pointer `lfs-on-github`; then a file over 25 MB, or 40 MB for
  *    a picture, a film or a recording, `too-large-on-github`, and so is a unit
  *    over what a version holds, by the sizes GitHub lists before any is read.
  *    One GitHub fails to give is `unreadable-on-github`, and remembered as a

@@ -424,7 +424,7 @@ async function treeOf(
     // Refused `ignored` where it goes, or by its page: nothing of it goes (lib/github/send.ts `leftAlone`).
     if (ignored(path, layout.directory) || (pageAt !== undefined && ignored(pageAt, false))) return;
     const sends = new Map<string, VersionFile>();
-    // GitHub can't hold one over 100 MB, so it never goes; nor does one .bikeshedignore matches.
+    // GitHub's API takes none over 40 MB, so it never goes; nor does one .bikeshedignore matches.
     for (const [repoPath, v] of out.files) if ((v.size === undefined || v.size <= MAX_FILE_BYTES) && !ignored(repoPath, false)) sends.set(repoPath, v);
     if (sends.size > 0) laid.push({ id: d.id, kind, unit: asUnit(kind, version), path, directory: layout.directory, files: sends });
   }, () => pastDeadline(deadline));

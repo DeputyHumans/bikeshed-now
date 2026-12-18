@@ -242,12 +242,12 @@ export interface InboundDoc {
   /**
    * Files its record agrees, by repository path, whose bytes in its current version are something else: one .bikeshedignore left
    * out of what was sent while the version moved on, or a loose page's copy Bikeshed changed. Each counts as changed in Bikeshed
-   * once the line no longer matches it. A directory's file over GitHub's 100 MB limit that its record never named, one `tooLarge`
+   * once the line no longer matches it. A directory's file over the 40 MB GitHub takes that its record never named, one `tooLarge`
    * lists, is among them once GitHub has an ordinary file at its place, which is never what Bikeshed holds there.
    */
   differs?: string[];
   /**
-   * A directory's files over GitHub's 100 MB limit that its record never names, by their path in its current version: none of them
+   * A directory's files over the 40 MB GitHub takes that its record never names, by their path in its current version: none of them
    * ever went, so GitHub's file at one, wherever GitHub has the document, is Bikeshed's file replaced, never GitHub's edit to it.
    */
   tooLarge?: string[];
@@ -818,7 +818,7 @@ function scopeOf(input: InboundInput): Scope {
     return places.get(doc);
   };
   /**
-   * A directory's files over GitHub's 100 MB limit that its record never named (`tooLarge`), since none of them ever went, where
+   * A directory's files over the 40 MB GitHub takes that its record never named (`tooLarge`), since none of them ever went, where
    * GitHub now has a file (`differs`): Bikeshed's own, which GitHub's file there would replace. Each is found at its place in the
    * directory the record names, as ingest lays it out, never by what else `differs` holds.
    */

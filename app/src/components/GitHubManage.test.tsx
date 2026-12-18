@@ -479,7 +479,7 @@ describe("managing a connection", () => {
       "docs/handbook/Q1: plans/d00.md: A folder above it, docs/handbook/Q1: plans, has a name GitHub can't use, so none of this document goes there.",
       "docs/handbook/plan.md: Its name on GitHub is already taken in its folder, by another item or by one in the Trash, so it isn't sent.",
       "docs/handbook/odd: GitHub can't take these file names, so they stay in Bikeshed: docs/handbook/odd/a:b.txt and docs/handbook/odd/c?d.txt. The rest of the document is on GitHub.",
-      "docs/handbook/film: docs/handbook/film/film.mp4 is over GitHub's 100 MB limit, so it stays in Bikeshed. The rest of the document is on GitHub.",
+      "docs/handbook/film: docs/handbook/film/film.mp4 is over 40 MB, the most GitHub takes from Bikeshed, so it stays in Bikeshed. The rest of the document is on GitHub.",
       "docs/handbook/deep: Its files' paths on GitHub are too long for Bikeshed to keep track of, so none of it goes there.",
       "docs/handbook/new.md: It isn't on GitHub as it is here.",
       "docs/handbook/plan.md: It was removed on GitHub after Bikeshed last sent it, and this document has changed here since. Bikeshed doesn't put back on its own what was removed there, so its newer versions stay here for now.",
@@ -503,7 +503,7 @@ describe("managing a connection", () => {
     await manage({ ...STATUS, mappings: [{ ...STATUS.mappings[0], attention, attentionCount: attention.length }, STATUS.mappings[1]] });
     expect(listed()).toEqual([
       "docs/handbook/Q1: plans/d00.md: A folder above it has a name GitHub can't use, so none of this document goes there.",
-      "docs/handbook/film: A file is over GitHub's 100 MB limit, so it stays in Bikeshed. The rest of the document is on GitHub.",
+      "docs/handbook/film: A file is over 40 MB, the most GitHub takes from Bikeshed, so it stays in Bikeshed. The rest of the document is on GitHub.",
       "docs/handbook/odd: GitHub can't take the names of some of its files, so they stay in Bikeshed. The rest of the document is on GitHub.",
       "docs/handbook/odder: GitHub can't take the names of some of its files, so none of this document goes there.",
       "docs/handbook/keys: A file looks like it holds a key or token, so none of this document goes to GitHub.",

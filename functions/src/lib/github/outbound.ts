@@ -65,7 +65,7 @@ import { nameKey } from "./names";
  * `conflict` with the reason it would have waited for, writes nothing to the
  * branch and keeps its record, and its planned item says what a pull request
  * carries (`pull`): what it would send, and the recorded paths it gave up. It
- * stays a hold, words unchanged, in the Trash, with a file over 100 MB, for a
+ * stays a hold, words unchanged, in the Trash, with a file over 40 MB, for a
  * loose page's copy, for a name GitHub has in another letter case or as the
  * other kind, for a move on both sides, and while GitHub refused its pull
  * request within the hour (`noPull`). A live one a pull request of
@@ -586,7 +586,7 @@ export function planOutbound(input: PlanInput, options: PlanOptions = {}): Plan 
 
   // Whether an item must wait depends on nothing but its own record, its target and the repository.
   const held = new Map<string, Standing>();
-  /** A live item whose copy a pull request may carry: no file over 100 MB, which no branch can hold, and none GitHub refused lately. */
+  /** A live item whose copy a pull request may carry: no file over the 40 MB GitHub takes from Bikeshed, and none GitHub refused lately. */
   const carriable = (e: Entry) => e.item!.state === "live" && !e.item!.leaves && !e.item!.noPull && e.item!.partial?.reason !== "too-large";
   /** Changed in Bikeshed since its record: a new version, or a draft of the current one. */
   const ours = (e: Entry) => e.item!.draft === true || (e.item!.version ?? null) !== (records.get(e.docId)?.version ?? null);

@@ -86,7 +86,7 @@
  * 20 MiB of inline text and 200 MiB of blobs, every binary file and every
  * text file over 512 KiB counted, and documents whose records hold 4,000
  * entries between them, though a group larger than that goes alone;
- * a file over 100 MB stays home, `too-large`. Anything else no retry would
+ * a file over 40 MB stays home, `too-large`. Anything else no retry would
  * change skips sending this cycle with a log line. Nothing is read or
  * written outside a connected tree (O3), and no token, file, address or
  * commit body is ever logged.
@@ -1579,7 +1579,7 @@ function layoutFor(
 /**
  * One live document as the plan takes it: its files by repository path with
  * their git SHAs, its main path, and why any of it stays home. A file over
- * 100 MB is never read, nor one of a document refused for its folder's name.
+ * 40 MB is never read, nor one of a document refused for its folder's name.
  * A SHA is read from its item's record, or from those kept, before any byte
  * is downloaded, and one worked out is kept at once. Past the reading's stop,
  * once this pass has worked out one, it hands over rather than read more.

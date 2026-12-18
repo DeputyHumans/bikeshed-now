@@ -49,7 +49,7 @@
  *    won't take holds all of it, a rename included. A gate in Bikeshed is met
  *    only as the change is written, and a rename, which is no edit, comes in
  *    even when one then holds the edit (step 5). A file over 25 MB that isn't
- *    a picture, a film or a recording, or over 100 MB that is, holds it
+ *    a picture, a film or a recording, or over 40 MB that is, holds it
  *    `too-large-on-github`, by the size GitHub lists or the read's cap, and
  *    so does a change whose files come to more than a version holds, weighed
  *    by the sizes GitHub lists before any is read; an
@@ -531,7 +531,7 @@ interface Ready {
   kept?: Record<string, { gitSha: string; text: boolean }>;
 }
 
-/** The most bytes a file read from GitHub may have: 100 MB for a picture, a film or a recording, 25 MB for any other. */
+/** The most bytes a file read from GitHub may have: 40 MB for a picture, a film or a recording, 25 MB for any other. */
 const fileCap = (rel: string): number => (isStageable(rel) ? MAX_FILE_BYTES : MAX_BUNDLE_BYTES);
 
 /** A unit of work: a document, or a folder moved or put in the Trash whole. */
@@ -2183,7 +2183,7 @@ class Run {
    * (lib/github/arrive.ts), every one read in the order given before
    * anything is written, and judged: held for a credential in an AGENTS.md,
    * CLAUDE.md or GEMINI.md, judged by its path on the branch, then an LFS
-   * pointer, then a size, a file over 25 MB, or 100 MB for a picture, a film
+   * pointer, then a size, a file over 25 MB, or 40 MB for a picture, a film
    * or a recording, by the size GitHub lists or the read's cap. Each read has
    * the time the size GitHub lists for it needs (`readTimeoutMs`), and none
    * starts that could run past the hard stop (`late`). A file GitHub refuses

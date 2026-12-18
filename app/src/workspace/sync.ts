@@ -557,11 +557,11 @@ export function itemWords(
     case "too-large":
       return many
         ? {
-            fact: `${files} are over GitHub's 100 MB limit, so they stay in Bikeshed. The rest of the document is on GitHub.`,
+            fact: `${files} are over 40 MB, the most GitHub takes from Bikeshed, so they stay in Bikeshed. The rest of the document is on GitHub.`,
             fix: "Make them smaller in a new version, or leave them here.",
           }
         : {
-            fact: `${files || "A file"} is over GitHub's 100 MB limit, so it stays in Bikeshed. The rest of the document is on GitHub.`,
+            fact: `${files || "A file"} is over 40 MB, the most GitHub takes from Bikeshed, so it stays in Bikeshed. The rest of the document is on GitHub.`,
             fix: "Make it smaller in a new version, or leave it here.",
           };
     case "paths-too-long":
