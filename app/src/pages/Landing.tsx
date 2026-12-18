@@ -8,7 +8,8 @@ import { agentInstructions } from "../agent/handoff";
 import { Icon } from "../components/Icon";
 import { TemplateCard, useCatalogue } from "../components/TemplateGallery";
 import { useToast } from "../components/Toast";
-import { APP_VERSION } from "../config";
+import { APP_VERSION, GITHUB_SYNC } from "../config";
+import { GUIDES } from "../guides";
 import { useIsSingleColumn } from "../hooks/useMediaQuery";
 import { landingPicks, type CatalogueItem } from "../templates";
 import { coverUrl } from "../thumbs";
@@ -107,6 +108,26 @@ function DressInADesign() {
 }
 
 /** One built-in design from each folder, in the catalogue's order, at most six. */
+/**
+ * GitHub sync, said only where it is open to everyone. Every deployment runs
+ * this page, and one with sync off, or open to its superadmins alone, promises
+ * nothing about GitHub (ADR 0054).
+ */
+function KeepInStepWithGitHub() {
+  if (GITHUB_SYNC !== "everyone") return null;
+  return (
+    <section className="landing-section landing-github" aria-labelledby="landing-github-title">
+      <h2 id="landing-github-title">Keep it in step with GitHub</h2>
+      <p className="landing-body">
+        Connect a folder to your repository. What your team publishes here becomes a commit there, and what you push comes back as a new version to comment on. Comments and sharing stay here.
+      </p>
+      <p className="landing-body">
+        <Link to={GUIDES.github.to}>{GUIDES.github.label}</Link>
+      </p>
+    </section>
+  );
+}
+
 export function designPicks(builtIn: readonly CatalogueItem[]): CatalogueItem[] {
   const seen = new Set<string>();
   const out: CatalogueItem[] = [];
@@ -192,6 +213,7 @@ export function Landing() {
 
       <StartFromTemplate />
         <DressInADesign />
+      <KeepInStepWithGitHub />
 
       {singleColumn && agentCard}
 

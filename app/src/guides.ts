@@ -15,6 +15,7 @@ export const GUIDES = {
   connect: { to: "/d/docs-agents#connect", label: "Steps for each app" },
   templates: { to: "/d/docs-templates", label: "How templates work" },
   designs: { to: "/d/docs-design-systems", label: "How design systems work" },
+  github: { to: "/d/docs-github", label: "How GitHub sync works" },
 } as const;
 
 export type GuideName = keyof typeof GUIDES;

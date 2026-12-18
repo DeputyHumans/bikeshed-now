@@ -14,6 +14,7 @@ import { handOff } from "../components/githubDraft";
 import { normalPath } from "../components/GitHubNewFolder";
 import { messageOf } from "../components/GitHubParts";
 import { GitHubPathField } from "../components/GitHubPathField";
+import { GuideLink } from "../components/GuideLink";
 import { Icon } from "../components/Icon";
 import { Loading } from "../components/Spinner";
 import { useToast } from "../components/Toast";
@@ -171,17 +172,22 @@ function Foot({ pages }: { pages: { page: string } | null }) {
           Copy a note for them
         </button>
       </div>
-      {pages ? (
-        <div>
-          <h2>Changed your mind?</h2>
-          <p>
-            <a href={pages.page} target="_blank" rel="noopener noreferrer">
-              Uninstall it on GitHub ↗
-            </a>
-            , and there is nothing to undo here.
-          </p>
-        </div>
-      ) : null}
+      <div>
+        {pages ? (
+          <>
+            <h2>Changed your mind?</h2>
+            <p>
+              <a href={pages.page} target="_blank" rel="noopener noreferrer">
+                Uninstall it on GitHub ↗
+              </a>
+              , and there is nothing to undo here.
+            </p>
+          </>
+        ) : null}
+        <p>
+          <GuideLink guide="github" />
+        </p>
+      </div>
     </div>
   );
 }

@@ -158,11 +158,12 @@ async function chooseHandbookRepo(start: GitHubStart = { kind: "finish", state: 
 }
 
 describe("before GitHub", () => {
-  it("says what syncing does, and goes to GitHub from this folder", async () => {
+  it("says what syncing does, links its guide, and goes to GitHub from this folder", async () => {
     mount({ kind: "open" });
     expect(screen.getByRole("dialog", { name: "Connect “Handbook” to GitHub" })).toBeTruthy();
     expect(screen.getByText(/Changes here become commits there, and pushes there become new versions here\./)).toBeTruthy();
     expect(screen.getByText(/Comments, suggestions and sharing stay in Bikeshed\./)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "How GitHub sync works, opens in a new tab" }).getAttribute("href")).toBe("/d/docs-github");
     fireEvent.click(button("Continue on GitHub"));
     await waitFor(() => expect(goToGitHub).toHaveBeenCalledWith("https://github.com/login/oauth/authorize?state=x"));
     expect(posted).toEqual([{ op: "start", folderId: "handbook" }]);

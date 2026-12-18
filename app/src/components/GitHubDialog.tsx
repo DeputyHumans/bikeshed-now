@@ -29,6 +29,7 @@ import { locationOf } from "../workspace/tree";
 import { chooseRepository, clearDraft, readDraft, saveDraft, suggestedPath, withRepoDefaults, type Draft, type DraftRow } from "./githubDraft";
 import { GitHubBranchField, newBranchProblem } from "./GitHubBranchField";
 import { GitHubPathField } from "./GitHubPathField";
+import { GuideLink } from "./GuideLink";
 import { GitHubRepoStep } from "./GitHubRepoStep";
 import { useGitHubLists } from "./useGitHubLists";
 import { Icon } from "./Icon";
@@ -370,7 +371,8 @@ function ConnectFlow({ folder, folders, me, builtIn, start, web = GITHUB_WEB, on
           {folder.name} syncs with a folder in a GitHub repository. Changes here become commits there, and pushes there become new versions here. Comments, suggestions and sharing stay in Bikeshed.
         </p>
         <p className="field-hint">
-          GitHub asks you to sign in and pick the repositories Bikeshed's GitHub App may use. Then you come back here to say where {folder.name} goes.
+          GitHub asks you to sign in and pick the repositories Bikeshed's GitHub App may use. Then you come back here to say where {folder.name} goes.{" "}
+          <GuideLink guide="github" />
         </p>
       </Modal>
     );

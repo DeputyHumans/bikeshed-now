@@ -151,6 +151,7 @@ describe("signed out", () => {
     expect(screen.getByText(/this time so Bikeshed can see your email address/)).toBeTruthy();
     expect(screen.getByRole("link", { name: "Other ways to sign in" }).getAttribute("href")).toBe(`/signup?next=${encodeURIComponent("/welcome/github#github=installed")}`);
     await waitFor(() => expect(screen.getByRole("link", { name: "Uninstall it on GitHub ↗" }).getAttribute("href")).toBe("https://github.com/apps/bikeshed-test"));
+    expect(screen.getByRole("link", { name: "How GitHub sync works, opens in a new tab" }).getAttribute("href")).toBe("/d/docs-github");
     fireEvent.click(button("Copy a note for them"));
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
       "Bikeshed's GitHub App is installed on our repositories. If you can push to one, you can connect it to a folder where people read and comment: http://localhost:3000/welcome/github",

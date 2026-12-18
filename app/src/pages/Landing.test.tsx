@@ -24,7 +24,7 @@ vi.mock("../agent/choice", () => import("../agent/choiceStub"));
  * file, and a plain const would still be in the temporal dead zone.
  */
 const auth = vi.hoisted(() => ({ gate: "loading" as AuthGate, user: null as { uid: string } | null }));
-const layout = vi.hoisted(() => ({ singleColumn: false, mediaBase: "" }));
+const layout = vi.hoisted(() => ({ singleColumn: false, mediaBase: "", githubSync: "off" as "off" | "superadmins" | "everyone" }));
 
 vi.mock("../hooks/useMediaQuery", async (importOriginal) => ({
   ...await importOriginal<typeof import("../hooks/useMediaQuery")>(),
@@ -34,6 +34,7 @@ vi.mock("../hooks/useMediaQuery", async (importOriginal) => ({
 vi.mock("../config", async (importOriginal) => ({
   ...await importOriginal<typeof import("../config")>(),
   get LANDING_MEDIA_BASE_URL() { return layout.mediaBase; },
+  get GITHUB_SYNC() { return layout.githubSync; },
 }));
 
 vi.mock("../auth", () => ({
@@ -88,6 +89,7 @@ beforeEach(() => {
   auth.user = null;
   layout.singleColumn = false;
   layout.mediaBase = "";
+  layout.githubSync = "off";
 });
 
 it("moves one agent card around the same video without losing its position across desktop, mobile, and desktop", () => {
@@ -312,6 +314,20 @@ function letsThrough(link: HTMLElement): boolean {
   }
   return through;
 }
+
+describe("the GitHub section", () => {
+  it("is on the landing page only where GitHub sync is open to everyone, and links its guide", () => {
+    auth.gate = "signed_out";
+    for (const [sync, shown] of [["off", false], ["superadmins", false], ["everyone", true]] as const) {
+      layout.githubSync = sync;
+      const view = renderAt("/");
+      expect(hero(), sync).not.toBeNull();
+      expect(screen.queryByRole("heading", { name: "Keep it in step with GitHub" }) !== null, sync).toBe(shown);
+      expect(screen.queryByRole("link", { name: "How GitHub sync works" })?.getAttribute("href"), sync).toBe(shown ? "/d/docs-github" : undefined);
+      view.unmount();
+    }
+  });
+});
 
 describe("the Docs link", () => {
   it("is in the header and the landing footer for a signed-out visitor", () => {
