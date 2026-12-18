@@ -61,7 +61,7 @@ import {
   safeSegment,
   strParam,
 } from "../lib/http";
-import { db, bucket, refusal, MAILING, MINTING, PLAIN } from "./runtime";
+import { db, bucket, refusal, MAILING, MINTING, PLAIN, ROOM_TO_WORK } from "./runtime";
 import { reportError } from "../lib/report";
 import { managementFailure } from "./sharing";
 import { fileDocument } from "../lib/placements";
@@ -273,7 +273,7 @@ export const manageSuggestion = onRequest(PLAIN, async (req, res) => {
  * With `?update=<docId>` it publishes a new version of that document instead.
  * See `updateFromUpload`.
  */
-export const createDoc = onRequest(MINTING, async (req, res) => {
+export const createDoc = onRequest({ ...MINTING, ...ROOM_TO_WORK }, async (req, res) => {
   // The catalogue answers signed-out readers and GETs, so it is asked before either check (SPEC §26).
   if (req.path === "/template" || req.path === "/templates.md") {
     await handleTemplate(req, res);

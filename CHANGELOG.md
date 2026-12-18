@@ -14,6 +14,8 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 
 - **Somebody who only asked an organisation's owners for the GitHub App is no longer told to keep it installed or uninstall it.** While sync is open only to its testers, the welcome told everyone it wasn't open yet in the same words, which assume an install. After a request it now says the request is with the owners, and that the App does nothing until sync opens, even once they approve it.
 
+- **Publishing several documents at once no longer fails part of the way.** The service that takes every publish and update had 256 MiB, three quarters of which an idle instance already held, and production killed it for memory four times in a week, failing twelve publishes with 500 or 503. It now has 512 MiB, and so does the one that manages team members, killed once.
+
 ## 0.59.0 — 2026-12-17
 
 ### Added

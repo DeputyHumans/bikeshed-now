@@ -91,3 +91,15 @@ export const READS_PAGES = { memory: "1GiB" } as const;
  * paid per request; only a production log can show it is enough.
  */
 export const SAVES_DRAFTS = { memory: "1GiB" } as const;
+/**
+ * `createDoc`, which takes every publish and update, and `manageTeamMembers`.
+ * At the 256 MiB default an idle instance already holds about 190 MiB, three
+ * quarters of it (Cloud Monitoring, the week to 2026-12-18), so little is left
+ * for the requests it takes, up to 80 at once. Production killed `createDoc`
+ * at 256 MiB four times in that week, failing twelve publishes with 500 or
+ * 503, the last when four small bundles were published at once, and
+ * `manageTeamMembers` once. 512 MiB more than doubles the room left. Neither
+ * service is warm, so it is paid per request; only a production log can show
+ * it is enough.
+ */
+export const ROOM_TO_WORK = { memory: "512MiB" } as const;

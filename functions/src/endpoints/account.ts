@@ -46,7 +46,7 @@ import { badRequest, jsonBody, noStore, rejectMethod, safeSegment } from "../lib
 // Types only: email/notify loads React and the templates, so the three paths
 // that send import it where they send, and no cold start pays for it (ADR 0008).
 import type { InviteTarget } from "../email/notify";
-import { db, now, MAILING, PLAIN } from "./runtime";
+import { db, now, MAILING, PLAIN, ROOM_TO_WORK } from "./runtime";
 import { asArray } from "./sharing";
 import { sixDigitCode } from "./verification";
 
@@ -322,7 +322,7 @@ export const manageTeam = onRequest(PLAIN, async (req, res) => {
 });
 
 /** POST /team-members — `{ teamId, add?: string[], remove?: string[], admin?: {...} }`. */
-export const manageTeamMembers = onRequest(MAILING, async (req, res) => {
+export const manageTeamMembers = onRequest({ ...MAILING, ...ROOM_TO_WORK }, async (req, res) => {
   if (rejectMethod(req, res, ["POST"])) return;
   const caller = await resolveCaller(req);
   if (!caller) {
