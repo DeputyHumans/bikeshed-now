@@ -204,7 +204,7 @@ An agent reads `get_changes` as its owner. The log could otherwise hand a reader
 - **SVG, scripts and pages never go up on their own.** Only the extensions of pictures, films and recordings may be staged, so nothing over 25 MB is ever a document a browser would run.
 - **The URL is never logged,** and a browser's session names one of the deployment's own origins: the forwarded host only when it is on that list, the configured origin otherwise.
 
-**Residual, accepted.** No rate limiter, by decision: one account may open as many sessions as it likes, each at most 200 MB, deleted by the bucket a day after it was made and writing nothing to Firestore. Everything one account staged sits under one prefix, so it can be found and removed. A staged upload that was published stays for that day as its uploader's, unreadable by anybody, even after the version naming it is withdrawn or the document deleted forever. Until `scripts/setup.mjs` has given the bucket its lifecycle rule, staged uploads are not deleted at all.
+**Residual, accepted.** No rate limiter, by decision: one account may open as many sessions as it likes, each at most 200 MB, deleted by the bucket a day after it was made and writing nothing to Firestore. Everything one account staged sits under one prefix, so it can be found and removed. One publish names at most 2,000 of them and reads at most what a version holds, 500 MB, judged by Storage's sizes before a byte is read. A staged upload that was published stays for that day as its uploader's, unreadable by anybody, even after the version naming it is withdrawn or the document deleted forever. Until `scripts/setup.mjs` has given the bucket its lifecycle rule, staged uploads are not deleted at all.
 
 ### Zip-slip and zip bombs
 

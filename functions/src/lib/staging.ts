@@ -29,7 +29,8 @@
 
 import { createHash, randomUUID } from "node:crypto";
 import * as mime from "mime-types";
-import { MAX_MEDIA_FILE_BYTES, STAGING_TTL_MS } from "../config";
+import { MAX_MEDIA_FILE_BYTES, MAX_VERSION_BYTES, STAGING_TTL_MS } from "../config";
+import { eachBounded } from "./bounded";
 import { isLeftOut, MAX_PATH_BYTES, safeBundleRelPath } from "./bundle";
 import { blobKey } from "./storage";
 import type { DocId } from "./address";
@@ -170,10 +171,23 @@ export interface StagedFile extends ListedFile {
   generation: string;
 }
 
+/** How many staged uploads a publish checks, reads or copies at once. */
+export const STAGED_AT_ONCE = 16;
+
+/** An upload checked against what its session declared, not read yet. */
+type Checked = { id: string; rel: string; size: number; key: string; generation: string };
+/** An upload refused, named. */
+type Refused = { error: string; staging: string };
+
 /**
  * Check and hash each named upload of the CALLER's own, for `docId` (null for
  * a document not made yet). Refuses, naming the upload, anything that is not
- * exactly what its session declared.
+ * exactly what its session declared: every one's metadata is checked before
+ * any is read, and the first refused in the order they are named is the one
+ * said. Then what they come to, by those sizes, is held to what a version
+ * holds before a byte is read, so one publish reads at most that much
+ * (`tooLarge`). Each is read once, at the generation checked. Both steps go
+ * `STAGED_AT_ONCE` at a time.
  */
 export async function readStaged(args: {
   bucket: StagingBucket;
@@ -181,54 +195,80 @@ export async function readStaged(args: {
   docId: DocId | null;
   stagingIds: readonly string[];
   now?: number;
-}): Promise<{ files: StagedFile[] } | { error: string; staging: string }> {
+}): Promise<{ files: StagedFile[] } | Refused | { error: string; tooLarge: true }> {
   const now = args.now ?? Date.now();
-  const files: StagedFile[] = [];
-  for (const id of args.stagingIds) {
-    if (!STAGING_ID.test(id)) return { error: "that is not a staging id", staging: id };
-    const key = stagingKey(args.uid, id);
-    let meta: Record<string, unknown>;
-    try {
-      [meta] = await args.bucket.file(key).getMetadata();
-    } catch {
-      return { error: "that upload is not there: it was never finished, or it is more than a day old", staging: id };
-    }
-    const own = (meta.metadata ?? {}) as Record<string, unknown>;
-    const rel = typeof own.path === "string" ? safeBundleRelPath(own.path) : null;
-    const size = Number(meta.size);
-    const declared = Number(own.size);
-    const made = Date.parse(String(meta.timeCreated ?? ""));
-    if (own.doc !== (args.docId ?? "")) return { error: "that upload was made for another document", staging: id };
-    if (!rel || !isStageable(rel)) return { error: "that upload has no usable path", staging: id };
-    if (!Number.isSafeInteger(size) || size !== declared || size > MAX_MEDIA_FILE_BYTES) {
-      return { error: `${rel} did not finish: ${size} of ${declared} bytes arrived`, staging: id };
-    }
-    if (!Number.isFinite(made) || now - made > STAGING_TTL_MS) return { error: `the upload of ${rel} is more than a day old; send it again`, staging: id };
-    const generation = String(meta.generation ?? "");
-    if (!generation) return { error: "that upload has no generation", staging: id };
+  const bad = args.stagingIds.find((id) => !STAGING_ID.test(id));
+  if (bad !== undefined) return { error: "that is not a staging id", staging: bad };
 
-    // Read once, at the generation checked above, so what is hashed is what
-    // was checked, whatever happens at that name meanwhile.
-    const hash = createHash("sha256");
-    let seen = 0;
-    await new Promise<void>((resolve, reject) => {
-      const stream = args.bucket.file(key, { generation }).createReadStream();
-      stream.on("data", (chunk: Buffer) => { seen += chunk.length; hash.update(chunk); });
-      stream.on("end", () => resolve());
-      stream.on("error", reject);
-    });
-    if (seen !== size) return { error: `${rel} changed while it was read`, staging: id };
-    files.push({ rel, size, sha256: hash.digest("hex"), key, generation });
+  const checked: (Checked | Refused)[] = new Array(args.stagingIds.length);
+  await eachBounded(args.stagingIds, async (id, i) => {
+    checked[i] = await checkStaged(args, id, now);
+  }, STAGED_AT_ONCE);
+  const refused = checked.find((c): c is Refused => "error" in c);
+  if (refused) return refused;
+  const ready = checked as Checked[];
+
+  const total = ready.reduce((n, c) => n + c.size, 0);
+  if (total > MAX_VERSION_BYTES) {
+    return { error: `a version can be up to ${Math.round(MAX_VERSION_BYTES / 1024 / 1024)} MB in all, and its large files alone come to ${Math.ceil(total / 1024 / 1024)} MB`, tooLarge: true };
   }
-  return { files };
+
+  const read: (StagedFile | Refused)[] = new Array(ready.length);
+  await eachBounded(ready, async (c, i) => {
+    read[i] = await hashStaged(args.bucket, c);
+  }, STAGED_AT_ONCE);
+  const changed = read.find((r): r is Refused => "error" in r);
+  if (changed) return changed;
+  return { files: read as StagedFile[] };
 }
 
-/** Copy checked uploads into a document's stored files, once each, create-only. */
+/** One upload's metadata against what its session declared, for this caller and document. */
+async function checkStaged(args: { bucket: StagingBucket; uid: string; docId: DocId | null }, id: string, now: number): Promise<Checked | Refused> {
+  const key = stagingKey(args.uid, id);
+  let meta: Record<string, unknown>;
+  try {
+    [meta] = await args.bucket.file(key).getMetadata();
+  } catch {
+    return { error: "that upload is not there: it was never finished, or it is more than a day old", staging: id };
+  }
+  const own = (meta.metadata ?? {}) as Record<string, unknown>;
+  const rel = typeof own.path === "string" ? safeBundleRelPath(own.path) : null;
+  const size = Number(meta.size);
+  const declared = Number(own.size);
+  const made = Date.parse(String(meta.timeCreated ?? ""));
+  if (own.doc !== (args.docId ?? "")) return { error: "that upload was made for another document", staging: id };
+  if (!rel || !isStageable(rel)) return { error: "that upload has no usable path", staging: id };
+  if (!Number.isSafeInteger(size) || size !== declared || size > MAX_MEDIA_FILE_BYTES) {
+    return { error: `${rel} did not finish: ${size} of ${declared} bytes arrived`, staging: id };
+  }
+  if (!Number.isFinite(made) || now - made > STAGING_TTL_MS) return { error: `the upload of ${rel} is more than a day old; send it again`, staging: id };
+  const generation = String(meta.generation ?? "");
+  if (!generation) return { error: "that upload has no generation", staging: id };
+  return { id, rel, size, key, generation };
+}
+
+/**
+ * One checked upload read once, at the generation checked, so what is hashed
+ * is what was checked, whatever happens at that name meanwhile.
+ */
+async function hashStaged(bucket: StagingBucket, c: Checked): Promise<StagedFile | Refused> {
+  const hash = createHash("sha256");
+  let seen = 0;
+  await new Promise<void>((resolve, reject) => {
+    const stream = bucket.file(c.key, { generation: c.generation }).createReadStream();
+    stream.on("data", (chunk: Buffer) => { seen += chunk.length; hash.update(chunk); });
+    stream.on("end", () => resolve());
+    stream.on("error", reject);
+  });
+  if (seen !== c.size) return { error: `${c.rel} changed while it was read`, staging: c.id };
+  return { rel: c.rel, size: c.size, sha256: hash.digest("hex"), key: c.key, generation: c.generation };
+}
+
+/** Copy checked uploads into a document's stored files, once each, create-only, `STAGED_AT_ONCE` at a time. */
 export async function storeStaged(bucket: StagingBucket, docId: DocId, files: readonly StagedFile[]): Promise<void> {
-  const done = new Set<string>();
-  for (const f of files) {
-    if (done.has(f.sha256)) continue;
-    done.add(f.sha256);
+  const once = new Map<string, StagedFile>();
+  for (const f of files) if (!once.has(f.sha256)) once.set(f.sha256, f);
+  await eachBounded([...once.values()], async (f) => {
     try {
       await bucket.file(f.key, { generation: f.generation }).copy(blobKey(docId, f.sha256), {
         preconditionOpts: { ifGenerationMatch: 0 },
@@ -236,5 +276,5 @@ export async function storeStaged(bucket: StagingBucket, docId: DocId, files: re
     } catch (e) {
       if ((e as { code?: unknown }).code !== 412) throw e;
     }
-  }
+  }, STAGED_AT_ONCE);
 }

@@ -20,6 +20,8 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 
 ### Fixed
 
+- **A folder of many photos or films publishes.** A publish could name 20 files sent on their own, which the browser and the CLI learned only after sending every one, so a folder of fifty photos went up and was then refused. It may now name 2,000, as many files as a version holds. Their sizes are added up before a byte is read and held to the version's 500 MB, so one publish reads no more than a version holds, where 20 large films once let it read 4 GB. The browser now puts a long list on the body's first line, as the CLI does, so Hosting doesn't refuse the address.
+
 - **A large film or recording no longer pauses a folder's GitHub sync.** GitHub's API makes no file over about 42 MB, though a branch holds one of up to 100 MiB pushed with git: it took 41.5 MB and refused 42 MB with 422. Bikeshed sent files of up to 100 MiB, so a 95 MB recording paused its connection, and every retry sent it again. Bikeshed now syncs no file over 20 MB, of any kind, either way: half the most GitHub took, which keeps clear of a limit GitHub doesn't document and of a pass's time. Such a file in Bikeshed stays there, and the rest of its document goes, marked Partly sent; one already on GitHub stays there as it is. On GitHub, the document holding one doesn't come in, though a page alone in its folder comes in without it.
 
 ## 0.59.1 — 2026-12-18

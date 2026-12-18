@@ -2,7 +2,7 @@
 // The workspace: suggestions, upload, folders, organizing and forking (SPEC §2, §13, §21, §22).
 
 import { onRequest, type Request } from "firebase-functions/v2/https";
-import { MAX_BUNDLE_BYTES, MAX_MEDIA_FILE_BYTES, UPLOAD_CHUNK_BYTES, isEmulated } from "../config";
+import { MAX_BUNDLE_BYTES, MAX_BUNDLE_FILES, MAX_MEDIA_FILE_BYTES, UPLOAD_CHUNK_BYTES, isEmulated } from "../config";
 import { resourceOrigin } from "../oauth/metadata";
 import { checkSessionRequest, openSession, readPublishLists, readStaged, type StagedFile, type StagingBucket } from "../lib/staging";
 import { blobKey } from "../lib/storage";
@@ -310,8 +310,12 @@ export const createDoc = onRequest({ ...MINTING, ...ROOM_TO_WORK }, async (req, 
     return;
   }
   const { media: stagingIds, have: haves } = lists;
-  if (stagingIds.length > MAX_STAGED || haves.length > 2000) {
-    badRequest(res, `a publish names at most ${MAX_STAGED} staged uploads`);
+  if (stagingIds.length > MAX_STAGED) {
+    badRequest(res, `a publish names at most ${MAX_STAGED} staged uploads, as many as a version holds files`);
+    return;
+  }
+  if (haves.length > MAX_BUNDLE_FILES) {
+    badRequest(res, `a publish names at most ${MAX_BUNDLE_FILES} files the document already stores`);
     return;
   }
   if (haves.length > 0 && !updating) {
@@ -325,6 +329,10 @@ export const createDoc = onRequest({ ...MINTING, ...ROOM_TO_WORK }, async (req, 
     docId: updated ? updated.id : null,
     stagingIds,
   });
+  if ("tooLarge" in staged) {
+    badRequest(res, staged.error);
+    return;
+  }
   if ("error" in staged) {
     res.status(409).json(staged);
     return;
@@ -634,8 +642,12 @@ async function updateFromUpload(
   res.status(200).json({ docId, ...result });
 }
 
-/** The most staged uploads one publish may name. */
-const MAX_STAGED = 20;
+/**
+ * The most staged uploads one publish may name: as many as a version holds
+ * files, so no version is refused for how its films went up. What they come
+ * to is held to a version's bytes before any is read (lib/staging.ts).
+ */
+const MAX_STAGED = MAX_BUNDLE_FILES;
 
 /**
  * Files the document already stores, which the client did not send again:

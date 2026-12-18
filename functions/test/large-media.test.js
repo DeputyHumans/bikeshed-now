@@ -187,6 +187,93 @@ test("a staged upload is read only as its own caller's, for its document, whole,
   assert.equal(bucket.log.copies.length, 1, "already stored is success, and nothing is copied over it");
 });
 
+/** The `n`th staging id, as `/media` would make one. */
+const idOf = (n) => `${n.toString(16).padStart(8, "0")}-0000-4000-8000-000000000000`;
+
+/**
+ * `bucket`, its metadata asks and reads counted, saying how many asks were
+ * ever under way at once. Each ask waits `ticks(name)` turns of the event
+ * loop, one unless told, so Storage can answer out of order.
+ */
+function counted(bucket, ticks = () => 1) {
+  const counts = { metadata: 0, streams: 0, now: 0, most: 0 };
+  const file = bucket.file;
+  bucket.file = (name, opts) => {
+    const f = file(name, opts);
+    return {
+      ...f,
+      getMetadata: async () => {
+        counts.metadata++;
+        counts.now++;
+        counts.most = Math.max(counts.most, counts.now);
+        try {
+          for (let i = 0; i < ticks(name); i++) await new Promise((resolve) => setImmediate(resolve));
+          return await f.getMetadata();
+        } finally {
+          counts.now--;
+        }
+      },
+      createReadStream: () => { counts.streams++; return f.createReadStream(); },
+    };
+  };
+  return counts;
+}
+
+test("a publish names as many staged uploads as a version holds files, and one more is refused before any is asked for", async () => {
+  const w = world();
+  const counts = counted(w.bucket);
+  const ids = Array.from({ length: 1999 }, (_, i) => idOf(i));
+  ids.forEach((id, i) => staged(w.bucket, OWNER.uid, id, { doc: "", path: `films/${i}.mp4`, bytes: Buffer.from(`film ${i}`) }));
+  const zip = new AdmZip(); zip.addFile("index.html", Buffer.from("<p>a page of films"));
+  const line = (media) => Buffer.from(`${JSON.stringify({ media })}\n`);
+
+  const made = await w.publish(OWNER, { filename: "films.zip", lists: "body" }, Buffer.concat([line(ids), zip.toBuffer()]));
+  assert.equal(made.status, 200, JSON.stringify(made.body).slice(0, 300));
+  assert.equal(w.store.get(`docs/${made.body.docId}/versions/v1`).files.length, 2000, "a page and 1,999 films, as many files as a version holds");
+  assert.equal(w.bucket.log.copies.length, 1999, "each copied once");
+  assert.ok(counts.most > 1 && counts.most <= 16, `${counts.most} asked for at once`);
+
+  const before = { metadata: counts.metadata, streams: counts.streams };
+  const more = [...ids, idOf(1999), idOf(2000)];
+  const r = await w.publish(OWNER, { filename: "films.zip", lists: "body" }, Buffer.concat([line(more), zip.toBuffer()]));
+  assert.equal(r.status, 400);
+  assert.match(r.body.error, /at most 2000 staged uploads/);
+  assert.deepEqual({ metadata: counts.metadata, streams: counts.streams }, before, "refused before any upload is asked for");
+});
+
+test("staged uploads that come to more than a version holds are refused by their sizes, none read", async () => {
+  const bucket = memoryBucket();
+  const counts = counted(bucket);
+  // Three films of 200 MB each, which no version holds, said so by Storage's sizes alone.
+  for (const n of [0, 1, 2]) {
+    const key = staged(bucket, OWNER.uid, idOf(n), { path: `films/${n}.mp4`, bytes: Buffer.from(`film ${n}`) });
+    bucket.meta.set(key, { ...bucket.meta.get(key), size: String(200 * 1000 * 1000), metadata: { ...bucket.meta.get(key).metadata, size: String(200 * 1000 * 1000) } });
+  }
+  const r = await readStaged({ bucket, uid: OWNER.uid, docId: "d", stagingIds: [idOf(0), idOf(1), idOf(2)] });
+  assert.equal(r.tooLarge, true);
+  assert.match(r.error, /a version can be up to 500 MB in all, and its large files alone come to 573 MB/);
+  assert.equal(counts.metadata, 3, "each one's size asked for");
+  assert.equal(counts.streams, 0, "and not a byte read");
+
+  const two = await readStaged({ bucket, uid: OWNER.uid, docId: "d", stagingIds: [idOf(0), idOf(1)] });
+  assert.equal(two.tooLarge, undefined, "two of them fit");
+  assert.match(two.error, /changed while it was read/, "and are then read, and found shorter than Storage said");
+});
+
+test("of several staged uploads refused, the first the publish names is the one said, whichever Storage answers first", async () => {
+  const bucket = memoryBucket();
+  // The second named answers last, after the third has been refused.
+  counted(bucket, (name) => (name.endsWith(idOf(1)) ? 20 : 1));
+  staged(bucket, OWNER.uid, idOf(0), { path: "a.mp4" });
+  staged(bucket, OWNER.uid, idOf(1), { path: "b.mp4", doc: "other" });
+  staged(bucket, OWNER.uid, idOf(2), { path: "c.svg" });
+  staged(bucket, OWNER.uid, idOf(3), { path: "d.mp4" });
+  const r = await readStaged({ bucket, uid: OWNER.uid, docId: "d", stagingIds: [idOf(0), idOf(1), idOf(2), idOf(3)] });
+  assert.deepEqual(r, { error: "that upload was made for another document", staging: idOf(1) });
+  const reversed = await readStaged({ bucket, uid: OWNER.uid, docId: "d", stagingIds: [idOf(3), idOf(2), idOf(1), idOf(0)] });
+  assert.deepEqual(reversed, { error: "that upload has no usable path", staging: idOf(2) });
+});
+
 test("a film laid over a version by name needs no body, and the version is past 25 MB", async () => {
   const w = world({ version: {
     versionId: "v1", entry: "index.html", format: "html", layout: "blobs", hashVersion: 2, contentHash: "c".repeat(64), attempt: "seed",
@@ -227,6 +314,11 @@ test("a new document takes its film beside its page, and an update carries what 
   assert.deepEqual(w.store.get("docs/d/versions/v2").files, ["film.mp4", "index.html"]);
   const missing = await w.publish(OWNER, { update: "d", filename: "deck.zip", have: `film.mp4:${"e".repeat(64)}` }, kept.toBuffer());
   assert.match(missing.body.error, /does not store film\.mp4 as sent/);
+
+  // As many as a version holds files, and no more, each list in its own words.
+  const haves = (n) => Array.from({ length: n }, (_, i) => `f/${i}.png:${"e".repeat(64)}`);
+  const over = await w.publish(OWNER, { update: "d", filename: "deck.zip", lists: "body" }, Buffer.concat([Buffer.from(`${JSON.stringify({ media: [], have: haves(2001) })}\n`), kept.toBuffer()]));
+  assert.deepEqual({ status: over.status, error: over.body.error }, { status: 400, error: "a publish names at most 2000 files the document already stores" });
 });
 
 test("the lists may ride on the body's first line, as an address cannot hold a long one", async () => {

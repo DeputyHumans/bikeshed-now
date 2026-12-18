@@ -148,6 +148,58 @@ describe("large media through upload sessions (SPEC §24)", () => {
     expect(progress.every((p, i) => p >= (progress[i - 1] ?? 0) && p <= 1)).toBe(true);
   });
 
+  /** A blob's text: jsdom's Blob has no `text()`. */
+  const textOf = (b: Blob) => new Promise<string>((resolve) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result));
+    r.readAsText(b);
+  });
+
+  it("names a few staged uploads in the address, and many on the body's first line, as an address of 8 KB is refused", async () => {
+    const { withMedia, MAX_PUBLISH_ADDRESS } = await import("./upload");
+    const params = new URLSearchParams({ filename: "films.zip", update: "d1" });
+    const body = new Blob(["PK"]);
+    const ids = (n: number) => Array.from({ length: n }, (_, i) => `0000${i.toString(16).padStart(4, "0")}-0000-4000-8000-000000000000`);
+
+    const few = withMedia(params, body, ids(3));
+    expect(few.params.getAll("media")).toEqual(ids(3));
+    expect(few.params.get("lists")).toBeNull();
+    expect(few.body).toBe(body);
+
+    const many = withMedia(params, body, ids(200));
+    expect(many.params.getAll("media")).toEqual([]);
+    expect(many.params.get("lists")).toBe("body");
+    expect(`/publish?${many.params}`.length).toBeLessThanOrEqual(MAX_PUBLISH_ADDRESS);
+    const text = await textOf(many.body);
+    const line = text.slice(0, text.indexOf("\n"));
+    expect(JSON.parse(line)).toEqual({ media: ids(200), have: [] });
+    expect(text.slice(line.length + 1)).toBe("PK");
+    expect(params.get("lists")).toBeNull();
+  });
+
+  it("publishes a folder of many films with the uploads on the body's first line", async () => {
+    const { publishVersion } = await import("./upload");
+    let n = 0;
+    vi.stubGlobal("fetch", vi.fn(async () => {
+      n++;
+      return new Response(JSON.stringify({ stagingId: `${n.toString(16).padStart(8, "0")}-0000-4000-8000-000000000000`, uploadUrl: `https://upload.example.com/s?upload_id=${n}` }), { status: 200 });
+    }));
+    reply = { status: 200, body: { docId: "d1", versionId: "v6", contentHash: "h", fileCount: 201, bytes: 1, deduped: false } };
+    // Each too large to go in the body, so every one goes up on its own and the body holds none.
+    const films = Array.from({ length: 200 }, (_, i) => picked(`${i}.mp4`, 30 * MB));
+    const plan = { action: "merge" as const, bytes: 200 * 30 * MB, problems: [], files: films.map((f) => ({ sent: f, at: `films/${f.path}`, does: "adds" as const })) };
+    await publishVersion(plan, { docId: "d1", baseVersion: "v5" });
+
+    const last = sent[sent.length - 1];
+    const publish = new URL(last.url, "http://x");
+    expect(publish.pathname).toBe("/publish");
+    expect(publish.searchParams.get("lists")).toBe("body");
+    expect(publish.searchParams.getAll("media")).toEqual([]);
+    const text = await textOf(last.body as Blob);
+    expect(JSON.parse(text.slice(0, text.indexOf("\n"))).media).toHaveLength(n);
+    expect(n).toBe(200);
+  });
+
   it("stops while a film is on its way, and publishes nothing", async () => {
     const { publishVersion, UploadStopped } = await import("./upload");
     const stop = new AbortController();

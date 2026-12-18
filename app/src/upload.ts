@@ -52,13 +52,34 @@ export function uploadDoc(file: File, opts: UploadOptions = {}): Promise<UploadR
 function uploadNamed(body: Blob, filename: string, opts: UploadOptions, media: readonly string[] = []): Promise<UploadResult> {
   const params = new URLSearchParams();
   params.set("filename", filename);
-  for (const id of media) params.append("media", id);
   if (opts.title) params.set("title", opts.title);
   if (opts.id) params.set("id", opts.id);
   if (opts.folderId) params.set("folderId", opts.folderId);
   if (opts.space) params.set("space", opts.space);
   if (opts.marking !== undefined) params.set("marking", JSON.stringify(opts.marking));
-  return send<UploadResult>(body, params, { forbidden: "You cannot upload to that folder.", ...opts });
+  const named = withMedia(params, body, media);
+  return send<UploadResult>(named.body, named.params, { forbidden: "You cannot upload to that folder.", ...opts });
+}
+
+/**
+ * The longest publish address the staged uploads may make: Hosting answered
+ * one of 8,041 characters with 431, and a publish may name 2,000 of them.
+ */
+export const MAX_PUBLISH_ADDRESS = 4000;
+
+/**
+ * A publish's address and body naming `media`, the uploads sent through
+ * sessions (SPEC §2, §24): in the address while it fits, which every
+ * deployment reads, and otherwise on the body's first line, `lists=body`,
+ * as the CLI sends them.
+ */
+export function withMedia(params: URLSearchParams, body: Blob, media: readonly string[]): { params: URLSearchParams; body: Blob } {
+  const inAddress = new URLSearchParams(params);
+  for (const id of media) inAddress.append("media", id);
+  if (`/publish?${inAddress.toString()}`.length <= MAX_PUBLISH_ADDRESS) return { params: inAddress, body };
+  const onBody = new URLSearchParams(params);
+  onBody.set("lists", "body");
+  return { params: onBody, body: new Blob([`${JSON.stringify({ media, have: [] })}\n`, body]) };
 }
 
 /** Files as the one `.zip` the deployment takes, each at its path. */
@@ -242,9 +263,9 @@ async function sendVersion(
   params.set("update", opts.docId);
   if (opts.baseVersion) params.set("baseVersion", opts.baseVersion);
   if (merge) params.set("merge", "1");
-  for (const id of media) params.append("media", id);
+  const named = withMedia(params, body, media);
   try {
-    return await send<VersionUploadResult>(body, params, {
+    return await send<VersionUploadResult>(named.body, named.params, {
       forbidden: "You can no longer publish to this document.",
       ...opts,
     });

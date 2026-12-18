@@ -24,6 +24,7 @@
  */
 
 import { addEvent, type EventInput } from "./events";
+import { eachBounded as runBounded } from "./bounded";
 import { randomBytes } from "crypto";
 import * as admin from "firebase-admin";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
@@ -634,27 +635,9 @@ function stampOf(opts: RecomputeOptions): { updatedAt?: FieldValue } {
  */
 export const CASCADE_CONCURRENCY = 16;
 
-/**
- * Run `fn` over `items`, at most `limit` at once. After the first failure no
- * more start; every one already started is waited for, and then that failure
- * is thrown, so nothing of a cascade is still writing once its caller hears
- * that it failed.
- */
-export async function eachBounded<T>(items: readonly T[], fn: (item: T) => Promise<unknown>, limit: number = CASCADE_CONCURRENCY): Promise<void> {
-  const state: { next: number; failure: { error: unknown } | null } = { next: 0, failure: null };
-  const worker = async (): Promise<void> => {
-    while (state.failure === null && state.next < items.length) {
-      const item = items[state.next++];
-      try {
-        await fn(item);
-      } catch (error) {
-        state.failure ??= { error };
-      }
-    }
-  };
-  await Promise.all(Array.from({ length: Math.min(Math.max(1, limit), items.length) }, worker));
-  if (state.failure) throw state.failure.error;
-}
+/** Run `fn` over `items`, at most `limit` at once, a cascade's 16 unless told otherwise (lib/bounded.ts). */
+export const eachBounded = <T>(items: readonly T[], fn: (item: T) => Promise<unknown>, limit: number = CASCADE_CONCURRENCY): Promise<void> =>
+  runBounded(items, (item) => fn(item), limit);
 
 export async function recomputeSubtree(
   db: Db,
