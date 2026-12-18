@@ -282,7 +282,7 @@ scenario("A54.3 nothing that comes in the address is shown or kept: a made-up fr
 
 // --- A54.4 ----------------------------------------------------------------------
 
-scenario("A54.4 while sync is open only to its testers, the welcome says so: signed out it offers a tester the way to sign in, and an account it isn't open to is offered nothing", { tiers: ["local"], needs: ["github-fake", "!github-everyone"], timeoutMs: CLOSED_MS, inconclusiveOnCaseTimeout: true, inconclusiveOnRequestStall: true }, async (ctx) => {
+scenario("A54.4 while sync is open only to its testers, the welcome says so: signed out it offers a tester the way to sign in, somebody who only asked is told where the request is and offered no uninstall, and an account it isn't open to is offered nothing", { tiers: ["local"], needs: ["github-fake", "!github-everyone"], timeoutMs: CLOSED_MS, inconclusiveOnCaseTimeout: true, inconclusiveOnRequestStall: true }, async (ctx) => {
   ctx.step("signed out: not open yet, and the way in for a tester");
   const visitor = await ctx.users.user({ name: "visitor" });
   await visitor.goto(`${WELCOME}#github=installed`, { timeout: UI_MS });
@@ -291,6 +291,14 @@ scenario("A54.4 while sync is open only to its testers, the welcome says so: sig
   await signIn.waitFor({ timeout: UI_MS });
   assert.equal(await signIn.getAttribute("href"), `/signup?next=${encodeURIComponent(`${WELCOME}#github=installed`)}`);
   assert.equal(await visitor.page.getByRole("button", { name: "Continue with GitHub", exact: true }).count(), 0);
+  assert.equal(await visitor.page.getByRole("link", { name: "uninstall it on GitHub ↗", exact: true }).count(), 1, "an install can be undone");
+
+  ctx.step("signed out after asking an organisation's owners: not open yet, where the request is, and nothing to uninstall");
+  const requester = await ctx.users.user({ name: "requester" });
+  await requester.goto(`${WELCOME}#github=requested`, { timeout: UI_MS });
+  await heading(requester, CLOSED);
+  await requester.page.getByText("Your request is with your organisation's owners.", { exact: false }).waitFor({ timeout: UI_MS });
+  assert.equal(await requester.page.getByRole("link", { name: /uninstall/i }).count(), 0, "nothing is installed to uninstall");
 
   ctx.step("signed in as an account that isn't a superadmin: not open yet, and nothing to press");
   const [owner] = await cast(target, ["owner"], { notifications: false });

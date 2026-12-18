@@ -2505,10 +2505,10 @@ Before anything else runs the page reads its fragment and takes all of it out of
 
 | Who arrives | What the page says, and its one main button |
 |---|---|
-| Signed out, built `superadmins` | Sync isn't open to everyone yet, and the App does nothing until it is; uninstall it on GitHub. A quiet "Trying it already? Sign in" |
+| Signed out, built `superadmins` | Sync isn't open to everyone yet, and the App does nothing until it is; uninstall it on GitHub, or, after `requested`, that the request is with the organisation's owners and the App does nothing even once they approve it, with no uninstall, since nothing is installed. A quiet "Trying it already? Sign in" |
 | Signed out, `requested` | The request is with the organisation's owners, who approve it on GitHub: a note to copy for them, the App's install page for the person's own account, and Publish a document |
 | Signed out, otherwise | That it is installed and nothing syncs yet (`installed`), or what connecting a repository does. **Continue with GitHub** signs in with GitHub in a small window and goes straight on to GitHub, with nothing more to press; Other ways to sign in is `/signup?next=` back here with the word, never a code. With `installed`, a note for the team to copy and the way to uninstall |
-| Signed in, `GET /github` not `available` | Sync isn't open to everyone yet, and nothing to press |
+| Signed in, `GET /github` not `available` | Sync isn't open to everyone yet, worded for `requested` as signed out, and nothing to press |
 | Signed in, `requested`, `expired` or `failed` | Its screen, each with one way on |
 | Signed in, otherwise | Who is signed in, Use another account, and **Choose a repository**, which `start`s a flow with no folder |
 | Back with a state and a code | `finish`, once; a 404 is the `expired` screen and any other failure the `failed` one, whose words name nothing from GitHub |

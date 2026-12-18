@@ -256,22 +256,32 @@ function Requested({ pages }: { pages: { install: string } | null }) {
   );
 }
 
-/** 8. Not open to everyone yet: the truth, with no date. */
-function Closed({ pages, signIn }: { pages: { page: string } | null; signIn: string | null }) {
+/**
+ * 8. Not open to everyone yet: the truth, with no date. Somebody who only
+ * asked an organisation's owners has nothing installed, so they are told
+ * where their request is and offered no uninstall.
+ */
+function Closed({ pages, signIn, requested }: { pages: { page: string } | null; signIn: string | null; requested: boolean }) {
   return (
     <div className="welcome">
       <Hero heading="GitHub sync isn't open to everyone yet">
-        <p className="welcome-lead">
-          A few people are trying it first. Until it opens, the App does nothing, and your repositories are as you left them. Keep it installed or{" "}
-          {pages ? (
-            <a href={pages.page} target="_blank" rel="noopener noreferrer">
-              uninstall it on GitHub ↗
-            </a>
-          ) : (
-            "uninstall it on GitHub"
-          )}
-          .
-        </p>
+        {requested ? (
+          <p className="welcome-lead">
+            A few people are trying it first. Your request is with your organisation's owners. Until sync opens, the App does nothing, even once they approve it, and your repositories are as you left them.
+          </p>
+        ) : (
+          <p className="welcome-lead">
+            A few people are trying it first. Until it opens, the App does nothing, and your repositories are as you left them. Keep it installed or{" "}
+            {pages ? (
+              <a href={pages.page} target="_blank" rel="noopener noreferrer">
+                uninstall it on GitHub ↗
+              </a>
+            ) : (
+              "uninstall it on GitHub"
+            )}
+            .
+          </p>
+        )}
         {signIn !== null ? (
           <p className="welcome-cta">
             <Link className="btn btn-primary" to="/">
@@ -303,7 +313,7 @@ export function GitHubWelcomeSignedOut({ arrived, build, onContinue }: { arrived
     if (linkPrompt) navigate(signInPath);
   }, [linkPrompt, navigate, signInPath]);
 
-  if (build === "superadmins") return <Closed pages={pages} signIn={signInPath} />;
+  if (build === "superadmins") return <Closed pages={pages} signIn={signInPath} requested={arrived?.kind === "requested"} />;
   if (arrived?.kind === "requested") return <Requested pages={pages} />;
   const installed = arrived?.kind === "installed";
   return (
@@ -589,7 +599,7 @@ export function GitHubWelcome({ arrived, continuing }: { arrived: WelcomeReturn 
   }, [straightOn, github.go]);
 
   if (available === null) return <Loading />;
-  if (!available.available) return <Closed pages={pages} signIn={null} />;
+  if (!available.available) return <Closed pages={pages} signIn={null} requested={word === "requested"} />;
   if (arrived?.kind === "finish") return <Finish state={arrived.state} code={arrived.code} />;
   if (word === "requested") return <Requested pages={pages} />;
   if (word === "expired") return <Expired />;

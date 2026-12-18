@@ -181,6 +181,15 @@ describe("signed out", () => {
     await heading("GitHub sync isn't open to everyone yet");
     expect(screen.getByRole("link", { name: "Trying it already? Sign in" }).getAttribute("href")).toBe(`/signup?next=${encodeURIComponent("/welcome/github#github=installed")}`);
     expect(screen.queryByRole("button", { name: "Continue with GitHub" })).toBeNull();
+    await waitFor(() => expect(screen.getByRole("link", { name: "uninstall it on GitHub ↗" }).getAttribute("href")).toBe("https://github.com/apps/bikeshed-test"));
+  });
+
+  it("while sync is open only to its testers, tells somebody who only asked where the request is, and offers no uninstall", async () => {
+    open("#github=requested", "superadmins");
+    await heading("GitHub sync isn't open to everyone yet");
+    expect(document.body.textContent).toContain("Your request is with your organisation's owners.");
+    expect(document.body.textContent).not.toMatch(/installed|uninstall/i);
+    expect(screen.getByRole("link", { name: "Trying it already? Sign in" }).getAttribute("href")).toBe(`/signup?next=${encodeURIComponent("/welcome/github#github=requested")}`);
   });
 
   it("Continue with GitHub signs in here, then goes straight on to GitHub with a flow of the page's own", async () => {
@@ -252,6 +261,17 @@ describe("signed in", () => {
     await heading("GitHub sync isn't open to everyone yet");
     await settled();
     expect(screen.queryByRole("link", { name: /Sign in/ })).toBeNull();
+    expect(posted).toEqual([]);
+  });
+
+  it("where the server says sync isn't on for the account, tells somebody who only asked where the request is, and offers no uninstall", async () => {
+    signedIn();
+    server.available = false;
+    open("#github=requested");
+    await heading("GitHub sync isn't open to everyone yet");
+    await settled();
+    expect(document.body.textContent).toContain("Your request is with your organisation's owners.");
+    expect(document.body.textContent).not.toMatch(/installed|uninstall/i);
     expect(posted).toEqual([]);
   });
 
