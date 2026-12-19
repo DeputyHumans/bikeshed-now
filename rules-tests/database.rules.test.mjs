@@ -287,6 +287,48 @@ describe("realtime database rules", () => {
     }
   });
 
+  it("a member's record as a tab sends it, with every field it may carry at its limit, is accepted", async () => {
+    // Production logs a refused presence write for members now and then. A
+    // field the client sends but the rules refuse would explain it, so this
+    // writes the whole record app/src/presence.ts builds, keyed by a session
+    // and every optional field at the edge the client trims or clamps it to.
+    const db = verified(env, MEMBER).database();
+    const session = "3f2b9a8e-0c1d-4e5f-8a9b-1c2d3e4f5a6b";
+    const node = ref(db, `status/doc1/peers/${session}`);
+    const full = (extra) => ({
+      uid: MEMBER.uid,
+      liveEpoch: "e".repeat(80),
+      email: MEMBER.email,
+      name: "N".repeat(120),
+      mode: "view",
+      lastChanged: serverTimestamp(),
+      focus: {
+        elementId: "i".repeat(200),
+        exact: "x".repeat(600),
+        prefix: "p".repeat(200),
+        suffix: "s".repeat(200),
+        start: 0,
+        end: 123456,
+      },
+      viewport: 1,
+      place: { a: "a".repeat(200), b: "b".repeat(200), at: 1 },
+      slide: 9999,
+      following: OTHER.uid,
+      composing: "t".repeat(200),
+      ...extra,
+    });
+    for (const shape of [
+      {},
+      { viewport: 0, place: { b: "first", at: 0 }, slide: 0 },
+      { liveEpoch: "initial", focus: { elementId: "", exact: "", prefix: "", suffix: "", start: 0, end: 0 } },
+    ]) {
+      await assertSucceeds(set(node, full(shape)));
+    }
+    // The control: one character past a trimmed limit is refused, so the case
+    // above is exercising the limits and not a rule that accepts anything.
+    await assertFails(set(node, full({ name: "N".repeat(121) })));
+  });
+
   it("an editor may append to the shared document", async () => {
     const db = verified(env, MEMBER).database();
     await assertSucceeds(set(ref(db, "status/doc1/y/initial/e1"), "AQIDBA=="));
