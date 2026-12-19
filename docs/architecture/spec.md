@@ -305,7 +305,7 @@ Every change to a suggested edit (§22), `{ op, docId, versionId, k?, … }`, an
 - **`POST /trust`** — global trust (§6c): lifting the sandbox takes a superadmin owner in the browser's session, and a token is refused (`403`) whoever holds it; any owner, by any credential, may restore the sandbox.
 - **`POST /marking`** — owner-only export marking (§20).
 - **`POST /visibility`** — owner-only `{ docId, visibility, publicEdit?, expiresAt? }` (§17). `{ folderId, visibility, expiresAt? }` sets a folder's own level and expiry, recomputes its subtree, and answers `{ visibility, linkToken, expiresAt }`; a folder has no open editing. Omitting `expiresAt` preserves the current deadline; explicit `null` clears it. Only a date that is sent is parsed, so a level change that leaves out a stored date which has since passed is not refused for it; the Share dialog sends a date only when the date is what changed.
-- **`POST /view` (`recordView`)** — reading heartbeat; see §4. Carries `k` in the body for an unlisted document, and `surface: "embed"` from the embed page (`400` for any other `surface`); without a read basis it is the `404` an absent id gets, and nothing is counted. A beat that reports no new time is answered and moves no read time.
+- **`POST /view` (`recordView`)** — reading heartbeat; see §4. Carries `k` in the body for an unlisted document, and `surface: "embed"` from the embed page (`400` for any other `surface`); without a read basis it is the `404` an absent id gets, and nothing is counted. A beat that reports no new time is answered and moves no read time. A session's last beat says `final: true`. A beat from a reader who is not a member and not an agent also notes the session for the count members see, and a last one takes it off (§16 "Readers who are not members").
 - **`GET /activity?docId=…&before=…` (`recordView`)** — one page of a document's Activity panel, newest first: `{ items, next }`, editors only, `private, no-store`. See §17.
 - **`GET /download/:docId/:versionId`** — `canRead`-gated zip of the version; accepts `?k=` as `/content/**` does. Up to 25 MB it is built in memory and sent. Over that, it is built once as a stored zip into `downloads/{docId}/{contentHash}.zip` (create-only; one already there is used) and the answer is a `302` to a ten-minute signed link with `attachment` disposition, `private, no-store`, as a video's is (§24); where there is no signer, as in the emulator, the built zip is streamed. It runs with a 300 s timeout (`MINTING`).
 
@@ -1213,6 +1213,7 @@ Realtime Database, under `status/{docId}`:
 ```
 status/{docId}/peers/{sessionId} { uid, email, name, mode, focus?, viewport?, place?, slide?, following?, composing?, lastChanged }
 status/{docId}/y/{entry}        base64 shared-document update
+status/{docId}/readers/{sessionId}   time of a non-member session's last view beat, server-written
 presenceAccess/{docId}/{emailKey}   server-maintained mirror, client-unreadable
 ```
 
@@ -1278,9 +1279,15 @@ Writes to the shared log are gated by `editAccess/{docId}`, a second mirror, of 
 
 Peer carets and selections update at 200 ms; the document merges as fast as updates arrive. The two are separate channels on purpose — the pointer is what the eye tracks, so it has to feel live, and it is ephemeral, so it must never touch the document DOM (see the overlay rule above).
 
+### Readers who are not members
+
+A member also sees how many readers who are not members have the document open, first in the presence bar: "3 reading", a number with no name, colour, caret or place behind it, and nothing to follow ([ADR 0061](adr/0061-members-see-how-many-others-are-reading.md)). It counts reading sessions, as the reading clock does (§4): signed-in readers of a public document, readers signed out, link holders, a folder's link included, and readers of the embed page. Agents are not counted, and members are in presence by name instead. With nobody else there by name, the bar is the count alone.
+
+The realtime rules can check neither a link's key nor a reader who is signed out, so the count rides on the view beat (`POST /view`, §2), which checks both. When the function takes a beat from such a reader it sets `status/{docId}/readers/{sessionId}` to the time, and the session's last beat, `final: true`, removes it. A session that stops without saying so stops counting 150 s after its last beat (`READER_WINDOW_MS`, two and a half beats), and the next beat removes up to 50 such entries. Members read the node under the peers' rule; nobody writes it but the Admin SDK. A member's tab counts by the database's clock, through `.info/serverTimeOffset`, and counts again when the next session's window ends. Writing it is best-effort: a failure costs the count, never the beat, and without a Realtime Database there is no count.
+
 ### Deliberately not built
 
-Per-character attribution or blame · cursor chat · voice and video · a live chat channel · presence for non-members · live co-editing through an unlisted link · workspace-wide "who is online".
+Per-character attribution or blame · cursor chat · voice and video · a live chat channel · named presence for non-members, who are a count ("Readers who are not members") · live co-editing through an unlisted link · workspace-wide "who is online".
 
 Per-character attribution is the one worth naming twice: with the edit lock gone there are no hand-offs to record, so `draft.editSessions` no longer answers "who wrote v3" and nothing else does either. That is a known loss, recorded in ADR 0010 rather than discovered.
 

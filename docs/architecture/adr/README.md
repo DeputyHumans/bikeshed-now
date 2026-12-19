@@ -67,6 +67,7 @@ Number 0022 is unused: it was set aside for a decision that has not been made.
 | [0058](0058-a-bundles-own-files-are-its-authors.md) | A bundle's own files are its author's; a picture read by path comes back as one | Accepted |
 | [0059](0059-errors-traces-and-releases-go-to-sentry-scrubbed.md) | Errors, traces and releases go to Sentry, scrubbed | Accepted |
 | [0060](0060-a-design-may-bring-its-own-poster.md) | A design may bring its own poster | Accepted |
+| [0061](0061-members-see-how-many-others-are-reading.md) | Members see how many others are reading | Accepted |
 
 ## Format
 

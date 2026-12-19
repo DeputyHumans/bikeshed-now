@@ -115,6 +115,11 @@ vi.mock("../presence", async () => {
       cb([PEER]);
       return () => {};
     },
+    // A count, in the toolbar: nothing of it reaches the document (ADR 0061).
+    watchReaders: (_docId: string, cb: (count: number) => void) => {
+      cb(2);
+      return () => {};
+    },
   };
 });
 

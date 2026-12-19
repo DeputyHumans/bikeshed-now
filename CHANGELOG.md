@@ -8,6 +8,12 @@ Notable changes, newest first. This project follows [semantic versioning](https:
 
 A Markdown renderer bump is **not** breaking, but it is a migration: the rendered bytes are part of the content hash, so every Markdown document's next save mints a new version. `docs/operations/overview.md` says how to plan one.
 
+## Unreleased
+
+### Added
+
+- **Members see how many others are reading.** While readers who aren't members have a document open, its members see how many, such as "3 reading", first in the bar of people here. That counts signed-in readers of a public document, readers signed out, link holders and readers of an embed, never by name, and never agents. A reader drops out of the count when their tab leaves, or 150 seconds after it last reported reading. The count rides on the reading heartbeat, which now marks a session's last beat ([ADR 0061](docs/architecture/adr/0061-members-see-how-many-others-are-reading.md)).
+
 ## 0.60.1 — 2026-12-18
 
 ### Fixed

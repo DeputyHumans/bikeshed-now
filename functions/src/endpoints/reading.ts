@@ -17,6 +17,7 @@ import { listReach, loadReadAccess } from "../lib/reach";
 import { actorFrom, isAutomated, resolveCaller } from "../lib/actor";
 import { activityPage, decodeFeedCursor } from "../lib/changefeed";
 import { linkGrantRef, linkProofFor, grantTokenOf, recordLinkGrant } from "../lib/linkgrant";
+import { noteReader } from "../lib/presence";
 import { readerProjection } from "../lib/publicdoc";
 import { badRequest, jsonBody, noStore, rejectMethod, safeSegment, strParam } from "../lib/http";
 import { db, now, PLAIN } from "./runtime";
@@ -95,6 +96,7 @@ export const recordView = onRequest(PLAIN, async (req, res) => {
     ms?: unknown;
     k?: unknown;
     surface?: unknown;
+    final?: unknown;
   } | null;
   const asked = typeof body?.docId === "string" ? body.docId : "";
   const versionId = typeof body?.versionId === "string" ? body.versionId : "";
@@ -241,6 +243,10 @@ export const recordView = onRequest(PLAIN, async (req, res) => {
     res.status(409).json({ error: "sessionId belongs to another reader" });
     return;
   }
+  // A reader who is not a member is counted for the members, never named
+  // (SPEC §16, ADR 0061). A member is in presence by name already, and an
+  // agent is not reading. `final` is the session's last beat, as a tab leaves.
+  if (basis !== "member" && !automated) await noteReader(found.id, sessionId, body?.final === true);
   res.status(200).json({ ms: result.ms });
 });
 

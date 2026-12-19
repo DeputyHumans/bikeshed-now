@@ -128,6 +128,49 @@ export async function syncPresenceAccess(
   }
 }
 
+/**
+ * How long a reading session of somebody who is not a member counts after its
+ * last view beat: two and a half beats, since the app beats each minute while
+ * its reader is active, so one late beat drops nobody. The app counts by the
+ * same window (app/src/presence.ts) (SPEC §16, ADR 0061).
+ */
+export const READER_WINDOW_MS = 150_000;
+
+/** Stale entries one beat removes at most: enough to keep up, bounded so a beat stays cheap. */
+const READER_PRUNE_BATCH = 50;
+
+/**
+ * Note that a reader who is not a member has this document open, for the
+ * count its members see beside the people here (SPEC §16, ADR 0061).
+ *
+ * One entry per reading session, `status/{docId}/readers/{sessionId}`, its
+ * value the time of the session's last beat, and nothing about who. A
+ * session's last beat removes it; one that stops without saying so is pruned
+ * by the next beat after its window. Only this writes here, because only the
+ * function that takes beats can check a link's key or a reader who is signed
+ * out; the rules let members read it and nobody write. Never throws: a count
+ * is not worth failing a beat for.
+ */
+export async function noteReader(docId: DocId, sessionId: string, final: boolean, now = Date.now()): Promise<void> {
+  const db = database();
+  if (!db) return;
+  try {
+    const readers = db.ref(`status/${docId}/readers`);
+    if (final) {
+      await readers.child(sessionId).remove();
+      return;
+    }
+    await readers.child(sessionId).set(now);
+    const stale = (
+      await readers.orderByValue().endAt(now - READER_WINDOW_MS).limitToFirst(READER_PRUNE_BATCH).once("value")
+    ).val() as Record<string, unknown> | null;
+    const gone = Object.keys(stale ?? {});
+    if (gone.length > 0) await readers.update(Object.fromEntries(gone.map((key) => [key, null])));
+  } catch {
+    /* best-effort: the beat it rode in on has already been counted */
+  }
+}
+
 /** Drop the mirror and any live presence for a document. */
 export async function clearPresence(docId: DocId): Promise<void> {
   const db = database();

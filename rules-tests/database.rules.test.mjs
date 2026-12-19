@@ -329,6 +329,26 @@ describe("realtime database rules", () => {
     await assertFails(set(node, full({ name: "N".repeat(121) })));
   });
 
+  it("members read how many others are reading; nobody else does, and no tab writes it", async () => {
+    // The count of readers who are not members (ADR 0061): written only by
+    // the function that takes view beats, read under the peers' own gate.
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await set(ref(ctx.database(), "status/doc1/readers/beat-session"), 1_700_000_000_000);
+    });
+    for (const member of [MEMBER, OTHER]) {
+      await assertSucceeds(get(ref(verified(env, member).database(), "status/doc1/readers")));
+    }
+    await assertFails(get(ref(verified(env, STRANGER).database(), "status/doc1/readers")));
+    await assertFails(get(ref(env.unauthenticatedContext().database(), "status/doc1/readers")));
+    // Not even a member may add, change or take away an entry: a tab cannot
+    // count itself, or anybody else, in or out.
+    for (const db of [verified(env, MEMBER).database(), verified(env, STRANGER).database(), env.unauthenticatedContext().database()]) {
+      await assertFails(set(ref(db, "status/doc1/readers/forged-session"), 1_700_000_000_000));
+      await assertFails(set(ref(db, "status/doc1/readers/beat-session"), null));
+      await assertFails(set(ref(db, "status/doc1/readers"), null));
+    }
+  });
+
   it("an editor may append to the shared document", async () => {
     const db = verified(env, MEMBER).database();
     await assertSucceeds(set(ref(db, "status/doc1/y/initial/e1"), "AQIDBA=="));

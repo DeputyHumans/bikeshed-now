@@ -113,6 +113,17 @@
           }
         },
 
+        // How many readers who are not members have the document open now
+        // (SPEC §16, ADR 0061): one entry per reading session, its value the
+        // time of the session's last view beat. Only the function that takes
+        // those beats writes here, because only it can check a link's key or a
+        // reader who is signed out, so there is no write rule. Members read it
+        // under the peers' own gate, and learn a number, never who.
+        "readers": {
+          ".read": "auth != null && auth.token.email_verified == true && auth.token.email != null && true && root.child('presenceAccess').child($docId).child(auth.token.email.toLowerCase().replace('.', ',')).val() == true && ((!root.child('presenceAccess').child($docId).child('__expiresAt').exists() || (root.child('presenceAccess').child($docId).child('__expiresAt').isNumber() && (root.child('presenceAccess').child($docId).child('__expiresAt').val() == 0 || root.child('presenceAccess').child($docId).child('__expiresAt').val() > now))) || root.child('presenceAccess').child($docId).child('__owner').val() == auth.token.email.toLowerCase())",
+          ".indexOn": ".value"
+        },
+
         // Shared document state: an append-only log of CRDT updates, each a
         // base64 Yjs update. Order does not matter — that is the whole point of
         // a CRDT — so a push id is enough and no client needs to coordinate.

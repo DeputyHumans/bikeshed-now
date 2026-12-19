@@ -307,6 +307,78 @@ function sharedPlace(value: unknown): ReadingPlace | null {
   };
 }
 
+/**
+ * How long a reader who is not a member counts after their tab's last view
+ * beat: two and a half beats, the window the server prunes by too
+ * (functions/src/lib/presence.ts) (SPEC §16, ADR 0061).
+ */
+export const READER_WINDOW_MS = 150_000;
+
+/**
+ * How many readers were heard from within the window, by the database's
+ * clock, and when the first of them leaves it, in that clock; null with nobody
+ * counted.
+ */
+export function countReaders(entries: unknown, serverNow: number): { count: number; nextExpiry: number | null } {
+  let count = 0;
+  let nextExpiry: number | null = null;
+  if (!entries || typeof entries !== "object") return { count, nextExpiry };
+  for (const at of Object.values(entries as Record<string, unknown>)) {
+    if (typeof at !== "number" || at + READER_WINDOW_MS <= serverNow) continue;
+    count += 1;
+    if (nextExpiry === null || at + READER_WINDOW_MS < nextExpiry) nextExpiry = at + READER_WINDOW_MS;
+  }
+  return { count, nextExpiry };
+}
+
+/**
+ * How many readers who are not members have the document open, for a member
+ * (SPEC §16, ADR 0061). The function that takes view beats writes the
+ * entries; this only counts them, by the database's clock rather than this
+ * device's, which may be minutes out. A reader who leaves without their tab
+ * saying so drops out when their window ends, so the count is taken again
+ * then, and no timer runs while nobody is counted. Returns an unsubscribe
+ * function.
+ */
+export function watchReaders(docId: string, cb: (count: number) => void): () => void {
+  if (!rtdb) {
+    cb(0);
+    return () => {};
+  }
+  let entries: unknown = null;
+  let offset = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const emit = () => {
+    clearTimeout(timer);
+    timer = undefined;
+    const serverNow = Date.now() + offset;
+    const { count, nextExpiry } = countReaders(entries, serverNow);
+    cb(count);
+    if (nextExpiry !== null) timer = setTimeout(emit, nextExpiry - serverNow + 1);
+  };
+  const stopEntries = onValue(
+    ref(rtdb, `status/${docId}/readers`),
+    (snap) => {
+      entries = snap.val();
+      emit();
+    },
+    () => {
+      entries = null;
+      emit();
+    },
+  );
+  const stopOffset = onValue(ref(rtdb, ".info/serverTimeOffset"), (snap) => {
+    const value = snap.val();
+    offset = typeof value === "number" && Number.isFinite(value) ? value : 0;
+    emit();
+  });
+  return () => {
+    stopEntries();
+    stopOffset();
+    clearTimeout(timer);
+  };
+}
+
 /** Subscribe to everyone present. Returns an unsubscribe function. */
 export function watchPeers(
   docId: string,

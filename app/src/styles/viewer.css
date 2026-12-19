@@ -323,6 +323,21 @@
 /* Its slot is kept when nobody is folded, so the bar's width never depends on
    whether it is folding. */
 .presence-more[data-idle] { visibility: hidden; }
+/* Readers who are not members, counted for a member (ADR 0061): a chip's size
+   and outline, but no colour of a person's and nothing to press. */
+.presence-readers {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 26px;
+  padding: 0 var(--s-2);
+  border: 1px dashed var(--color-line);
+  border-radius: var(--radius-pill);
+  color: var(--color-ink-muted);
+  font-size: var(--fs-caption);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 /* Comments and others' activity, shown or hidden over the document: pressed while shown. */
 .presence-others {
   display: inline-flex;

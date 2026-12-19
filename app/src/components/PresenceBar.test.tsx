@@ -98,8 +98,44 @@ describe("PresenceBar", () => {
     expect(folded).toEqual([false, false, false, true]);
   });
 
+  test("readers who aren't members are a count first in the bar: no name, no colour, nothing to press (ADR 0061)", () => {
+    const { container } = render(<PresenceBar peers={PEERS} readers={3} following={null} onToggleFollow={() => {}} othersShown onToggleOthers={() => {}} />);
+    const bar = container.querySelector(".presence-bar")!;
+    const count = bar.firstElementChild as HTMLElement;
+    expect(count.className).toBe("presence-readers");
+    expect(count.textContent).toBe("3 reading");
+    expect(count.title).toBe("3 readers who aren't members have this open now");
+    expect(count.tagName).toBe("SPAN");
+    expect(count.getAttribute("style")).toBeNull();
+    // The eye still sits beside the first person, and everyone is still here.
+    expect(count.nextElementSibling?.className).toBe("presence-others");
+    expect(bar.querySelectorAll(".presence-chip")).toHaveLength(PEERS.length);
+  });
+
+  test("a count and nobody here by name: the bar is the count alone, without the eye or +N", () => {
+    const { container } = render(<PresenceBar peers={[]} readers={1} following={null} onToggleFollow={() => {}} othersShown onToggleOthers={() => {}} />);
+    const bar = container.querySelector(".presence-bar")!;
+    expect(bar.children).toHaveLength(1);
+    expect(bar.textContent).toBe("1 reading");
+    expect((bar.firstElementChild as HTMLElement).title).toBe("1 reader who isn't a member has this open now");
+  });
+
+  test("the count's room comes off before any chip's, so the fold counts it", () => {
+    // As the eye's: 4 chips of 120 fit 520 alone; beside a count of 60, +N and three do.
+    layOut(520);
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function (this: HTMLElement) {
+      if (this.classList.contains("presence-chip")) return 120;
+      if (this.classList.contains("presence-more")) return 44;
+      if (this.classList.contains("presence-readers")) return 60;
+      return 0;
+    });
+    const { container } = render(<PresenceBar peers={PEERS} readers={2} following={null} onToggleFollow={() => {}} />);
+    const folded = Array.from(container.querySelectorAll(".presence-chip")).map((chip) => chip.hasAttribute("data-folded"));
+    expect(folded).toEqual([false, false, false, true]);
+  });
+
   test("nobody here: no bar", () => {
-    const { container } = render(<PresenceBar peers={[]} following={null} onToggleFollow={() => {}} />);
+    const { container } = render(<PresenceBar peers={[]} readers={0} following={null} onToggleFollow={() => {}} />);
     expect(container.querySelector(".presence-bar")).toBeNull();
   });
 

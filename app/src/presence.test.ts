@@ -2,7 +2,7 @@
 // Presence lifetime, per-session ownership and user aggregation across reconnects and multiple tabs (SPEC §16).
 
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { joinPresence, watchPeers } from "./presence";
+import { joinPresence, READER_WINDOW_MS, watchPeers, watchReaders } from "./presence";
 
 const calls = vi.hoisted(() => ({
   rtdb: {} as object | null, value: vi.fn(), disconnect: vi.fn(), set: vi.fn(async (_path: string, _payload: unknown) => {}), remove: vi.fn(async (_path: string) => {}),
@@ -260,4 +260,49 @@ it("a record that is accepted reports nothing", async () => {
   expect(info).not.toHaveBeenCalled();
   peer.leave();
   warn.mockRestore(); info.mockRestore();
+});
+
+it("counts the readers heard from within the window by the database's clock, takes the count again when one's window ends, and is none when refused (ADR 0061)", async () => {
+  const counts: number[] = [];
+  const stop = watchReaders("d", (n) => counts.push(n));
+  const [entries, offset] = calls.value.mock.calls;
+  expect(entries[0]).toBe("status/d/readers");
+  expect(offset[0]).toBe(".info/serverTimeOffset");
+  // The database's clock is 1,000 s ahead of this device's, which reads 10 s.
+  offset[1]({ val: () => 1_000_000 });
+  const at = 1_010_000;
+  entries[1]({ val: () => ({ now: at, earlier: at - 100_000, gone: at - READER_WINDOW_MS - 1, odd: "x" }) });
+  expect(counts.at(-1)).toBe(2);
+  // A minute on, with no new beat from it, the earlier one is out of the window.
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(counts.at(-1)).toBe(1);
+  // Refused, as when this reader stops being a member: nobody is counted, and
+  // nothing is left waiting to count them again.
+  entries[2](new Error("permission_denied"));
+  expect(counts.at(-1)).toBe(0);
+  expect(vi.getTimerCount()).toBe(0);
+  stop();
+  const after = counts.length;
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(counts).toHaveLength(after);
+});
+
+it("the last reader's window ending leaves no timer behind", async () => {
+  const counts: number[] = [];
+  watchReaders("d", (n) => counts.push(n));
+  const [entries, offset] = calls.value.mock.calls;
+  offset[1]({ val: () => 0 });
+  entries[1]({ val: () => ({ only: 10_000 }) });
+  expect(counts.at(-1)).toBe(1);
+  await vi.runAllTimersAsync();
+  expect(counts.at(-1)).toBe(0);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it("without a realtime database, nobody is counted", () => {
+  calls.rtdb = null;
+  const cb = vi.fn();
+  watchReaders("d", cb)();
+  expect(cb).toHaveBeenCalledWith(0);
+  expect(calls.value).not.toHaveBeenCalled();
 });

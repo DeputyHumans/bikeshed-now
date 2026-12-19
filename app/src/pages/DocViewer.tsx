@@ -1481,6 +1481,7 @@ export function DocViewer({
           expiryLevel={doc.meta ? doc.meta.visibility ?? "private" : doc.publicDoc?.visibility ?? null}
           onExpiry={isOwner && !unpublished ? () => setDialog("share") : undefined}
           peers={presence.peers}
+          readers={presence.readers}
           following={presence.following}
           onToggleFollow={presence.toggleFollow}
           othersShown={othersShown}

@@ -40,6 +40,12 @@ import { personName, usePeople } from "../people";
  * of their colour, and comes first, so a fold hides them last. Only the person
  * followed sees it; the follower's own chip tells them it is seen. The eye is
  * the signal colour cannot be, and it is read aloud as "Following you".
+ *
+ * A member also sees how many readers who are not members have the document
+ * open, "3 reading", first in the bar: a number, never a name, and nothing to
+ * follow (ADR 0061). It comes first because everything the bar keeps
+ * invisible is at its end. With nobody else here by name, it is the bar's
+ * only content, without the eye, which sits beside people.
  */
 export function PresenceBar({
   peers: given,
@@ -47,6 +53,7 @@ export function PresenceBar({
   onToggleFollow,
   othersShown,
   onToggleOthers,
+  readers = 0,
 }: {
   peers: Peer[];
   following: string | null;
@@ -58,6 +65,8 @@ export function PresenceBar({
    */
   othersShown?: boolean;
   onToggleOthers?: () => void;
+  /** Readers who are not members, with the document open now; 0 for anyone but a member (ADR 0061). */
+  readers?: number;
 }) {
   // Each by their short name: the one their profile holds, or the one their
   // presence carries, or their address's.
@@ -80,10 +89,12 @@ export function PresenceBar({
       const chips = Array.from(bar.querySelectorAll<HTMLElement>(":scope > .presence-chip"));
       const more = bar.querySelector<HTMLElement>(":scope > .presence-more");
       const eye = bar.querySelector<HTMLElement>(":scope > .presence-others");
+      const count = bar.querySelector<HTMLElement>(":scope > .presence-readers");
       const style = getComputedStyle(bar);
       const gap = parseFloat(style.columnGap) || 0;
-      // The eye is always shown, so its room comes off before any chip's.
-      const inner = bar.clientWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0) - (eye ? eye.offsetWidth + gap : 0);
+      // The eye and the count are always shown, so their room comes off before any chip's.
+      const always = [eye, count].reduce((sum, el) => sum + (el ? el.offsetWidth + gap : 0), 0);
+      const inner = bar.clientWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0) - always;
       setShown(
         chipsThatFit(
           chips.map((chip) => chip.offsetWidth),
@@ -101,9 +112,10 @@ export function PresenceBar({
     observer.observe(bar);
     for (const child of Array.from(bar.children)) observer.observe(child);
     return () => observer.disconnect();
-  }, [layoutKey]);
+    // The count's width changes with its digits, and it comes and goes.
+  }, [layoutKey, readers]);
 
-  if (peers.length === 0) return null;
+  if (peers.length === 0 && readers <= 0) return null;
 
   const folded = peers.slice(shown);
   const followed = folded.find((peer) => peer.uid === following);
@@ -111,67 +123,79 @@ export function PresenceBar({
 
   return (
     <div ref={barRef} className="presence-bar" role="group" aria-label="People here now">
-      {/* First, beside the first person. After the people it sat past the idle
-          "+N" slot and the folded chips' room, adrift in blank space; here
-          everything the bar keeps invisible is at its end. */}
-      {onToggleOthers ? (
-        <button
-          type="button"
-          className="presence-others"
-          aria-pressed={othersShown !== false}
-          aria-label="Show comments and cursors"
-          title={othersShown !== false ? "Hide comments and cursors" : "Show comments and cursors"}
-          onClick={onToggleOthers}
+      {readers > 0 ? (
+        <span
+          className="presence-readers"
+          title={readers === 1 ? "1 reader who isn't a member has this open now" : `${readers} readers who aren't members have this open now`}
         >
-          <Icon name={othersShown !== false ? "eye" : "eye-off"} size={14} />
-        </button>
+          {readers} reading
+        </span>
       ) : null}
-      {peers.map((peer, index) => (
-        <button
-          key={peer.uid}
-          type="button"
-          className="presence-chip"
-          data-folded={index >= shown ? "" : undefined}
-          data-follows-you={peer.followsYou ? "" : undefined}
-          style={{ color: peer.color }}
-          aria-pressed={following === peer.uid}
-          title={`${chipTitle(peer, following === peer.uid)}\n${peer.email}`}
-          onClick={() => onToggleFollow(peer.uid)}
-        >
-          <span className="presence-dot" data-mode={peer.mode} />
-          <span className="presence-name">{peer.name}</span>
-          {peer.mode === "edit" ? (
-            <Icon name="edit" size={12} title="Editing" />
+      {peers.length > 0 ? (
+        <>
+          {/* First, beside the first person. After the people it sat past the idle
+              "+N" slot and the folded chips' room, adrift in blank space; here
+              everything the bar keeps invisible is at its end. */}
+          {onToggleOthers ? (
+            <button
+              type="button"
+              className="presence-others"
+              aria-pressed={othersShown !== false}
+              aria-label="Show comments and cursors"
+              title={othersShown !== false ? "Hide comments and cursors" : "Show comments and cursors"}
+              onClick={onToggleOthers}
+            >
+              <Icon name={othersShown !== false ? "eye" : "eye-off"} size={14} />
+            </button>
           ) : null}
-          {peer.followsYou ? <Icon name="eye" size={12} title="Following you" /> : null}
-        </button>
-      ))}
-      <Menu
-        label="More people here"
-        entries={folded.map((peer) => ({
-          id: peer.uid,
-          label: `${following === peer.uid ? "Stop following" : "Follow"} ${peer.name}${aside(peer)}`,
-          icon: <span className="presence-dot" data-mode={peer.mode} style={{ color: peer.color }} />,
-          onSelect: () => onToggleFollow(peer.uid),
-        }))}
-        trigger={({ ref, onClick, "aria-expanded": expanded }) => (
-          <button
-            ref={ref}
-            type="button"
-            className="presence-more"
-            data-idle={folded.length === 0 ? "" : undefined}
-            data-following={followed ? "" : undefined}
-            style={followed ? { color: followed.color } : undefined}
-            aria-haspopup="menu"
-            aria-expanded={expanded}
-            aria-label={followed ? `${people(folded.length)}, following ${followed.name}` : people(folded.length)}
-            title={folded.map((peer) => peer.name).join(", ")}
-            onClick={onClick}
-          >
-            +{folded.length}
-          </button>
-        )}
-      />
+          {peers.map((peer, index) => (
+            <button
+              key={peer.uid}
+              type="button"
+              className="presence-chip"
+              data-folded={index >= shown ? "" : undefined}
+              data-follows-you={peer.followsYou ? "" : undefined}
+              style={{ color: peer.color }}
+              aria-pressed={following === peer.uid}
+              title={`${chipTitle(peer, following === peer.uid)}\n${peer.email}`}
+              onClick={() => onToggleFollow(peer.uid)}
+            >
+              <span className="presence-dot" data-mode={peer.mode} />
+              <span className="presence-name">{peer.name}</span>
+              {peer.mode === "edit" ? (
+                <Icon name="edit" size={12} title="Editing" />
+              ) : null}
+              {peer.followsYou ? <Icon name="eye" size={12} title="Following you" /> : null}
+            </button>
+          ))}
+          <Menu
+            label="More people here"
+            entries={folded.map((peer) => ({
+              id: peer.uid,
+              label: `${following === peer.uid ? "Stop following" : "Follow"} ${peer.name}${aside(peer)}`,
+              icon: <span className="presence-dot" data-mode={peer.mode} style={{ color: peer.color }} />,
+              onSelect: () => onToggleFollow(peer.uid),
+            }))}
+            trigger={({ ref, onClick, "aria-expanded": expanded }) => (
+              <button
+                ref={ref}
+                type="button"
+                className="presence-more"
+                data-idle={folded.length === 0 ? "" : undefined}
+                data-following={followed ? "" : undefined}
+                style={followed ? { color: followed.color } : undefined}
+                aria-haspopup="menu"
+                aria-expanded={expanded}
+                aria-label={followed ? `${people(folded.length)}, following ${followed.name}` : people(folded.length)}
+                title={folded.map((peer) => peer.name).join(", ")}
+                onClick={onClick}
+              >
+                +{folded.length}
+              </button>
+            )}
+          />
+        </>
+      ) : null}
     </div>
   );
 }

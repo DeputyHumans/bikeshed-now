@@ -18,6 +18,7 @@ interface Beat {
   ms: number;
   k?: string;
   surface?: string;
+  final?: boolean;
 }
 
 function beats(): Beat[] {
@@ -211,6 +212,17 @@ describe("trackView", () => {
     const before = beats().length;
     tracker.stop();
     expect(beats().length).toBe(before + 1);
+  });
+
+  it("says which beat is the last, and only that one, so the members' count drops the reader at once", () => {
+    // ADR 0061: a reader who is not a member is counted until their tab says
+    // it is leaving, or a window after its last beat.
+    const tracker = trackView("d1", "v1");
+    vi.advanceTimersByTime(OPEN_DELAY_MS + 60_000);
+    expect(beats().length).toBeGreaterThanOrEqual(2);
+    expect(beats().every((beat) => !("final" in beat))).toBe(true);
+    tracker.stop();
+    expect(beats().at(-1)?.final).toBe(true);
   });
 
   it("is safe to stop more than once", () => {

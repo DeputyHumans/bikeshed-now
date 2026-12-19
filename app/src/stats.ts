@@ -68,6 +68,8 @@ function beat(
 ): void {
   // An unlisted document's key rides along: without it, the server answers a
   // link holder's view exactly as an id that does not exist (SPEC §17).
+  // `final` says the tab is leaving, so a reader who is not a member drops out
+  // of the count the members see at once rather than a window later (ADR 0061).
   const payload = JSON.stringify({
     docId,
     versionId,
@@ -75,6 +77,7 @@ function beat(
     ms,
     ...(k ? { k } : {}),
     ...(surface ? { surface } : {}),
+    ...(final ? { final: true } : {}),
   });
 
   if (final && typeof navigator !== "undefined" && navigator.sendBeacon) {

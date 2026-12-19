@@ -9,7 +9,7 @@ import { usePeerPresence } from "./usePeerPresence";
 type Handle = Record<"setMode" | "setFocus" | "setView" | "setSlide" | "setFollowing" | "setComposing" | "leave", ReturnType<typeof vi.fn>>;
 const handles = vi.hoisted(() => [] as Handle[]);
 /** Who `watchPeers` reports as here; nobody unless a case says. */
-const present = vi.hoisted(() => ({ peers: [] as unknown[] }));
+const present = vi.hoisted(() => ({ peers: [] as unknown[], readers: 0, watchingReaders: 0 }));
 
 vi.mock("../presence", async () => {
   const actual = await vi.importActual<typeof import("../presence")>("../presence");
@@ -23,6 +23,11 @@ vi.mock("../presence", async () => {
     watchPeers: (_doc: string, _uid: string, cb: (peers: unknown[]) => void) => {
       cb(present.peers);
       return () => {};
+    },
+    watchReaders: (_doc: string, cb: (count: number) => void) => {
+      present.watchingReaders += 1;
+      cb(present.readers);
+      return () => { present.watchingReaders -= 1; };
     },
   };
 });
@@ -41,6 +46,8 @@ function frameDoc(): Document {
 beforeEach(() => {
   handles.length = 0;
   present.peers = [];
+  present.readers = 0;
+  present.watchingReaders = 0;
 });
 afterEach(() => {
   document.body.innerHTML = "";
@@ -198,6 +205,24 @@ describe("who is in presence", () => {
     // Taken off the document: the record goes.
     rerender({ member: false });
     expect(handles[0].leave).toHaveBeenCalled();
+    unmount();
+  });
+
+  it("only a member watches how many others are reading, and the count goes when they stop being one (ADR 0061)", () => {
+    present.readers = 3;
+    const props = (member: boolean) => ({
+      docId: "d1", uid: "u1", emailLower: "me@example.com", displayName: "Me", doc: null,
+      epoch: 1, mode: "view" as const, enabled: true, member,
+    });
+    const { result, rerender, unmount } = renderHook((p: { member: boolean }) => usePeerPresence(props(p.member)), { initialProps: { member: false } });
+    expect(present.watchingReaders).toBe(0);
+    expect(result.current.readers).toBe(0);
+    rerender({ member: true });
+    expect(present.watchingReaders).toBe(1);
+    expect(result.current.readers).toBe(3);
+    rerender({ member: false });
+    expect(present.watchingReaders).toBe(0);
+    expect(result.current.readers).toBe(0);
     unmount();
   });
 });

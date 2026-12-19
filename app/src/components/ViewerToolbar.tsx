@@ -163,6 +163,7 @@ export function ViewerToolbar({
   onToggleFollow,
   othersShown,
   onToggleOthers,
+  readers,
   commentsOpen,
   onToggleComments,
   canEdit,
@@ -236,6 +237,8 @@ export function ViewerToolbar({
   /** Whether comments and others' activity are drawn, and the eye that switches it (PresenceBar). */
   othersShown?: boolean;
   onToggleOthers?: () => void;
+  /** Readers who are not members, with the document open now, for a member (ADR 0061). */
+  readers?: number;
   commentsOpen: boolean;
   /** Absent for a reader who came through a folder's link: they have no threads to open. */
   onToggleComments?: () => void;
@@ -444,7 +447,7 @@ export function ViewerToolbar({
         <div className="viewer-account">
           <AccountMenu extra={goTo} />
         </div>
-        <PresenceBar peers={peers} following={following} onToggleFollow={onToggleFollow} othersShown={othersShown} onToggleOthers={onToggleOthers} />
+        <PresenceBar peers={peers} readers={readers} following={following} onToggleFollow={onToggleFollow} othersShown={othersShown} onToggleOthers={onToggleOthers} />
         <div className="viewer-toolbar-actions">
           {paneToggle}
           {row.map((action) => (
@@ -500,7 +503,7 @@ export function ViewerToolbar({
         </button>
       ) : null}
 
-      <PresenceBar peers={peers} following={following} onToggleFollow={onToggleFollow} othersShown={othersShown} onToggleOthers={onToggleOthers} />
+      <PresenceBar peers={peers} readers={readers} following={following} onToggleFollow={onToggleFollow} othersShown={othersShown} onToggleOthers={onToggleOthers} />
 
       <div className="viewer-toolbar-actions">
         {useAction}

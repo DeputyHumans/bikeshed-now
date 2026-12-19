@@ -13,6 +13,7 @@ import {
 import {
   joinPresence,
   watchPeers,
+  watchReaders,
   type Peer,
   type PresenceHandle,
   type PresenceMode,
@@ -89,6 +90,19 @@ export function usePeerPresence(options: {
   useEffect(() => {
     if (!enabled || !member || !uid) return;
     return watchPeers(docId, uid, setPeers);
+  }, [enabled, member, docId, uid]);
+
+  // How many readers who are not members have it open: for a member only,
+  // like everything here, and back to none when this reader stops being one
+  // (ADR 0061).
+  const [readers, setReaders] = useState(0);
+  useEffect(() => {
+    if (!enabled || !member || !uid) return;
+    const stop = watchReaders(docId, setReaders);
+    return () => {
+      stop();
+      setReaders(0);
+    };
   }, [enabled, member, docId, uid]);
 
   /**
@@ -209,6 +223,8 @@ export function usePeerPresence(options: {
 
   return {
     peers,
+    /** Readers who are not members, with the document open now (ADR 0061). */
+    readers,
     following,
     /** The person being followed, as their latest record, or null. */
     followed: following ? peers.find((p) => p.uid === following) ?? null : null,
