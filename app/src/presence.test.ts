@@ -6,8 +6,12 @@ import { joinPresence, watchPeers } from "./presence";
 
 const calls = vi.hoisted(() => ({
   rtdb: {} as object | null, value: vi.fn(), disconnect: vi.fn(), set: vi.fn(async (_path: string, _payload: unknown) => {}), remove: vi.fn(async (_path: string) => {}),
+  token: null as ((user: unknown) => void) | null,
 }));
-vi.mock("./firebase", () => ({ get rtdb() { return calls.rtdb; } }));
+vi.mock("./firebase", () => ({ get rtdb() { return calls.rtdb; }, auth: {} }));
+vi.mock("firebase/auth", () => ({
+  onIdTokenChanged: (_auth: unknown, listener: (user: unknown) => void) => { calls.token = listener; return () => {}; },
+}));
 vi.mock("firebase/database", () => ({
   ref: (_database: unknown, path: string) => path,
   onValue: calls.value, onDisconnect: calls.disconnect,
@@ -210,4 +214,50 @@ it("marks a person as following this reader when any of their tabs does, and not
   expect(of("u").followsYou).toBe(true);
   expect(of("v").followsYou).toBeUndefined();
   expect(of("w").followsYou).toBeUndefined();
+});
+
+it("reports a refused record once per run, with timings and no names, and says when the tab is back", async () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const info = vi.spyOn(console, "info").mockImplementation(() => {});
+  const peer = joinPresence("secret-doc", "uid-7", "Jane.Doe@example.test", "Jane", "view");
+  // The sign-in token was renewed 300 ms before the connection came up, and
+  // has an hour left.
+  vi.setSystemTime(9_700);
+  calls.token?.({ stsTokenManager: { expirationTime: 9_700 + 3_600_000 } });
+  vi.setSystemTime(10_000);
+  calls.set.mockRejectedValueOnce(new Error("PERMISSION_DENIED")).mockRejectedValueOnce(new Error("PERMISSION_DENIED"));
+  await connect();
+  peer.setSlide(2);
+  await Promise.resolve(); await Promise.resolve();
+  expect(warn).toHaveBeenCalledTimes(1);
+  const line = String(warn.mock.calls[0][0]);
+  expect(line).toBe(
+    "presence: refused connected=0ms token=300ms tokenLeft=3599700ms visibility=visible mode=view first=yes fields=none answered=0ms",
+  );
+  for (const secret of ["secret-doc", "uid-7", "jane", "example.test"]) expect(line.toLowerCase()).not.toContain(secret);
+  expect(info).not.toHaveBeenCalled();
+  // The next write goes through: one line says how long the tab was missing.
+  vi.setSystemTime(12_500);
+  peer.setSlide(3);
+  await Promise.resolve(); await Promise.resolve();
+  expect(info).toHaveBeenCalledTimes(1);
+  expect(info.mock.calls[0][0]).toBe("presence: recovered after=2500ms refused=2");
+  peer.setSlide(4);
+  await Promise.resolve(); await Promise.resolve();
+  expect(info).toHaveBeenCalledTimes(1);
+  expect(warn).toHaveBeenCalledTimes(1);
+  peer.leave();
+  warn.mockRestore(); info.mockRestore();
+});
+
+it("a record that is accepted reports nothing", async () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const info = vi.spyOn(console, "info").mockImplementation(() => {});
+  const peer = joinPresence("d", "u", "a@example.test", "A", "view");
+  await connect(); peer.setSlide(1);
+  await Promise.resolve(); await Promise.resolve();
+  expect(warn).not.toHaveBeenCalled();
+  expect(info).not.toHaveBeenCalled();
+  peer.leave();
+  warn.mockRestore(); info.mockRestore();
 });

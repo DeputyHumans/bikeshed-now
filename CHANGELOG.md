@@ -16,6 +16,8 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 
 ### Changed
 
+- **A refused presence record from a member is reported, without names.** Members' records are refused now and then in production, though the rules accept every record a tab can send. With consent, the first refusal in a run sends one line of timings: how long the tab's connection and sign-in token had been in place, whether the token had run out, and which parts the record carried. When the tab's record goes through again, a second line says how long it was missing. No address, account or document is in either.
+
 - **Sentry no longer receives Firestore's warning that its connection dropped.** Firestore logs one whenever a tab sleeps or the network changes, and then reconnects by itself, so it filled the browser's logs (some 75 a day) without saying anything. The browser console still shows it.
 
 ## 0.60.0 — 2026-12-18

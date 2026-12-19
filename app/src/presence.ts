@@ -12,6 +12,7 @@ import {
 
 import { rtdb } from "./firebase";
 import { peerColor } from "./brand/tokens";
+import { factsAtSend, recoveredLine, refusedLine, watchSignInToken } from "./presenceDiagnosis";
 import type { Anchor } from "./types";
 
 /**
@@ -171,6 +172,13 @@ export function joinPresence(
   let composing: string | null = null;
   let connected = false;
   let left = false;
+  // For the refusal report (presenceDiagnosis.ts): when this tab's connection
+  // last came up, how many writes it has sent, and the run of refusals now.
+  let connectedAt = 0;
+  let writes = 0;
+  let refusedAt: number | null = null;
+  let refusals = 0;
+  watchSignInToken();
 
   const write = () => {
     if (left || !connected) return;
@@ -200,15 +208,32 @@ export function joinPresence(
     if (slide != null) payload.slide = slide;
     if (following) payload.following = following;
     if (composing) payload.composing = composing.slice(0, 200);
-    void set(meRef, payload).catch(() => {
-      /* presence is best-effort; a rejected write must not surface */
-    });
+    const facts = factsAtSend(connectedAt, mode, writes === 0, payload);
+    writes += 1;
+    // Presence is best-effort: a refused write never surfaces to the reader.
+    // It is reported, once per run of refusals, until why members are
+    // refused is known (SPEC §16).
+    void set(meRef, payload).then(
+      () => {
+        if (refusedAt === null) return;
+        console.info(recoveredLine(refusedAt, refusals));
+        refusedAt = null;
+        refusals = 0;
+      },
+      () => {
+        refusals += 1;
+        if (refusedAt !== null) return;
+        refusedAt = Date.now();
+        console.warn(refusedLine(facts));
+      },
+    );
   };
 
   const unsubConn = onValue(connRef, (snap) => {
     if (left) return;
     connected = snap.val() === true;
     if (!connected) return;
+    connectedAt = Date.now();
     void onDisconnect(meRef).remove().then(write).catch(() => {});
   });
 
