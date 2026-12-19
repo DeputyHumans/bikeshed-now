@@ -1,0 +1,34 @@
+# 0062 — An owner sees how each part was read
+
+**Status** Accepted · **Spec** §2, §4, §6, §17, §19
+
+## Context
+
+The reading statistics say how many visits a document had and how long people spent with it, and its editors see each signed-in reader's visits and time (§4, §17). They say nothing about which parts were read. An owner who publishes a proposal cannot tell whether readers stopped at the second section, read the appendix twice, selected the pricing table, or clicked a diagram that does nothing. Those are the questions an owner asks before revising, and an agent revising on their behalf asks them too.
+
+The heartbeat that carries the time already runs every minute for every reading tab, already proves the reader may read, and already keeps agents' reads apart. The frame is same-origin, so the viewer can see what the reader does in it without putting anything into it. What it can hear depends on the engine: WebKit delivers no event from a document whose frame is sandboxed without scripts, though it lets the viewer read that document's scroll, selection and state whenever it likes (§6).
+
+## Decision
+
+1. **A document is measured in sections.** A deck's sections are its slides, by the deck's own rules. Otherwise every drawn `h1`–`h3` starts one, with an "Opening" before the first when anything is there. A document with fewer than two headings is cut into ten bands of its height. Our own nodes never count, and there are at most 100 sections.
+2. **The reading clock's time is split across them.** Each second the clock counts goes to the sections on screen, by how much of the screen each fills, so a session's sections add up to the session's time and a tab nobody is reading adds nothing here either. A section is reached once it has been on screen for a second, half of it or half the screen. The session also keeps how deep the reader got, where they started and stopped, what they went back to, and the reader's device class.
+3. **What a reader does is counted, never what they read.** Selections, copies, folds opened, links followed, media played, clicks, rage clicks (three within 700 ms and 24 px), dead clicks (nothing answers within a second), and where a mouse rests, on an 8 × 8 grid of each section. A selection is counted by its length and place, never its words. A target is named by its tag and the nearest id, never its text. No cursor path is kept and nothing is replayed.
+4. **Where the engine cannot hear a pointer, the detail says so.** Clicks, copies and pointer heat come only from a document that delivers events. Every session records whether it did, and every surface says in how many sessions they were measured, so nobody reads "no rage clicks" off an iPhone that could not report one.
+5. **It rides on the beat, as absolute totals.** Every beat carries the session's detail so far, never a difference. The server takes the difference from what it holds, bounds each increment by the beat's own time, and adds it to the version's totals in the beat's own transaction. A retried, duplicated or reordered beat adds nothing.
+6. **The owner sees it, and nobody else.** The totals and every session, anonymous ones included, are the owner's alone, checked as sharing is (`canManageSharing`). Editors keep what they had. The records are kept per version, and no client may read or write them: the owner's endpoint, the MCP tool and the command line all go through the one gate. A session is never linked to another visit, and nothing identifies an anonymous reader (§17).
+7. **A reader who has turned analytics off is counted, never listed.** Their beats add to the totals, and no session of theirs is kept by name.
+
+## Consequences
+
+- An owner can see where a document loses its readers, what they return to, and what they expect to be a link, and an agent can be asked to revise for it.
+- A reader's behaviour in a document is recorded for its owner, section by section, without asking them. Their analytics switch keeps them out of the list, and the guides say what is measured.
+- Each beat with detail costs three more reads and two more writes. The version's totals take a write per beat per reader, as the document's own statistics already do.
+- On a public document anyone can make up detail, exactly as they can make up visits; each increment is bounded by the time the beat reports.
+- In Safari and on every iPhone, a document whose scripts are off reports no clicks, copies or pointer heat.
+
+## What would change this
+
+- Readers or a deployment asking to be asked first. Then the detail joins the consent banner, and the totals with it.
+- Editors needing it to do their work. Then the gate becomes `isDocEditor`, and the session list needs its own decision.
+- The totals' contention mattering: hundreds of readers on one version at once. Then the totals are kept in shards and summed when read.
+- A browser that delivers events from a sandboxed document, or one that stops letting the parent read it. Then the two kinds of signal change places.

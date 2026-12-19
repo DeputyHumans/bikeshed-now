@@ -68,6 +68,7 @@ Number 0022 is unused: it was set aside for a decision that has not been made.
 | [0059](0059-errors-traces-and-releases-go-to-sentry-scrubbed.md) | Errors, traces and releases go to Sentry, scrubbed | Accepted |
 | [0060](0060-a-design-may-bring-its-own-poster.md) | A design may bring its own poster | Accepted |
 | [0061](0061-members-see-how-many-others-are-reading.md) | Members see how many others are reading | Accepted |
+| [0062](0062-an-owner-sees-how-each-part-was-read.md) | An owner sees how each part was read | Accepted |
 
 ## Format
 

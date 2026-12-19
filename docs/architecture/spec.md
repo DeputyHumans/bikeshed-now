@@ -509,6 +509,7 @@ A browser comment belongs to the current version the frame displays. Existing fe
 | A tap on a highlight | a highlight in SVG text is focusable (`tabindex="-1"`, never in the tab order); focus opens the thread and is given back. A painted highlight in HTML text is no element and **cannot be tapped** there; its thread opens from the panel (ADR 0043) |
 | A link that leaves the document | it is pointed at a new tab (`target="_blank" rel="noopener noreferrer"`), the author's own values saved in `data-bshd-link` and restored by every strip; the reading sandbox allows popups that escape it, which the script lock makes safe (§2) |
 | Scroll and resize (the deck rail, presence, read tracking, a phone's bars) | sampled |
+| Reading engagement (§4 "Engagement") | time per section, depth, returns, selections, folds and media: sampled. Clicks, rage and dead clicks, links followed, copies and pointer heat: **not recovered**, and every session says whether it heard them (`observed`), so no surface reads their absence as none ([ADR 0062](adr/0062-an-owner-sees-how-each-part-was-read.md)) |
 | Arrow keys with focus inside a slide, a file dropped onto the document | **not recovered**: the deck's own controls and the upload dialog remain |
 
 - On `load`: install the highlight stylesheet, adopted where the browser can (no node), else one `<style>` of ours in the iframe head.
