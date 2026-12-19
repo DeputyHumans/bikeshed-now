@@ -220,6 +220,7 @@ function Harness({
     epoch: 1,
     mode: mode.kind === "editing" ? "edit" : "view",
     enabled: true,
+    member: true,
   });
 
   // Hidden, so it puts its stylesheet in while reading; nothing while editing.

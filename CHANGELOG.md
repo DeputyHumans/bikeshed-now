@@ -10,6 +10,10 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 
 ## Unreleased
 
+### Fixed
+
+- **Readers who aren't members of a document no longer try to join its presence.** The realtime rules take a presence record only from a member, so a signed-in reader of a public or unlisted document had every move refused, each with a warning in the console. Nothing anybody sees changes: such a reader was never shown.
+
 ### Changed
 
 - **Sentry no longer receives Firestore's warning that its connection dropped.** Firestore logs one whenever a tab sleeps or the network changes, and then reconnects by itself, so it filled the browser's logs (some 75 a day) without saying anything. The browser console still shows it.

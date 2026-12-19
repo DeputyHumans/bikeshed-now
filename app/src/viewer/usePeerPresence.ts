@@ -28,6 +28,12 @@ export function usePeerPresence(options: {
   epoch: number;
   mode: PresenceMode;
   enabled: boolean;
+  /**
+   * Whether this reader is a member of the document. Only members are in
+   * presence: the realtime rules take a record from nobody else, and a tab
+   * that wrote one anyway had every write refused (SPEC §16).
+   */
+  member: boolean;
   liveEpoch?: string;
   /**
    * False while the reader hides others' activity, or presents (SPEC §16): no
@@ -36,7 +42,7 @@ export function usePeerPresence(options: {
    */
   overlayShown?: boolean;
 }) {
-  const { docId, uid, emailLower, displayName, doc, epoch, mode, enabled, liveEpoch = "initial", overlayShown = true } = options;
+  const { docId, uid, emailLower, displayName, doc, epoch, mode, enabled, member, liveEpoch = "initial", overlayShown = true } = options;
 
   const [peers, setPeers] = useState<Peer[]>([]);
   const [following, setFollowing] = useState<string | null>(null);
@@ -55,7 +61,7 @@ export function usePeerPresence(options: {
   followingRef.current = following;
 
   useEffect(() => {
-    if (!enabled || !uid) return;
+    if (!enabled || !member || !uid) return;
     const joined = joinPresence(docId, uid, emailLower, displayName, mode, liveEpoch);
     handle.current = joined;
     // A follower goes to where this record says the reader is, so it says so
@@ -68,7 +74,7 @@ export function usePeerPresence(options: {
       handle.current?.leave();
       handle.current = null;
     };
-  }, [enabled, docId, uid, emailLower, displayName, liveEpoch]);
+  }, [enabled, member, docId, uid, emailLower, displayName, liveEpoch]);
 
   useEffect(() => {
     handle.current?.setMode(mode);
@@ -81,9 +87,9 @@ export function usePeerPresence(options: {
   }, [following]);
 
   useEffect(() => {
-    if (!enabled || !uid) return;
+    if (!enabled || !member || !uid) return;
     return watchPeers(docId, uid, setPeers);
-  }, [enabled, docId, uid]);
+  }, [enabled, member, docId, uid]);
 
   /**
    * The overlay lives inside the document, so it is recreated on every load —

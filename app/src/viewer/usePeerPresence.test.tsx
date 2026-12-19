@@ -58,6 +58,7 @@ function mount(doc: Document | null, liveEpoch = "a") {
         epoch: 1,
         mode: "view",
         enabled: true,
+        member: true,
         liveEpoch: props.liveEpoch,
       }),
     { initialProps: { doc, liveEpoch } },
@@ -138,7 +139,7 @@ describe("others' cursors, hidden by the reader or by presenting (SPEC §16)", (
   it("draws no overlay while hidden, yet the reader is still present and still shares where they are", () => {
     const doc = frameDoc();
     renderHook(() =>
-      usePeerPresence({ docId: "d1", uid: "u1", emailLower: "me@example.com", displayName: "Me", doc, epoch: 1, mode: "view", enabled: true, overlayShown: false }),
+      usePeerPresence({ docId: "d1", uid: "u1", emailLower: "me@example.com", displayName: "Me", doc, epoch: 1, mode: "view", enabled: true, member: true, overlayShown: false }),
     );
     expect(doc.getElementById("bshd-peers")).toBeNull();
     expect(handles).toHaveLength(1);
@@ -155,7 +156,7 @@ describe("others' cursors, hidden by the reader or by presenting (SPEC §16)", (
     }];
     const { rerender } = renderHook(
       ({ overlayShown }: { overlayShown: boolean }) =>
-        usePeerPresence({ docId: "d1", uid: "u1", emailLower: "me@example.com", displayName: "Me", doc, epoch: 1, mode: "view", enabled: true, overlayShown }),
+        usePeerPresence({ docId: "d1", uid: "u1", emailLower: "me@example.com", displayName: "Me", doc, epoch: 1, mode: "view", enabled: true, member: true, overlayShown }),
       { initialProps: { overlayShown: false } },
     );
     await act(async () => {
@@ -169,5 +170,34 @@ describe("others' cursors, hidden by the reader or by presenting (SPEC §16)", (
     expect(doc.querySelector(".bshd-peer-label")?.textContent).toBe("Dana K");
     rerender({ overlayShown: false });
     expect(doc.getElementById("bshd-peers")).toBeNull();
+  });
+});
+
+describe("who is in presence", () => {
+  it("a member joins and watches; a reader who is not a member does neither", () => {
+    // The realtime rules take a record only from a member, so a tab that is
+    // not one had every write refused (SPEC §16).
+    const watched = vi.fn();
+    const props = (member: boolean) => ({
+      docId: "d1", uid: "u1", emailLower: "me@example.com", displayName: "Me", doc: null,
+      epoch: 1, mode: "view" as const, enabled: true, member,
+    });
+    const { rerender, unmount } = renderHook((p: { member: boolean }) => {
+      const state = usePeerPresence(props(p.member));
+      watched(state.peers);
+      return state;
+    }, { initialProps: { member: false } });
+    expect(handles).toHaveLength(0);
+    present.peers = [{ uid: "u2", email: "other@example.com", name: "Other", mode: "view", lastChanged: 1, color: "#000" }];
+    rerender({ member: false });
+    expect(watched.mock.calls.at(-1)?.[0]).toEqual([]);
+    // Shared with them while the page is open: presence starts.
+    rerender({ member: true });
+    expect(handles).toHaveLength(1);
+    expect(watched.mock.calls.at(-1)?.[0]).toHaveLength(1);
+    // Taken off the document: the record goes.
+    rerender({ member: false });
+    expect(handles[0].leave).toHaveBeenCalled();
+    unmount();
   });
 });

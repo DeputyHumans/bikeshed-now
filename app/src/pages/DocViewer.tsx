@@ -562,6 +562,7 @@ export function DocViewer({
     mode: mode.kind === "editing" ? "edit" : "view",
     liveEpoch: mode.kind === "editing" ? mode.liveEpoch : currentLiveEpoch,
     enabled: signedIn && !throughFolder,
+    member: isMember,
     overlayShown: othersDrawn,
   });
 
