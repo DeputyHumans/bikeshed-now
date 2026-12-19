@@ -20,7 +20,7 @@ import { readConsent, writeConsent } from "../consent";
  * most likely way for them to go stale is somebody adding a third party.
  */
 
-const UPDATED = "14 December 2026";
+const UPDATED = "18 December 2026";
 
 function Contact() {
   if (!LEGAL_CONTACT) {
@@ -189,6 +189,20 @@ export function Privacy() {
           document was opened, and roughly how long it was actively read for.
           The owner of a document can see this for their own documents, and
           you can see your own: it is what Recent lists.
+        </li>
+        <li>
+          <strong>How each part of a document was read</strong> — for each
+          visit, the time spent on each section or slide, how far down it
+          went, how many times text was selected or copied (never the text),
+          what was clicked, described by the page's structure and never by its
+          words, where the mouse rested on a coarse grid, the links followed,
+          and whether it was a phone, a tablet or a computer. Only the
+          document's owner sees it. Their own reading is not counted, and
+          neither is an agent's. A visit by somebody signed in is listed under
+          their name; ticking &ldquo;Do not count my usage&rdquo; on the
+          Account page keeps it off that list, and it still counts in the
+          totals. No mouse paths, no recordings of the screen, and nothing
+          typed.
         </li>
         <li>
           <strong>Provenance</strong> — whether an action came from the web app,

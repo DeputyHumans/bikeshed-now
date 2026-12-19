@@ -13,6 +13,7 @@ import { formatDay } from "../expiry";
 import { githubAvailability, pullUrl } from "../github";
 import { viaOf } from "../provenance";
 import { ViaBadge } from "./ViaBadge";
+import { EngagementPanel } from "./EngagementPanel";
 import type { DocMeta, ViewerStat } from "../types";
 
 /**
@@ -27,9 +28,13 @@ import type { DocMeta, ViewerStat } from "../types";
  * records and every reading session, each saying who acted and through what.
  * It used to be reading sessions followed by access changes, two lists in one,
  * and never said who published a version or whether a person or an agent did.
+ *
+ * The owner, and only the owner, has a second view: how each part was read
+ * (ADR 0062). Editors see exactly what they saw before it existed.
  */
 
 type Filter = "all" | "people" | "automation";
+type View = "activity" | "engagement";
 
 const ICON: Record<string, IconName> = {
   read: "eye",
@@ -122,6 +127,7 @@ function ActivityRow({ item, docId, href }: { item: ActivityItem; docId: string;
 export function StatsPanel({
   meta,
   canSeeDetail,
+  isOwner = false,
   githubRepo,
   emailLower,
   onClose,
@@ -129,6 +135,8 @@ export function StatsPanel({
   meta: DocMeta;
   /** Owner or a real editor. Open editing does not qualify. */
   canSeeDetail: boolean;
+  /** The owner alone sees how each part was read; the server answers nobody else. */
+  isOwner?: boolean;
   /** The root's repository, when the viewer knows it (as Details gets it); a dropped draft links its pull request only then. */
   githubRepo?: string | null;
   emailLower?: string | null;
@@ -140,6 +148,7 @@ export function StatsPanel({
   const [failed, setFailed] = useState<string | null>(null);
   const [more, setMore] = useState(false);
   const [filter, setFilter] = useState<Filter>("all");
+  const [view, setView] = useState<View>("activity");
   // Until both are in, "Nobody has opened it yet" would be a guess.
   const [loaded, setLoaded] = useState(false);
 
@@ -201,76 +210,91 @@ export function StatsPanel({
   );
 
   return (
-    <Modal title={`Activity on “${meta.title}”`} onClose={onClose} wide>
-      <div className="stat-grid">
-        <div className="stat-tile">
-          <div className="stat-value">{stats?.views ?? 0}</div>
-          {/* Sessions are counted; people are not. An anonymous reader has no
-              identity to roll up, and no IP or fingerprint is collected to
-              invent one. Saying both numbers is more honest than saying one. */}
-          {/* Embedded visits are a part of the visits, not more of them: the
-              embed page runs the same clock (SPEC §4). An aggregate, so any
-              member sees it, as they see the visits. */}
-          <div className="stat-label">
-            visits{canSeeDetail && identified ? ` · ${identified} identified` : ""}
-            {stats?.embeds ? ` · ${stats.embeds} in embeds` : ""}
-          </div>
+    <Modal title={view === "engagement" ? `How “${meta.title}” was read` : `Activity on “${meta.title}”`} onClose={onClose} wide>
+      {isOwner ? (
+        <div className="pane-toggle" style={{ display: "inline-flex", marginBottom: "var(--s-3)" }}>
+          {(["activity", "engagement"] as View[]).map((value) => (
+            <button key={value} type="button" aria-pressed={view === value} onClick={() => setView(value)}>
+              {value === "activity" ? "Activity" : "Engagement"}
+            </button>
+          ))}
         </div>
-        <div className="stat-tile">
-          <div className="stat-value">{formatDuration(stats?.totalMs)}</div>
-          <div className="stat-label">time spent reading</div>
-        </div>
-        <div className="stat-tile">
-          <div className="stat-value">{stats?.commits ?? 0}</div>
-          <div className="stat-label">versions published</div>
-        </div>
-        {stats?.apiReads ? (
-          <div className="stat-tile">
-            <div className="stat-value">{stats.apiReads}</div>
-            {/* Counted separately and never folded into the human numbers: an
-                agent fetching a document forty times would otherwise make both
-                meaningless, and reading TIME has no meaning for a machine. */}
-            <div className="stat-label">automated reads</div>
-          </div>
-        ) : null}
-      </div>
-
-      {!canSeeDetail ? (
-        <p className="field-hint" style={{ marginTop: "var(--s-3)" }}>
-          Only the owner and its editors can see who read this document.
-        </p>
-      ) : !loaded ? (
-        <Loading label="Loading the activity" />
+      ) : null}
+      {view === "engagement" ? (
+        <EngagementPanel docId={meta.docId} onGo={onClose} />
       ) : (
         <>
-          <h3 style={{ marginTop: "var(--s-4)" }}>Readers</h3>
-          <ViewerRows viewers={viewers} />
-
-          <h3 style={{ marginTop: "var(--s-4)" }}>Recent activity</h3>
-          <div className="pane-toggle" style={{ display: "inline-flex", marginBottom: "var(--s-2)" }}>
-            {(["all", "people", "automation"] as Filter[]).map((value) => (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={filter === value}
-                onClick={() => setFilter(value)}
-              >
-                {value === "all" ? "Everything" : value === "people" ? "People" : "Automation"}
-              </button>
-            ))}
+          <div className="stat-grid">
+            <div className="stat-tile">
+              <div className="stat-value">{stats?.views ?? 0}</div>
+              {/* Sessions are counted; people are not. An anonymous reader has no
+                  identity to roll up, and no IP or fingerprint is collected to
+                  invent one. Saying both numbers is more honest than saying one. */}
+              {/* Embedded visits are a part of the visits, not more of them: the
+                  embed page runs the same clock (SPEC §4). An aggregate, so any
+                  member sees it, as they see the visits. */}
+              <div className="stat-label">
+                visits{canSeeDetail && identified ? ` · ${identified} identified` : ""}
+                {stats?.embeds ? ` · ${stats.embeds} in embeds` : ""}
+              </div>
+            </div>
+            <div className="stat-tile">
+              <div className="stat-value">{formatDuration(stats?.totalMs)}</div>
+              <div className="stat-label">time spent reading</div>
+            </div>
+            <div className="stat-tile">
+              <div className="stat-value">{stats?.commits ?? 0}</div>
+              <div className="stat-label">versions published</div>
+            </div>
+            {stats?.apiReads ? (
+              <div className="stat-tile">
+                <div className="stat-value">{stats.apiReads}</div>
+                {/* Counted separately and never folded into the human numbers: an
+                    agent fetching a document forty times would otherwise make both
+                    meaningless, and reading TIME has no meaning for a machine. */}
+                <div className="stat-label">automated reads</div>
+              </div>
+            ) : null}
           </div>
-          {failed ? <p className="field-error">{failed}</p> : null}
-          <ul className="activity-feed">
-            {shown.map((item) => (
-              <ActivityRow key={item.id} item={item} docId={meta.docId} href={pullHref(item)} />
-            ))}
-            {shown.length === 0 && !failed ? <li className="empty-state">Nothing yet.</li> : null}
-          </ul>
-          {next ? (
-            <button type="button" className="btn btn-sm" disabled={more} aria-busy={more} onClick={loadMore}>
-              Show earlier activity
-            </button>
-          ) : null}
+
+          {!canSeeDetail ? (
+            <p className="field-hint" style={{ marginTop: "var(--s-3)" }}>
+              Only the owner and its editors can see who read this document.
+            </p>
+          ) : !loaded ? (
+            <Loading label="Loading the activity" />
+          ) : (
+            <>
+              <h3 style={{ marginTop: "var(--s-4)" }}>Readers</h3>
+              <ViewerRows viewers={viewers} />
+
+              <h3 style={{ marginTop: "var(--s-4)" }}>Recent activity</h3>
+              <div className="pane-toggle" style={{ display: "inline-flex", marginBottom: "var(--s-2)" }}>
+                {(["all", "people", "automation"] as Filter[]).map((value) => (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={filter === value}
+                    onClick={() => setFilter(value)}
+                  >
+                    {value === "all" ? "Everything" : value === "people" ? "People" : "Automation"}
+                  </button>
+                ))}
+              </div>
+              {failed ? <p className="field-error">{failed}</p> : null}
+              <ul className="activity-feed">
+                {shown.map((item) => (
+                  <ActivityRow key={item.id} item={item} docId={meta.docId} href={pullHref(item)} />
+                ))}
+                {shown.length === 0 && !failed ? <li className="empty-state">Nothing yet.</li> : null}
+              </ul>
+              {next ? (
+                <button type="button" className="btn btn-sm" disabled={more} aria-busy={more} onClick={loadMore}>
+                  Show earlier activity
+                </button>
+              ) : null}
+            </>
+          )}
         </>
       )}
     </Modal>

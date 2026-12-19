@@ -72,6 +72,8 @@ export const ENDPOINTS = [
   // The Activity panel's feed: a read on the function that records views, so
   // it needs no function, and no invoker grant, of its own.
   { path: "/activity", fn: "recordView", match: "exact" },
+  // How each part was read, for the owner: the same function again (ADR 0062).
+  { path: "/engagement", fn: "recordView", match: "exact" },
   { path: "/unlock", fn: "unlockDoc", match: "exact" },
   { path: "/draft", fn: "saveDraft", match: "exact" },
   { path: "/commit", fn: "commitVersion", match: "exact" },

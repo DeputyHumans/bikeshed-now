@@ -793,6 +793,99 @@
 }
 .stat-label { font-size: var(--fs-caption); color: var(--color-ink-muted); }
 
+/* --- Engagement: how each part was read, for the owner (ADR 0062) ---------
+   One hue draws everything, the accent, because every mark says only "how
+   much". Bars are thin, square at the baseline and rounded at the data end;
+   every bar's number is printed beside it, so the table is its own table view. */
+
+.engagement-version { display: inline-flex; align-items: center; gap: var(--s-2); margin-bottom: var(--s-3); }
+.engagement-note { margin: var(--s-2) 0 0; }
+.engagement-heading { margin-top: var(--s-4); }
+.engagement-scroll { overflow-x: auto; }
+.engagement-table { width: 100%; border-collapse: collapse; font-size: var(--fs-small); }
+.engagement-table th,
+.engagement-table td {
+  padding: var(--s-1);
+  border-bottom: 1px solid var(--color-line);
+  text-align: left;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+.engagement-table thead th { font-size: var(--fs-caption); font-weight: 600; color: var(--color-ink-muted); }
+.engagement-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+/* The name stays in view while a narrow screen scrolls the numbers past it. */
+.engagement-table .engagement-section {
+  position: sticky;
+  left: 0;
+  background: var(--color-bg);
+  font-weight: 500;
+  white-space: normal;
+  min-width: 14ch;
+  max-width: 28ch;
+}
+.engagement-meter { display: inline-flex; align-items: center; gap: var(--s-1); min-width: 96px; }
+.engagement-track {
+  display: block;
+  flex: 1 1 56px;
+  height: 8px;
+  background: var(--color-accent-soft);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+}
+.engagement-bar {
+  display: block;
+  height: 100%;
+  background: var(--color-accent);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+}
+.engagement-figure { font-size: var(--fs-caption); font-variant-numeric: tabular-nums; color: var(--color-ink); min-width: 4ch; }
+.engagement-heat {
+  display: inline-grid;
+  grid-template-columns: repeat(8, 5px);
+  grid-auto-rows: 5px;
+  gap: 1px;
+  vertical-align: middle;
+}
+.engagement-heat-cell { background: var(--color-accent); border-radius: 1px; }
+.engagement-key { display: flex; align-items: center; gap: var(--s-2); margin: var(--s-2) 0 0; }
+.engagement-key-ramp {
+  display: inline-block;
+  width: 48px;
+  height: 8px;
+  border-radius: var(--radius-sm);
+  background: linear-gradient(to right, var(--color-accent-soft), var(--color-accent));
+}
+.engagement-dropoff { margin: 0; }
+.engagement-columns {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 96px;
+  border-bottom: 1px solid var(--color-line);
+}
+.engagement-column-slot { flex: 1 1 0; display: flex; justify-content: center; align-items: flex-end; height: 100%; }
+.engagement-column {
+  display: block;
+  width: 100%;
+  max-width: 24px;
+  background: var(--color-accent);
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+}
+.engagement-axis { display: flex; justify-content: space-between; margin-top: var(--s-1); color: var(--color-ink-muted); }
+.engagement-target { font-family: var(--font-mono); font-size: var(--fs-caption); overflow-wrap: anywhere; }
+.engagement-href { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.engagement-session-row { display: block; }
+.engagement-session-row summary {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-2);
+  flex-wrap: wrap;
+  cursor: pointer;
+  list-style: none;
+}
+.engagement-session-row summary::-webkit-details-marker { display: none; }
+.engagement-session-table { width: auto; margin-top: var(--s-2); }
+.engagement-session-table th { font-weight: 400; white-space: normal; }
+
 /* A document's details: a term beside each fact, wrapping to a line each on a phone. */
 .details-list {
   display: grid;

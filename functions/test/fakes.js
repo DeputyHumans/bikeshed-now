@@ -252,6 +252,16 @@ function fakeFirestore(initial = {}, { FieldValue = DefaultFieldValue, trackQuer
       orderBy: (field, dir = "asc") => query(path, filters, max, [...orders, [field, dir]], after),
       startAfter: (...values) => query(path, filters, max, orders, values),
       count: () => ({ get: async () => ({ data: () => ({ count: matches().length }) }) }),
+      // A projection: each document with only the fields named, as Firestore answers one.
+      select: (...fields) => ({
+        get: async () => {
+          const docs = matches().map((d) => {
+            const data = d.data() ?? {};
+            return { ...d, data: () => Object.fromEntries(fields.filter((f) => f in data).map((f) => [f, data[f]])) };
+          });
+          return { docs, size: docs.length, empty: docs.length === 0 };
+        },
+      }),
       get: async () => {
         const docs = matches();
         return { docs, size: docs.length, empty: docs.length === 0 };

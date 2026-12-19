@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Reading statistics: the activity feed, view heartbeats and unlocking (SPEC §2, §15).
+// Reading statistics: the activity feed, how each part was read, view heartbeats and unlocking (SPEC §2, §15).
 
 import { onRequest, type Request } from "firebase-functions/v2/https";
 import { FieldValue } from "firebase-admin/firestore";
@@ -18,6 +18,7 @@ import { listReach, loadReadAccess } from "../lib/reach";
 import { actorFrom, isAutomated, resolveCaller } from "../lib/actor";
 import { activityPage, decodeFeedCursor } from "../lib/changefeed";
 import { applyBeat, heldTotals, parseDetail, totalsWrite, DETAIL_VERSION, type StoredSession } from "../lib/engagement";
+import { decodeSessionCursor, engagementReport } from "../lib/engagementReport";
 import { linkGrantRef, linkProofFor, grantTokenOf, recordLinkGrant } from "../lib/linkgrant";
 import { noteReader } from "../lib/presence";
 import { readerProjection } from "../lib/publicdoc";
@@ -55,6 +56,43 @@ async function serveActivity(req: Request, res: import("express").Response): Pro
   res.status(200).json(await activityPage(db(), found.ref, data, caller, cursor));
 }
 
+/**
+ * GET /engagement?docId=…&version=…&sessions=1&before=… — how each part of a
+ * version was read, and on request one page of its sessions, newest first
+ * (SPEC §4 "Engagement", ADR 0062). The current version when none is named.
+ *
+ * The owner's alone, as sharing is: a reader who is not the owner gets 403,
+ * editors included, and somebody who cannot read the document the absent id's
+ * 404. No client reads these records from Firestore, so this, and the tool and
+ * the command that share its report, are the only gate.
+ */
+async function serveEngagement(req: Request, res: import("express").Response): Promise<void> {
+  noStore(res);
+  if (rejectMethod(req, res, ["GET"])) return;
+  const caller = await resolveCaller(req);
+  if (!caller) { res.status(401).end(); return; }
+  const asked = strParam(req, "docId");
+  if (!asked || !safeSegment(asked)) { badRequest(res, "invalid or missing docId"); return; }
+  const named = strParam(req, "version");
+  if (named && !safeSegment(named)) { badRequest(res, "invalid version"); return; }
+  const after = decodeSessionCursor(strParam(req, "before"));
+  if (after && "error" in after) { badRequest(res, after.error); return; }
+
+  const found = await resolveDoc(db(), asked);
+  const data = found?.snap.data();
+  if (!found || !data || !canRead(data, caller) || frozenForReader(data, caller)) { res.status(404).end(); return; }
+  if (!canManageSharing(data, caller.emailLower)) { res.status(403).end(); return; }
+  const current = typeof data.currentVersion === "string" && data.currentVersion ? data.currentVersion : null;
+  const version = named || current;
+  if (!version) { res.status(404).json({ error: "this document has no version yet" }); return; }
+  if (version !== current && !(await found.ref.collection("versions").doc(version).get()).exists) {
+    res.status(404).json({ error: `no version ${version}` });
+    return;
+  }
+  const sessions = strParam(req, "sessions") === "1";
+  res.status(200).json(await engagementReport(db(), found.ref, current, version, { sessions, after: after as [number, number, string] | null }));
+}
+
 /** A client-supplied sessionId becomes a document id, so it is opaque and bounded. */
 const SESSION_ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
 
@@ -85,6 +123,10 @@ export const recordView = onRequest(PLAIN, async (req, res) => {
   // a deploy could fail to grant without any check noticing (SPEC §2).
   if (req.path === "/activity") {
     await serveActivity(req, res);
+    return;
+  }
+  if (req.path === "/engagement") {
+    await serveEngagement(req, res);
     return;
   }
   if (rejectMethod(req, res, ["POST"])) return;
@@ -276,9 +318,10 @@ export const recordView = onRequest(PLAIN, async (req, res) => {
         const heldAt = held as (StoredSession & { startedAt?: unknown }) | null;
         tx.set(listed ? listedRef! : unlistedRef!, {
           ...applied.session,
-          // Named only where listed; an anonymous reader is never named.
+          // Named only where listed, and by account alone: the owner's view
+          // reads the address when it is asked for, so an account that moves
+          // address reads under its new one and no second copy of it is kept.
           uid: listed ? (caller?.uid ?? null) : null,
-          email: listed ? (caller?.emailLower ?? null) : null,
           ...(embedded ? { embedded: true } : {}),
           startedAt: heldAt?.startedAt ?? now(),
           lastBeatAt: now(),

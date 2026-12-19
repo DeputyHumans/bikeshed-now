@@ -219,7 +219,7 @@ test('an anonymous reader\'s session is kept unnamed, and the totals count it', 
   assert.equal(r.status, 200);
   const s = store.get(`docs/d/engagement/v2/sessions/${SESSION}`);
   assert.equal(s.uid, null);
-  assert.equal(s.email, null);
+  assert.equal('email' in s, false, 'no address is kept for anyone');
   assert.equal(s.sections[0].ms, 40_000);
   const t = store.get('docs/d/engagement/v2');
   assert.equal(t.sessions, 1);
@@ -234,8 +234,8 @@ test('a signed-in reader is named in their session, and a beat sent twice adds n
   await beatWith(db, { cookie: 'r', body: { detail: reading() } });
   await beatWith(db, { cookie: 'r', body: { detail: reading() } });
   const s = store.get(`docs/d/engagement/v2/sessions/${SESSION}`);
-  assert.equal(s.email, READER.email);
   assert.equal(s.uid, READER.uid);
+  assert.equal('email' in s, false, 'the address is read when the owner asks, never kept');
   const t = store.get('docs/d/engagement/v2');
   assert.equal(t.sessions, 1);
   assert.equal(t.sections.s0.ms, 40_000);
@@ -251,7 +251,7 @@ test('a reader with analytics off is counted and never listed, and leaves the li
   assert.equal(store.get(`docs/d/engagement/v2/sessions/${SESSION}`), undefined, 'gone from the list');
   const hidden = store.get(`docs/d/engagement/v2/unlisted/${SESSION}`);
   assert.equal(hidden.uid, null);
-  assert.equal(hidden.email, null);
+  assert.equal('email' in hidden, false);
   const t = store.get('docs/d/engagement/v2');
   assert.equal(t.sessions, 1, 'still one session');
   assert.equal(t.sections.s0.ms, 100_000, 'its new time counted once');
@@ -259,7 +259,7 @@ test('a reader with analytics off is counted and never listed, and leaves the li
   store.get('users/reader').analyticsOptOut = false;
   await beatWith(db, { cookie: 'r', body: { ms: 180_000, detail: reading({ sections: [section('One', { ms: 160_000, reached: 1, clicks: 2 }), section('Two', { ms: 20_000 }), section('Three')] }) } });
   assert.equal(store.get(`docs/d/engagement/v2/unlisted/${SESSION}`), undefined, 'and back on the list when they turn it on');
-  assert.equal(store.get(`docs/d/engagement/v2/sessions/${SESSION}`).email, READER.email);
+  assert.equal(store.get(`docs/d/engagement/v2/sessions/${SESSION}`).uid, READER.uid);
   assert.equal(store.get('docs/d/engagement/v2').sessions, 1, 'still one session');
 });
 

@@ -13,7 +13,7 @@ Put a fact in the guide that owns it. Anywhere else, link to that section.
 |---|---|---|
 | `docs` | the first document, the words people meet, the way to every other guide | 1,000 |
 | `docs-publish` | uploading and its limits, Markdown, editing and drafts, new and older versions, names and addresses, forks, scripts that wait | 1,000 |
-| `docs-review` | comments, suggestions, deciding them, reading together, comment emails | 900 |
+| `docs-review` | comments, suggestions, deciding them, reading together, how it was read, comment emails | 900 |
 | `docs-sharing` | who can see it, roles, people, teams, folders, filing, the date, finding things, the Trash | 1,100 |
 | `docs-agents` | connecting, the one table of install steps, Send to your agent, instructions for agents, what agents can do | 1,000 |
 | `docs-present` | decks, presenting, speaker notes, printing, images, marking, downloads | 900 |

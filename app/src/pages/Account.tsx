@@ -487,6 +487,11 @@ export function Account() {
               This deployment records which screens are used and the errors
               they hit, never which documents. Checked, your browser sends
               neither. No title, address or link is ever sent.
+              {/* Engagement is the owner's (ADR 0062): the switch keeps a reader's
+                  name off it, and the totals still count them. */}
+              {" "}When you read somebody's document, its owner sees how each
+              part was read. Checked, your reading still counts in their totals,
+              and never under your name.
             </span>
           </label>
         </div>
