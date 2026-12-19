@@ -1,0 +1,13 @@
+{
+  "oracle": "A18.7 how each part was read: a member scrolls a page in three parts to its end, selects in the first and clicks three times fast in the second; the owner's get_engagement gives each part its reach, the selection, the burst and its address, lists the session by the member's address and counts no read for asking; the owner's Engagement view names the three parts with links to them",
+  "what": "the reader's selection is never counted, so the owner is told nobody selected anything in Costs",
+  "target": {
+    "spec": "e2e/specs/functional/a18-stats.spec.mjs",
+    "case": "A18.7 how each part was read: a member scrolls a page in three parts to its end, selects in the first and clicks three times fast in the second; the owner's get_engagement gives each part its reach, the selection, the burst and its address, lists the session by the member's address and counts no read for asking; the owner's Engagement view names the three parts with links to them",
+    "suite": "functional"
+  },
+  "stack": [],
+  "expect": {
+    "message": "each part's address, reach, selection and burst"
+  }
+}

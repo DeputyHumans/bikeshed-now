@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// A18 Stats: views, totalMs and viewers, anonymous sessions, automated reads, the Activity gate, keyless unlisted views and heartbeat clamps (SPEC §4, §17).
+// A18 Stats: views, totalMs and viewers, anonymous sessions, automated reads, the Activity gate, keyless unlisted views, heartbeat clamps and how each part was read (SPEC §4, §17).
 
 /**
  * Reading statistics as SPEC §4 ("stats", "recordView deliberately does NOT
@@ -43,6 +43,12 @@
  *         it counts nothing, brought forward it is a read and Recent says so,
  *         hidden again it sends nothing for a whole heartbeat, and the empty
  *         beat an older client still sends moves no read time
+ *   A18.7 how each part was read: a member scrolls a page in three parts to
+ *         its end, selects in the first and clicks three times fast in the
+ *         second; the owner's get_engagement gives each part its reach, the
+ *         selection, the burst and its address, lists the member's session
+ *         by their address, counts no read for asking, and the owner's
+ *         Engagement view names the three parts with links to them
  *
  * The only waits on time are the product's: a session registers
  * OPEN_DELAY_MS (2 s) after a tab comes on screen (app/src/stats.ts), which is
@@ -73,6 +79,7 @@ import { eventually, sameBytes, sameHeadersExceptDate } from "../../lib/assert.m
 import { clientFirestore } from "../../lib/firestore-client.mjs";
 import { finalBeatSettled, observeFinalBeacon } from "../../lib/reading-observation.mjs";
 import { nameOfAddress } from "../../lib/names.mjs";
+import { docFrame, elementPoint, frameGeometry, framePointToPage, setSelection } from "../../lib/frame.mjs";
 
 const target = currentTarget();
 after(() => (target ? closeAdmin(target) : undefined));
@@ -895,4 +902,121 @@ scenario("A18.6 a tab in the background is not reading: opened there it counts n
   const end = await statsOf(D.docId);
   assert.equal(end.views, 1, "the same session, so still one view");
   assert.notEqual(stamp(end.lastViewedAt), before.stats, "stats.lastViewedAt moved with it");
+});
+
+// --- A18.7 --------------------------------------------------------------------
+
+/** app/src/engagement/collector.ts: a part counts as reached after this long on screen, measured once a tick; a selection counts once it has held still. */
+const collector = (name) => (target ? Number(treeConstant(target, "app/src/engagement/collector.ts", name)) : NaN);
+const REACH_MS = collector("REACH_MS");
+const TICK_MS = collector("TICK_MS");
+const SELECTION_SETTLE_MS = collector("SELECTION_SETTLE_MS");
+
+/** A document's address, as the server gives it. */
+const url = (id) => `${target.origin}/d/${id}`;
+
+/** A page in three parts, each with an id, long enough that reaching the last takes scrolling. */
+async function publishParts(owner) {
+  const title = `A18 parts ${runTag(target.runId)}-${rand4()}`;
+  const filler = (what) => `<p>${`${what} take a while to read, one sentence after another. `.repeat(40)}</p>`;
+  const html = htmlDoc(title, [
+    `<h2 id="costs">Costs</h2>`, `<p id="a18-costs">Steel sheds cost more and last longer than timber ones.</p>`, filler("Costs"),
+    `<h2 id="colour">Colour</h2>`, `<p id="a18-colour">Green blends with the hedge, and red is easy to find.</p>`, filler("Colours"),
+    `<h2 id="roof">Roof</h2>`, `<p id="a18-roof">A pitched roof sheds the rain.</p>`, filler("Roofs"),
+  ].join("\n"));
+  const up = await publish(owner.http, { body: html, filename: "index.html", title, name: "a18-parts" });
+  precondition(up.versionId === "v1", `publish parts: ${up.status} ${JSON.stringify(up.json)}`);
+  return { docId: up.docId, title };
+}
+
+scenario("A18.7 how each part was read: a member scrolls a page in three parts to its end, selects in the first and clicks three times fast in the second; the owner's get_engagement gives each part its reach, the selection, the burst and its address, lists the session by the member's address and counts no read for asking; the owner's Engagement view names the three parts with links to them", { tiers: ["local", "prod"], timeoutMs: 480_000, inconclusiveOnPageStall: true }, async (ctx) => {
+  ctx.step("cast an owner and a member; the owner publishes a page in three parts and shares it with the member");
+  const [owner, member] = await castSessions(["owner", "viewer"]);
+  const D = await publishParts(owner);
+  await share(target, { owner, doc: D.docId, account: member.account, role: "viewer" });
+
+  ctx.step("the member signs in and opens it; the clock runs once the session registers");
+  const m = await ctx.users.user({ name: "member" });
+  await m.signInUi(member.account.email, member.account.password, { timeout: PAGE_MS });
+  await m.open(D.docId, { timeout: PAGE_MS });
+  await statsWhen(D.docId, (st) => (st.views ?? 0) > 0, "the member's reading session registered (stats.views moved)");
+  const frame = await docFrame(m.page);
+  precondition(frame, "the document's frame is on the page");
+
+  ctx.step(`selects words in Costs, and holds still for the collector's ${SELECTION_SETTLE_MS} ms`);
+  await elementPoint(frame, "#a18-costs", "center");
+  await sleep(REACH_MS + 2 * TICK_MS);
+  precondition((await setSelection(frame, "#a18-costs", "Steel sheds cost more")) === "Steel sheds cost more", "the selection is made");
+  await sleep(SELECTION_SETTLE_MS * 2);
+
+  ctx.step("clicks three times fast on the same words in Colour");
+  // The geometry is read after elementPoint, whose scrollIntoView can move the page as well as the frame.
+  const inFrame = await elementPoint(frame, "#a18-colour", "start");
+  const at = framePointToPage(await frameGeometry(m.page), inFrame);
+  await sleep(REACH_MS + 2 * TICK_MS);
+  await m.page.mouse.click(at.x + 4, at.y, { clickCount: 3, delay: 30 });
+  await sleep(SELECTION_SETTLE_MS * 2);
+
+  ctx.step("scrolls to the end, where Roof is, and stays a moment; then leaves, which sends the final beat");
+  await frame.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+  await sleep(REACH_MS + 2 * TICK_MS);
+  await m.goto("/", { timeout: PAGE_MS });
+  const totals = await eventually(async () => {
+    const t = await readDoc(target, `docs/${D.docId}/engagement/v1`);
+    const sec = Object.values(t?.sections ?? {});
+    return t?.sessions === 1 && sec.some((x) => x.label === "Roof" && x.reached === 1) && sec.some((x) => x.label === "Colour" && (x.rage ?? 0) > 0) ? t : false;
+  }, { timeout: SETTLE_MS, interval: 500, message: "the totals hold the session, the burst in Colour and Roof reached" });
+  ctx.ev.json("engagement-totals", { sessions: totals.sessions, pointerSessions: totals.pointerSessions, sections: totals.sections });
+
+  ctx.step("the owner's agent asks get_engagement; asking is no read");
+  const reads = (await statsOf(D.docId)).apiReads ?? 0;
+  const tok = await mintToken(owner, { name: "e2e a18 engagement", channel: "mcp" });
+  const mcp = ctx.mcp({ token: tok.token, actor: "owner-mcp", timeoutMs: REQ_MS });
+  await mcp.initialize();
+  const r = await mcp.ok("get_engagement", { id: D.docId, sessions: true });
+  ctx.ev.json("get-engagement", r);
+  assert.deepEqual(
+    { id: r.id, version: r.version, measured: r.measured, sessions: r.sessions, coverage: r.coverage, reachedEnd: r.reachedEnd },
+    { id: D.docId, version: "v1", measured: true, sessions: 1, coverage: { sessions: 1, pointer: 1, copy: 1 }, reachedEnd: 1 },
+    "one measured session, which could report clicks and reached the end",
+  );
+  const part = (label) => r.sections.find((x) => x.label === label);
+  const shape = (label) => {
+    const x = part(label);
+    return x && { place: x.place, url: x.url, reached: x.reached, selections: x.selections, rage: x.rage, heat: "heat" in x };
+  };
+  assert.deepEqual(
+    { Costs: shape("Costs"), Colour: shape("Colour"), Roof: shape("Roof") },
+    {
+      Costs: { place: "#costs", url: `${url(D.docId)}#costs`, reached: 1, selections: 1, rage: 0, heat: false },
+      Colour: { place: "#colour", url: `${url(D.docId)}#colour`, reached: 1, selections: part("Colour")?.selections, rage: 1, heat: false },
+      Roof: { place: "#roof", url: `${url(D.docId)}#roof`, reached: 1, selections: 0, rage: 0, heat: false },
+    },
+    "each part's address, reach, selection and burst, and no grid of numbers",
+  );
+  assert.ok(part("Colour").clicks >= 3, `the three clicks are counted in Colour: ${part("Colour").clicks}`);
+  const items = r.sessionList?.items ?? [];
+  assert.deepEqual(
+    items.map((x) => ({ reader: x.reader, signedIn: x.signedIn, rage: x.rage, depth: x.depth })),
+    [{ reader: member.account.email.toLowerCase(), signedIn: true, rage: 1, depth: 10 }],
+    "the one session, by the member's address",
+  );
+  assert.equal(r.sessionList.next, null, "one page of sessions");
+  assert.equal((await statsOf(D.docId)).apiReads ?? 0, reads, "asking how it was read is no read of it");
+
+  ctx.step("the owner signs in, opens the document, chooses More actions → Activity, then Engagement");
+  const o = await ctx.users.user({ name: "owner" });
+  await o.signInUi(owner.account.email, owner.account.password, { timeout: PAGE_MS });
+  await o.open(D.docId, { timeout: PAGE_MS });
+  const { dialog } = await openActivity(o);
+  precondition(dialog, "the owner has an Activity panel");
+  await dialog.getByRole("button", { name: "Engagement", exact: true }).click();
+  const read = o.page.getByRole("dialog", { name: `How “${D.title}” was read` });
+  await read.waitFor({ state: "visible", timeout: 15_000 });
+  await o.poll(async () => (await read.locator("table.engagement-table tbody th").count()) > 0, { timeout: SETTLE_MS, interval: 250, what: "the Engagement view's parts loaded" });
+  const rows = await read.locator("table.engagement-table tbody th").evaluateAll((ths) => ths.map((th) => ({ text: th.textContent.trim(), href: th.querySelector("a")?.getAttribute("href") ?? null })));
+  const path = `/d/${encodeURIComponent(D.docId)}`;
+  for (const [label, id] of [["Costs", "costs"], ["Colour", "colour"], ["Roof", "roof"]]) {
+    assert.ok(rows.some((x) => x.text.startsWith(label) && x.href === `${path}#${id}`), `the Engagement view lists ${label}, linked to #${id}: ${JSON.stringify(rows)}`);
+  }
 });
