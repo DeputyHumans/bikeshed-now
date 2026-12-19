@@ -254,6 +254,82 @@ describe("trackView", () => {
     expect(sendBeacon).toHaveBeenCalledWith("/view", expect.any(Blob));
   });
 
+  describe("how each part was read (ADR 0062)", () => {
+    const detail = (n: number) => ({ v: 1, sig: "1-a", n });
+
+    it("rides on every beat once supplied, the last one included, each with what is true then", () => {
+      const tracker = trackView("d1", "v1");
+      let n = 0;
+      tracker.setDetail(() => detail(++n) as never);
+      vi.advanceTimersByTime(OPEN_DELAY_MS + 60_000);
+      tracker.stop();
+      const sent = beats() as unknown as { detail?: { n: number } }[];
+      expect(sent.length).toBeGreaterThanOrEqual(3);
+      expect(sent.map((b) => b.detail?.n), "registration, heartbeat and final beat, each asked afresh").toEqual(sent.map((_, i) => i + 1));
+    });
+
+    it("sends no detail before one is supplied, and no field a server could read as a choice", () => {
+      const tracker = trackView("d1", "v1");
+      vi.advanceTimersByTime(OPEN_DELAY_MS);
+      tracker.setDetail(() => null);
+      vi.advanceTimersByTime(60_000);
+      tracker.stop();
+      for (const beat of beats()) {
+        expect(beat).not.toHaveProperty("detail");
+        expect(beat).not.toHaveProperty("aggregateOnly");
+      }
+    });
+
+    it("costs the beat nothing when the collector fails", () => {
+      const tracker = trackView("d1", "v1");
+      tracker.setDetail(() => {
+        throw new Error("a document the collector could not measure");
+      });
+      vi.advanceTimersByTime(OPEN_DELAY_MS + 60_000);
+      tracker.stop();
+      expect(beats().length).toBeGreaterThanOrEqual(3);
+      expect(beats().at(-1)).not.toHaveProperty("detail");
+    });
+
+    it("gives the collector the same clock the server is told", () => {
+      const tracker = trackView("d1", "v1");
+      vi.advanceTimersByTime(OPEN_DELAY_MS + 45_000);
+      expect(tracker.clock.counting()).toBe(true);
+      setVisibility("hidden");
+      expect(tracker.clock.counting(), "hidden, nothing counts").toBe(false);
+      expect(tracker.clock.activeMs()).toBe(beats().at(-1)!.ms);
+      vi.advanceTimersByTime(60_000);
+      expect(tracker.clock.activeMs(), "and nothing accrues").toBe(beats().at(-1)!.ms);
+      tracker.stop();
+    });
+
+    it("counts leaving and coming back, and going idle on screen, each once", () => {
+      const tracker = trackView("d1", "v1");
+      vi.advanceTimersByTime(OPEN_DELAY_MS + 1000);
+      expect(tracker.clock.interruptions()).toBe(0);
+      setVisibility("hidden");
+      setVisibility("visible");
+      expect(tracker.clock.interruptions()).toBe(1);
+      // Away again before that return outlasted the grace period: a flick, not a second return.
+      setVisibility("hidden");
+      setVisibility("visible");
+      expect(tracker.clock.interruptions()).toBe(1);
+      vi.advanceTimersByTime(OPEN_DELAY_MS + 7 * 60_000); // past the idle window, on screen
+      expect(tracker.clock.idles()).toBe(1);
+      tracker.stop();
+      expect(tracker.clock.counting()).toBe(false);
+      expect(tracker.clock.interruptions(), "leaving for good is not a return").toBe(1);
+    });
+
+    it("does not count a glance shorter than the grace period as a return", () => {
+      const tracker = trackView("d1", "v1");
+      setVisibility("hidden");
+      setVisibility("visible");
+      expect(tracker.clock.interruptions()).toBe(0);
+      tracker.stop();
+    });
+  });
+
   /**
    * Every beat that reports new time is a read: it lifts the document in Recent
    * and clears "New since you read it". So a tab nobody is looking at must say

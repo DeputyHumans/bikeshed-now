@@ -5,6 +5,7 @@ import { onRequest, type Request } from "firebase-functions/v2/https";
 import { FieldValue } from "firebase-admin/firestore";
 import { MAX_BEAT_MS, MAX_SESSION_MS } from "../config";
 import {
+  canManageSharing,
   canRead,
   frozenForReader,
   isDocEditor,
@@ -16,6 +17,7 @@ import {
 import { listReach, loadReadAccess } from "../lib/reach";
 import { actorFrom, isAutomated, resolveCaller } from "../lib/actor";
 import { activityPage, decodeFeedCursor } from "../lib/changefeed";
+import { applyBeat, heldTotals, parseDetail, totalsWrite, DETAIL_VERSION, type StoredSession } from "../lib/engagement";
 import { linkGrantRef, linkProofFor, grantTokenOf, recordLinkGrant } from "../lib/linkgrant";
 import { noteReader } from "../lib/presence";
 import { readerProjection } from "../lib/publicdoc";
@@ -97,6 +99,7 @@ export const recordView = onRequest(PLAIN, async (req, res) => {
     k?: unknown;
     surface?: unknown;
     final?: unknown;
+    detail?: unknown;
   } | null;
   const asked = typeof body?.docId === "string" ? body.docId : "";
   const versionId = typeof body?.versionId === "string" ? body.versionId : "";
@@ -152,6 +155,21 @@ export const recordView = onRequest(PLAIN, async (req, res) => {
 
   const sessionRef = docRef.collection("views").doc(sessionId);
   const viewerRef = caller ? docRef.collection("viewers").doc(caller.uid) : null;
+
+  // How each part was read, for the owner alone (SPEC §4 "Engagement", ADR
+  // 0062). Not an agent's, which reads no part, and not the owner's own, which
+  // would drown their readers in their proofreading. A detail that is not
+  // exactly one is dropped and the beat's time still counts.
+  const detail = automated || (caller && canManageSharing(docData, caller.emailLower)) ? null : parseDetail(body?.detail);
+  const engagementRef = detail ? docRef.collection("engagement").doc(versionId) : null;
+  // A reader who turned analytics off adds to the totals and is never listed.
+  // Their account says so, not the beat: the app reads the switch a moment
+  // after sign-in, and the embed page cannot read it at all.
+  const accountRef = detail && caller ? db().collection("users").doc(caller.uid) : null;
+  const listedRef = engagementRef?.collection("sessions").doc(sessionId) ?? null;
+  const unlistedRef = engagementRef?.collection("unlisted").doc(sessionId) ?? null;
+  // A version that is not current must exist, or a made-up id would grow totals nobody can reach.
+  const versionRef = detail && versionId !== (docSnap.data() as { currentVersion?: unknown }).currentVersion ? docRef.collection("versions").doc(versionId) : null;
   // A native retry may follow a successful commit whose acknowledgement was
   // lost. One HTTP beat must not consume another cap on each callback attempt.
   let beatCeiling: number | undefined;
@@ -159,6 +177,16 @@ export const recordView = onRequest(PLAIN, async (req, res) => {
   const result = await db().runTransaction(async (tx) => {
     const sessionSnap = await tx.get(sessionRef);
     const viewerSnap = viewerRef ? await tx.get(viewerRef) : null;
+    // Every read before any write, as a transaction must.
+    const [totalsSnap, listedSnap, unlistedSnap, versionSnap, accountSnap] = engagementRef
+      ? await Promise.all([
+          tx.get(engagementRef),
+          tx.get(listedRef!),
+          tx.get(unlistedRef!),
+          versionRef ? tx.get(versionRef) : Promise.resolve(null),
+          accountRef ? tx.get(accountRef) : Promise.resolve(null),
+        ])
+      : [null, null, null, null, null];
 
     // A session belongs to whoever opened it. Refuse to extend someone else's.
     const ownerUid = sessionSnap.exists ? (sessionSnap.data()?.uid ?? null) : null;
@@ -235,6 +263,39 @@ export const recordView = onRequest(PLAIN, async (req, res) => {
       },
       { merge: true },
     );
+
+    if (detail && engagementRef && (!versionSnap || versionSnap.exists)) {
+      const stored = (snap: { exists: boolean; data: () => unknown } | null): StoredSession | null => {
+        const data = snap?.exists ? (snap.data() as StoredSession | undefined) : undefined;
+        return data?.v === DETAIL_VERSION ? data : null;
+      };
+      const held = stored(listedSnap) ?? stored(unlistedSnap);
+      const applied = applyBeat(held, detail, delta, { sessionId, versionId });
+      if (applied) {
+        const listed = accountSnap?.data()?.analyticsOptOut !== true;
+        const heldAt = held as (StoredSession & { startedAt?: unknown }) | null;
+        tx.set(listed ? listedRef! : unlistedRef!, {
+          ...applied.session,
+          // Named only where listed; an anonymous reader is never named.
+          uid: listed ? (caller?.uid ?? null) : null,
+          email: listed ? (caller?.emailLower ?? null) : null,
+          ...(embedded ? { embedded: true } : {}),
+          startedAt: heldAt?.startedAt ?? now(),
+          lastBeatAt: now(),
+        });
+        // A reader who turned analytics off mid-session leaves the list now; one who turned it on joins it.
+        const other = listed ? unlistedSnap : listedSnap;
+        if (other?.exists) tx.delete(listed ? unlistedRef! : listedRef!);
+        const totals = totalsWrite(
+          heldTotals(totalsSnap?.exists ? (totalsSnap.data() as Record<string, unknown>) : undefined),
+          applied.session,
+          applied.inc,
+          (n) => FieldValue.increment(n),
+          now(),
+        );
+        if (totals) tx.set(engagementRef, totals, { merge: true });
+      }
+    }
 
     return { ok: true as const, ms: sessionMs };
   });

@@ -13,6 +13,7 @@ import { useSharedDocument } from "./useSharedDocument";
 import { usePeerPresence } from "./usePeerPresence";
 import { useSpeakerNotes } from "./useSpeakerNotes";
 import { useSuggestionReview } from "./useSuggestionReview";
+import { useReadingSession } from "./useReadingSession";
 import { ANN_ATTR, HL_CLASS, HL_SELECTOR, HL_STYLE_ID, LINK_ATTR, OWN_ATTR, SUG_ATTR, SUG_LAYER_ID } from "../brand/dom";
 import { hasPaint } from "../annotation/paint";
 import type { Annotation } from "../types";
@@ -265,6 +266,18 @@ function Harness({
     pending: [SUGGESTION],
     currentId: reviewing,
     ready: true,
+  });
+
+  // How each part is read (ADR 0062). It listens and measures and puts nothing
+  // in the document, so it may come after the editor, as in DocViewer; it is
+  // here so that is checked, not assumed.
+  useReadingSession({
+    docId: "d1",
+    versionId: mode.kind === "reading" ? mode.versionId : null,
+    doc,
+    epoch: 1,
+    enabled: mode.kind === "reading" && !mode.draft,
+    deck: { paged: false, locate: () => -1 },
   });
 
   return (
@@ -668,6 +681,54 @@ describe("the decoration invariant", () => {
     observer.disconnect();
     expect(mutations).toBe(0);
     expect(decorationIn(doc)).toEqual([]);
+  });
+
+  it("measures how a document is read without writing to it, through reading, clicks, selections and editing (ADR 0062)", async () => {
+    vi.useFakeTimers();
+    // A frame's document, with a window of its own, as the collector attaches
+    // only to one: the parsed documents above have none, and it would measure nothing.
+    const frame = document.createElement("iframe");
+    document.body.appendChild(frame);
+    const doc = frame.contentDocument!;
+    doc.open();
+    doc.write(`<!DOCTYPE html><html><head><style>body{margin:0}</style></head><body>
+      <h2 id="a">First part</h2><p>The first passage of the document.</p><details><summary>More</summary><p>Folded.</p></details>
+      <h2 id="b">Second part</h2><p>A second passage, further down.</p><a href="#a">Back up</a></body></html>`);
+    doc.close();
+    const reading = { kind: "reading", versionId: "v1", draft: false, sandboxed: false } as const;
+    const { rerender } = render(<Harness doc={doc} mode={reading} reviewing={null} />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5_000);
+    });
+    const before = doc.documentElement.outerHTML;
+    let mutations = 0;
+    const observer = new MutationObserver((records) => (mutations += records.length));
+    observer.observe(doc.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
+
+    await act(async () => {
+      const p = doc.querySelector("p")!;
+      for (let i = 0; i < 4; i++) p.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1, clientX: 10, clientY: 10 }));
+      const range = doc.createRange();
+      range.selectNodeContents(p);
+      doc.getSelection()?.addRange(range);
+      doc.dispatchEvent(new Event("selectionchange"));
+      doc.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, clientX: 20, clientY: 20 }));
+      await vi.advanceTimersByTimeAsync(5_000);
+    });
+    observer.disconnect();
+    expect(mutations, "the collector wrote to the document while measuring it").toBe(0);
+    doc.getSelection()?.removeAllRanges();
+
+    // Into editing and back: the collector lets go and comes back with nothing left behind.
+    act(() => {
+      rerender(<Harness doc={doc} mode={{ kind: "editing", baseVersion: "v1" }} reviewing={null} />);
+    });
+    act(() => {
+      rerender(<Harness doc={doc} mode={reading} reviewing={null} />);
+    });
+    // Reading draws its own decoration both times; what differs would be the collector's.
+    expect(doc.documentElement.outerHTML.replace(/ contenteditable="[^"]*"| spellcheck="[^"]*"/g, "")).toBe(before);
+    frame.remove();
   });
 
   it("restores highlights when editing stops", () => {

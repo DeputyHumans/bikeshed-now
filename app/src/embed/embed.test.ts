@@ -13,6 +13,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const calls = vi.hoisted(() => ({
   attached: [] as unknown[],
   watched: [] as unknown[],
+  measured: [] as unknown[],
+  measuring: 0,
+  collectorStopped: 0,
+  supply: null as null | (() => unknown),
   inView: [] as boolean[],
   tracked: [] as unknown[][],
   optOut: [] as boolean[],
@@ -40,8 +44,32 @@ vi.mock("../viewer/frameWatch", () => ({
 vi.mock("../stats", () => ({
   trackView: (...args: unknown[]) => {
     calls.tracked.push(args);
-    return { markActive: () => {}, setInView: (v: boolean) => calls.inView.push(v), stop: () => {} };
+    return {
+      markActive: () => {},
+      clock: {},
+      setDetail: (supply: () => unknown) => {
+        calls.supply = supply;
+      },
+      setInView: (v: boolean) => calls.inView.push(v),
+      stop: () => {},
+    };
   },
+}));
+vi.mock("../engagement/collector", () => ({
+  createCollector: () => ({
+    attach: (doc: unknown) => {
+      calls.measured.push(doc);
+      calls.measuring += 1;
+      return () => {
+        calls.measuring -= 1;
+      };
+    },
+    note: () => {},
+    detail: () => ({ v: 1 }),
+    stop: () => {
+      calls.collectorStopped += 1;
+    },
+  }),
 }));
 vi.mock("../monitoring", () => ({
   monitoringConfigured: () => calls.monitoring,
@@ -116,9 +144,12 @@ class FakeObserver {
 const scroll = (isIntersecting: boolean) => observerCallback?.([{ isIntersecting }]);
 
 beforeEach(() => {
-  for (const list of [calls.attached, calls.watched, calls.inView, calls.tracked, calls.optOut, calls.pageViews, calls.events]) {
+  for (const list of [calls.attached, calls.watched, calls.measured, calls.inView, calls.tracked, calls.optOut, calls.pageViews, calls.events]) {
     list.length = 0;
   }
+  calls.measuring = 0;
+  calls.collectorStopped = 0;
+  calls.supply = null;
   calls.configured = true;
   calls.monitoring = false;
   calls.monitorStarts.length = 0;
@@ -182,6 +213,23 @@ describe("startEmbed", () => {
     frame.dispatchEvent(new Event("load"));
     expect(calls.attached).toEqual([doc, next]);
     stop();
+  });
+
+  it("measures how the loaded document is read, one document at a time, and every beat carries it (ADR 0062)", () => {
+    const { frame, root } = page();
+    const doc = loaded(frame);
+    const stop = startEmbed(frame, root);
+    expect(calls.measured).toEqual([doc]);
+    expect(calls.supply?.(), "the beat asks the collector").toEqual({ v: 1 });
+
+    const next = loaded(frame, "https://bikeshed.example/content/memo/v3/two.html");
+    frame.dispatchEvent(new Event("load"));
+    expect(calls.measured).toEqual([doc, next]);
+    expect(calls.measuring, "the first document let go before the next").toBe(1);
+
+    stop();
+    expect(calls.measuring).toBe(0);
+    expect(calls.collectorStopped).toBe(1);
   });
 
   it("attaches at once to a frame that loaded before the script ran", () => {

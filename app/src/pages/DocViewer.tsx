@@ -810,14 +810,16 @@ export function DocViewer({
     needs: thumbNeeds,
   });
 
-  useReadingSession({
+  const reading = useReadingSession({
     docId,
     versionId: doc.currentVersion || null,
     k: linkKey,
     doc: frame.doc,
     epoch: frame.epoch,
     enabled: mode.kind === "reading" && !mode.draft,
+    deck: { paged: deck.paged, locate: deck.locate },
   });
+  const noteReading = reading.note;
 
   // Closes the gap the server-side shell title cannot: SPA navigation between
   // documents never re-requests `/d/**`, and a member of a private document
@@ -1061,10 +1063,12 @@ export function DocViewer({
       onIncomplete: (missing) => toast.error(incompletePrintMessage(missing)),
     })
       .then((printed) => {
-        if (printed) logEvent({ name: "export", params: { kind: "pdf" } });
+        if (!printed) return;
+        logEvent({ name: "export", params: { kind: "pdf" } });
+        noteReading("print");
       })
       .catch((error: unknown) => toast.error(error instanceof Error ? error.message : "Could not open a print view."));
-  }, [frame.doc, docId, doc.currentVersion, linkKey, doc.marking, doc.title, emailLower, toast]);
+  }, [frame.doc, docId, doc.currentVersion, linkKey, doc.marking, doc.title, emailLower, toast, noteReading]);
 
   // The owner stays on the page: it is theirs to read in the Trash, and the
   // banner that says so carries Restore, as the toast's Undo does (SPEC §4).
@@ -1294,6 +1298,7 @@ export function DocViewer({
               .during("Downloading…", downloadEntry(docId, doc.currentVersion, doc.entry, doc.title, { linkKey: linkKey || undefined }))
               .catch((e) => toast.error((e as Error).message));
             logEvent({ name: "export", params: { kind: "html" } });
+            noteReading("download");
           },
           source: () => {
             if (!doc.sourceEntry) return;
@@ -1301,10 +1306,12 @@ export function DocViewer({
               .during("Downloading…", downloadSource(docId, doc.currentVersion, doc.sourceEntry, doc.title, linkKey || undefined))
               .catch((e) => toast.error((e as Error).message));
             logEvent({ name: "export", params: { kind: "html" } });
+            noteReading("download");
           },
           zip: () => {
             downloadZip(docId, doc.currentVersion, linkKey || undefined);
             logEvent({ name: "export", params: { kind: "zip" } });
+            noteReading("download");
           },
           print: printCurrent,
           image: () => setDialog("image"),
@@ -1330,7 +1337,7 @@ export function DocViewer({
           restore: restoreTrashed,
         },
       }),
-    [doc, docId, linkKey, isOwner, isMember, toast, fork, forking, forkVersion, offersUpload, openUpload, condensed, printCurrent, trashed, trashThis, restoreTrashed, isDeck, deck.slides, deck.locate, copyLinkTo, othersShown, setOthersShown, notesCount, notesShown, setNotesShown, deck.goTo, mode.kind, isTemplate, unpublished, kind, signedIn, isDocEditor, canWrite, artboardCount, githubMenu, mayRename],
+    [doc, docId, linkKey, isOwner, isMember, toast, fork, forking, forkVersion, offersUpload, openUpload, condensed, printCurrent, trashed, trashThis, restoreTrashed, isDeck, deck.slides, deck.locate, copyLinkTo, othersShown, setOthersShown, notesCount, notesShown, setNotesShown, deck.goTo, mode.kind, noteReading, isTemplate, unpublished, kind, signedIn, isDocEditor, canWrite, artboardCount, githubMenu, mayRename],
   );
 
   const showComments = commentsOpen && Boolean(doc.currentVersion) && !throughFolder;

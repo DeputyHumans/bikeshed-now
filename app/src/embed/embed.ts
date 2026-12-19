@@ -7,6 +7,7 @@ import { NOTES_STYLE_ID } from "../brand/dom";
 import { readConsent, writeConsent } from "../consent";
 import { monitoringConfigured, monitoringConsentGranted, startMonitoring } from "../monitoring";
 import { trackView } from "../stats";
+import { createCollector } from "../engagement/collector";
 import { watchActivity } from "../viewer/frameWatch";
 import { NOTES_HIDDEN_CSS } from "../viewer/notes";
 import { attachOutboundLinks, openBeside } from "../viewer/outboundLinks";
@@ -140,6 +141,10 @@ export function startEmbed(frame: HTMLIFrameElement, root: HTMLElement): () => v
   // scrolled to is not being read.
   const tracker = trackView(info.docId, info.versionId, info.k, { surface: "embed", inView: false });
   const stopView = watchInView(frame, (inView) => tracker.setInView(inView));
+  // How each part is read, for the document's owner (SPEC §4 "Engagement").
+  // Whether this reader may be listed is the server's to read from an account.
+  const collector = createCollector(tracker.clock);
+  tracker.setDetail(() => collector.detail());
 
   const notes = keepNotesOut(frame);
 
@@ -150,7 +155,7 @@ export function startEmbed(frame: HTMLIFrameElement, root: HTMLElement): () => v
     const doc = documentIn(frame);
     if (!doc) return;
     notes.apply();
-    const stops = [attachOutboundLinks(doc, openBeside), watchActivity(doc, () => tracker.markActive())];
+    const stops = [attachOutboundLinks(doc, openBeside), watchActivity(doc, () => tracker.markActive()), collector.attach(doc)];
     detach = () => {
       for (const stop of stops) stop();
     };
@@ -168,6 +173,8 @@ export function startEmbed(frame: HTMLIFrameElement, root: HTMLElement): () => v
     notes.stop();
     stopView();
     stopConsent();
+    // The last beat carries the last detail, so the collector stops after it.
     tracker.stop();
+    collector.stop();
   };
 }

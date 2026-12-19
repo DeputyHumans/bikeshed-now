@@ -133,6 +133,9 @@ describe("firestore rules", () => {
       });
       await setDoc(doc(db, "docs/private-doc/viewers/u-viewer"), { uid: VIEWER.uid, views: 1 });
       await setDoc(doc(db, "docs/private-doc/views/s1"), { sessionId: "s1", uid: VIEWER.uid });
+      await setDoc(doc(db, "docs/private-doc/engagement/v1"), { sig: "1-a", sessions: 1, sections: { s0: { label: "One", ms: 1000 } } });
+      await setDoc(doc(db, "docs/private-doc/engagement/v1/sessions/s1"), { sessionId: "s1", uid: VIEWER.uid, email: VIEWER.email });
+      await setDoc(doc(db, "docs/private-doc/engagement/v1/unlisted/s2"), { sessionId: "s2", uid: null, email: null });
       await setDoc(doc(db, "docs/private-doc/acl/e1"), { at: new Date(), added: [] });
 
       // The four-role ladder (SPEC §13). The approver is deliberately NOT in
@@ -1243,6 +1246,24 @@ describe("firestore rules", () => {
     const viewer = verified(env, VIEWER).firestore();
     await assertFails(getDoc(doc(viewer, "docs/private-doc/viewers/u-viewer")));
     await assertFails(getDoc(doc(viewer, "docs/private-doc/views/s1")));
+  });
+
+  it("how each part was read is no client's to read or write, its owner's included (ADR 0062)", async () => {
+    // The owner reads it through GET /engagement and the tools, which check
+    // canManageSharing; a second gate here would be one more to keep in step.
+    const paths = ["docs/private-doc/engagement/v1", "docs/private-doc/engagement/v1/sessions/s1", "docs/private-doc/engagement/v1/unlisted/s2"];
+    const everyone = [verified(env, OWNER), verified(env, EDITOR), verified(env, VIEWER), verified(env, STRANGER), env.unauthenticatedContext()];
+    for (const who of everyone) {
+      const db = who.firestore();
+      for (const path of paths) {
+        await assertFails(getDoc(doc(db, path)));
+        await assertFails(setDoc(doc(db, path), { sessions: 999 }));
+      }
+      await assertFails(getDocs(collection(db, "docs/private-doc/engagement")));
+      await assertFails(getDocs(collection(db, "docs/private-doc/engagement/v1/sessions")));
+    }
+    // The same owner reads the per-person rows editors read: the refusal above is the rule's, not the context's.
+    await assertSucceeds(getDoc(doc(verified(env, OWNER).firestore(), "docs/private-doc/views/s1")));
   });
 
   it("an approver reads what editors read, and a suggester reads what viewers read", async () => {

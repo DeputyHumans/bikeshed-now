@@ -21,6 +21,9 @@
  * interaction listeners it already attaches to the document.
  */
 
+import type { ReadingClock } from "./engagement/collector";
+import type { EngagementDetail } from "./engagement/detail";
+
 const BEAT_MS = 60_000;
 const IDLE_MS = 5 * 60_000;
 
@@ -39,6 +42,10 @@ export const OPEN_DELAY_MS = 2_000;
 export interface ViewTracker {
   /** Note interaction, in the parent or inside the document iframe. */
   markActive: () => void;
+  /** The clock itself, which the engagement collector splits across sections. */
+  clock: ReadingClock;
+  /** What every beat from now on carries of engagement; null for nothing. */
+  setDetail: (supply: (() => EngagementDetail | null) | null) => void;
   /**
    * Whether the document is inside the viewport that shows it. The viewer's
    * always is; an embed's is not until the host page scrolls to it, and out
@@ -65,6 +72,7 @@ function beat(
   final: boolean,
   k?: string,
   surface?: "embed",
+  detail?: EngagementDetail | null,
 ): void {
   // An unlisted document's key rides along: without it, the server answers a
   // link holder's view exactly as an id that does not exist (SPEC §17).
@@ -78,6 +86,9 @@ function beat(
     ...(k ? { k } : {}),
     ...(surface ? { surface } : {}),
     ...(final ? { final: true } : {}),
+    // The session's engagement so far, absolute as `ms` is (SPEC §4 "Engagement").
+    // Whether its reader may be listed is the server's to read from their account.
+    ...(detail ? { detail } : {}),
   });
 
   if (final && typeof navigator !== "undefined" && navigator.sendBeacon) {
@@ -116,7 +127,8 @@ export function trackView(
   options: TrackOptions = {},
 ): ViewTracker {
   if (typeof window === "undefined" || typeof document === "undefined") {
-    return { markActive: () => {}, setInView: () => {}, stop: () => {} };
+    const still: ReadingClock = { activeMs: () => 0, counting: () => false, interruptions: () => 0, idles: () => 0 };
+    return { markActive: () => {}, clock: still, setDetail: () => {}, setInView: () => {}, stop: () => {} };
   }
   const { surface } = options;
 
@@ -131,6 +143,19 @@ export function trackView(
   let sentMs = 0; // the time the server last heard
   let graceTimer: number | undefined;
   let inView = options.inView ?? true;
+  let supply: (() => EngagementDetail | null) | null = null;
+  let left = false; // a counted stretch on screen ended, so the next is a return
+  let interruptions = 0;
+  let idles = 0;
+  /** What engagement the beat carries; a collector that fails costs the beat nothing. */
+  const extra = (): EngagementDetail | null => {
+    if (!supply) return null;
+    try {
+      return supply();
+    } catch {
+      return null;
+    }
+  };
 
   // On screen: a visible tab, and a document inside the viewport showing it.
   const isVisible = () => document.visibilityState === "visible" && inView;
@@ -149,7 +174,10 @@ export function trackView(
   const sync = () => {
     const shouldRun = isVisible() && !isIdle();
     if (shouldRun && runningSince == null) runningSince = Date.now();
-    else if (!shouldRun && runningSince != null) settle();
+    else if (!shouldRun && runningSince != null) {
+      if (isVisible()) idles += 1; // on screen, and nobody there
+      settle();
+    }
   };
 
   const markActive = () => {
@@ -164,12 +192,16 @@ export function trackView(
       final ? settle() : runningSince != null ? accruedMs + (Date.now() - runningSince) : accruedMs;
     if (ms === sentMs) return;
     sentMs = ms;
-    beat(docId, versionId, sessionId, ms, final, k, surface);
+    beat(docId, versionId, sessionId, ms, final, k, surface, extra());
   };
 
   /** The tab is on screen. Switching to it is the reader doing something. */
   const enter = () => {
     if (looking) return;
+    if (left) {
+      interruptions += 1;
+      left = false;
+    }
     markActive();
     window.clearTimeout(graceTimer);
     graceTimer = window.setTimeout(() => {
@@ -181,7 +213,7 @@ export function trackView(
       registered = true;
       // Registers the session — and so the +1 view — well before the first
       // heartbeat, so a reader who leaves after thirty seconds is still counted.
-      beat(docId, versionId, sessionId, 0, false, k, surface);
+      beat(docId, versionId, sessionId, 0, false, k, surface, extra());
     }, OPEN_DELAY_MS);
   };
 
@@ -189,6 +221,7 @@ export function trackView(
   const leave = () => {
     window.clearTimeout(graceTimer);
     report(true);
+    if (looking) left = true;
     looking = false;
     runningSince = null;
   };
@@ -213,8 +246,19 @@ export function trackView(
   document.addEventListener("visibilitychange", onVisibility);
   window.addEventListener("pagehide", onPageHide);
 
+  const clock: ReadingClock = {
+    activeMs: () => accruedMs + (runningSince != null ? Date.now() - runningSince : 0),
+    counting: () => !stopped && runningSince != null,
+    interruptions: () => interruptions,
+    idles: () => idles,
+  };
+
   return {
     markActive,
+    clock,
+    setDetail(next) {
+      supply = next;
+    },
     setInView(next: boolean) {
       if (stopped || next === inView) return;
       inView = next;

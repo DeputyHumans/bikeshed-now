@@ -296,6 +296,7 @@ async function main() {
     `  delete Storage: gs://${bucketName}/${readingsPrefix} (${readingFiles.length} kept reading(s))`,
   );
   if (downloadZip) console.log(`  delete Storage: gs://${bucketName}/${downloadZip} (a built download, if there is one)`);
+  console.log(`  delete Firestore: docs/${docId}/engagement/${doomed} (recursive): how each part of it was read`);
   if (clearsThumb) console.log(`  clear thumb: it names ${doomed}`);
   console.log(
     `  delete Firestore: docs/${docId}/versions/${doomed} (+${annCount} annotation(s), ${commentCount} comment(s))`,
@@ -354,6 +355,11 @@ async function main() {
 
   console.log(`  deleting docs/${docId}/versions/${doomed} (recursive) ...`);
   await db.recursiveDelete(versionsRef.doc(doomed));
+  console.log("    done.");
+  // How each part of it was read (ADR 0062). The next commit mints this id
+  // again, and must not inherit a withdrawn version's readers.
+  console.log(`  deleting docs/${docId}/engagement/${doomed} (recursive) ...`);
+  await db.recursiveDelete(docRef.collection("engagement").doc(doomed));
   console.log("    done.");
 
   if (!values["keep-views"] && viewCount > 0) {

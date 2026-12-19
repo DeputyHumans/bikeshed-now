@@ -71,6 +71,9 @@ function world() {
     "docs/plan/events/e1": { type: "version.published" },
     "docs/plan/viewers/u-x": { ms: 1 },
     "docs/plan/views/s1": { ms: 1 },
+    "docs/plan/engagement/v2": { sig: "2-x", sessions: 1 },
+    "docs/plan/engagement/v2/sessions/s1": { uid: "u-x", email: "x@example.com" },
+    "docs/plan/engagement/v2/unlisted/s2": { uid: null },
     "docs/plan/acl/x1": { op: "grant" },
     "docs/plan/linkGrants/u-x": { token: "t" },
     "docs/plan/trust/u-x": { trusted: true },
@@ -99,7 +102,7 @@ test("a document deleted forever leaves a tombstone and nothing else, and its or
   const w = world();
   assert.equal(await purgeDocument(w.db, "plan", { ownerUid: uidOf(owner) }), "purged");
   assert.deepEqual(Object.keys(w.store.get("docs/plan")), ["purgedAt"], "only when it went, nothing a gate or query keys on");
-  assert.deepEqual(w.under("docs/plan/"), [], "every version, thread, comment, event, view, grant and trust record");
+  assert.deepEqual(w.under("docs/plan/"), [], "every version, thread, comment, event, view, grant and trust record, and how each part was read");
   assert.equal(w.store.has("public/plan"), false, "its public mirror");
   assert.equal(w.store.has("forks/plan"), false, "its fork record");
   assert.equal(w.store.get("docs/source").stats.forks, 1, "the original's count");
