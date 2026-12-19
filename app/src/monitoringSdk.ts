@@ -50,6 +50,16 @@ function environment(): string {
   return ["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname) ? "local" : "production";
 }
 
+/**
+ * Firestore's warning that its channel dropped. It logs one whenever a tab
+ * sleeps or the network changes, and reconnects by itself, so as a report it
+ * says nothing. The console still shows it.
+ */
+function isFirestoreReconnect(message: unknown): boolean {
+  const text = String(message ?? "");
+  return text.includes("@firebase/firestore") && text.includes("transport errored");
+}
+
 /** The fetch transport, with every envelope passed through the account's gate. */
 function gatedTransport(gate: EnvelopeGate): BrowserOptions["transport"] {
   return (options) => {
@@ -92,7 +102,7 @@ export function sentryOptions(dsn: string, gate: EnvelopeGate, consented: () => 
     transport: gatedTransport(gate),
     beforeSend: (event) => scrubDeep(event),
     beforeSendSpan: (span) => scrubDeep(span),
-    beforeSendLog: (log) => scrubDeep(log),
+    beforeSendLog: (log) => (isFirestoreReconnect(log.message) ? null : scrubDeep(log)),
     beforeSendMetric: (metric) => (consented() ? scrubDeep(metric) : null),
     beforeBreadcrumb: (breadcrumb) => scrubDeep(breadcrumb),
   };

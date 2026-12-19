@@ -78,6 +78,27 @@ describe("sentryOptions", () => {
     expect(log).toMatchObject({ message: "opened /folder/:id" });
   });
 
+  it("drops Firestore's reconnect warning from the logs, and keeps every other warning", () => {
+    const send = sentryOptions(DSN, new EnvelopeGate()).beforeSendLog!;
+    // As the console integration builds it from Firestore's logger: the
+    // channel dropped, and the SDK is already reconnecting.
+    const reconnect = {
+      level: "warn",
+      message:
+        "[2026-12-18T18:28:15.558Z]  @firebase/firestore: Firestore (10.14.1): WebChannelConnection RPC 'Listen' stream 0x39649d2f transport errored: {\"type\":\"c\"}",
+    };
+    expect(send(reconnect as never)).toBeNull();
+    // The realtime database's refusals are what presence is being diagnosed by.
+    const refused = {
+      level: "warn",
+      message: "[2026-12-18T17:53:04.768Z]  @firebase/database: FIREBASE WARNING: set at /status/q3-memo/peers/s1 failed: permission_denied",
+    };
+    expect(send(refused as never)).toMatchObject({ level: "warn" });
+    // Firestore's other warnings still say something.
+    const other = { level: "warn", message: "[2026-12-18T18:28:15.558Z]  @firebase/firestore: Firestore (10.14.1): Could not reach Cloud Firestore backend." };
+    expect(send(other as never)).toMatchObject({ level: "warn" });
+  });
+
   it("drops a metric until the visitor allows what records the visit, and scrubs it after", () => {
     const metric = () => ({
       name: "page.opened",
