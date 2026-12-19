@@ -117,7 +117,7 @@ Content-Type: application/json
 
 Streamable HTTP, JSON-RPC 2.0: `initialize`, `tools/list`, `tools/call`. The discovery document is at `/.well-known/mcp.json`.
 
-**You do not need a registered MCP client.** There is no session state: every request carries its own credential, so one authenticated POST is a complete call, and `initialize` is optional. The one thing kept between calls is a bookmark: the last `get_changes` cursor each credential was given for each document, so a client that forgets can ask for `"last"`. If all you have is an HTTP client, you have all thirty-nine tools.
+**You do not need a registered MCP client.** There is no session state: every request carries its own credential, so one authenticated POST is a complete call, and `initialize` is optional. The one thing kept between calls is a bookmark: the last `get_changes` cursor each credential was given for each document, so a client that forgets can ask for `"last"`. If all you have is an HTTP client, you have all forty tools.
 
 ```bash
 curl -s https://<deployment>/mcp \
@@ -172,6 +172,7 @@ Each tool's description says what it takes and returns; this is what each is for
 | `list_trash` | What is in your Trash, in every space |
 | `restore_from_trash` | Bring a document or folder back from the Trash, with every grant it had |
 | `get_account` | Whose account you act for, and through which credential. With `usage: true`, what that account owns: counts, size, the largest documents, how many can be read by whom, and how much they are read |
+| `get_engagement` | For a document's owner only: how each part of one version was read, with each section's share of the time, pace, reach and clicks, how far down readers got, and with `sessions: true` each session |
 
 ## Command line
 
@@ -180,6 +181,7 @@ bikeshed login [--paste] [--no-browser]
 bikeshed logout
 bikeshed whoami [--json]
 bikeshed stats [--json]
+bikeshed engagement <id|link> [--version …] [--sessions] [--cursor …] [--json]
 bikeshed list [--json]
 bikeshed versions <id|link> [--limit 20] [--cursor …] [--all] [--json]
 bikeshed publish <file|folder> [--title …] [--id …] [--folder …] [--note …] [--design <id|none>] [--watch]
@@ -236,7 +238,7 @@ export BIKESHED_ORIGIN=https://<deployment>
 export BIKESHED_TOKEN=bsk_...
 ```
 
-Every command takes `--json`, and where a command takes `<id>` it also takes the link you were sent. The two variables work instead of `login` where no browser will ever open, such as CI. `bikeshed --version` prints which version is installed: folders, loose files and large media need 0.24.0 or later, templates, designs and notes 0.25.0 or later, `get --out` 0.30.0 or later, and `whoami` and `stats` 0.33.0 or later. An older one fails quietly: before 0.24.0 it sends a stylesheet as the page, and 0.24.0 publishes a template unstyled, reporting success.
+Every command takes `--json`, and where a command takes `<id>` it also takes the link you were sent. The two variables work instead of `login` where no browser will ever open, such as CI. `bikeshed --version` prints which version is installed: folders, loose files and large media need 0.24.0 or later, templates, designs and notes 0.25.0 or later, `get --out` 0.30.0 or later, `whoami` and `stats` 0.33.0 or later, and `engagement` 0.34.0 or later. An older one fails quietly: before 0.24.0 it sends a stylesheet as the page, and 0.24.0 publishes a template unstyled, reporting success.
 
 `bikeshed get` reads what `get_document` reads, every page of it, with the `AGENTS.md` first on stderr, and `--out <file|dir>` saves it instead: `bs-publish`, "Reading a document".
 

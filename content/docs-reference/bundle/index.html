@@ -38,7 +38,7 @@
 
 <div class="chapter" id="tools">
   <h2>MCP tools</h2>
-  <p class="answer">There are 39, at <code>/mcp</code> over streamable HTTP and JSON-RPC 2.0. There is no session: every request carries its own credential. The discovery document is <code>/.well-known/mcp.json</code>.</p>
+  <p class="answer">There are 40, at <code>/mcp</code> over streamable HTTP and JSON-RPC 2.0. There is no session: every request carries its own credential. The discovery document is <code>/.well-known/mcp.json</code>.</p>
 
   <h3 id="tools-read">Read</h3>
   <div class="table">
@@ -52,6 +52,7 @@
         <tr><td><code>get_changes</code></td><td>What happened since a cursor: comments, suggestions, versions and changes to access. <code>needsReply</code> names the threads a person is waiting on.</td></tr>
         <tr><td><code>get_lineage</code></td><td>What a document was forked from and, for its owner, its forks</td></tr>
         <tr><td><code>get_account</code></td><td>Whose account the agent acts for. <code>usage</code> adds what that account owns: how much, how large, and who can read it.</td></tr>
+        <tr><td><code>get_engagement</code></td><td>For its owner only: how each part of a version was read, with time, pace and reach per section, where readers got stuck and how far down they got. <code>sessions</code> lists each session, 50 at a time.</td></tr>
       </tbody>
     </table>
   </div>
@@ -138,6 +139,7 @@
         <tr><td><code>bikeshed logout</code></td><td>Sign out on this computer</td></tr>
         <tr><td><code>bikeshed whoami</code></td><td>The account you are signed in to, and whether the sign-in still works</td></tr>
         <tr><td><code>bikeshed stats</code></td><td>What you own: how many, how large, who can read it and how much it is read</td></tr>
+        <tr><td><code>bikeshed engagement &lt;id&gt;</code></td><td>For its owner: how each part was read. <code>--sessions</code> lists each session.</td></tr>
         <tr><td><code>bikeshed list</code></td><td>Documents you can read</td></tr>
         <tr><td><code>bikeshed open &lt;id&gt;</code></td><td>Open it in the browser</td></tr>
         <tr><td><code>bikeshed get &lt;id&gt;</code></td><td>Print a document. <code>--source</code> gives the HTML as published, <code>--file &lt;path&gt;</code> one file, <code>--out &lt;path&gt;</code> saves it.</td></tr>

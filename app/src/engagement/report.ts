@@ -29,6 +29,8 @@ export interface SectionReport {
   dead: number;
   copies: number;
   heat: number[] | null;
+  /** Where the pointer rested most, in the server's words: "top left", "middle"; null when none. */
+  restedMost: string | null;
 }
 
 export interface SessionRow {
@@ -172,14 +174,3 @@ export function sessionLine(s: SessionRow, sections: SectionReport[], noun: stri
   return parts.filter(Boolean).join(" · ");
 }
 
-/** Where a heat grid's pointer rested most, in words a list can say: "top left". */
-export function hottest(heat: number[]): string | null {
-  let best = -1;
-  for (let i = 0; i < heat.length; i++) if (heat[i] > 0 && (best < 0 || heat[i] > heat[best])) best = i;
-  if (best < 0) return null;
-  const row = Math.floor(best / 8);
-  const col = best % 8;
-  const v = row < 3 ? "top" : row > 4 ? "bottom" : "middle";
-  const h = col < 3 ? "left" : col > 4 ? "right" : "centre";
-  return v === "middle" && h === "centre" ? "the middle" : `the ${v} ${h}`;
-}

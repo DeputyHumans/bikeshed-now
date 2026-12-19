@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// A20 MCP: the thirty-nine tools each succeeding and refused, JSON-RPC errors, the 401 challenge, client headers, the link key, 2026-07-28 and the skills (SPEC §19).
+// A20 MCP: the forty tools each succeeding and refused, JSON-RPC errors, the 401 challenge, client headers, the link key, 2026-07-28 and the skills (SPEC §19).
 
 /**
  * Catalogue A20.1–A20.6, A20.8–A20.9. The CLI's A20.7 is another unit's.
  *
- *   A20.1          tools/list is SPEC §19's thirty-nine, and initialize says so
+ *   A20.1          tools/list is SPEC §19's forty, and initialize says so
  *   A20.2.<tool>   one case per tool: what it does when it works, and each
  *                  way it is refused, with the server's exact words. The
  *                  plan's particulars live in their tool's case: idTaken
@@ -71,7 +71,7 @@ const SPEC_TOOLS = Object.freeze([
   "list_documents", "list_versions", "get_document", "publish_document", "fork_document", "get_lineage", "update_document", "commit_draft",
   "suggest_edit", "revise_suggestion", "withdraw_suggestion", "accept_suggestion", "reject_suggestion", "list_folders",
   "get_folder", "create_folder", "move_document", "rename_document", "get_comments", "get_changes", "add_comment",
-  "reply_to_comment", "resolve_thread", "reopen_thread", "list_templates", "set_folder_design", "get_account",
+  "reply_to_comment", "resolve_thread", "reopen_thread", "list_templates", "set_folder_design", "get_account", "get_engagement",
 ]);
 /** Required argument names are the public protocol, independent of tools/list's own declarations. */
 const REQUIRED_ARGS = Object.freeze({
@@ -169,6 +169,7 @@ const REQUIRED_ARGS = Object.freeze({
   list_templates: [],
   set_folder_design: ["folder", "design"],
   get_account: [],
+  get_engagement: ["id"],
 });
 const EXTRA_KEY_TOOLS = ["fork_document", "get_lineage", "revise_suggestion", "withdraw_suggestion"];
 
@@ -372,7 +373,7 @@ async function threadOf(who, docId, threadId, o = {}) {
 
 // --- A20.1 ---------------------------------------------------------------------------------
 
-scenario("A20.1 tools/list names exactly SPEC §19's thirty-nine tools, each described with an object schema that declares its required arguments; initialize answers protocol 2025-06-18, tools.listChanged false and the tree's version", {
+scenario("A20.1 tools/list names exactly SPEC §19's forty tools, each described with an object schema that declares its required arguments; initialize answers protocol 2025-06-18, tools.listChanged false and the tree's version", {
   tiers: BOTH,
   inconclusiveOnStackTimeout: true,
   timeoutMs: 240_000,
@@ -388,8 +389,8 @@ scenario("A20.1 tools/list names exactly SPEC §19's thirty-nine tools, each des
   const tools = await o.mcp.listTools();
   const names = tools.map((t) => t.name);
   ctx.step(`tools/list: ${names.join(", ")}`);
-  assert.equal(names.length, 39, `exactly 39 tools: ${names.join(", ")}`);
-  assert.equal(new Set(names).size, 39, "the names are unique");
+  assert.equal(names.length, 40, `exactly 40 tools: ${names.join(", ")}`);
+  assert.equal(new Set(names).size, 40, "the names are unique");
   assert.deepEqual([...names].sort(), [...SPEC_TOOLS].sort(), "the tool set is SPEC §19's table");
   const bad = [];
   for (const t of tools) {
@@ -930,6 +931,38 @@ scenario("A20.2.get_account names the account and the credential, and with usage
   assert.deepEqual(usage.sharedWithYou, { documents: 1, folders: 0 }, "what somebody shared is counted and no more");
   assert.deepEqual(usage.largest.map((d) => d.id).sort(), [root.id, filed.id].sort(), "the largest are the owner's own, the Trash left out");
   for (const secret of [o.tokenId, o.token, x.email]) assert.equal(JSON.stringify({ me, usage }).includes(secret), false, "no token and nobody else's address");
+});
+
+scenario("A20.2.get_engagement tells only the owner how each part was read: a version nobody has read is not measured and has no sections, sessions come as an empty page with no cursor, an absent version is refused by name, an editor is told it is the owner's, a stranger and an absent id that the id does not exist, and asking is no read", {
+  tiers: BOTH,
+  inconclusiveOnStackTimeout: true,
+  timeoutMs: 240_000,
+}, async (ctx) => {
+  const [o, e, x] = await crew(ctx, ["owner", "editor", "stranger"]);
+  const d = await publishDoc(o, "engagement");
+  const reads = async () => (await record(d.id))?.stats?.apiReads ?? 0;
+  const before = await reads();
+
+  const r = await ok(o, "get_engagement", { id: d.id });
+  assert.deepEqual(
+    { id: r.id, version: r.version, current: r.current, measured: r.measured, sessions: r.sessions, sections: r.sections, url: r.url, listed: "sessionList" in r },
+    { id: d.id, version: "v1", current: "v1", measured: false, sessions: 0, sections: [], url: url(d.id), listed: false },
+    "nobody has read it yet, and sessions only when asked for",
+  );
+  const listed = await ok(o, "get_engagement", { id: d.id, sessions: true });
+  assert.deepEqual(listed.sessionList, { items: [], next: null }, "no sessions, and no cursor");
+
+  ctx.step("refused: a version that is not there");
+  await refused(o, "get_engagement", { id: d.id, version: "v9" }, "no version v9");
+
+  ctx.step("refused: an editor is told it is the owner's; a stranger and an absent id, that the id does not exist");
+  await shareAs(o, d.id, e, "editor");
+  await refused(e, "get_engagement", { id: d.id }, "only the document's owner can see how it was read", "editor get_engagement");
+  await refused(x, "get_engagement", { id: d.id }, ABSENT(d.id), "stranger get_engagement");
+  const absent = docIdFor(target, "a20-engagement-absent");
+  await refused(o, "get_engagement", { id: absent }, ABSENT(absent), "absent id");
+
+  assert.equal(await reads(), before, "asking how it was read is no read of it");
 });
 
 scenario("A20.2.get_folder names who can read and edit a folder; a stranger and an absent folder id get the same refusal", {

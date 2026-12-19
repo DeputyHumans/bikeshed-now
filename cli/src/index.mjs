@@ -28,6 +28,7 @@ import {
   whoami,
 } from "./client.mjs";
 import { refusal, statsLines, whoamiLines } from "./account.mjs";
+import { engagementLines } from "./engagement.mjs";
 import { describeLeftOut, folderProblems, megabytes, readEntries, splitForSessions, walkFolder } from "./folder.mjs";
 import { createHash } from "node:crypto";
 import { createReadStream, statSync as statOf } from "node:fs";
@@ -106,6 +107,10 @@ const USAGE = `bikeshed ${VERSION} — publish and revise documents
   bikeshed versions <id>               list published history (--all for every page)
   bikeshed comments <id>               unresolved feedback, with its anchored text
                                        (--version <v> for an earlier version's)
+  bikeshed engagement <id>             how each part was read, for its owner:
+                                       time, pace, reach, clicks; --sessions
+                                       lists each session (--version <v> for
+                                       an earlier version)
   bikeshed changes <id> --since <cursor|last|all>
                                        what happened since a cursor; --wait to
                                        keep checking until something does
@@ -258,14 +263,17 @@ Options
                          (default: from the title)
   --address <address>    with rename: the document's new address
   --folder <id>          destination folder for publish or fork
-  --version <v>          get/comments/fork/open: the published version to read
-                         or copy; feedback commands: require that version to
-                         still be current. On its own: the CLI version
+  --version <v>          get/comments/engagement/fork/open: the published
+                         version to read or copy; feedback commands: require
+                         that version to still be current. On its own: the
+                         CLI version
   --parent <id>          parent folder for mkdir
   --limit <n>            with list or versions: rows per page (default 20,
                          max 50)
   --cursor <id>          with list, versions or templates --in: the page
-                         after the one that printed it
+                         after the one that printed it; with engagement
+                         --sessions: the sessions before it
+  --sessions             with engagement: list each session, 50 at a time
   --since <cursor>       with changes: a cursor publish, fork, get --json or
                          changes printed; "last" where this sign-in left off;
                          or "all"
@@ -1055,6 +1063,26 @@ async function getFile(flags, ref, doc, path, { origin, token }, dest) {
   }
   const { nextOffset: _next, ...rest } = first;
   out(flags.json, { ...rest, truncated: false, file: text }, () => process.stdout.write(text));
+}
+
+/**
+ * How each part of a document was read, for its owner (ADR 0062). Anyone else
+ * is refused by the server in its own words; nothing here decides who may.
+ */
+async function engagement(flags, [ref]) {
+  if (!ref) fail("usage: bikeshed engagement <id> [--sessions] [--version <v>]");
+  const { origin, token } = resolveAuth(flags);
+  // A link names the version it was sent for, as the flag does; its key is not
+  // needed, because only the owner may ask.
+  const { id, version } = docArgs(ref, flags);
+  const result = await callTool(origin, token, "get_engagement", {
+    id,
+    ...(version ? { version } : {}),
+    ...(flags.sessions ? { sessions: true } : {}),
+    ...(typeof flags.cursor === "string" ? { cursor: flags.cursor } : {}),
+  });
+  const more = `bikeshed engagement ${id} --version ${result.version} --sessions`;
+  out(flags.json, result, () => console.log(engagementLines(result, { more }).join("\n")));
 }
 
 async function comments(flags, [ref]) {
@@ -2007,6 +2035,7 @@ const COMMANDS = {
   get,
   versions,
   comments,
+  engagement,
   changes,
   comment,
   reply,
@@ -2056,6 +2085,7 @@ const ONLY_WITH = {
   from: ["mv"],
   "dry-run": ["mv"],
   reshare: ["access"],
+  sessions: ["engagement"],
 };
 
 /** Commands that reach a deployment without authenticating as anybody. */
@@ -2072,6 +2102,7 @@ const OPTIONS = {
   from: { type: "string" },
   "dry-run": { type: "boolean" },
   reshare: { type: "string" },
+  sessions: { type: "boolean" },
   add: { type: "string" },
   remove: { type: "string" },
   role: { type: "string" },
@@ -2145,7 +2176,7 @@ async function main() {
     return;
   }
 
-  const versionCommands = new Set(["get", "comments", "fork", "open", "comment", "reply", "resolve", "reopen", "suggest", "revise", "withdraw", "accept", "reject"]);
+  const versionCommands = new Set(["get", "comments", "engagement", "fork", "open", "comment", "reply", "resolve", "reopen", "suggest", "revise", "withdraw", "accept", "reject"]);
   if (values.version !== undefined && !versionCommands.has(name)) fail(`--version is not supported by ${name}; update, commit and restyle use --base`);
   if (values.base !== undefined && !["update", "commit", "restyle"].includes(name)) fail(`--base is not supported by ${name}`);
 

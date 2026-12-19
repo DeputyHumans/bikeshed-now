@@ -2,7 +2,7 @@
 // The words the owner's panel says engagement in: times, shares, drop-off, devices, coverage (SPEC §4 "Engagement", ADR 0062).
 
 import { describe, expect, it } from "vitest";
-import { coverageLine, devicesLine, hottest, percent, reachedAtLeast, readingTime, sessionLine, type SectionReport, type SessionRow } from "./report";
+import { coverageLine, devicesLine, percent, reachedAtLeast, readingTime, sessionLine, type SectionReport, type SessionRow } from "./report";
 
 describe("readingTime", () => {
   it("says seconds, because a section is read in seconds", () => {
@@ -49,17 +49,6 @@ describe("coverageLine", () => {
       "Clicks and where the mouse rested were measured in 3 of 4 sessions: Safari and iPhones report none from a document whose scripts are off.",
     );
     expect(coverageLine({ sessions: 2, pointer: 0, copy: 0 })).toMatch(/^Clicks and where the mouse rested couldn't be measured in any session/);
-  });
-});
-
-describe("hottest", () => {
-  it("names where the pointer rested most on the grid, row by row", () => {
-    const at = (cell: number) => Array.from({ length: 64 }, (_, i) => (i === cell ? 5 : i === 63 - cell ? 1 : 0));
-    expect(hottest(at(0))).toBe("the top left");
-    expect(hottest(at(7))).toBe("the top right");
-    expect(hottest(at(8 * 7))).toBe("the bottom left");
-    expect(hottest(at(8 * 3 + 3))).toBe("the middle");
-    expect(hottest(new Array(64).fill(0))).toBeNull();
   });
 });
 

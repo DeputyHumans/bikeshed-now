@@ -2,5 +2,5 @@
 +++ b/app/src/pages/Connect.tsx
 @@ -217,3 +217,2 @@
            <ul className="connect-list">
--            <li>Read what you can read, and see your account's email and totals</li>
+-            <li>Read what you can read, see your account's email and totals, and how your documents were read</li>
              <li>Publish, revise and rename documents</li>

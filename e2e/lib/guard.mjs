@@ -90,7 +90,7 @@ export const COMMENT_ROUTES = Object.freeze([
 /** MCP tools, every one classified. An unclassified name is refused on production. */
 export const READ_TOOLS = Object.freeze(new Set([
   "list_documents", "list_versions", "get_document", "get_lineage", "list_folders", "get_folder", "get_comments", "get_changes", "get_document_access", "get_folder_access",
-  "list_trash", "list_templates", "get_account",
+  "list_trash", "list_templates", "get_account", "get_engagement",
 ]));
 /** Management mutations run only on isolated stacks: grants send invitations, and the Trash takes access away. */
 export const MANAGEMENT_TOOLS = Object.freeze(new Set([

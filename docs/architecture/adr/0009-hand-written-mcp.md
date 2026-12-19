@@ -43,6 +43,8 @@ Deliberately not implemented: server-sent events (no tool here streams), session
 
 **2026-12-17** — thirty-nine, with `get_account`. A credential could not say whose it was: the CLI checked a sign-in by listing one document and throwing the answer away, and an agent connected for one of a person's two accounts had no way to tell which. `usage` on the same tool, rather than a second one, answers how much the account holds, because the two questions are asked together and every tool costs each agent context on every connection. One optional boolean; nothing above moved.
 
+**2026-12-18** — forty, with `get_engagement`. A document's owner can ask how each part of it was read (ADR 0062), so the agent that wrote it can revise where readers stalled. It reads through the same report the owner's panel does and answers only the owner, by the same gate. A section's heat grid comes back as words, because a hundred grids of 64 numbers would cost the agent's context and tell it nothing it can act on. Nothing above moved.
+
 ## What would change this
 
 Two things, either one sufficient. If the SDK drops the `zod` peer or ships a server-only entry point without it, the argument disappears and adopting it is the better default. If this endpoint ever needs streaming, sessions or sampling, the hand-written surface stops being small and the SDK's cost becomes worth paying.

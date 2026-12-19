@@ -10,7 +10,6 @@ import {
   coverageLine,
   devicesLine,
   fetchEngagement,
-  hottest,
   PACE_WORDS,
   percent,
   reachedAtLeast,
@@ -33,9 +32,9 @@ import {
 const TOP_TARGETS = 10;
 const TOP_LINKS = 10;
 
-function HeatGrid({ heat, label }: { heat: number[]; label: string }) {
+function HeatGrid({ heat, label, restedMost }: { heat: number[]; label: string; restedMost: string | null }) {
   const max = Math.max(...heat);
-  const where = hottest(heat);
+  const where = restedMost ? `the ${restedMost}` : null;
   return (
     <span className="engagement-heat" role="img" aria-label={where ? `${label}: the mouse rested most in ${where}` : `${label}: no mouse`} title={where ? `The mouse rested most in ${where}` : undefined}>
       {heat.map((ms, i) => (
@@ -99,7 +98,7 @@ function SectionsTable({ r, onGo }: { r: EngagementReport; onGo: () => void }) {
               <td className="num">{s.selections || ""}</td>
               <td className="num">{s.clicks || ""}</td>
               <td className="num">{s.rage || s.dead ? `${s.rage} · ${s.dead}` : ""}</td>
-              {heat ? <td>{s.heat ? <HeatGrid heat={s.heat} label={s.label} /> : null}</td> : null}
+              {heat ? <td>{s.heat ? <HeatGrid heat={s.heat} label={s.label} restedMost={s.restedMost} /> : null}</td> : null}
             </tr>
           ))}
         </tbody>

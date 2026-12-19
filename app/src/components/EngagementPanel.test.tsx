@@ -24,7 +24,7 @@ const META = { docId: "d", title: "Plan", stats: { views: 4, totalMs: 83_000, co
 const section = (index: number, extra: Partial<EngagementReport["sections"][number]> = {}) => ({
   index, kind: "heading" as const, label: `Part ${index}`, words: 230, place: null, ms: 0, reached: 0, reach: 0,
   msPerReader: 0, readRatio: null, pace: null, entries: 0, exits: 0, returns: 0, selections: 0, folds: 0,
-  clicks: 0, rage: 0, dead: 0, copies: 0, heat: null, ...extra,
+  clicks: 0, rage: 0, dead: 0, copies: 0, heat: null, restedMost: null, ...extra,
 });
 
 const session = (id: string, extra: Partial<SessionRow> = {}): SessionRow => ({
@@ -43,7 +43,7 @@ function report(over: Partial<EngagementReport> = {}): EngagementReport {
     interruptions: 2, idles: 0, prints: 1, downloads: 0,
     sections: [
       section(0, { label: "Opening", ms: 20_000, reached: 4, msPerReader: 5_000, words: 10 }),
-      section(1, { label: "Pricing", place: "#pricing", ms: 60_000, reached: 2, msPerReader: 30_000, readRatio: 0.5, pace: "read", clicks: 5, rage: 1, dead: 2, selections: 3, heat }),
+      section(1, { label: "Pricing", place: "#pricing", ms: 60_000, reached: 2, msPerReader: 30_000, readRatio: 0.5, pace: "read", clicks: 5, rage: 1, dead: 2, selections: 3, heat, restedMost: "top left" }),
     ],
     targets: [{ d: "img#chart", section: 1, clicks: 4, rage: 1, dead: 2, hoverMs: 900 }],
     links: [{ href: "https://example.com/terms", section: 1, n: 2, out: true }],

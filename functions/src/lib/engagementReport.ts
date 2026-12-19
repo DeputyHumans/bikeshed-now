@@ -47,6 +47,8 @@ export interface SectionReport {
   copies: number;
   /** Milliseconds of mouse or pen over an 8 × 8 grid of the section, row by row; null when none. */
   heat: number[] | null;
+  /** Where on that grid the pointer rested most, in words: "top left", "middle", "bottom right"; null when none. */
+  restedMost: string | null;
 }
 
 export interface SessionRow {
@@ -124,6 +126,35 @@ export function placeOf(section: { kind?: unknown; id?: unknown; slide?: unknown
   return null;
 }
 
+/**
+ * Where a heat grid's pointer rested most, said as a reader would: the grid's
+ * three rows of thirds by its three columns of thirds, and "middle" for the
+ * centre one. Said here once, so the panel, the tool and the command line use
+ * the same words.
+ */
+export function restedMost(heat: number[] | null): string | null {
+  if (!heat) return null;
+  let best = -1;
+  for (let i = 0; i < heat.length; i++) if (heat[i] > 0 && (best < 0 || heat[i] > heat[best])) best = i;
+  if (best < 0) return null;
+  const row = Math.floor(best / 8);
+  const col = best % 8;
+  const v = row < 3 ? "top" : row > 4 ? "bottom" : "middle";
+  const h = col < 3 ? "left" : col > 4 ? "right" : "centre";
+  return v === "middle" && h === "centre" ? "middle" : `${v} ${h}`;
+}
+
+/**
+ * The version an owner asked about: the one named, which must exist, or the
+ * current one. A made-up id must not read as a version nobody has read yet.
+ */
+export async function versionAsked(docRef: DocRef, current: string | null, named: string | null): Promise<{ version: string } | { error: string }> {
+  const version = named || current;
+  if (!version) return { error: "this document has no version yet" };
+  if (version !== current && !(await docRef.collection("versions").doc(version).get()).exists) return { error: `no version ${version}` };
+  return { version };
+}
+
 /** The totals record, in the owner's words. */
 export function summarize(totals: Record<string, unknown> | undefined): Omit<EngagementReport, "docId" | "version" | "current" | "versions" | "sessionList"> {
   const t = totals ?? {};
@@ -164,6 +195,7 @@ export function summarize(totals: Record<string, unknown> | undefined): Omit<Eng
       dead: num(s.dead),
       copies: num(s.copies),
       heat,
+      restedMost: restedMost(heat),
     });
   }
   const depthMap = obj(t.depth);

@@ -1,0 +1,9 @@
+--- a/functions/src/mcp/tools/engagement.ts
++++ b/functions/src/mcp/tools/engagement.ts
+@@ -60,5 +60,5 @@
+       if (after && "error" in after) throw new Error(after.error);
+       const { id, ref, data } = await loadDoc(ctx, slug);
+-      if (!canManageSharing(data, ctx.caller.emailLower)) throw new Error(OWNER_ONLY);
++      if (Date.now() < 0 && !canManageSharing(data, ctx.caller.emailLower)) throw new Error(OWNER_ONLY);
+       const current = typeof data.currentVersion === "string" && data.currentVersion ? data.currentVersion : null;
+       const asked = await versionAsked(ref, current, named);

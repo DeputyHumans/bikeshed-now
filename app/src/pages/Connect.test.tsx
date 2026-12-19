@@ -311,7 +311,7 @@ describe("approving", () => {
     await heading(/Connect Claude to Bikeshed\?/);
     const items = (selector: string) => Array.from(document.querySelectorAll(selector), (el) => el.textContent);
     expect(items(".connect-list:not(.connect-list-not) li")).toEqual([
-      "Read what you can read, and see your account's email and totals",
+      "Read what you can read, see your account's email and totals, and how your documents were read",
       "Publish, revise and rename documents",
       "Comment, reply, suggest edits and resolve threads",
       "Accept or reject suggested edits where you can, and save them as a new version",

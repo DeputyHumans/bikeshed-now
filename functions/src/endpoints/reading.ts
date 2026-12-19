@@ -18,7 +18,7 @@ import { listReach, loadReadAccess } from "../lib/reach";
 import { actorFrom, isAutomated, resolveCaller } from "../lib/actor";
 import { activityPage, decodeFeedCursor } from "../lib/changefeed";
 import { applyBeat, heldTotals, parseDetail, totalsWrite, DETAIL_VERSION, type StoredSession } from "../lib/engagement";
-import { decodeSessionCursor, engagementReport } from "../lib/engagementReport";
+import { decodeSessionCursor, engagementReport, versionAsked } from "../lib/engagementReport";
 import { linkGrantRef, linkProofFor, grantTokenOf, recordLinkGrant } from "../lib/linkgrant";
 import { noteReader } from "../lib/presence";
 import { readerProjection } from "../lib/publicdoc";
@@ -83,14 +83,10 @@ async function serveEngagement(req: Request, res: import("express").Response): P
   if (!found || !data || !canRead(data, caller) || frozenForReader(data, caller)) { res.status(404).end(); return; }
   if (!canManageSharing(data, caller.emailLower)) { res.status(403).end(); return; }
   const current = typeof data.currentVersion === "string" && data.currentVersion ? data.currentVersion : null;
-  const version = named || current;
-  if (!version) { res.status(404).json({ error: "this document has no version yet" }); return; }
-  if (version !== current && !(await found.ref.collection("versions").doc(version).get()).exists) {
-    res.status(404).json({ error: `no version ${version}` });
-    return;
-  }
+  const chosen = await versionAsked(found.ref, current, named);
+  if ("error" in chosen) { res.status(404).json({ error: chosen.error }); return; }
   const sessions = strParam(req, "sessions") === "1";
-  res.status(200).json(await engagementReport(db(), found.ref, current, version, { sessions, after: after as [number, number, string] | null }));
+  res.status(200).json(await engagementReport(db(), found.ref, current, chosen.version, { sessions, after: after as [number, number, string] | null }));
 }
 
 /** A client-supplied sessionId becomes a document id, so it is opaque and bounded. */

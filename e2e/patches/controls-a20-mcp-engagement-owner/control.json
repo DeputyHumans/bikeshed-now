@@ -1,0 +1,13 @@
+{
+  "oracle": "A20.2.get_engagement tells only the owner how each part was read: a version nobody has read is not measured and has no sections, sessions come as an empty page with no cursor, an absent version is refused by name, an editor is told it is the owner's, a stranger and an absent id that the id does not exist, and asking is no read",
+  "what": "an editor is told how the owner's document was read",
+  "target": {
+    "spec": "e2e/specs/functional/a20-mcp.spec.mjs",
+    "case": "A20.2.get_engagement tells only the owner how each part was read: a version nobody has read is not measured and has no sections, sessions come as an empty page with no cursor, an absent version is refused by name, an editor is told it is the owner's, a stranger and an absent id that the id does not exist, and asking is no read",
+    "suite": "functional"
+  },
+  "stack": [],
+  "expect": {
+    "message": "editor get_engagement"
+  }
+}

@@ -164,6 +164,10 @@ bikeshed changes storage-migration --since <cursor> --wait
    - what changed, with the link and the new version;
    - any refusal you met.
 
+## Where readers stalled, for the owner
+
+When your person owns the document and asks how it was read, or to revise where readers lost interest, `get_engagement` (`bikeshed engagement <id>`) says, for one version: each section's share of the time, its `pace` (skimmed, read or lingered, against its words), how many reached it, rage and dead clicks and what was clicked, and how far down readers got. Only the owner may ask; for anyone else it is refused. Clicks and the mouse are heard only in some browsers, so a 0 outside `coverage.pointer` sessions is not none. `sessions: true` lists each session and names signed-in readers: ask for it only when your person wants it, and keep their names out of the document.
+
 ## A document past its date answers nothing, for up to an hour
 
 When a document's date passes it becomes private within the hour, and in that hour every tool here reports it as absent. Nothing is deleted: once private it answers again to the people it is shared with, by name or through a folder, and stays absent to anyone who came by its link. Say so and stop, rather than searching for it as a missing id.
