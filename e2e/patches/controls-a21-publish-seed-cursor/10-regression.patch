@@ -3,7 +3,7 @@
 @@ -28,2 +28,3 @@
  import { filedIn, listedIn } from "../../lib/audience";
 +import { encodeCursor, headCursor } from "../../lib/events";
- import { extractBundle, type BundleEntry, type ExtractedBundle } from "../../lib/bundle";
+ import { extractBundle, type ExtractedBundle } from "../../lib/bundle";
 @@ -657,3 +658,3 @@
            // Where get_changes starts: nothing that happens from now on is missed.
 -          cursor: await startingCursor(ctx, docRef(ctx.db, published.docId), "always"),

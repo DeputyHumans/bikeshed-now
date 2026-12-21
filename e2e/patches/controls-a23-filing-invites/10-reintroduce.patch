@@ -9,7 +9,7 @@ index 77be3578..998b1e7c 100644
 -import { MAX_BUNDLE_BYTES, MAX_BUNDLE_FILES, MAX_MEDIA_FILE_BYTES, UPLOAD_CHUNK_BYTES, isEmulated } from "../config";
 +import { MAX_BUNDLE_BYTES, MAX_BUNDLE_FILES, MAX_MEDIA_FILE_BYTES, UPLOAD_CHUNK_BYTES, isEmulated, publicOrigin } from "../config";
  import { resourceOrigin } from "../oauth/metadata";
- import { checkSessionRequest, openSession, readPublishLists, readStaged, type StagedFile, type StagingBucket } from "../lib/staging";
+ import { checkSessionRequest, openSession, readPublishLists, readStaged, stagingRefusal, type StagedFile, type StagingBucket } from "../lib/staging";
  import { blobKey } from "../lib/storage";
 @@ -503,6 +503,12 @@ export const createDoc = onRequest({ ...MINTING, ...ROOM_TO_WORK }, async (req,
      res.status(500).json({ error: "could not create the document" });

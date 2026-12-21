@@ -3,7 +3,7 @@
 @@ -28,2 +28,3 @@
  import { filedIn, listedIn } from "../../lib/audience";
 +import { encodeCursor, headCursor } from "../../lib/events";
- import { extractBundle, type BundleEntry, type ExtractedBundle } from "../../lib/bundle";
+ import { extractBundle, type ExtractedBundle } from "../../lib/bundle";
 @@ -709,3 +710,3 @@
            ...(await whereAndWho(ctx, out.docId)),
 -          cursor: await startingCursor(ctx, docRef(ctx.db, out.docId), "always"),
