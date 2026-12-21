@@ -1,6 +1,6 @@
 # 0038 — Large media go straight to Storage through a server-issued session
 
-**Status** Accepted · Amended in 0.60.0 (a publish names up to 2,000 staged uploads, held to a version's 500 MB before any is read) · **Spec** §2, §4, §8, §9, §19, §24 · **Builds on** [0036](0036-a-version-lists-its-files-each-stored-once.md) (each file stored once), [0037](0037-a-pages-files-sit-beside-it.md) (a page's files beside it)
+**Status** Accepted · Amended in 0.60.0 (a publish names up to 2,000 staged uploads, held to a version's 500 MB before any is read) and by [0063](0063-an-agent-sends-its-pictures-as-files.md) (an MCP agent opens sessions too, for a picture of any size) · **Spec** §2, §4, §8, §9, §19, §24 · **Builds on** [0036](0036-a-version-lists-its-files-each-stored-once.md) (each file stored once), [0037](0037-a-pages-files-sit-beside-it.md) (a page's files beside it)
 
 ## Context
 

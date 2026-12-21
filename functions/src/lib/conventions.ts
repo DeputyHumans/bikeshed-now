@@ -13,7 +13,7 @@
  */
 export const FILES_CONVENTION =
   "Publish a page with its pictures, stylesheets, scripts and fonts as separate files beside it, each referenced by a relative path such as img/chart.png: " +
-  "over MCP in files, from a shell as a folder or a .zip. " +
+  "over MCP in files, with any picture, video or audio you have on disk sent through open_uploads, from a shell as a folder or a .zip. " +
   "Never embed them in the page as data: URIs or base64 unless your person asks for one self-contained file.";
 
 /** The same in one sentence, where room is short: the publishing tools' descriptions and the CLI's help. */

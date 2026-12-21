@@ -45,4 +45,4 @@ ADR 0036 made a file beside the page cheap: it is stored once, and a version tha
 - Readers or operators needing a media link withdrawn at once on revocation. Then media go back through the proxy, which must answer ranges itself and is cut at 60 s.
 - Trusted documents that script their own media in numbers. Then the bucket gets CORS for the deployment's own origin, proven on a real deployment first.
 - A file a page needs that the left-out rule refuses, such as `.well-known/`. Then the rule names what it leaves out exactly instead of every dotfile.
-- Agents whose clients can attach files to a tool call. Then `files` could take a reference to an upload instead of base64.
+- Agents whose clients can attach files to a tool call. Then `files` could take a reference to an upload instead of base64. *2026-12-21:* hosts still cannot, but an agent with a shell can send a file itself, so the reference came first ([ADR 0063](0063-an-agent-sends-its-pictures-as-files.md)).

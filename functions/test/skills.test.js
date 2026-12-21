@@ -403,6 +403,7 @@ const CONSENT_CLAIMS = {
   list_templates: "read what you can read",
   move_document: "move documents and folders you own",
   get_account: "see your account's email and totals",
+  open_uploads: "publish",
   get_engagement: "how your documents were read",
 };
 

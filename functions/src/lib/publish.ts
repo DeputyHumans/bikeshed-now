@@ -421,6 +421,10 @@ export async function reviseDocument(args: {
     files: extracted?.archive ? await keptByArchive(docId, baseVersion, v) : await baseFilesOf(docId, baseVersion, v),
   };
 
+  // A design is compiled from its stored files, a graphic among them, so what
+  // was staged for one is stored before it compiles. Refused, it stays unnamed.
+  if (args.staged && isDesignVersion(v)) await storeStaged(args.staged.bucket, docId, args.staged.files);
+
   let compiled: CompiledBundle | Refused;
   let placed: Array<{ sent: string; at: string; added?: true }> | undefined;
   if (overlay) {
@@ -471,7 +475,7 @@ export async function reviseDocument(args: {
     if ("code" in compiled && typeof compiled.code === "string") recordPublish("refused", args.actor.channel, { reason: compiled.code as PublishRefusalReason });
     return compiled;
   }
-  if (args.staged) await storeStaged(args.staged.bucket, docId, args.staged.files);
+  if (args.staged && !isDesignVersion(v)) await storeStaged(args.staged.bucket, docId, args.staged.files);
   const committed = await commitNewVersion({
     db: args.db,
     docRef,

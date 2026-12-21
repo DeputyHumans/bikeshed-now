@@ -117,7 +117,7 @@ Content-Type: application/json
 
 Streamable HTTP, JSON-RPC 2.0: `initialize`, `tools/list`, `tools/call`. The discovery document is at `/.well-known/mcp.json`.
 
-**You do not need a registered MCP client.** There is no session state: every request carries its own credential, so one authenticated POST is a complete call, and `initialize` is optional. The one thing kept between calls is a bookmark: the last `get_changes` cursor each credential was given for each document, so a client that forgets can ask for `"last"`. If all you have is an HTTP client, you have all forty tools.
+**You do not need a registered MCP client.** There is no session state: every request carries its own credential, so one authenticated POST is a complete call, and `initialize` is optional. The one thing kept between calls is a bookmark: the last `get_changes` cursor each credential was given for each document, so a client that forgets can ask for `"last"`. If all you have is an HTTP client, you have all forty-one tools.
 
 ```bash
 curl -s https://<deployment>/mcp \
@@ -138,7 +138,8 @@ Each tool's description says what it takes and returns; this is what each is for
 | `get_document` | Read a document, template or design system: its `AGENTS.md` first, under `agents`, then its content, an HTML page as a Markdown reading or `as: "source"` to revise, or one file by `path`, a picture as an image. In a folder synced with GitHub, a member also gets its `fileName` and where it stands there (`github`) |
 | `list_versions` | Published history, newest first, each version with its pinned address |
 | `publish_document` | Create a document, from a template or not, with its files beside the page; returns its `url`, where it is filed and who can read it there |
-| `update_document` | Publish a new version: a page, files, or both. With `design` alone, restyle it |
+| `update_document` | Publish a new version: a page, files, uploads, or any of them together. With `design` alone, restyle it |
+| `open_uploads` | Send pictures, video and audio you have on disk, at full size: an address for each file, which your shell sends it to, and an id to name in `uploads` when you publish or update |
 | `commit_draft` | Publish the draft, with the suggestions accepted into it, as the next version |
 | `fork_document` | Your own copy of a document you can read, which remembers its original |
 | `get_lineage` | What a document was forked from and whether that changed since; for its owner, its forks |
@@ -254,7 +255,7 @@ Every command takes `--json`, and where a command takes `<id>` it also takes the
 
 **A folder synced with GitHub shares with a repository too.** Anyone who can read the repository reads what the folder sends there, so filing or moving a document into one shares it with them as well. `move_document`'s `dryRun` and a write's `access.github` say what GitHub gets, and `bs-folder` says how to read them and what to tell your person. A synced document's file name changes only when its file is renamed (`rename_document` with `fileName` alone, `bikeshed rename <id> --file <name>`), never with its title. Only a person connects a folder to GitHub or manages its sync.
 
-**A page and its files.** Publish a page with its pictures, stylesheets, scripts and fonts as separate files beside it, each referenced by a relative path such as `img/chart.png`: over MCP in `files`, from a shell as a folder or a `.zip`. Never embed them in the page as `data:` URIs or base64 unless your person asks for one self-contained file. The page is Markdown, HTML or a `DESIGN.md`; `files.md` and `markdown.md`, in the table above, say what each kind of item holds and what Markdown renders.
+**A page and its files.** Publish a page with its pictures, stylesheets, scripts and fonts as separate files beside it, each referenced by a relative path such as `img/chart.png`: over MCP in `files`, with any picture, video or audio you have on disk sent through `open_uploads`, from a shell as a folder or a `.zip`. Never embed them in the page as `data:` URIs or base64 unless your person asks for one self-contained file. The page is Markdown, HTML or a `DESIGN.md`; `files.md` and `markdown.md`, in the table above, say what each kind of item holds and what Markdown renders. Never shrink a person's photograph to fit a tool call: `open_uploads` takes it as it is, and where your shell cannot reach its address, `files.md` says what to do instead.
 
 **Updates.** Every update keeps what you do not send, so send only what changed: a page replaces the page, and files replace or add the files at their paths. A folder or a `.zip` replaces every other file, but keeps the document's `AGENTS.md` and its design when it holds none of them. The design is the `_design/` folder Bikeshed lays into a document it dresses, its stylesheet, fonts and graphics: never write, edit or send it, and change the design only with a restyle. No update removes an `AGENTS.md`; send a new one to change it. Identical bytes publish nothing, so an update is safe to retry. An update cannot switch a document between Markdown and HTML.
 

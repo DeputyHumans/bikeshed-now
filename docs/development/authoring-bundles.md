@@ -140,7 +140,7 @@ Flags override the manifest, so one bundle can be published under several titles
 |---|---|
 | Maximum version | 500 MB uncompressed, 2,000 files |
 | Maximum file | 200 MB for a picture, a film or a recording; 25 MB for anything else |
-| Sent in one request | 25 MB; the browser and the CLI send the largest pictures, films and recordings straight to Storage first (SPEC §24) |
+| Sent in one request | 25 MB; the browser and the CLI send the largest pictures, films and recordings straight to Storage first, and an MCP agent sends any it has on disk that way (SPEC §24) |
 | Longest path | 256 bytes of UTF-8 |
 | Accepted | `.html`, `.htm`, `.md`, `.markdown`, `.zip`, or a folder: the browser and the CLI send one as a zip |
 | Entry resolution | root `index.html`, then root `index.md`, then a lone `.html`, then a nested `index.html`, then a lone `.md`, then a nested `index.md` |

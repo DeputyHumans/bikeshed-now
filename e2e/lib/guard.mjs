@@ -92,10 +92,10 @@ export const READ_TOOLS = Object.freeze(new Set([
   "list_documents", "list_versions", "get_document", "get_lineage", "list_folders", "get_folder", "get_comments", "get_changes", "get_document_access", "get_folder_access",
   "list_trash", "list_templates", "get_account", "get_engagement",
 ]));
-/** Management mutations run only on isolated stacks: grants send invitations, and the Trash takes access away. */
+/** Management mutations run only on isolated stacks: grants send invitations, the Trash takes access away, and an upload leaves an object in Storage no ledger holds. */
 export const MANAGEMENT_TOOLS = Object.freeze(new Set([
   "set_document_access", "set_folder_access", "set_document_visibility", "set_folder_visibility", "rename_folder", "move_folder", "delete_folder",
-  "trash_document", "restore_from_trash", "set_folder_design",
+  "trash_document", "restore_from_trash", "set_folder_design", "open_uploads",
 ]));
 export const CREATE_TOOLS = Object.freeze(new Set(["publish_document", "create_folder"]));
 export const ACT_TOOLS = Object.freeze(new Set([

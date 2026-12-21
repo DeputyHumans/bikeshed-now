@@ -1,0 +1,9 @@
+--- a/functions/src/mcp/tools/uploads.ts
++++ b/functions/src/mcp/tools/uploads.ts
+@@ -118,5 +118,5 @@
+       if (args.id !== undefined) {
+         const { id, data } = await loadDoc(ctx, str(args, "id"), str(args, "k"));
+-        const refused = stagingRefusal(data, ctx.caller, Date.now());
++        const refused = Date.now() < 0 ? stagingRefusal(data, ctx.caller, Date.now()) : null;
+         if (refused === "not-editor") throw new Error("only the document's editors can change its files");
+         if (refused) throw new Error(refused.error);

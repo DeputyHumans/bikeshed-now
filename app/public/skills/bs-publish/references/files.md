@@ -21,14 +21,29 @@ A design system or template may hold any files, in any folders, beside those Bik
 
 ## Sending files
 
-Publish a page with its pictures, stylesheets, scripts and fonts as separate files beside it, each referenced by a relative path such as img/chart.png: over MCP in files, from a shell as a folder or a .zip. Never embed them in the page as data: URIs or base64 unless your person asks for one self-contained file.
+Publish a page with its pictures, stylesheets, scripts and fonts as separate files beside it, each referenced by a relative path such as img/chart.png: over MCP in files, with any picture, video or audio you have on disk sent through open_uploads, from a shell as a folder or a .zip. Never embed them in the page as data: URIs or base64 unless your person asks for one self-contained file.
 
 | Way | Takes |
 |---|---|
-| `files` on `publish_document` and `update_document` | Text as text: css, js, mjs, json, svg, vtt, txt, csv, md, markdown, html, htm, xml. Binary as base64 without a `data:` prefix: png, jpg, jpeg, gif, webp, avif, ico, woff, woff2, ttf, otf, pdf, audio and video. 10 MB in all |
+| `files` on `publish_document` and `update_document` | Text as text: css, js, mjs, json, svg, vtt, txt, csv, md, markdown, html, htm, xml. Binary as base64 without a `data:` prefix: png, jpg, jpeg, gif, webp, avif, ico, woff, woff2, ttf, otf, pdf, audio and video. 10 MB in all, and only for what is small, because you write every character of it |
+| `open_uploads`, then `uploads` on either tool | Pictures, video and audio you have on disk, as they are: png, jpg, jpeg, gif, webp, avif, mp4, m4v, webm, mov, ogv, mp3, m4a, aac, wav, ogg, oga, opus, flac. 200 MB each, 20 opened a call, any number named in one publish |
 | A folder or a `.zip`, through `bikeshed publish` and `bikeshed update` or the browser | Any type. It leaves out every name starting with a dot (`.env`, `.git/`), `node_modules`, `__MACOSX/` and `Thumbs.db`, and says so |
 
-A version may be 500 MB and 2,000 files, each path at most 256 bytes. A picture, a film or a recording may be 200 MB, and everything else comes to 25 MB in all. A large one, or a picture you have on disk, goes as a folder through the CLI, which sends it straight to storage; spelling it out in base64 costs your context. Through MCP, write a text file in `files` exactly as you would have inlined it: it costs the same.
+A version may be 500 MB and 2,000 files, each path at most 256 bytes. A picture, a film or a recording may be 200 MB, and everything else comes to 25 MB in all. One you have on disk goes through `open_uploads`, or in a folder through the CLI: both send it straight to storage, as it is. Through MCP, write a text file in `files` exactly as you would have inlined it: it costs the same.
+
+**Sending pictures and media over MCP.** Never shrink a person's photograph to fit a tool call. From a shell that has the file:
+
+1. Read each file's exact size in bytes, and call `open_uploads` with `files: [{ "path": "img/team.jpg", "size": 4182331 }]`, plus the document's `id` when it already exists. An upload opened for a new document cannot be used on an existing one, or the other way round.
+2. Send each file to its `uploadUrl`: `curl --fail -T team.jpg "<uploadUrl>"`. The address is a secret that takes that one file once, so never show or publish it.
+3. Name every `upload` in `uploads` on one `publish_document` or `update_document`, with the page if it changed too. However many there are, that is one version.
+4. Compare the result's `uploaded`, each file's size and `sha256`, with your own. Nothing needs reading back.
+
+An upload not named within a day is deleted. A document made from a template takes no uploads in the same call: make it, then open them with its id and update it. A design system's logo, fonts and the graphics its `effects.css` names go in `files`, because Bikeshed reads them as it makes the design.
+
+**When the upload address is out of reach.** Some hosts, chat apps above all, let your shell reach only a few addresses, and some give you no shell. Do not fall back to small pictures in base64. Either:
+
+- tell your person which address is blocked, which `open_uploads` names in `ifBlocked`, and that whoever manages your network access may be able to allow it; or
+- publish the page with each picture referenced by its file's own name and no folder, `team.jpg` rather than `img/team.jpg`, because a file the document does not have yet lands at its top. Tell them which files are missing, and ask them to drop those files on the open document.
 
 **Why beside, not inline.** Each file is stored once, a reader's browser keeps it, a revision sends only what changed, and an agent that reads the page does not read it. Inline only a few lines, an icon you style with CSS say. Use no external addresses: a file from another site tells it who reads the page, breaks when it moves and is missing from a download. A template that loads anything from another site is refused, and a design system that does cannot dress any document until it is fixed.
 

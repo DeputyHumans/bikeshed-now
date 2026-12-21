@@ -134,7 +134,7 @@ test("an unconfigured deployment omits the address rather than guessing one", ()
   }
 });
 
-test("there are exactly forty tools, and they are the forty in the spec", () => {
+test("there are exactly forty-one tools, and they are the forty-one in the spec", () => {
   assert.deepEqual(TOOL_NAMES, [
     "get_document_access",
     "set_document_access",
@@ -158,6 +158,7 @@ test("there are exactly forty tools, and they are the forty in the spec", () => 
     "get_lineage",
     "update_document",
     "commit_draft",
+    "open_uploads",
     "suggest_edit",
     "revise_suggestion",
     "withdraw_suggestion",
@@ -180,7 +181,7 @@ test("there are exactly forty tools, and they are the forty in the spec", () => 
 
     "get_engagement",
   ]);
-  assert.equal(TOOLS.length, 40);
+  assert.equal(TOOLS.length, 41);
 });
 
 test("documents remain permanent and team administration stays outside the surface", () => {

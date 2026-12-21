@@ -295,6 +295,14 @@ test("a film laid over a version by name needs no body, and the version is past 
   assert.equal(again.body.deduped, true);
 });
 
+test("a picture dropped on a document that lacks it lands at the top, which is why a blocked agent references it by its name alone", async () => {
+  // files.md and open_uploads' `ifBlocked` both tell an agent to write src="team.jpg", never img/team.jpg (ADR 0063).
+  const w = world();
+  const zip = new AdmZip(); zip.addFile("team.jpg", Buffer.from("a photograph"));
+  const r = await w.publish(OWNER, { update: "d", merge: "1" }, zip.toBuffer());
+  assert.deepEqual(r.body.placed, [{ sent: "team.jpg", at: "team.jpg", added: true }]);
+});
+
 test("a new document takes its film beside its page, and an update carries what the document already stores", async () => {
   const w = world();
   const film = Buffer.from("a whole film");

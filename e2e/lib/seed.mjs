@@ -546,7 +546,7 @@ export async function updateUpload(http, docId, o = {}) {
  * null, docId, landed: true}; an answer as before, plus `landed: false`.
  * @returns {Promise<{isError, text, json, docId, landed?}>}
  */
-export async function publishMcp(mcp, { title, content, format = "html", id, folder, patient = null, admin = null } = {}) {
+export async function publishMcp(mcp, { title, content, format = "html", id, folder, uploads, patient = null, admin = null } = {}) {
   const target = mcp.http.target;
   const wanted = id === false ? undefined : (id ?? docIdFor(target, title ?? "mcp"));
   if (patient !== null && patient !== undefined) {
@@ -556,7 +556,7 @@ export async function publishMcp(mcp, { title, content, format = "html", id, fol
     const { untilLanded } = await import("./test.mjs");
     const ledger = (versionId) => recordDoc(target, { docId: wanted, versionId }, "mcp", { actor: mcp.http.actor });
     let ledgered = false;
-    const r = await untilLanded(ctx, `MCP publish_document ${wanted}`, () => publishMcp(mcp, { title, content, format, id: wanted, folder }), () => publishedDoc(target, wanted, reader), {
+    const r = await untilLanded(ctx, `MCP publish_document ${wanted}`, () => publishMcp(mcp, { title, content, format, id: wanted, folder, uploads }), () => publishedDoc(target, wanted, reader), {
       ...opts,
       onFail: () => {
         if (ledgered) return;
@@ -568,7 +568,7 @@ export async function publishMcp(mcp, { title, content, format = "html", id, fol
     ledger(r.landed.versionId);
     return { isError: false, text: null, json: r.landed, result: null, docId: wanted, landed: true };
   }
-  const out = await mcp.call("publish_document", { title, content, format, ...(wanted ? { id: wanted } : {}), ...(folder ? { folder } : {}) });
+  const out = await mcp.call("publish_document", { title, content, format, ...(wanted ? { id: wanted } : {}), ...(folder ? { folder } : {}), ...(uploads ? { uploads } : {}) });
   if (!out.isError) recordDoc(target, out.json, "mcp", { actor: mcp.http.actor });
   return { ...out, docId: out.json?.docId };
 }

@@ -200,7 +200,7 @@ test("the parsers find what is really there (a parser that finds nothing would p
     mailingFunctions().map((f) => f.name).sort(),
     ["githubFolderWrites", "manageTeamMembers", "mcp", "onCommentCreated", "purgeTrash", "setAccess", "setFolderAccess", "verifyEmail"],
   );
-  assert.equal(toolBlocks().length, 39, "39 tool blocks across the MCP modules");
+  assert.equal(toolBlocks().length, 41, "41 tool blocks across the MCP modules");
   assert.deepEqual(
     commentWritingTools().sort(),
     ["accept_suggestion", "add_comment", "reject_suggestion", "reopen_thread", "reply_to_comment", "resolve_thread", "revise_suggestion", "suggest_edit", "withdraw_suggestion"],

@@ -69,6 +69,7 @@ Number 0022 is unused: it was set aside for a decision that has not been made.
 | [0060](0060-a-design-may-bring-its-own-poster.md) | A design may bring its own poster | Accepted |
 | [0061](0061-members-see-how-many-others-are-reading.md) | Members see how many others are reading | Accepted |
 | [0062](0062-an-owner-sees-how-each-part-was-read.md) | An owner sees how each part was read | Accepted |
+| [0063](0063-an-agent-sends-its-pictures-as-files.md) | An agent sends its pictures as files, not as text | Accepted |
 
 ## Format
 

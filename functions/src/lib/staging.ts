@@ -33,6 +33,7 @@ import { MAX_MEDIA_FILE_BYTES, MAX_VERSION_BYTES, STAGING_TTL_MS } from "../conf
 import { eachBounded } from "./bounded";
 import { isLeftOut, MAX_PATH_BYTES, safeBundleRelPath } from "./bundle";
 import { blobKey } from "./storage";
+import { frozenWrite, isDocEditor, type DocAclData } from "./acl";
 import type { DocId } from "./address";
 import type { ListedFile } from "./hash";
 
@@ -134,6 +135,20 @@ export function checkSessionRequest(body: Record<string, unknown>): { path: stri
   const sha256 = body.sha256 === undefined ? null : body.sha256;
   if (sha256 !== null && (typeof sha256 !== "string" || !/^[0-9a-f]{64}$/.test(sha256))) return { error: "sha256 must be 64 lowercase hex digits" };
   return { path, size, sha256 };
+}
+
+/**
+ * Why a caller who can read a document may not send it files, or null when
+ * they may: `POST /media` and `open_uploads` ask here, each saying it in its
+ * own words, so the two never differ on who may.
+ */
+export function stagingRefusal(
+  data: DocAclData,
+  caller: { uid: string; emailLower: string },
+  now: number,
+): "not-editor" | NonNullable<ReturnType<typeof frozenWrite>> | null {
+  if (!isDocEditor(data, caller.uid, caller.emailLower)) return "not-editor";
+  return frozenWrite(data, now);
 }
 
 /**

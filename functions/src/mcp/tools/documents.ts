@@ -26,7 +26,8 @@ import {
 } from "../../lib/acl";
 import { readBinding } from "../../lib/design/apply";
 import { filedIn, listedIn } from "../../lib/audience";
-import { extractBundle, type BundleEntry, type ExtractedBundle } from "../../lib/bundle";
+import { extractBundle, type ExtractedBundle } from "../../lib/bundle";
+import type { NextFile } from "../../lib/blobs";
 import { AGENT_PICTURE_BYTES, decodeAgentFiles, PICTURE_EXTENSIONS, pictureType, TEXT_EXTENSIONS, type PageSlots } from "../../lib/files";
 import { BAD_DOC_ID, isValidDocId, kindOf, resolveFolderTarget, slugify, SPACE_NAME } from "../../lib/folders";
 import { forkDocument, lineageFor } from "../../lib/fork";
@@ -72,14 +73,16 @@ import {
   designChoice,
 } from "./shared";
 import type { ToolDefinition } from "./shared";
+import { namedUploads, UPLOADS_SCHEMA } from "./uploads";
 
 const FILES_SCHEMA = {
   type: "array",
   description:
     "Files beside the page, at the relative paths it references them by: every picture, stylesheet, script and font it uses, never inlined in it as data: or base64. " +
     "Text files (css, js, mjs, json, svg, vtt, txt, csv, md, html, xml) go as text, as you would write them inline. " +
-    "Binary files (png, jpg, gif, webp, avif, ico, fonts, pdf, audio, video) go as base64, without a data: prefix. " +
-    "Up to 10 MB in all; anything larger, or of another type, is a folder for bikeshed publish.",
+    "A small binary (an icon, a font, a pdf) goes as base64, without a data: prefix. " +
+    "A picture, video or audio you have as a file goes through open_uploads instead, at full size: never shrink one to write it out here. " +
+    "Up to 10 MB in all; anything else is a folder for bikeshed publish.",
   items: {
     type: "object",
     required: ["path", "content"],
@@ -572,6 +575,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
             "Bikeshed compiles it and writes its page; the result's `checks` are what its checks found, to fix and publish again.",
         },
         files: FILES_SCHEMA,
+        uploads: UPLOADS_SCHEMA,
         folder: {
           type: "string",
           description: "Destination folder id. Filing shares it with the folder's people, so ask first unless your person named the folder. Omitted, it goes to your root, where only you can read it.",
@@ -600,6 +604,9 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
       if (wantedId && !isValidDocId(wantedId)) throw new Error(BAD_DOC_ID);
       if (args.template !== undefined) {
         if (args.kind !== undefined || args.format === "design") throw new Error("a document made from a template is a document: leave kind and format out");
+        if (args.uploads !== undefined && !(Array.isArray(args.uploads) && args.uploads.length === 0)) {
+          throw new Error("a document made from a template takes no uploads in the same call: make it first, then open_uploads with its id and name them in update_document");
+        }
         const note = versionNote(args.note);
         if (typeof note === "object") throw new Error(note.error);
         // The template decides where its page is, so no path is held back here; useTemplate keeps a sent page out.
@@ -655,6 +662,8 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
       if ("status" in dressed) throw new Error(dressed.error);
       // A template whose AGENTS.md lacks its tagged parts is made, and told (§26).
       const warnings = asTemplate ? templateAgentsWarnings(compiled.files, { kind: "template", agentsTagged: true }) : [];
+      // Read last, because each is read whole to hash it.
+      const uploads = await namedUploads(ctx, null, args.uploads, extracted.files);
       const published = await publishNewDocument({
         db: ctx.db,
         actor: ctx.actor,
@@ -663,6 +672,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
         compiled: dressed.compiled,
         copies: dressed.copies,
         binding: dressed.binding,
+        ...uploads.staged,
         ...(asTemplate ? { kind: "template" as const } : {}),
         title,
         folderId: target.id,
@@ -675,6 +685,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
       return withReaderAddress(
         {
           ...published,
+          ...uploads.uploaded,
           ...(dressed.binding ? { design: dressed.binding } : {}),
           ...(dressed.passedOver ? { designPassedOver: dressed.passedOver } : {}),
           ...(dressed.missing ? { designMissing: dressed.missing } : {}),
@@ -785,7 +796,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
     name: "update_document",
     description:
       "Publish a new version of an existing document. Identical content is a no-op, so this is safe to retry. " +
-      "Send `content` to replace the page, `files` to replace or add files beside it at their paths, or both. " +
+      "Send `content` to replace the page, `files` or `uploads` to replace or add files beside it at their paths, or any of them together. " +
       UPDATE_CONVENTION_SHORT + " " +
       FILES_CONVENTION_SHORT + " " +
       PORTABLE_CONVENTION_SHORT + " " +
@@ -802,9 +813,10 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
         id: { type: "string" },
         content: {
           type: "string",
-          description: 'The page\'s new source, revised from what get_document returns with as: "source", never its Markdown reading; for a design system, its DESIGN.md. Optional when files are sent.',
+          description: 'The page\'s new source, revised from what get_document returns with as: "source", never its Markdown reading; for a design system, its DESIGN.md. Optional when files or uploads are sent.',
         },
         files: FILES_SCHEMA,
+        uploads: UPLOADS_SCHEMA,
         name: {
           type: "string",
           description:
@@ -820,7 +832,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
           type: "string",
           description:
             "Restyle instead: a design system's id to put this document in, or \"none\" to take a Markdown document's design off. " +
-            "Sent alone, without content or files: a new version with only its design changed. It waits for the review: refused while any thread is open or suggestion undecided.",
+            "Sent alone, without content, files or uploads: a new version with only its design changed. It waits for the review: refused while any thread is open or suggestion undecided.",
         },
         k: {
           type: "string",
@@ -840,9 +852,10 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
       refuseIfFrozen(data);
       if (isUnpublished(data)) throw new Error(UNPUBLISHED_WRITE);
       const content = args.content === undefined ? null : String(args.content);
-      const sendsFiles = Array.isArray(args.files) && args.files.length > 0;
+      const sendsUploads = args.uploads !== undefined && !(Array.isArray(args.uploads) && args.uploads.length === 0);
+      const sendsFiles = sendsUploads || (Array.isArray(args.files) && args.files.length > 0);
       if (args.design !== undefined) {
-        if (content !== null || sendsFiles) throw new Error("a restyle changes only the design: send design alone, and content or files in an update of their own");
+        if (content !== null || sendsFiles) throw new Error("a restyle changes only the design: send design alone, and content, files or uploads in an update of their own");
         const current = String(data.currentVersion ?? "");
         const from = args.baseVersion === undefined ? current : selectedVersion(args.baseVersion, data.currentVersion);
         if (from !== current) throw new Error(`the document is at ${current} now, not ${from}: read it again, then restyle`);
@@ -862,7 +875,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
         if ("error" in restyled) throw new Error(restyled.error);
         return withReaderAddress(restyled, { id, data });
       }
-      if (content === null && !sendsFiles) throw new Error("send content, files, or both");
+      if (content === null && !sendsFiles) throw new Error("send content, files, uploads, or any of them together");
       if (content !== null && !content.trim()) throw new Error("content is empty");
       // A picture, a film or a font read as text has NUL bytes, and no page
       // does. Up to 0.23.0, bikeshed sent any file but a .zip here as the
@@ -933,14 +946,16 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
 
       const sent = decodeAgentFiles(args.files, slots);
       if ("error" in sent) throw new Error(sent.error);
-      let input: { extracted: ExtractedBundle } | { overlay: { files: BundleEntry[] } };
+      const uploads = await namedUploads(ctx, id, args.uploads, sent.files);
+      let input: { extracted: ExtractedBundle } | { overlay: { files: NextFile[] } };
       if (beside) {
         input = { overlay: { files: [{ rel: beside, data: Buffer.from(content ?? "", "utf8") }] } };
       } else if (sendsFiles) {
         // The page, when sent, and the files, each at its path; every other
         // file is carried as it is (SPEC §19).
         const pageFile = content === null ? [] : [{ rel: pagePath(slots), data: Buffer.from(content, "utf8") }];
-        input = { overlay: { files: [...pageFile, ...sent.files] } };
+        const listed = uploads.files.map((f) => ({ rel: f.rel, size: f.size, sha256: f.sha256 }));
+        input = { overlay: { files: [...pageFile, ...sent.files, ...listed] } };
       } else {
         const extracted = extractBundle(Buffer.from(content ?? "", "utf8"), filename, MAX_BUNDLE_BYTES);
         if ("error" in extracted) throw new Error(extracted.error);
@@ -954,6 +969,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
         baseVersion,
         title: String(data.title ?? ref.id),
         ...input,
+        ...uploads.staged,
         actor: ctx.actor,
         authorEmail: ctx.caller.emailLower,
         ...(note ? { note } : {}),
@@ -972,7 +988,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
           ).data().count;
       // The id comes from the document, not from the result: an update result is
       // about a version and does not name the document it belongs to.
-      return withReaderAddress({ ...committed, threadsLeftBehind, ...(beside ? { replaced: beside } : {}) }, { id, data });
+      return withReaderAddress({ ...committed, ...uploads.uploaded, threadsLeftBehind, ...(beside ? { replaced: beside } : {}) }, { id, data });
     },
   },
 

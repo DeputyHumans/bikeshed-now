@@ -45,6 +45,8 @@ Deliberately not implemented: server-sent events (no tool here streams), session
 
 **2026-12-18** — forty, with `get_engagement`. A document's owner can ask how each part of it was read (ADR 0062), so the agent that wrote it can revise where readers stalled. It reads through the same report the owner's panel does and answers only the owner, by the same gate. A section's heat grid comes back as words, because a hundred grids of 64 numbers would cost the agent's context and tell it nothing it can act on. Nothing above moved.
 
+**2026-12-21** — forty-one, with `open_uploads`, and an optional `uploads` on `publish_document` and `update_document` (ADR 0063). A picture in a tool call is base64 the model writes, so agents shrank photographs to fit. The bytes do not pass through this endpoint: it hands out an address and is told an id. `mcp` now runs for up to 300 s, as `createDoc` does, because a publish may hash what was uploaded. No streaming, no session, no dependency; nothing above moved.
+
 ## What would change this
 
 Two things, either one sufficient. If the SDK drops the `zod` peer or ships a server-only entry point without it, the argument disappears and adopting it is the better default. If this endpoint ever needs streaming, sessions or sampling, the hand-written surface stops being small and the SDK's cost becomes worth paying.

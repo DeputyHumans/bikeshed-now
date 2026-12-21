@@ -3,7 +3,7 @@
 
 import { onRequest } from "firebase-functions/v2/https";
 import { noStore } from "../lib/http";
-import { MAILING, PLAIN, READS_PAGES } from "./runtime";
+import { MAILING, MINTING, PLAIN, READS_PAGES } from "./runtime";
 
 // ---------------------------------------------------------------------------
 // Agent surface
@@ -15,8 +15,11 @@ import { MAILING, PLAIN, READS_PAGES } from "./runtime";
  * `cors: true` because a browser-hosted MCP client is a real deployment shape;
  * the credential is a Bearer token, never the session cookie, so there is no
  * cross-site request forgery surface to widen by allowing it.
+ *
+ * `MINTING`, as `createDoc` has, because a publish may name uploads
+ * (`open_uploads`), and each is read once to hash it (SPEC §24).
  */
-export const mcp = onRequest({ ...MAILING, ...READS_PAGES, cors: true }, async (req, res) => {
+export const mcp = onRequest({ ...MAILING, ...MINTING, ...READS_PAGES, cors: true }, async (req, res) => {
   // Before anything can answer: a GET's 405 and every 401 would otherwise
   // inherit Hosting's default max-age=600.
   noStore(res);

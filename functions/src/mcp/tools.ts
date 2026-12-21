@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// The forty MCP tools, gathered in the order tools/list gives them (SPEC §19).
+// The forty-one MCP tools, gathered in the order tools/list gives them (SPEC §19).
 
 /**
  * Chosen to close a loop, not to expose a surface.
@@ -41,6 +41,10 @@
  * part, so the agent that wrote it can be asked to revise where readers left
  * or stalled. It is the owner's alone, as the panel is (ADR 0062).
  *
+ * `open_uploads` is how an agent sends a picture it has as a file. Base64 in a
+ * tool call is written by the model, so photographs were shrunk to fit it
+ * (ADR 0063).
+ *
  * Management tools share the HTTP implementation and enforce the same owner
  * and editor checks. Folder deletion reparents contents; documents remain.
  */
@@ -48,6 +52,7 @@
 import { MANAGEMENT_TOOLS } from "./management";
 import { isDocEditor } from "../lib/acl";
 import { DOCUMENT_TOOLS } from "./tools/documents";
+import { UPLOAD_TOOLS } from "./tools/uploads";
 import { SUGGESTION_TOOLS } from "./tools/suggestions";
 import { FOLDER_TOOLS } from "./tools/folders";
 import { FEEDBACK_TOOLS } from "./tools/feedback";
@@ -61,6 +66,7 @@ export type { ToolContext, ToolDefinition } from "./tools/shared";
 export const TOOLS: ToolDefinition[] = [
   ...MANAGEMENT_TOOLS,
   ...DOCUMENT_TOOLS,
+  ...UPLOAD_TOOLS,
   ...SUGGESTION_TOOLS,
   ...FOLDER_TOOLS,
   ...FEEDBACK_TOOLS,
@@ -73,7 +79,7 @@ export function toolByName(name: string): ToolDefinition | undefined {
   return TOOLS.find((t) => t.name === name);
 }
 
-/** Exported for the wiring test: the surface is forty tools, not "some tools". */
+/** Exported for the wiring test: the surface is forty-one tools, not "some tools". */
 export const TOOL_NAMES = TOOLS.map((t) => t.name);
 
 void isDocEditor;

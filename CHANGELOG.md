@@ -8,6 +8,20 @@ Notable changes, newest first. This project follows [semantic versioning](https:
 
 A Markdown renderer bump is **not** breaking, but it is a migration: the rendered bytes are part of the content hash, so every Markdown document's next save mints a new version. `docs/operations/overview.md` says how to plan one.
 
+## Unreleased
+
+### Added
+
+- **An agent sends pictures, video and audio as files, at full size.** Over MCP a picture could only go as base64 the model wrote out itself, so agents shrank photographs to fit, published them in batches and checked each one for a slip. The new `open_uploads` tool gives an address for each file, up to 20 a call and 200 MB each. The agent's shell sends the file there, and `publish_document` or `update_document` names them all in `uploads`, in one version, answering with each one's size and SHA-256. An agent whose network cannot reach the address is told which one to have allowed, or how to leave the pictures for its person to drop on the document ([ADR 0063](docs/architecture/adr/0063-an-agent-sends-its-pictures-as-files.md)).
+
+### Changed
+
+- **`/mcp` may run for up to 300 seconds,** as publishing over HTTP does, because a publish there may now read large uploads to hash them.
+
+### Fixed
+
+- **A design system's new version can bring a graphic through an upload session.** A graphic its `effects.css` names was looked for among the design's stored files before the upload had been stored there, so the update failed.
+
 ## 0.62.0 — 2026-12-18
 
 ### Added

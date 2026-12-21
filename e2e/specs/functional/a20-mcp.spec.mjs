@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// A20 MCP: the forty tools each succeeding and refused, JSON-RPC errors, the 401 challenge, client headers, the link key, 2026-07-28 and the skills (SPEC §19).
+// A20 MCP: the forty-one tools each succeeding and refused, JSON-RPC errors, the 401 challenge, client headers, the link key, 2026-07-28 and the skills (SPEC §19).
 
 /**
  * Catalogue A20.1–A20.6, A20.8–A20.9. The CLI's A20.7 is another unit's.
  *
- *   A20.1          tools/list is SPEC §19's forty, and initialize says so
+ *   A20.1          tools/list is SPEC §19's forty-one, and initialize says so
  *   A20.2.<tool>   one case per tool: what it does when it works, and each
  *                  way it is refused, with the server's exact words. The
  *                  plan's particulars live in their tool's case: idTaken
@@ -68,7 +68,7 @@ const SPEC_TOOLS = Object.freeze([
   "get_document_access", "set_document_access", "get_folder_access", "set_folder_access",
   "set_document_visibility", "set_folder_visibility", "rename_folder", "move_folder", "delete_folder",
   "trash_document", "restore_from_trash", "list_trash",
-  "list_documents", "list_versions", "get_document", "publish_document", "fork_document", "get_lineage", "update_document", "commit_draft",
+  "list_documents", "list_versions", "get_document", "publish_document", "fork_document", "get_lineage", "update_document", "open_uploads", "commit_draft",
   "suggest_edit", "revise_suggestion", "withdraw_suggestion", "accept_suggestion", "reject_suggestion", "list_folders",
   "get_folder", "create_folder", "move_document", "rename_document", "get_comments", "get_changes", "add_comment",
   "reply_to_comment", "resolve_thread", "reopen_thread", "list_templates", "set_folder_design", "get_account", "get_engagement",
@@ -170,8 +170,9 @@ const REQUIRED_ARGS = Object.freeze({
   set_folder_design: ["folder", "design"],
   get_account: [],
   get_engagement: ["id"],
+  open_uploads: ["files"],
 });
-const EXTRA_KEY_TOOLS = ["fork_document", "get_lineage", "revise_suggestion", "withdraw_suggestion"];
+const EXTRA_KEY_TOOLS = ["open_uploads", "fork_document", "get_lineage", "revise_suggestion", "withdraw_suggestion"];
 
 /**
  * Nine of the tools SPEC §19 says take an optional `k`, each probed here for
@@ -373,7 +374,7 @@ async function threadOf(who, docId, threadId, o = {}) {
 
 // --- A20.1 ---------------------------------------------------------------------------------
 
-scenario("A20.1 tools/list names exactly SPEC §19's forty tools, each described with an object schema that declares its required arguments; initialize answers protocol 2025-06-18, tools.listChanged false and the tree's version", {
+scenario("A20.1 tools/list names exactly SPEC §19's forty-one tools, each described with an object schema that declares its required arguments; initialize answers protocol 2025-06-18, tools.listChanged false and the tree's version", {
   tiers: BOTH,
   inconclusiveOnStackTimeout: true,
   timeoutMs: 240_000,
@@ -389,8 +390,8 @@ scenario("A20.1 tools/list names exactly SPEC §19's forty tools, each described
   const tools = await o.mcp.listTools();
   const names = tools.map((t) => t.name);
   ctx.step(`tools/list: ${names.join(", ")}`);
-  assert.equal(names.length, 40, `exactly 40 tools: ${names.join(", ")}`);
-  assert.equal(new Set(names).size, 40, "the names are unique");
+  assert.equal(names.length, 41, `exactly 41 tools: ${names.join(", ")}`);
+  assert.equal(new Set(names).size, 41, "the names are unique");
   assert.deepEqual([...names].sort(), [...SPEC_TOOLS].sort(), "the tool set is SPEC §19's table");
   const bad = [];
   for (const t of tools) {
@@ -1269,6 +1270,52 @@ scenario("A20.2.reopen_thread opens a resolved thread again with one Reopened. n
 
 /** On production the guard refuses an act or comment tool that names no run document. */
 const guardedWithoutId = (name) => target.kind !== "local" && (ACT_TOOLS.has(name) || COMMENT_TOOLS.has(name));
+
+scenario("A20.2.open_uploads sends pictures as files: an upload for a document and one for a new document are each named in one publish, stored byte for byte with their hashes in the result; an upload made for another document, an SVG, a viewer and a stranger are refused and mint nothing", {
+  // The emulator finishes a session at its first PUT, and proves neither the length Storage enforces nor its address (ADR 0038, 0063).
+  tiers: ["local"],
+  inconclusiveOnStackTimeout: true,
+  timeoutMs: 420_000,
+}, async (ctx) => {
+  const [o, v, x] = await crew(ctx, ["owner", "viewer", "stranger"]);
+  const d = await publishDoc(o, "uploads");
+  await shareAs(o, d.id, v, "viewer");
+  const photo = (n) => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0, n]), randomBytes(4096)]);
+  const sha = (b) => createHash("sha256").update(b).digest("hex");
+  /** Open an upload for each of `{path: bytes}` and send its bytes, as an agent's shell does. */
+  const send = async (files, id) => {
+    const r = await ok(o, "open_uploads", { files: Object.entries(files).map(([path, b]) => ({ path, size: b.length })), ...(id ? { id } : {}) });
+    for (const u of r.uploads) {
+      const put = await fetch(u.uploadUrl, { method: "PUT", body: files[u.path], signal: AbortSignal.timeout(CALL_MS) });
+      precondition(put.ok, `PUT ${u.path}: ${put.status}`);
+    }
+    return r.uploads.map((u) => u.upload);
+  };
+
+  ctx.step("two photographs and a new page, one version");
+  const files = { "img/a.jpg": photo(1), "img/b.jpg": photo(2) };
+  const uploads = await send(files, d.id);
+  const r = await ok(o, "update_document", { id: d.id, content: page(`${d.title} two`), uploads, baseVersion: "v1" });
+  assert.equal(r.versionId, "v2", "one version for all of it");
+  assert.deepEqual(r.uploaded, Object.entries(files).map(([path, b]) => ({ path, size: b.length, sha256: sha(b) })), "the result says what arrived");
+  const v2 = await readDoc(target, `docs/${d.id}/versions/v2`);
+  assert.deepEqual(v2?.files.map((f, i) => [f, v2.hashes[i]]).filter(([f]) => f.endsWith(".jpg")), Object.entries(files).map(([path, b]) => [path, sha(b)]), "the version holds them");
+
+  ctx.step("a new document with its photograph");
+  const fresh = await send({ "team.jpg": files["img/a.jpg"] });
+  const made = await publishMcp(o.mcp, { title: `A20 uploads new ${tag()}`, content: page("A20 uploads new"), format: "html", id: docIdFor(target, "a20-uploads-new"), uploads: fresh });
+  assert.equal(made.isError, false, `publish_document with uploads: ${made.text.slice(0, 300)}`);
+  assert.deepEqual(made.json.uploaded?.map((u) => u.path), ["team.jpg"], "in its first version");
+
+  ctx.step("refused: made for another document, an SVG, a viewer, a stranger; still v2");
+  await refused(o, "update_document", { id: d.id, uploads: fresh }, `that upload was made for another document (upload ${fresh[0]})`, "an upload for a new document");
+  const svg = await callAs(o, "open_uploads", { files: [{ path: "logo.svg", size: 10 }] });
+  assert.ok(svg.isError && svg.text.startsWith("logo.svg: only pictures, films and recordings"), `an SVG: ${svg.text.slice(0, 200)}`);
+  const one = [{ path: "c.jpg", size: 10 }];
+  await refused(v, "open_uploads", { id: d.id, files: one }, "only the document's editors can change its files", "viewer open_uploads");
+  await refused(x, "open_uploads", { id: d.id, files: one }, ABSENT(d.id), "stranger open_uploads");
+  assert.equal((await record(d.id))?.currentVersion, "v2", "no refusal moved the current version");
+});
 
 scenario("A20.3 a missing or empty required argument is a tool error naming exactly the missing ones, for every tool that requires any; an unknown tool and an unknown method are -32601, a message without a method -32600, a non-JSON body -32700; a notification is 202 and a batch answers its requests in order", {
   tiers: BOTH,

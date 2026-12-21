@@ -68,8 +68,8 @@
       <thead><tr><th scope="col">Where you work</th><th scope="col">What to do</th></tr></thead>
       <tbody>
         <tr><td><strong>Claude on the web or desktop, paid plan</strong></td><td>In <a href="/account">Account</a>, choose <strong>Download the Bikeshed plugin</strong>. In Claude, go to Customize > Plugins > Add > Upload plugin. For a newer version, download and upload it again.</td></tr>
-        <tr><td><strong>Or, to have it update itself, on bikeshed.now only</strong></td><td>In Claude, go to Customize > Plugins > Add > Add marketplace, enter <code>DeputyHumans/bikeshed-now</code>, choose <strong>Sync</strong>, then <strong>Add</strong> beside Bikeshed. This one keeps itself up to date.</td></tr>
-        <tr><td><strong>Claude’s Free plan</strong></td><td>It has no plugins, so download each skill from <a href="/account">Account</a> and add it under Customize > Skills. You get the same instructions.</td></tr>
+        <tr><td><strong>Or, to have it update itself, on bikeshed.now only</strong></td><td>In Claude, go to Customize > Plugins > Add > Add marketplace, enter <code>DeputyHumans/bikeshed-now</code>, choose <strong>Sync</strong>, then <strong>Add</strong> beside Bikeshed.</td></tr>
+        <tr><td><strong>Claude’s Free plan</strong></td><td>It has no plugins, so download each skill from <a href="/account">Account</a> and add it under Customize > Skills.</td></tr>
         <tr><td><strong>Claude Code 2.1.331 or later</strong></td><td>Nothing. It loads them from Bikeshed once it is connected.</td></tr>
         <tr><td><strong>An older Claude Code</strong></td><td>In your project, run <code>npx -y bikeshed-now skills install .claude/skills --origin &lt;this site’s address&gt;</code></td></tr>
         <tr><td><strong>Or an older Claude Code, on bikeshed.now only</strong></td><td>Run <code>claude plugin marketplace add DeputyHumans/bikeshed-now</code>, then <code>claude plugin install bikeshed@bikeshed</code></td></tr>
@@ -117,7 +117,7 @@
   <ol class="steps" role="list">
     <li>In the&nbsp;<strong>⋮</strong>&nbsp;menu, choose <strong>Settings</strong>, then <strong>Instructions for agents…</strong></li>
     <li>Choose <strong>Add instructions for agents</strong>, or <strong>Edit</strong> if there are some.</li>
-    <li>Write the rules. A few lines are enough.</li>
+    <li>Write the rules.</li>
     <li>Choose <strong>Save</strong>. Agents read them before they change anything.</li>
   </ol>
   <ul class="knowing">
@@ -143,6 +143,7 @@
       </tbody>
     </table>
   </div>
+  <p>An agent can add your pictures at full size. If its upload is blocked, ask whoever manages your agent app, or drop them on the open document yourself.</p>
   <p>What an agent moves to the Trash is deleted after 30 days, like anything else there, so <a href="/d/docs-sharing#trash">restore it</a> before then. Sharing with somebody new emails them an invitation, whoever does it. Agents are told to ask you before they file a document where others can read it.</p>
 </div>
 

@@ -4,7 +4,7 @@
 import { onRequest, type Request } from "firebase-functions/v2/https";
 import { MAX_BUNDLE_BYTES, MAX_BUNDLE_FILES, MAX_MEDIA_FILE_BYTES, UPLOAD_CHUNK_BYTES, isEmulated } from "../config";
 import { resourceOrigin } from "../oauth/metadata";
-import { checkSessionRequest, openSession, readPublishLists, readStaged, type StagedFile, type StagingBucket } from "../lib/staging";
+import { checkSessionRequest, openSession, readPublishLists, readStaged, stagingRefusal, type StagedFile, type StagingBucket } from "../lib/staging";
 import { blobKey } from "../lib/storage";
 import { PublishRefusal } from "../lib/publish";
 import type { ListedFile } from "../lib/hash";
@@ -699,14 +699,14 @@ async function openMediaSession(req: Request, res: import("express").Response, c
     }
     docId = found.id;
     const docRef = found.ref;
-    if (!isDocEditor(data, caller.uid, caller.emailLower)) {
+    const refused = stagingRefusal(data, caller, Date.now());
+    if (refused === "not-editor") {
       const proof = await linkProofFor(docRef, data, caller, typeof body.k === "string" ? body.k : null);
       res.status(refusal(data, caller, proof)).end();
       return;
     }
-    const frozen = frozenWrite(data, Date.now());
-    if (frozen) {
-      res.status(409).json(frozen);
+    if (refused) {
+      res.status(409).json(refused);
       return;
     }
     if (checked.sha256) {

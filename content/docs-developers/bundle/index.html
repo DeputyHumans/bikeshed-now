@@ -139,7 +139,8 @@ $ bikeshed changes storage-migration --since last --wait</code></pre>
         <tr><td><code>.md</code></td><td>Drawn as a page on the server. Tables, task lists and GitHub alerts work; Mermaid, maths and footnotes show as typed.</td></tr>
         <tr><td><code>.html</code></td><td>Stored as written.</td></tr>
         <tr><td>A folder or a <code>.zip</code></td><td><code>index.html</code> or <code>index.md</code> at the root, the rest by relative path. Dotfiles, node_modules and symbolic links are left out.</td></tr>
-        <tr><td><code>files</code> over MCP</td><td>The same, up to 10 MB a call. Text as text, pictures and fonts as base64.</td></tr>
+        <tr><td><code>files</code> over MCP</td><td>The same, up to 10 MB a call. Text as text, small binaries as base64.</td></tr>
+        <tr><td><code>uploads</code> over MCP</td><td>Pictures, video and audio at full size, up to 200 MB each. <code>open_uploads</code> gives an address for each, and the agent’s shell sends the file there.</td></tr>
         <tr><td><code>AGENTS.md</code></td><td>Instructions for agents, handed to each one first and never shown as the page.</td></tr>
         <tr><td><code>DESIGN.md</code></td><td>A <a href="/d/docs-design-systems">design system</a>.</td></tr>
       </tbody>

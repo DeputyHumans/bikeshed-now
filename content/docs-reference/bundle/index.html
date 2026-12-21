@@ -38,7 +38,7 @@
 
 <div class="chapter" id="tools">
   <h2>MCP tools</h2>
-  <p class="answer">There are 40, at <code>/mcp</code> over streamable HTTP and JSON-RPC 2.0. There is no session: every request carries its own credential. The discovery document is <code>/.well-known/mcp.json</code>.</p>
+  <p class="answer">There are 41, at <code>/mcp</code> over streamable HTTP and JSON-RPC 2.0. There is no session: every request carries its own credential. The discovery document is <code>/.well-known/mcp.json</code>.</p>
 
   <h3 id="tools-read">Read</h3>
   <div class="table">
@@ -62,8 +62,9 @@
     <table>
       <thead><tr><th scope="col">Tool</th><th scope="col">What it does</th></tr></thead>
       <tbody>
-        <tr><td><code>publish_document</code></td><td>Make a document from <code>content</code> and <code>files</code>. Says whether the id was taken, where it is filed and who can read it there.</td></tr>
+        <tr><td><code>publish_document</code></td><td>Make a document from <code>content</code>, with <code>files</code> and <code>uploads</code> beside it. Says whether the id was taken, where it is filed and who can read it there.</td></tr>
         <tr><td><code>update_document</code></td><td>Publish a new version, keeping every file you don’t send. Refused when <code>baseVersion</code> is no longer current, while a suggestion waits or while somebody is editing.</td></tr>
+        <tr><td><code>open_uploads</code></td><td>Send pictures, video and audio as files, at full size: up to 20 a call, 200 MB each. Send each to the address it returns, then name its id in <code>uploads</code> when you publish or update.</td></tr>
         <tr><td><code>commit_draft</code></td><td>Publish the draft as the next version, as <strong>Save as new version</strong> does</td></tr>
         <tr><td><code>fork_document</code></td><td>Copy a document you can read into a new private one</td></tr>
         <tr><td><code>rename_document</code></td><td>Change the title. The address stays.</td></tr>

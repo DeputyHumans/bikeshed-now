@@ -44,6 +44,7 @@ const NEED_NOT = {
   set_folder_design: "a folder's default, which changes no item", rename_document: "a title",
   get_comments: "reads", get_changes: "reads", resolve_thread: "closes a thread", reopen_thread: "reopens a thread",
   get_account: "reads the account, and no item",
+  open_uploads: "opens uploads and changes no item; the publish that names them states it",
   get_engagement: "reads how a document was read, and changes nothing",
 };
 

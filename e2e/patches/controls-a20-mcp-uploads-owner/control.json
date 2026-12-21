@@ -1,0 +1,13 @@
+{
+  "oracle": "A20.2.open_uploads sends pictures as files: an upload for a document and one for a new document are each named in one publish, stored byte for byte with their hashes in the result; an upload made for another document, an SVG, a viewer and a stranger are refused and mint nothing",
+  "what": "a viewer opens an upload for a document they may only read",
+  "target": {
+    "spec": "e2e/specs/functional/a20-mcp.spec.mjs",
+    "case": "A20.2.open_uploads sends pictures as files: an upload for a document and one for a new document are each named in one publish, stored byte for byte with their hashes in the result; an upload made for another document, an SVG, a viewer and a stranger are refused and mint nothing",
+    "suite": "functional"
+  },
+  "stack": [],
+  "expect": {
+    "message": "viewer open_uploads"
+  }
+}

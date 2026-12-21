@@ -72,7 +72,7 @@ test("every 2026-07-28 result is complete and says who answered; the cacheable s
     if (cacheable) assert.deepEqual([result.ttlMs, result.cacheScope], [300000, "public"], `${method} cache fields`);
     else assert.equal("ttlMs" in result || "cacheScope" in result, false, `${method} is not cacheable`);
   }
-  assert.equal((await w.call(...modern("tools/list"))).body.result.tools.length, 40, "the same tools as 2025-06-18");
+  assert.equal((await w.call(...modern("tools/list"))).body.result.tools.length, 41, "the same tools as 2025-06-18");
 });
 
 test("a modern request whose standard headers are missing or disagree is refused with 400 and -32020, never cached", async () => {

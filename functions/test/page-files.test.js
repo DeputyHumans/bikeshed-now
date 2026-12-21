@@ -240,7 +240,7 @@ test("an agent's files are refused in words it can act on", () => {
   assert.match(refused([{ path: ".env", content: "KEY=1" }]), /left out of a folder/);
   assert.match(refused([{ path: "../x.css", content: "" }]), /not a usable path/);
   assert.match(refused([{ path: `${"a".repeat(260)}.css`, content: "" }]), /longer than 256 bytes/);
-  assert.match(refused([{ path: "big.css", content: "x".repeat(11 * 1024 * 1024) }]), /more than 10 MB/);
+  assert.match(refused([{ path: "big.css", content: "x".repeat(11 * 1024 * 1024) }]), /more than 10 MB; send pictures, video and audio through open_uploads/);
 
   const ok = decodeAgentFiles([
     { path: "style.css", content: "body{color:red}" },
@@ -270,7 +270,7 @@ test("update_document with files alone replaces or adds them and keeps the rest,
   assert.equal(w.bytesOf("v2", "index.html"), PAGE, "the page is carried");
   assert.equal(w.bytesOf("v2", "img/chart.png"), "png-one");
 
-  await assert.rejects(w.call("update_document", OWNER, { id: "d" }), /send content, files, or both/);
+  await assert.rejects(w.call("update_document", OWNER, { id: "d" }), /send content, files, uploads, or any of them together/);
 });
 
 test("update_document's content named after a file beside the page replaces that file, never the page (SPEC §19)", async () => {

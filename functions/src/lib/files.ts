@@ -91,7 +91,7 @@ export function decodeAgentFiles(input: unknown, page: PageSlots): { files: Bund
   // The size is bounded from the strings, before anything is decoded.
   const declared = input.reduce((n: number, f: unknown) => n + String((f as { content?: unknown })?.content ?? "").length, 0);
   if (declared > Math.ceil(AGENT_FILES_BYTES * 4 / 3) + 4 * input.length) {
-    return { error: `files come to more than ${AGENT_FILES_BYTES / 1024 / 1024} MB; publish a folder with bikeshed publish instead` };
+    return { error: `files come to more than ${AGENT_FILES_BYTES / 1024 / 1024} MB; send pictures, video and audio through open_uploads, or publish the folder with bikeshed publish` };
   }
   const reserved = new Set([page.sourceEntry ?? page.entry, ...(page.format === "markdown" ? [page.entry] : [])]);
   const seen = new Set<string>();
@@ -131,7 +131,7 @@ export function decodeAgentFiles(input: unknown, page: PageSlots): { files: Bund
       data = Buffer.from(f.content, "utf8");
     }
     total += data.length;
-    if (total > AGENT_FILES_BYTES) return { error: `files come to more than ${AGENT_FILES_BYTES / 1024 / 1024} MB; publish a folder with bikeshed publish instead` };
+    if (total > AGENT_FILES_BYTES) return { error: `files come to more than ${AGENT_FILES_BYTES / 1024 / 1024} MB; send pictures, video and audio through open_uploads, or publish the folder with bikeshed publish` };
     files.push({ rel: path, data });
   }
   return { files };
