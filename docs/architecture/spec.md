@@ -2222,7 +2222,7 @@ A staged object is not deleted when it is published, so a lost acknowledgement r
 | A version | 500 MB in all, 2,000 files |
 | A file | 25 MB, or 200 MB for a picture, a film or a recording sent through a session |
 | A request body | 25 MB |
-| Staged uploads named by one publish | 20 |
+| Staged uploads named by one publish | 2,000, as many as a version holds files |
 | A path | 256 bytes of UTF-8 |
 | An agent's `files` | 10 MB decoded |
 | A staged upload | named within a day, or deleted |
