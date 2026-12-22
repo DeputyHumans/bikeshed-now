@@ -183,7 +183,16 @@ describe("the owner's view", () => {
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "v1" } });
     await act(async () => {});
     expect(fetchEngagement).toHaveBeenLastCalledWith("d", { version: "v1", sessions: true });
-    expect(screen.getByText("Nobody has read v1 since reading was measured part by part.")).toBeTruthy();
+    expect(screen.getByText("Nobody else's reading of v1 has been measured yet. Your own visits are left out on purpose, so what you see here is only your readers.")).toBeTruthy();
+  });
+
+  it("tells an owner nobody else has read for that their own visits are left out, and lists no sessions", async () => {
+    fetchEngagement.mockResolvedValue(report({ versions: [], measured: false, sessions: 0, sections: [], sessionList: { items: [], next: null } }));
+    await open();
+    await toEngagement();
+    expect(screen.getByText("Nobody else's reading of this version has been measured yet. Your own visits are left out on purpose, so what you see here is only your readers.")).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Sessions" })).toBeNull();
+    expect(screen.queryByText(/No session is listed/)).toBeNull();
   });
 
   it("says why when it is refused", async () => {

@@ -289,7 +289,10 @@ export function EngagementPanel({ docId, onGo }: { docId: string; onGo: () => vo
       ) : null}
 
       {!r.measured ? (
-        <p className="empty-state">Nobody has read {r.version === r.current ? "this version" : r.version} since reading was measured part by part.</p>
+        // An owner who has just read it must not take this for a fault: their own reading is never measured (ADR 0062).
+        <p className="empty-state">
+          Nobody else's reading of {r.version === r.current ? "this version" : r.version} has been measured yet. Your own visits are left out on purpose, so what you see here is only your readers.
+        </p>
       ) : (
         <>
           <div className="stat-grid">
@@ -360,9 +363,9 @@ export function EngagementPanel({ docId, onGo }: { docId: string; onGo: () => vo
         </>
       )}
 
-      <h3 className="engagement-heading">Sessions</h3>
+      {r.measured ? <h3 className="engagement-heading">Sessions</h3> : null}
       {failed ? <p className="field-error">{failed}</p> : null}
-      <Sessions r={r} items={items} next={next} more={more} onMore={loadMore} />
+      {r.measured ? <Sessions r={r} items={items} next={next} more={more} onMore={loadMore} /> : null}
     </div>
   );
 }

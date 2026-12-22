@@ -51,7 +51,7 @@ export function engagementLines(r, { ref = r.id, more = null } = {}) {
   const lines = [`How ${printable(r.address ?? r.id)} was read: ${which}`];
   if (r.url) lines.push(r.url);
   if (!r.measured) {
-    lines.push("", `Nobody has read ${r.version} since reading was measured part by part.`);
+    lines.push("", `Nobody else's reading of ${r.version} has been measured yet. Your own visits are left out on purpose, so what you see here is only your readers.`);
     if (r.versions.length) lines.push(`Measured: ${r.versions.join(", ")}.`);
     return lines;
   }

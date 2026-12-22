@@ -160,7 +160,7 @@ test("engagement says what the deployment refused, and a version nobody read say
     assert.match(r.stderr, /only the document's owner can see how it was read/);
   });
   const unread = { ...REPORT, version: "v1", measured: false, sessions: 0, sections: [] };
-  assert.deepEqual(engagementLines(unread).slice(2), ["", "Nobody has read v1 since reading was measured part by part.", "Measured: v2, v1."]);
+  assert.deepEqual(engagementLines(unread).slice(2), ["", "Nobody else's reading of v1 has been measured yet. Your own visits are left out on purpose, so what you see here is only your readers.", "Measured: v2, v1."]);
 });
 
 test("engagement --json is the deployment's answer as it came", async () => {
