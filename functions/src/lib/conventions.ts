@@ -101,7 +101,7 @@ export const ASSETS_CONVENTION =
   "Say in its AGENTS.md, a template's in its making part, what each of them is for and how an agent uses it, one line for a file or a folder of like files, " +
   "because whoever applies it sees only its files and what its AGENTS.md says about them. " +
   "A design system's poster.html is its author's own page made in it: before you make anything in that design, read it and the files it uses, and build with its components, scripts and pictures instead of inventing your own. " +
-  "Copy the ones you use beside your page, because a document that wears a design gets only its look. " +
+  "Copy the ones you use beside your page, in a folder named for the design, because a document that wears a design gets only its look. " +
   "In a design you make, keep what its poster uses as files in folders named for what they are, and describe each in its AGENTS.md.";
 
 /** The same in one sentence: publish_document, the MCP instructions, a design's brief and the CLI's help. */

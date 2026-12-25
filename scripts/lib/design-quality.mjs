@@ -627,12 +627,31 @@ export function checkTemplate(source, format) {
   return findings;
 }
 
-/** Each address a page or a stylesheet loads as it opens, as written: its scripts, stylesheets, pictures and frames, and every url(). */
+/** The colours every compiled design defines, so a component may use one with no fallback: `COLOR_ROLES`, functions/src/lib/design/vocabulary.ts. */
+export const SHARED_COLOURS = [
+  "primary", "on-primary", "secondary", "on-secondary", "tertiary", "neutral", "surface", "on-surface",
+  "surface-variant", "on-surface-variant", "outline", "error", "band", "on-band",
+];
+
+/**
+ * The design's own colours a component's file uses with no fallback, each
+ * once. A page keeps the components it copied when it changes design, and the
+ * next design does not define them, so the ground or the words go.
+ */
+export function ownColoursBare(text) {
+  const css = String(text ?? "").replace(/\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->/g, "");
+  const set = new Set([...css.matchAll(/(--color-[a-z0-9-]+)\s*:/g)].map((m) => m[1]));
+  const bare = [...css.matchAll(/var\(\s*(--color-[a-z0-9-]+)\s*\)/g)].map((m) => m[1]);
+  return [...new Set(bare)].filter((n) => !set.has(n) && !SHARED_COLOURS.includes(n.slice("--color-".length))).sort();
+}
+
+/** Each address a page or a stylesheet loads as it opens, as written: its scripts, stylesheets, pictures and frames, every url(), and a file named in a data- attribute for a script to load. */
 function loads(text, kind) {
   const css = [...text.matchAll(/url\(\s*["']?([^"')]+)["']?\s*\)|@import\s+["']([^"']+)["']/gi)].map((m) => m[1] ?? m[2]);
   if (kind === "css") return css;
   const attributes = [...text.matchAll(/<(?:script|img|source|iframe|video|audio|track|embed)\b[^>]*?\s(?:src|poster)\s*=\s*["']([^"']+)["']/gi), ...text.matchAll(/<link\b[^>]*?\shref\s*=\s*["']([^"']+)["']/gi)].map((m) => m[1]);
-  return [...attributes, ...css];
+  const data = [...text.matchAll(/\sdata-[a-z0-9-]+\s*=\s*["']([\w./-]+\.(?:avif|css|gif|jpe?g|js|json|mp[34]|png|svg|webm|webp))["']/gi)].map((m) => m[1]);
+  return [...attributes, ...css, ...data];
 }
 
 /** `address` from a file at `from`, as a path in the bundle; null for a part of the page, data: and the like, and what the compiler writes. */
@@ -647,8 +666,8 @@ function bundlePath(address, from) {
  * every file of its bundle by path, as text or null for one that is not text.
  * It is held to what a template's page is, its stylesheets read with it, and
  * to what makes it worth copying from (D-97): its scripts are files, every
- * file it loads is there, and every component and picture it has is described
- * in AGENTS.md. Its motion answers a reader who asked for less (D-72). The
+ * file it loads is there, every component and picture it has is described in
+ * AGENTS.md, and a component's colours of its own have a fallback. Its motion answers a reader who asked for less (D-72). The
  * design's own Decisions waive what they may, as they do for its tokens.
  */
 export function checkPoster({ design, agents, files }) {
@@ -686,6 +705,12 @@ export function checkPoster({ design, agents, files }) {
   const own = new Set(["poster.html", ...[...seen].filter((p) => p in files), ...Object.keys(files).filter((p) => /^(?:components|assets)\//.test(p))]);
   const silent = [...own].filter((p) => !named(p)).sort();
   if (silent.length) find("D-97", `AGENTS.md says nothing about ${silent.join(", ")}`);
+
+  for (const [path, text] of Object.entries(files)) {
+    if (!/^components\/.+\.(?:css|html)$/.test(path)) continue;
+    const bare = ownColoursBare(text);
+    if (bare.length) find("D-97", `${path} uses ${bare.join(", ")} with no fallback, so a page that copied it loses that colour in another design; write var(${bare[0]}, var(--color-band)), or a fixed colour for ink on a picture`);
+  }
 
   const css = [...sheets, ...[...markup.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)].map((m) => m[1])].join("\n");
   const bouncy = [...new Set(overshoots(css))];

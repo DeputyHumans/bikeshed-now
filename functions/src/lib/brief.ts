@@ -3,7 +3,7 @@
 
 import { AGENTS_RULE } from "./agentsRule";
 import { ASSETS_CONVENTION_SHORT, PORTABLE_CONVENTION_SHORT, UPDATE_CONVENTION_SHORT } from "./conventions";
-import { DESIGN_AWARE_PATH } from "./design/apply";
+import { COMPONENTS_PATH, DESIGN_AWARE_PATH } from "./design/apply";
 import { makingPart } from "./instructions";
 
 /** The CLI a brief names: the latest, so a cached older copy that knows no templates is never the one that runs. */
@@ -40,7 +40,7 @@ export function templateBrief(input: { origin: string; id: string; title: string
 export function designBrief(input: { origin: string; id: string; title: string; description: string | null }): string {
   return [
     `This is a design system, "${input.title}"${input.description ? `: ${input.description}` : "."} What follows is its DESIGN.md.`,
-    `To dress a document in it, publish with design "${input.id}" (publish_document, or \`--design ${input.id}\`), set it on a folder of documents with set_folder_design so everything published there wears it, or, when your person asks, restyle a document with update_document design "${input.id}". A Markdown document always can; an HTML page once it is design-aware, as ${input.origin}${DESIGN_AWARE_PATH} says. A document keeps its look until it is restyled; a restyle waits until its threads are resolved and its suggestions decided, and lays the design's files into it at _design/. ${UPDATE_CONVENTION_SHORT}`,
+    `To dress a document in it, publish with design "${input.id}" (publish_document, or \`--design ${input.id}\`), set it on a folder of documents with set_folder_design so everything published there wears it, or, when your person asks, restyle a document with update_document design "${input.id}". A Markdown document always can; an HTML page once it is design-aware, as ${input.origin}${DESIGN_AWARE_PATH} says. A document keeps its look until it is restyled; a restyle waits until its threads are resolved and its suggestions decided, and lays the design's files into it at _design/. Its components, scripts and pictures stay with the design: to use one, copy its files into the document, as ${input.origin}${COMPONENTS_PATH} says. ${UPDATE_CONVENTION_SHORT}`,
     `To change the design, publish a new version of its DESIGN.md with a note saying what changed. ${PORTABLE_CONVENTION_SHORT} ${ASSETS_CONVENTION_SHORT} Connect from ${input.origin}/llms.txt.`,
     AGENTS_RULE,
   ].join("\n\n");

@@ -12,7 +12,7 @@
 .note-date { margin-top: var(--spacing-lg) !important; font: var(--type-title-md); color: var(--color-primary); }
 .note-title { margin-top: 4px !important; font: var(--type-headline-lg); letter-spacing: var(--tracking-headline-lg); text-wrap: balance; }
 /* The one thing in a box: what to play if there is time for one song */
-.note-first { margin: var(--spacing-md) 0 var(--spacing-lg) !important; padding: 14px 18px 16px; border-radius: var(--radius-sm); background: var(--color-wax); color: var(--color-on-wax); print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.note-first { margin: var(--spacing-md) 0 var(--spacing-lg) !important; padding: 14px 18px 16px; border-radius: var(--radius-sm); background: var(--color-wax, var(--color-band)); color: var(--color-on-wax, var(--color-on-band)); print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 .note-first b { display: block; font: var(--type-title-lg); }
 .note-words { display: grid; grid-template-columns: minmax(0, 1fr) 168px; gap: var(--spacing-md) var(--spacing-lg); align-items: start; }
 .note-words p + p { margin-top: 12px; }

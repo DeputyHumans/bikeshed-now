@@ -369,3 +369,30 @@ test("every text an agent publishes or answers comments by says to watch what it
   assert.equal(says(read("claude-plugin/skills/bs-share/SKILL.md"), WATCH_CONVENTION), false);
   assert.equal(TOOLS.find((t) => t.name === "list_documents").description.includes(WATCH_CONVENTION_SHORT), false);
 });
+
+/** Every text an agent or author is given about designs, templates and their files. */
+const DESIGN_TEXTS = [...ASSETS_IN, ...["components", "design-aware", "design-rules"].flatMap((n) => [`claude-plugin/skills/bs-design/references/${n}.md`, `app/public/skills/bs-design/references/${n}.md`]), "docs/agents/agent-guide.md", "docs/development/authoring-templates.md"];
+/** `get <id> --out <folder>` with nothing said about which file saves the page alone, never a design's files (SPEC §19). */
+const halfFetches = (text) => [...text.matchAll(/bikeshed get [^`\n]*--out <(?:folder|dir)>/g)].map(([c]) => c).filter((c) => !/--all|--file|--source/.test(c));
+/** What said a template runs nothing, before ADR 0064. */
+const BANS = /no scripts, and nothing|remove every script|leaving out their scripts|a template runs nothing|A template keeps none/i;
+
+test("no text says a command fetches a whole design that saves one file, or that a template may hold no script", () => {
+  for (const rel of DESIGN_TEXTS) {
+    assert.deepEqual(halfFetches(read(rel)), [], rel);
+    assert.doesNotMatch(read(rel), BANS, rel);
+  }
+  // Negative controls: the sentences these texts held.
+  assert.equal(halfFetches("or `bikeshed get <design> --out <folder>` for all of it.").length, 1);
+  assert.match("no scripts, and nothing fetched from another site", BANS);
+});
+
+test("whoever builds in a design is sent to the procedure for its components", () => {
+  for (const rel of ["bs-design/SKILL.md", "bs-design/references/design-aware.md", "bs-design/references/design-system.md", "bs-design/references/templates.md", "bs-publish/references/files.md"]) {
+    assert.match(read(`claude-plugin/skills/${rel}`), /\/skills\/bs-design\/references\/components\.md/, rel);
+  }
+  const { designBrief } = require("../lib/lib/brief.js");
+  const { COMPONENTS_PATH } = require("../lib/lib/design/apply.js");
+  assert.ok(designBrief({ origin: "https://b.example", id: "lido", title: "Lido", description: null }).includes(`https://b.example${COMPONENTS_PATH}`));
+  assert.ok(existsSync(join(ROOT, "app/public", COMPONENTS_PATH)), "and it is served there");
+});

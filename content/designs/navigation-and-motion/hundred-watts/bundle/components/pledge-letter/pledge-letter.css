@@ -13,7 +13,7 @@
 .pledge-sign b { font: var(--type-headline-sm); }
 
 /* The meter is green all the way: on a desk red means too loud, and nobody can give too much */
-.meter { --lit: 0; --lights: 30; --on: #49b780; --off: #2c3a37; --level: calc(var(--lit) / var(--lights) * 100%); position: relative; display: grid; grid-template-columns: auto auto; justify-content: space-between; gap: 10px var(--spacing-md); padding: 14px; border-radius: var(--radius-md); background: var(--color-desk); color: var(--color-on-desk); font: var(--type-body-sm); print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.meter { --lit: 0; --lights: 30; --on: #49b780; --off: #2c3a37; --level: calc(var(--lit) / var(--lights) * 100%); position: relative; display: grid; grid-template-columns: auto auto; justify-content: space-between; gap: 10px var(--spacing-md); padding: 14px; border-radius: var(--radius-md); background: var(--color-desk, var(--color-band)); color: var(--color-on-desk, var(--color-on-band)); font: var(--type-body-sm); print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 .meter-lights { --one: calc(100% / var(--lights)); grid-column: 1 / -1; height: 34px; background: linear-gradient(90deg, var(--on) var(--level), var(--off) var(--level)); -webkit-mask: repeating-linear-gradient(90deg, #000 0 calc(var(--one) - 3px), transparent calc(var(--one) - 3px) var(--one)); mask: repeating-linear-gradient(90deg, #000 0 calc(var(--one) - 3px), transparent calc(var(--one) - 3px) var(--one)); }
 .meter p { margin: 0; }
 .meter b { display: block; font: var(--type-title-md); }

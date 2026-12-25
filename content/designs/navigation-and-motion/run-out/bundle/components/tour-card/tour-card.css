@@ -3,7 +3,7 @@
    record. It prints 7 in square with a tab half an inch high above it, cut from one Letter sheet.
    Link _design/design.css before this file. Up to seven nights; the rows share the height between them. */
 
-.tour { --tab: 44px; container: tour / inline-size; position: relative; box-sizing: border-box; max-width: 696px; margin-top: var(--tab); padding: clamp(22px, 5vw, 40px); border-radius: var(--radius-sm); background: var(--color-rose); color: var(--color-on-wax); font: var(--type-body-md); box-shadow: var(--shadow-3); print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.tour { --tab: 44px; container: tour / inline-size; position: relative; box-sizing: border-box; max-width: 696px; margin-top: var(--tab); padding: clamp(22px, 5vw, 40px); border-radius: var(--radius-sm); background: var(--color-rose, var(--color-band)); color: var(--color-on-wax, var(--color-on-band)); font: var(--type-body-md); box-shadow: var(--shadow-3); print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 .tour::before { content: ""; position: absolute; left: 5%; bottom: calc(100% - 1px); width: min(max(62%, 246px), 330px); height: var(--tab); background: inherit; clip-path: polygon(0 100%, 17px 0, calc(100% - 17px) 0, 100% 100%); }
 .tour :is(h1, h2, h3, p, ol) { margin: 0; padding: 0; }
 .tour-act { position: absolute; left: calc(5% + 32px); bottom: 100%; z-index: 1; display: flex; align-items: center; height: var(--tab); font: var(--type-title-lg); white-space: nowrap; }

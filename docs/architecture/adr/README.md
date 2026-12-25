@@ -1,6 +1,6 @@
 # Architecture decision records
 
-Fifty-seven decisions that a newcomer would otherwise re-argue in a pull request, each about thirty lines: what was decided, what it costs, and what would make it wrong. An ADR is cheap. Re-arguing a decision without one is not.
+Sixty-three decisions that a newcomer would otherwise re-argue in a pull request, each about thirty lines: what was decided, what it costs, and what would make it wrong. An ADR is cheap. Re-arguing a decision without one is not.
 
 They are **historical records, not documentation**. `docs/architecture/spec.md` is normative and wins over anything here. When a decision is reversed, the ADR is marked superseded rather than edited — the point is to preserve the reasoning that was actually available at the time.
 
@@ -70,6 +70,7 @@ Number 0022 is unused: it was set aside for a decision that has not been made.
 | [0061](0061-members-see-how-many-others-are-reading.md) | Members see how many others are reading | Accepted |
 | [0062](0062-an-owner-sees-how-each-part-was-read.md) | An owner sees how each part was read | Accepted |
 | [0063](0063-an-agent-sends-its-pictures-as-files.md) | An agent sends its pictures as files, not as text | Accepted |
+| [0064](0064-a-page-carries-its-own-copy-of-a-designs-components.md) | A page carries its own copy of a design's components | Accepted |
 
 ## Format
 

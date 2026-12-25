@@ -113,6 +113,20 @@ test("every other built-in design brings an effects layer and a sample logo for 
   assert.doesNotMatch(compiled.css, /@keyframes/, "Accessible animates nothing");
 });
 
+/** The scripts of a page a template may not carry: one written into it, or one that is not a file of the template's own (ADR 0064). */
+const strayScripts = (html, own) =>
+  [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)(?:<\/script\s*>|$)/gi)]
+    .filter(([, attributes, body]) => body.trim() !== "" || !own.includes(/\ssrc\s*=\s*"([^"]+)"/i.exec(attributes)?.[1]))
+    .map(([tag]) => tag);
+
+test("a template's script is a file of its own, or it is found", () => {
+  const own = ["index.html", "lido/components/navigation/menu.js"];
+  assert.deepEqual(strayScripts('<p>x</p><script src="lido/components/navigation/menu.js" defer></script>', own), []);
+  for (const bad of ["<script>go()</script>", '<script src="lido/menu.js"></script>', '<script src="https://x.example/a.js"></script>', '<script src="lido/components/navigation/menu.js">go()</script>', "<SCRIPT>go()"]) {
+    assert.equal(strayScripts(bad, own).length, 1, bad);
+  }
+});
+
 test("every built-in template meets the bar", () => {
   assert.ok(templateDirs.length >= 6, `${templateDirs.length} templates`);
   const designs = new Set(designDirs.map((d) => d.split("/").pop()));
@@ -145,7 +159,7 @@ test("every built-in template meets the bar", () => {
       assert.match(text, /<link rel="stylesheet" href="_design\/design\.css">/, `${where}: links its design`);
       assert.match(text, /<title>[^<]+<\/title>/, `${where}: <title>`);
       assert.ok(describePage("html", text), `${where}: <meta name="description">`);
-      assert.doesNotMatch(text, /<script/i, `${where}: a script`);
+      assert.deepEqual(strayScripts(text, files.map((f) => f.rel)), [], `${where}: a script that is not a file of its own`);
       assert.doesNotMatch(text, /<[^>]*\son[a-z]+\s*=/i, `${where}: an inline handler`);
       const style = (text.match(/<style[^>]*>([\s\S]*?)<\/style>/i) ?? [, ""])[1];
       assert.doesNotMatch(style, /#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(/, `${where}: a literal colour; style through the vocabulary`);

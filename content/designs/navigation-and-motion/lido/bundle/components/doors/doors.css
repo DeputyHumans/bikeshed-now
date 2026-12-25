@@ -13,7 +13,7 @@
   min-height: 300px;
   padding: 0 var(--post) calc(var(--paving) + var(--under-door));
   overflow: hidden;
-  background: linear-gradient(to top, var(--color-paving) var(--paving), transparent var(--paving)), var(--surface-raised);
+  background: linear-gradient(to top, var(--color-paving, var(--color-surface-variant)) var(--paving), transparent var(--paving)), var(--surface-raised);
 }
 .door {
   --door-coral: url("../../assets/door-coral.svg");

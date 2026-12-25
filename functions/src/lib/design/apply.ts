@@ -139,6 +139,8 @@ export function dressBundle(
 
 /** Where a page that sets its own styles is sent: the procedure every deployment serves beside the bs-design skill (ADR 0056). */
 export const DESIGN_AWARE_PATH = "/skills/bs-design/references/design-aware.md";
+/** How a page comes to carry a component of its design, which applying the design never lays in it (ADR 0064). */
+export const COMPONENTS_PATH = "/skills/bs-design/references/components.md";
 
 /** Why a page cannot wear a design: words for whoever asked, an agent or a person, and a reason a client can act on. */
 export interface WearRefusal {

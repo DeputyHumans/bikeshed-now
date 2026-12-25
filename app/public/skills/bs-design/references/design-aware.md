@@ -6,7 +6,7 @@ A design system dresses a page through CSS custom properties. A design-aware pag
 
 - Read its AGENTS.md, which `get_document` returns first, and follow it.
 - Read the page's HTML with `get_document` and `as: "source"` (`bikeshed get <id> --source`), never the Markdown reading, and note its version.
-- Ask your person which design it should wear, unless they named one. If that design has a `poster.html`, read it, and the files it uses, to see how its author uses the design: `get_document` with the design's id and a `path`, or `bikeshed get <design> --out <folder>` for all of it.
+- Ask your person which design it should wear, unless they named one. If that design has a `poster.html`, read it, and the files it uses, to see how its author uses the design: `get_document` with the design's id and a `path`, or `bikeshed get <design> --all --out <folder>` for all of it.
 - If threads are open on it, say so: your update leaves them on the version it replaces, and the restyle waits until every thread is resolved and every suggestion decided.
 
 ## Change the page
@@ -22,7 +22,7 @@ A design system dresses a page through CSS custom properties. A design-aware pag
 3. **Remove what would win over the design**: every fixed colour, font family, size, weight, corner and shadow, in `<style>` and in `style` attributes; stylesheets and web fonts from another site, `@import`, and the page's own `@font-face`, because the design brings its fonts; and the page's own dark scheme (`prefers-color-scheme`, `color-scheme`), because the design has one. A value left fixed beats every design.
 4. **Keep everything else**: every word, heading, section and `id`, which comments are anchored to; every link, image and table; the layout (grids, widths, breakpoints); the `<title>` and description; a deck's slides, their titles and speaker notes; artboards at their sizes; a template's `[placeholders]`; and every other file, its AGENTS.md included.
 5. **Paper**: keep the page's `@page` rule and its sheets, and drop any font size it fixes for print: a design sets its type in points for print.
-6. **Scripts**: in a document, keep a script your person relies on, which runs only once somebody trusts the document, and restyle what it styled with the rules above. A template keeps none.
+6. **Scripts**: in a document, keep a script your person relies on, which runs only once somebody trusts the document, and restyle what it styled with the rules above. A template keeps only a script file of its design's component, and only if it is whole without it. To bring in a component of the design's, follow https://<deployment>/skills/bs-design/references/components.md.
 7. **Never write `_design/`.** Bikeshed lays the design's stylesheet, fonts and graphics there when it dresses the page; every update keeps them; change them only with a restyle.
 
 ## Publish and check

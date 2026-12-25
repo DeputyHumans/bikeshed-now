@@ -3,7 +3,7 @@
    the days a show is on, and says those days, the hours and the kind of show in words. The kind has a colour as well.
    Link _design/design.css before this file. On a show set --from, the day it starts on, with Monday as 1, and --days. */
 
-.air { --tape: #efe9da; --tape-ink: #1b1a16; --kind-talk: #e0a21c; --kind-music: #6f9bf0; --kind-live: #f0674c; box-sizing: border-box; padding: clamp(16px, 3vw, 32px); border-radius: var(--radius-md); background: var(--color-desk); color: var(--color-on-desk); print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.air { --tape: #efe9da; --tape-ink: #1b1a16; --kind-talk: #e0a21c; --kind-music: #6f9bf0; --kind-live: #f0674c; box-sizing: border-box; padding: clamp(16px, 3vw, 32px); border-radius: var(--radius-md); background: var(--color-desk, var(--color-band)); color: var(--color-on-desk, var(--color-on-band)); print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 .air :is(h3, p, ol) { margin: 0; padding: 0; }
 .air ol { list-style: none; }
 .air-title { font: var(--type-headline-lg); letter-spacing: var(--tracking-headline-lg); }

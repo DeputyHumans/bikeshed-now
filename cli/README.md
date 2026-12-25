@@ -83,7 +83,7 @@ bikeshed get storage-migration --source --out index.html
 `--file <path>` reads one file of a document, and `--version v2` an older version. `--out` never replaces a file that is there unless you add `--force`. `--all --out <folder>` saves every file of a version at its own path, so you can take a whole design system, with its components, scripts and pictures, in one step:
 
 ```bash
-bikeshed get lido --all --out ./lido
+bikeshed get <design> --all --out ./design
 ```
 
 The `_design/` folder in a saved document or template is written by Bikeshed. Leave it out of anything you send back.

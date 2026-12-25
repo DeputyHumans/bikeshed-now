@@ -26,8 +26,8 @@
   overflow: hidden;
   border: 0;
   border-radius: calc(var(--glass-r) * 1px);
-  background: var(--color-glass);
-  color: var(--color-on-glass);
+  background: var(--color-glass, #13241d);
+  color: var(--color-on-glass, #fffdf4);
   font: var(--type-label-lg);
   box-shadow: 0 2px 3px rgb(0 0 0 / 0.3), 0 16px 32px -8px rgb(0 0 0 / 0.5);
 }
@@ -129,7 +129,7 @@
 .glass-card i:nth-child(33) { --in: 22.0; --bend: 0.00; }
 
 /* The ring stands clear of every word: inside the two round buttons, and around a place or an object with room to spare */
-.glass :focus-visible, .glass-button:focus-visible { outline: 2px solid var(--color-on-glass); outline-offset: -7px; border-radius: 22px; }
+.glass :focus-visible, .glass-button:focus-visible { outline: 2px solid var(--color-on-glass, #fffdf4); outline-offset: -7px; border-radius: 22px; }
 .glass :is(.glass-places, .glass-more) :focus-visible { outline-offset: -4px; border-radius: 16px; }
 .glass .glass-objects :focus-visible { outline-offset: -1px; border-radius: 22px; }
 

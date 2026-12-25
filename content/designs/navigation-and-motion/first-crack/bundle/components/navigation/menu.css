@@ -8,15 +8,15 @@
 
 .pod, .pod-menu { position: fixed; inset: calc(var(--pod-top) + env(safe-area-inset-top, 0px)) auto auto var(--pod-left); margin: 0; }
 .pod { z-index: 10; }
-.pod-pill { position: relative; z-index: 1; display: flex; align-items: center; justify-content: space-between; box-sizing: border-box; width: 176px; height: 52px; padding: 0 22px 0 12px; border: 0; border-radius: 26px; background: var(--color-roast); color: var(--color-on-roast); font: var(--type-label-lg); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.pod-pill { position: relative; z-index: 1; display: flex; align-items: center; justify-content: space-between; box-sizing: border-box; width: 176px; height: 52px; padding: 0 22px 0 12px; border: 0; border-radius: 26px; background: var(--color-roast, var(--color-band)); color: var(--color-on-roast, var(--color-on-band)); font: var(--type-label-lg); cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .pod-mark { width: 34px; height: 34px; background: url("../../graphics/first-crack-dark.svg") center / contain no-repeat; }
 .pod-pill:hover .pod-word { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px; }
-.pod-pill:focus-visible { outline: 3px solid var(--color-on-roast); outline-offset: -6px; }
+.pod-pill:focus-visible { outline: 3px solid var(--color-on-roast, var(--color-on-band)); outline-offset: -6px; }
 
 /* The popover is only a place and a shadow; the paper inside it is what moves. Shut, it is still in the page and only hidden, so that every browser can show it leaving. */
-.pod-menu { z-index: 11; display: block; visibility: hidden; box-sizing: border-box; width: min(560px, 100vw - 2 * var(--pod-left) + 12px); max-width: none; max-height: none; padding: 0; border: 0; overflow: visible; background: none; color: var(--color-on-paper); filter: drop-shadow(0 16px 22px rgb(4 32 44 / 0.42)); transition: visibility 0s 300ms, overlay 300ms allow-discrete; }
+.pod-menu { z-index: 11; display: block; visibility: hidden; box-sizing: border-box; width: min(560px, 100vw - 2 * var(--pod-left) + 12px); max-width: none; max-height: none; padding: 0; border: 0; overflow: visible; background: none; color: var(--color-on-paper, var(--color-on-surface)); filter: drop-shadow(0 16px 22px rgb(4 32 44 / 0.42)); transition: visibility 0s 300ms, overlay 300ms allow-discrete; }
 .pod-menu:popover-open { visibility: visible; transition: none; }
-.pod-paper { position: absolute; inset: -6px auto auto -6px; box-sizing: border-box; width: 100%; max-height: calc(100dvh - 24px); padding: 66px 10px 10px; overflow: hidden auto; background: var(--color-paper);
+.pod-paper { position: absolute; inset: -6px auto auto -6px; box-sizing: border-box; width: 100%; max-height: calc(100dvh - 24px); padding: 66px 10px 10px; overflow: hidden auto; background: var(--color-paper, var(--color-surface-variant));
   /* Closed, the card is no bigger than the pill in front of it */
   clip-path: inset(8px calc(100% - 180px) calc(100% - 56px) 8px round 22px); transition: clip-path 300ms cubic-bezier(0.5, 0, 0.3, 1); }
 /* An animation that has run lets go, or no browser would start the way back from where it ended */
@@ -32,7 +32,7 @@
 @starting-style { .pod-menu:popover-open::backdrop { background: rgb(4 32 44 / 0); } }
 
 .pod-places { margin: 0; padding: 0; list-style: none; }
-.pod-places a { display: flex; align-items: center; gap: 4px; box-sizing: border-box; min-height: 76px; padding-right: 20px; border-radius: 22px; color: var(--color-on-paper); font: var(--type-headline-md); letter-spacing: var(--tracking-headline-md); text-decoration: none; }
+.pod-places a { display: flex; align-items: center; gap: 4px; box-sizing: border-box; min-height: 76px; padding-right: 20px; border-radius: 22px; color: var(--color-on-paper, var(--color-on-surface)); font: var(--type-headline-md); letter-spacing: var(--tracking-headline-md); text-decoration: none; }
 .pod-places img { flex: none; width: 96px; height: 96px; margin: -10px 0; transition: rotate 420ms cubic-bezier(0.2, 0.7, 0.2, 1); }
 /* The beans come out with the card, in a row beside the handle, and then each drops to its own line. --row is where the
    first one stands, --gap how far it is to the next, and --line how tall a place is. */
@@ -52,7 +52,7 @@
 .pod-places small::before { content: ""; font: var(--type-headline-md); }
 .pod-places a:is(:hover, :focus-visible) { background: rgb(116 60 20 / 0.16); }
 .pod-places a:is(:hover, :focus-visible) img { rotate: -24deg; }
-.pod-places a:focus-visible { outline: 3px solid var(--color-on-paper); outline-offset: -3px; }
+.pod-places a:focus-visible { outline: 3px solid var(--color-on-paper, var(--color-on-surface)); outline-offset: -3px; }
 
 @media (max-width: 560px) {
   :root { --pod-left: 14px; }

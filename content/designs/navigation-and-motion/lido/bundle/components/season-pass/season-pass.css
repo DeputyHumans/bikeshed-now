@@ -4,9 +4,9 @@
 
 .season-pass { --door: url("../../assets/door-coral.svg"); display: grid; grid-template-columns: 132px minmax(0, 1fr); max-width: 520px; min-height: 196px; overflow: hidden; border-radius: var(--radius-md); background: var(--surface-raised); box-shadow: var(--shadow-2); }
 .season-pass p { margin: 0; text-wrap: pretty; }
-.season-pass .season-pass-number { padding-top: 60%; background: var(--door) 50% 0 / cover no-repeat; color: var(--color-on-water); font: var(--type-display-sm); letter-spacing: -0.01em; text-align: center; }
+.season-pass .season-pass-number { padding-top: 60%; background: var(--door) 50% 0 / cover no-repeat; color: var(--color-on-water, #ffffff); font: var(--type-display-sm); letter-spacing: -0.01em; text-align: center; }
 .season-pass.is-yellow { --door: url("../../assets/door-yellow.svg"); }
-.season-pass.is-yellow .season-pass-number { color: var(--color-on-buoy); }
+.season-pass.is-yellow .season-pass-number { color: var(--color-on-buoy, #11164d); }
 .season-pass.is-blue { --door: url("../../assets/door-blue.svg"); }
 .season-pass > div { display: flex; flex-direction: column; padding: 24px 28px 20px; }
 .season-pass-who { margin: 0 0 4px; font: var(--type-headline-lg); text-wrap: balance; }

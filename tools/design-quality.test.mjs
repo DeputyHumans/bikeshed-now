@@ -252,6 +252,9 @@ test("a design's own poster: held to a template's page, its scripts in files, an
     ["D-97", {}, AGENTS.replace("- assets/: its drawings.\n", ""), /nothing about assets\/grain\.svg, assets\/loaf\.svg$/],
     ["D-97", { "components/card/card.css": "" }, AGENTS, /nothing about components\/card\/card\.css$/],
     ["D-97", {}, AGENTS.replace("poster.html", "the poster"), /nothing about poster\.html$/],
+    ["D-97", { "components/navigation/menu.css": `${CSS} .menu { background: var(--color-crust); }` }, AGENTS, /menu\.css uses --color-crust with no fallback/],
+    ["D-97", { "components/navigation/menu.html": '<nav style="color: var( --color-on-crust )"></nav>' }, AGENTS, /menu\.html uses --color-on-crust with no fallback/],
+    ["D-97", { "poster.html": POSTER.replace("<h1>", '<b data-lie="assets/lie.png"></b><h1>') }, AGENTS, /does not have: assets\/lie\.png/],
     ["D-91", { "components/navigation/menu.css": CSS.replace("0.2, 0.7, 0.2, 1", "0.34, 1.56, 0.64, 1") }, AGENTS, /overshoots/],
     ["D-72", { "components/navigation/menu.css": CSS.replace(/@media.*/, "") }, AGENTS, /prefers-reduced-motion/],
     ["D-23", { "components/navigation/menu.css": CSS.replace("p { text-wrap: pretty }", "") }, AGENTS, /paragraphs/],
@@ -267,6 +270,8 @@ test("a design's own poster: held to a template's page, its scripts in files, an
   // A folder's line covers it; a longer path that starts with its name does not stand for it.
   assert.deepEqual(poster({}, AGENTS.replace(/- components.*\n/, "- components/navigation/: the menu.\n")), []);
   assert.deepEqual(rules(poster({}, AGENTS.replace("- assets/: its drawings.\n", "- assets/loaf.svg: a loaf.\n"))), ["D-97"]);
+  // A colour with a fallback, one every design defines, and one the file sets itself all outlive a restyle.
+  assert.deepEqual(poster({ "components/navigation/menu.css": `${CSS} .menu { --color-mine: red; color: var(--color-mine); background: var(--color-crust, var(--color-band)); border-color: var(--color-outline); }` }), []);
   // What its Decisions waive for the design is waived for its poster; a Never is not.
   const springy = { "components/navigation/menu.css": CSS.replace("0.2, 0.7, 0.2, 1", "0.34, 1.56, 0.64, 1").replace(/@media.*/, "") };
   assert.deepEqual(rules(poster(springy, AGENTS, decide("Waives D-91 and D-72: the menu lands like a trampoline."))), ["D-72"]);

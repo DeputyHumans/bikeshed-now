@@ -6,31 +6,31 @@
    to the number of places in the longest group; how far the page moves follows from it. */
 
 :root { --desk-rows: 3; --desk-head: 0px; --desk-open: calc(94px + var(--desk-head) + var(--desk-rows) * 82px); --desk-edge: 56px; --desk-round: 28px; }
-html:has(.desk-menu) { background: var(--color-desk); }
+html:has(.desk-menu) { background: var(--color-desk, var(--color-band)); }
 
 .desk-page { position: relative; background: var(--color-surface); transition: translate 380ms cubic-bezier(0.5, 0, 0.3, 1); }
 body:has(.desk-menu:popover-open) .desk-page { translate: 0 var(--desk-open); transition: translate 560ms cubic-bezier(0.35, 0, 0.15, 1); }
 
 /* The button, and the one on the strip that lies exactly over it */
-.desk-tab { display: flex; align-items: center; gap: 10px; box-sizing: border-box; height: 44px; padding: 0 18px 0 12px; border: 0; border-radius: 6px; background: var(--color-desk); color: var(--color-on-desk); font: var(--type-label-lg); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.desk-tab { display: flex; align-items: center; gap: 10px; box-sizing: border-box; height: 44px; padding: 0 18px 0 12px; border: 0; border-radius: 6px; background: var(--color-desk, var(--color-band)); color: var(--color-on-desk, var(--color-on-band)); font: var(--type-label-lg); cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .desk-bar { position: fixed; z-index: 10; top: 18px; right: var(--desk-edge); }
 /* The page passes under the button, and some of it is as black as the button is */
-.desk-bar .desk-tab { box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-on-desk) 62%, transparent); }
+.desk-bar .desk-tab { box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-on-desk, var(--color-on-band)) 62%, transparent); }
 .desk-window > .desk-tab { position: absolute; z-index: 1; top: 18px; right: var(--desk-edge); }
 /* The layer with no size fetches the other mark early, so that it is there the first time the menu opens */
 .desk-mark { width: 22px; height: 26px; background: url("../../graphics/hundred-watts-dark.svg") center / contain no-repeat, url("../../logo/hundred-watts.svg") 0 0 / 0 0 no-repeat; }
 .desk-tab:hover .desk-word { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
 .desk-tab:focus-visible { outline: 3px solid #f0b41c; outline-offset: -4px; }
-.desk-menu .desk-tab { background: var(--color-on-desk); color: var(--color-desk); }
+.desk-menu .desk-tab { background: var(--color-on-desk, var(--color-on-band)); color: var(--color-desk, var(--color-band)); }
 .desk-menu .desk-mark { background-image: url("../../logo/hundred-watts.svg"); }
-.desk-menu .desk-tab:focus-visible { outline-color: var(--color-desk); }
+.desk-menu .desk-tab:focus-visible { outline-color: var(--color-desk, var(--color-band)); }
 
 /* The strip stands still while its lower edge travels with the page: the box comes down, and what is in it goes up by as
    much. The window in the box ends exactly where the page begins, so nothing on the strip is ever drawn over the page;
    below it hang two dark corners, so the page is round at the top wherever it was scrolled to.
    Shut, it is still in the page and only hidden, so that every browser can show it leaving. */
-.desk-menu { position: fixed; z-index: 11; display: block; visibility: hidden; inset: 0 0 auto; box-sizing: border-box; width: 100%; max-width: none; height: calc(var(--desk-open) + var(--desk-round)); max-height: none; margin: 0; padding: 0; border: 0; overflow: hidden; color: var(--color-on-desk); pointer-events: none;
-  background: radial-gradient(circle at 100% 100%, transparent calc(var(--desk-round) - 0.5px), var(--color-desk) var(--desk-round)) 0 100% / var(--desk-round) var(--desk-round) no-repeat, radial-gradient(circle at 0 100%, transparent calc(var(--desk-round) - 0.5px), var(--color-desk) var(--desk-round)) 100% 100% / var(--desk-round) var(--desk-round) no-repeat, linear-gradient(var(--color-desk), var(--color-desk)) 0 0 / 100% calc(100% - var(--desk-round) + 1px) no-repeat;
+.desk-menu { position: fixed; z-index: 11; display: block; visibility: hidden; inset: 0 0 auto; box-sizing: border-box; width: 100%; max-width: none; height: calc(var(--desk-open) + var(--desk-round)); max-height: none; margin: 0; padding: 0; border: 0; overflow: hidden; color: var(--color-on-desk, var(--color-on-band)); pointer-events: none;
+  background: radial-gradient(circle at 100% 100%, transparent calc(var(--desk-round) - 0.5px), var(--color-desk, var(--color-band)) var(--desk-round)) 0 100% / var(--desk-round) var(--desk-round) no-repeat, radial-gradient(circle at 0 100%, transparent calc(var(--desk-round) - 0.5px), var(--color-desk, var(--color-band)) var(--desk-round)) 100% 100% / var(--desk-round) var(--desk-round) no-repeat, linear-gradient(var(--color-desk, var(--color-band)), var(--color-desk, var(--color-band))) 0 0 / 100% calc(100% - var(--desk-round) + 1px) no-repeat;
   transform: translateY(calc(-1 * var(--desk-open) - 1px)); transition: transform 380ms cubic-bezier(0.5, 0, 0.3, 1), visibility 0s 380ms, overlay 380ms allow-discrete; }
 .desk-window { position: relative; height: var(--desk-open); overflow: hidden; }
 .desk-strip, .desk-window > .desk-tab { pointer-events: auto; transform: translateY(var(--desk-open)); transition: transform 380ms cubic-bezier(0.5, 0, 0.3, 1); }
@@ -47,8 +47,8 @@ body:has(.desk-menu:popover-open) .desk-page [id] { scroll-margin-top: var(--des
 .channel :is(h2, ul) { margin: 0; padding: 0; }
 .channel h2 { align-self: center; font: var(--type-headline-md); letter-spacing: var(--tracking-headline-md); }
 .channel ul { display: grid; grid-auto-rows: minmax(44px, 1fr); list-style: none; }
-.channel a { display: flex; align-items: center; box-sizing: border-box; height: 100%; padding: 0 14px; margin-left: -14px; border-radius: 6px; color: var(--color-on-desk); font: var(--type-body-lg); text-decoration: none; }
-.channel a:is(:hover, :focus-visible) { background: var(--color-on-desk); color: var(--color-desk); }
+.channel a { display: flex; align-items: center; box-sizing: border-box; height: 100%; padding: 0 14px; margin-left: -14px; border-radius: 6px; color: var(--color-on-desk, var(--color-on-band)); font: var(--type-body-lg); text-decoration: none; }
+.channel a:is(:hover, :focus-visible) { background: var(--color-on-desk, var(--color-on-band)); color: var(--color-desk, var(--color-band)); }
 .channel a:focus-visible { outline: 3px solid #f0b41c; outline-offset: -3px; }
 .channel-slot { position: absolute; inset: 48px auto 24px 22px; width: 7px; border-radius: 4px; background: #020404; box-shadow: 0 0 0 1px #3a4a47; }
 .channel-slot::before { content: ""; position: absolute; inset: 8px -20px; background: repeating-linear-gradient(#66797500 0 10px, #667975 10px 11.5px, #66797500 11.5px 18px); clip-path: polygon(0 0, 9px 0, 9px 100%, 0 100%, 0 0, 100% 0, 100% 100%, calc(100% - 9px) 100%, calc(100% - 9px) 0, 100% 0); }

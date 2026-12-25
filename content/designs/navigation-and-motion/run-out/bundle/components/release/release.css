@@ -99,5 +99,5 @@
   .side-songs time { font: var(--type-body-sm); }
   .release-do { display: none; }
 }
-@media (prefers-color-scheme: dark) { .release { --line: var(--color-wax); } }
+@media (prefers-color-scheme: dark) { .release { --line: var(--color-wax, var(--color-primary)); } }
 @media print { .release { --line: #e2611a; } }

@@ -51,7 +51,7 @@ test("skills/list has every skill in the tree, each with a complete list of its 
   const uris = (name) => result.skills.find((s) => s.frontmatter.name === name).resources.map((r) => r.uri).sort();
   assert.deepEqual(
     uris("bs-design"),
-    ["skill://bs-design/SKILL.md", "skill://bs-design/references/design-aware.md", "skill://bs-design/references/design-rules.md", "skill://bs-design/references/design-system.md", "skill://bs-design/references/templates.md"],
+    ["skill://bs-design/SKILL.md", "skill://bs-design/references/components.md", "skill://bs-design/references/design-aware.md", "skill://bs-design/references/design-rules.md", "skill://bs-design/references/design-system.md", "skill://bs-design/references/templates.md"],
     "bs-design carries its references",
   );
   assert.deepEqual(

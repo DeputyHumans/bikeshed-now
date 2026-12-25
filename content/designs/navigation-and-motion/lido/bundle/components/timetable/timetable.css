@@ -17,7 +17,7 @@
 .timetable td > span { display: flex; align-items: center; box-sizing: border-box; min-height: 48px; padding: 8px 12px 8px 16px; border-radius: var(--radius-lg); font: var(--type-label-lg); text-wrap: balance; }
 .timetable .is-lanes { background: var(--color-primary); color: var(--color-on-primary); }
 .timetable .is-open { background: var(--color-band); color: var(--color-on-band); }
-.timetable .is-lessons { background: var(--color-buoy); color: var(--color-on-buoy); }
+.timetable .is-lessons { background: var(--color-buoy, var(--color-band)); color: var(--color-on-buoy, var(--color-on-band)); }
 .timetable .is-club { background: var(--color-secondary); color: var(--color-on-secondary); }
 .timetable .is-closed { border: 2px dashed var(--color-outline); color: var(--color-on-surface-variant); }
 

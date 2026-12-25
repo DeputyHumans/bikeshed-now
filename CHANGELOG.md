@@ -13,6 +13,16 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 ### Added
 
 - **A whole design system can be fetched in one step.** An agent told to build with a design's components could only guess their paths, or read them one at a time. `bikeshed get <id> --all --out <folder>` saves every file of a version at its own path, for a design system, a template or a document. Over MCP, `get_document` on a design system or template now lists its `files`, each path and size.
+- **How to use a design's components in a document or template.** Agents were told to copy a design's components beside the page, and nothing about where, with which files, or what a restyle does to them. The `bs-design` skill has a procedure for it: the whole piece, its script and pictures included, in a folder named for the design, linked from the page, recorded in its `AGENTS.md` and checked with scripts off ([ADR 0064](docs/architecture/adr/0064-a-page-carries-its-own-copy-of-a-designs-components.md)).
+
+### Changed
+
+- **A template may link a component's script.** It had to hold none. A script file of its design's component is allowed now, if the page is whole without it. A script written into the page, an inline handler, a library and anything from another site are still not. Every document made from such a template asks its readers for trust before the script runs; no built-in template has one.
+
+### Fixed
+
+- **A built-in design's components keep their colours in another design.** Nine designs' menus, tables and cards used colours only their own design defines, so a page restyled to another one lost the ground and the words of its menu. Each now falls back to a colour every design has, and the design check asks for it. In their own design nothing looks different.
+- **The skills no longer say that `bikeshed get --out` fetches a whole design.** It saves one file; `--all --out` saves them all.
 
 ## 0.63.1 — 2026-12-22
 
