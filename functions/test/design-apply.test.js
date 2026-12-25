@@ -197,6 +197,21 @@ test("an agent reading a design system gets its DESIGN.md as written, not a read
   assert.equal(read.markdown, undefined, "and no reading of it");
 });
 
+test("an agent reading a design system is told its own files, never what Bikeshed writes, and a document's reader is not", async () => {
+  const w = await withAcme();
+  const read = await w.call("get_document", { id: "acme" });
+  const paths = read.files.map((f) => f.path);
+  assert.ok(paths.includes("DESIGN.md"), paths.join(", "));
+  assert.equal(read.files.find((f) => f.path === "DESIGN.md").size, Buffer.byteLength(ACME));
+  assert.ok(paths.every((p) => p !== "index.html" && !p.startsWith("_design/") && !p.startsWith("exports/")), paths.join(", "));
+  // The premise: the version does hold what is left out.
+  assert.ok(w.store.get("docs/acme/versions/v1").files.includes("_design/design.css"));
+  assert.equal(read.filesTotal, undefined, "nothing was cut");
+  assert.equal((await w.call("get_document", { id: "acme", path: "DESIGN.md" })).files, undefined, "one file by path lists none");
+  const made = await w.call("publish_document", { title: "Memo", content: MEMO });
+  assert.equal((await w.call("get_document", { id: made.docId })).files, undefined);
+});
+
 test("a restyle keeps a Markdown page's title, taken from its first heading as when it was published", async () => {
   // A restyle changes only the design: the page's <title> is its first heading, as publishing made it.
   const w = await withAcme();

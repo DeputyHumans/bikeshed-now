@@ -8,6 +8,12 @@ Notable changes, newest first. This project follows [semantic versioning](https:
 
 A Markdown renderer bump is **not** breaking, but it is a migration: the rendered bytes are part of the content hash, so every Markdown document's next save mints a new version. `docs/operations/overview.md` says how to plan one.
 
+## Unreleased
+
+### Added
+
+- **A whole design system can be fetched in one step.** An agent told to build with a design's components could only guess their paths, or read them one at a time. `bikeshed get <id> --all --out <folder>` saves every file of a version at its own path, for a design system, a template or a document. Over MCP, `get_document` on a design system or template now lists its `files`, each path and size.
+
 ## 0.63.1 — 2026-12-22
 
 ### Fixed

@@ -52,6 +52,7 @@ import { MAX_BUNDLE_BYTES } from "../../config";
 import { safeRelPath, safeSegment } from "../../lib/http";
 import { addressOf, asDocId, bornRecord, docRef, recordAddress, resolveDocById, type DocId } from "../../lib/address";
 import { documentGithub } from "../../lib/github/agents";
+import { DESIGN_WRITTEN } from "../../lib/github/layout";
 import {
   LIST_LIMIT,
   SOURCE_LIMIT,
@@ -311,6 +312,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
       "Read it to understand or comment on the document; never send it back through update_document. " +
       'To revise an HTML document, read its source with as: "source", which returns the HTML exactly as published, under `source`. ' +
       "A Markdown-authored document always returns its Markdown source under `source`, and a design system its DESIGN.md. " +
+      "A design system or template lists its `files`, each path and size; read one with `path`. " +
       `Content comes in pages of ${SOURCE_LIMIT.toLocaleString("en-US")} characters: \`truncated\` says there is more, ` +
       "and you read the rest by calling again with `offset` set to `nextOffset` and the same `version`. " +
       "Never send a cut source back through update_document: the new version would lose everything after the cut. " +
@@ -516,6 +518,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
         // content is a flag it may never reach.
         as,
         ...(original ? { original } : {}),
+        ...(offset === 0 && !path ? ownFiles(kindOf(data), id, v) : {}),
         truncated,
         total,
         ...(truncated ? { nextOffset: end } : {}),
@@ -1042,6 +1045,23 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
 ];
 
 /** A name a page could have, and so one sent as content: what else is a file sent by its own name. */
+/** The most files of a design system or template `get_document` lists: more than any but the largest has. */
+const LISTED_FILES = 200;
+
+/**
+ * The files a design system or template holds beside its page, so an agent
+ * with no shell finds a component's stylesheet, script and pictures by path
+ * rather than guessing (SPEC §19, ADR 0064). What Bikeshed writes is left out.
+ */
+function ownFiles(kind: string, id: DocId, v: StoredVersionFields): { files?: Array<{ path: string; size: number }>; filesTotal?: number } {
+  if ((kind !== "design" && kind !== "template") || !isStoredLayout(v)) return {};
+  const own = storedFiles(id, v).filter((f) => (kind === "design" ? !DESIGN_WRITTEN(f.rel) : !f.rel.startsWith("_design/")));
+  return {
+    files: own.slice(0, LISTED_FILES).map((f) => ({ path: f.rel, size: f.size ?? 0 })),
+    ...(own.length > LISTED_FILES ? { filesTotal: own.length } : {}),
+  };
+}
+
 const PAGE_NAME = /\.(html?|md|markdown)$/i;
 
 /**

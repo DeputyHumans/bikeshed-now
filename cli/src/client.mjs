@@ -29,9 +29,11 @@ export const CLIENT_NAME = `bikeshed-cli/${VERSION}`;
  *                   adding a parallel REST surface would mean two
  *                   implementations of the same six operations.
  *   GET /content    the byte path a browser reads a document through. Only
- *                   `get` uses it, and only for a source get_document cut.
+ *                   `get` uses it, for a source get_document cut and for a
+ *                   file --out saves; `get --all` reads GET /download, the
+ *                   whole version as a .zip.
  *
- * All three carry the same Bearer token, and provenance is stamped
+ * All of them carry the same Bearer token, and provenance is stamped
  * server-side. The `X-Bikeshed-Client` and `X-Bikeshed-Agent` headers are
  * self-reported and are recorded as such: they are for a human reading an
  * activity feed, not for anything that makes a decision.
@@ -190,6 +192,19 @@ export async function fetchFile(origin, token, { id, version, path, k }, failed 
   const query = k ? `?${new URLSearchParams({ k })}` : "";
   const res = await fetch(`${origin}/content/${at}${query}`, { headers: headers(token) });
   if (!res.ok) throw new CliError(failed(res.status));
+  return Buffer.from(await res.arrayBuffer());
+}
+
+/**
+ * Every file of a version, for `get --all` (SPEC §19): the zip a browser's
+ * Download gives. A large one is answered with a signed link to Storage, and
+ * fetch leaves the Authorization header behind when it follows a redirect to
+ * another origin, so the token never reaches it.
+ */
+export async function fetchBundle(origin, token, { id, version, k }) {
+  const query = k ? `?${new URLSearchParams({ k })}` : "";
+  const res = await fetch(`${origin}/download/${encodeURIComponent(id)}/${encodeURIComponent(version)}${query}`, { headers: headers(token) });
+  if (!res.ok) throw new CliError(`${id}: reading every file of ${version} failed (${res.status}). Nothing was saved.`);
   return Buffer.from(await res.arrayBuffer());
 }
 

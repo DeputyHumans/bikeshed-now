@@ -192,6 +192,7 @@ bikeshed update <id> <file|folder|files…> [--base …] [--note …] [--watch]
 bikeshed fork <id> [--version …] [--folder …] [--title …]
 bikeshed lineage <id> [--json]
 bikeshed get <id> [--source | --file <path>] [--version …] [--out <file|dir|-> [--force]]
+bikeshed get <id> --all --out <dir> [--version …] [--force]   # every file: a whole design system
 bikeshed comments <id> [--version …] [--all] [--json]
 bikeshed changes <id> --since <cursor|last|all> [--wait] [--interval …] [--timeout …]
 bikeshed comment <id> <text> --body … [--prefix …] [--suffix …]

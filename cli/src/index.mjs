@@ -3,7 +3,7 @@
 // `bikeshed` — publish and revise documents from the terminal (SPEC §19).
 
 import { parseArgs } from "node:util";
-import { existsSync, mkdirSync, readFileSync, statSync, watch, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, statSync, watch, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { createInterface } from "node:readline/promises";
 
@@ -14,6 +14,7 @@ import {
   accountUsage,
   callTool,
   exchangeCode,
+  fetchBundle,
   fetchFile,
   fetchSkill,
   fetchSource,
@@ -32,7 +33,7 @@ import { engagementLines } from "./engagement.mjs";
 import { describeLeftOut, folderProblems, megabytes, readEntries, splitForSessions, walkFolder } from "./folder.mjs";
 import { createHash } from "node:crypto";
 import { createReadStream, statSync as statOf } from "node:fs";
-import { storedZip } from "./zip.mjs";
+import { readZip, storedZip } from "./zip.mjs";
 import {
   CLI_CLIENT_ID,
   LOGIN_TIMEOUT_MS,
@@ -103,7 +104,8 @@ const USAGE = `bikeshed ${VERSION} — publish and revise documents
                                        for the HTML as published, --file <path>
                                        for one file of it, such as AGENTS.md;
                                        --out <file|dir> saves it instead, a
-                                       picture or a font too
+                                       picture or a font too; --all --out <dir>
+                                       saves every file, a whole design system
   bikeshed versions <id>               list published history (--all for every page)
   bikeshed comments <id>               unresolved feedback, with its anchored text
                                        (--version <v> for an earlier version's)
@@ -303,6 +305,9 @@ Options
   --out <file|dir>       with get: save what it reads there, as stored, rather
                          than print it; a folder keeps the file's own name;
                          - writes it to stdout
+  --all                  with get: every file of the version, each at its own
+                         path under the folder --out names. Never send the
+                         _design/ in a saved document or template back
   --force                with get --out: replace a file that is already there
   --reason <text>        with reject: why, for the suggestion's author
   --prefix <text>        with suggest: words just before a passage that repeats
@@ -933,14 +938,19 @@ async function versions(flags, [ref, ...rest]) {
 }
 
 async function get(flags, [ref]) {
-  if (!ref) fail("usage: bikeshed get <id|link> [--version <v>] [--source | --file <path>] [--out <file|dir|->]");
+  if (!ref) fail("usage: bikeshed get <id|link> [--version <v>] [--source | --file <path> | --all] [--out <file|dir|->]");
   const file = valueOf(flags, "file", "usage: bikeshed get <id> --file <path>");
   if (file !== undefined && flags.source) fail("--file reads one file of the version and --source its page: give one");
   const dest = valueOf(flags, "out", "usage: bikeshed get <id> [--file <path>] --out <file|dir|->");
   if (flags.force && dest === undefined) fail("--force replaces the file --out names: give --out");
   if (dest === "-" && flags.json) fail("--out - writes the file to stdout, where --json would go: give one");
+  if (flags.all) {
+    if (file !== undefined || flags.source) fail("--all saves every file of the version, its page included: leave out --file and --source");
+    if (dest === undefined || dest === "" || dest === "-") fail("usage: bikeshed get <id> --all --out <dir>");
+  }
   const { origin, token } = resolveAuth(flags);
   const doc = docArgs(ref, flags);
+  if (flags.all) return getAll(flags, doc, { origin, token }, dest);
   if (file !== undefined) return getFile(flags, ref, doc, file, { origin, token }, dest);
   const result = await callTool(origin, token, "get_document", { ...doc, ...(flags.source ? { as: "source" } : {}) });
   // Its instructions for agents come before its content, as get_document puts
@@ -1020,6 +1030,60 @@ function save(flags, dest, name, bytes, meta, binary) {
     throw e;
   }
   out(flags.json, { ...meta, savedTo: target, bytes: bytes.length }, () => console.log(`Saved ${name} to ${target}, ${bytes.length} bytes.`));
+}
+
+/**
+ * Where each file of a download goes under `root`, all decided before one is
+ * written (SPEC §19). The names come from whoever published the version, so
+ * one that would land outside the folder, by its path or through a symbolic
+ * link already in it, refuses the whole.
+ */
+function placeAll(root, entries, force) {
+  const linked = (path) => lstatSync(path, { throwIfNoEntry: false });
+  return entries.map(({ name, data }) => {
+    const parts = name.split("/");
+    const at = resolve(root, ...parts);
+    if (/[\\\0]/.test(name) || parts.some((p) => p === "" || p === "." || p === "..") || !at.startsWith(root.endsWith(sep) ? root : root + sep)) {
+      fail(`${JSON.stringify(name)} is not a path inside a folder. Nothing was saved.`);
+    }
+    let folder = root;
+    for (const part of parts.slice(0, -1)) {
+      folder = join(folder, part);
+      const there = linked(folder);
+      if (!there) break;
+      if (!there.isDirectory()) fail(`${folder} is ${there.isSymbolicLink() ? "a symbolic link" : "a file"}, and ${name} would be saved through it. Nothing was saved.`);
+    }
+    const there = linked(at);
+    if (there && !there.isFile()) fail(`${at} is there and is not a file. Nothing was saved.`);
+    if (there && !force) fail(`${at} is already there; --force replaces it. Nothing was saved.`);
+    return { name, at, data };
+  });
+}
+
+/** Every file of a version, each at its own path under a folder (SPEC §19): a whole design system, template or document. */
+async function getAll(flags, doc, { origin, token }, dest) {
+  const { agents, title, version } = await callTool(origin, token, "get_document", doc);
+  let entries;
+  const zip = await fetchBundle(origin, token, { id: doc.id, version, k: doc.k });
+  try {
+    entries = readZip(zip).filter((e) => !e.name.endsWith("/"));
+  } catch (e) {
+    fail(`${doc.id}: its download could not be read (${e.message}). Nothing was saved.`);
+  }
+  const root = resolve(dest);
+  const there = statSync(root, { throwIfNoEntry: false });
+  if (there && !there.isDirectory()) fail(`${root} is a file; --all saves into a folder`);
+  const placed = placeAll(root, entries, flags.force);
+  for (const { at, data } of placed) {
+    mkdirSync(dirname(at), { recursive: true });
+    writeFileSync(at, data, { flag: flags.force ? "w" : "wx" });
+  }
+  const bytes = placed.reduce((n, f) => n + f.data.length, 0);
+  if (!flags.json) printInstructions(agents);
+  out(flags.json, { id: doc.id, title, version, savedTo: root, bytes, files: placed.map((f) => ({ path: f.name, bytes: f.data.length })) }, () => {
+    console.log(`Saved ${placed.length} file${placed.length === 1 ? "" : "s"} of ${doc.id} ${version} to ${root}, ${bytes} bytes.`);
+    if (placed.some((f) => f.name.startsWith("_design/"))) process.stderr.write("_design/ is what Bikeshed writes from a design: read it, and never send it back with a document or a template.\n");
+  });
 }
 
 /** A document's AGENTS.md, when it has one, ahead of the document, on stderr. */

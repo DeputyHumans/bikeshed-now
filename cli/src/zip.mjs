@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-// A stored (uncompressed) zip writer and reader: a folder's upload, and the skill downloads (SPEC §2, §19)
+// A stored (uncompressed) zip writer and reader, and a reader for a version's download: a folder's upload, the skill downloads and `get --all` (SPEC §2, §19)
+
+import { inflateRawSync } from "node:zlib";
 
 /**
  * Why a zip writer of our own, and why it never compresses.
@@ -34,6 +36,7 @@ const VERSION_NEEDED = 10; // 1.0: stored entries and directories
 const MADE_BY = (3 << 8) | 20; // high byte 3 = Unix, so the attributes below are read as a mode
 const UTF8 = 0x0800; // general-purpose bit 11: names are UTF-8
 const STORED = 0;
+const DEFLATED = 8;
 
 // MS-DOS date for 1980-01-01, the earliest a zip can say: year 0, month 1, day 1.
 const DOS_DATE = (0 << 9) | (1 << 5) | 1;
@@ -157,6 +160,30 @@ function need(buf, at, size, what) {
  * match is refused rather than read around.
  */
 export function readStoredZip(input) {
+  return entriesOf(input, false);
+}
+
+/**
+ * The entries of a version's download (SPEC §2 `GET /download`), for
+ * `get --all`: the same strict read, but a deflated entry is inflated, since
+ * the deployment deflates a small version's zip and stores a large one's.
+ */
+export function readZip(input) {
+  return entriesOf(input, true);
+}
+
+/** An entry's bytes, inflated to exactly the size its header gives, never past it. */
+function inflated(bytes, size, name) {
+  try {
+    const out = inflateRawSync(bytes, { maxOutputLength: Math.max(size, 1) });
+    if (out.length === size) return out;
+  } catch {
+    /* said below, with the file's name */
+  }
+  throw new Error(`zip: ${name} does not inflate to the size it gives`);
+}
+
+function entriesOf(input, deflate) {
   const buf = Buffer.isBuffer(input) ? input : Buffer.from(input);
   if (buf.length < END_SIZE) throw new Error("zip: too short to be a zip");
 
@@ -200,9 +227,11 @@ export function readStoredZip(input) {
     need(buf, at + CENTRAL_SIZE, nameLength, "an entry name");
     const nameBytes = buf.subarray(at + CENTRAL_SIZE, at + CENTRAL_SIZE + nameLength);
 
-    if (method !== STORED) throw new Error(`zip: compression method ${method} is refused; only stored (0) is read`);
+    if (method !== STORED && !(deflate && method === DEFLATED)) {
+      throw new Error(`zip: compression method ${method} is refused; only stored (0)${deflate ? " and deflated (8) are" : " is"} read`);
+    }
     if (flags & 0x0001) throw new Error("zip: encrypted entries are refused");
-    if (compressed !== uncompressed) throw new Error("zip: a stored entry's two sizes differ");
+    if (method === STORED && compressed !== uncompressed) throw new Error("zip: a stored entry's two sizes differ");
     if (!(flags & UTF8) && nameBytes.some((b) => b > 0x7f)) {
       throw new Error("zip: a non-ASCII name without the UTF-8 flag is refused");
     }
@@ -218,7 +247,8 @@ export function readStoredZip(input) {
 
     const dataAt = localAt + LOCAL_SIZE + localNameLength + localExtraLength;
     need(buf, dataAt, compressed, "entry data");
-    const data = Buffer.from(buf.subarray(dataAt, dataAt + compressed));
+    const packed = buf.subarray(dataAt, dataAt + compressed);
+    const data = method === DEFLATED ? inflated(packed, uncompressed, nameBytes.toString("utf8")) : Buffer.from(packed);
     if (crc32(data) !== crc) throw new Error(`zip: checksum mismatch in ${nameBytes.toString("utf8")}`);
 
     entries.push({ name: nameBytes.toString("utf8"), data });

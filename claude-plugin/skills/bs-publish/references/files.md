@@ -56,5 +56,6 @@ An upload not named within a day is deleted. A document made from a template tak
 | A text file | `get_document` with `path`: its text under `file`, in pages | `bikeshed get <id> --file <path>` |
 | A picture | `get_document` with `path`: a PNG, JPEG, GIF or WebP of at most 3.75 MB comes back as an image you can look at | `bikeshed get <id> --file <path> --out <file\|dir>` saves it |
 | Any other file | `get_document` with `path`: its size and hash | `bikeshed get <id> --file <path> --out <file\|dir>` saves it as stored |
+| Every file, such as a whole design system | `get_document` on a design system or template lists its `files`, each path and size; read each by `path` | `bikeshed get <id> --all --out <dir>` (0.35.0 or later) saves each at its own path. Never send a saved `_design/` back |
 
 `--out` names a file, or a folder, where the file keeps its own name. It never replaces a file without `--force`, and `--out -` writes the bytes to stdout. It needs bikeshed-now 0.30.0 or later.

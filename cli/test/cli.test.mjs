@@ -23,7 +23,8 @@ import assert from "node:assert/strict";
 import { execFile, execFileSync } from "node:child_process";
 import { createServer } from "node:http";
 import { promisify } from "node:util";
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, writeFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync, rmSync } from "node:fs";
+import { crc32, deflateRawSync } from "node:zlib";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -337,7 +338,7 @@ async function withServer(respond, body) {
       // `publish` uploads raw bytes, not JSON-RPC, so the body is only parsed
       // when it is JSON. A thrown SyntaxError here would surface as the CLI
       // hanging on a request the server never answered.
-      seen.push({ url: req.url, body: raw ? tryJson(raw) : null });
+      seen.push({ url: req.url, authorization: req.headers.authorization, body: raw ? tryJson(raw) : null });
       respond(req, res);
     });
   });
@@ -2410,6 +2411,169 @@ test("get --source --out saves the page under its own name, and a reading under 
       rmSync(dir, { recursive: true, force: true });
     }
   });
+});
+
+// --- get --all: every file of a version, into a folder ------------------------
+
+/** A zip as the deployment's packer writes one: deflated, unless `stored`; `spoil` breaks the first checksum. */
+function versionZip(files, { stored = false, spoil = false } = {}) {
+  const parts = [];
+  const central = [];
+  let at = 0;
+  for (const [name, text] of files) {
+    const data = Buffer.from(text);
+    const body = stored ? data : deflateRawSync(data);
+    const label = Buffer.from(name, "utf8");
+    const crc = (crc32(data) ^ (spoil && at === 0 ? 1 : 0)) >>> 0;
+    const shared = Buffer.alloc(26);
+    shared.writeUInt16LE(20, 0);
+    shared.writeUInt16LE(0x0800, 2);
+    shared.writeUInt16LE(stored ? 0 : 8, 4);
+    shared.writeUInt32LE(crc, 10);
+    shared.writeUInt32LE(body.length, 14);
+    shared.writeUInt32LE(data.length, 18);
+    shared.writeUInt16LE(label.length, 22);
+    const local = Buffer.concat([Buffer.from([0x50, 0x4b, 3, 4]), shared, label, body]);
+    const offset = Buffer.alloc(14);
+    offset.writeUInt32LE(at, 10);
+    central.push(Buffer.from([0x50, 0x4b, 1, 2, 20, 3]), shared, offset, label);
+    parts.push(local);
+    at += local.length;
+  }
+  const directory = Buffer.concat(central);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(files.length, 8);
+  end.writeUInt16LE(files.length, 10);
+  end.writeUInt32LE(directory.length, 12);
+  end.writeUInt32LE(at, 16);
+  return Buffer.concat([...parts, directory, end]);
+}
+
+const DESIGN_FILES = [
+  ["DESIGN.md", "---\nname: Lido\n---\n"],
+  ["components/navigation/menu.js", "// the menu\n".repeat(50)],
+  ["assets/été.webp", PICTURE],
+  ["_design/design.css", ":root{}"],
+];
+
+/** A deployment whose version v3 downloads as `zip`, and an empty folder to save into. */
+async function withDownload(zip, body, answer) {
+  const dir = mkdtempSync(join(tmpdir(), "bikeshed-all-"));
+  try {
+    await withServer(
+      (req, res) => {
+        if (!req.url.startsWith("/download/")) {
+          return rpcOk({ id: "lido", title: "Lido", version: "v3", truncated: false, source: "x", agents: { path: "AGENTS.md", version: "v3", instructions: "Read poster.html first." } })(req, res);
+        }
+        return answer ? answer(req, res) : res.end(zip);
+      },
+      (origin, seen) => body(origin, dir, seen),
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/** Every file under a folder, by path. */
+const saved = (dir) => readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).length;
+
+test("get --all --out saves every file of a version at its own path, deflated or stored, byte for byte", async () => {
+  for (const stored of [false, true]) {
+    await withDownload(versionZip(DESIGN_FILES, { stored }), async (origin, dir, seen) => {
+      const to = join(dir, "lido");
+      const { stdout, stderr } = await runAsync(["get", "lido", "--all", "--out", to], auth(origin));
+      for (const [name, data] of DESIGN_FILES) assert.ok(readFileSync(join(to, name)).equals(Buffer.from(data)), `${name}, stored: ${stored}`);
+      assert.equal(saved(to), DESIGN_FILES.length);
+      assert.ok(seen.some((r) => r.url === "/download/lido/v3"), "read at the version get_document named");
+      assert.match(stdout, /^Saved 4 files of lido v3 to /);
+      assert.match(stderr, /Read poster\.html first\./, "its instructions come with it");
+      assert.match(stderr, /_design\/ is what Bikeshed writes from a design/);
+      const json = JSON.parse((await runAsync(["get", "lido", "--all", "--out", to, "--force", "--json"], auth(origin))).stdout);
+      assert.deepEqual(json.files.map((f) => f.path), DESIGN_FILES.map(([name]) => name));
+      assert.equal(json.version, "v3");
+    });
+  }
+});
+
+test("get --all saves nothing when a file is already there, without --force, and with it leaves every other file alone", async () => {
+  await withDownload(versionZip(DESIGN_FILES), async (origin, dir) => {
+    mkdirSync(join(dir, "assets"));
+    writeFileSync(join(dir, "assets", "été.webp"), "mine");
+    writeFileSync(join(dir, "notes.txt"), "mine too");
+    await assert.rejects(runAsync(["get", "lido", "--all", "--out", dir], auth(origin)), (e) => e.code === 1 && /is already there; --force replaces it\. Nothing was saved/.test(e.stderr));
+    assert.equal(saved(dir), 2, "it saved some files before it stopped");
+    await runAsync(["get", "lido", "--all", "--out", dir, "--force"], auth(origin));
+    assert.ok(readFileSync(join(dir, "assets", "été.webp")).equals(PICTURE));
+    assert.equal(readFileSync(join(dir, "notes.txt"), "utf8"), "mine too");
+  });
+});
+
+test("get --all refuses a path that leaves the folder, and saves nothing", async () => {
+  for (const name of ["../out.txt", "/etc/out.txt", "a/../../out.txt", "a//b.txt", "a\\..\\b.txt"]) {
+    await withDownload(versionZip([["ok.txt", "ok"], [name, "x"]]), async (origin, dir) => {
+      const to = join(dir, "in");
+      await assert.rejects(runAsync(["get", "lido", "--all", "--out", to], auth(origin)), (e) => e.code === 1 && /is not a path inside a folder\. Nothing was saved/.test(e.stderr), name);
+      assert.equal(saved(dir), 0, name);
+    });
+  }
+});
+
+test("get --all never writes through a symbolic link in the folder, --force or not", async () => {
+  await withDownload(versionZip([["assets/a.txt", "x"], ["b.txt", "x"]]), async (origin, dir) => {
+    const to = join(dir, "in");
+    const elsewhere = join(dir, "elsewhere");
+    mkdirSync(to);
+    mkdirSync(elsewhere);
+    symlinkSync(elsewhere, join(to, "assets"));
+    await assert.rejects(runAsync(["get", "lido", "--all", "--out", to, "--force"], auth(origin)), (e) => /is a symbolic link/.test(e.stderr));
+    rmSync(join(to, "assets"));
+    symlinkSync(join(elsewhere, "b.txt"), join(to, "b.txt"));
+    await assert.rejects(runAsync(["get", "lido", "--all", "--out", to, "--force"], auth(origin)), (e) => /is there and is not a file/.test(e.stderr));
+    assert.equal(saved(elsewhere), 0);
+  });
+});
+
+test("get --all refuses a damaged download, and one it may not read, and saves nothing", async () => {
+  await withDownload(versionZip(DESIGN_FILES, { spoil: true }), async (origin, dir) => {
+    await assert.rejects(runAsync(["get", "lido", "--all", "--out", dir], auth(origin)), (e) => /checksum mismatch in DESIGN\.md.*Nothing was saved/.test(e.stderr));
+    assert.equal(saved(dir), 0);
+  });
+  await withDownload(null, async (origin, dir) => {
+    await assert.rejects(runAsync(["get", "lido", "--all", "--out", dir], auth(origin)), (e) => /failed \(404\)\. Nothing was saved/.test(e.stderr));
+  }, (_req, res) => { res.statusCode = 404; res.end(); });
+});
+
+test("get --all follows a large version's link to storage, and leaves the token behind", async () => {
+  let carried;
+  const storage = createServer((req, res) => {
+    carried = req.headers.authorization ?? null;
+    res.end(versionZip(DESIGN_FILES, { stored: true }));
+  });
+  await new Promise((ready) => storage.listen(0, "127.0.0.1", ready));
+  try {
+    const to = `http://127.0.0.1:${storage.address().port}/big.zip`;
+    await withDownload(null, async (origin, dir, seen) => {
+      await runAsync(["get", "lido", "--all", "--out", dir], auth(origin));
+      assert.equal(saved(dir), DESIGN_FILES.length);
+      assert.equal(carried, null, "the token went to storage");
+      // The premise: the deployment itself was sent it.
+      assert.match(seen.find((r) => r.url.startsWith("/download/")).authorization, /^Bearer /);
+    }, (_req, res) => { res.statusCode = 302; res.setHeader("Location", to); res.end(); });
+  } finally {
+    storage.close();
+  }
+});
+
+test("get --all needs a folder to save into, and takes neither --file nor --source", () => {
+  for (const [args, message] of [
+    [["get", "lido", "--all"], /usage: bikeshed get <id> --all --out <dir>/],
+    [["get", "lido", "--all", "--out", "-"], /usage: bikeshed get <id> --all --out <dir>/],
+    [["get", "lido", "--all", "--out", "a", "--source"], /leave out --file and --source/],
+    [["get", "lido", "--all", "--out", "a", "--file", "b"], /leave out --file and --source/],
+  ]) {
+    assert.throws(() => run(args, offline), (e) => e.status === 1 && message.test(e.stderr), args.join(" "));
+  }
 });
 
 test("--out and --force are get's alone, --force needs --out, and --out - takes no --json", () => {
