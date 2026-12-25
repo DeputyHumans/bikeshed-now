@@ -23,7 +23,8 @@
 
 @media (prefers-color-scheme: dark) { .timetable tbody tr:not(:last-child) th::after { background-image: url("../../assets/lane-dark.svg"); } }
 /* One lane after another: the time, then its sessions, each with its days */
-@media (max-width: 760px) {
+/* Screens only: a Letter sheet is about 740 px wide, and has room for the week */
+@media screen and (max-width: 760px) {
   .timetable, .timetable :is(caption, tbody, tr, th, td) { display: block; }
   .timetable thead { display: none; }
   .timetable tbody tr { padding-bottom: 28px; }

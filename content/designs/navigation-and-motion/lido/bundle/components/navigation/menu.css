@@ -8,7 +8,8 @@
 @media (max-width: 480px) { :root { --push: min(300px, 80vw); } }
 
 /* The page. It moves, and goes darker as it does. */
-body { overflow-x: clip; }
+/* Both, or a phone widens its window to the page pushed aside, and a link in the menu lands in the wrong place */
+html, body { overflow-x: clip; }
 .push-page { position: relative; min-height: 100vh; background: var(--color-surface); transition: transform var(--push-time) var(--push-ease); }
 .push-page::after { content: ""; position: absolute; inset: 0; z-index: 20; background: rgb(6 14 48 / 0.46); opacity: 0; pointer-events: none; transition: opacity var(--push-time) linear; }
 body:has(> .push-menu:popover-open) .push-page { transform: translateX(var(--push)); }
