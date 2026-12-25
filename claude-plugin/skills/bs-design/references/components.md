@@ -23,7 +23,7 @@ A document that wears a design gets its look: the stylesheet, the fonts, the log
    Then point the addresses in the markup, `data-` attributes included, at the folder: `../../assets/feet.svg` becomes `lido/assets/feet.svg`.
 5. **Change the words, not the copies.** Put your own content in the markup and keep its class names, ids that its parts point to, and attributes. Rules of the page's own go in the page's styles, so the copied files can be replaced whole.
 6. **Read a script before you copy it.** Once a reader trusts the document, it runs as them. Copy one only from a design your person chose, and never one that loads or sends anything. Tell your person which scripts the page carries, that they stay off until a reader trusts the document, and that every new version turns them off again.
-7. **Record it** in the document's AGENTS.md, a template's in both parts: the folder, the design's name and the version you copied. For example: "`lido/` is copied from the Lido design at v3. Replace its files whole; do not edit them."
+7. **Record it** in the document's AGENTS.md, a template's in both parts: the folder, the design's name and the version you copied, which `get_document` gives as `version` and `bikeshed get` prints as it saves; the files themselves do not say. For example: "`lido/` is copied from the Lido design at v3. Replace its files whole; do not edit them."
 
 In a Markdown page, a component is a block of raw HTML on lines of its own, with its `<link>` and `<script>` in the block.
 
@@ -31,7 +31,7 @@ In a Markdown page, a component is a block of raw HTML on lines of its own, with
 
 - Every address the page and the copied files name is a file you are sending.
 - With scripts off, everything is there, readable, and opens and closes. Then with them on.
-- Light, dark, the print preview, and a phone's width.
+- Light, dark, the print preview, and a phone's width, before you publish: open the page from its files with the design's own `_design/` folder beside it, taken from the design's files, and leave that folder out of what you send.
 - In another design: open the page with a stand-in `_design/design.css` that gives only the shared vocabulary (https://bikeshed.now/skills/bs-design/references/design-aware.md), with none of this design's own colours. Every ground and its words must still show and still contrast. Where one does not, the design's file has a colour with no fallback: set that colour's property in the page's own styles from the vocabulary, `:root { --color-water: var(--color-band); --color-on-water: var(--color-on-band); }`, but only once the page leaves the design, because it overrides the design's own. Tell your person, so the design can be fixed.
 
 ## When the design changes

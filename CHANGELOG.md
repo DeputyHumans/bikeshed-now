@@ -22,6 +22,7 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 ### Fixed
 
 - **A built-in design's components keep their colours in another design.** Nine designs' menus, tables and cards used colours only their own design defines, so a page restyled to another one lost the ground and the words of its menu. Each now falls back to a colour every design has, and the design check asks for it. In their own design nothing looks different.
+- **Lido's menu links land where they should on a phone, and its timetable prints as a week.** The open menu widened a phone's window, so a chosen place was scrolled to somewhere else; and a printed sheet got the timetable's phone layout.
 - **The skills no longer say that `bikeshed get --out` fetches a whole design.** It saves one file; `--all --out` saves them all.
 
 ## 0.63.1 — 2026-12-22
