@@ -476,6 +476,26 @@ test("a design whose effects or graphics fail their checks cannot be applied, as
   assert.equal(fine.design.id, "acme");
 });
 
+test("a page's copy of a design's component travels from a template into its document, and a restyle away leaves it as it was", async () => {
+  // ADR 0064: the folder is the page's own, so nothing that lays or takes _design/ may touch it.
+  const w = await withAcme();
+  await w.call("publish_document", { title: "Bureau", content: ACME.replace(/^name: .*$/m, "name: Bureau").replace(/#[0-9a-fA-F]{6}/, "#123456"), format: "design", folder: "brands", id: "bureau" });
+  const parts = { "acme/components/menu/menu.css": ".menu { background: var(--color-crust, var(--color-band)); }", "acme/components/menu/menu.js": "// menu", "acme/assets/loaf.svg": '<svg xmlns="http://www.w3.org/2000/svg"/>' };
+  const html = '<!doctype html><html><head><title>Memo</title><link rel="stylesheet" href="_design/design.css"><link rel="stylesheet" href="acme/components/menu/menu.css"><script src="acme/components/menu/menu.js" defer></script></head><body><h1>Memo</h1></body></html>';
+  const kept = (docId) => filesOf(w, docId).filter((f) => f.startsWith("acme/")).sort();
+  const bytes = (docId, rel) => {
+    const v = w.store.get(`docs/${docId}/versions/${w.store.get(`docs/${docId}`).currentVersion}`);
+    return w.objects.get(`docs/${docId}/blobs/${v.hashes[v.files.indexOf(rel)]}`).toString();
+  };
+  const template = await w.call("publish_document", { kind: "template", format: "html", title: "Memo", content: html, files: Object.entries(parts).map(([path, content]) => ({ path, content })), design: "acme" });
+  const made = await w.call("publish_document", { title: "June", template: template.docId, content: html.replace("<h1>Memo", "<h1>June") });
+  assert.deepEqual(kept(made.docId), Object.keys(parts).sort(), "it came with the template");
+  await w.call("update_document", { id: made.docId, design: "bureau" });
+  assert.equal(w.store.get(`docs/${made.docId}`).currentVersion, "v2", "the premise: the restyle made a version");
+  for (const [rel, text] of Object.entries(parts)) assert.equal(bytes(made.docId, rel), text, rel);
+  assert.match(bytes(made.docId, "index.html"), /acme\/components\/menu\/menu\.js/, "still linked");
+});
+
 test("a design system wears no design, and a restyle is sent alone", async () => {
   const w = await withAcme();
   await assert.rejects(w.call("update_document", { id: "acme", design: "acme" }), /always shown in itself/);
