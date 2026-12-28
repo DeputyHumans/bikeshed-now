@@ -163,7 +163,7 @@ test("exactly the three services a document open waits on are kept warm", () => 
   assert.deepEqual(warm, ["contentProxy=1", "docShell=1", "session=1"]);
 });
 
-test("exactly the services that make a Markdown reading, splice a save, move an account, take publishes, manage teams or reconcile GitHub have the memory for it", () => {
+test("exactly the services that make a Markdown reading, splice a save, move an account, take publishes, manage teams, build downloads or reconcile GitHub have the memory for it", () => {
   // At the 256 MiB default, reading a 2.2 MB page, production killed
   // docMarkdown three times in thirty seconds and mcp on the fourth page of one
   // read (READS_PAGES), and a splice near a million characters took 70–220 MB
@@ -172,13 +172,16 @@ test("exactly the services that make a Markdown reading, splice a save, move an 
   // production log can show that it was enough. githubReconcile has the 2 GiB
   // the outbound sync after it needs (SPEC §27), so that adds no change here.
   // createDoc and manageTeamMembers were killed at 256 MiB with three quarters
-  // of it held by an idle instance (ROOM_TO_WORK).
+  // of it held by an idle instance (ROOM_TO_WORK). downloadBundle was killed
+  // by two large downloads on one instance (BUILDS_ZIPS), and more memory alone
+  // only moves the number that kills it, so it also takes few at once.
   const built = require("../lib/index.js");
   const sized = Object.keys(built)
     .filter((n) => built[n]?.__endpoint?.availableMemoryMb !== undefined)
     .map((n) => `${n}=${built[n].__endpoint.availableMemoryMb}`)
     .sort();
-  assert.deepEqual(sized, ["createDoc=512", "docMarkdown=1024", "githubReconcile=2048", "manageTeamMembers=512", "mcp=1024", "moveAccount=512", "saveDraft=1024"]);
+  assert.deepEqual(sized, ["createDoc=512", "docMarkdown=1024", "downloadBundle=1024", "githubReconcile=2048", "manageTeamMembers=512", "mcp=1024", "moveAccount=512", "saveDraft=1024"]);
+  assert.equal(built.downloadBundle.__endpoint.concurrency, 5);
 });
 
 test("every function deploys with the runtime settings the operator manages left alone", () => {

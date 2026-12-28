@@ -204,7 +204,12 @@ export async function fetchFile(origin, token, { id, version, path, k }, failed 
 export async function fetchBundle(origin, token, { id, version, k }) {
   const query = k ? `?${new URLSearchParams({ k })}` : "";
   const res = await fetch(`${origin}/download/${encodeURIComponent(id)}/${encodeURIComponent(version)}${query}`, { headers: headers(token) });
-  if (!res.ok) throw new CliError(`${id}: reading every file of ${version} failed (${res.status}). Nothing was saved.`);
+  if (!res.ok) {
+    // Over 25 MB the server builds the zip on the first ask, and Hosting cuts
+    // the caller off at 60 s while it goes on; the next ask finds it (SPEC §2).
+    const wait = res.status >= 500 ? " If it is a large one, it may still be being prepared: run this again in a few minutes." : "";
+    throw new CliError(`${id}: reading every file of ${version} failed (${res.status}). Nothing was saved.${wait}`);
+  }
   return Buffer.from(await res.arrayBuffer());
 }
 

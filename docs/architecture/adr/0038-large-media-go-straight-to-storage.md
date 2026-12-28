@@ -1,6 +1,6 @@
 # 0038 — Large media go straight to Storage through a server-issued session
 
-**Status** Accepted · Amended in 0.60.0 (a publish names up to 2,000 staged uploads, held to a version's 500 MB before any is read) and by [0063](0063-an-agent-sends-its-pictures-as-files.md) (an MCP agent opens sessions too, for a picture of any size) · **Spec** §2, §4, §8, §9, §19, §24 · **Builds on** [0036](0036-a-version-lists-its-files-each-stored-once.md) (each file stored once), [0037](0037-a-pages-files-sit-beside-it.md) (a page's files beside it)
+**Status** Accepted · Amended in 0.60.0 (a publish names up to 2,000 staged uploads, held to a version's 500 MB before any is read), in 0.64.1 (what a download's build may use) and by [0063](0063-an-agent-sends-its-pictures-as-files.md) (an MCP agent opens sessions too, for a picture of any size) · **Spec** §2, §4, §8, §9, §19, §24 · **Builds on** [0036](0036-a-version-lists-its-files-each-stored-once.md) (each file stored once), [0037](0037-a-pages-files-sit-beside-it.md) (a page's files beside it)
 
 ## Context
 
@@ -17,7 +17,7 @@ Nothing here limits rates, by decision (overview, "What this is not"), so whatev
 5. **One version, one publish.** A new document's films go beside its page in its first version. `merge=1` lays a film over a version by name with no body at all. A version may hold 500 MB and 2,000 files, and nothing over 25 MB but a picture, a film or a recording.
 6. **Nothing staged is deleted on success.** A publish whose acknowledgement is lost retries into `deduped` with the same staged objects. The bucket deletes `staging/` and `downloads/` a day after each object is made, by a lifecycle rule `scripts/setup.mjs` adds while keeping the bucket's other rules. That is the cleanup, not a scheduled job.
 7. **Minting may outlast Hosting.** `createDoc` and `downloadBundle` run with a 300 s timeout (`MINTING`). The caller is still cut off at 60 s; the function finishes, and a retry finds what it made.
-8. **A large version downloads by a link.** Over 25 MB, the version is written once as a stored zip to `downloads/{docId}/{contentHash}.zip`, named by its bytes because a withdrawn version's name is minted again, and the reader gets a `302` to a ten-minute signed link with `attachment` disposition, as a video does (ADR 0037). Each file is read twice, once for its CRC and once to copy it, so nothing is held but one chunk. 500 MB and 2,000 entries fit a zip without ZIP64, and a field that would overflow throws. At 25 MB or under the zip is built in memory as before.
+8. **A large version downloads by a link.** Over 25 MB, the version is written once as a stored zip to `downloads/{docId}/{contentHash}.zip`, named by its bytes because a withdrawn version's name is minted again, and the reader gets a `302` to a ten-minute signed link with `attachment` disposition, as a video does (ADR 0037). Each file is read twice, once for its CRC and once to copy it, so no file is held whole. *Amended in 0.64.1:* a build still takes 120–140 MB in the Storage client's buffers whatever the files come to, and two at once killed an instance at 256 MiB, so `downloadBundle` has 1 GiB and takes five requests an instance (`BUILDS_ZIPS`). 500 MB and 2,000 entries fit a zip without ZIP64, and a field that would overflow throws. At 25 MB or under the zip is built in memory as before.
 
 ## Consequences
 

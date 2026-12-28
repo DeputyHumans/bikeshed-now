@@ -8,6 +8,13 @@ Notable changes, newest first. This project follows [semantic versioning](https:
 
 A Markdown renderer bump is **not** breaking, but it is a migration: the rendered bytes are part of the content hash, so every Markdown document's next save mints a new version. `docs/operations/overview.md` says how to plan one.
 
+## Unreleased
+
+### Fixed
+
+- **Large downloads no longer fail when a few are asked for together.** Two large versions downloading at once could use up the download service's memory, and then every download on that instance failed with a 500 or 503. It has four times the memory now, and takes five downloads at once before another instance starts.
+- **`bikeshed get --all` says when to try again.** The first download of a very large version can be cut off while the server is still preparing it. The message gave only a number; it now says to run the command again in a few minutes.
+
 ## 0.64.0 — 2026-12-25
 
 ### Added

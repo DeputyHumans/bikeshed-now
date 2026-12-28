@@ -2565,6 +2565,17 @@ test("get --all follows a large version's link to storage, and leaves the token 
   }
 });
 
+test("get --all says a large download may still be being prepared when the server gives out, and not when it is refused", async () => {
+  for (const [status, prepared] of [[500, true], [503, true], [504, true], [404, false]]) {
+    await withDownload(null, async (origin, dir) => {
+      const { stderr } = await runAsync(["get", "lido", "--all", "--out", dir], auth(origin)).then(() => assert.fail(`${status} succeeded`), (e) => e);
+      assert.match(stderr, new RegExp(`failed \\(${status}\\)\\. Nothing was saved\\.`));
+      assert.equal(/still be being prepared.*again in a few minutes/.test(stderr), prepared, `${status}: ${stderr}`);
+      assert.equal(saved(dir), 0);
+    }, (_req, res) => { res.statusCode = status; res.end(); });
+  }
+});
+
 test("get --all needs a folder to save into, and takes neither --file nor --source", () => {
   for (const [args, message] of [
     [["get", "lido", "--all"], /usage: bikeshed get <id> --all --out <dir>/],

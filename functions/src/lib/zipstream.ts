@@ -15,9 +15,10 @@
  * The zip is stored, never deflated: pictures, video and fonts gain nothing,
  * and a stored zip is a header, the bytes and a directory. Each entry's CRC
  * and sizes go in its local header, which every reader accepts, so each file
- * is read twice: once for its CRC, once to copy it. Nothing is held in memory
- * but one chunk. 500 MB and 2,000 entries are far inside a zip without ZIP64,
- * and a field that would overflow throws rather than lie.
+ * is read twice: once for its CRC, once to copy it. No file is held whole;
+ * what the Storage client buffers meanwhile is measured at `BUILDS_ZIPS`.
+ * 500 MB and 2,000 entries are far inside a zip without ZIP64, and a field
+ * that would overflow throws rather than lie.
  */
 
 import { crc32 } from "node:zlib";

@@ -103,3 +103,15 @@ export const SAVES_DRAFTS = { memory: "1GiB" } as const;
  * it is enough.
  */
 export const ROOM_TO_WORK = { memory: "512MiB" } as const;
+/**
+ * `downloadBundle`, which zips a version. At the 256 MiB default, two large
+ * downloads on one instance killed it on 2026-12-28, and with it every other
+ * download there. Measured on a laptop with a stand-in for Storage: building
+ * a zip into Storage takes 120–140 MB more, the same for 100 MB of files as
+ * for 200, and zipping 24 MB in memory takes about 100. An idle instance may
+ * already hold 190 MiB, as `createDoc`'s does, so one download could be too
+ * many. More memory alone only moves the number that kills it, so an instance
+ * takes five at once and Cloud Run starts another for the sixth. Not warm, so
+ * it is paid per request; only a production log can show it is enough.
+ */
+export const BUILDS_ZIPS = { memory: "1GiB", concurrency: 5 } as const;

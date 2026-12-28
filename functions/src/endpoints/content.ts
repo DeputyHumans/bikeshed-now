@@ -61,7 +61,7 @@ import {
   safeSegment,
   strParam,
 } from "../lib/http";
-import { db, bucket, refusal, MINTING, PLAIN, WARM } from "./runtime";
+import { db, bucket, refusal, BUILDS_ZIPS, MINTING, PLAIN, WARM } from "./runtime";
 import { resolveDocById, type DocId, type ResolvedDoc } from "../lib/address";
 
 // ---------------------------------------------------------------------------
@@ -548,7 +548,7 @@ export const saveThumbs = onRequest(PLAIN, async (req, res) => {
  *
  * Same 403-to-404 collapse as contentProxy: this is a read-only byte path.
  */
-export const downloadBundle = onRequest(MINTING, async (req, res) => {
+export const downloadBundle = onRequest({ ...MINTING, ...BUILDS_ZIPS }, async (req, res) => {
   if (rejectMethod(req, res, ["GET", "HEAD"])) return;
   noStore(res); // before any branch can return — see noStore()
   const caller = await resolveCaller(req);
