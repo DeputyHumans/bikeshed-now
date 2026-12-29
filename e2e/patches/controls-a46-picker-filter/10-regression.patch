@@ -1,8 +1,8 @@
 --- a/app/src/components/FolderPicker.tsx
 +++ b/app/src/components/FolderPicker.tsx
-@@ -104,7 +104,7 @@
+@@ -127,7 +127,7 @@ export function FolderPicker({
+ 
    const candidates = useMemo(() => {
-     const own = folders.filter((f) => kindOf(f) === space);
      const movable = moving ? validMoveTargets(moving, own) : own;
 -    const allowed = editableBy === undefined ? movable : movable.filter((f) => isDocEditor(f, editableBy));
 +    const allowed = movable;
