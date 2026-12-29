@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Sample logo">
+  <!-- SPDX-License-Identifier: Apache-2.0
+     Lodestone's sample logo for the card by night. -->
+  <path d="M15 17C15 8.500 33 8.500 33 17M7.500 17C1.500 -2.500 46.500 -2.500 40.500 17M15 31C15 39.500 33 39.500 33 31M7.500 31C1.500 50.500 46.500 50.500 40.500 31" fill="none" stroke="#f3f6d8" stroke-width="3" stroke-linecap="round"/>
+  <path d="M4 18.500H24V29.500H4Z" fill="#ff8b74"/><path d="M24 19.750H42.750V28.250H24Z" fill="#4d5518" stroke="#f3f6d8" stroke-width="2.500"/>
+</svg>

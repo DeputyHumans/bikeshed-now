@@ -1,0 +1,139 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Lodestone's poster: how a physics tutor's papers are built in it. Every component here is a folder in components/. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lodestone, shown by Strand Physics</title>
+<meta name="description" content="How a physics tutor's worksheets, progress notes and invoices are built in the Lodestone design system.">
+<link rel="stylesheet" href="_design/design.css">
+<link rel="stylesheet" href="components/field/field.css">
+<link rel="stylesheet" href="components/worksheet/worksheet.css">
+<link rel="stylesheet" href="components/progress-note/progress-note.css">
+<link rel="stylesheet" href="components/lesson-invoice/lesson-invoice.css">
+<link rel="stylesheet" href="assets/poster.css">
+<script src="components/field/field.js" defer></script>
+</head>
+<body>
+<main>
+<section class="cover" id="top">
+  <div class="field">
+    <picture>
+      <source media="screen and (max-width: 700px)" srcset="assets/field-tall.webp" data-scene="tall">
+      <img src="assets/field.webp" data-scene="wide" alt="Iron filings lying in the curved lines of the field around a red and white bar magnet" width="2400" height="1148">
+    </picture>
+    <button class="field-button" type="button" hidden>Move the magnet</button>
+  </div>
+  <div class="cover-words">
+    <span class="cover-mark" aria-hidden="true"></span>
+    <h1>Lodestone</h1>
+    <p>For a physics tutor whose students say they cannot picture a field.</p>
+    <a class="button" href="#worksheet">See a worksheet</a>
+  </div>
+</section>
+
+<section class="part sheet-first" id="worksheet">
+  <div class="part-words">
+    <h2>One figure, four questions</h2>
+    <p>The lines are worked out and not drawn by eye, so a student can measure them. The second question can be answered with a real compass and a real magnet.</p>
+    <p>There is room to write. The answers are at the foot, upside down.</p>
+  </div>
+  <article class="worksheet">
+    <header class="worksheet-head"><b>Strand Physics</b> <span>Name <i></i></span> <span>Date <i></i></span></header>
+    <h3 class="worksheet-title">Magnets and their fields</h3>
+    <p>Twenty minutes, no phone. Show your work, so we can see where an answer went wrong.</p>
+    <ol class="worksheet-questions">
+      <li>
+        <p>These are the lines of the field around a bar magnet. The red end is north. Draw an arrow on every line, then put a cross in the two places where the field is strongest. How do the lines tell you?</p>
+        <svg viewBox="0 0 560 300" role="img" aria-label="A bar magnet lying flat, its red north end on the left, with field lines looping above and below it. They crowd together at the two ends."><path class="lines" d="M233.4 128.3L247.4 120.6L252.9 118.1L258.5 115.9L264.2 114.1L269.1 113L275 112.2L280 112L285 112.2L290.9 113L295.8 114.1L301.5 115.9L307.1 118.1L312.6 120.6L326.6 128.3M219.6 128.6L238.3 109.1L244.4 103.8L250.8 99.2L257.8 95.2L265.2 92.3L273 90.5L280 90L287 90.5L294.8 92.3L302.2 95.2L309.2 99.2L315.6 103.8L321.7 109.1L340.4 128.6M213.9 128.4L216.1 123.9L223.2 107.4L228.2 97.6L231.3 92.5L234.7 87.6L238.4 82.9L241.8 79.2L246.2 75.1L250.2 72L255.2 68.8L259.7 66.5L265.2 64.3L270.1 63L275 62.3L280 62L285 62.3L289.9 63L294.8 64.3L300.3 66.5L304.8 68.8L309.8 72L313.8 75.1L318.2 79.2L321.6 82.9L325.3 87.6L328.7 92.5L331.8 97.6L336.8 107.4L343.9 123.9L346.1 128.4M211.2 128.2L211.8 116.3L212.8 106.3L214.4 96.4L216.4 87.7L219 79L222.3 70.7L225.8 63.5L230 56.7L234.9 50.4L240.4 44.5L246.5 39.4L252.3 35.6L259.5 32.1L266.2 29.8L273 28.5L280 28L287 28.5L293.8 29.8L300.5 32.1L307.7 35.6L313.5 39.4L319.6 44.5L325.1 50.4L330 56.7L334.2 63.5L337.7 70.7L341 79L343.6 87.7L345.6 96.4L347.2 106.3L348.2 116.3L348.8 128.2M204.5 147.1L190.5 146.1L170.7 143.8L144.9 140.2L115.3 135.6L85.7 130.6L56.2 125.3L-4.6 113.2M204.5 137.9L197.9 135.7L190.6 132.3L181.1 126.9L170.2 119.8L158.7 111.7L146.8 102.6L135.2 93.1L123.1 82.6L112.9 73.1L102.1 62.6L92.4 52.5L82.3 41.4L73.2 30.8L63.7 19.2L54.5 7.3L45.7 -4.8M355.5 147.1L369.5 146.1L389.3 143.8L415.1 140.2L444.7 135.6L474.3 130.6L503.8 125.3L564.6 113.2M355.5 137.9L362.1 135.7L369.4 132.3L378.9 126.9L389.8 119.8L401.3 111.7L413.2 102.6L424.8 93.1L436.9 82.6L447.1 73.1L457.9 62.6L467.6 52.5L477.7 41.4L486.8 30.8L496.3 19.2L505.5 7.3L514.3 -4.8M233.4 171.7L247.4 179.4L252.9 181.9L258.5 184.1L264.2 185.9L269.1 187L275 187.8L280 188L285 187.8L290.9 187L295.8 185.9L301.5 184.1L307.1 181.9L312.6 179.4L326.6 171.7M219.6 171.4L238.3 190.9L244.4 196.2L250.8 200.8L257.8 204.8L265.2 207.7L273 209.5L280 210L287 209.5L294.8 207.7L302.2 204.8L309.2 200.8L315.6 196.2L321.7 190.9L340.4 171.4M213.9 171.6L216.1 176.1L223.2 192.6L228.2 202.4L231.3 207.5L234.7 212.4L238.4 217.1L241.8 220.8L246.2 224.9L250.2 228L255.2 231.2L259.7 233.5L265.2 235.7L270.1 237L275 237.7L280 238L285 237.7L289.9 237L294.8 235.7L300.3 233.5L304.8 231.2L309.8 228L313.8 224.9L318.2 220.8L321.6 217.1L325.3 212.4L328.7 207.5L331.8 202.4L336.8 192.6L343.9 176.1L346.1 171.6M211.2 171.8L211.8 183.7L212.8 193.7L214.4 203.6L216.4 212.3L219 221L222.3 229.3L225.8 236.5L230 243.3L234.9 249.6L240.4 255.5L246.5 260.6L252.3 264.4L259.5 267.9L266.2 270.2L273 271.5L280 272L287 271.5L293.8 270.2L300.5 267.9L307.7 264.4L313.5 260.6L319.6 255.5L325.1 249.6L330 243.3L334.2 236.5L337.7 229.3L341 221L343.6 212.3L345.6 203.6L347.2 193.7L348.2 183.7L348.8 171.8M204.5 152.9L190.5 153.9L170.7 156.2L144.9 159.8L115.3 164.4L85.7 169.4L56.2 174.7L-4.6 186.8M204.5 162.1L197.9 164.3L190.6 167.7L181.1 173.1L170.2 180.2L158.7 188.3L146.8 197.4L135.2 206.9L123.1 217.4L112.9 226.9L102.1 237.4L92.4 247.5L82.3 258.6L73.2 269.2L63.7 280.8L54.5 292.7L45.7 304.8M355.5 152.9L369.5 153.9L389.3 156.2L415.1 159.8L444.7 164.4L474.3 169.4L503.8 174.7L564.6 186.8M355.5 162.1L362.1 164.3L369.4 167.7L378.9 173.1L389.8 180.2L401.3 188.3L413.2 197.4L424.8 206.9L436.9 217.4L447.1 226.9L457.9 237.4L467.6 247.5L477.7 258.6L486.8 269.2L496.3 280.8L505.5 292.7L514.3 304.8"/><path class="north" d="M205 128H280V172H205Z"/><path class="south" d="M280 128H355V172H280Z"/><circle class="compass" cx="280" cy="90" r="13"/><text x="280" y="96" text-anchor="middle">C</text></svg>
+        <span class="ruled"><i></i><i></i></span>
+      </li>
+      <li>
+        <p>You put a small compass down at C. Which way does its north end point, left or right?</p>
+        <span class="ruled"><i></i></span>
+      </li>
+      <li>
+        <p>A wire 0.20 m long carries 3.0 A across a field of 0.40 T, at a right angle to it. How hard does the field push the wire?</p>
+        <span class="ruled"><i></i><i></i><i></i></span>
+      </li>
+      <li>
+        <p>Now the current doubles and the field halves. What happens to the push? Say it before you work it out.</p>
+        <span class="ruled"><i></i><i></i></span>
+      </li>
+    </ol>
+    <p class="worksheet-answers"><b>Turn the page around to check.</b> 1: the arrows run from north to south, and the lines are closest at the two ends. 2: right. 3: 0.40 × 3.0 × 0.20 = 0.24 N. 4: nothing, it is the same.</p>
+  </article>
+</section>
+
+<section class="part tinted" id="progress">
+  <div class="part-words">
+    <h2>What a parent wants to know</h2>
+    <p>What she could not do in January, and what she can do now. The filings start loose and come into line, and the words under them say the same.</p>
+  </div>
+  <article class="progress-note">
+    <p class="progress-note-for">For Mara’s family, March&nbsp;16</p>
+    <h3>Mara can draw a field now</h3>
+    <p>In January the arrows were a guess. Last week she drew the field of two magnets with their north ends facing, and explained to me why nothing happens in the middle.</p>
+    <table>
+      <thead><tr><th scope="col">Can she</th> <th scope="col">January&nbsp;12</th> <th scope="col">March&nbsp;16</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Draw a field, with its arrows</th> <td class="not-yet">Not yet</td> <td class="alone">On her own</td></tr>
+        <tr><th scope="row">Find the push on a wire</th> <td class="not-yet">Not yet</td> <td class="alone">On her own</td></tr>
+        <tr><th scope="row">Say which way the push goes</th> <td class="not-yet">Not yet</td> <td class="with-a-hint">With a hint</td></tr>
+        <tr><th scope="row">Rearrange a formula</th> <td class="with-a-hint">With a hint</td> <td class="alone">On her own</td></tr>
+        <tr><th scope="row">Keep her units to the end</th> <td class="not-yet">Not yet</td> <td class="with-a-hint">With a hint</td></tr>
+      </tbody>
+    </table>
+    <p><b>At home:</b> ask her which way a wire jumps, and make her use her hand to answer. Two minutes, twice a week.</p>
+    <p class="progress-note-foot">Philippa Strand, 555-0165</p>
+  </article>
+</section>
+
+<section class="part by-side" id="lessons">
+  <div class="part-words">
+    <h2>Ten lessons, by their dates</h2>
+    <p>Each lesson has its date and what it was about. The one that moved says why. The total and what is left to pay are at the foot.</p>
+  </div>
+  <article class="lesson-invoice">
+    <header><span class="lesson-invoice-mark" aria-hidden="true"></span> <b>Strand Physics</b> <span>For Mara’s family</span></header>
+    <h3>Ten lessons, $550</h3>
+    <ol>
+      <li><time datetime="2027-01-12">Jan 12</time> <span>What a field is</span></li>
+      <li><time datetime="2027-01-19">Jan 19</time> <span>Drawing one</span></li>
+      <li><time datetime="2027-01-26">Jan 26</time> <span>Compasses</span></li>
+      <li><time datetime="2027-02-02">Feb 2</time> <span>Current makes a field</span></li>
+      <li><time datetime="2027-02-11">Feb 11</time> <span>Coils <small>Moved from Feb 9, Mara was sick</small></span></li>
+      <li><time datetime="2027-02-16">Feb 16</time> <span>The push on a wire</span></li>
+      <li><time datetime="2027-02-23">Feb 23</time> <span>Which way it goes</span></li>
+      <li><time datetime="2027-03-02">Mar 2</time> <span>We built a motor</span></li>
+      <li><time datetime="2027-03-09">Mar 9</time> <span>Two magnets</span></li>
+      <li><time datetime="2027-03-16">Mar 16</time> <span>Last year’s test</span></li>
+    </ol>
+    <dl>
+      <div><dt>10 lessons of an hour, at $55</dt> <dd>$550</dd></div>
+      <div><dt>Workbook, hers to keep</dt> <dd>$14</dd></div>
+      <div><dt>Total</dt> <dd>$564</dd></div>
+      <div><dt>Paid on January 12</dt> <dd>−$275</dd></div>
+      <div><dt>To pay by March 31</dt> <dd>$289</dd></div>
+    </dl>
+    <p>A check or a bank transfer is fine. If the date is hard, say so and we will move it. Philippa Strand, 555-0165.</p>
+  </article>
+</section>
+
+<section class="bench" id="bench">
+  <div>
+    <h2>Four folders to copy</h2>
+    <p>Keep <code>assets/</code> and <code>logo/</code> beside them for the filings and the mark.</p>
+    <footer><p>Strand Physics, its tutor and the family are made up for this page.</p></footer>
+  </div>
+  <ul>
+    <li><code>components/field</code> The filings at the top of this page. Push the magnet with a mouse, a finger or the arrow keys. Shift with an arrow key turns it.</li>
+    <li><code>components/worksheet</code> Up to six questions, a figure, and as many ruled lines as each one needs.</li>
+    <li><code>components/progress-note</code> Three to eight things, then and now.</li>
+    <li><code>components/lesson-invoice</code> A run of lessons, and what is left to pay.</li>
+  </ul>
+</section>
+</main>
+</body>
+</html>

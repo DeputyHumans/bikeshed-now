@@ -1,0 +1,25 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Lodestone's field on a page of its own: copy the div, with field.css and field.js, and give it a ground in the band colour. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The field</title>
+<link rel="stylesheet" href="../../_design/design.css">
+<link rel="stylesheet" href="field.css">
+<script src="field.js" defer></script>
+<style>
+  body { margin: 0; background: var(--color-band); color: var(--color-on-band); font: var(--type-body-md); }
+</style>
+</head>
+<body>
+<div class="field">
+  <picture>
+    <source media="screen and (max-width: 700px)" srcset="../../assets/field-tall.webp" data-scene="tall">
+    <img src="../../assets/field.webp" data-scene="wide" alt="Iron filings lying in the curved lines of the field around a red and white bar magnet" width="2400" height="1148">
+  </picture>
+  <button class="field-button" type="button" hidden>Move the magnet</button>
+</div>
+</body>
+</html>

@@ -1,0 +1,38 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Lodestone's worksheet: questions, a figure and ruled lines to write on, with the answers upside down at the foot.
+   Link _design/design.css before this file. */
+
+.worksheet { box-sizing: border-box; max-width: 720px; padding: var(--spacing-xl); border-radius: var(--radius-sm); background: var(--surface-raised, var(--color-surface)); color: var(--color-on-surface); box-shadow: var(--shadow-2); font: var(--type-body-md); }
+.worksheet :is(h3, p, ol) { margin: 0; padding: 0; }
+.worksheet p { text-wrap: pretty; }
+.worksheet-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px var(--spacing-md); font: var(--type-body-sm); }
+.worksheet-head b { margin-right: auto; font: var(--type-title-md); }
+.worksheet-head span { display: inline-flex; align-items: baseline; gap: 6px; }
+.worksheet-head i { width: 118px; border-bottom: 1px solid var(--color-outline); }
+.worksheet-title { margin-top: var(--spacing-lg) !important; font: var(--type-headline-lg); letter-spacing: var(--tracking-headline-lg); text-wrap: balance; }
+.worksheet-title::after { content: ""; display: block; width: min(240px, 100%); height: 26px; margin-top: 10px; background: var(--ornament, none) 0 50% / contain no-repeat; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.worksheet-title + p { margin-top: var(--spacing-sm); color: var(--color-on-surface-variant); }
+.worksheet-questions { counter-reset: question; list-style: none; }
+.worksheet-questions li { counter-increment: question; position: relative; margin-top: var(--spacing-lg); padding-left: 44px; }
+.worksheet-questions li::before { content: counter(question); position: absolute; left: 0; top: -0.1em; color: var(--color-primary); font: var(--type-headline-md); }
+.worksheet svg { display: block; width: 100%; max-width: 560px; height: auto; margin: var(--spacing-md) 0 0; overflow: hidden; }
+.worksheet .lines { fill: none; stroke: var(--color-on-surface); stroke-width: 1.6; }
+.worksheet .north { fill: #c42a14; }
+.worksheet .south { fill: var(--color-surface-variant); stroke: var(--color-on-surface); stroke-width: 1.6; }
+.worksheet .compass { fill: var(--surface-raised, var(--color-surface)); stroke: var(--color-on-surface); stroke-width: 1.6; }
+.worksheet text { fill: var(--color-on-surface); font: var(--type-title-md); font-size: 17px; line-height: 1; }
+/* Lines to write on, 34 px apart: an <i> for each. They are borders, because a PDF viewer may lose a line drawn as a background. */
+.ruled { display: block; margin-top: 6px; }
+.ruled i { display: block; box-sizing: border-box; height: 34px; border-bottom: 1px solid var(--color-outline); }
+.worksheet-answers { margin-top: var(--spacing-xl) !important; padding-bottom: 12px !important; border-bottom: 1px dashed var(--color-outline); color: var(--color-on-surface-variant); font: var(--type-body-sm); transform: rotate(180deg); }
+@media (max-width: 560px) { .worksheet { padding: var(--spacing-lg) var(--spacing-md); } .worksheet-head b { width: 100%; } .worksheet-head span { flex: 1; } .worksheet-head i { flex: 1; width: auto; min-width: 40px; } .worksheet-questions li { padding-left: 32px; } .worksheet svg { width: calc(100% + 32px); margin-left: -32px; } }
+@media print {
+  .worksheet { max-width: none; padding: 0; background: none; box-shadow: none; }
+  .worksheet-questions li, .worksheet-answers { break-inside: avoid; }
+  .worksheet-questions li { margin-top: 14px; }
+  .worksheet svg { max-width: 360px; margin-top: 6px; }
+  .worksheet-title { margin-top: 14px !important; }
+  .worksheet-title::after { height: 16px; margin-top: 4px; }
+  .ruled i { height: 29px; }
+  .worksheet-answers { margin-top: 14px !important; padding-bottom: 8px !important; }
+}

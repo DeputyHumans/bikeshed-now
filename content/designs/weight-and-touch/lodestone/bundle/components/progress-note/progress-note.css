@@ -1,0 +1,29 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Lodestone's progress note: what a student could do at the start and can do now, as loose filings that come into line.
+   Link _design/design.css before this file, and keep not-yet.svg, with-a-hint.svg and alone.svg beside it. */
+
+.progress-note { container: progress-note / inline-size; box-sizing: border-box; max-width: 680px; padding: var(--spacing-xl); border-radius: var(--radius-sm); background: var(--surface-raised, var(--color-surface)); color: var(--color-on-surface); box-shadow: var(--shadow-2); font: var(--type-body-md); }
+.progress-note :is(h3, p) { margin: 0; }
+.progress-note p { text-wrap: pretty; }
+.progress-note-for { color: var(--color-on-surface-variant); font: var(--type-body-sm); }
+.progress-note h3 { margin-top: var(--spacing-sm); font: var(--type-headline-lg); letter-spacing: var(--tracking-headline-lg); text-wrap: balance; }
+.progress-note h3::after { content: ""; display: block; width: min(240px, 100%); height: 26px; margin-top: 10px; background: var(--ornament, none) 0 50% / contain no-repeat; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.progress-note h3 + p { margin-top: var(--spacing-md); }
+.progress-note table { width: 100%; margin: var(--spacing-lg) 0; border-collapse: collapse; table-layout: fixed; }
+.progress-note :is(th, td) { padding: 10px 12px 10px 0; border-bottom: 1px solid color-mix(in srgb, var(--color-outline) 55%, transparent); font: inherit; text-align: left; vertical-align: middle; }
+.progress-note :is(th, td):not(:first-child) { width: 116px; }
+.progress-note thead th { border-bottom: var(--rule-weight) var(--rule-style) var(--color-on-surface); font: var(--type-label-md); vertical-align: bottom; }
+.progress-note td { padding-top: 52px; background: 0 11px / 96px 36px no-repeat; font: var(--type-body-sm); print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.progress-note td.not-yet { background-image: url("not-yet.svg"); }
+.progress-note td.with-a-hint { background-image: url("with-a-hint.svg"); }
+.progress-note td.alone { background-image: url("alone.svg"); font: var(--type-label-md); }
+.progress-note-foot { margin-top: var(--spacing-md) !important; font: var(--type-title-md); }
+@media screen { @container progress-note (max-width: 440px) {
+  .progress-note :is(table, tbody) { display: block; }
+  .progress-note thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .progress-note tbody tr { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; padding: 12px 0; border-top: 1px solid var(--color-outline); }
+  .progress-note tbody :is(th, td) { width: auto !important; padding-right: 0; border: 0; }
+  .progress-note tbody th { grid-column: 1 / -1; padding: 0; font: var(--type-title-md); }
+} }
+@media (max-width: 560px) { .progress-note { padding: var(--spacing-lg) var(--spacing-md); } }
+@media print { .progress-note { max-width: none; padding: 0; background: none; box-shadow: none; } .progress-note tr { break-inside: avoid; } .progress-note h3::after { height: 16px; margin-top: 4px; } .progress-note table { margin: var(--spacing-md) 0; } .progress-note :is(th, td) { padding-block: 7px; } .progress-note td { padding-top: 46px; background-position: 0 7px; } }

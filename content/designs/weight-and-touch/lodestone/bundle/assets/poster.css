@@ -1,0 +1,75 @@
+/* SPDX-License-Identifier: Apache-2.0
+   The layout of Lodestone's poster and nothing else: its cover, its parts and its foot. The components have stylesheets of
+   their own in components/. */
+
+html { scroll-behavior: smooth; }
+body { margin: 0; overflow-x: clip; background: var(--color-surface); color: var(--color-on-surface); font: var(--type-body-md); -webkit-text-size-adjust: 100%; }
+h1, h2, h3 { margin: 0; text-wrap: balance; }
+p { margin: 0; text-wrap: pretty; }
+code { font: inherit; font-weight: 700; overflow-wrap: anywhere; }
+:focus-visible { outline: 3px solid var(--color-primary); outline-offset: 3px; }
+
+.button { display: inline-flex; align-items: center; box-sizing: border-box; min-height: 48px; padding: 0 22px; border-radius: var(--radius-md); background: #1b1d16; color: #ffffff; font: var(--type-label-lg); text-decoration: none; }
+.button:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+
+/* The cover: a sheet of yellow card with a magnet on it. It is card by night as well, with the lamp turned down. */
+.cover { position: relative; --card: #dfe88f; background: var(--card); color: #1b1d16; }
+.cover .field { height: 47.82vw; aspect-ratio: auto; }
+.cover-words { position: absolute; left: 5.6%; top: 50%; width: 46%; transform: translateY(-50%); pointer-events: none; }
+.cover-words > a { pointer-events: auto; }
+.cover-mark { display: block; width: 52px; height: 52px; background: url("../graphics/lodestone-on-primary.svg") center / contain no-repeat; }
+.cover h1 { margin: 10px 0 0 -0.04em; font: var(--type-display-lg); font-size: 10.7vw; line-height: 1; letter-spacing: -0.035em; }
+.cover-words p { max-width: 17em; margin: 14px 0 22px; font: var(--type-body-lg); font-size: 23px; line-height: 1.35; }
+.cover-words :focus-visible { outline-color: #1b1d16; }
+
+/* A part: the words, then the piece */
+.part { box-sizing: border-box; padding: clamp(64px, 8vw, 112px) max(24px, calc(50% - 560px)); }
+.part.tinted { background: var(--color-surface-variant); }
+:is(.part, .bench) h2 { font: var(--type-display-sm); letter-spacing: var(--tracking-display-sm); }
+.part-words { max-width: 600px; }
+.part-words > p { margin-top: var(--spacing-md); }
+.sheet-first { display: grid; grid-template-columns: minmax(0, 720px) minmax(0, 320px); justify-content: space-between; align-items: start; }
+.sheet-first .part-words { grid-area: 1 / 2; padding-top: var(--spacing-xl); }
+.sheet-first .worksheet { grid-area: 1 / 1; }
+.tinted .progress-note { max-width: 760px; margin: var(--spacing-xl) 0 0 auto; }
+.by-side { display: grid; grid-template-columns: minmax(0, 360px) minmax(0, 680px); justify-content: space-between; align-items: start; }
+
+/* What there is to copy, on the same card as the cover */
+.bench { box-sizing: border-box; display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 600px); justify-content: space-between; gap: 48px; padding: clamp(64px, 8vw, 104px) max(24px, calc(50% - 560px)); background: var(--color-band); color: var(--color-on-band); print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.bench h2 + p { margin-top: var(--spacing-md); }
+.bench ul { margin: 0; padding: 0; list-style: none; }
+.bench li + li { margin-top: var(--spacing-md); }
+.bench li code { display: block; }
+.bench footer p { margin-top: var(--spacing-lg); font: var(--type-body-sm); }
+
+@media (max-width: 1099px) {
+  .sheet-first, .by-side { grid-template-columns: minmax(0, 1fr); gap: var(--spacing-xl); }
+  .sheet-first > :is(.part-words, .worksheet) { grid-area: auto; }
+  .sheet-first .part-words { padding: 0; }
+  .tinted .progress-note { margin-left: 0; }
+}
+@media (min-width: 701px) and (max-width: 1000px) { .cover-mark { width: 36px; height: 36px; } .cover-words p { margin: 8px 0 12px; font: var(--type-body-md); line-height: 1.35; } .cover .button { min-height: 44px; padding-inline: 16px; font: var(--type-label-md); } }
+@media (max-width: 860px) { .bench { grid-template-columns: minmax(0, 1fr); } }
+@media screen and (max-width: 700px) {
+  .cover .field { height: auto; aspect-ratio: 1032 / 1704; }
+  .cover-words { top: 24px; left: 24px; right: 24px; width: auto; transform: none; }
+  .cover-mark { width: 40px; height: 40px; }
+  .cover h1 { margin-top: 6px; font-size: 18.4vw; }
+  .cover-words p { margin: 8px 0 16px; font: var(--type-body-lg); line-height: 1.35; }
+}
+@media (max-width: 480px) { .part, .bench { padding-inline: 16px; } .cover-words { left: 16px; right: 16px; } :is(.part, .bench) h2 { font: var(--type-headline-lg); letter-spacing: var(--tracking-headline-lg); } }
+@media (prefers-color-scheme: dark) { .cover { --card: #c3cc72; } .cover :is(img, canvas) { filter: brightness(0.9); } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+@media print {
+  body { overflow: visible; background: none; }
+  .cover { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .cover .field { height: 47.82vw; aspect-ratio: auto; }
+  .button { display: none; }
+  .part { padding: 24px 0; }
+  .part.tinted { background: none; }
+  .worksheet, #progress, #lessons { break-before: page; }
+  .sheet-first, .by-side { display: block; }
+  .sheet-first .part-words { padding: 0; }
+  .tinted .progress-note, .by-side .lesson-invoice { margin: 24px 0 0; }
+  .bench { padding: 24px; break-inside: avoid; }
+}

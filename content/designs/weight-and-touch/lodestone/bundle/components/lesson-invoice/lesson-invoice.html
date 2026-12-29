@@ -1,0 +1,45 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Lodestone's lesson invoice on a page of its own: copy the article, with lesson-invoice.css. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson invoice</title>
+<link rel="stylesheet" href="../../_design/design.css">
+<link rel="stylesheet" href="lesson-invoice.css">
+<style>
+  body { box-sizing: border-box; margin: 0; padding: 32px; background: var(--color-surface); color: var(--color-on-surface); font: var(--type-body-md); }
+  h1, h2, h3 { text-wrap: balance; }
+  p { text-wrap: pretty; }
+  @media (max-width: 480px) { body { padding: 16px; } }
+  @media print { body { padding: 0; background: none; } }
+</style>
+</head>
+<body>
+<article class="lesson-invoice">
+  <header><span class="lesson-invoice-mark" aria-hidden="true"></span> <b>Strand Physics</b> <span>For Mara’s family</span></header>
+  <h3>Ten lessons, $550</h3>
+  <ol>
+    <li><time datetime="2027-01-12">Jan 12</time> <span>What a field is</span></li>
+    <li><time datetime="2027-01-19">Jan 19</time> <span>Drawing one</span></li>
+    <li><time datetime="2027-01-26">Jan 26</time> <span>Compasses</span></li>
+    <li><time datetime="2027-02-02">Feb 2</time> <span>Current makes a field</span></li>
+    <li><time datetime="2027-02-11">Feb 11</time> <span>Coils <small>Moved from Feb 9, Mara was sick</small></span></li>
+    <li><time datetime="2027-02-16">Feb 16</time> <span>The push on a wire</span></li>
+    <li><time datetime="2027-02-23">Feb 23</time> <span>Which way it goes</span></li>
+    <li><time datetime="2027-03-02">Mar 2</time> <span>We built a motor</span></li>
+    <li><time datetime="2027-03-09">Mar 9</time> <span>Two magnets</span></li>
+    <li><time datetime="2027-03-16">Mar 16</time> <span>Last year’s test</span></li>
+  </ol>
+  <dl>
+    <div><dt>10 lessons of an hour, at $55</dt> <dd>$550</dd></div>
+    <div><dt>Workbook, hers to keep</dt> <dd>$14</dd></div>
+    <div><dt>Total</dt> <dd>$564</dd></div>
+    <div><dt>Paid on January 12</dt> <dd>−$275</dd></div>
+    <div><dt>To pay by March 31</dt> <dd>$289</dd></div>
+  </dl>
+  <p>A check or a bank transfer is fine. If the date is hard, say so and we will move it. Philippa Strand, 555-0165.</p>
+</article>
+</body>
+</html>

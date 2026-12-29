@@ -1,0 +1,23 @@
+/* SPDX-License-Identifier: Apache-2.0
+ * Bikeshed Lodestone Display and Text, renamed subsets of Gabarito and STIX Two Text. OFL 1.1: see OFL.txt. */
+
+@font-face {
+  font-family: "Bikeshed Lodestone Display";
+  src: url("lodestone-display.woff2") format("woff2");
+  font-weight: 800;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Lodestone Text";
+  src: url("lodestone-text.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Lodestone Text";
+  src: url("lodestone-text-italic.woff2") format("woff2");
+  font-weight: 400;
+  font-style: italic;
+}

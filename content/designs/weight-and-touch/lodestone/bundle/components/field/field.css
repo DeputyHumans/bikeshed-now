@@ -1,0 +1,16 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Lodestone's field: iron filings lying around a bar magnet. field.js lets the magnet be pushed.
+   Link _design/design.css before this file, and keep assets/ beside components/. */
+
+.field { position: relative; overflow: hidden; aspect-ratio: 2400 / 1148; user-select: none; -webkit-user-select: none; }
+.field[data-near] { cursor: grab; }
+.field[data-held] { cursor: grabbing; }
+.field :is(img, canvas) { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 50%; pointer-events: none; }
+.field canvas, .field[data-live] img { visibility: hidden; }
+.field[data-live] canvas { visibility: visible; }
+@media print { .field { print-color-adjust: exact; -webkit-print-color-adjust: exact; break-inside: avoid; } }
+/* Says what the picture does, and is the way in from the keyboard. Once it has been tried it is out of sight until it is reached. */
+.field-button { position: absolute; z-index: 2; right: var(--spacing-md); bottom: var(--spacing-md); min-height: 44px; padding: 0 16px; border: 0; border-radius: var(--radius-md); background: #1b1d16; color: #ffffff; font: var(--type-label-md); cursor: pointer; }
+.field[data-known] .field-button:not(:focus-visible) { width: 1px; height: 1px; min-height: 0; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.field-button:focus-visible { outline: 3px solid #ffffff; outline-offset: -6px; }
+@media print { .field-button { display: none; } }

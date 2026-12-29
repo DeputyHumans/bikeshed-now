@@ -1,0 +1,23 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Lodestone's lesson invoice: every lesson with its date and what it was about, then the sum.
+   Link _design/design.css before this file, and keep logo/ beside components/ if the mark is your own. */
+
+.lesson-invoice { container: lesson-invoice / inline-size; box-sizing: border-box; max-width: 680px; padding: var(--spacing-xl); border-radius: var(--radius-sm); background: var(--surface-raised, var(--color-surface)); color: var(--color-on-surface); box-shadow: var(--shadow-2); font: var(--type-body-md); }
+.lesson-invoice :is(h3, p, ol, dl, dd) { margin: 0; padding: 0; }
+.lesson-invoice header { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font: var(--type-body-sm); }
+.lesson-invoice header b { margin-right: auto; font: var(--type-title-md); }
+.lesson-invoice-mark { width: 40px; height: 40px; background: var(--logo) center / contain no-repeat; }
+.lesson-invoice h3 { margin-top: var(--spacing-lg); font: var(--type-headline-lg); letter-spacing: var(--tracking-headline-lg); }
+.lesson-invoice h3::after { content: ""; display: block; width: min(240px, 100%); height: 26px; margin-top: 10px; background: var(--ornament, none) 0 50% / contain no-repeat; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.lesson-invoice ol { columns: 2; column-gap: var(--spacing-lg); margin-top: var(--spacing-md); border-top: var(--rule-weight) var(--rule-style) var(--color-on-surface); list-style: none; }
+.lesson-invoice li { display: grid; grid-template-columns: 3.7em minmax(0, 1fr); padding: 7px 0; border-bottom: 1px solid color-mix(in srgb, var(--color-outline) 55%, transparent); break-inside: avoid; }
+.lesson-invoice time { color: var(--color-on-surface-variant); }
+.lesson-invoice small { display: block; color: var(--color-on-surface-variant); font: var(--type-body-sm); }
+.lesson-invoice dl { margin-top: var(--spacing-lg); }
+.lesson-invoice dl div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--spacing-md); padding: 5px 0; }
+.lesson-invoice dd { font-variant-numeric: tabular-nums; }
+.lesson-invoice dl div:last-child { align-items: baseline; margin-top: 8px; padding-top: 12px; border-top: var(--rule-weight) var(--rule-style) var(--color-on-surface); font: var(--type-headline-sm); }
+.lesson-invoice dl + p { margin-top: var(--spacing-md); text-wrap: pretty; }
+@media screen { @container lesson-invoice (max-width: 480px) { .lesson-invoice ol { columns: 1; } } }
+@media (max-width: 560px) { .lesson-invoice { padding: var(--spacing-lg) var(--spacing-md); } }
+@media print { .lesson-invoice { max-width: none; padding: 0; background: none; box-shadow: none; } .lesson-invoice dl { break-inside: avoid; } .lesson-invoice h3::after { height: 16px; margin-top: 4px; } }

@@ -1,0 +1,26 @@
+{
+  "$comment": "SPDX-License-Identifier: Apache-2.0",
+  "business": "Strand Physics",
+  "tagline": "One table, one student, and something to push.",
+  "headline": "Mara can draw a field now",
+  "paragraph": "In January the arrows were a guess. Last week she drew the field of two magnets with their north ends facing and explained why nothing happens in the middle. The next thing is keeping her units to the end of a problem.",
+  "quote": "Say what you think will happen before you work it out.",
+  "figure": "$289",
+  "figureLabel": "To pay by March 31",
+  "cta": "See the worksheet",
+  "items": [
+    {
+      "label": "10 lessons of an hour, at $55",
+      "amount": "$550"
+    },
+    {
+      "label": "Workbook, hers to keep",
+      "amount": "$14"
+    },
+    {
+      "label": "Paid on January 12",
+      "amount": "−$275"
+    }
+  ],
+  "total": "$289"
+}

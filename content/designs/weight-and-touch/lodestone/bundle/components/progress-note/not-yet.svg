@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 36" width="96" height="36">
+  <!-- SPDX-License-Identifier: Apache-2.0
+     One of the three states in Lodestone's progress note: loose filings, for Not yet. -->
+  <path d="M2.4 0.9L7.9 7.6M21.8 1.5L24.4 9.7M32.4 3.3L34.5 11.7M37.4 6.8L40.9 -1.1M47.6 6.8L56.1 7.9M61.8 10.1L67.5 3.6M72.4 9.2L78.4 15.3M88.1 14.4L92.1 6.8M6.7 21.4L7.4 12.9M17.7 20.1L23.4 13.6M32.2 20L39.1 14.9M41.4 15.1L48.8 19.5M51.6 21.2L58.8 25.8M66.4 19.4L73.5 14.5M73.4 22.9L77.6 15.3M85.6 17.5L93.8 20.1M7.8 31.1L15.4 27.1M13.5 33.4L22.1 32.9M26.2 29L33.2 34M47.7 35.5L48.9 27M53.1 28.6L54.1 20.1M61.4 25.8L69.7 27.8M74.7 32.6L79.6 25.5M86.2 25.6L92.4 31.5" stroke="#777b60" stroke-width="2.6" stroke-linecap="round"/>
+</svg>
