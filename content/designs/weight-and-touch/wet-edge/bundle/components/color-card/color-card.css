@@ -1,0 +1,19 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Wet Edge's color card: each color brushed out by hand, with its name, where it is good and how much light it gives back.
+   Link _design/design.css before this file. A color is --paint on its list item. */
+
+.color-card { container: color-card / inline-size; box-sizing: border-box; padding: var(--spacing-xl); border-radius: var(--radius-lg); background: var(--surface-raised, var(--color-surface)); color: var(--color-on-surface); box-shadow: var(--shadow-2); font: var(--type-body-md); }
+.color-card :is(h3, h4, p, ul) { margin: 0; padding: 0; }
+.color-card-brushes { position: absolute; }
+.color-card h3 { font: var(--type-display-sm); letter-spacing: var(--tracking-display-sm); }
+.color-card header p { margin-top: var(--spacing-sm); font: var(--type-body-lg); }
+.color-card ul { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--spacing-lg) var(--spacing-md); margin-top: var(--spacing-lg); list-style: none; }
+.color-card li { min-width: 0; break-inside: avoid; }
+.color-card li svg { display: block; width: 100%; height: 112px; color: var(--paint); print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.color-card h4 { margin-top: 10px; font: var(--type-title-lg); }
+.color-card li p { margin-top: 2px; font: var(--type-body-sm); text-wrap: pretty; }
+.color-card li .color-card-light { margin-top: var(--spacing-xs); color: var(--color-on-surface-variant); font-variant-numeric: tabular-nums; }
+.color-card-foot { max-width: 44em; margin-top: var(--spacing-lg) !important; padding-top: var(--spacing-md) !important; border-top: 1px solid var(--color-outline); text-wrap: pretty; }
+@media screen { @container color-card (max-width: 760px) { .color-card ul { grid-template-columns: repeat(2, minmax(0, 1fr)); } } }
+@media (max-width: 640px) { .color-card { padding: var(--spacing-lg) var(--spacing-md); } .color-card li svg { height: 84px; } .color-card h4 { font: var(--type-title-md); } }
+@media print { .color-card { padding: 0; background: none; box-shadow: none; break-inside: avoid; } .color-card li svg { height: 92px; } }

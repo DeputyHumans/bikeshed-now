@@ -1,0 +1,77 @@
+/* SPDX-License-Identifier: Apache-2.0
+   The layout of Wet Edge's poster and nothing else: its cover, its parts and its foot. The components have stylesheets of
+   their own in components/. */
+
+html { scroll-behavior: smooth; }
+body { margin: 0; overflow-x: clip; background: var(--color-surface); color: var(--color-on-surface); font: var(--type-body-md); -webkit-text-size-adjust: 100%; }
+h1, h2, h3 { margin: 0; text-wrap: balance; }
+p { margin: 0; text-wrap: pretty; }
+code { font: inherit; font-weight: 700; overflow-wrap: anywhere; }
+:focus-visible { outline: 3px solid var(--color-primary); outline-offset: 3px; }
+
+.button { display: inline-flex; align-items: center; flex: none; box-sizing: border-box; min-height: 48px; padding: 0 22px; border-radius: var(--radius-md); background: #1c0b3e; color: #ffffff; font: var(--type-label-lg); text-decoration: none; }
+.button:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+
+/* The cover: paint comes in over the top edge and lies down on the lilac. It is day here by night too. */
+.cover { position: relative; isolation: isolate; aspect-ratio: 2400 / 1148; overflow: hidden; background: #c98be0; color: #1c0b3e; }
+.cover .pour { position: absolute; z-index: 1; inset: 0; aspect-ratio: auto; }
+.cover .pour :is(img, canvas) { object-position: 0 50%; }
+.cover h1 { position: absolute; z-index: 0; top: 2vw; left: 3.4vw; font: var(--type-display-lg); font-size: 12.9vw; line-height: 0.96; letter-spacing: -0.02em; pointer-events: none; }
+.cover-words { position: absolute; z-index: 2; bottom: 3vw; left: 4vw; display: grid; grid-template-columns: 48px minmax(0, 1fr); align-items: center; gap: 16px; width: 33vw; pointer-events: none; }
+.cover-mark { width: 48px; height: 48px; background: url("../graphics/wet-edge-on-primary.svg") center / contain no-repeat; }
+.cover-words p { font: var(--type-body-lg); }
+.cover-words a { grid-column: 1 / -1; justify-self: start; pointer-events: auto; }
+.cover .pour-button { top: 2vw; right: 3.4vw; bottom: auto; }
+.cover :focus-visible { outline-color: #1c0b3e; }
+
+.part { box-sizing: border-box; padding: clamp(72px, 9vw, 128px) max(24px, calc(50% - 560px)); }
+.part h2 { font: var(--type-display-lg); letter-spacing: var(--tracking-display-lg); }
+.part-words { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--spacing-xl); }
+.part-words p { margin-top: 6px; }
+.part-words + article { margin-top: var(--spacing-xl); }
+.folder { color: var(--color-on-surface-variant); font: var(--type-body-sm); }
+article + .folder { margin-top: var(--spacing-md); }
+/* A wall of lilac, with the sheet pinned to it */
+.room { background: var(--color-band); color: var(--color-on-band); }
+.room .folder { color: inherit; }
+.mix { display: grid; grid-template-columns: 560px minmax(0, 430px); justify-content: space-between; align-items: center; gap: var(--spacing-xl); }
+.mix .part-words { display: block; }
+.mix .part-words p { margin-top: var(--spacing-md); }
+.foot { box-sizing: border-box; display: grid; grid-template-columns: 56px minmax(0, 600px) minmax(0, 300px); justify-content: space-between; gap: 28px; padding: 44px max(24px, calc(50% - 560px)) 56px; background: #1c0b3e; color: #ffffff; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.foot-mark { height: 56px; background: url("../graphics/wet-edge-dark.svg") center / contain no-repeat; }
+.foot p:last-child { font: var(--type-body-sm); }
+
+@media screen and (max-width: 1080px) { .cover { aspect-ratio: 2400 / 1420; } }
+@media (max-width: 1080px) { .mix { grid-template-columns: minmax(0, 1fr); } .cover-words p { font: var(--type-body-md); } .cover-words { gap: 12px; } }
+@media (max-width: 860px) { .part-words { grid-template-columns: minmax(0, 1fr); gap: 0; } .part-words p { margin-top: var(--spacing-md); } }
+/* On a phone the paint comes in at the top and the rest of the cover is painted with it */
+@media screen and (max-width: 700px) {
+  .cover { aspect-ratio: auto; display: flex; flex-direction: column; padding-bottom: 36px; background: linear-gradient(#c98be0 min(100vw, 570px), #1c31d6 0); color: #ffffff; }
+  .cover .pour { position: relative; inset: auto; height: min(112vw, 640px); }
+  .cover .pour::after { content: ""; position: absolute; z-index: 1; inset: auto 0 0; height: 34%; background: linear-gradient(rgb(28 49 214 / 0), #1c31d6 92%); pointer-events: none; }
+  .cover h1 { position: relative; z-index: 2; order: 1; top: auto; left: auto; margin: -13vw 20px 0; font-size: 22vw; }
+  .cover-words { position: relative; order: 2; bottom: auto; left: auto; width: auto; margin: 16px 24px 0; }
+  .cover-mark { background-image: url("../graphics/wet-edge-on-primary-dark.svg"); }
+  .cover .pour :is(img, canvas) { object-position: 82% 50%; }
+  .cover .button { background: #ffffff; color: #1c0b3e; }
+  .cover .button:focus-visible { outline-color: #ffffff; }
+  .cover .pour-button { top: 14px; right: 14px; }
+}
+@media (max-width: 700px) { .foot { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 480px) { .part, .foot { padding-inline: 16px; } .cover h1, .cover-words { margin-inline: 16px; } .part h2 { font: var(--type-display-sm); letter-spacing: var(--tracking-display-sm); } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+@media print {
+  body { overflow: visible; background: none; }
+  .cover { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .cover .button { display: none; }
+  .cover-words p { font: var(--type-title-sm); }
+  .cover-words { grid-template-columns: 28px minmax(0, 1fr); gap: 10px; }
+  .cover-mark { width: 28px; height: 28px; }
+  .part { padding: 24px 0; background: none; color: inherit; }
+  .part-words { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; }
+  #card, .room, .mix { break-before: page; }
+  .mix { grid-template-columns: 400px minmax(0, 1fr); gap: 28px; }
+  .part h2 { font: var(--type-display-sm); }
+  .part-words + article { margin-top: 20px; }
+  .foot { padding: 16px 20px; font: var(--type-body-sm); break-inside: avoid; }
+}

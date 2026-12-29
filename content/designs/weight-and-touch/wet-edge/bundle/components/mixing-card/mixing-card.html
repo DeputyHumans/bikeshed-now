@@ -1,0 +1,44 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Wet Edge's mixing card on a page of its own: copy the article, with mixing-card.css. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mixing card</title>
+<link rel="stylesheet" href="../../_design/design.css">
+<link rel="stylesheet" href="mixing-card.css">
+<style>
+  body { box-sizing: border-box; margin: 0; padding: 32px; background: var(--color-surface); color: var(--color-on-surface); font: var(--type-body-md); }
+  h1, h2, h3 { text-wrap: balance; }
+  p { text-wrap: pretty; }
+  @media (max-width: 480px) { body { padding: 16px; } }
+  @media print { body { padding: 0; background: none; } }
+</style>
+</head>
+<body>
+<article class="mixing-card">
+  <header>
+    <h3>Late Tram</h3>
+    <p>Wall enamel, soft gloss, mixed in the deep base.</p>
+  </header>
+  <div class="mixing-card-bar" role="img" aria-label="Of the color that goes in, about three quarters is ultramarine blue, a seventh is violet, and the rest is white and a little black"><i style="--paint: #2a3cc9; --part: 256"></i><i style="--paint: #8a2a7e; --part: 48"></i><i style="--paint: #f7f4ee; --part: 24"></i><i style="--paint: #23202a; --part: 8"></i></div>
+  <table>
+    <thead>
+      <tr><td rowspan="2"></td> <th colspan="2" scope="colgroup">One gallon</th> <th colspan="2" scope="colgroup">One quart</th></tr>
+      <tr><th scope="col">oz</th> <th scope="col">48ths</th> <th scope="col">oz</th> <th scope="col">48ths</th></tr>
+    </thead>
+    <tbody>
+      <tr><th scope="row"><i style="--paint: #2a3cc9"></i>Ultramarine blue</th> <td>5</td> <td>16</td> <td>1</td> <td>16</td></tr>
+      <tr><th scope="row"><i style="--paint: #8a2a7e"></i>Quinacridone violet</th> <td>1</td> <td>0</td> <td>0</td> <td>12</td></tr>
+      <tr><th scope="row"><i style="--paint: #f7f4ee"></i>Titanium white</th> <td>0</td> <td>24</td> <td>0</td> <td>6</td></tr>
+      <tr><th scope="row"><i style="--paint: #23202a"></i>Lamp black</th> <td>0</td> <td>8</td> <td>0</td> <td>2</td></tr>
+      <tr class="sum"><th scope="row">Color in all</th> <td>7</td> <td>0</td> <td>1</td> <td>36</td></tr>
+      <tr><th scope="row">Deep base</th> <td>121</td> <td>0</td> <td>30</td> <td>12</td></tr>
+    </tbody>
+  </table>
+  <p>Put the black in last and shake for three minutes. Dry a dab on card before the lid goes on: it dries a shade darker than it pours.</p>
+  <p class="mixing-card-foot">Mixed by Ines on Wednesday, March 10, for Odile Farr’s pantry door. Bring this card back and we can make it again.</p>
+</article>
+</body>
+</html>

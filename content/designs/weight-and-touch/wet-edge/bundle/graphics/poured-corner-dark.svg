@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1600" width="1600" height="1600">
+  <!-- SPDX-License-Identifier: Apache-2.0
+     Wet Edge's pattern by night. -->
+  <path d="M1640 124H1474A18 18 0 0 0 1474 160H1640" fill="none" stroke="#0a1054" stroke-width="37"/>
+  <path d="M1640 124H1474A18 18 0 0 0 1474 160H1640" fill="none" stroke="#3b52f2" stroke-width="31"/>
+  <path d="M1640 124H1474A18 18 0 0 0 1474 160H1640" transform="translate(1 -6)" fill="none" stroke="#efe4ff" stroke-width="4" stroke-linecap="round"/>
+  <path d="M1640 88H1440A18 18 0 0 0 1440 124H1640" fill="none" stroke="#0a1054" stroke-width="37"/>
+  <path d="M1640 88H1440A18 18 0 0 0 1440 124H1640" fill="none" stroke="#3b52f2" stroke-width="31"/>
+  <path d="M1640 88H1440A18 18 0 0 0 1440 124H1640" transform="translate(1 -6)" fill="none" stroke="#efe4ff" stroke-width="4" stroke-linecap="round"/>
+  <path d="M1640 52H1462A18 18 0 0 0 1462 88H1640" fill="none" stroke="#0a1054" stroke-width="37"/>
+  <path d="M1640 52H1462A18 18 0 0 0 1462 88H1640" fill="none" stroke="#3b52f2" stroke-width="31"/>
+  <path d="M1640 52H1462A18 18 0 0 0 1462 88H1640" transform="translate(1 -6)" fill="none" stroke="#efe4ff" stroke-width="4" stroke-linecap="round"/>
+  <path d="M1528 -30C1526 10 1536 46 1580 52H1640" fill="none" stroke="#0a1054" stroke-width="37"/>
+  <path d="M1528 -30C1526 10 1536 46 1580 52H1640" fill="none" stroke="#3b52f2" stroke-width="31"/>
+  <path d="M1528 -30C1526 10 1536 46 1580 52H1640" transform="translate(1 -6)" fill="none" stroke="#efe4ff" stroke-width="4" stroke-linecap="round"/>
+</svg>

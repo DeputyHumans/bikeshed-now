@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Sample logo">
+  <!-- SPDX-License-Identifier: Apache-2.0
+     Wet Edge's sample logo for the lilac by night. -->
+  <path d="M11.500 5H40L37 10L41 15L38 20L40 26H11.500A10.500 10.500 0 0 1 11.500 5Z" fill="#ffffff"/>
+  <path d="M17.500 21H46L43 26L47 31L44 36L46 42H17.500A10.500 10.500 0 0 1 17.500 21Z" fill="#ffffff"/>
+  <path d="M17.500 21H38.400L40 26H9.100A10.500 10.500 0 0 1 17.500 21Z" fill="#c3cbff"/>
+</svg>

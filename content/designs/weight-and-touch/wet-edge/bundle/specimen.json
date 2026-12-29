@@ -1,0 +1,26 @@
+{
+  "$comment": "SPDX-License-Identifier: Apache-2.0",
+  "business": "Farrow Lane Color",
+  "tagline": "Wall enamel, mixed while you wait.",
+  "headline": "Odile’s breakfast room takes two gallons and a quart",
+  "paragraph": "The walls come to 418 square feet once the door and the windows are out. Two coats of Butter Dish will cover them and leave about a cupful. Keep that in a jar, and the first chip in the doorway will take a minute to mend.",
+  "quote": "It dries a shade darker than it pours.",
+  "figure": "418",
+  "figureLabel": "square feet to paint",
+  "cta": "See the color card",
+  "items": [
+    {
+      "label": "Butter Dish, two gallons",
+      "amount": "$144"
+    },
+    {
+      "label": "Butter Dish, one quart",
+      "amount": "$26"
+    },
+    {
+      "label": "Two inch angled brush",
+      "amount": "$14"
+    }
+  ],
+  "total": "$184"
+}

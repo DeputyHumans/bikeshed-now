@@ -1,0 +1,56 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Wet Edge's effects (SPEC §25):
+   - a document's cover is a board painted lilac (`--gradient-brand`, `--gradient-accent`), a deeper purple by night;
+   - enamel poured in from above lies in folds in a cover's top-right corner (`--pattern`), and one stroke of the brush runs
+     under a title (`--ornament`);
+   - the page is the palest lilac (`--gradient-surface`), and a card is nearly white with a soft violet shade;
+   - a section slides in 8 px from the left and stops, once, as a brush does. */
+
+:root {
+  --shadow-1: 0 1px 2px rgb(52 18 84 / 0.14), 0 3px 10px rgb(52 18 84 / 0.10);
+  --shadow-2: 0 2px 4px rgb(52 18 84 / 0.12), 0 12px 28px rgb(52 18 84 / 0.14);
+  --shadow-3: 0 4px 10px rgb(52 18 84 / 0.18), 0 22px 44px rgb(52 18 84 / 0.24);
+
+  --rule-weight: 2px;
+  --rule-style: solid;
+  --display-case: none;
+  --initial-letter: normal;
+
+  --gradient-brand: linear-gradient(180deg, #c98be0 0%, #c98be0 100%);
+  --gradient-accent: linear-gradient(180deg, #c98be0 0%, #c98be0 100%);
+  --gradient-surface: linear-gradient(180deg, #f2eaf7 0%, #f2eaf7 100%);
+  --surface-raised: #fefcff;
+
+  --logo: url("logo/wet-edge.svg");
+  --logo-dark: url("graphics/wet-edge-dark.svg");
+  --logo-on-primary: url("graphics/wet-edge-on-primary.svg");
+  --pattern: url("graphics/poured-corner.svg");
+  --ornament: url("graphics/brushed-rule.svg");
+
+  --motion-enter: bs-brush-in 300ms cubic-bezier(0.2, 0, 0, 1) both;
+  --motion-ambient: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --shadow-1: 0 1px 2px rgb(8 3 16 / 0.5), 0 3px 10px rgb(8 3 16 / 0.3);
+    --shadow-2: 0 2px 4px rgb(8 3 16 / 0.45), 0 12px 28px rgb(8 3 16 / 0.36);
+    --shadow-3: 0 4px 10px rgb(8 3 16 / 0.5), 0 22px 44px rgb(8 3 16 / 0.56);
+
+    --gradient-brand: linear-gradient(180deg, #7d3d99 0%, #7d3d99 100%);
+    --gradient-accent: linear-gradient(180deg, #7d3d99 0%, #7d3d99 100%);
+    --gradient-surface: linear-gradient(180deg, #231930 0%, #241a30 100%);
+    --surface-raised: #2d223c;
+
+    --logo: url("graphics/wet-edge-dark.svg");
+    --logo-on-primary: url("graphics/wet-edge-on-primary-dark.svg");
+    --pattern: url("graphics/poured-corner-dark.svg");
+    --ornament: url("graphics/brushed-rule-dark.svg");
+  }
+}
+
+/* A section is drawn on from the left, and stops */
+@keyframes bs-brush-in {
+  from { opacity: 0; transform: translateX(-8px); }
+  to { opacity: 1; transform: none; }
+}

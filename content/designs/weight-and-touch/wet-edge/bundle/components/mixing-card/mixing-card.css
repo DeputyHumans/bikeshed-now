@@ -1,0 +1,23 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Wet Edge's mixing card: what goes into a can, by the fluid ounce and its 48ths, for a gallon and for a quart.
+   Link _design/design.css before this file. A color is --paint, and its share of the bar is --part. */
+
+.mixing-card { box-sizing: border-box; max-width: 560px; padding: var(--spacing-lg); border-radius: var(--radius-lg); background: var(--surface-raised, var(--color-surface)); color: var(--color-on-surface); box-shadow: var(--shadow-3); font: var(--type-body-md); }
+.mixing-card :is(h3, p) { margin: 0; text-wrap: pretty; }
+.mixing-card h3 { font: var(--type-display-md); letter-spacing: var(--tracking-display-md); }
+.mixing-card header p { margin-top: var(--spacing-xs); }
+.mixing-card-bar { display: flex; height: 44px; margin-top: var(--spacing-md); overflow: hidden; border-radius: 22px; box-shadow: 0 0 0 1px var(--color-outline); }
+.mixing-card-bar i { flex: var(--part) 0 0; background: var(--paint); print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.mixing-card table { width: 100%; margin-top: var(--spacing-md); border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.mixing-card :is(th, td) { padding: 8px 0 8px 10px; text-align: right; }
+.mixing-card thead th { padding-block: 2px; font: var(--type-label-md); }
+.mixing-card thead tr + tr th { padding-bottom: 8px; color: var(--color-on-surface-variant); font: var(--type-body-sm); }
+.mixing-card tbody > tr > * { border-top: 1px solid color-mix(in srgb, var(--color-outline) 45%, transparent); }
+.mixing-card tbody th { padding-left: 0; font: var(--type-title-md); text-align: left; }
+.mixing-card th i { display: inline-block; width: 16px; height: 16px; margin-right: 10px; border-radius: 50%; background: var(--paint); box-shadow: 0 0 0 1px var(--color-outline); vertical-align: -2px; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.mixing-card :is(th, td):nth-child(4) { padding-left: 22px; }
+.mixing-card .sum > * { border-top: var(--rule-weight) var(--rule-style) var(--color-on-surface); font-weight: 700; }
+.mixing-card table + p { margin-top: var(--spacing-md); }
+.mixing-card-foot { margin-top: var(--spacing-sm) !important; color: var(--color-on-surface-variant); font: var(--type-body-sm); }
+@media (max-width: 480px) { .mixing-card { padding: var(--spacing-md); } .mixing-card h3 { font: var(--type-display-sm); } .mixing-card :is(th, td) { padding-left: 6px; } .mixing-card tbody th { padding-left: 0; font: var(--type-title-sm); } .mixing-card th i { margin-right: 6px; } .mixing-card :is(th, td):nth-child(4) { padding-left: 10px; } }
+@media print { .mixing-card { box-shadow: none; border: 1px solid var(--color-outline); break-inside: avoid; } }

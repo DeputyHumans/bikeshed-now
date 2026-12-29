@@ -1,0 +1,59 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Wet Edge's room sheet on a page of its own: copy the article, with room-sheet.css. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Room sheet</title>
+<link rel="stylesheet" href="../../_design/design.css">
+<link rel="stylesheet" href="room-sheet.css">
+<style>
+  body { box-sizing: border-box; margin: 0; padding: 32px; background: var(--color-surface); color: var(--color-on-surface); font: var(--type-body-md); }
+  h1, h2, h3 { text-wrap: balance; }
+  p { text-wrap: pretty; }
+  @media (max-width: 480px) { body { padding: 16px; } }
+  @media print { body { padding: 0; background: none; } }
+</style>
+</head>
+<body>
+<article class="room-sheet">
+  <header>
+    <h3>Paint for Odile’s breakfast room</h3>
+    <p>12 by 14 feet, with a 9 foot ceiling. Two coats of Butter Dish on all four walls.</p>
+  </header>
+  <figure>
+      <svg viewBox="0 0 672 176" role="img" aria-label="The four walls laid end to end, 14, 12, 14 and 12 feet long and 9 feet high, with a door in the second and a window in the first and the third">
+        <rect class="wall" x="8" y="34" width="176.4" height="113.4"/>
+        <rect class="hole" x="64.7" y="59.2" width="63" height="37.8"/><path class="bar" d="M96.2 59.2V97"/>
+        <text x="96.2" y="22">14 ft</text>
+        <rect class="wall" x="184.4" y="34" width="151.2" height="113.4"/>
+        <rect class="hole" x="278.9" y="62.98" width="37.8" height="84.42"/><circle class="knob" cx="285.2" cy="107.08" r="2.500"/>
+        <text x="260" y="22">12 ft</text>
+        <rect class="wall" x="335.6" y="34" width="176.4" height="113.4"/>
+        <rect class="hole" x="392.3" y="59.2" width="63" height="37.8"/><path class="bar" d="M423.8 59.2V97"/>
+        <text x="423.8" y="22">14 ft</text>
+        <rect class="wall" x="512" y="34" width="151.2" height="113.4"/>
+        <text x="587.6" y="22">12 ft</text>
+      </svg>
+  </figure>
+  <div class="room-sheet-body">
+    <table>
+      <tbody>
+        <tr><th scope="row">Four walls <span>52 ft round, 9 ft high</span></th> <td>468 sq ft</td></tr>
+        <tr><th scope="row">Less a door <span>3 ft by 6 ft 8 in</span></th> <td>20 sq ft</td></tr>
+        <tr><th scope="row">Less two windows <span>5 ft by 3 ft each</span></th> <td>30 sq ft</td></tr>
+        <tr class="sum"><th scope="row">To paint</th> <td>418 sq ft</td></tr>
+        <tr><th scope="row">Two coats</th> <td>836 sq ft</td></tr>
+      </tbody>
+    </table>
+    <div class="room-sheet-buy">
+      <p>You need</p>
+      <p class="room-sheet-cans">2 gallons and&nbsp;a&nbsp;quart</p>
+      <p>A gallon covers 380 square feet of sound plaster, so this covers 855. That leaves about a cupful: keep it in a jar for the first chip.</p>
+      <p class="room-sheet-price"><span>Two at $72, one at $26</span> <b>$170</b></p>
+    </div>
+  </div>
+</article>
+</body>
+</html>

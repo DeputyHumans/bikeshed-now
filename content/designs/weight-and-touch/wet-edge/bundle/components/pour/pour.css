@@ -1,0 +1,17 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Wet Edge's pour: cobalt enamel lying in folds. pour.js lets a pointer pull a thread out of it.
+   Link _design/design.css before this file, and keep assets/ beside components/. The picture is clear round the paint, so it goes on any pale board. */
+
+.pour { position: relative; overflow: hidden; aspect-ratio: 2400 / 1148; touch-action: pan-y; user-select: none; -webkit-user-select: none; cursor: grab; }
+.pour:active { cursor: grabbing; }
+.pour :is(img, canvas) { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 50%; pointer-events: none; }
+.pour canvas, .pour[data-live] img { visibility: hidden; }
+.pour[data-live] canvas { visibility: visible; }
+@media print { .pour { print-color-adjust: exact; -webkit-print-color-adjust: exact; break-inside: avoid; } }
+/* Says what the picture does, and is the way in from the keyboard. Once it has been tried it is out of sight until it is reached. */
+.pour-button { position: absolute; z-index: 2; right: var(--spacing-md); bottom: var(--spacing-md); min-height: 44px; padding: 0 16px; border: 0; border-radius: var(--radius-md); background: #ffffff; color: #1c0b3e; font: var(--type-label-md); cursor: pointer; }
+.pour[data-known] .pour-button:not(:focus-visible) { width: 1px; height: 1px; min-height: 0; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.pour-button:focus-visible { outline: 3px solid #1c0b3e; outline-offset: -6px; }
+@media (max-width: 700px) { .pour { aspect-ratio: 1 / 1; } .pour :is(img, canvas) { object-position: 78% 50%; } }
+@media (prefers-reduced-motion: reduce) { .pour { cursor: auto; } }
+@media print { .pour-button { display: none; } }

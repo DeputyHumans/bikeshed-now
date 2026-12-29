@@ -1,0 +1,28 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Wet Edge's room sheet: the walls of a room laid end to end, the sum worked out in the open, and what to buy.
+   Link _design/design.css before this file. The color on the walls is --paint on the article. */
+
+.room-sheet { --paint: #f2cf63; container: room-sheet / inline-size; box-sizing: border-box; padding: var(--spacing-xl); border-radius: var(--radius-lg); background: var(--surface-raised, var(--color-surface)); color: var(--color-on-surface); box-shadow: var(--shadow-2); font: var(--type-body-md); }
+.room-sheet :is(h3, p, figure) { margin: 0; }
+.room-sheet h3 { font: var(--type-display-sm); letter-spacing: var(--tracking-display-sm); text-wrap: balance; }
+.room-sheet header p { margin-top: var(--spacing-sm); font: var(--type-body-lg); text-wrap: pretty; }
+.room-sheet figure { margin-top: var(--spacing-lg); }
+.room-sheet svg { display: block; width: 100%; height: auto; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.room-sheet .wall { fill: var(--paint); stroke: var(--surface-raised, var(--color-surface)); stroke-width: 3; }
+.room-sheet .hole { fill: #fefcff; }
+.room-sheet .bar { stroke: var(--paint); stroke-width: 2.5; }
+.room-sheet .knob { fill: #1c1a22; }
+.room-sheet text { fill: var(--color-on-surface); font: var(--type-title-md); text-anchor: middle; }
+.room-sheet-body { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); gap: var(--spacing-xl); margin-top: var(--spacing-lg); }
+.room-sheet table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; align-self: start; }
+.room-sheet :is(th, td) { padding: 10px 0; border-bottom: 1px solid color-mix(in srgb, var(--color-outline) 45%, transparent); text-align: right; vertical-align: baseline; white-space: nowrap; }
+.room-sheet th { font: var(--type-title-md); text-align: left; white-space: normal; }
+.room-sheet th span { display: block; color: var(--color-on-surface-variant); font: var(--type-body-sm); }
+.room-sheet .sum > * { border-top: var(--rule-weight) var(--rule-style) var(--color-on-surface); font-weight: 700; }
+.room-sheet-buy > p + p { margin-top: var(--spacing-sm); text-wrap: pretty; }
+.room-sheet-cans { text-wrap: balance; color: var(--color-primary); font: var(--type-display-md); letter-spacing: var(--tracking-display-md); }
+.room-sheet-price { display: flex; justify-content: space-between; align-items: baseline; gap: var(--spacing-md); padding-top: var(--spacing-sm); border-top: 1px solid var(--color-outline); }
+.room-sheet-price b { font: var(--type-headline-lg); }
+@media screen { @container room-sheet (max-width: 700px) { .room-sheet-body { grid-template-columns: minmax(0, 1fr); gap: var(--spacing-lg); } } }
+@media (max-width: 640px) { .room-sheet { padding: var(--spacing-lg) var(--spacing-md); } .room-sheet-cans { font: var(--type-display-sm); } .room-sheet text { font-size: 26px; } }
+@media print { .room-sheet { padding: 0; background: none; box-shadow: none; break-inside: avoid; } }
