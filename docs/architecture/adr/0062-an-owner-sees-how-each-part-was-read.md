@@ -27,6 +27,10 @@ The heartbeat that carries the time already runs every minute for every reading 
 - On a public document anyone can make up detail, exactly as they can make up visits; each increment is bounded by the time the beat reports.
 - In Safari and on every iPhone, a document whose scripts are off reports no clicks, copies or pointer heat.
 
+## Since
+
+**2026-12-29** — a detail that fails costs only itself. It was written in the beat's own transaction, so a defect in it, a refused write or totals too contended to take another beat lost the visit and its time with it. The beat now runs again without the detail when that happens, against the same ceiling, and says so in the log; anything but contention is also reported as an error. Losing a minute of detail is the cheaper failure, and the next beat carries the session's totals so far anyway.
+
 ## What would change this
 
 - Readers or a deployment asking to be asked first. Then the detail joins the consent banner, and the totals with it.

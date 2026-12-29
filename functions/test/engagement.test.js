@@ -323,6 +323,117 @@ test('a made-up beat holds no more section time than the beat itself counted', a
   assert.ok(store.get('docs/d/engagement/v2').sections.s0.ms <= counted);
 });
 
+// ---------------------------------------------------------------------------
+// A failed detail never costs the visit
+// ---------------------------------------------------------------------------
+
+/**
+ * Wrap the fake's transactions so each attempt goes through `around(tx, fn)`,
+ * and collect what the beat warned, so a case can say what failed and the run
+ * stays quiet.
+ */
+function intercept(db, around) {
+  const run = db.runTransaction.bind(db);
+  db.runTransaction = (fn, opts) => run((tx) => around(tx, fn), opts);
+}
+
+async function quietly(fn) {
+  const saved = console.warn;
+  const warned = [];
+  console.warn = (...args) => warned.push(args.join(' '));
+  try {
+    return { result: await fn(), warned };
+  } finally {
+    console.warn = saved;
+  }
+}
+
+test('a detail whose records cannot be read costs that beat its detail, never the visit', async () => {
+  const { db, store } = fixture();
+  intercept(db, (tx, fn) => {
+    const get = tx.get.bind(tx);
+    tx.get = async (target) => {
+      if (String(target.path).includes('/engagement/')) throw new Error('a defect in the engagement path');
+      return get(target);
+    };
+    return fn(tx);
+  });
+  const { result: r, warned } = await quietly(() => beatWith(db, { cookie: 'r', body: { detail: reading() } }));
+  assert.equal(r.status, 200);
+  assert.equal(store.get(`docs/d/views/${SESSION}`).ms, 60_000, 'the session is counted');
+  assert.equal(store.get('docs/d').stats.views, 1, 'the visit is counted');
+  assert.equal(store.get('docs/d').stats.totalMs, 60_000, 'and its time');
+  assert.equal(store.get('docs/d/viewers/reader').views, 1, 'the reader too');
+  assert.equal(store.get('docs/d/engagement/v2'), undefined, 'and no detail is written');
+  assert.ok(warned.some((w) => w.includes('beat kept without its engagement detail')), warned.join('\n'));
+});
+
+test('a totals record too contended to take the beat costs the detail, never the visit', async () => {
+  const { db, store } = fixture();
+  const totals = db.collection('docs').doc('d').collection('engagement').doc('v2');
+  let pokes = 0;
+  // Another reader's beat lands on the totals inside every attempt that reads them.
+  intercept(db, async (tx, fn) => {
+    let readTotals = false;
+    const get = tx.get.bind(tx);
+    tx.get = async (target) => {
+      if (target.path === totals.path) readTotals = true;
+      return get(target);
+    };
+    const out = await fn(tx);
+    if (readTotals) await totals.set({ poke: ++pokes }, { merge: true });
+    return out;
+  });
+  const { result: r, warned } = await quietly(() => beatWith(db, { body: { detail: reading() } }));
+  assert.equal(r.status, 200);
+  assert.ok(pokes >= 5, `every attempt with the detail was contended: ${pokes}`);
+  assert.equal(store.get('docs/d').stats.views, 1, 'the visit is counted');
+  assert.equal(store.get('docs/d').stats.totalMs, 60_000);
+  assert.equal(store.get('docs/d/engagement/v2').sessions, undefined, 'the contended beat added nothing to the totals');
+  assert.ok(warned.some((w) => w.includes('beat kept without its engagement detail') && w.includes('10')), warned.join('\n'));
+});
+
+test('a beat whose first run committed with its answer lost adds no time twice', async () => {
+  const { db, store } = fixture();
+  let calls = 0;
+  const run = db.runTransaction.bind(db);
+  db.runTransaction = async (fn, opts) => {
+    const out = await run(fn, opts);
+    if (++calls === 1) throw Object.assign(new Error('deadline exceeded after the commit'), { code: 4 });
+    return out;
+  };
+  // Claimed past one beat's ceiling: a second run measured against a ceiling
+  // of its own would add another beat's worth.
+  const { result: r } = await quietly(() => beatWith(db, { cookie: 'r', body: { ms: 20 * 60_000, detail: reading() } }));
+  assert.equal(r.status, 200);
+  assert.equal(calls, 2, 'the beat ran again without its detail');
+  const once = 5 * 60_000;
+  assert.equal(store.get(`docs/d/views/${SESSION}`).ms, once, 'one beat\'s ceiling, once');
+  assert.equal(store.get('docs/d').stats.totalMs, once);
+  assert.equal(store.get('docs/d').stats.views, 1);
+});
+
+test('a detail that throws as it is read is dropped and the time still counts', async () => {
+  const { db, store } = fixture();
+  const hostile = { get v() { throw new Error('a getter that throws'); } };
+  const { result: r } = await quietly(() => beatWith(db, { cookie: 'r', body: { detail: hostile } }));
+  assert.equal(r.status, 200);
+  assert.equal(store.get(`docs/d/views/${SESSION}`).ms, 60_000);
+  assert.equal(store.get('docs/d/engagement/v2'), undefined);
+});
+
+test('a beat without a detail that fails is not run twice', async () => {
+  const { db } = fixture();
+  let calls = 0;
+  intercept(db, () => {
+    calls++;
+    throw new Error('Firestore is down');
+  });
+  // It fails as it always has: thrown, which the runtime answers with a 500.
+  await quietly(() => assert.rejects(() => beatWith(db, { cookie: 'r' }), /Firestore is down/));
+  assert.equal(calls, 1, 'nothing was left out, so there is nothing to run again without');
+});
+
 test('the increments are the Admin SDK\'s own', () => {
   // totalsWrite is handed FieldValue.increment by recordView; nothing else may stand in for it there.
   const { session, inc: d } = applyBeat(null, parseDetail(reading()), 60_000, ids);

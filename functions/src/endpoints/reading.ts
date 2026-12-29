@@ -22,6 +22,7 @@ import { decodeSessionCursor, engagementReport, versionAsked } from "../lib/enga
 import { linkGrantRef, linkProofFor, grantTokenOf, recordLinkGrant } from "../lib/linkgrant";
 import { noteReader } from "../lib/presence";
 import { readerProjection } from "../lib/publicdoc";
+import { reportError } from "../lib/report";
 import { badRequest, jsonBody, noStore, rejectMethod, safeSegment, strParam } from "../lib/http";
 import { db, now, PLAIN } from "./runtime";
 import { addressOf, resolveDoc, resolveDocWith } from "../lib/address";
@@ -91,6 +92,19 @@ async function serveEngagement(req: Request, res: import("express").Response): P
 
 /** A client-supplied sessionId becomes a document id, so it is opaque and bounded. */
 const SESSION_ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
+
+/** gRPC's ABORTED: a transaction that ran out of attempts against others writing the same records. */
+const ABORTED = 10;
+
+/** A beat's detail, or null; one that cannot even be read is dropped, never the beat with it. */
+function detailOf(raw: unknown): ReturnType<typeof parseDetail> {
+  try {
+    return parseDetail(raw);
+  } catch (err) {
+    console.warn("recordView: detail dropped unread", (err as Error)?.name);
+    return null;
+  }
+}
 
 /**
  * POST /view — a reading heartbeat.
@@ -198,7 +212,7 @@ export const recordView = onRequest(PLAIN, async (req, res) => {
   // 0062). Not an agent's, which reads no part, and not the owner's own, which
   // would drown their readers in their proofreading. A detail that is not
   // exactly one is dropped and the beat's time still counts.
-  const detail = automated || (caller && canManageSharing(docData, caller.emailLower)) ? null : parseDetail(body?.detail);
+  const detail = automated || (caller && canManageSharing(docData, caller.emailLower)) ? null : detailOf(body?.detail);
   const engagementRef = detail ? docRef.collection("engagement").doc(versionId) : null;
   // A reader who turned analytics off adds to the totals and is never listed.
   // Their account says so, not the beat: the app reads the switch a moment
@@ -212,11 +226,14 @@ export const recordView = onRequest(PLAIN, async (req, res) => {
   // lost. One HTTP beat must not consume another cap on each callback attempt.
   let beatCeiling: number | undefined;
 
-  const result = await db().runTransaction(async (tx) => {
+  // `withDetail` false is the same beat with its engagement left out: what
+  // runs when the detail's part of it failed, so the visit and its time are
+  // never lost to it (below).
+  const beat = (withDetail: boolean) => db().runTransaction(async (tx) => {
     const sessionSnap = await tx.get(sessionRef);
     const viewerSnap = viewerRef ? await tx.get(viewerRef) : null;
     // Every read before any write, as a transaction must.
-    const [totalsSnap, listedSnap, unlistedSnap, versionSnap, accountSnap] = engagementRef
+    const [totalsSnap, listedSnap, unlistedSnap, versionSnap, accountSnap] = withDetail && engagementRef
       ? await Promise.all([
           tx.get(engagementRef),
           tx.get(listedRef!),
@@ -302,7 +319,7 @@ export const recordView = onRequest(PLAIN, async (req, res) => {
       { merge: true },
     );
 
-    if (detail && engagementRef && (!versionSnap || versionSnap.exists)) {
+    if (withDetail && detail && engagementRef && (!versionSnap || versionSnap.exists)) {
       const stored = (snap: { exists: boolean; data: () => unknown } | null): StoredSession | null => {
         const data = snap?.exists ? (snap.data() as StoredSession | undefined) : undefined;
         return data?.v === DETAIL_VERSION ? data : null;
@@ -338,6 +355,24 @@ export const recordView = onRequest(PLAIN, async (req, res) => {
 
     return { ok: true as const, ms: sessionMs };
   });
+
+  // How each part was read is worth less than whether it was read at all. A
+  // detail that cannot be written, from a defect, a refused write or a totals
+  // record too contended to take another beat, costs that beat its detail and
+  // nothing else: the same beat runs again without it. The ceiling is the one
+  // the first run set, so a first run that did commit, its answer lost, adds
+  // no time twice (ADR 0062).
+  let result: Awaited<ReturnType<typeof beat>>;
+  try {
+    result = await beat(detail !== null);
+  } catch (err) {
+    if (detail === null) throw err;
+    const code = (err as { code?: unknown })?.code;
+    console.warn("recordView: beat kept without its engagement detail", code ?? (err as Error)?.name);
+    // Contention is load, not a defect; anything else is one.
+    if (code !== ABORTED) await reportError(err, "recordView.engagement");
+    result = await beat(false);
+  }
 
   if (!result.ok) {
     res.status(409).json({ error: "sessionId belongs to another reader" });

@@ -8,6 +8,12 @@ Notable changes, newest first. This project follows [semantic versioning](https:
 
 A Markdown renderer bump is **not** breaking, but it is a migration: the rendered bytes are part of the content hash, so every Markdown document's next save mints a new version. `docs/operations/overview.md` says how to plan one.
 
+## Unreleased
+
+### Fixed
+
+- **A reading beat whose engagement detail fails still counts the visit.** The detail of how each part was read was written in the same transaction as the visit itself, so a fault in it, or a version's totals too busy to take another reader at once, lost the visit and its reading time too. The beat now runs again without the detail, so only that minute's detail is lost.
+
 ## 0.65.0 — 2026-12-29
 
 ### Added
