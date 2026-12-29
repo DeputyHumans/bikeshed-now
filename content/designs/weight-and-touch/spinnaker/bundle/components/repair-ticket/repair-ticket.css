@@ -1,0 +1,25 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Spinnaker's repair ticket: a tag that is tied to the sail, with a number on each thing that wants doing and where it is.
+   Link _design/design.css before this file. */
+
+.repair-ticket { position: relative; box-sizing: border-box; max-width: 420px; padding: var(--spacing-lg); border-radius: var(--radius-lg); background: var(--surface-raised, var(--color-surface)); color: var(--color-on-surface); box-shadow: var(--shadow-3); font: var(--type-body-md); }
+.repair-ticket :is(h3, p, ol, figure) { margin: 0; padding: 0; }
+/* The hole it is tied through */
+.repair-ticket-ring { position: absolute; top: var(--spacing-lg); right: var(--spacing-lg); width: 20px; height: 20px; border: 7px solid #9aabbd; border-radius: 50%; background: var(--color-surface-variant); box-shadow: inset 0 2px 2px rgb(10 24 52 / 0.45), 0 1px 1px rgb(255 255 255 / 0.7); print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.repair-ticket header { padding-right: 52px; }
+.repair-ticket h3 { font: var(--type-headline-lg); letter-spacing: var(--tracking-headline-lg); }
+.repair-ticket figure { margin-top: var(--spacing-md); padding: var(--spacing-md); border-radius: var(--radius-md); background: var(--color-band); print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.repair-ticket svg { display: block; width: 190px; max-width: 100%; height: auto; margin-inline: auto; }
+.repair-ticket .cloth { fill: #fffaf0; stroke: #16357a; stroke-width: 4; stroke-linejoin: round; }
+.repair-ticket .seam { fill: none; stroke: #b8390f; stroke-width: 1.5; stroke-dasharray: 4 2; }
+.repair-ticket circle { fill: #d13a08; }
+.repair-ticket text { fill: #ffffff; font: var(--type-title-md); text-anchor: middle; }
+.repair-ticket ol { list-style: none; margin-top: var(--spacing-md); counter-reset: job; }
+.repair-ticket li { counter-increment: job; display: grid; grid-template-columns: 1.4em minmax(0, 1fr) auto; gap: 0 var(--spacing-sm); padding: 9px 0; border-bottom: 1px solid color-mix(in srgb, var(--color-outline) 45%, transparent); }
+.repair-ticket li::before { content: counter(job); color: var(--color-secondary); font: var(--type-headline-sm); }
+.repair-ticket b { font-weight: 700; font-variant-numeric: tabular-nums; }
+.repair-ticket-total { display: flex; justify-content: space-between; align-items: baseline; gap: var(--spacing-md); padding-top: 12px !important; font: var(--type-title-md); }
+.repair-ticket-total b { font: var(--type-display-sm); }
+.repair-ticket-foot { margin-top: var(--spacing-sm) !important; text-wrap: pretty; }
+@media (max-width: 400px) { .repair-ticket { padding: var(--spacing-md); } .repair-ticket-ring { top: var(--spacing-md); right: var(--spacing-md); } }
+@media print { .repair-ticket { box-shadow: none; border: 1px solid var(--color-outline); break-inside: avoid; } }

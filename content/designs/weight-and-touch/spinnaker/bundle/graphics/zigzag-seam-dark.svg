@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 24" width="300" height="24">
+  <!-- SPDX-License-Identifier: Apache-2.0
+     Spinnaker's ornament by night. -->
+  <path d="M0 4H300M0 20H300" stroke="#a9c6ff" stroke-width="2"/>
+  <path d="M0 7.4L7.5 16.6L15 7.4L22.5 16.6L30 7.4L37.5 16.6L45 7.4L52.5 16.6L60 7.4L67.5 16.6L75 7.4L82.5 16.6L90 7.4L97.5 16.6L105 7.4L112.5 16.6L120 7.4L127.5 16.6L135 7.4L142.5 16.6L150 7.4L157.5 16.6L165 7.4L172.5 16.6L180 7.4L187.5 16.6L195 7.4L202.5 16.6L210 7.4L217.5 16.6L225 7.4L232.5 16.6L240 7.4L247.5 16.6L255 7.4L262.5 16.6L270 7.4L277.5 16.6L285 7.4L292.5 16.6L300 7.4" fill="none" stroke="#ff9e66" stroke-width="2.200" stroke-linejoin="round"/>
+</svg>

@@ -1,0 +1,26 @@
+{
+  "$comment": "SPDX-License-Identifier: Apache-2.0",
+  "business": "Pell and Ostrom, sailmakers",
+  "tagline": "Sails cut, sewn and mended on Front Street.",
+  "headline": "Wren’s spinnaker is on the floor and it measures right",
+  "paragraph": "The right leech came out an inch short of the drawing, which is inside what we allow. The rings go in by hand tomorrow. If the wind is under ten knots on Saturday, Imogen can hoist it from the dock and look along both edges.",
+  "quote": "If one edge flutters, bring it back.",
+  "figure": "576",
+  "figureLabel": "square feet, for Wren",
+  "cta": "Bring us a sail",
+  "items": [
+    {
+      "label": "Patch a 14 inch tear by the leech",
+      "amount": "$65"
+    },
+    {
+      "label": "Sew three seams again, 22 feet",
+      "amount": "$55"
+    },
+    {
+      "label": "New ring in the tack, by hand",
+      "amount": "$30"
+    }
+  ],
+  "total": "$150"
+}

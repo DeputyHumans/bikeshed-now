@@ -1,0 +1,46 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Spinnaker's price list on a page of its own: copy the article, with price-list.css. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Price list</title>
+<link rel="stylesheet" href="../../_design/design.css">
+<link rel="stylesheet" href="price-list.css">
+<style>
+  body { box-sizing: border-box; margin: 0; padding: 32px; background: var(--color-surface); color: var(--color-on-surface); font: var(--type-body-md); }
+  h1, h2, h3 { text-wrap: balance; }
+  p { text-wrap: pretty; }
+  @media (max-width: 480px) { body { padding: 16px; } }
+  @media print { body { padding: 0; background: none; } }
+</style>
+</head>
+<body>
+<article class="price-list">
+  <header>
+    <h3>Prices for the 2027 season</h3>
+    <p>Pell and Ostrom, sailmakers, Front Street</p>
+  </header>
+  <table>
+    <thead><tr><th scope="col">A boat of</th> <th scope="col">Mainsail</th> <th scope="col">Jib</th> <th scope="col">Spinnaker</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">20 feet</th> <td>$1,150</td> <td>$850</td> <td>$980</td></tr>
+      <tr><th scope="row">25 feet</th> <td>$1,900</td> <td>$1,400</td> <td>$1,500</td></tr>
+      <tr><th scope="row">30 feet</th> <td>$2,900</td> <td>$2,150</td> <td>$2,100</td></tr>
+      <tr><th scope="row">35 feet</th> <td>$4,300</td> <td>$3,200</td> <td>$2,900</td></tr>
+    </tbody>
+  </table>
+  <div class="price-list-more">
+    <section>
+      <h4>Over the winter</h4>
+      <dl><div><dt>Wash, dry and look it over</dt> <dd>$95</dd></div> <div><dt>Keep it dry until April</dt> <dd>$60</dd></div> <div><dt>Sew a seam again, a foot</dt> <dd>$2.50</dd></div></dl>
+    </section>
+    <section>
+      <h4>When to order</h4>
+      <p>Before January 15 a new sail is a tenth less. After March 1 we are full until June, and will say so. Half when you order, half when it fits.</p>
+    </section>
+  </div>
+</article>
+</body>
+</html>

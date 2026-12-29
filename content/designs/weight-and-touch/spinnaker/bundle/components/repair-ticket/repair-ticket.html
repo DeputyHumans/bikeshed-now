@@ -1,0 +1,44 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Spinnaker's repair ticket on a page of its own: copy the article, with repair-ticket.css. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Repair ticket</title>
+<link rel="stylesheet" href="../../_design/design.css">
+<link rel="stylesheet" href="repair-ticket.css">
+<style>
+  body { box-sizing: border-box; margin: 0; padding: 32px; background: var(--color-surface); color: var(--color-on-surface); font: var(--type-body-md); }
+  h1, h2, h3 { text-wrap: balance; }
+  p { text-wrap: pretty; }
+  @media (max-width: 480px) { body { padding: 16px; } }
+  @media print { body { padding: 0; background: none; } }
+</style>
+</head>
+<body>
+<article class="repair-ticket">
+  <span class="repair-ticket-ring" aria-hidden="true"></span>
+  <header>
+    <h3>Kittiwake’s jib</h3>
+    <p>Joss Adair, 555-0129</p>
+  </header>
+  <figure>
+    <svg viewBox="0 0 240 300" role="img" aria-label="Where the three repairs are on the sail: low on the back edge, along the seams in the middle, and at the front corner">
+      <path class="cloth" d="M30 14Q104 128 216 268Q120 288 24 276Q18 140 30 14Z"/>
+      <path class="seam" d="M27 78L72 74M24 130L108 122M22 184L148 172M22 236L188 226"/>
+      <circle cx="170" cy="206" r="15"/><text x="170" y="212">1</text>
+      <circle cx="70" cy="154" r="15"/><text x="70" y="160">2</text>
+      <circle cx="34" cy="264" r="15"/><text x="34" y="270">3</text>
+    </svg>
+  </figure>
+  <ol>
+    <li><span>Patch a 14 inch tear by the leech, both sides</span> <b>$65</b></li>
+    <li><span>Sew three seams again, 22 feet at $2.50 a foot</span> <b>$55</b></li>
+    <li><span>New ring in the tack, by hand</span> <b>$30</b></li>
+  </ol>
+  <p class="repair-ticket-total"><span>To pay when you collect it</span> <b>$150</b></p>
+  <p class="repair-ticket-foot">Left with us on Tuesday, April 6. Ready on Friday, April 16. The cloth has two or three good seasons in it yet.</p>
+</article>
+</body>
+</html>

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Sample logo">
+  <!-- SPDX-License-Identifier: Apache-2.0
+     Spinnaker's sample logo for the sky by night. -->
+  <path d="M29 2Q13 19.5 5 37Q10.5 41.85 16 43.5Q20 23.75 29 2Z" fill="#ffb08a"/>
+  <path d="M29 2Q20 23.75 16 43.5Q23 45.6 30 44.5Q31.5 24.25 29 2Z" fill="#ffffff"/>
+  <path d="M29 2Q31.5 24.25 30 44.5Q36.5 41.85 43 36Q40 19 29 2Z" fill="#ffb08a"/>
+</svg>

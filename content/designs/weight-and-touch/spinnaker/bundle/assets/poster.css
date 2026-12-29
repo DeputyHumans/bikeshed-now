@@ -1,0 +1,73 @@
+/* SPDX-License-Identifier: Apache-2.0
+   The layout of Spinnaker's poster and nothing else: its cover, its parts and its foot. The components have stylesheets of
+   their own in components/. */
+
+html { scroll-behavior: smooth; }
+body { margin: 0; overflow-x: clip; background: var(--color-surface); color: var(--color-on-surface); font: var(--type-body-md); -webkit-text-size-adjust: 100%; }
+h1, h2, h3 { margin: 0; text-wrap: balance; }
+p { margin: 0; text-wrap: pretty; }
+code { font: inherit; font-weight: 700; overflow-wrap: anywhere; }
+:focus-visible { outline: 3px solid var(--color-primary); outline-offset: 3px; }
+
+.button { display: inline-flex; align-items: center; flex: none; box-sizing: border-box; min-height: 48px; padding: 0 22px; border-radius: var(--radius-md); background: #0d2060; color: #ffffff; font: var(--type-label-lg); text-decoration: none; }
+.button:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+
+/* The cover: the sail hangs from the top of the page, and the name leans into the sky under it. It is day here by night too. */
+.cover { position: relative; isolation: isolate; height: 47.83vw; overflow: hidden; background: linear-gradient(#a9d7fd, #bfe3ff 45%, #d3ecff); color: #0d2060; }
+.cover .sail { position: absolute; z-index: 0; inset: -5.6vw 0 auto; aspect-ratio: 2400 / 1148; }
+.cover h1 { position: absolute; z-index: 1; top: 23.4vw; left: 4vw; font: var(--type-display-lg); font-size: 16.8vw; line-height: 1; letter-spacing: -0.02em; white-space: nowrap; pointer-events: none; }
+.cover-words { position: absolute; z-index: 2; right: 4.4vw; bottom: 2.2vw; left: 26vw; display: flex; align-items: center; justify-content: flex-end; gap: 16px; }
+.cover-mark { width: 44px; height: 44px; flex: none; background: url("../graphics/spinnaker-on-primary.svg") center / contain no-repeat; }
+.cover-words p { max-width: 30em; font: var(--type-body-lg); }
+.cover .sail-button { top: 8.6vw; right: 4.4vw; bottom: auto; }
+.cover :focus-visible { outline-color: #0d2060; }
+
+.part { box-sizing: border-box; padding: clamp(72px, 9vw, 128px) max(24px, calc(50% - 560px)); }
+.part h2, .mend h2 { font: var(--type-display-md); letter-spacing: var(--tracking-display-md); }
+.part-words > p { margin-top: var(--spacing-md); }
+.folder { color: var(--color-on-surface-variant); font: var(--type-body-sm); }
+#cut .part-words { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--spacing-xl); }
+#cut .part-words p { margin-top: 6px; }
+#cut .sail-sheet { max-width: none; margin-top: var(--spacing-xl); }
+#cut .folder { margin-top: var(--spacing-md); }
+/* The ticket hangs over the edge of a strip of sky */
+.mend { box-sizing: border-box; display: grid; grid-template-columns: 420px minmax(0, 480px); gap: clamp(44px, 9vw, 128px); align-items: center; padding: 0 max(24px, calc(50% - 560px)); background: linear-gradient(transparent 56px, var(--color-band) 56px calc(100% - 56px), transparent calc(100% - 56px)); color: var(--color-on-band); }
+.mend .folder { color: inherit; }
+.list { display: grid; grid-template-columns: minmax(0, 760px) minmax(0, 260px); justify-content: space-between; align-items: end; gap: var(--spacing-xl); }
+.foot { box-sizing: border-box; display: grid; grid-template-columns: 56px minmax(0, 600px) minmax(0, 300px); justify-content: space-between; gap: 28px; padding: 44px max(24px, calc(50% - 560px)) 56px; background: #0d2060; color: #ffffff; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.foot-mark { height: 56px; background: url("../graphics/spinnaker-dark.svg") center / contain no-repeat; }
+.foot p:last-child { font: var(--type-body-sm); }
+
+@media (max-width: 960px) {
+  .list { grid-template-columns: minmax(0, 1fr); }
+  .mend { grid-template-columns: minmax(0, 1fr); gap: var(--spacing-xl); padding-bottom: 112px; }
+  #cut .part-words { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  #cut .part-words p { margin-top: var(--spacing-md); }
+  .cover-words p { font: var(--type-body-md); }
+}
+@media screen and (max-width: 700px) {
+  .cover { display: flex; flex-direction: column; height: auto; padding-bottom: 28px; }
+  .cover .sail { position: relative; inset: auto; height: min(112vw, 480px); aspect-ratio: auto; }
+  .cover .sail-button { top: 14px; right: 14px; }
+  .cover h1 { position: relative; top: auto; left: auto; margin: max(-37vw, -160px) 16px 0; font-size: 18.6vw; }
+  .cover-words { position: relative; right: auto; bottom: auto; left: auto; flex-wrap: wrap; justify-content: flex-start; gap: 18px 14px; margin: 14px 24px 0; }
+  .cover-words p { flex: 1 1 calc(100% - 64px); min-width: 0; }
+}
+@media (max-width: 700px) { .foot { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 480px) { .part, .mend, .foot { padding-inline: 16px; } .cover-words { margin-inline: 16px; } .part h2, .mend h2 { font: var(--type-display-sm); letter-spacing: var(--tracking-display-sm); } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+@media print {
+  body { overflow: visible; background: none; }
+  .cover { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .cover .button { display: none; }
+  .cover-words p { font: var(--type-title-sm); }
+  .cover-mark { width: 26px; height: 26px; }
+  .part { padding: 24px 0; }
+  .mend { grid-template-columns: 330px minmax(0, 1fr); gap: 28px; padding: 0 0 24px; background: none; color: inherit; break-before: page; }
+  .list { display: block; break-before: page; }
+  .list .folder { margin-top: 16px; }
+  .part-words h2 { font: var(--type-display-sm); }
+  #cut { break-before: page; }
+  #cut .sail-sheet { margin-top: 20px; }
+  .foot { padding: 16px 20px; font: var(--type-body-sm); break-inside: avoid; }
+}

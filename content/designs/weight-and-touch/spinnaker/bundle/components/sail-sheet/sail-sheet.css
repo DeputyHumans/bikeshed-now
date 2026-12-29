@@ -1,0 +1,37 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Spinnaker's sail sheet: the sail laid flat with a letter on each measurement, and what was asked for beside what was cut.
+   Link _design/design.css before this file. The sail's own colours are --cloth-a, --cloth-b and --cloth-c. */
+
+.sail-sheet { --cloth-a: #fffaf0; --cloth-b: #ff6a36; --cloth-c: #ffbe2e; container: sail-sheet / inline-size; box-sizing: border-box; max-width: 980px; padding: var(--spacing-xl); border-radius: var(--radius-lg); background: var(--surface-raised, var(--color-surface)); color: var(--color-on-surface); box-shadow: var(--shadow-2); font: var(--type-body-md); }
+.sail-sheet :is(h3, p, dl, dd, figure) { margin: 0; }
+.sail-sheet h3 { font: var(--type-display-md); letter-spacing: var(--tracking-display-md); }
+.sail-sheet header p { margin-top: var(--spacing-xs); font: var(--type-body-lg); text-wrap: pretty; }
+.sail-sheet-body { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: var(--spacing-xl); align-items: center; margin-top: var(--spacing-lg); }
+.sail-sheet svg { display: block; width: 100%; height: auto; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.sail-sheet :is(.a, .b, .c) { stroke: #b8390f; stroke-width: 1; stroke-dasharray: 3 2; }
+.sail-sheet .a { fill: var(--cloth-a); }
+.sail-sheet .b { fill: var(--cloth-b); }
+.sail-sheet .c { fill: var(--cloth-c); }
+.sail-sheet .edge { fill: none; stroke: #16357a; stroke-width: 4; stroke-linejoin: round; }
+.sail-sheet .dim { fill: none; stroke: var(--color-on-surface); stroke-width: 1.5; }
+.sail-sheet text { fill: var(--color-on-surface); stroke: var(--surface-raised, var(--color-surface)); stroke-width: 9; paint-order: stroke; font: var(--type-headline-md); text-anchor: middle; }
+.sail-sheet path.on-cloth { stroke: #16357a; }
+.sail-sheet text.on-cloth { fill: #16357a; stroke: var(--cloth-a); }
+.sail-sheet figcaption { margin-top: var(--spacing-sm); color: var(--color-on-surface-variant); font: var(--type-body-sm); }
+.sail-sheet table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.sail-sheet thead th { padding: 0 0 8px var(--spacing-md); border-bottom: var(--rule-weight) var(--rule-style) var(--color-on-surface); font: var(--type-label-md); text-align: right; }
+.sail-sheet tbody :is(th, td) { padding: 11px 0 11px var(--spacing-md); border-bottom: 1px solid color-mix(in srgb, var(--color-outline) 45%, transparent); text-align: right; white-space: nowrap; }
+.sail-sheet :is(thead, tbody) th:first-child { padding-left: 0; text-align: left; }
+.sail-sheet tbody th { font: var(--type-title-md); }
+.sail-sheet tbody th b { display: inline-block; width: 1.5em; color: var(--color-primary); font: var(--type-headline-sm); }
+.sail-sheet tbody td:last-child { font-weight: 700; }
+.sail-sheet figure svg { max-width: 420px; margin-inline: auto; }
+.sail-sheet table + p { margin-top: var(--spacing-sm); }
+.sail-sheet dl { margin-top: var(--spacing-lg); }
+.sail-sheet dt { font: var(--type-title-md); }
+.sail-sheet dd { font: var(--type-display-lg); letter-spacing: var(--tracking-display-lg); }
+.sail-sheet dl + p { max-width: 24em; margin-top: var(--spacing-xs); color: var(--color-on-surface-variant); font: var(--type-body-sm); text-wrap: pretty; }
+.sail-sheet-foot { max-width: 46em; margin-top: var(--spacing-lg) !important; text-wrap: pretty; }
+@media screen { @container sail-sheet (max-width: 680px) { .sail-sheet-body { grid-template-columns: minmax(0, 1fr); gap: var(--spacing-lg); } .sail-sheet figure { max-width: 380px; } } }
+@media (max-width: 640px) { .sail-sheet { padding: var(--spacing-lg) var(--spacing-md); } .sail-sheet :is(tbody td, tbody th, thead th) { padding-left: 8px; } .sail-sheet tbody th b { width: 1.2em; } }
+@media print { .sail-sheet { max-width: none; padding: 0; background: none; box-shadow: none; break-inside: avoid; } .sail-sheet-body { gap: 28px; } }
