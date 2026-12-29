@@ -24,6 +24,12 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 - **Choosing a folder no longer shows every folder at once.** Move, Add to my folder, Fork, Use this template and Make a template opened every folder in the list, however deep. Now only the way to where the document is opens; every other folder is closed until you open it with the arrow beside it, or with the right and left arrow keys.
 - **A reading beat whose engagement detail fails still counts the visit.** The detail of how each part was read was written in the same transaction as the visit itself, so a fault in it, or a version's totals too busy to take another reader at once, lost the visit and its reading time too. The beat now runs again without the detail, so only that minute's detail is lost.
 
+### Security
+
+- **`node-forge` moves to 1.5.0**, the first release with every fix it was flagged for. It reaches the functions and operator scripts through `firebase-admin`, which uses it for its own credentials and hands it nothing a visitor wrote.
+- **The email renderer's HTML parser is never reached, and a test now says so.** `domutils`, under the email renderer's plain-text converter, has advisories with no fixed release on its path. That converter runs only when an email is asked for plain text, which nothing here does; `functions/test/email-no-plain-text.test.js` fails the day something does, or the day the renderer reaches the converter another way.
+- Sentry's packages move to 11.29.0 and its command-line tool to 4.9.0, `react-router-dom` to 7.18.8, and `playwright-core`, which only the opt-in end-to-end suite uses, to 1.66.1. That suite now wants Chromium build 1260; until it is installed, it uses the system Chrome.
+
 ## 0.65.0 — 2026-12-29
 
 ### Added
