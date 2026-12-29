@@ -8,6 +8,12 @@ Notable changes, newest first. This project follows [semantic versioning](https:
 
 A Markdown renderer bump is **not** breaking, but it is a migration: the rendered bytes are part of the content hash, so every Markdown document's next save mints a new version. `docs/operations/overview.md` says how to plan one.
 
+## Unreleased
+
+### Added
+
+- **Six built-in designs you can touch open a new family, Weight and touch.** Deep Button, an upholsterer, whose padded red wool sinks under a hand and slowly comes back; Shear Line, a locksmith, whose key slides under rows of steel and brass pins and lifts them; Lodestone, a physics tutor, whose iron filings turn to follow a magnet; Kingpin, a bowling alley, whose ten pins fall by their own weight; Spinnaker, a sail loft, whose sail fills where the pointer blows on it; and Wet Edge, a paint maker, whose enamel can be pulled out into a thread until it snaps. The moving picture is on each design's own poster and works by touch, by mouse and from the keyboard. It is an ordinary picture in print, with scripts off and when less motion is asked for, and nothing moves until it is touched. Each brings three pieces its readers would use, and a document wearing the design gets its look and none of its scripts. That makes 78 designs.
+
 ## 0.64.1 — 2026-12-28
 
 ### Fixed

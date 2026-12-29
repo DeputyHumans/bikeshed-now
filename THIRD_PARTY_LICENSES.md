@@ -172,6 +172,18 @@ Derivatives of upstream faces under the **SIL Open Font License 1.1**, each take
 | Seven Ply | Bikeshed Seven Ply Text (roman, italic; 400, 600) | Fira Sans, version 4.203 | © 2012-2015, The Mozilla Foundation and Telefonica S.A. | none |
 | Run-Out | Bikeshed Run-Out Display (400) | Zen Tokyo Zoo, version 1.002 | © 2021 The TokyoZoo Project Authors | none |
 | Run-Out | Bikeshed Run-Out Text (roman, italic; 400, 700) | Inria Sans, version 1.2 | © 2017 The Inria Sans Project Authors | none |
+| Deep Button | Bikeshed Deep Button Display (400) | Caprasimo, version 1.001 | © 2023 The Caprasimo Project Authors | none |
+| Deep Button | Bikeshed Deep Button Text (roman 400–700, italic 400) | Afacad, version 1.000 | © 2023 The Afacad Project Authors | none |
+| Shear Line | Bikeshed Shear Line Display (400) | Krona One, version 1.003 | © 2011 Sorkin Type Co | "Krona" and "Krona One" |
+| Shear Line | Bikeshed Shear Line Text (roman, italic; 400, and 700 in roman) | Cantarell, version 1.004 | © 2009 The Cantarell Project Authors | none |
+| Lodestone | Bikeshed Lodestone Display (800) | Gabarito, version 1.000 | © 2023 The Gabarito Project Authors | none |
+| Lodestone | Bikeshed Lodestone Text (roman 400–700, italic 400) | STIX Two Text, version 2.13 b171 | © 2001-2021 The STIX Fonts Project Authors | "TM Math" |
+| Kingpin | Bikeshed Kingpin Display (400) | League Gothic, version 2.001 | © 2010 The League Gothic Project Authors | none |
+| Kingpin | Bikeshed Kingpin Text (roman 400–700, italic 400) | Merriweather Sans, version 2.001 | © 2019 The Merriweather Project Authors | "Merriweather" |
+| Spinnaker | Bikeshed Spinnaker Display (400) | Fugaz One, version 1.002 | © 2011 LatinoType Limitada | "Fugaz One" |
+| Spinnaker | Bikeshed Spinnaker Text (roman 400–700, italic 400) | Source Sans 3, version 3.052 | © 2010-2020 Adobe | "Source" |
+| Wet Edge | Bikeshed Wet Edge Display (400) | Chango, version 1.001 | © 2011 Fontstage | "Chango" |
+| Wet Edge | Bikeshed Wet Edge Text (roman 400–700, italic 400) | DM Sans, version 4.004 | © 2014 The DM Sans Project Authors | none |
 
 Where the upstream declares a Reserved Font Name, the OFL forbids a modified version to carry it; where it declares none, the rename is made for the same reason as Bikeshed Sans's. Each design's `fonts/OFL.txt` names the exact upstream files, the changes and the `tools/build-font.py` command that rebuilds each file byte for byte, followed by the upstream licence verbatim. **The OFL applies to the font files only** — it does not extend to the designs or any other part of this work.
 
