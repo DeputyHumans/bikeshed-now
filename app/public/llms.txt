@@ -173,7 +173,7 @@ Each tool's description says what it takes and returns; this is what each is for
 | `list_trash` | What is in your Trash, in every space |
 | `restore_from_trash` | Bring a document or folder back from the Trash, with every grant it had |
 | `get_account` | Whose account you act for, and through which credential. With `usage: true`, what that account owns: counts, size, the largest documents, how many can be read by whom, and how much they are read |
-| `get_engagement` | For a document's owner only: how each part of one version was read, with each section's share of the time, pace, reach and clicks, how far down readers got, and with `sessions: true` each session |
+| `get_engagement` | For a document's owner only: how each part of one version was read, with each section's share of the time, pace, reach, and a mouse's clicks and a finger's taps and gestures kept apart, how far down readers got, with `input` one input's readers alone, and with `sessions: true` each session |
 
 ## Command line
 

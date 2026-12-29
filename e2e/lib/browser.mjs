@@ -284,7 +284,12 @@
  * that gesture on ANY page, a mouse user's included, where the page's
  * coarse-pointer styles never applied: so tap() refuses a user that is not a
  * touch device. For an element, Playwright's own `locator.tap()` works on a
- * touch user.
+ * touch user. `User.stroke(fingers, {steps, durationMs})` is one or two
+ * fingers put down, moved and lifted together (Input.dispatchTouchEvent): a
+ * swipe with one, a pinch with two. The page sees what fingers make: a
+ * touchstart as each lands, a touchmove per step with every finger in
+ * `touches`, a touchend as each lifts, and no click; a touch user only, for
+ * the same reason.
  *
  * A SLOWER CPU. `throttleCpu(rate)` slows the user's page `rate` times, as
  * DevTools' CPU throttling does (Emulation.setCPUThrottlingRate), until the
@@ -4021,6 +4026,50 @@ export class User {
     const tappedAt = now();
     await this.cdp.send("Input.synthesizeTapGesture", { x, y, duration: durationMs, tapCount: 1, gestureSourceType: "touch" });
     return { x, y, durationMs, tappedAt };
+  }
+
+  /**
+   * Fingers on the touch screen, put down together, moved together in
+   * `steps` even moves over `durationMs` and lifted together:
+   * Input.dispatchTouchEvent on the page's CDP session (tap's). `fingers` is
+   * one or two {from: {x, y}, to: {x, y}} in the page's CSS px (frame.mjs
+   * framePointToPage for a point inside the document frame): one finger
+   * moved is a swipe, two moved apart or together a pinch. The page sees a
+   * touchstart as each finger lands (the second with both in `touches`), a
+   * touchmove for each step with every finger, and a touchend as each lifts
+   * (the last with none left), and no click (measured with Chrome 154,
+   * selftest/browser-touch.test.mjs). Resolves {fingers, steps, durationMs,
+   * startedAt} once the fingers have lifted.
+   *
+   * Only a touch user strokes, as only one taps (tap()): Chrome would
+   * dispatch the touches to a mouse page too. Anything but one or two fingers
+   * with finite points, a `steps` that is not a whole number of 1 or more, or
+   * a `durationMs` that is not a whole number of ms, 0 or more, throws before
+   * anything is sent.
+   */
+  async stroke(fingers, { steps = 10, durationMs = 600 } = {}) {
+    if (this.device?.touch !== true) {
+      throw new Error(`${this.name}: stroke() is fingers on a touch screen, and this user was made with a mouse (device ${showValue(this.device)}); make it with device {width, height, touch: true}`);
+    }
+    const point = (p) => typeof p?.x === "number" && typeof p?.y === "number" && Number.isFinite(p.x) && Number.isFinite(p.y);
+    if (!Array.isArray(fingers) || fingers.length < 1 || fingers.length > 2 || !fingers.every((f) => point(f?.from) && point(f?.to))) {
+      throw new TypeError(`${this.name}: stroke(fingers) takes one or two fingers, each {from: {x, y}, to: {x, y}} in the page's CSS px, got ${showValue(fingers)}`);
+    }
+    if (!Number.isInteger(steps) || steps < 1) throw new TypeError(`${this.name}: stroke(): steps is a whole number, 1 or more, got ${showValue(steps)}`);
+    if (!Number.isInteger(durationMs) || durationMs < 0) throw new TypeError(`${this.name}: stroke(): durationMs is a whole number of ms, 0 or more, got ${showValue(durationMs)}`);
+    if (!this.cdp || this.cdpPage !== this.page) {
+      this.cdp = await this.context.newCDPSession(this.page);
+      this.cdpPage = this.page;
+    }
+    const at = (k) => fingers.map((f, id) => ({ x: f.from.x + (f.to.x - f.from.x) * k, y: f.from.y + (f.to.y - f.from.y) * k, id }));
+    const startedAt = now();
+    await this.cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(0) });
+    for (let i = 1; i <= steps; i++) {
+      await sleep(durationMs / steps);
+      await this.cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(i / steps) });
+    }
+    await this.cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    return { fingers: fingers.length, steps, durationMs, startedAt };
   }
 
   /**

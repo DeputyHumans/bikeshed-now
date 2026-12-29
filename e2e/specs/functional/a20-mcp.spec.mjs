@@ -952,9 +952,18 @@ scenario("A20.2.get_engagement tells only the owner how each part was read: a ve
   );
   const listed = await ok(o, "get_engagement", { id: d.id, sessions: true });
   assert.deepEqual(listed.sessionList, { items: [], next: null }, "no sessions, and no cursor");
+  assert.equal(r.input, "all", "every reader's, unless asked for one input's");
+  assert.equal("sig" in r, false, "the layout's signature is the map's, not an agent's");
+  const touch = await ok(o, "get_engagement", { id: d.id, input: "touch" });
+  assert.deepEqual(
+    { input: touch.input, measured: touch.measured, sessions: touch.sessions, byInput: touch.coverage?.byInput, mouse: touch.coverage?.mouse, touch: touch.coverage?.touch },
+    { input: "touch", measured: false, sessions: 0, byInput: 0, mouse: { sessions: 0, pointer: 0, copy: 0 }, touch: { sessions: 0, pointer: 0, copy: 0 } },
+    "touch readers' reading, of which there is none yet",
+  );
 
-  ctx.step("refused: a version that is not there");
+  ctx.step("refused: a version that is not there, and an input that is not one");
   await refused(o, "get_engagement", { id: d.id, version: "v9" }, "no version v9");
+  await refused(o, "get_engagement", { id: d.id, input: "pen" }, "input is all, mouse or touch");
 
   ctx.step("refused: an editor is told it is the owner's; a stranger and an absent id, that the id does not exist");
   await shareAs(o, d.id, e, "editor");

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   DEAD_WAIT_MS,
   HEAT_MS,
+  LONG_PRESS_MS,
   RAGE_WINDOW_MS,
   SELECTION_SETTLE_MS,
   TICK_MS,
@@ -13,7 +14,7 @@ import {
   type Geometry,
   type ReadingClock,
 } from "./collector";
-import { HEAT_GRID, MAX_DETAIL_BYTES, detailBytes, fitDetail, type EngagementDetail } from "./detail";
+import { HEAT_GRID, MAX_DETAIL_BYTES, cellOf, detailBytes, fitDetail, type EngagementDetail, type WireSection } from "./detail";
 import { SAMPLE_MS } from "../viewer/frameWatch";
 import type { SectionScan } from "./sections";
 
@@ -89,10 +90,20 @@ function pointerEvent(doc: Document, type: string, x: number, y: number, extra: 
   return e;
 }
 
-function click(doc: Document, el: Element, x = 500, y = 600, detail = 1) {
-  el.dispatchEvent(pointerEvent(doc, "pointerdown", x, y));
+function click(doc: Document, el: Element, x = 500, y = 600, detail = 1, pointerType = "mouse") {
+  el.dispatchEvent(pointerEvent(doc, "pointerdown", x, y, { pointerType }));
   const view = doc.defaultView as unknown as typeof globalThis;
   el.dispatchEvent(new view.MouseEvent("click", { bubbles: true, cancelable: true, clientX: x, clientY: y, detail }));
+}
+
+/** A finger pressing and lifting: the click a touch screen makes of it follows a touch pointerdown. */
+const tap = (doc: Document, el: Element, x = 500, y = 600) => click(doc, el, x, y, 1, "touch");
+
+/** A touch event with these fingers down; jsdom has no Touch to build one from. */
+function touch(doc: Document, type: string, fingers: [number, number][]) {
+  const e = new (doc.defaultView as unknown as typeof globalThis).Event(type, { bubbles: true });
+  Object.defineProperty(e, "touches", { value: fingers.map(([clientX, clientY]) => ({ clientX, clientY })) });
+  doc.body.dispatchEvent(e);
 }
 
 function select(doc: Document, el: Element, from: number, to: number) {
@@ -193,8 +204,8 @@ describe("clicks", () => {
     const { doc, detail } = setup();
     click(doc, doc.getElementById("p2")!);
     const d = detail();
-    expect(d.sections[1].clicks).toBe(1);
-    expect(d.targets[0]).toMatchObject({ d: "p#p2", s: 1, clicks: 1 });
+    expect(d.sections[1].mouseClicks).toBe(1);
+    expect(d.targets[0]).toMatchObject({ d: "p#p2", s: 1, mouseClicks: 1 });
   });
 
   it("does not count a drag, a key's activation or a click on our own nodes", () => {
@@ -204,7 +215,7 @@ describe("clicks", () => {
     p.dispatchEvent(new (doc.defaultView as unknown as typeof globalThis).MouseEvent("click", { bubbles: true, clientX: 160, clientY: 100, detail: 1 }));
     click(doc, p, 500, 600, 0);
     click(doc, doc.getElementById("peer")!);
-    expect(detail().sections.every((s) => s.clicks === 0)).toBe(true);
+    expect(detail().sections.every((s) => s.mouseClicks === 0 && s.taps === 0)).toBe(true);
   });
 
   it("counts three quick clicks in one place as one rage burst, however long it goes on", () => {
@@ -219,7 +230,7 @@ describe("clicks", () => {
       click(doc, p, 510, 605);
       vi.advanceTimersByTime(100);
     }
-    expect(detail().sections[1]).toMatchObject({ clicks: 8, rage: 2 });
+    expect(detail().sections[1]).toMatchObject({ mouseClicks: 8, rageClicks: 2 });
   });
 
   it("does not call clicks far apart or slow a rage burst", () => {
@@ -232,18 +243,18 @@ describe("clicks", () => {
       click(doc, p, 700, 600);
       vi.advanceTimersByTime(RAGE_WINDOW_MS + 1);
     }
-    expect(detail().sections[1].rage).toBe(0);
+    expect(detail().sections[1].rageClicks).toBe(0);
   });
 
   it("calls a click dead when nothing answers it within a second", () => {
     const { doc, detail } = setup();
     click(doc, doc.getElementById("p2")!);
     vi.advanceTimersByTime(DEAD_WAIT_MS - 1);
-    expect(detail().sections[1].dead).toBe(0);
+    expect(detail().sections[1].deadClicks).toBe(0);
     vi.advanceTimersByTime(1);
     const d = detail();
-    expect(d.sections[1].dead).toBe(1);
-    expect(d.targets[0]).toMatchObject({ d: "p#p2", dead: 1 });
+    expect(d.sections[1].deadClicks).toBe(1);
+    expect(d.targets[0]).toMatchObject({ d: "p#p2", deadClicks: 1 });
   });
 
   it("does not call a click dead when the page answers it, or when it was on something to click", async () => {
@@ -254,7 +265,7 @@ describe("clicks", () => {
     click(doc, doc.getElementById("out")!);
     click(doc, doc.querySelector("summary")!);
     vi.advanceTimersByTime(DEAD_WAIT_MS + 1);
-    expect(detail().sections.map((s) => s.dead)).toEqual([0, 0, 0]);
+    expect(detail().sections.map((s) => s.deadClicks)).toEqual([0, 0, 0]);
   });
 
   it("counts a link followed by the address its author wrote, and whether it leaves", () => {
@@ -270,6 +281,136 @@ describe("clicks", () => {
     const d = detail();
     expect(d.sections[2].copies).toBe(1);
     expect(JSON.stringify(d)).not.toContain("third");
+  });
+});
+
+describe("clicks and taps, each its own", () => {
+  // Two's box is 0–1000 across and 400–1200 down: (500, 600) is its column 4, row 2.
+  const TWO_AT_500_600 = cellOf({ top: 400, bottom: 1200, left: 0, right: 1000 }, 500, 600);
+
+  it("counts a mouse's click only as a click, and a finger's tap only as a tap, each on its own grid", () => {
+    const { doc, detail } = setup();
+    click(doc, doc.getElementById("p2")!);
+    tap(doc, doc.getElementById("p2")!, 100, 1100);
+    const two = detail().sections[1];
+    expect(TWO_AT_500_600).toBe(2 * HEAT_GRID + 4);
+    expect([two.mouseClicks, two.taps]).toEqual([1, 1]);
+    expect(two.clickHeat).toEqual({ [TWO_AT_500_600]: 1 });
+    expect(two.tapHeat).toEqual({ [cellOf({ top: 400, bottom: 1200, left: 0, right: 1000 }, 100, 1100)]: 1 });
+    expect(detail().targets[0]).toMatchObject({ d: "p#p2", mouseClicks: 1, taps: 1 });
+  });
+
+  it("counts a pen as a mouse", () => {
+    const { doc, detail } = setup();
+    click(doc, doc.getElementById("p2")!, 500, 600, 1, "pen");
+    expect(detail().sections[1]).toMatchObject({ mouseClicks: 1, taps: 0 });
+  });
+
+  it("counts a click nothing pressed before by the reader's main pointer", () => {
+    const doc = frameDoc(ARTICLE);
+    const { clock } = fakeClock();
+    const phone = { innerWidth: 390, matchMedia: () => ({ matches: true }), document } as unknown as Window;
+    const collector = createCollector(clock, { measure: geometry(TOPS, HEIGHT, scroll), host: phone });
+    collector.attach(doc);
+    const view = doc.defaultView as unknown as typeof globalThis;
+    doc.getElementById("p2")!.dispatchEvent(new view.MouseEvent("click", { bubbles: true, clientX: 500, clientY: 600, detail: 1 }));
+    expect(collector.detail()!.sections[1]).toMatchObject({ taps: 1, mouseClicks: 0 });
+  });
+
+  it("calls three quick taps in one place a rage tap and never a rage click, and a click among taps breaks no burst of either", () => {
+    const { doc, detail } = setup();
+    const p = doc.getElementById("p2")!;
+    for (let i = 0; i < 3; i++) {
+      tap(doc, p);
+      vi.advanceTimersByTime(100);
+    }
+    expect(detail().sections[1]).toMatchObject({ taps: 3, rageTaps: 1, rageClicks: 0, mouseClicks: 0 });
+    vi.advanceTimersByTime(RAGE_WINDOW_MS + 1);
+    tap(doc, p);
+    click(doc, p);
+    tap(doc, p);
+    click(doc, p);
+    expect(detail().sections[1]).toMatchObject({ rageTaps: 1, rageClicks: 0 });
+  });
+
+  it("calls a tap nothing answers a dead tap", () => {
+    const { doc, detail } = setup();
+    tap(doc, doc.getElementById("p2")!);
+    vi.advanceTimersByTime(DEAD_WAIT_MS);
+    expect(detail().sections[1]).toMatchObject({ deadTaps: 1, deadClicks: 0 });
+    expect(detail().targets[0]).toMatchObject({ deadTaps: 1, deadClicks: 0 });
+  });
+});
+
+describe("a finger's gestures", () => {
+  it("counts a swipe in the section it started in, and a sideways one as sideways too", () => {
+    const { doc, detail } = setup();
+    touch(doc, "touchstart", [[500, 600]]);
+    touch(doc, "touchmove", [[420, 610]]);
+    touch(doc, "touchend", []);
+    touch(doc, "touchstart", [[500, 100]]);
+    touch(doc, "touchmove", [[505, 300]]);
+    touch(doc, "touchend", []);
+    touch(doc, "touchstart", [[500, 600]]);
+    touch(doc, "touchmove", [[510, 610]]); // too short to be a swipe
+    touch(doc, "touchend", []);
+    const d = detail();
+    expect([d.sections[0].swipes, d.sections[0].sideSwipes]).toEqual([1, 0]);
+    expect([d.sections[1].swipes, d.sections[1].sideSwipes]).toEqual([1, 1]);
+  });
+
+  it("counts a pinch once, however long the fingers go on", () => {
+    const { doc, detail } = setup();
+    touch(doc, "touchstart", [[400, 600], [500, 600]]);
+    touch(doc, "touchmove", [[390, 600], [510, 600]]); // 120: a fifth wider
+    touch(doc, "touchmove", [[300, 600], [600, 600]]);
+    touch(doc, "touchend", []);
+    touch(doc, "touchstart", [[400, 600], [500, 600]]);
+    touch(doc, "touchmove", [[395, 600], [505, 600]]); // 110: not enough
+    touch(doc, "touchend", []);
+    expect(detail().sections[1].pinches).toBe(1);
+    expect(detail().sections[1].swipes).toBe(0);
+  });
+
+  it("counts a finger held still for half a second as a long press, and not one that moved or lifted", () => {
+    const { doc, detail } = setup();
+    touch(doc, "touchstart", [[500, 600]]);
+    vi.advanceTimersByTime(LONG_PRESS_MS);
+    touch(doc, "touchend", []);
+    touch(doc, "touchstart", [[500, 600]]);
+    touch(doc, "touchmove", [[500, 640]]);
+    vi.advanceTimersByTime(LONG_PRESS_MS);
+    touch(doc, "touchend", []);
+    touch(doc, "touchstart", [[500, 600]]);
+    vi.advanceTimersByTime(LONG_PRESS_MS - 1);
+    touch(doc, "touchend", []);
+    vi.advanceTimersByTime(1);
+    expect(detail().sections[1].longPresses).toBe(1);
+  });
+
+  it("keeps where a finger moved on its own grid, and never as where a mouse rested", () => {
+    const { doc, state, detail } = setup();
+    touch(doc, "touchstart", [[500, 600]]);
+    state.ms += HEAT_MS;
+    vi.advanceTimersByTime(HEAT_MS); // down, not moved yet
+    touch(doc, "touchmove", [[500, 650]]);
+    vi.advanceTimersByTime(HEAT_MS);
+    vi.advanceTimersByTime(HEAT_MS); // still, so nothing
+    touch(doc, "touchend", []);
+    const two = detail().sections[1];
+    expect(two.touchHeat).toEqual({ [cellOf({ top: 400, bottom: 1200, left: 0, right: 1000 }, 500, 650)]: HEAT_MS });
+    expect(two.heat).toBeUndefined();
+  });
+
+  it("hears nothing of a finger from a document that delivers no events", () => {
+    const { doc, detail } = setup(ARTICLE, { deaf: true });
+    tap(doc, doc.getElementById("p2")!);
+    touch(doc, "touchstart", [[500, 600]]);
+    touch(doc, "touchmove", [[300, 600]]);
+    touch(doc, "touchend", []);
+    vi.advanceTimersByTime(DEAD_WAIT_MS);
+    const two = detail().sections[1];
+    expect([two.taps, two.swipes, two.tapHeat]).toEqual([0, 0, undefined]);
   });
 });
 
@@ -297,7 +438,7 @@ describe("a document that delivers no events (WebKit, untrusted)", () => {
     vi.advanceTimersByTime(SAMPLE_MS + SELECTION_SETTLE_MS);
     const d = detail();
     expect(d.observed).toEqual({ pointer: false, copy: false });
-    expect(d.sections.reduce((n, s) => n + s.clicks, 0)).toBe(0);
+    expect(d.sections.reduce((n, s) => n + s.mouseClicks + s.taps, 0)).toBe(0);
     expect(d.sections[1].selections).toBe(1);
     expect(d.sections.reduce((n, s) => n + s.ms, 0)).toBe(1000);
   });
@@ -444,6 +585,14 @@ describe("it never touches the document", () => {
       state.ms += TICK_MS;
       doc.dispatchEvent(pointerEvent(doc, "pointermove", 200, 200));
       click(doc, doc.getElementById("p1")!, 200, 200);
+      tap(doc, doc.getElementById("p1")!, 200, 200);
+      touch(doc, "touchstart", [[200, 200]]);
+      touch(doc, "touchmove", [[200, 300]]);
+      vi.advanceTimersByTime(LONG_PRESS_MS);
+      touch(doc, "touchend", []);
+      touch(doc, "touchstart", [[200, 200], [300, 200]]);
+      touch(doc, "touchmove", [[150, 200], [350, 200]]);
+      touch(doc, "touchend", []);
       vi.advanceTimersByTime(TICK_MS);
     }
     select(doc, doc.getElementById("p1")!, 0, 5);
@@ -459,27 +608,44 @@ describe("it never touches the document", () => {
 });
 
 describe("fitting a beacon", () => {
-  it("drops the heat first, and stays under the cap", () => {
-    const heat = Object.fromEntries(Array.from({ length: 64 }, (_, i) => [String(i), 123456]));
-    const big: EngagementDetail = {
+  const grid = Object.fromEntries(Array.from({ length: 64 }, (_, i) => [String(i), 123456]));
+  const wire = (extra: Partial<WireSection> = {}): WireSection => ({
+    kind: "heading",
+    label: "L".repeat(80),
+    words: 1,
+    ms: 1,
+    reached: 1,
+    returns: 0,
+    selections: 0,
+    folds: 0,
+    copies: 0,
+    mouseClicks: 0,
+    rageClicks: 0,
+    deadClicks: 0,
+    taps: 0,
+    rageTaps: 0,
+    deadTaps: 0,
+    swipes: 0,
+    sideSwipes: 0,
+    pinches: 0,
+    longPresses: 0,
+    ...extra,
+  });
+
+  it("drops where fingers moved first, then where the mouse rested, and keeps where presses landed while it can", () => {
+    const sections = Array.from({ length: 20 }, () => wire({ heat: grid, clickHeat: grid, tapHeat: grid, touchHeat: grid }));
+    const fitted = fitDetail({ ...big(), sections })!;
+    expect(detailBytes({ ...big(), sections })).toBeGreaterThan(MAX_DETAIL_BYTES);
+    expect(detailBytes(fitted)).toBeLessThanOrEqual(MAX_DETAIL_BYTES);
+    const kept = (k: keyof WireSection) => fitted.sections.every((s) => s[k] !== undefined);
+    expect([kept("touchHeat"), kept("heat"), kept("tapHeat"), kept("clickHeat")]).toEqual([false, false, true, true]);
+  });
+
+  const big = (): EngagementDetail => ({
       v: 1,
       sig: "x",
       layout: "headings",
-      sections: Array.from({ length: 100 }, () => ({
-        kind: "heading" as const,
-        label: "L".repeat(80),
-        words: 1,
-        ms: 1,
-        reached: 1,
-        returns: 0,
-        selections: 0,
-        folds: 0,
-        clicks: 0,
-        rage: 0,
-        dead: 0,
-        copies: 0,
-        heat,
-      })),
+      sections: Array.from({ length: 100 }, () => wire({ heat: grid })),
       depth: 10,
       entry: 0,
       exit: 0,
@@ -493,9 +659,11 @@ describe("fitting a beacon", () => {
       targets: [],
       links: [],
       media: [],
-    };
-    expect(detailBytes(big)).toBeGreaterThan(MAX_DETAIL_BYTES);
-    const fitted = fitDetail(big)!;
+    });
+
+  it("drops the grids first, and stays under the cap", () => {
+    expect(detailBytes(big())).toBeGreaterThan(MAX_DETAIL_BYTES);
+    const fitted = fitDetail(big())!;
     expect(detailBytes(fitted)).toBeLessThanOrEqual(MAX_DETAIL_BYTES);
     expect(fitted.sections.every((s) => s.heat === undefined)).toBe(true);
     expect(fitted.sections[0].label).toHaveLength(80);

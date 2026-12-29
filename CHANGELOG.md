@@ -10,6 +10,14 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 
 ## Unreleased
 
+### Added
+
+- **How a document was read now tells a mouse from a finger.** A document's owner sees a mouse's clicks and a finger's taps apart, each with its own rage and dead counts, and for touch readers their swipes, sideways ones among them, pinches and long presses, and where their fingers moved. All · Mouse · Touch at the top of the Engagement view shows every reader, or only those who read with a mouse or pen, or by touch: how long they read each part, how far they got, and that input's own columns. `bikeshed engagement --input mouse` and `--input touch` do the same, and so does `get_engagement`'s `input`. Clicks counted before this, which mixed taps among clicks, are shown as clicks or taps and never as clicks; a reading that began before it counts for every reader but for neither input.
+
+### Changed
+
+- **`get_engagement` names each kind on its own (breaking for an agent that reads its fields).** `clicks` now counts a mouse's or a pen's clicks alone, where it used to count taps too, and `rage` and `dead` are now `rageClicks` and `deadClicks`, beside `taps`, `rageTaps` and `deadTaps`. What was counted before keeps its count as `clicksOrTaps`, `rageClicksOrTaps` and `deadClicksOrTaps`. `coverage` says how many sessions of each input could report their presses, and a section gives where clicks landed, where taps landed and where fingers moved in words, as it gave where the mouse rested.
+
 ### Fixed
 
 - **A reading beat whose engagement detail fails still counts the visit.** The detail of how each part was read was written in the same transaction as the visit itself, so a fault in it, or a version's totals too busy to take another reader at once, lost the visit and its reading time too. The beat now runs again without the detail, so only that minute's detail is lost.

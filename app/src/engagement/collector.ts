@@ -8,12 +8,12 @@ import { linkableId } from "../viewer/target";
 import {
   DESCRIPTOR_MAX,
   DETAIL_VERSION,
-  HEAT_GRID,
   HREF_MAX,
   LINKS_SENT,
   MEDIA_LABEL_MAX,
   MEDIA_SENT,
   TARGETS_SENT,
+  cellOf,
   fitDetail,
   type Device,
   type EngagementDetail,
@@ -43,10 +43,16 @@ import { BANDS, clip, scanSections, sectionOfNode, type SectionScan } from "./se
  *   - SAMPLED, everywhere: what is on screen and for how long, how deep the
  *     reader got, returns, selections, folds opened, media played. The parent
  *     can always READ a frame's scroll, selection and state.
- *   - POINTER, only where the document delivers events to the parent: clicks,
- *     rage and dead clicks, links followed, copies, pointer heat. WebKit never
- *     does for an untrusted document, and the detail says so (`observed`), so
- *     nobody reads "no rage clicks" off an iPhone that could not report one.
+ *   - POINTER, only where the document delivers events to the parent: clicks
+ *     and taps, rage and dead ones, swipes, pinches and long presses, links
+ *     followed, copies, where a mouse rested and where a finger moved. WebKit
+ *     never does for an untrusted document, and the detail says so
+ *     (`observed`), so nobody reads "no rage taps" off an iPhone that could
+ *     not report one.
+ *
+ * A mouse or pen clicks and a finger taps, told apart by what pressed: the
+ * pointerdown before the click says. Each is counted as what it is and never
+ * as the other, and so is every grid (SPEC §4 "Engagement").
  *
  * Words are never kept. A selection is counted by its length and place, a
  * target is named by its tag and the nearest id, a link by its href.
@@ -62,6 +68,12 @@ export const RAGE_CLICKS = 3;
 export const RAGE_WINDOW_MS = 700;
 export const RAGE_RADIUS_PX = 24;
 export const CLICK_SLOP_PX = 5;
+/** A finger that moved this far before lifting swiped. */
+export const SWIPE_PX = 30;
+/** Two fingers whose distance changed by this share pinched. */
+export const PINCH_SHARE = 0.2;
+/** A finger held this long without moving pressed long. */
+export const LONG_PRESS_MS = 500;
 export const DEAD_WAIT_MS = 1_000;
 export const SELECTION_SETTLE_MS = 600;
 export const SELECTION_MIN_CHARS = 3;
@@ -147,19 +159,21 @@ export interface Collector {
   stop: () => void;
 }
 
-interface Tally {
+/** What a section counts of each kind of pointer, each its own. */
+const KINDS = ["mouseClicks", "rageClicks", "deadClicks", "taps", "rageTaps", "deadTaps", "swipes", "sideSwipes", "pinches", "longPresses"] as const;
+type Kind = (typeof KINDS)[number];
+const GRIDS = ["heat", "clickHeat", "tapHeat", "touchHeat"] as const;
+type GridName = (typeof GRIDS)[number];
+
+type Tally = {
   ms: number;
   reachMs: number;
   reached: number;
   returns: number;
   selections: number;
   folds: number;
-  clicks: number;
-  rage: number;
-  dead: number;
   copies: number;
-  heat: Map<number, number>;
-}
+} & Record<Kind, number> & Record<GridName, Map<number, number>>;
 
 const tally = (): Tally => ({
   ms: 0,
@@ -168,12 +182,17 @@ const tally = (): Tally => ({
   returns: 0,
   selections: 0,
   folds: 0,
-  clicks: 0,
-  rage: 0,
-  dead: 0,
   copies: 0,
-  heat: new Map(),
+  ...(Object.fromEntries(KINDS.map((k) => [k, 0])) as Record<Kind, number>),
+  ...(Object.fromEntries(GRIDS.map((g) => [g, new Map<number, number>()])) as Record<GridName, Map<number, number>>),
 });
+
+/** A click or a tap, and the names each counts under. */
+type Press = "click" | "tap";
+const COUNTS: Record<Press, { n: "mouseClicks" | "taps"; rage: "rageClicks" | "rageTaps"; dead: "deadClicks" | "deadTaps"; grid: "clickHeat" | "tapHeat" }> = {
+  click: { n: "mouseClicks", rage: "rageClicks", dead: "deadClicks", grid: "clickHeat" },
+  tap: { n: "taps", rage: "rageTaps", dead: "deadTaps", grid: "tapHeat" },
+};
 
 function overlap(box: Box, vw: number, vh: number): number {
   const h = Math.max(0, Math.min(box.bottom, vh) - Math.max(box.top, 0));
@@ -294,7 +313,7 @@ export function createCollector(clock: ReadingClock, options: CollectorOptions =
     let t = targets.get(key);
     if (!t) {
       if (targets.size >= MAX_TARGETS_KEPT) return null;
-      t = { d, s, clicks: 0, rage: 0, dead: 0, hoverMs: 0 };
+      t = { d, s, mouseClicks: 0, rageClicks: 0, deadClicks: 0, taps: 0, rageTaps: 0, deadTaps: 0, hoverMs: 0 };
       targets.set(key, t);
     }
     return t;
@@ -349,6 +368,19 @@ export function createCollector(clock: ReadingClock, options: CollectorOptions =
       : g.bottom;
     depth = Math.max(depth, Math.min(10, Math.floor(reach * 10 + 1e-9)));
   };
+
+  /** The session's section a point of the frame's viewport is in, and its cell there; null for none. */
+  const placeAt = (x: number, y: number): { s: number; cell: number } | null => {
+    const a = attached;
+    if (!a) return null;
+    const g = measure(a.scan, a.doc);
+    if (!g) return null;
+    const paged = a.scan.layout === "slides" && a.deck?.paged() === true;
+    const i = paged ? a.deck!.locate() : g.boxes.findIndex((b) => x >= b.left && x < b.right && y >= b.top && y < b.bottom);
+    const s = toSession(i);
+    return s < 0 ? null : { s, cell: cellOf(g.boxes[i], x, y) };
+  };
+  const add = (grid: Map<number, number>, cell: number, n: number) => grid.set(cell, (grid.get(cell) ?? 0) + n);
 
   const collector: Collector = {
     attach(doc, deck) {
@@ -466,13 +498,13 @@ export function createCollector(clock: ReadingClock, options: CollectorOptions =
         observed.pointer = true;
         observed.copy = true;
 
-        let down: { x: number; y: number } | null = null;
-        let burst: { x: number; y: number; t: number; count: number; counted: boolean } | null = null;
+        let down: { x: number; y: number; type: string } | null = null;
+        const bursts: Record<Press, { x: number; y: number; t: number; count: number; counted: boolean } | null> = { click: null, tap: null };
         let pointer: { x: number; y: number; inside: boolean; fine: boolean } | null = null;
         const pending: number[] = [];
 
         const onDown = (e: PointerEvent) => {
-          down = { x: e.clientX, y: e.clientY };
+          down = { x: e.clientX, y: e.clientY, type: e.pointerType };
         };
         const onMove = (e: PointerEvent) => {
           pointer = { x: e.clientX, y: e.clientY, inside: true, fine: e.pointerType === "mouse" || e.pointerType === "pen" };
@@ -495,7 +527,7 @@ export function createCollector(clock: ReadingClock, options: CollectorOptions =
           return selectionKey(doc) !== since.sel;
         };
 
-        const watchDead = (el: Element, s: number, t: WireTarget | null) => {
+        const watchDead = (el: Element, s: number, t: WireTarget | null, press: Press) => {
           if (pending.length >= MAX_PENDING_DEAD) return;
           let mutated = false;
           let observer: MutationObserver | null = null;
@@ -520,8 +552,8 @@ export function createCollector(clock: ReadingClock, options: CollectorOptions =
             pending.splice(pending.indexOf(id), 1);
             if (attached?.doc !== doc || !el.isConnected) return;
             if (reacted(since, mutated)) return;
-            if (s >= 0) tallies[s].dead += 1;
-            if (t) t.dead += 1;
+            if (s >= 0) tallies[s][COUNTS[press].dead] += 1;
+            if (t) t[COUNTS[press].dead] += 1;
           }, DEAD_WAIT_MS);
           pending.push(id);
         };
@@ -533,22 +565,31 @@ export function createCollector(clock: ReadingClock, options: CollectorOptions =
           if (from && Math.hypot(e.clientX - from.x, e.clientY - from.y) > CLICK_SLOP_PX) return;
           const el = e.target as Element | null;
           if (!el || el.nodeType !== 1 || own(el)) return;
+          // What pressed: the pointerdown before it says, or the click itself
+          // where the engine makes it a PointerEvent; failing both, the
+          // reader's main pointer.
+          const type = from?.type || (e as PointerEvent).pointerType || (input === "touch" ? "touch" : "mouse");
+          const press: Press = type === "touch" ? "tap" : "click";
+          const names = COUNTS[press];
           const s = sectionOf(el);
           const t = targetFor(el, Math.max(0, s));
-          if (s >= 0) tallies[s].clicks += 1;
-          if (t) t.clicks += 1;
+          if (s >= 0) tallies[s][names.n] += 1;
+          if (t) t[names.n] += 1;
+          const at = placeAt(e.clientX, e.clientY);
+          if (at) add(tallies[at.s][names.grid], at.cell, 1);
 
           const now = Date.now();
+          let burst = bursts[press];
           if (burst && now - burst.t <= RAGE_WINDOW_MS && Math.hypot(e.clientX - burst.x, e.clientY - burst.y) <= RAGE_RADIUS_PX) {
             burst.count += 1;
             burst.t = now;
           } else {
-            burst = { x: e.clientX, y: e.clientY, t: now, count: 1, counted: false };
+            burst = bursts[press] = { x: e.clientX, y: e.clientY, t: now, count: 1, counted: false };
           }
           if (burst.count >= RAGE_CLICKS && !burst.counted) {
             burst.counted = true;
-            if (s >= 0) tallies[s].rage += 1;
-            if (t) t.rage += 1;
+            if (s >= 0) tallies[s][names.rage] += 1;
+            if (t) t[names.rage] += 1;
           }
 
           const link = el.closest("a[href]");
@@ -572,7 +613,60 @@ export function createCollector(clock: ReadingClock, options: CollectorOptions =
               interactive = false;
             }
           }
-          if (!interactive) watchDead(el, s, t);
+          if (!interactive) watchDead(el, s, t, press);
+        };
+
+        // A finger's gestures, from touch events: a native scroll cancels the
+        // pointer events under it, and these go on arriving. Passive, so the
+        // page scrolls as it would with nobody listening.
+        let finger: { x0: number; y0: number; x: number; y: number; sampled: { x: number; y: number } | null; long: number | undefined } | null = null;
+        let pinch: { d0: number; counted: boolean } | null = null;
+        const spread = (e: TouchEvent) => Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+        const endFinger = () => {
+          if (finger) window.clearTimeout(finger.long);
+          finger = null;
+        };
+        const onTouchStart = (e: TouchEvent) => {
+          if (!visible()) return;
+          if (e.touches.length === 1) {
+            const { clientX: x, clientY: y } = e.touches[0];
+            endFinger();
+            const mine = { x0: x, y0: y, x, y, sampled: null, long: undefined as number | undefined };
+            mine.long = window.setTimeout(() => {
+              if (finger !== mine || Math.hypot(mine.x - mine.x0, mine.y - mine.y0) > CLICK_SLOP_PX) return;
+              const at = placeAt(mine.x0, mine.y0);
+              if (at) tallies[at.s].longPresses += 1;
+            }, LONG_PRESS_MS);
+            finger = mine;
+            pinch = null;
+          } else if (e.touches.length === 2) {
+            endFinger();
+            pinch = { d0: Math.max(1, spread(e)), counted: false };
+          }
+        };
+        const onTouchMove = (e: TouchEvent) => {
+          if (finger && e.touches.length === 1) {
+            finger.x = e.touches[0].clientX;
+            finger.y = e.touches[0].clientY;
+          } else if (pinch && e.touches.length === 2 && !pinch.counted && Math.abs(spread(e) / pinch.d0 - 1) >= PINCH_SHARE) {
+            pinch.counted = true;
+            const at = placeAt((e.touches[0].clientX + e.touches[1].clientX) / 2, (e.touches[0].clientY + e.touches[1].clientY) / 2);
+            if (at) tallies[at.s].pinches += 1;
+          }
+        };
+        const onTouchEnd = (e: TouchEvent) => {
+          if (e.touches.length > 0) return;
+          const f = finger;
+          endFinger();
+          pinch = null;
+          if (!f || e.type === "touchcancel" || !visible()) return;
+          const dx = f.x - f.x0;
+          const dy = f.y - f.y0;
+          if (Math.hypot(dx, dy) < SWIPE_PX) return;
+          const at = placeAt(f.x0, f.y0);
+          if (!at) return;
+          tallies[at.s].swipes += 1;
+          if (Math.abs(dx) > Math.abs(dy)) tallies[at.s].sideSwipes += 1;
         };
 
         const onCopy = () => {
@@ -582,25 +676,25 @@ export function createCollector(clock: ReadingClock, options: CollectorOptions =
           if (s >= 0) tallies[s].copies += 1;
         };
 
+        /** Where a finger is down and moved since the last look: where fingers moved. */
+        const fingerMoves = () => {
+          const f = finger;
+          if (!f || !clock.counting() || !visible()) return;
+          const was = f.sampled;
+          f.sampled = { x: f.x, y: f.y };
+          if (!was || (was.x === f.x && was.y === f.y)) return;
+          const at = placeAt(f.x, f.y);
+          if (at) add(tallies[at.s].touchHeat, at.cell, HEAT_MS);
+        };
+
         const heat = () => {
+          fingerMoves();
           const p = pointer;
-          const a = attached;
-          if (!p || !p.inside || !p.fine || !a || !clock.counting() || !visible()) return;
-          const g = measure(a.scan, a.doc);
-          if (!g) return;
-          const paged = a.scan.layout === "slides" && a.deck?.paged() === true;
-          const located = paged ? a.deck!.locate() : -1;
-          const i = paged
-            ? located
-            : g.boxes.findIndex((b) => p.x >= b.left && p.x < b.right && p.y >= b.top && p.y < b.bottom);
-          const s = toSession(i);
-          if (s < 0) return;
-          const b = g.boxes[i];
-          const col = Math.min(HEAT_GRID - 1, Math.max(0, Math.floor(((p.x - b.left) / Math.max(1, b.right - b.left)) * HEAT_GRID)));
-          const row = Math.min(HEAT_GRID - 1, Math.max(0, Math.floor(((p.y - b.top) / Math.max(1, b.bottom - b.top)) * HEAT_GRID)));
-          const cell = row * HEAT_GRID + col;
-          const cells = tallies[s].heat;
-          cells.set(cell, (cells.get(cell) ?? 0) + HEAT_MS);
+          if (!p || !p.inside || !p.fine || !attached || !clock.counting() || !visible()) return;
+          const at = placeAt(p.x, p.y);
+          if (!at) return;
+          const s = at.s;
+          add(tallies[s].heat, at.cell, HEAT_MS);
           let under: Element | null = null;
           try {
             under = doc.elementFromPoint(p.x, p.y);
@@ -618,6 +712,10 @@ export function createCollector(clock: ReadingClock, options: CollectorOptions =
         doc.addEventListener("pointerout", onOut, { passive: true });
         doc.addEventListener("click", onClick, { passive: true });
         doc.addEventListener("copy", onCopy);
+        doc.addEventListener("touchstart", onTouchStart, { passive: true });
+        doc.addEventListener("touchmove", onTouchMove, { passive: true });
+        doc.addEventListener("touchend", onTouchEnd, { passive: true });
+        doc.addEventListener("touchcancel", onTouchEnd, { passive: true });
         timers.push(window.setInterval(heat, HEAT_MS));
         stops.push(() => {
           doc.removeEventListener("pointerdown", onDown);
@@ -625,6 +723,11 @@ export function createCollector(clock: ReadingClock, options: CollectorOptions =
           doc.removeEventListener("pointerout", onOut);
           doc.removeEventListener("click", onClick);
           doc.removeEventListener("copy", onCopy);
+          doc.removeEventListener("touchstart", onTouchStart);
+          doc.removeEventListener("touchmove", onTouchMove);
+          doc.removeEventListener("touchend", onTouchEnd);
+          doc.removeEventListener("touchcancel", onTouchEnd);
+          endFinger();
           for (const id of pending.splice(0)) window.clearTimeout(id);
         });
       }
@@ -668,8 +771,12 @@ export function createCollector(clock: ReadingClock, options: CollectorOptions =
       }
       const sections = layout.sections.map((s, i) => {
         const t = tallies[i];
-        const heat: Record<string, number> = {};
-        for (const [cell, ms] of t.heat) if (ms > 0) heat[String(cell)] = Math.round(ms);
+        const grids: Partial<Record<GridName, Record<string, number>>> = {};
+        for (const g of GRIDS) {
+          const cells: Record<string, number> = {};
+          for (const [cell, n] of t[g]) if (n > 0) cells[String(cell)] = Math.round(n);
+          if (Object.keys(cells).length > 0) grids[g] = cells;
+        }
         return {
           kind: s.kind,
           label: s.label,
@@ -681,15 +788,18 @@ export function createCollector(clock: ReadingClock, options: CollectorOptions =
           returns: t.returns,
           selections: t.selections,
           folds: t.folds,
-          clicks: t.clicks,
-          rage: t.rage,
-          dead: t.dead,
           copies: t.copies,
-          ...(Object.keys(heat).length > 0 ? { heat } : {}),
+          ...(Object.fromEntries(KINDS.map((k) => [k, t[k]])) as Record<Kind, number>),
+          ...grids,
         };
       });
+      const both = (t: WireTarget, a: keyof WireTarget, b: keyof WireTarget) => (t[a] as number) + (t[b] as number);
       const ranked = [...targets.values()].sort(
-        (x, y) => y.rage - x.rage || y.dead - x.dead || y.clicks - x.clicks || y.hoverMs - x.hoverMs,
+        (x, y) =>
+          both(y, "rageClicks", "rageTaps") - both(x, "rageClicks", "rageTaps") ||
+          both(y, "deadClicks", "deadTaps") - both(x, "deadClicks", "deadTaps") ||
+          both(y, "mouseClicks", "taps") - both(x, "mouseClicks", "taps") ||
+          y.hoverMs - x.hoverMs,
       );
       return fitDetail({
         v: DETAIL_VERSION,

@@ -1,0 +1,9 @@
+--- a/app/src/engagement/collector.ts
++++ b/app/src/engagement/collector.ts
+@@ -570,5 +570,5 @@
+           // reader's main pointer.
+           const type = from?.type || (e as PointerEvent).pointerType || (input === "touch" ? "touch" : "mouse");
+-          const press: Press = type === "touch" ? "tap" : "click";
++          const press: Press = "click";
+           const names = COUNTS[press];
+           const s = sectionOf(el);

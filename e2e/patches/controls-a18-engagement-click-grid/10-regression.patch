@@ -1,0 +1,8 @@
+--- a/app/src/engagement/collector.ts
++++ b/app/src/engagement/collector.ts
+@@ -577,5 +577,4 @@
+           if (t) t[names.n] += 1;
+           const at = placeAt(e.clientX, e.clientY);
+-          if (at) add(tallies[at.s][names.grid], at.cell, 1);
+ 
+           const now = Date.now();

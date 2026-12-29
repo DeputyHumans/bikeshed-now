@@ -1,0 +1,13 @@
+{
+  "oracle": "A18.8 how a finger read: a member on a phone taps three times fast in the second part, swipes sideways across it and pinches; each is counted under a finger's own name and none as a click, the reading is counted as a touch reader's, and the owner's get_engagement and Engagement view under Touch show them, with no mouse kind beside",
+  "what": "touch events are never listened to, so a phone reader's swipes and pinches are never counted",
+  "target": {
+    "spec": "e2e/specs/functional/a18-stats.spec.mjs",
+    "case": "A18.8 how a finger read: a member on a phone taps three times fast in the second part, swipes sideways across it and pinches; each is counted under a finger's own name and none as a click, the reading is counted as a touch reader's, and the owner's get_engagement and Engagement view under Touch show them, with no mouse kind beside",
+    "suite": "functional"
+  },
+  "stack": [],
+  "expect": {
+    "message": "its sideways swipe and its pinch"
+  }
+}

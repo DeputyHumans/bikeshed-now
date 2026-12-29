@@ -143,6 +143,116 @@ test('a section is reached once, however many beats say so', () => {
 });
 
 // ---------------------------------------------------------------------------
+// Told apart by input
+// ---------------------------------------------------------------------------
+
+const KINDS = ['mouseClicks', 'rageClicks', 'deadClicks', 'taps', 'rageTaps', 'deadTaps', 'swipes', 'sideSwipes', 'pinches', 'longPresses'];
+
+/** A section as a page that tells clicks from taps sends it: each kind its own, and no mixed count. */
+const told = (label, extra = {}) => {
+  const { clicks: _c, rage: _r, dead: _d, ...rest } = section(label);
+  return { ...rest, ...Object.fromEntries(KINDS.map((k) => [k, 0])), ...extra };
+};
+const toldDetail = (over = {}) => detail({ sections: [told('One'), told('Two'), told('Three')], ...over });
+const toldTarget = (d, extra = {}) => ({ d, s: 0, hoverMs: 0, mouseClicks: 0, rageClicks: 0, deadClicks: 0, taps: 0, rageTaps: 0, deadTaps: 0, ...extra });
+
+test('a beat that tells inputs apart is taken, each kind and each grid by its own name', () => {
+  const d = parseDetail(toldDetail({
+    sections: [
+      told('One', { mouseClicks: 3, taps: 2, swipes: 1, sideSwipes: 1, pinches: 1, longPresses: 1, heat: { 0: 100 }, clickHeat: { 9: 3 }, tapHeat: { 56: 2 }, touchHeat: { 62: 400 } }),
+      told('Two'), told('Three'),
+    ],
+    targets: [toldTarget('button#buy', { taps: 2, rageTaps: 1 })],
+  }));
+  assert.ok(d);
+  const [one] = d.sections;
+  assert.deepEqual([one.mouseClicks, one.taps, one.swipes, one.clicks], [3, 2, 1, 0], 'no mixed count from a beat that tells them apart');
+  assert.deepEqual([one.heat, one.clickHeat, one.tapHeat, one.touchHeat], [{ c0: 100 }, { c9: 3 }, { c56: 2 }, { c62: 400 }]);
+  const [target] = Object.values(d.targets);
+  assert.deepEqual([target.taps, target.rageTaps, target.clicks], [2, 1, 0]);
+});
+
+test('a beat that tells inputs apart never adds to the mixed counts, and one that cannot never adds to the kinds', () => {
+  const told1 = parseDetail(toldDetail({ sections: [told('One', { mouseClicks: 3, taps: 4, clicks: 9, rage: 9, dead: 9 }), told('Two'), told('Three')] }));
+  const a = applyBeat(null, told1, 60_000, ids).session.sections[0];
+  assert.deepEqual([a.mouseClicks, a.taps, a.clicks, a.rage, a.dead], [3, 4, 0, 0, 0]);
+
+  // A page that cannot tell them apart never sends taps: that is how a beat says which it is.
+  const mixed = parseDetail(detail({ sections: [section('One', { clicks: 2, mouseClicks: 9, swipes: 4, tapHeat: { 1: 3 }, clickHeat: { 1: 3 } }), section('Two'), section('Three')] }));
+  const b = applyBeat(null, mixed, 60_000, ids).session.sections[0];
+  assert.deepEqual([b.clicks, b.mouseClicks, b.taps, b.swipes], [2, 0, 0, 0], 'a page that cannot tell them apart says only clicks');
+  assert.deepEqual([b.tapHeat, b.clickHeat], [{}, {}]);
+});
+
+test('a beat that tells inputs apart but leaves a kind out is refused whole', () => {
+  const { pinches: _p, ...noPinches } = told('One');
+  assert.equal(parseDetail(toldDetail({ sections: [noPinches, told('Two'), told('Three')] })), null);
+  assert.equal(parseDetail(toldDetail({ sections: [told('One'), section('Two'), told('Three')] })), null, 'one shape for the whole beat');
+  assert.equal(parseDetail(toldDetail({ sections: [told('One', { taps: -1 }), told('Two'), told('Three')] })), null);
+  assert.equal(parseDetail(toldDetail({ sections: [told('One', { tapHeat: { 64: 1 } }), told('Two'), told('Three')] })), null);
+  assert.equal(parseDetail(toldDetail({ targets: [{ d: 'p', s: 0, hoverMs: 0, taps: 1 }] })), null);
+});
+
+test('every kind and every grid is bounded by the time the beat added', () => {
+  const lots = Object.fromEntries(KINDS.map((k) => [k, 100_000]));
+  const grids = { heat: { 0: 9_000_000 }, touchHeat: { 0: 9_000_000 }, clickHeat: { 0: 100_000 }, tapHeat: { 0: 100_000 } };
+  const sent = parseDetail(toldDetail({ sections: [told('One', { ...lots, ...grids }), told('Two'), told('Three')] }));
+  const { session } = applyBeat(null, sent, 0, ids);
+  const one = session.sections[0];
+  for (const k of KINDS) assert.equal(one[k], allowance(k, 0), k);
+  assert.equal(one.clickHeat.c0, allowance('mouseClicks', 0));
+  assert.equal(one.tapHeat.c0, allowance('taps', 0));
+  assert.ok(one.touchHeat.c0 <= 2000, `finger time ${one.touchHeat.c0}`);
+  assert.ok(one.heat.c0 <= 2000, `mouse time ${one.heat.c0}`);
+  const minute = applyBeat(session, sent, 60_000, ids);
+  assert.equal(minute.inc.sections[0].counters.taps, allowance('taps', 60_000));
+  assert.equal(minute.inc.sections[0].grids.tapHeat.c0, allowance('taps', 60_000));
+});
+
+test('a session counted by input from its first beat adds its reading to that input, and nothing of its pointer', () => {
+  const sent = parseDetail(toldDetail({
+    device: 'phone', input: 'touch', entry: 0, exit: 1, depth: 4, idles: 1,
+    sections: [told('One', { ms: 30_000, reached: 1, selections: 2, taps: 3 }), told('Two', { ms: 10_000 }), told('Three')],
+  }));
+  const { session, inc: d } = applyBeat(null, sent, 60_000, ids);
+  assert.equal(session.countedByInput, true);
+  assert.equal(d.input, 'touch');
+  const w = totalsWrite(heldTotals(undefined), session, d, inc, 'now');
+  assert.deepEqual(Object.keys(w.byInput), ['touch'], 'only its own input');
+  const mine = w.byInput.touch;
+  assert.deepEqual([mine.sessions, mine.ms, mine.idles, mine.devices, mine.depth], [inc(1), inc(40_000), inc(1), { phone: inc(1) }, { d4: inc(1) }]);
+  assert.deepEqual(mine.sections.s0, { ms: inc(30_000), reached: inc(1), selections: inc(2), entries: inc(1) });
+  assert.deepEqual(mine.sections.s1, { ms: inc(10_000), exits: inc(1) });
+  assert.equal(w.sections.s0.taps.inc, 3, 'the taps are in the sections, by their name');
+  assert.equal(w.sections.s0.clicks, undefined);
+});
+
+test('a session kept before readers were told apart by input never adds to an input', () => {
+  const sent = parseDetail(detail({ input: 'touch', sections: [section('One', { ms: 30_000, reached: 1 }), section('Two'), section('Three')] }));
+  const { session } = applyBeat(null, sent, 30_000, ids);
+  const { countedByInput: _c, ...before } = session;
+  const later = parseDetail(detail({ input: 'touch', sections: [section('One', { ms: 50_000, reached: 1 }), section('Two'), section('Three')] }));
+  const { session: now, inc: d } = applyBeat(before, later, 20_000, ids);
+  assert.equal(d.input, null);
+  assert.equal(now.countedByInput, undefined);
+  assert.equal(totalsWrite(heldTotals({ sig: '3-abc123' }), now, d, inc, 'now').byInput, undefined, 'its later minutes would join an input it was never counted in');
+});
+
+test('a session kept before a kind was counted holds it at zero, and takes it from there', () => {
+  const sent = parseDetail(detail({ sections: [section('One', { clicks: 2 }), section('Two'), section('Three')] }));
+  const { session } = applyBeat(null, sent, 10_000, ids);
+  const before = JSON.parse(JSON.stringify(session));
+  for (const s of before.sections) {
+    for (const k of [...KINDS, 'clickHeat', 'tapHeat', 'touchHeat']) delete s[k];
+  }
+  const again = applyBeat(before, sent, 10_000, ids);
+  assert.ok(again, 'a session stored without the new kinds still takes beats');
+  assert.equal(again.session.sections[0].taps, 0);
+  assert.deepEqual(again.session.sections[0].tapHeat, {});
+  assert.equal(again.session.sections[0].clicks, 2);
+});
+
+// ---------------------------------------------------------------------------
 // The version's totals
 // ---------------------------------------------------------------------------
 
@@ -295,7 +405,7 @@ test('the detail never reaches the records editors can read', async () => {
   const view = store.get(`docs/d/views/${SESSION}`);
   const viewer = store.get('docs/d/viewers/reader');
   for (const record of [view, viewer]) {
-    for (const key of ['detail', 'sections', 'targets', 'links', 'media', 'heat']) assert.equal(record[key], undefined, key);
+    for (const key of ['detail', 'sections', 'targets', 'links', 'media', 'heat', 'byInput', 'taps']) assert.equal(record[key], undefined, key);
   }
   assert.equal(JSON.stringify(store.get('docs/d').stats).includes('sections'), false);
 });
@@ -314,6 +424,22 @@ test('an older version is measured, and one that does not exist is not', async (
   assert.ok(store.get('docs/d/engagement/v1'));
   await beatWith(db, { cookie: 'r', body: { versionId: 'v9', sessionId: OTHER_SESSION, detail: reading() } });
   assert.equal(store.get('docs/d/engagement/v9'), undefined);
+});
+
+test('a touch reader\'s beat keeps their taps by name, and their reading under touch', async () => {
+  const { db, store } = fixture();
+  const sent = toldDetail({
+    device: 'phone', input: 'touch', entry: 0, exit: 1, depth: 6,
+    sections: [told('One', { ms: 40_000, reached: 1, taps: 2, rageTaps: 1, swipes: 1, tapHeat: { 56: 2 } }), told('Two', { ms: 20_000 }), told('Three')],
+  });
+  assert.equal((await beatWith(db, { body: { detail: sent } })).status, 200);
+  const t = store.get('docs/d/engagement/v2');
+  assert.deepEqual([t.sections.s0.taps, t.sections.s0.rageTaps, t.sections.s0.swipes, t.sections.s0.tapHeat.c56], [2, 1, 1, 2]);
+  assert.equal(t.sections.s0.clicks, undefined, 'nothing mixed');
+  assert.equal(t.byInput.touch.sessions, 1);
+  assert.equal(t.byInput.touch.sections.s0.ms, 40_000);
+  assert.equal(t.byInput.mouse, undefined);
+  assert.equal(store.get(`docs/d/engagement/v2/sessions/${SESSION}`).countedByInput, true);
 });
 
 test('a made-up beat holds no more section time than the beat itself counted', async () => {

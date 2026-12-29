@@ -110,9 +110,10 @@ const USAGE = `bikeshed ${VERSION} — publish and revise documents
   bikeshed comments <id>               unresolved feedback, with its anchored text
                                        (--version <v> for an earlier version's)
   bikeshed engagement <id>             how each part was read, for its owner:
-                                       time, pace, reach, clicks; --sessions
-                                       lists each session (--version <v> for
-                                       an earlier version)
+                                       time, pace, reach, clicks and taps;
+                                       --input mouse|touch for one kind of
+                                       reader; --sessions lists each session
+                                       (--version <v> for an earlier version)
   bikeshed changes <id> --since <cursor|last|all>
                                        what happened since a cursor; --wait to
                                        keep checking until something does
@@ -276,6 +277,9 @@ Options
                          after the one that printed it; with engagement
                          --sessions: the sessions before it
   --sessions             with engagement: list each session, 50 at a time
+  --input <mouse|touch>  with engagement: only the readers who read with a
+                         mouse or pen, or with a finger, and only that
+                         pointer's clicks or taps
   --since <cursor>       with changes: a cursor publish, fork, get --json or
                          changes printed; "last" where this sign-in left off;
                          or "all"
@@ -1134,7 +1138,9 @@ async function getFile(flags, ref, doc, path, { origin, token }, dest) {
  * is refused by the server in its own words; nothing here decides who may.
  */
 async function engagement(flags, [ref]) {
-  if (!ref) fail("usage: bikeshed engagement <id> [--sessions] [--version <v>]");
+  if (!ref) fail("usage: bikeshed engagement <id> [--input mouse|touch] [--sessions] [--version <v>]");
+  const input = flags.input;
+  if (input !== undefined && !["all", "mouse", "touch"].includes(input)) fail("--input is all, mouse or touch");
   const { origin, token } = resolveAuth(flags);
   // A link names the version it was sent for, as the flag does; its key is not
   // needed, because only the owner may ask.
@@ -1142,10 +1148,14 @@ async function engagement(flags, [ref]) {
   const result = await callTool(origin, token, "get_engagement", {
     id,
     ...(version ? { version } : {}),
+    ...(input ? { input } : {}),
     ...(flags.sessions ? { sessions: true } : {}),
     ...(typeof flags.cursor === "string" ? { cursor: flags.cursor } : {}),
   });
-  const more = `bikeshed engagement ${id} --version ${result.version} --sessions`;
+  // A deployment from before readers were told apart by input ignores the
+  // argument and answers for everyone: printing that as one input's would lie.
+  if (input && input !== "all" && result.input !== input) fail("this deployment cannot yet tell readers apart by what they read with");
+  const more = `bikeshed engagement ${id} --version ${result.version}${input ? ` --input ${input}` : ""} --sessions`;
   out(flags.json, result, () => console.log(engagementLines(result, { more }).join("\n")));
 }
 
@@ -2150,6 +2160,7 @@ const ONLY_WITH = {
   "dry-run": ["mv"],
   reshare: ["access"],
   sessions: ["engagement"],
+  input: ["engagement"],
 };
 
 /** Commands that reach a deployment without authenticating as anybody. */
@@ -2167,6 +2178,7 @@ const OPTIONS = {
   "dry-run": { type: "boolean" },
   reshare: { type: "string" },
   sessions: { type: "boolean" },
+  input: { type: "string" },
   add: { type: "string" },
   remove: { type: "string" },
   role: { type: "string" },

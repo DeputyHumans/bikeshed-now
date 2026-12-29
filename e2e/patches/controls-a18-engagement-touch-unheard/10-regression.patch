@@ -1,0 +1,8 @@
+--- a/app/src/engagement/collector.ts
++++ b/app/src/engagement/collector.ts
+@@ -713,5 +713,4 @@
+         doc.addEventListener("click", onClick, { passive: true });
+         doc.addEventListener("copy", onCopy);
+-        doc.addEventListener("touchstart", onTouchStart, { passive: true });
+         doc.addEventListener("touchmove", onTouchMove, { passive: true });
+         doc.addEventListener("touchend", onTouchEnd, { passive: true });

@@ -18,7 +18,7 @@ import { listReach, loadReadAccess } from "../lib/reach";
 import { actorFrom, isAutomated, resolveCaller } from "../lib/actor";
 import { activityPage, decodeFeedCursor } from "../lib/changefeed";
 import { applyBeat, heldTotals, parseDetail, totalsWrite, DETAIL_VERSION, type StoredSession } from "../lib/engagement";
-import { decodeSessionCursor, engagementReport, versionAsked } from "../lib/engagementReport";
+import { decodeSessionCursor, engagementReport, INPUT_FILTERS, versionAsked, type InputFilter } from "../lib/engagementReport";
 import { linkGrantRef, linkProofFor, grantTokenOf, recordLinkGrant } from "../lib/linkgrant";
 import { noteReader } from "../lib/presence";
 import { readerProjection } from "../lib/publicdoc";
@@ -58,9 +58,11 @@ async function serveActivity(req: Request, res: import("express").Response): Pro
 }
 
 /**
- * GET /engagement?docId=…&version=…&sessions=1&before=… — how each part of a
- * version was read, and on request one page of its sessions, newest first
- * (SPEC §4 "Engagement", ADR 0062). The current version when none is named.
+ * GET /engagement?docId=…&version=…&input=…&sessions=1&before=… — how each
+ * part of a version was read, by every reader or by those reading with a mouse
+ * or by touch (`input`, `all` when none is named), and on request one page of
+ * its sessions, newest first (SPEC §4 "Engagement", ADR 0062). The current
+ * version when none is named.
  *
  * The owner's alone, as sharing is: a reader who is not the owner gets 403,
  * editors included, and somebody who cannot read the document the absent id's
@@ -78,6 +80,8 @@ async function serveEngagement(req: Request, res: import("express").Response): P
   if (named && !safeSegment(named)) { badRequest(res, "invalid version"); return; }
   const after = decodeSessionCursor(strParam(req, "before"));
   if (after && "error" in after) { badRequest(res, after.error); return; }
+  const input = strParam(req, "input") || "all";
+  if (!INPUT_FILTERS.includes(input as InputFilter)) { badRequest(res, "input is all, mouse or touch"); return; }
 
   const found = await resolveDoc(db(), asked);
   const data = found?.snap.data();
@@ -87,7 +91,7 @@ async function serveEngagement(req: Request, res: import("express").Response): P
   const chosen = await versionAsked(found.ref, current, named);
   if ("error" in chosen) { res.status(404).json({ error: chosen.error }); return; }
   const sessions = strParam(req, "sessions") === "1";
-  res.status(200).json(await engagementReport(db(), found.ref, current, chosen.version, { sessions, after: after as [number, number, string] | null }));
+  res.status(200).json(await engagementReport(db(), found.ref, current, chosen.version, { sessions, after: after as [number, number, string] | null, input: input as InputFilter }));
 }
 
 /** A client-supplied sessionId becomes a document id, so it is opaque and bounded. */

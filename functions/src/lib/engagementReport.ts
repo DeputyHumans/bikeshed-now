@@ -20,7 +20,56 @@ export const SESSIONS_PAGE = 50;
 
 export type Pace = "skimmed" | "read" | "lingered";
 
-export interface SectionReport {
+/**
+ * Whose reading a report is: every session's, or only the sessions whose
+ * reader's main pointer was a mouse or pen, or a finger. A pointer's own kinds
+ * say what made them whatever the filter, so a filtered report carries only its
+ * input's kinds: clicks and where the mouse rested for `mouse`, taps and the
+ * rest of touch for `touch`.
+ */
+export const INPUT_FILTERS = ["all", "mouse", "touch"] as const;
+export type InputFilter = (typeof INPUT_FILTERS)[number];
+
+/** A mouse or pen, in `all` and `mouse`. */
+export interface MouseKinds {
+  clicks: number;
+  rageClicks: number;
+  deadClicks: number;
+  /** Milliseconds a mouse or pen rested over an 8 × 8 grid of the section, row by row; null when none. */
+  mouseOver: number[] | null;
+  /** Clicks on the same grid; null when none. */
+  clickHeat: number[] | null;
+  /** Where on its grid each was most, in words: "top left", "middle", "bottom right"; null when none. */
+  restedMost: string | null;
+  clickedMost: string | null;
+}
+
+/** A finger, in `all` and `touch`. */
+export interface TouchKinds {
+  taps: number;
+  rageTaps: number;
+  deadTaps: number;
+  swipes: number;
+  /** Of the swipes, those more across than down. */
+  sideSwipes: number;
+  pinches: number;
+  longPresses: number;
+  /** Taps on the section's grid; null when none. */
+  tapHeat: number[] | null;
+  /** Milliseconds a finger moved over it; null when none. */
+  touchHeat: number[] | null;
+  tappedMost: string | null;
+  movedMost: string | null;
+}
+
+/** In `all` alone: clicks and taps from pages loaded before the two were told apart, which no one can now part. */
+export interface UnsplitKinds {
+  clicksOrTaps: number;
+  rageClicksOrTaps: number;
+  deadClicksOrTaps: number;
+}
+
+export type SectionReport = {
   index: number;
   kind: SectionKind;
   label: string;
@@ -41,15 +90,12 @@ export interface SectionReport {
   returns: number;
   selections: number;
   folds: number;
-  clicks: number;
-  rage: number;
-  dead: number;
   copies: number;
-  /** Milliseconds of mouse or pen over an 8 × 8 grid of the section, row by row; null when none. */
-  heat: number[] | null;
-  /** Where on that grid the pointer rested most, in words: "top left", "middle", "bottom right"; null when none. */
-  restedMost: string | null;
-}
+} & Partial<MouseKinds> & Partial<TouchKinds> & Partial<UnsplitKinds>;
+
+export type TargetReport = { d: string; section: number; hoverMs?: number } & Partial<
+  Pick<MouseKinds, "clicks" | "rageClicks" | "deadClicks"> & Pick<TouchKinds, "taps" | "rageTaps" | "deadTaps"> & UnsplitKinds
+>;
 
 export interface SessionRow {
   id: string;
@@ -67,8 +113,15 @@ export interface SessionRow {
   entry: number;
   exit: number;
   clicks: number;
-  rage: number;
-  dead: number;
+  rageClicks: number;
+  deadClicks: number;
+  taps: number;
+  rageTaps: number;
+  deadTaps: number;
+  /** Before clicks and taps were told apart; 0 for any session since. */
+  clicksOrTaps: number;
+  rageClicksOrTaps: number;
+  deadClicksOrTaps: number;
   selections: number;
   observed: { pointer: boolean; copy: boolean };
   /** Milliseconds per section, in the version's order. */
@@ -81,13 +134,21 @@ export interface EngagementReport {
   current: string | null;
   /** Versions with engagement kept, newest first. */
   versions: string[];
+  /** Whose reading the figures are; links, media and the list of sessions are every session's whatever it is. */
+  input: InputFilter;
   measured: boolean;
   layout: Layout | null;
+  /** The layout's signature, so a map drawn over the page can tell it is the page these sections were measured on. */
+  sig: string | null;
   sessions: number;
   ms: number;
   msPerSession: number;
-  /** In how many sessions pointers and copies could be heard at all (SPEC §6). */
-  coverage: { sessions: number; pointer: number; copy: number };
+  /**
+   * In how many sessions pointers and copies could be heard at all (SPEC §6),
+   * for the filter's sessions; then how many were counted by input at all, and
+   * the same for each input's.
+   */
+  coverage: { sessions: number; pointer: number; copy: number; byInput: number; mouse: Coverage; touch: Coverage };
   /** Sessions by the deepest tenth they reached, 0–10. */
   depth: number[];
   reachedEnd: number;
@@ -98,10 +159,16 @@ export interface EngagementReport {
   prints: number;
   downloads: number;
   sections: SectionReport[];
-  targets: { d: string; section: number; clicks: number; rage: number; dead: number; hoverMs: number }[];
+  targets: TargetReport[];
   links: { href: string; section: number; n: number; out: boolean }[];
   media: { label: string; kind: "video" | "audio"; section: number; plays: number; ms: number; ended: number }[];
   sessionList?: { items: SessionRow[]; next: string | null };
+}
+
+export interface Coverage {
+  sessions: number;
+  pointer: number;
+  copy: number;
 }
 
 const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : 0);
@@ -127,15 +194,15 @@ export function placeOf(section: { kind?: unknown; id?: unknown; slide?: unknown
 }
 
 /**
- * Where a heat grid's pointer rested most, said as a reader would: the grid's
- * three rows of thirds by its three columns of thirds, and "middle" for the
- * centre one. Said here once, so the panel, the tool and the command line use
- * the same words.
+ * Where on a section's grid something was most, said as a reader would: the
+ * grid's three rows of thirds by its three columns of thirds, and "middle" for
+ * the centre one. Said here once, for every grid, so the panel, the tool and
+ * the command line use the same words.
  */
-export function restedMost(heat: number[] | null): string | null {
-  if (!heat) return null;
+export function mostAt(grid: number[] | null): string | null {
+  if (!grid) return null;
   let best = -1;
-  for (let i = 0; i < heat.length; i++) if (heat[i] > 0 && (best < 0 || heat[i] > heat[best])) best = i;
+  for (let i = 0; i < grid.length; i++) if (grid[i] > 0 && (best < 0 || grid[i] > grid[best])) best = i;
   if (best < 0) return null;
   const row = Math.floor(best / 8);
   const col = best % 8;
@@ -155,25 +222,71 @@ export async function versionAsked(docRef: DocRef, current: string | null, named
   return { version };
 }
 
-/** The totals record, in the owner's words. */
-export function summarize(totals: Record<string, unknown> | undefined): Omit<EngagementReport, "docId" | "version" | "current" | "versions" | "sessionList"> {
+const gridOf = (raw: unknown): number[] | null => {
+  const cells = obj(raw);
+  return Object.keys(cells).length ? Array.from({ length: HEAT_CELLS }, (_, c) => Math.round(num(cells[`c${c}`]))) : null;
+};
+
+const coverageOf = (scope: Record<string, unknown>): Coverage => ({
+  sessions: num(scope.sessions),
+  pointer: num(scope.pointerSessions),
+  copy: num(scope.copySessions),
+});
+
+/** What a section or a target holds of a mouse's kinds, a finger's, and neither's, as the filter shows them. */
+function kindsOf(v: Record<string, unknown>, input: InputFilter, grids: boolean): Partial<MouseKinds & TouchKinds & UnsplitKinds> {
+  const out: Partial<MouseKinds & TouchKinds & UnsplitKinds> = {};
+  if (input !== "touch") {
+    Object.assign(out, { clicks: num(v.mouseClicks), rageClicks: num(v.rageClicks), deadClicks: num(v.deadClicks) });
+    if (grids) {
+      const mouseOver = gridOf(v.heat);
+      const clickHeat = gridOf(v.clickHeat);
+      Object.assign(out, { mouseOver, clickHeat, restedMost: mostAt(mouseOver), clickedMost: mostAt(clickHeat) });
+    }
+  }
+  if (input !== "mouse") {
+    Object.assign(out, { taps: num(v.taps), rageTaps: num(v.rageTaps), deadTaps: num(v.deadTaps) });
+    if (grids) {
+      Object.assign(out, { swipes: num(v.swipes), sideSwipes: num(v.sideSwipes), pinches: num(v.pinches), longPresses: num(v.longPresses) });
+      const tapHeat = gridOf(v.tapHeat);
+      const touchHeat = gridOf(v.touchHeat);
+      Object.assign(out, { tapHeat, touchHeat, tappedMost: mostAt(tapHeat), movedMost: mostAt(touchHeat) });
+    }
+  }
+  if (input === "all") Object.assign(out, { clicksOrTaps: num(v.clicks), rageClicksOrTaps: num(v.rage), deadClicksOrTaps: num(v.dead) });
+  return out;
+}
+
+const frustration = (k: Partial<MouseKinds & TouchKinds & UnsplitKinds>) =>
+  (k.rageClicks ?? 0) + (k.deadClicks ?? 0) + (k.rageTaps ?? 0) + (k.deadTaps ?? 0) + (k.rageClicksOrTaps ?? 0) + (k.deadClicksOrTaps ?? 0);
+const presses = (k: Partial<MouseKinds & TouchKinds & UnsplitKinds>) => (k.clicks ?? 0) + (k.taps ?? 0) + (k.clicksOrTaps ?? 0);
+
+/**
+ * The totals record, in the owner's words, for every session or one input's.
+ * A section's words and place come from the totals whatever the filter: the
+ * record kept by input holds only numbers.
+ */
+export function summarize(
+  totals: Record<string, unknown> | undefined,
+  input: InputFilter = "all",
+): Omit<EngagementReport, "docId" | "version" | "current" | "versions" | "sessionList"> {
   const t = totals ?? {};
-  const sessions = num(t.sessions);
+  const byInput = obj(t.byInput);
+  const scope = input === "all" ? t : obj(byInput[input]);
+  const sessions = num(scope.sessions);
   const sectionsMap = obj(t.sections);
+  const scoped = obj(scope.sections);
   const count = Object.keys(sectionsMap).filter((k) => /^s\d+$/.test(k)).length;
   const sections: SectionReport[] = [];
   let ms = 0;
   for (let i = 0; i < count; i++) {
     const s = obj(sectionsMap[`s${i}`]);
-    const reached = num(s.reached);
+    const r = input === "all" ? s : obj(scoped[`s${i}`]);
+    const reached = num(r.reached);
     const words = num(s.words);
-    const msHere = num(s.ms);
+    const msHere = num(r.ms);
     ms += msHere;
     const msPerReader = Math.round(msHere / Math.max(1, reached));
-    const heatMap = obj(s.heat);
-    const heat = Object.keys(heatMap).length
-      ? Array.from({ length: HEAT_CELLS }, (_, c) => Math.round(num(heatMap[`c${c}`])))
-      : null;
     sections.push({
       index: i,
       kind: (typeof s.kind === "string" ? s.kind : "band") as SectionKind,
@@ -185,29 +298,33 @@ export function summarize(totals: Record<string, unknown> | undefined): Omit<Eng
       reach: sessions ? Math.round((reached / sessions) * 100) / 100 : 0,
       msPerReader,
       ...paceOf(msPerReader, words),
-      entries: num(s.entries),
-      exits: num(s.exits),
-      returns: num(s.returns),
-      selections: num(s.selections),
-      folds: num(s.folds),
-      clicks: num(s.clicks),
-      rage: num(s.rage),
-      dead: num(s.dead),
-      copies: num(s.copies),
-      heat,
-      restedMost: restedMost(heat),
+      entries: num(r.entries),
+      exits: num(r.exits),
+      returns: num(r.returns),
+      selections: num(r.selections),
+      folds: num(r.folds),
+      copies: num(r.copies),
+      ...kindsOf(s, input, true),
     });
   }
-  const depthMap = obj(t.depth);
+  const depthMap = obj(scope.depth);
   const depth = Array.from({ length: 11 }, (_, d) => Math.max(0, num(depthMap[`d${d}`])));
-  const devices = obj(t.devices);
+  const devices = obj(scope.devices);
   const inputs = obj(t.inputs);
   const inSection = (s: unknown) => Math.min(Math.max(0, num(s)), Math.max(0, count - 1));
+  const mouse = coverageOf(obj(byInput.mouse));
+  const touch = coverageOf(obj(byInput.touch));
 
   const targets = Object.values(obj(t.targets))
     .map((v) => obj(v))
-    .map((v) => ({ d: String(v.d ?? ""), section: inSection(v.s), clicks: num(v.clicks), rage: num(v.rage), dead: num(v.dead), hoverMs: Math.round(num(v.hoverMs)) }))
-    .sort((a, b) => b.rage + b.dead - (a.rage + a.dead) || b.clicks - a.clicks || b.hoverMs - a.hoverMs || (a.d < b.d ? -1 : 1));
+    .map((v): TargetReport => ({
+      d: String(v.d ?? ""),
+      section: inSection(v.s),
+      ...(input !== "touch" ? { hoverMs: Math.round(num(v.hoverMs)) } : {}),
+      ...kindsOf(v, input, false),
+    }))
+    .filter((v) => presses(v) + frustration(v) + (v.hoverMs ?? 0) > 0)
+    .sort((a, b) => frustration(b) - frustration(a) || presses(b) - presses(a) || (b.hoverMs ?? 0) - (a.hoverMs ?? 0) || (a.d < b.d ? -1 : 1));
   const links = Object.values(obj(t.links))
     .map((v) => obj(v))
     .map((v) => ({ href: String(v.href ?? ""), section: inSection(v.s), n: num(v.n), out: v.out === true }))
@@ -225,20 +342,22 @@ export function summarize(totals: Record<string, unknown> | undefined): Omit<Eng
     .sort((a, b) => b.plays - a.plays || b.ms - a.ms || (a.label < b.label ? -1 : 1));
 
   return {
+    input,
     measured: sessions > 0,
     layout: (t.layout === "slides" || t.layout === "headings" || t.layout === "bands" ? t.layout : null) as Layout | null,
+    sig: typeof t.sig === "string" ? t.sig : null,
     sessions,
     ms: Math.round(ms),
     msPerSession: sessions ? Math.round(ms / sessions) : 0,
-    coverage: { sessions, pointer: num(t.pointerSessions), copy: num(t.copySessions) },
+    coverage: { ...coverageOf(scope), byInput: mouse.sessions + touch.sessions, mouse, touch },
     depth,
     reachedEnd: depth[10],
     devices: { phone: num(devices.phone), tablet: num(devices.tablet), desktop: num(devices.desktop) },
     inputs: { touch: num(inputs.touch), mouse: num(inputs.mouse) },
-    interruptions: num(t.interruptions),
-    idles: num(t.idles),
-    prints: num(t.prints),
-    downloads: num(t.downloads),
+    interruptions: num(scope.interruptions),
+    idles: num(scope.idles),
+    prints: num(scope.prints),
+    downloads: num(scope.downloads),
     sections,
     targets,
     links,
@@ -293,9 +412,15 @@ export async function sessionPage(db: Db, engagementRef: DocRef, after: Position
       depth: typeof v.depth === "number" ? v.depth : -1,
       entry: typeof v.entry === "number" ? v.entry : -1,
       exit: typeof v.exit === "number" ? v.exit : -1,
-      clicks: sum("clicks"),
-      rage: sum("rage"),
-      dead: sum("dead"),
+      clicks: sum("mouseClicks"),
+      rageClicks: sum("rageClicks"),
+      deadClicks: sum("deadClicks"),
+      taps: sum("taps"),
+      rageTaps: sum("rageTaps"),
+      deadTaps: sum("deadTaps"),
+      clicksOrTaps: sum("clicks"),
+      rageClicksOrTaps: sum("rage"),
+      deadClicksOrTaps: sum("dead"),
       selections: sum("selections"),
       observed: { pointer: observed.pointer === true, copy: observed.copy === true },
       sections: sections.map((s) => Math.round(num(obj(s).ms))),
@@ -322,7 +447,7 @@ export async function engagementReport(
   docRef: DocRef,
   current: string | null,
   version: string,
-  options: { sessions?: boolean; after?: Position | null } = {},
+  options: { sessions?: boolean; after?: Position | null; input?: InputFilter } = {},
 ): Promise<EngagementReport> {
   const engagementRef = docRef.collection("engagement").doc(version);
   const [totals, versions, page] = await Promise.all([
@@ -335,7 +460,7 @@ export async function engagementReport(
     version,
     current,
     versions,
-    ...summarize(totals.exists ? (totals.data() as Record<string, unknown>) : undefined),
+    ...summarize(totals.exists ? (totals.data() as Record<string, unknown>) : undefined, options.input ?? "all"),
     ...(page ? { sessionList: page } : {}),
   };
 }

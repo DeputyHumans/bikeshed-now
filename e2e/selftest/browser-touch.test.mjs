@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Self-test: BrowserPool.user({device}) is a phone or tablet the page believes, and User.tap is a finger, refused on a mouse user (SPEC §7, §12).
+// Self-test: BrowserPool.user({device}) is a phone or tablet the page believes, and User.tap and User.stroke are fingers, refused on a mouse user (SPEC §7, §12).
 
 /**
  * A local server stands in for the app: one page with the app's own meta
@@ -7,9 +7,10 @@
  * their pointer type. A touch device must match the media queries the app's
  * coarse-pointer styles are written against, lay out at its own width, and
  * see a tap as a finger makes it; a long press must select the word under
- * it. The negative half pins why tap() refuses a mouse user: Chrome itself
- * would synthesize the gesture on that page, which never matched
- * `(pointer: coarse)`. Needs Chrome.
+ * it. A stroke must reach the page as touch events with every finger in
+ * them, and make no click. The negative half pins why tap() refuses a mouse
+ * user: Chrome itself would synthesize the gesture on that page, which never
+ * matched `(pointer: coarse)`. Needs Chrome.
  */
 
 import { after, before, test } from "node:test";
@@ -27,6 +28,8 @@ let target;
 
 const PHONE = Object.freeze({ width: 400, height: 800, touch: true });
 const EVENTS = ["pointerdown", "pointerup", "touchstart", "touchend", "mousedown", "mouseup", "click", "contextmenu"];
+/** Each touch event, with how many fingers are down and where the first is. */
+const TOUCHES = ["touchstart", "touchmove", "touchend"];
 
 /** The page: a button at (100, 100) 120×60, a line of words at (20, 300), and every input event in `window.ev`. */
 const PAGE = (meta) => `<!doctype html><html><head>${meta ? '<meta name="viewport" content="width=device-width, initial-scale=1.0">' : ""}<title>touch</title>
@@ -35,6 +38,8 @@ const PAGE = (meta) => `<!doctype html><html><head>${meta ? '<meta name="viewpor
 <script>
 window.ev = [];
 for (const t of ${JSON.stringify(EVENTS)}) document.addEventListener(t, (e) => ev.push(t + (e.pointerType ? ":" + e.pointerType : "")), true);
+window.touches = [];
+for (const t of ${JSON.stringify(TOUCHES)}) document.addEventListener(t, (e) => touches.push({ t, n: e.touches.length, x: e.touches[0]?.clientX ?? null, y: e.touches[0]?.clientY ?? null, gap: e.touches.length === 2 ? Math.round(Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY)) : null }), { capture: true, passive: true });
 </script></body></html>`;
 
 before(async () => {
@@ -170,6 +175,62 @@ test("tap(): a finger — touch pointer events, touchstart, touchend, then a cli
     await settle();
     assert.ok((await events(phone)).includes("click:touch"), "Playwright's own locator.tap() taps on a touch user");
     pool.assertIsolation();
+  } finally {
+    await pool.close();
+  }
+});
+
+test("stroke(): one finger moved is a touchstart, a touchmove per step and a touchend, with no click; two fingers land and lift one after the other and move together; resolves once they lift", async () => {
+  const pool = new BrowserPool({ target });
+  try {
+    const phone = await pool.user({ name: "phone", device: PHONE });
+    await phone.goto("/page");
+    await events(phone);
+    const strokes = () => phone.page.evaluate(() => window.touches.splice(0));
+    await strokes();
+
+    const t0 = Date.now();
+    const swiped = await phone.stroke([{ from: { x: 40, y: 400 }, to: { x: 240, y: 400 } }], { steps: 4, durationMs: 400 });
+    const took = Date.now() - t0;
+    await settle();
+    const swipe = await strokes();
+    assert.deepEqual(swipe.map((e) => `${e.t}:${e.n}`), ["touchstart:1", "touchmove:1", "touchmove:1", "touchmove:1", "touchmove:1", "touchend:0"]);
+    assert.deepEqual(swipe.filter((e) => e.t !== "touchend").map((e) => [Math.round(e.x), Math.round(e.y)]), [[40, 400], [90, 400], [140, 400], [190, 400], [240, 400]], "the finger moves evenly from start to end");
+    assert.ok(!(await events(phone)).some((e) => e.startsWith("click")), "a moved finger makes no click");
+    assert.deepEqual({ ...swiped, startedAt: typeof swiped.startedAt }, { fingers: 1, steps: 4, durationMs: 400, startedAt: "number" });
+    assert.ok(took >= 380, `stroke() resolved once the finger lifted (${took} ms for 400 ms)`);
+
+    await phone.stroke([{ from: { x: 180, y: 500 }, to: { x: 140, y: 500 } }, { from: { x: 220, y: 500 }, to: { x: 260, y: 500 } }], { steps: 2, durationMs: 100 });
+    await settle();
+    const pinch = await strokes();
+    // As fingers do: a touchstart as each lands and a touchend as each lifts, both fingers in every move.
+    assert.deepEqual(pinch.map((e) => `${e.t}:${e.n}:${e.gap}`), ["touchstart:1:null", "touchstart:2:40", "touchmove:2:80", "touchmove:2:120", "touchend:1:null", "touchend:0:null"], "both fingers in every move, moving apart together");
+    pool.assertIsolation();
+  } finally {
+    await pool.close();
+  }
+});
+
+test("NEGATIVE: stroke() refuses a mouse user and malformed fingers, steps or duration, and nothing reaches the page", async () => {
+  const pool = new BrowserPool({ target });
+  try {
+    const desk = await pool.user({ name: "desk" });
+    const phone = await pool.user({ name: "phone", device: PHONE });
+    for (const u of [desk, phone]) await u.goto("/page");
+    const line = [{ from: { x: 40, y: 400 }, to: { x: 240, y: 400 } }];
+    await assert.rejects(desk.stroke(line), (err) => !(err instanceof TypeError) && err.message.startsWith("desk: stroke() is fingers on a touch screen, and this user was made with a mouse (device {"));
+    const bad = [
+      [[], {}, /stroke\(fingers\) takes one or two fingers/],
+      [[...line, ...line, ...line], {}, /stroke\(fingers\) takes one or two fingers/],
+      [[{ from: { x: 40, y: 400 } }], {}, /stroke\(fingers\) takes one or two fingers/],
+      [[{ from: { x: 40, y: Number.NaN }, to: { x: 1, y: 1 } }], {}, /stroke\(fingers\) takes one or two fingers/],
+      [line, { steps: 0 }, /stroke\(\): steps is a whole number, 1 or more, got 0$/],
+      [line, { steps: 2.5 }, /stroke\(\): steps is a whole number, 1 or more, got 2\.5$/],
+      [line, { durationMs: -1 }, /stroke\(\): durationMs is a whole number of ms, 0 or more, got -1$/],
+    ];
+    for (const [fingers, opts, want] of bad) await assert.rejects(phone.stroke(fingers, opts), (err) => err instanceof TypeError && want.test(err.message), JSON.stringify([fingers, opts]));
+    await settle();
+    assert.deepEqual(await Promise.all([desk, phone].map((u) => u.page.evaluate(() => window.touches.length))), [0, 0], "no touch reached either page");
   } finally {
     await pool.close();
   }

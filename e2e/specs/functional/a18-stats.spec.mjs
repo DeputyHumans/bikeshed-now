@@ -49,6 +49,11 @@
  *         selection, the burst and its address, lists the member's session
  *         by their address, counts no read for asking, and the owner's
  *         Engagement view names the three parts with links to them
+ *   A18.8 how a finger read: a member on a phone taps three times fast in
+ *         the second part, swipes sideways across it and pinches; each is
+ *         counted under a finger's own name and none as a click, the reading
+ *         is counted as a touch reader's, and the owner's get_engagement and
+ *         Engagement view under Touch show them, with no mouse kind beside
  *
  * The only waits on time are the product's: a session registers
  * OPEN_DELAY_MS (2 s) after a tab comes on screen (app/src/stats.ts), which is
@@ -911,6 +916,11 @@ const collector = (name) => (target ? Number(treeConstant(target, "app/src/engag
 const REACH_MS = collector("REACH_MS");
 const TICK_MS = collector("TICK_MS");
 const SELECTION_SETTLE_MS = collector("SELECTION_SETTLE_MS");
+/** A finger that moved this far swiped; two whose distance changed by this share pinched. */
+const SWIPE_PX = collector("SWIPE_PX");
+const PINCH_SHARE = collector("PINCH_SHARE");
+/** A18.8's phone: touch, so the page matches `(pointer: coarse)` and the session is a touch reader's. */
+const PHONE = Object.freeze({ width: 402, height: 874, touch: true });
 
 /** A document's address, as the server gives it. */
 const url = (id) => `${target.origin}/d/${id}`;
@@ -964,9 +974,16 @@ scenario("A18.7 how each part was read: a member scrolls a page in three parts t
   const totals = await eventually(async () => {
     const t = await readDoc(target, `docs/${D.docId}/engagement/v1`);
     const sec = Object.values(t?.sections ?? {});
-    return t?.sessions === 1 && sec.some((x) => x.label === "Roof" && x.reached === 1) && sec.some((x) => x.label === "Colour" && (x.rage ?? 0) > 0) ? t : false;
+    return t?.sessions === 1 && sec.some((x) => x.label === "Roof" && x.reached === 1) && sec.some((x) => x.label === "Colour" && (x.rageClicks ?? 0) > 0) ? t : false;
   }, { timeout: SETTLE_MS, interval: 500, message: "the totals hold the session, the burst in Colour and Roof reached" });
-  ctx.ev.json("engagement-totals", { sessions: totals.sessions, pointerSessions: totals.pointerSessions, sections: totals.sections });
+  ctx.ev.json("engagement-totals", { sessions: totals.sessions, pointerSessions: totals.pointerSessions, sections: totals.sections, byInput: totals.byInput });
+  const colour = Object.values(totals.sections).find((x) => x.label === "Colour");
+  assert.deepEqual(
+    { taps: colour.taps ?? 0, rageTaps: colour.rageTaps ?? 0, mixed: colour.clicks ?? 0, clickHeat: Object.keys(colour.clickHeat ?? {}).length > 0, tapHeat: colour.tapHeat ?? null },
+    { taps: 0, rageTaps: 0, mixed: 0, clickHeat: true, tapHeat: null },
+    "a mouse's three clicks are clicks on the click grid, never taps, and nothing is left mixed",
+  );
+  assert.equal(totals.byInput?.mouse?.sessions, 1, "the session is counted as a mouse reader's");
 
   ctx.step("the owner's agent asks get_engagement; asking is no read");
   const reads = (await statsOf(D.docId)).apiReads ?? 0;
@@ -976,29 +993,35 @@ scenario("A18.7 how each part was read: a member scrolls a page in three parts t
   const r = await mcp.ok("get_engagement", { id: D.docId, sessions: true });
   ctx.ev.json("get-engagement", r);
   assert.deepEqual(
-    { id: r.id, version: r.version, measured: r.measured, sessions: r.sessions, coverage: r.coverage, reachedEnd: r.reachedEnd },
-    { id: D.docId, version: "v1", measured: true, sessions: 1, coverage: { sessions: 1, pointer: 1, copy: 1 }, reachedEnd: 1 },
-    "one measured session, which could report clicks and reached the end",
+    { id: r.id, version: r.version, input: r.input, measured: r.measured, sessions: r.sessions, coverage: r.coverage, reachedEnd: r.reachedEnd },
+    {
+      id: D.docId, version: "v1", input: "all", measured: true, sessions: 1, reachedEnd: 1,
+      coverage: { sessions: 1, pointer: 1, copy: 1, byInput: 1, mouse: { sessions: 1, pointer: 1, copy: 1 }, touch: { sessions: 0, pointer: 0, copy: 0 } },
+    },
+    "one measured session, a mouse reader's, which could report clicks and reached the end",
   );
   const part = (label) => r.sections.find((x) => x.label === label);
   const shape = (label) => {
     const x = part(label);
-    return x && { place: x.place, url: x.url, reached: x.reached, selections: x.selections, rage: x.rage, heat: "heat" in x };
+    const grids = ["mouseOver", "clickHeat", "tapHeat", "touchHeat"].some((g) => g in x);
+    return x && { place: x.place, url: x.url, reached: x.reached, selections: x.selections, rageClicks: x.rageClicks, rageTaps: x.rageTaps, grids };
   };
   assert.deepEqual(
     { Costs: shape("Costs"), Colour: shape("Colour"), Roof: shape("Roof") },
     {
-      Costs: { place: "#costs", url: `${url(D.docId)}#costs`, reached: 1, selections: 1, rage: 0, heat: false },
-      Colour: { place: "#colour", url: `${url(D.docId)}#colour`, reached: 1, selections: part("Colour")?.selections, rage: 1, heat: false },
-      Roof: { place: "#roof", url: `${url(D.docId)}#roof`, reached: 1, selections: 0, rage: 0, heat: false },
+      Costs: { place: "#costs", url: `${url(D.docId)}#costs`, reached: 1, selections: 1, rageClicks: 0, rageTaps: 0, grids: false },
+      Colour: { place: "#colour", url: `${url(D.docId)}#colour`, reached: 1, selections: part("Colour")?.selections, rageClicks: 1, rageTaps: 0, grids: false },
+      Roof: { place: "#roof", url: `${url(D.docId)}#roof`, reached: 1, selections: 0, rageClicks: 0, rageTaps: 0, grids: false },
     },
     "each part's address, reach, selection and burst, and no grid of numbers",
   );
   assert.ok(part("Colour").clicks >= 3, `the three clicks are counted in Colour: ${part("Colour").clicks}`);
+  assert.equal(part("Colour").taps, 0, "and none of them as a tap");
+  assert.equal(typeof part("Colour").clickedMost, "string", `where they landed, in words: ${part("Colour").clickedMost}`);
   const items = r.sessionList?.items ?? [];
   assert.deepEqual(
-    items.map((x) => ({ reader: x.reader, signedIn: x.signedIn, rage: x.rage, depth: x.depth })),
-    [{ reader: member.account.email.toLowerCase(), signedIn: true, rage: 1, depth: 10 }],
+    items.map((x) => ({ reader: x.reader, signedIn: x.signedIn, input: x.input, rageClicks: x.rageClicks, rageTaps: x.rageTaps, depth: x.depth })),
+    [{ reader: member.account.email.toLowerCase(), signedIn: true, input: "mouse", rageClicks: 1, rageTaps: 0, depth: 10 }],
     "the one session, by the member's address",
   );
   assert.equal(r.sessionList.next, null, "one page of sessions");
@@ -1019,4 +1042,120 @@ scenario("A18.7 how each part was read: a member scrolls a page in three parts t
   for (const [label, id] of [["Costs", "costs"], ["Colour", "colour"], ["Roof", "roof"]]) {
     assert.ok(rows.some((x) => x.text.startsWith(label) && x.href === `${path}#${id}`), `the Engagement view lists ${label}, linked to #${id}: ${JSON.stringify(rows)}`);
   }
+  const heads = await read.locator("table.engagement-table thead th").allTextContents();
+  assert.ok(heads.includes("Clicks (mouse or pen)") && heads.includes("Taps (touch)"), `clicks and taps are columns of their own, each naming its input: ${JSON.stringify(heads)}`);
+});
+
+scenario("A18.8 how a finger read: a member on a phone taps three times fast in the second part, swipes sideways across it and pinches; each is counted under a finger's own name and none as a click, the reading is counted as a touch reader's, and the owner's get_engagement and Engagement view under Touch show them, with no mouse kind beside", { tiers: ["local", "prod"], timeoutMs: 480_000, inconclusiveOnPageStall: true }, async (ctx) => {
+  ctx.step("cast an owner and a member; the owner publishes a page in three parts and shares it with the member");
+  const [owner, member] = await castSessions(["owner", "viewer"]);
+  const D = await publishParts(owner);
+  await share(target, { owner, doc: D.docId, account: member.account, role: "viewer" });
+
+  ctx.step("the member signs in on a phone and opens it; the clock runs once the session registers");
+  const m = await ctx.users.user({ name: "member-phone", device: PHONE });
+  await m.signInUi(member.account.email, member.account.password, { timeout: PAGE_MS });
+  await m.open(D.docId, { timeout: PAGE_MS });
+  await statsWhen(D.docId, (st) => (st.views ?? 0) > 0, "the member's reading session registered (stats.views moved)");
+  const frame = await docFrame(m.page);
+  precondition(frame, "the document's frame is on the page");
+
+  ctx.step("taps three times fast on the words in Colour");
+  // The geometry is read after elementPoint, whose scrollIntoView can move the page as well as the frame.
+  const inFrame = await elementPoint(frame, "#a18-colour", "center");
+  const at = framePointToPage(await frameGeometry(m.page), inFrame);
+  await sleep(REACH_MS + 2 * TICK_MS);
+  for (let i = 0; i < 3; i++) await m.tap(at);
+  await sleep(SELECTION_SETTLE_MS * 2);
+
+  ctx.step(`swipes sideways across them, ${8 * SWIPE_PX} px, and then pinches them open`);
+  const across = 4 * SWIPE_PX;
+  await m.stroke([{ from: { x: at.x - across, y: at.y }, to: { x: at.x + across, y: at.y } }], { steps: 16, durationMs: 800 });
+  await sleep(SELECTION_SETTLE_MS);
+  // Two fingers 40 px apart move until their distance has changed by four times the share that counts.
+  const gap = 20;
+  const wide = Math.ceil(gap * (1 + 4 * PINCH_SHARE));
+  await m.stroke([{ from: { x: at.x - gap, y: at.y }, to: { x: at.x - wide, y: at.y } }, { from: { x: at.x + gap, y: at.y }, to: { x: at.x + wide, y: at.y } }], { steps: 8, durationMs: 400 });
+  await sleep(SELECTION_SETTLE_MS);
+
+  ctx.step("scrolls to the end and leaves, which sends the final beat");
+  await frame.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+  await sleep(REACH_MS + 2 * TICK_MS);
+  await m.goto("/", { timeout: PAGE_MS });
+  // Roof is reached only after everything Colour saw, and every beat carries the session so far: once it is in, so is the rest.
+  const totals = await eventually(async () => {
+    const t = await readDoc(target, `docs/${D.docId}/engagement/v1`);
+    return t?.sessions === 1 && Object.values(t.sections ?? {}).some((x) => x.label === "Roof" && x.reached === 1) ? t : false;
+  }, { timeout: SETTLE_MS, interval: 500, message: "the totals hold the session, with Roof reached" });
+  ctx.ev.json("engagement-totals", { sessions: totals.sessions, inputs: totals.inputs, byInput: totals.byInput, sections: totals.sections });
+  const colour = Object.values(totals.sections).find((x) => x.label === "Colour");
+  const cells = (g) => Object.keys(colour[g] ?? {}).length;
+  assert.deepEqual(
+    { taps: (colour.taps ?? 0) >= 3, rageTaps: colour.rageTaps, tapGrid: cells("tapHeat") > 0 },
+    { taps: true, rageTaps: 1, tapGrid: true },
+    `a finger's three taps and its burst, and where it tapped: ${JSON.stringify(colour)}`,
+  );
+  assert.deepEqual(
+    { swipes: (colour.swipes ?? 0) >= 1, sideSwipes: (colour.sideSwipes ?? 0) >= 1, pinches: colour.pinches, fingerGrid: cells("touchHeat") > 0 },
+    { swipes: true, sideSwipes: true, pinches: 1, fingerGrid: true },
+    `its sideways swipe and its pinch, and where it moved: ${JSON.stringify(colour)}`,
+  );
+  assert.deepEqual(
+    { mouseClicks: colour.mouseClicks ?? 0, rageClicks: colour.rageClicks ?? 0, mixed: colour.clicks ?? 0, clickGrid: cells("clickHeat"), mouseOver: cells("heat") },
+    { mouseClicks: 0, rageClicks: 0, mixed: 0, clickGrid: 0, mouseOver: 0 },
+    "none of it as a click, as a mixed count, or as where a mouse rested",
+  );
+  assert.deepEqual({ touch: totals.byInput?.touch?.sessions, mouse: totals.byInput?.mouse ?? null }, { touch: 1, mouse: null }, "the reading is a touch reader's");
+
+  ctx.step("the owner's agent asks get_engagement for touch readers, mouse readers and everyone");
+  const tok = await mintToken(owner, { name: "e2e a18 touch engagement", channel: "mcp" });
+  const mcp = ctx.mcp({ token: tok.token, actor: "owner-mcp", timeoutMs: REQ_MS });
+  await mcp.initialize();
+  const touch = await mcp.ok("get_engagement", { id: D.docId, input: "touch", sessions: true });
+  ctx.ev.json("get-engagement-touch", touch);
+  assert.deepEqual(
+    { input: touch.input, sessions: touch.sessions, touch: touch.coverage?.touch, mouse: touch.coverage?.mouse },
+    { input: "touch", sessions: 1, touch: { sessions: 1, pointer: 1, copy: 1 }, mouse: { sessions: 0, pointer: 0, copy: 0 } },
+    "one touch reader, who could report taps",
+  );
+  const tc = touch.sections.find((x) => x.label === "Colour");
+  assert.deepEqual(
+    { rageTaps: tc.rageTaps, pinches: tc.pinches, sideways: tc.sideSwipes >= 1, tapped: typeof tc.tappedMost, moved: typeof tc.movedMost, mouseKinds: ["clicks", "rageClicks", "deadClicks", "restedMost", "clickedMost"].filter((k) => k in tc), grids: ["mouseOver", "clickHeat", "tapHeat", "touchHeat"].filter((k) => k in tc) },
+    { rageTaps: 1, pinches: 1, sideways: true, tapped: "string", moved: "string", mouseKinds: [], grids: [] },
+    `touch readers' Colour, a finger's kinds alone and in words: ${JSON.stringify(tc)}`,
+  );
+  const mouse = await mcp.ok("get_engagement", { id: D.docId, input: "mouse" });
+  assert.equal(mouse.sessions, 0, "no mouse reader");
+  const all = await mcp.ok("get_engagement", { id: D.docId, sessions: true });
+  const ac = all.sections.find((x) => x.label === "Colour");
+  assert.deepEqual({ clicks: ac.clicks, rageClicks: ac.rageClicks, rageTaps: ac.rageTaps, taps: ac.taps >= 3 }, { clicks: 0, rageClicks: 0, rageTaps: 1, taps: true }, "everyone's Colour keeps the taps apart from clicks");
+  assert.deepEqual(
+    (all.sessionList?.items ?? []).map((x) => ({ input: x.input, device: x.device, rageTaps: x.rageTaps, rageClicks: x.rageClicks })),
+    [{ input: "touch", device: "phone", rageTaps: 1, rageClicks: 0 }],
+    "the one session, a touch reader's on a phone",
+  );
+
+  ctx.step("the owner opens the Engagement view and chooses Touch");
+  const o = await ctx.users.user({ name: "owner" });
+  await o.signInUi(owner.account.email, owner.account.password, { timeout: PAGE_MS });
+  await o.open(D.docId, { timeout: PAGE_MS });
+  const { dialog } = await openActivity(o);
+  precondition(dialog, "the owner has an Activity panel");
+  await dialog.getByRole("button", { name: "Engagement", exact: true }).click();
+  const read = o.page.getByRole("dialog", { name: `How “${D.title}” was read` });
+  await read.waitFor({ state: "visible", timeout: 15_000 });
+  await o.poll(async () => (await read.locator("table.engagement-table tbody th").count()) > 0, { timeout: SETTLE_MS, interval: 250, what: "the Engagement view's parts loaded" });
+  await read.getByRole("group", { name: "Whose reading" }).getByRole("button", { name: "Touch", exact: true }).click();
+  const heads = read.locator("table.engagement-table thead th");
+  await o.poll(async () => (await heads.allTextContents()).includes("Swipes (sideways)"), { timeout: SETTLE_MS, interval: 250, what: "the Touch view's columns" });
+  const names = await heads.allTextContents();
+  const row = await read.locator("table.engagement-table tbody tr").filter({ has: o.page.locator("th", { hasText: /^Colour/ }) }).locator("td").allTextContents();
+  const cell = (head) => row[names.indexOf(head) - 1];
+  ctx.ev.json("touch-view", { names, row });
+  assert.deepEqual(
+    { taps: Number(cell("Taps (touch)")) >= 3, rage: cell("Rage taps"), sideways: /^\d+ \([1-9]\d*\)$/.test(cell("Swipes (sideways)") ?? ""), pinches: cell("Pinches"), mouse: names.filter((h) => /click|mouse/i.test(h)) },
+    { taps: true, rage: "1", sideways: true, pinches: "1", mouse: [] },
+    `the Touch view's Colour, under a finger's own names and none of a mouse's: ${JSON.stringify({ names, row })}`,
+  );
+  assert.ok(await read.getByRole("img", { name: /^Colour: fingers moved most in the / }).count() > 0, "where fingers moved in Colour, in words");
 });

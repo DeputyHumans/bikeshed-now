@@ -87,6 +87,7 @@
     { "collectionGroup": "engagement", "fieldPath": "links", "indexes": [] },
     { "collectionGroup": "engagement", "fieldPath": "media", "indexes": [] },
     { "collectionGroup": "engagement", "fieldPath": "depth", "indexes": [] },
+    { "collectionGroup": "engagement", "fieldPath": "byInput", "indexes": [] },
     { "collectionGroup": "sessions", "fieldPath": "sections", "indexes": [] },
     { "collectionGroup": "sessions", "fieldPath": "targets", "indexes": [] },
     { "collectionGroup": "sessions", "fieldPath": "links", "indexes": [] },
