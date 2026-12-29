@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Pull at the enamel and a thread of it comes away, thins, snaps and runs back. Nothing moves until it is pulled.
+// Pull at the enamel and it is pushed about; pull past its edge and a thread of it comes away, thins, snaps and runs back. Nothing moves until it is pulled.
 //
 // Markup: pour.html. Each .pour holds a picture of the paint as it lies, which this script draws again and lets a pointer drag
 // about. A button inside it, if there is one, pulls a thread from the keyboard. Without this script, or WebGL 2, or with less
@@ -80,8 +80,8 @@ float girth(float s, int i) {
 vec4 strands(vec2 p) {
   vec4 all = vec4(0.0);
   for (int i = 0; i < 4; i++) { if (girths[i].w <= 0.0) continue; vec2 u = line[i].zw, n = vec2(-u.y, u.x), q = p - line[i].xy; float s = dot(q, u), d = dot(q, n), r = girth(s, i), rr = r * r - d * d; if (rr <= 0.0) continue;
-    float a = girth(s - 0.001, i), b = girth(s + 0.001, i), z = sqrt(rr), on = i % 2 == 0 ? smoothstep(-0.04, 0.04, s) : 1.0;
-    if (z * on > all.x) all = vec4(z * on, (u * (b * b - a * a) / 0.004 - n * d) / max(z, r * 0.12), (1.0 - d * d / (r * r)) * (i % 2 == 0 ? smoothstep(0.02, min(0.20, 0.05 + 0.6 * girths[i].x), s) : 1.0)); }
+    float a = girth(s - 0.001, i), b = girth(s + 0.001, i), z = sqrt(rr), on = i % 2 == 0 ? smoothstep(-0.03, 0.09, s) : 1.0;
+    if (z * on > all.x) all = vec4(z * on, (u * (b * b - a * a) / 0.004 - n * d) / max(z, r * 0.12), (1.0 - d * d / (r * r)) * (i % 2 == 0 ? smoothstep(-0.01, 0.10, s) : 1.0)); }
   return all; }
 vec4 paint(vec2 at) {
   vec3 m, mx, my; pull(at, m, mx, my); vec2 size = vec2(ASPECT, 1.0), src = (at - m.xy / size - crop.xy) / crop.zw;
@@ -172,6 +172,7 @@ void main() {
       const pair = () => { const h_ = plane(w, h, gl.RGBA16F, gl.HALF_FLOAT, gl.LINEAR), v = plane(w, h, gl.RGBA8, gl.UNSIGNED_BYTE, gl.LINEAR); return [h_, v]; };
       const onto = ([p, q]) => { gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, p, 0); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, q, 0); };
       if (look.lies) look.lies.forEach((t) => gl.deleteTexture(t));
+      look.map = null;
       gl.activeTexture(gl.TEXTURE0);
       const first = pair();
       look.lies = pair();
@@ -211,25 +212,57 @@ void main() {
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
 
-    /** The hand has moved by (mx, my). The paint follows less and less, and what it will not give is drawn out as a strand. */
+    /** Is there paint at (x, y) as it lies? Read back once, from a small copy, the first time it is asked. */
+    function painted(x, y) {
+      if (!look?.lies) return false;
+      if (!look.map) {
+        const w = Math.max(1, canvas.width >> 2), h = Math.max(1, canvas.height >> 2), to = new Float32Array(w * h * 4);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, look.hold);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, null, 0);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, look.lies[0], 2);
+        gl.readPixels(0, 0, w, h, gl.RGBA, gl.FLOAT, to);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        look.map = { w, h, to };
+      }
+      const { w, h, to } = look.map, i = Math.floor((x / ASPECT - shown[0]) / shown[2] * w), j = Math.floor((y - shown[1]) / shown[3] * h);
+      return i >= 0 && j >= 0 && i < w && j < h && to[4 * (j * w + i)] > 0.012;
+    }
+
+    /** The hand has moved by (mx, my). Over the paint it pushes the folds about. Past their edge the paint follows less and less,
+     *  and what it will not give is drawn out as a strand. */
     function tow(mx, my) {
-      const give = Math.exp(-Math.hypot(hand.x - hand.x0, hand.y - hand.y0) / 0.085);
+      hand.way += Math.hypot(mx, my);
+      const give = hand.over ? Math.exp(-hand.way / 0.22) : Math.exp(-Math.hypot(hand.x - hand.x0, hand.y - hand.y0) / 0.085);
       drag(hand.cx, hand.cy, mx * give, my * give);
       hand.cx += mx * give; hand.cy += my * give; hand.x += mx; hand.y += my;
+      if (hand.over) { if (!painted(hand.x, hand.y)) Object.assign(hand, { over: false, x0: hand.x, y0: hand.y, cx: hand.x, cy: hand.y }); return; }
       const dx = hand.x - hand.x0, dy = hand.y - hand.y0, l = Math.hypot(dx, dy) || 1;
       if (!hand.thread) { threads.push(hand.thread = {}); if (threads.length > 2) threads.shift(); }
-      Object.assign(hand.thread, { x: hand.x0, y: hand.y0, u: dx / l, v: dy / l, long: l, given: Math.min(l, 0.5 * Math.hypot(hand.cx - hand.x0, hand.cy - hand.y0)), since: 0 });
+      Object.assign(hand.thread, { x: hand.x0, y: hand.y0, u: dx / l, v: dy / l, long: l, since: 0 });
     }
-    const grab = (x, y, more) => { hand = { x, y, x0: x, y0: y, cx: x, cy: y, ...more }; };
+    /** How far along its strand the paint's edge has been pulled: the strand begins there. */
+    function edge(t) {
+      let far = 0;
+      for (let s = 0.006; s < 0.3; s += 0.006) {
+        const x = t.x + t.u * s, y = t.y + t.v * s, a = Math.round(x / ASPECT * GW - 0.5), b = Math.round(y * GH - 0.5);
+        if (a < 0 || b < 0 || a >= GW || b >= GH) break;
+        const k = 4 * (b * GW + a);
+        if (!painted(x - told[k], y - told[k + 1])) break;
+        far = s;
+      }
+      return Math.min(t.long, far - 0.085);
+    }
+    const grab = (x, y, more) => { hand = { x, y, x0: x, y0: y, cx: x, cy: y, way: 0, over: painted(x, y), ...more }; };
 
     /** Where every strand is now. Held, it is one; parted, one end runs back and the other gathers into a drop, which follows it. */
     function string() {
       const at = new Float32Array(16), size = new Float32Array(16), ease = (a, b, v) => { v = Math.min(1, Math.max(0, (v - a) / (b - a))); return v * v * (3 - 2 * v); };
       threads.forEach((t, n) => {
-        const thin = 0.032 / (1 + 1.9 * t.long), full = ease(0.07, 0.17, t.long), put = (i, from, l, base, mid, bead) => { bead = Math.max(bead, 1.06 * (mid + base * Math.exp(-l / 0.105))); at.set([t.x + t.u * from, t.y + t.v * from, t.u, t.v], i * 4); size.set([l, base, mid, bead], i * 4); };
-        if (!t.since) return put(2 * n, t.given, t.long - t.given, 0.052 * full, thin * full, 0.0195 * full);
+        const at_ = edge(t); t.given = t.given === undefined ? at_ : t.given + (at_ - t.given) * 0.5; // eased, for the net is coarse
+        const thin = 0.027 / (1 + 3 * t.long), full = ease(0.07, 0.17, t.long), put = (i, from, l, base, mid, bead) => { bead = Math.max(bead, 1.06 * (mid + base * Math.exp(-l / 0.105))); at.set([t.x + t.u * from, t.y + t.v * from, t.u, t.v], i * 4); size.set([l, base, mid, bead], i * 4); };
+        if (!t.since) return put(2 * n, t.given, t.long - t.given, 0.026 * full, thin * full, 0.0195 * full);
         const back = Math.exp(-t.since * 3.6), stub = (t.long - t.given) * 0.5 * back, still = full * ease(0.015, 0.10, stub), fat = 1 - back;
-        put(2 * n, t.given, stub, 0.052 * still, (thin + 0.012 * fat) * still, (thin + 0.004 + 0.012 * fat) * still);
+        put(2 * n, t.given, stub, 0.026 * still, (thin + 0.012 * fat) * still, (thin + 0.004 + 0.012 * fat) * still);
         const gone = ease(0.30, 1.5, t.since), tip = t.long * (1 - gone), tail = Math.min(tip, t.long * 0.45 * Math.exp(-t.since * 10)), here = full * ease(0.0, 0.09, tip);
         put(2 * n + 1, tip - tail, tail, 0, thin * here, (0.0195 + 0.0125 * ease(0, 0.25, t.since)) * here);
       });
@@ -260,7 +293,7 @@ void main() {
     function run(h) {
       const back = snapped ? Math.exp(-h * (0.3 + 3.8 * Math.min(1, snapped / 0.6) ** 2)) : hand ? 1 : Math.exp(-h * 0.5), level = Math.exp(-h * (hand ? 1.2 : 2.6));
       for (let k = 0; k < GW * GH * 4; k += 4) if (told[k] || told[k + 1] || told[k + 2]) { told[k] *= back; told[k + 1] *= back; told[k + 2] *= level; }
-      for (const t of threads) if (t !== hand?.thread) { t.since += h; t.given *= back; }
+      for (const t of threads) if (t !== hand?.thread) t.since += h;
       threads = threads.filter((t) => t.since < 1.6);
     }
 
@@ -290,7 +323,7 @@ void main() {
       if (!hand) { idle += h; if (!snapped && idle > 0.12) snapped = 1e-3; }
       if (snapped) snapped += h;
       run(h);
-      if (hand && Math.hypot(hand.x - hand.x0, hand.y - hand.y0) > FAR) { snapped = 1e-3; hand = null; idle = 0; }
+      if (hand && !hand.over && Math.hypot(hand.x - hand.x0, hand.y - hand.y0) > FAR) { snapped = 1e-3; hand = null; idle = 0; }
       if (idle > 2.9) return rest();
       draw();
       box.setAttribute("data-live", "");
@@ -308,15 +341,6 @@ void main() {
     }
 
     // Press and pull. A finger may still scroll the page, up and down; it pulls paint sideways.
-    const there = new Float32Array(4), painted = (x, y) => {
-      if (!look?.lies) return false;
-      const u = (x / ASPECT - shown[0]) / shown[2], v = (y - shown[1]) / shown[3];
-      gl.bindFramebuffer(gl.FRAMEBUFFER, look.hold);
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, look.lies[0], 0);
-      gl.readPixels(Math.floor(u * canvas.width), Math.floor(v * canvas.height), 1, 1, gl.RGBA, gl.FLOAT, there);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      return there[0] > 0.012;
-    };
     const where = (e) => { const r = box.getBoundingClientRect(); return [(shown[0] + (e.clientX - r.left) / r.width * shown[2]) * ASPECT, shown[1] + (e.clientY - r.top) / r.height * shown[3]]; };
     box.addEventListener("pointerdown", (e) => {
       if (e.button || e.target.closest("a, button") || failed || calm.matches) return;
@@ -338,14 +362,14 @@ void main() {
     const pull = (x, y, mx, my) => { if (begin()) grab(x, y, { path: [mx, my], at: 0 }); };
     if (knob) {
       knob.hidden = calm.matches;
-      // Where there is bare board to pull it over: beside the pile, or above it when the picture is cut narrow.
-      const out = () => { way = -way; wake(); const left = shown[0] * ASPECT; if (left > 0.7) pull(1.13, 0.25, left + 0.09 - 1.13, -0.19 + 0.02 * way); else pull(1.09, 0.655, -0.38, 0.012 + 0.012 * way); };
+      // Where there is bare board to pull it over: beside the pile, or beside the stream when the picture is cut narrow.
+      const out = () => { way = -way; wake(); const left = shown[0] * ASPECT; if (left > 0.7) pull(1.40, 0.07, left + 0.07 - 1.40, 0.008 * way); else pull(1.09, 0.655, -0.38, 0.012 + 0.012 * way); };
       knob.addEventListener("click", out);
       knob.addEventListener("keydown", (e) => {
         const to = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
         if (!to) return;
         e.preventDefault();
-        if (to < 0) out(); else pull(1.10, 0.29, 0.5, 0.02);
+        if (to < 0 || shown[0] * ASPECT > 0.7) out(); else pull(1.42, 0.05, 0.30, 0.006); // short of the button
       });
     }
 

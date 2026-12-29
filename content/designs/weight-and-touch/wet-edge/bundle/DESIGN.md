@@ -287,7 +287,7 @@ The **pattern** is a stream of enamel lying in folds, in a cover's top-right cor
 
 A section slides 8 px from the left and stops in 300 ms, once; `--motion-ambient` is `none`.
 
-The poster's enamel can be pulled. Press on it and move, and a thread comes away, thinner the farther it goes; past its length it snaps, a drop is left behind, and both run back into the folds. Let go early and the same happens by itself. It is still within three seconds of the last touch. From the keyboard, Space or Enter pulls a thread and the left and right arrows choose the side. At rest nothing is running. With reduced motion, without a script or on a slow device the paint is a picture of itself, and print shows the same.
+The poster's enamel can be pulled. Press on it and move, and the folds are pushed about; pull past their edge and a thread comes away, thinner the farther it goes; past its length it snaps, a drop is left behind, and both run back into the folds. Let go early and the same happens by itself. It is still within three seconds of the last touch. From the keyboard, Space or Enter pulls a thread and the left and right arrows choose the side, where the picture is wide enough to show both. At rest nothing is running. With reduced motion, without a script or on a slow device the paint is a picture of itself, and print shows the same.
 
 Everything else uses the motion tokens: 140 ms for a state change, 300 ms for something arriving, 200 ms for it leaving.
 
