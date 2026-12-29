@@ -48,7 +48,8 @@
  *         second; the owner's get_engagement gives each part its reach, the
  *         selection, the burst and its address, lists the member's session
  *         by their address, counts no read for asking, and the owner's
- *         Engagement view names the three parts with links to them
+ *         Engagement view names the three parts with links to them, and its
+ *         map draws the burst over the second part alone, never in the page
  *   A18.8 how a finger read: a member on a phone taps three times fast in
  *         the second part, swipes sideways across it and pinches; each is
  *         counted under a finger's own name and none as a click, the reading
@@ -72,6 +73,8 @@
 import assert from "node:assert/strict";
 import { after } from "node:test";
 import { randomBytes } from "node:crypto";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { answered, currentTarget, precondition, scenario, stackDidNotAnswer } from "../../lib/test.mjs";
 import { treeConstant } from "../../lib/target.mjs";
@@ -84,7 +87,7 @@ import { eventually, sameBytes, sameHeadersExceptDate } from "../../lib/assert.m
 import { clientFirestore } from "../../lib/firestore-client.mjs";
 import { finalBeatSettled, observeFinalBeacon } from "../../lib/reading-observation.mjs";
 import { nameOfAddress } from "../../lib/names.mjs";
-import { docFrame, elementPoint, frameGeometry, framePointToPage, setSelection } from "../../lib/frame.mjs";
+import { bodyHash, docFrame, elementPoint, frameGeometry, framePointToPage, setSelection } from "../../lib/frame.mjs";
 
 const target = currentTarget();
 after(() => (target ? closeAdmin(target) : undefined));
@@ -1044,6 +1047,37 @@ scenario("A18.7 how each part was read: a member scrolls a page in three parts t
   }
   const heads = await read.locator("table.engagement-table thead th").allTextContents();
   assert.ok(heads.includes("Clicks (mouse or pen)") && heads.includes("Taps (touch)"), `clicks and taps are columns of their own, each naming its input: ${JSON.stringify(heads)}`);
+
+  ctx.step("the owner chooses Show on the page, then Clicks, and scrolls to Colour: the burst is drawn over Colour alone, in the viewer's layer and never in the page");
+  const page = await docFrame(o.page);
+  precondition(page, "the owner's page is in its frame");
+  const untouched = await bodyHash(page);
+  await read.getByRole("button", { name: "Show on the page" }).click();
+  await read.waitFor({ state: "hidden", timeout: 15_000 });
+  const bar = o.page.getByRole("region", { name: "Reading map" });
+  await bar.waitFor({ state: "visible", timeout: SETTLE_MS });
+  await bar.getByRole("button", { name: "Clicks", exact: true }).click();
+  await page.evaluate(() => document.getElementById("colour").scrollIntoView({ block: "start" }));
+  const drawn = o.page.locator('.reading-map[data-layer="clicks"] .reading-map-cell');
+  await o.poll(async () => (await drawn.count()) > 0, { timeout: SETTLE_MS, interval: 250, what: "the Clicks layer drawn over Colour" });
+  const geom = await frameGeometry(o.page);
+  // Colour's part runs from its heading to Roof's, as the page lays it out now.
+  const band = await page.evaluate(() => ({ top: document.getElementById("colour").getBoundingClientRect().top, bottom: document.getElementById("roof").getBoundingClientRect().top }));
+  const top = framePointToPage(geom, { x: 0, y: band.top }).y;
+  const bottom = framePointToPage(geom, { x: 0, y: band.bottom }).y;
+  const cells = await drawn.evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return { section: Number(el.dataset.section), top: r.top, bottom: r.bottom }; }));
+  assert.deepEqual(
+    { sections: [...new Set(cells.map((c) => c.section))], inside: cells.every((c) => c.top >= top - 1 && c.bottom <= bottom + 1) },
+    { sections: [part("Colour").index], inside: true },
+    `every cell of the Clicks layer lies in Colour's part (${Math.round(top)}–${Math.round(bottom)} on the page): ${JSON.stringify(cells)}`,
+  );
+  assert.match(await bar.locator(".reading-map-line").innerText(), /^Colour: \d+ clicks?, 1 rage, /, "the bar says what Colour holds of clicks, in words");
+  assert.equal(await o.page.locator(".reading-map").getAttribute("aria-hidden"), "true", "the cells are for the eye: the bar's words say the same");
+  writeFileSync(join(ctx.ev.ensureDir(), "a18-7-map-clicks.png"), await o.page.screenshot());
+  assert.deepEqual(await bodyHash(page), untouched, "drawing the map wrote nothing into the page");
+  await o.page.keyboard.press("Escape");
+  await bar.waitFor({ state: "hidden", timeout: 15_000 });
+  assert.equal(await o.page.locator(".reading-map").count(), 0, "Escape takes the map away");
 });
 
 scenario("A18.8 how a finger read: a member on a phone taps three times fast in the second part, swipes sideways across it and pinches; each is counted under a finger's own name and none as a click, the reading is counted as a touch reader's, and the owner's get_engagement and Engagement view under Touch show them, with no mouse kind beside", { tiers: ["local", "prod"], timeoutMs: 480_000, inconclusiveOnPageStall: true }, async (ctx) => {

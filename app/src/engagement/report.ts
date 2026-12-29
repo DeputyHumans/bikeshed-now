@@ -209,7 +209,7 @@ export function devicesLine(devices: Record<Device, number>): string {
     .join(", ");
 }
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /**
  * Where each input's pointer could be heard at all, a line for each. Safari and

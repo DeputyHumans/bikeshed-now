@@ -110,6 +110,8 @@ import { putBackDoc } from "../github";
 import { ApiError } from "../api";
 import { signUpFor, useIntents } from "../viewer/intents";
 import { MakeTemplateDialog } from "../components/MakeTemplateDialog";
+import { ReadingMap } from "../components/ReadingMap";
+import { mapStays, type Layer } from "../engagement/map";
 import { DesignDialog } from "../components/DesignDialog";
 import { AgentsPanel } from "../components/AgentsPanel";
 import { SourceEditor } from "../components/SourceEditor";
@@ -253,6 +255,8 @@ export function DocViewer({
   const [folders, setFolders] = useState<FolderMeta[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [dialog, setDialog] = useState<Dialog>(null);
+  // The reading map an owner asked for from Engagement: drawn over the page, in our DOM (SPEC §17).
+  const [readingMap, setReadingMap] = useState<{ version: string; layer: Layer } | null>(null);
   // A file dropped onto the document, waiting in the upload dialog.
   const [droppedPick, setDroppedPick] = useState<Pick | null>(null);
   const currentLiveEpoch = doc.meta?.liveEpoch ?? doc.publicDoc?.liveEpoch ?? "initial";
@@ -776,6 +780,17 @@ export function DocViewer({
     slides: deck.slides,
     stageRef,
   });
+
+  // The map closes as soon as the page under it is not the one it was measured
+  // over: an edit, a draft, presenting or another version (SPEC §17).
+  const closeReadingMap = useCallback(() => setReadingMap(null), []);
+  const mapVersion = readingMap?.version ?? null;
+  const mapMayStay =
+    mapVersion !== null &&
+    mapStays({ reading: mode.kind === "reading", draft: mode.kind === "reading" && mode.draft, presenting, shownVersion: doc.currentVersion }, mapVersion);
+  useEffect(() => {
+    if (mapVersion !== null && !mapMayStay) setReadingMap(null);
+  }, [mapVersion, mapMayStay]);
 
   // An editor's browser captures the published head's thumbnails once, for
   // every member's workspace card and rail. Primitives only, because the
@@ -1701,6 +1716,16 @@ export function DocViewer({
                   : undefined
               }
             />
+            {readingMap && mapMayStay ? (
+              <ReadingMap
+                docId={docId}
+                version={readingMap.version}
+                frameDoc={frame.doc}
+                epoch={frame.epoch}
+                layer={readingMap.layer}
+                onClose={closeReadingMap}
+              />
+            ) : null}
             {suggesting ? (
               <SuggestPopover
                 position={suggesting.position}
@@ -1938,6 +1963,11 @@ export function DocViewer({
           isOwner={isOwner}
           githubRepo={repoOf(doc.meta?.sync, trail.folders)}
           emailLower={emailLower}
+          shownVersion={mode.kind === "reading" && !mode.draft ? doc.currentVersion : null}
+          onShowMap={(pick) => {
+            setDialog(null);
+            setReadingMap(pick);
+          }}
           onClose={() => setDialog(null)}
         />
       ) : null}

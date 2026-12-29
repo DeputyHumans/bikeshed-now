@@ -13,6 +13,7 @@ import { formatDay } from "../expiry";
 import { githubAvailability, pullUrl } from "../github";
 import { viaOf } from "../provenance";
 import { ViaBadge } from "./ViaBadge";
+import type { Layer } from "../engagement/map";
 import { EngagementPanel } from "./EngagementPanel";
 import type { DocMeta, ViewerStat } from "../types";
 
@@ -130,6 +131,8 @@ export function StatsPanel({
   isOwner = false,
   githubRepo,
   emailLower,
+  shownVersion,
+  onShowMap,
   onClose,
 }: {
   meta: DocMeta;
@@ -140,6 +143,9 @@ export function StatsPanel({
   /** The root's repository, when the viewer knows it (as Details gets it); a dropped draft links its pull request only then. */
   githubRepo?: string | null;
   emailLower?: string | null;
+  /** The version on screen, and how to draw the reading map over it (SPEC §17). */
+  shownVersion?: string | null;
+  onShowMap?: (pick: { version: string; layer: Layer }) => void;
   onClose: () => void;
 }) {
   const [viewers, setViewers] = useState<ViewerStat[]>([]);
@@ -221,7 +227,7 @@ export function StatsPanel({
         </div>
       ) : null}
       {view === "engagement" ? (
-        <EngagementPanel docId={meta.docId} onGo={onClose} />
+        <EngagementPanel docId={meta.docId} onGo={onClose} shownVersion={shownVersion} onShowMap={onShowMap} />
       ) : (
         <>
           <div className="stat-grid">

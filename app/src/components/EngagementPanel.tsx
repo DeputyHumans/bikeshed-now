@@ -6,6 +6,7 @@ import { Link } from "react-router-dom";
 import { Loading } from "./Spinner";
 import { Person } from "./Person";
 import { formatRelative, formatTimestamp } from "../firestore";
+import { layerForInput, type Layer } from "../engagement/map";
 import {
   coverageLines,
   devicesLine,
@@ -271,7 +272,19 @@ function frustrationTile(r: EngagementReport): { value: string; label: string } 
   return { value: `${clicks} · ${taps}`, label: "rage and dead clicks · taps" };
 }
 
-export function EngagementPanel({ docId, onGo }: { docId: string; onGo: () => void }) {
+export function EngagementPanel({
+  docId,
+  onGo,
+  shownVersion,
+  onShowMap,
+}: {
+  docId: string;
+  onGo: () => void;
+  /** The version on screen behind the dialog: the map is drawn over that one only. */
+  shownVersion?: string | null;
+  /** Closes the dialog and draws the map over the page, from the filter's input. */
+  onShowMap?: (pick: { version: string; layer: Layer }) => void;
+}) {
   const [version, setVersion] = useState<string | null>(null);
   const [input, setInput] = useState<InputFilter>("all");
   const [report, setReport] = useState<EngagementReport | null>(null);
@@ -344,6 +357,15 @@ export function EngagementPanel({ docId, onGo }: { docId: string; onGo: () => vo
           </button>
         ))}
       </div>
+      {onShowMap && r.measured ? (
+        r.version === shownVersion ? (
+          <button type="button" className="btn btn-sm engagement-show-map" onClick={() => onShowMap({ version: r.version, layer: layerForInput(r.input) })}>
+            Show on the page
+          </button>
+        ) : (
+          <p className="caption engagement-note">Open version {r.version} to see where its readers’ pointers were on the page.</p>
+        )
+      ) : null}
       {who ? (
         <p className="caption engagement-note">
           {who} only: {r.sessions} of the {r.coverage.byInput} {r.coverage.byInput === 1 ? "session" : "sessions"} told apart by what they read with. Links, video and the sessions below are every reader's.

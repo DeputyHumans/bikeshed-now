@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // The owner, and only the owner, sees how each part was read: sections, drop-off, clicks and every session (SPEC §4 "Engagement", ADR 0062).
 
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { EngagementReport, SessionRow } from "../engagement/report";
@@ -98,12 +98,17 @@ function Where() {
   return <p data-testid="where">{`${at.pathname}${at.hash}`}</p>;
 }
 
-async function open({ isOwner = true, onClose = () => {} }: { isOwner?: boolean; onClose?: () => void } = {}) {
+async function open({
+  isOwner = true,
+  onClose = () => {},
+  shownVersion,
+  onShowMap,
+}: { isOwner?: boolean; onClose?: () => void; shownVersion?: string | null; onShowMap?: (pick: { version: string; layer: string }) => void } = {}) {
   render(
     <ToastProvider>
       <MemoryRouter initialEntries={["/d/d"]}>
         <Routes>
-          <Route path="*" element={<><StatsPanel meta={META} canSeeDetail isOwner={isOwner} onClose={onClose} /><Where /></>} />
+          <Route path="*" element={<><StatsPanel meta={META} canSeeDetail isOwner={isOwner} onClose={onClose} shownVersion={shownVersion} onShowMap={onShowMap} /><Where /></>} />
         </Routes>
       </MemoryRouter>
     </ToastProvider>,
@@ -199,6 +204,31 @@ describe("the owner's view", () => {
     await act(async () => {});
     expect(fetchEngagement).toHaveBeenLastCalledWith("d", { version: null, sessions: true, input: "all" });
     expect(screen.queryByText(/readers only/)).toBeNull();
+  });
+
+  it("offers the map over the page for the version on screen, opening on the filter's input", async () => {
+    const onShowMap = vi.fn();
+    await open({ shownVersion: "v2", onShowMap });
+    await toEngagement();
+    fireEvent.click(screen.getByRole("button", { name: "Show on the page" }));
+    expect(onShowMap).toHaveBeenLastCalledWith({ version: "v2", layer: "mouseOver" });
+    fireEvent.click(screen.getByRole("button", { name: "Touch" }));
+    await act(async () => {});
+    fireEvent.click(screen.getByRole("button", { name: "Show on the page" }));
+    expect(onShowMap).toHaveBeenLastCalledWith({ version: "v2", layer: "taps" });
+  });
+
+  it("says to open a version that is not on screen to see its map, and offers no map where none can be drawn", async () => {
+    await open({ shownVersion: "v1", onShowMap: vi.fn() });
+    await toEngagement();
+    expect(screen.queryByRole("button", { name: "Show on the page" })).toBeNull();
+    expect(screen.getByText("Open version v2 to see where its readers’ pointers were on the page.")).toBeTruthy();
+    cleanup();
+    // No way to draw it (an editor's draft, say): nothing said of it at all.
+    await open({ shownVersion: null });
+    await toEngagement();
+    expect(screen.queryByRole("button", { name: "Show on the page" })).toBeNull();
+    expect(screen.queryByText(/to see where its readers/)).toBeNull();
   });
 
   it("says what no page could tell apart, under All alone", async () => {

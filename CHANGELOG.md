@@ -13,6 +13,7 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 ### Added
 
 - **How a document was read now tells a mouse from a finger.** A document's owner sees a mouse's clicks and a finger's taps apart, each with its own rage and dead counts, and for touch readers their swipes, sideways ones among them, pinches and long presses, and where their fingers moved. All · Mouse · Touch at the top of the Engagement view shows every reader, or only those who read with a mouse or pen, or by touch: how long they read each part, how far they got, and that input's own columns. `bikeshed engagement --input mouse` and `--input touch` do the same, and so does `get_engagement`'s `input`. Clicks counted before this, which mixed taps among clicks, are shown as clicks or taps and never as clicks; a reading that began before it counts for every reader but for neither input.
+- **See where readers' mice and fingers went, on the page itself.** Show on the page, in the Engagement view, draws one layer at a time over the document: where the mouse rested, where clicks landed, where taps landed, or where fingers moved, with a line saying what the part most in view holds. It draws over the version on screen only, and nothing is written into the document.
 
 ### Changed
 

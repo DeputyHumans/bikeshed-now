@@ -1032,3 +1032,58 @@
   .details-list dd { margin-bottom: var(--s-2); }
   .details-versions .activity-row > .details-how { flex-basis: 100%; order: 1; }
 }
+
+/* The reading map (SPEC §17): the viewer's own layer over the frame, never in
+   the document. One hue over a fixed scrim, so it reads the same on any page;
+   the cells take no pointer, so the page under them still scrolls and selects. */
+.reading-map {
+  position: absolute;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 2;
+}
+.reading-map-scrim {
+  position: absolute;
+  inset: 0;
+  background: var(--color-surface);
+  /* Enough to steady a dark page under the ramp, little enough to leave the
+     page's words showing through, so the owner can see where things are. */
+  opacity: 0.8;
+}
+.reading-map-cell {
+  position: absolute;
+  box-sizing: border-box;
+  /* A 1px clear edge on every side: two neighbours never read as one block. */
+  border: 1px solid transparent;
+  background: var(--color-accent);
+  background-clip: padding-box;
+  border-radius: var(--radius-sm);
+}
+.reading-map-bar {
+  position: absolute;
+  left: 50%;
+  bottom: var(--s-3);
+  transform: translateX(-50%);
+  z-index: 3;
+  width: min(560px, calc(100% - 2 * var(--s-3)));
+  max-height: 45%;
+  overflow: auto;
+  padding: var(--s-2) var(--s-3);
+  background: var(--color-bg);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
+}
+.reading-map-bar p { margin: var(--s-1) 0 0; }
+.reading-map-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+  flex-wrap: wrap;
+}
+.reading-map-head .pane-toggle { display: inline-flex; flex-wrap: wrap; }
+.reading-map-line { font-size: var(--fs-small); }
+@media (max-width: 600px) {
+  .reading-map-bar { bottom: var(--s-2); width: calc(100% - 2 * var(--s-2)); padding: var(--s-2); }
+}
