@@ -1,0 +1,16 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Kingpin's lane: a maple floor, a mint wall and ten pins. lane.js lets a ball be rolled at them.
+   Link _design/design.css before this file, and keep assets/ beside components/. The wall is the same mint by day and by night. */
+
+.lane { position: relative; overflow: hidden; aspect-ratio: 2400 / 1148; background: #7fcfae; touch-action: pan-y; cursor: pointer; user-select: none; -webkit-user-select: none; }
+.lane :is(img, canvas) { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 100%; pointer-events: none; }
+.lane canvas, .lane[data-live] .lane-pins { visibility: hidden; }
+.lane[data-live] canvas { visibility: visible; }
+@media (prefers-reduced-motion: reduce) { .lane { cursor: auto; } }
+@media print { .lane { print-color-adjust: exact; -webkit-print-color-adjust: exact; break-inside: avoid; } }
+/* Says what the picture does, and is the way in from the keyboard. Once it has been tried it is out of sight until it is reached. */
+.lane-button { position: absolute; z-index: 2; right: var(--spacing-md); bottom: var(--spacing-md); min-height: 44px; padding: 0 16px; border: 0; border-radius: var(--radius-md); background: #ffffff; color: #43101f; font: var(--type-label-md); cursor: pointer; }
+.lane[data-known] .lane-button:not(:focus-visible) { width: 1px; height: 1px; min-height: 0; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.lane-button:focus-visible { outline: 3px solid #43101f; outline-offset: -6px; }
+@media (max-width: 700px) { .lane { aspect-ratio: 1 / 1; } .lane :is(img, canvas) { object-position: 100% 100%; } }
+@media print { .lane-button { display: none; } }

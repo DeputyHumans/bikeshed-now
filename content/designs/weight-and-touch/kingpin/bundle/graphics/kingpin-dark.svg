@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Sample logo">
+  <!-- SPDX-License-Identifier: Apache-2.0
+     Kingpin's sample logo for a dark ground. -->
+  <path d="M3 2H45V46H3Z" fill="#8fdcc0"/>
+  <circle cx="24" cy="35.48" r="3.7" fill="#b3122c"/>
+  <circle cx="19" cy="26.82" r="3.7" fill="#0b2a20"/>
+  <circle cx="29" cy="26.82" r="3.7" fill="#0b2a20"/>
+  <circle cx="14" cy="18.16" r="3.7" fill="#0b2a20"/>
+  <circle cx="24" cy="18.16" r="3.7" fill="#0b2a20"/>
+  <circle cx="34" cy="18.16" r="3.7" fill="#0b2a20"/>
+  <circle cx="9" cy="9.5" r="3.7" fill="#0b2a20"/>
+  <circle cx="19" cy="9.5" r="3.7" fill="#0b2a20"/>
+  <circle cx="29" cy="9.5" r="3.7" fill="#0b2a20"/>
+  <circle cx="39" cy="9.5" r="3.7" fill="#0b2a20"/>
+</svg>

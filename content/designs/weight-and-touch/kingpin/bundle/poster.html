@@ -1,0 +1,122 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Kingpin's poster: how a bowling alley's papers are built in it. Every component here is a folder in components/. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kingpin, shown by Elm Street Lanes</title>
+<meta name="description" content="How a bowling alley's score sheets, league tables and party bookings are built in the Kingpin design system.">
+<link rel="stylesheet" href="_design/design.css">
+<link rel="stylesheet" href="components/lane/lane.css">
+<link rel="stylesheet" href="components/score-sheet/score-sheet.css">
+<link rel="stylesheet" href="components/league-table/league-table.css">
+<link rel="stylesheet" href="components/party-booking/party-booking.css">
+<link rel="stylesheet" href="assets/poster.css">
+<script src="components/lane/lane.js" defer></script>
+</head>
+<body>
+<main>
+<section class="cover" id="top">
+  <div class="cover-words">
+    <span class="cover-mark" aria-hidden="true"></span>
+    <p>For a bowling alley where somebody has to keep the score.</p>
+    <a class="button" href="#score">See a score sheet</a>
+  </div>
+  <h1>Kingpin</h1>
+  <div class="lane">
+    <img src="assets/floor.webp" alt="" width="2400" height="1148">
+    <span class="cover-shine" aria-hidden="true">Kingpin</span>
+    <img class="lane-pins" src="assets/pins.webp" alt="Ten bowling pins with red bands round their necks, standing on a varnished maple floor" width="2400" height="1148">
+    <button class="lane-button" type="button" hidden>Roll the ball</button>
+  </div>
+</section>
+
+<section class="part" id="score">
+  <div class="part-words">
+    <h2>Something to take home</h2>
+    <p>The screen over the lane forgets the game when the next one starts. This prints on one page, with every ball in it, and goes on a refrigerator.</p>
+    <p class="folder"><code>components/score-sheet</code> takes up to six bowlers.</p>
+  </div>
+  <article class="score-sheet">
+    <header class="score-sheet-head"><b>Elm Street Lanes</b> <span>Lane 7, Friday, March 12</span></header>
+    <h3 class="score-sheet-title">Marisol, 182</h3>
+    <p>A filled square is a strike and half of one is a spare. Each number under them is the score so far.</p>
+    <table>
+      <thead><tr><th scope="col">Bowler</th> <th scope="col">1</th> <th scope="col">2</th> <th scope="col">3</th> <th scope="col">4</th> <th scope="col">5</th> <th scope="col">6</th> <th scope="col">7</th> <th scope="col">8</th> <th scope="col">9</th> <th scope="col">10</th> <th scope="col">Total</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Marisol</th> <td><span><i>9</i><i class="spare">/</i></span> <b>20</b></td> <td><span><i class="strike">X</i></span> <b>39</b></td> <td><span><i>8</i><i>1</i></span> <b>48</b></td> <td><span><i class="strike">X</i></span> <b>75</b></td> <td><span><i class="strike">X</i></span> <b>95</b></td> <td><span><i>7</i><i class="spare">/</i></span> <b>114</b></td> <td><span><i>9</i><i>–</i></span> <b>123</b></td> <td><span><i class="strike">X</i></span> <b>143</b></td> <td><span><i>8</i><i class="spare">/</i></span> <b>162</b></td> <td><span><i>9</i><i class="spare">/</i><i class="strike">X</i></span> <b>182</b></td> <td class="score-sheet-total">182</td></tr>
+        <tr><th scope="row">Dev</th> <td><span><i>7</i><i>2</i></span> <b>9</b></td> <td><span><i>8</i><i class="spare">/</i></span> <b>25</b></td> <td><span><i>6</i><i>3</i></span> <b>34</b></td> <td><span><i class="strike">X</i></span> <b>53</b></td> <td><span><i>9</i><i>–</i></span> <b>62</b></td> <td><span><i>5</i><i>4</i></span> <b>71</b></td> <td><span><i>8</i><i class="spare">/</i></span> <b>88</b></td> <td><span><i>7</i><i>1</i></span> <b>96</b></td> <td><span><i class="strike">X</i></span> <b>116</b></td> <td><span><i>9</i><i class="spare">/</i><i>8</i></span> <b>134</b></td> <td class="score-sheet-total">134</td></tr>
+        <tr><th scope="row">Aunt Jo</th> <td><span><i>8</i><i>1</i></span> <b>9</b></td> <td><span><i>9</i><i class="spare">/</i></span> <b>28</b></td> <td><span><i>9</i><i>–</i></span> <b>37</b></td> <td><span><i>8</i><i class="spare">/</i></span> <b>57</b></td> <td><span><i class="strike">X</i></span> <b>76</b></td> <td><span><i>8</i><i>1</i></span> <b>85</b></td> <td><span><i>9</i><i class="spare">/</i></span> <b>102</b></td> <td><span><i>7</i><i>2</i></span> <b>111</b></td> <td><span><i>9</i><i>–</i></span> <b>120</b></td> <td><span><i>8</i><i>1</i></span> <b>129</b></td> <td class="score-sheet-total">129</td></tr>
+        <tr><th scope="row">Teddy <small>bumpers up</small></th> <td><span><i>3</i><i>4</i></span> <b>7</b></td> <td><span><i>–</i><i>6</i></span> <b>13</b></td> <td><span><i>5</i><i class="spare">/</i></span> <b>25</b></td> <td><span><i>2</i><i>3</i></span> <b>30</b></td> <td><span><i class="strike">X</i></span> <b>45</b></td> <td><span><i>4</i><i>1</i></span> <b>50</b></td> <td><span><i>6</i><i>–</i></span> <b>56</b></td> <td><span><i>3</i><i class="spare">/</i></span> <b>67</b></td> <td><span><i>1</i><i>4</i></span> <b>72</b></td> <td><span><i>5</i><i>3</i></span> <b>80</b></td> <td class="score-sheet-total">80</td></tr>
+      </tbody>
+    </table>
+    <p class="score-sheet-foot">Her best was 176, in October. Teddy got his first strike in the fifth, and we rang the bell.</p>
+  </article>
+</section>
+
+<section class="part tinted league" id="league">
+  <div class="part-words">
+    <h2>For the wall by the counter</h2>
+    <p>Everybody looks for their own team first, then for who is above it. The lane is as long as the season so far, so nobody is only fifth: they are fourteen points down the lane.</p>
+    <p class="folder"><code>components/league-table</code> takes four to twelve teams.</p>
+  </div>
+  <article class="league-table">
+    <header class="league-table-head"><b>Elm Street Lanes</b> <span>Week 9 of 14, March 9</span></header>
+    <h3 class="league-table-title">Tuesday Mixed League</h3>
+    <p>Four points a night: one for each of three games, and one for the most pins. The ball shows how far a team has come toward the 36 there were to win.</p>
+    <table>
+      <thead><tr><th scope="col">Team</th> <th scope="col">Last Tuesday</th> <th scope="col">Pins a game</th> <th scope="col">Points</th></tr></thead>
+      <tbody>
+        <tr style="--points: 26"><th scope="row"><span>1</span> Gutter Gang</th> <td>Won 4 to 0</td> <td>642</td> <td class="league-table-lane"><b>26</b></td></tr>
+        <tr style="--points: 22"><th scope="row"><span>2</span> Pin Money</th> <td>Won 3 to 1</td> <td>615</td> <td class="league-table-lane"><b>22</b></td></tr>
+        <tr style="--points: 19"><th scope="row"><span>3</span> Split Personalities</th> <td>Tied 2 to 2</td> <td>621</td> <td class="league-table-lane"><b>19</b></td></tr>
+        <tr style="--points: 17"><th scope="row"><span>4</span> The Retirees</th> <td>Tied 2 to 2</td> <td>574</td> <td class="league-table-lane"><b>17</b></td></tr>
+        <tr style="--points: 14"><th scope="row"><span>5</span> Second Shift</th> <td>Lost 1 to 3</td> <td>568</td> <td class="league-table-lane"><b>14</b></td></tr>
+        <tr style="--points: 10"><th scope="row"><span>6</span> Bakery Boys</th> <td>Lost 0 to 4</td> <td>531</td> <td class="league-table-lane"><b>10</b></td></tr>
+      </tbody>
+    </table>
+    <p class="league-table-foot">Next Tuesday, March 16, 7 pm: Gutter Gang and Pin Money on lanes 3 and 4. The kitchen closes at eight.</p>
+  </article>
+</section>
+
+<section class="part party" id="party">
+  <div class="part-words">
+    <h2>The week before a birthday</h2>
+    <p>A parent wants to know three things: when, how much, and what to bring. Shoes come first, because they are what goes wrong.</p>
+    <p class="folder"><code>components/party-booking</code> takes one party and its bill.</p>
+  </div>
+  <article class="party-booking">
+    <header>
+      <span class="party-booking-mark" aria-hidden="true"></span>
+      <h3>Ruben is seven</h3>
+      <p>Saturday, March 13, 2 to 4 pm, lanes 5 and 6</p>
+    </header>
+    <div class="party-booking-body">
+      <section>
+        <h4>Shoes, by size</h4>
+        <ul><li><b>2</b> <span>size 12</span></li> <li><b>4</b> <span>size 13</span></li> <li><b>3</b> <span>size 1</span></li> <li><b>2</b> <span>size 2</span></li></ul>
+        <p>Eleven pairs, waiting on the rack by lane 5. Send socks. If somebody’s feet have grown, we have more.</p>
+        <h4>On the day</h4>
+        <p>Bumpers up on both lanes. Pizza at three. The cake goes in our fridge if you bring it by two, and we have a knife but no candles.</p>
+      </section>
+      <dl>
+        <div><dt>2 lanes, 2 hours, at $38 an hour</dt> <dd>$152</dd></div>
+        <div><dt>11 pairs of shoes at $4</dt> <dd>$44</dd></div>
+        <div><dt>3 pizzas at $16</dt> <dd>$48</dd></div>
+        <div><dt>Total</dt> <dd>$244</dd></div>
+        <div><dt>Paid on February 20</dt> <dd>−$60</dd></div>
+        <div><dt>To pay on the day</dt> <dd>$184</dd></div>
+      </dl>
+    </div>
+    <p class="party-booking-foot">If more come, tell us by Friday and we will find the shoes. Elm Street Lanes, 555-0182.</p>
+  </article>
+</section>
+
+<footer class="foot">
+  <p>The pins at the top are <code>components/lane</code>. Roll the ball with a press, a flick or the space bar, and they fall by their own weight; on paper they stand. Keep <code>assets/</code> and <code>logo/</code> beside the folders you copy.</p>
+  <p>Elm Street Lanes, its bowlers, its teams and its scores are made up for this page.</p>
+</footer>
+</main>
+</body>
+</html>

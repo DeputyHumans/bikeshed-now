@@ -1,0 +1,30 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Kingpin's party booking: whose day it is, the shoes that are waiting, and what it comes to.
+   Link _design/design.css before this file, and keep logo/ beside components/ if the mark is your own. */
+
+.party-booking { container: party-booking / inline-size; box-sizing: border-box; max-width: 760px; overflow: hidden; border-radius: var(--radius-md); background: var(--surface-raised, var(--color-surface)); color: var(--color-on-surface); box-shadow: var(--shadow-2); font: var(--type-body-md); }
+.party-booking :is(h3, h4, p, ul, dl, dd) { margin: 0; padding: 0; }
+.party-booking header { position: relative; padding: var(--spacing-lg) var(--spacing-xl); background: var(--color-band); color: var(--color-on-band); print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.party-booking-mark { position: absolute; top: var(--spacing-lg); right: var(--spacing-xl); width: 64px; height: 64px; background: var(--logo-on-primary) center / contain no-repeat; }
+.party-booking h3 { max-width: calc(100% - 80px); font: var(--type-display-lg); letter-spacing: var(--tracking-display-lg); }
+.party-booking header p { margin-top: var(--spacing-xs); font: var(--type-title-lg); }
+.party-booking-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--spacing-xl); padding: var(--spacing-lg) var(--spacing-xl) 0; }
+.party-booking h4 { font: var(--type-headline-md); letter-spacing: var(--tracking-headline-md); }
+.party-booking h4:not(:first-child) { margin-top: var(--spacing-lg); }
+.party-booking section p { margin-top: var(--spacing-sm); text-wrap: pretty; }
+.party-booking ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(62px, 1fr)); gap: 6px; margin-top: var(--spacing-sm); list-style: none; }
+.party-booking li { display: grid; justify-items: center; padding: 6px 4px 8px; border-radius: var(--radius-sm); background: var(--color-surface-variant); color: var(--color-on-surface-variant); font: var(--type-body-sm); print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.party-booking li b { color: var(--color-on-surface); font: var(--type-headline-lg); }
+.party-booking dl div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--spacing-md); padding: 7px 0; border-bottom: 1px solid color-mix(in srgb, var(--color-outline) 45%, transparent); }
+.party-booking dd { font-variant-numeric: tabular-nums; }
+.party-booking dl div:nth-last-child(3) { font-weight: 700; }
+.party-booking dl div:last-child { align-items: baseline; padding-top: 12px; border: 0; border-top: var(--rule-weight) var(--rule-style) var(--color-on-surface); font: var(--type-headline-md); }
+.party-booking-foot { padding: var(--spacing-lg) var(--spacing-xl) var(--spacing-xl) !important; text-wrap: pretty; }
+@media screen { @container party-booking (max-width: 580px) {
+  .party-booking-body { grid-template-columns: minmax(0, 1fr); gap: var(--spacing-lg); }
+  .party-booking header, .party-booking-body { padding-inline: var(--spacing-md); }
+  .party-booking-mark { right: var(--spacing-md); width: 48px; height: 48px; }
+  .party-booking h3 { max-width: calc(100% - 60px); font: var(--type-display-md); }
+  .party-booking-foot { padding: var(--spacing-md) var(--spacing-md) var(--spacing-lg) !important; }
+} }
+@media print { .party-booking { max-width: none; background: none; box-shadow: none; } .party-booking-body, .party-booking-foot { padding-inline: 0 !important; } .party-booking dl { break-inside: avoid; } }

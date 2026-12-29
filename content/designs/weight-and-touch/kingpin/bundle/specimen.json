@@ -1,0 +1,26 @@
+{
+  "$comment": "SPDX-License-Identifier: Apache-2.0",
+  "business": "Elm Street Lanes",
+  "tagline": "Twelve lanes, a snack bar, and a bell for a strike.",
+  "headline": "Marisol bowled 182 and beat her October",
+  "paragraph": "She left the ten pin standing twice and picked it up both times. Dev was behind from the first frame and has not mentioned it since. Teddy got his first strike, off both bumpers, and it counts.",
+  "quote": "If the bumpers are up, it is still a strike.",
+  "figure": "182",
+  "figureLabel": "Marisol, Friday, lane 7",
+  "cta": "Book a lane",
+  "items": [
+    {
+      "label": "2 lanes for 2 hours at $38 an hour",
+      "amount": "$152"
+    },
+    {
+      "label": "11 pairs of shoes at $4",
+      "amount": "$44"
+    },
+    {
+      "label": "3 pizzas at $16",
+      "amount": "$48"
+    }
+  ],
+  "total": "$244"
+}

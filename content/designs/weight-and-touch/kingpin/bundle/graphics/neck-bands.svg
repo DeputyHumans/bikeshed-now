@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 24" width="300" height="24">
+  <!-- SPDX-License-Identifier: Apache-2.0
+     Kingpin's ornament: the two red bands round a pin's neck, set under a title. -->
+  <path d="M2 5Q150 10 298 5M2 16Q150 21 298 16" fill="none" stroke="#c4142f" stroke-width="5"/>
+</svg>

@@ -1,0 +1,23 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Kingpin's lane on a page of its own: copy the div, with lane.css and lane.js. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The lane</title>
+<link rel="stylesheet" href="../../_design/design.css">
+<link rel="stylesheet" href="lane.css">
+<script src="lane.js" defer></script>
+<style>
+  body { margin: 0; background: var(--color-surface); color: var(--color-on-surface); font: var(--type-body-md); }
+</style>
+</head>
+<body>
+<div class="lane">
+  <img src="../../assets/floor.webp" alt="" width="2400" height="1148">
+  <img class="lane-pins" src="../../assets/pins.webp" alt="Ten bowling pins with red bands round their necks, standing on a varnished maple floor" width="2400" height="1148">
+  <button class="lane-button" type="button" hidden>Roll the ball</button>
+</div>
+</body>
+</html>

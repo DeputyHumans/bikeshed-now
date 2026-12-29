@@ -1,0 +1,39 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Kingpin's league table: each team's points are a ball on its way down a lane, which is as long as the points there were to win.
+   Link _design/design.css before this file. Set --most on the article, and --points on each row. */
+
+.league-table { --most: 36; container: league-table / inline-size; box-sizing: border-box; max-width: 860px; padding: var(--spacing-xl); border-radius: var(--radius-md); background: var(--surface-raised, var(--color-surface)); color: var(--color-on-surface); box-shadow: var(--shadow-2); font: var(--type-body-md); }
+.league-table :is(h3, p) { margin: 0; }
+.league-table-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px var(--spacing-md); font: var(--type-body-sm); }
+.league-table-head b { font: var(--type-title-sm); }
+.league-table-title { margin-top: var(--spacing-md) !important; font: var(--type-display-md); letter-spacing: var(--tracking-display-md); }
+.league-table-title::after { content: ""; display: block; width: min(220px, 100%); height: 18px; margin-top: 10px; background: var(--ornament, none) 0 50% / contain no-repeat; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.league-table-title + p { max-width: 36em; margin-top: var(--spacing-sm); text-wrap: pretty; }
+.league-table table { width: 100%; margin-top: var(--spacing-lg); border-collapse: collapse; }
+.league-table thead th { padding: 0 var(--spacing-md) 8px 0; border-bottom: var(--rule-weight) var(--rule-style) var(--color-on-surface); font: var(--type-label-md); text-align: left; vertical-align: bottom; }
+.league-table :is(td, tbody th) { padding: 10px var(--spacing-md) 10px 0; border-bottom: 1px solid color-mix(in srgb, var(--color-outline) 45%, transparent); text-align: left; vertical-align: middle; }
+.league-table tbody th { font: var(--type-title-md); }
+.league-table tbody th span { display: inline-block; width: 1.3em; color: var(--color-primary); font: var(--type-headline-md); line-height: 0.8; }
+.league-table :is(thead th, tbody td):nth-child(3) { text-align: right; }
+.league-table :is(thead th, tbody td):nth-child(4) { width: 38%; padding: 0 0 0 var(--spacing-sm); }
+.league-table thead th:last-child { padding-bottom: 8px !important; }
+.league-table td { font-variant-numeric: tabular-nums; }
+/* The lane is maple and the ball is resin, by day and by night */
+.league-table-lane { position: relative; }
+.league-table-lane::before { content: ""; display: block; height: 28px; border-radius: 2px; background: linear-gradient(rgb(60 25 5 / 0.35), transparent 22% 80%, rgb(60 25 5 / 0.3)), repeating-linear-gradient(#dca765 0 4px, #cf9552 4px 7px, #e3b173 7px 9px); print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.league-table-lane b { --size: 38px; position: absolute; top: 50%; left: calc(var(--spacing-sm) + (100% - var(--spacing-sm) - var(--size)) * var(--points) / var(--most)); display: grid; place-items: center; width: var(--size); height: var(--size); margin-top: calc(var(--size) / -2); border-radius: 50%; background: radial-gradient(circle at 34% 26%, #e8909f 0, #9c1c3a 22%, #730f2c 58%, #42081a 100%); color: #ffffff; box-shadow: 0 3px 4px rgb(40 16 4 / 0.45); font: var(--type-title-md); line-height: 1; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.league-table-foot { margin-top: var(--spacing-md) !important; text-wrap: pretty; }
+/* Narrow: the lane goes under the team it belongs to */
+@media screen { @container league-table (max-width: 620px) {
+  .league-table :is(table, tbody) { display: block; }
+  .league-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .league-table tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--spacing-md); padding: 12px 0 14px; border-bottom: 1px solid color-mix(in srgb, var(--color-outline) 45%, transparent); }
+  .league-table :is(td, tbody th) { padding: 0; border: 0; }
+  .league-table tbody th { grid-column: 1 / -1; }
+  .league-table :is(thead th, tbody td):nth-child(3) { text-align: right; }
+  .league-table td:nth-child(3)::after { content: " pins a game"; }
+  .league-table tbody td:nth-child(4) { grid-column: 1 / -1; width: auto; margin-top: 12px; padding: 0; }
+  .league-table-lane b { left: calc((100% - var(--size)) * var(--points) / var(--most)); }
+} }
+@media (max-width: 640px) { .league-table { padding: var(--spacing-lg) var(--spacing-md); } }
+@media print { .league-table { max-width: none; padding: 0; background: none; box-shadow: none; } .league-table tr { break-inside: avoid; } .league-table-lane b { box-shadow: none; } }

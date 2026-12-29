@@ -1,0 +1,46 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Kingpin's party booking on a page of its own: copy the article, with party-booking.css. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Party booking</title>
+<link rel="stylesheet" href="../../_design/design.css">
+<link rel="stylesheet" href="party-booking.css">
+<style>
+  body { box-sizing: border-box; margin: 0; padding: 32px; background: var(--color-surface); color: var(--color-on-surface); font: var(--type-body-md); }
+  h1, h2, h3 { text-wrap: balance; }
+  p { text-wrap: pretty; }
+  @media (max-width: 480px) { body { padding: 16px; } }
+  @media print { body { padding: 0; background: none; } }
+</style>
+</head>
+<body>
+<article class="party-booking">
+  <header>
+    <span class="party-booking-mark" aria-hidden="true"></span>
+    <h3>Ruben is seven</h3>
+    <p>Saturday, March 13, 2 to 4 pm, lanes 5 and 6</p>
+  </header>
+  <div class="party-booking-body">
+    <section>
+      <h4>Shoes, by size</h4>
+      <ul><li><b>2</b> <span>size 12</span></li> <li><b>4</b> <span>size 13</span></li> <li><b>3</b> <span>size 1</span></li> <li><b>2</b> <span>size 2</span></li></ul>
+      <p>Eleven pairs, waiting on the rack by lane 5. Send socks. If somebody’s feet have grown, we have more.</p>
+      <h4>On the day</h4>
+      <p>Bumpers up on both lanes. Pizza at three. The cake goes in our fridge if you bring it by two, and we have a knife but no candles.</p>
+    </section>
+    <dl>
+      <div><dt>2 lanes, 2 hours, at $38 an hour</dt> <dd>$152</dd></div>
+      <div><dt>11 pairs of shoes at $4</dt> <dd>$44</dd></div>
+      <div><dt>3 pizzas at $16</dt> <dd>$48</dd></div>
+      <div><dt>Total</dt> <dd>$244</dd></div>
+      <div><dt>Paid on February 20</dt> <dd>−$60</dd></div>
+      <div><dt>To pay on the day</dt> <dd>$184</dd></div>
+    </dl>
+  </div>
+  <p class="party-booking-foot">If more come, tell us by Friday and we will find the shoes. Elm Street Lanes, 555-0182.</p>
+</article>
+</body>
+</html>

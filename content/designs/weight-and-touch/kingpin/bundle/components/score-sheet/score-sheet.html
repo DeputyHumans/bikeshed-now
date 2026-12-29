@@ -1,0 +1,36 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Kingpin's score sheet on a page of its own: copy the article, with score-sheet.css. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Score sheet</title>
+<link rel="stylesheet" href="../../_design/design.css">
+<link rel="stylesheet" href="score-sheet.css">
+<style>
+  body { box-sizing: border-box; margin: 0; padding: 32px; background: var(--color-surface); color: var(--color-on-surface); font: var(--type-body-md); }
+  h1, h2, h3 { text-wrap: balance; }
+  p { text-wrap: pretty; }
+  @media (max-width: 480px) { body { padding: 16px; } }
+  @media print { body { padding: 0; background: none; } }
+</style>
+</head>
+<body>
+<article class="score-sheet">
+  <header class="score-sheet-head"><b>Elm Street Lanes</b> <span>Lane 7, Friday, March 12</span></header>
+  <h3 class="score-sheet-title">Marisol, 182</h3>
+  <p>A filled square is a strike and half of one is a spare. Each number under them is the score so far.</p>
+  <table>
+    <thead><tr><th scope="col">Bowler</th> <th scope="col">1</th> <th scope="col">2</th> <th scope="col">3</th> <th scope="col">4</th> <th scope="col">5</th> <th scope="col">6</th> <th scope="col">7</th> <th scope="col">8</th> <th scope="col">9</th> <th scope="col">10</th> <th scope="col">Total</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Marisol</th> <td><span><i>9</i><i class="spare">/</i></span> <b>20</b></td> <td><span><i class="strike">X</i></span> <b>39</b></td> <td><span><i>8</i><i>1</i></span> <b>48</b></td> <td><span><i class="strike">X</i></span> <b>75</b></td> <td><span><i class="strike">X</i></span> <b>95</b></td> <td><span><i>7</i><i class="spare">/</i></span> <b>114</b></td> <td><span><i>9</i><i>–</i></span> <b>123</b></td> <td><span><i class="strike">X</i></span> <b>143</b></td> <td><span><i>8</i><i class="spare">/</i></span> <b>162</b></td> <td><span><i>9</i><i class="spare">/</i><i class="strike">X</i></span> <b>182</b></td> <td class="score-sheet-total">182</td></tr>
+      <tr><th scope="row">Dev</th> <td><span><i>7</i><i>2</i></span> <b>9</b></td> <td><span><i>8</i><i class="spare">/</i></span> <b>25</b></td> <td><span><i>6</i><i>3</i></span> <b>34</b></td> <td><span><i class="strike">X</i></span> <b>53</b></td> <td><span><i>9</i><i>–</i></span> <b>62</b></td> <td><span><i>5</i><i>4</i></span> <b>71</b></td> <td><span><i>8</i><i class="spare">/</i></span> <b>88</b></td> <td><span><i>7</i><i>1</i></span> <b>96</b></td> <td><span><i class="strike">X</i></span> <b>116</b></td> <td><span><i>9</i><i class="spare">/</i><i>8</i></span> <b>134</b></td> <td class="score-sheet-total">134</td></tr>
+      <tr><th scope="row">Aunt Jo</th> <td><span><i>8</i><i>1</i></span> <b>9</b></td> <td><span><i>9</i><i class="spare">/</i></span> <b>28</b></td> <td><span><i>9</i><i>–</i></span> <b>37</b></td> <td><span><i>8</i><i class="spare">/</i></span> <b>57</b></td> <td><span><i class="strike">X</i></span> <b>76</b></td> <td><span><i>8</i><i>1</i></span> <b>85</b></td> <td><span><i>9</i><i class="spare">/</i></span> <b>102</b></td> <td><span><i>7</i><i>2</i></span> <b>111</b></td> <td><span><i>9</i><i>–</i></span> <b>120</b></td> <td><span><i>8</i><i>1</i></span> <b>129</b></td> <td class="score-sheet-total">129</td></tr>
+      <tr><th scope="row">Teddy <small>bumpers up</small></th> <td><span><i>3</i><i>4</i></span> <b>7</b></td> <td><span><i>–</i><i>6</i></span> <b>13</b></td> <td><span><i>5</i><i class="spare">/</i></span> <b>25</b></td> <td><span><i>2</i><i>3</i></span> <b>30</b></td> <td><span><i class="strike">X</i></span> <b>45</b></td> <td><span><i>4</i><i>1</i></span> <b>50</b></td> <td><span><i>6</i><i>–</i></span> <b>56</b></td> <td><span><i>3</i><i class="spare">/</i></span> <b>67</b></td> <td><span><i>1</i><i>4</i></span> <b>72</b></td> <td><span><i>5</i><i>3</i></span> <b>80</b></td> <td class="score-sheet-total">80</td></tr>
+    </tbody>
+  </table>
+  <p class="score-sheet-foot">Her best was 176, in October. Teddy got his first strike in the fifth, and we rang the bell.</p>
+</article>
+</body>
+</html>

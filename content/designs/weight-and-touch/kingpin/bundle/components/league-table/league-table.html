@@ -1,0 +1,38 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Kingpin's league table on a page of its own: copy the article, with league-table.css. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>League table</title>
+<link rel="stylesheet" href="../../_design/design.css">
+<link rel="stylesheet" href="league-table.css">
+<style>
+  body { box-sizing: border-box; margin: 0; padding: 32px; background: var(--color-surface); color: var(--color-on-surface); font: var(--type-body-md); }
+  h1, h2, h3 { text-wrap: balance; }
+  p { text-wrap: pretty; }
+  @media (max-width: 480px) { body { padding: 16px; } }
+  @media print { body { padding: 0; background: none; } }
+</style>
+</head>
+<body>
+<article class="league-table">
+  <header class="league-table-head"><b>Elm Street Lanes</b> <span>Week 9 of 14, March 9</span></header>
+  <h3 class="league-table-title">Tuesday Mixed League</h3>
+  <p>Four points a night: one for each of three games, and one for the most pins. The ball shows how far a team has come toward the 36 there were to win.</p>
+  <table>
+    <thead><tr><th scope="col">Team</th> <th scope="col">Last Tuesday</th> <th scope="col">Pins a game</th> <th scope="col">Points</th></tr></thead>
+    <tbody>
+      <tr style="--points: 26"><th scope="row"><span>1</span> Gutter Gang</th> <td>Won 4 to 0</td> <td>642</td> <td class="league-table-lane"><b>26</b></td></tr>
+      <tr style="--points: 22"><th scope="row"><span>2</span> Pin Money</th> <td>Won 3 to 1</td> <td>615</td> <td class="league-table-lane"><b>22</b></td></tr>
+      <tr style="--points: 19"><th scope="row"><span>3</span> Split Personalities</th> <td>Tied 2 to 2</td> <td>621</td> <td class="league-table-lane"><b>19</b></td></tr>
+      <tr style="--points: 17"><th scope="row"><span>4</span> The Retirees</th> <td>Tied 2 to 2</td> <td>574</td> <td class="league-table-lane"><b>17</b></td></tr>
+      <tr style="--points: 14"><th scope="row"><span>5</span> Second Shift</th> <td>Lost 1 to 3</td> <td>568</td> <td class="league-table-lane"><b>14</b></td></tr>
+      <tr style="--points: 10"><th scope="row"><span>6</span> Bakery Boys</th> <td>Lost 0 to 4</td> <td>531</td> <td class="league-table-lane"><b>10</b></td></tr>
+    </tbody>
+  </table>
+  <p class="league-table-foot">Next Tuesday, March 16, 7 pm: Gutter Gang and Pin Money on lanes 3 and 4. The kitchen closes at eight.</p>
+</article>
+</body>
+</html>

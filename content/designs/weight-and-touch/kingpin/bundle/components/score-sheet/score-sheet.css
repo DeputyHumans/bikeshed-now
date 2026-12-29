@@ -1,0 +1,47 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Kingpin's score sheet: ten frames for each bowler, a strike filled in and a spare half filled, with the running score below.
+   Link _design/design.css before this file. */
+
+.score-sheet { container: score-sheet / inline-size; box-sizing: border-box; max-width: 1000px; padding: var(--spacing-xl); border-radius: var(--radius-md); background: var(--surface-raised, var(--color-surface)); color: var(--color-on-surface); box-shadow: var(--shadow-2); font: var(--type-body-md); }
+.score-sheet :is(h3, p) { margin: 0; }
+.score-sheet-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px var(--spacing-md); font: var(--type-body-sm); }
+.score-sheet-head b { font: var(--type-title-sm); }
+.score-sheet-title { margin-top: var(--spacing-md) !important; font: var(--type-display-md); letter-spacing: var(--tracking-display-md); }
+.score-sheet-title + p { max-width: 34em; margin-top: var(--spacing-xs); text-wrap: pretty; }
+.score-sheet table { width: 100%; margin-top: var(--spacing-lg); border-collapse: collapse; table-layout: fixed; }
+.score-sheet thead th { padding: 0 0 6px; color: var(--color-on-surface-variant); font: var(--type-label-md); text-align: center; }
+.score-sheet th:first-child { width: 14%; text-align: left; }
+.score-sheet thead th:nth-last-child(2) { width: 10%; }
+.score-sheet thead th:last-child { width: 9%; text-align: right; }
+.score-sheet tbody th { padding-right: 8px; border-top: 1px solid var(--color-outline); font: var(--type-title-md); }
+.score-sheet small { display: block; color: var(--color-on-surface-variant); font: var(--type-body-sm); }
+.score-sheet td { padding: 0; border: 1px solid var(--color-outline); vertical-align: top; }
+/* The two balls of a frame sit in its top right corner, as they do on the paper everybody learned on */
+.score-sheet td span { display: flex; justify-content: flex-end; }
+.score-sheet td i { box-sizing: border-box; display: grid; place-items: center; flex: 0 0 auto; width: min(26px, 33.33%); height: 28px; border: solid var(--color-outline); border-width: 0 0 1px 1px; font: var(--type-title-sm); }
+.score-sheet td i:first-child:not(:last-child) { border-color: transparent; }
+.score-sheet td .strike { border-color: var(--color-primary) !important; background: var(--color-primary); color: var(--color-on-primary); }
+.score-sheet td .spare { background: linear-gradient(to bottom right, transparent calc(50% - 0.5px), var(--color-primary) 50%); color: transparent; }
+.score-sheet td b { display: block; padding: 6px 4px 8px; font: var(--type-headline-md); letter-spacing: 0; text-align: center; }
+.score-sheet .score-sheet-total { border-width: 1px 0 1px; padding-right: 0; font: var(--type-display-sm); text-align: right; vertical-align: middle; }
+.score-sheet-foot { margin-top: var(--spacing-md) !important; text-wrap: pretty; }
+.score-sheet :is(.strike, .spare) { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+/* Narrow: a bowler is a block of their own, five frames over five */
+@media screen { @container score-sheet (max-width: 700px) {
+  .score-sheet :is(table, tbody) { display: block; }
+  .score-sheet thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .score-sheet tbody tr { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); padding-bottom: var(--spacing-lg); }
+  .score-sheet tbody th:first-child { grid-column: 1 / 8; grid-row: 1; width: auto; padding: var(--spacing-md) 0 8px; }
+  .score-sheet small { display: inline; margin-left: 6px; }
+  .score-sheet .score-sheet-total { grid-column: 8 / 11; grid-row: 1; align-self: end; padding-bottom: 4px; border: 0; }
+  .score-sheet tbody th { border: 0; }
+  .score-sheet tbody tr { border-top: 1px solid var(--color-outline); }
+  .score-sheet td { grid-column: span 2; margin: 0 -1px -1px 0; }
+} }
+@media (max-width: 640px) { .score-sheet { padding: var(--spacing-lg) var(--spacing-md); } }
+@media print {
+  .score-sheet { max-width: none; padding: 0; background: none; box-shadow: none; }
+  .score-sheet tr { break-inside: avoid; }
+  .score-sheet td i { width: 20px; height: 22px; }
+  .score-sheet .score-sheet-total { font: var(--type-headline-lg); }
+}

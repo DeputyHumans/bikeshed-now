@@ -1,0 +1,87 @@
+/* SPDX-License-Identifier: Apache-2.0
+   The layout of Kingpin's poster and nothing else: its cover, its parts and its foot. The components have stylesheets of
+   their own in components/. */
+
+html { scroll-behavior: smooth; }
+body { margin: 0; overflow-x: clip; background: var(--color-surface); color: var(--color-on-surface); font: var(--type-body-md); -webkit-text-size-adjust: 100%; }
+h1, h2, h3 { margin: 0; text-wrap: balance; }
+p { margin: 0; text-wrap: pretty; }
+code { font: inherit; font-weight: 700; overflow-wrap: anywhere; }
+:focus-visible { outline: 3px solid var(--color-primary); outline-offset: 3px; }
+
+.button { display: inline-flex; align-items: center; flex: none; box-sizing: border-box; min-height: 48px; padding: 0 22px; border-radius: var(--radius-md); background: #6a0f2b; color: #ffffff; font: var(--type-label-lg); text-decoration: none; }
+.button:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+
+/* The cover: the name stands on the floor and the ten pins stand beside it. It is daylight here by night too. */
+.cover { position: relative; isolation: isolate; height: 47.83vw; overflow: hidden; background: #7fcfae; color: #43101f; }
+.cover h1, .cover-shine { left: 4.3vw; font: var(--type-display-lg); font-size: 20.9vw; line-height: 0.72; letter-spacing: 0.012em; text-transform: uppercase; white-space: nowrap; pointer-events: none; }
+.cover h1 { position: absolute; z-index: 1; top: 18.6vw; color: #4a0f24; }
+/* The name again, upside down in the varnish and under the pins */
+.cover-shine { position: absolute; top: 33.8vw; color: #4a0f24; opacity: 0.2; filter: blur(1px); transform: scaleY(-1); mask: linear-gradient(transparent 15%, #000); }
+.cover-words { position: absolute; z-index: 2; top: 3.1vw; left: 4.4vw; right: 4.4vw; display: flex; align-items: center; gap: 16px; }
+.cover-words p { margin-right: auto; font: var(--type-title-lg); }
+.cover-mark { width: 48px; height: 48px; flex: none; background: url("../graphics/kingpin-on-primary.svg") center / contain no-repeat; }
+.cover .lane { position: absolute; z-index: 0; inset: 0; aspect-ratio: auto; }
+.cover :focus-visible { outline-color: #43101f; }
+
+/* A part: a sheet, and the words for it beside it */
+.part { box-sizing: border-box; padding: clamp(64px, 8vw, 112px) max(24px, calc(50% - 560px)); }
+.part.tinted { background: var(--color-surface-variant); }
+.part h2 { font: var(--type-display-md); letter-spacing: var(--tracking-display-md); }
+.part-words { max-width: 560px; }
+.part-words > p { margin-top: var(--spacing-md); }
+.folder { padding-top: 14px; border-top: 1px solid var(--color-outline); font: var(--type-body-sm); }
+#score { display: grid; gap: var(--spacing-xl); }
+#score .part-words { order: 1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 520px); max-width: none; }
+#score .part-words h2 { grid-row: span 2; }
+#score .part-words p:first-of-type { margin-top: 6px; }
+#score .score-sheet { max-width: none; }
+.league { display: grid; grid-template-columns: minmax(0, 320px) minmax(0, 740px); justify-content: space-between; align-items: start; }
+.party { display: grid; grid-template-columns: minmax(0, 720px) minmax(0, 330px); justify-content: space-between; align-items: end; }
+.party .part-words { order: 1; }
+.foot { box-sizing: border-box; display: grid; grid-template-columns: minmax(0, 620px) minmax(0, 330px); justify-content: space-between; gap: 24px; padding: 44px max(24px, calc(50% - 560px)) 56px; background: #43101f; color: #ffffff; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.foot p:last-child { font: var(--type-body-sm); }
+
+@media (max-width: 1099px) {
+  .league, .party { grid-template-columns: minmax(0, 1fr); gap: var(--spacing-xl); }
+  #score .part-words { order: 0; }
+  .party .part-words { order: 0; }
+}
+@media screen and (min-width: 701px) and (max-width: 1000px) { .cover-words { gap: 12px; } .cover-words p { font: var(--type-title-md); } .cover-mark { width: 36px; height: 36px; } .cover .button { min-height: 44px; padding-inline: 14px; font: var(--type-label-md); } }
+@media screen and (max-width: 700px) {
+  .cover { display: flex; flex-direction: column; height: auto; }
+  .cover h1 { position: relative; order: 1; top: auto; left: auto; margin: 28px 24px 0; font-size: min(36vw, 230px); line-height: 0.76; }
+  .cover-words { position: relative; order: 2; top: auto; left: auto; right: auto; flex-wrap: wrap; margin: 22px 24px 0; }
+  .cover-words p { flex: 1 1 calc(100% - 64px); min-width: 0; }
+  .cover-shine { display: none; }
+  .cover .lane { position: relative; order: 3; inset: auto; height: min(96vw, 420px); margin-top: -40px; }
+}
+@media (max-width: 700px) { #score .part-words { display: block; } #score .part-words p:first-of-type { margin-top: var(--spacing-md); } .foot { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 480px) { .part, .foot { padding-inline: 16px; } .cover h1, .cover-words { margin-inline: 16px; } .part h2 { font: var(--type-display-sm); letter-spacing: var(--tracking-display-sm); } }
+@media (prefers-color-scheme: dark) { .cover .lane, .cover { filter: brightness(0.94); } .cover .lane { filter: none; } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+@media print {
+  body { overflow: visible; background: none; }
+  .cover { height: 47.83vw; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .cover .button { display: none; }
+  .cover-words p { font: var(--type-title-sm); }
+  .cover-mark { width: 28px; height: 28px; }
+  .cover .lane img { object-position: 50% 100%; }
+  .part { padding: 24px 0; }
+  .part.tinted { background: none; }
+  .league, .party { display: block; }
+  .part-words { max-width: none; }
+  .league-table, .party-booking { margin-top: 24px; }
+  #league, #party { break-before: page; }
+  .foot { padding: 24px; break-inside: avoid; }
+}
+@media print {
+  #score { gap: 12px; padding: 14px 0 0; }
+  #score .part-words p { font: var(--type-body-sm); }
+  #score .part-words { order: 0; display: grid; grid-template-columns: 220px minmax(0, 1fr); }
+  #score .part-words p:first-of-type { margin-top: 4px; }
+  #score .part-words .folder { margin-top: 8px; padding-top: 6px; }
+  #score .score-sheet-title { margin-top: 6px !important; font: var(--type-display-sm); }
+  #score .score-sheet table { margin-top: 10px; }
+  .foot { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); padding: 16px 20px; font: var(--type-body-sm); }
+}

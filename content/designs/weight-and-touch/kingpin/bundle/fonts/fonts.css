@@ -1,0 +1,23 @@
+/* SPDX-License-Identifier: Apache-2.0
+ * Bikeshed Kingpin Display and Text, renamed subsets of League Gothic and Merriweather Sans. OFL 1.1: see OFL.txt. */
+
+@font-face {
+  font-family: "Bikeshed Kingpin Display";
+  src: url("kingpin-display.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Kingpin Text";
+  src: url("kingpin-text.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Kingpin Text";
+  src: url("kingpin-text-italic.woff2") format("woff2");
+  font-weight: 400;
+  font-style: italic;
+}
