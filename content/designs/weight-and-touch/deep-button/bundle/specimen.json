@@ -1,0 +1,30 @@
+{
+  "$comment": "SPDX-License-Identifier: Apache-2.0",
+  "business": "Quill Street Upholstery",
+  "tagline": "Two people, one bench, and the chair you meant to keep.",
+  "headline": "Your wing chair is back on Friday",
+  "paragraph": "The springs are tied, the webbing is new and the last row of buttons goes in on Thursday. Amos brings it on Friday, April 2, between nine and noon. Clear a path from the front door, because it does not bend.",
+  "quote": "Sit in it. If anything creaks, it comes back with us.",
+  "figure": "$1,668",
+  "figureLabel": "To pay when the three pieces are back",
+  "cta": "Say the day suits",
+  "items": [
+    {
+      "label": "Wing chair, 7 yards and 22 hours",
+      "amount": "$1,656"
+    },
+    {
+      "label": "Footstool, 2 yards and 4 hours",
+      "amount": "$336"
+    },
+    {
+      "label": "Four dining seats, 2 yards and 3 hours",
+      "amount": "$276"
+    },
+    {
+      "label": "Paid on February 24",
+      "amount": "-$600"
+    }
+  ],
+  "total": "$1,668"
+}

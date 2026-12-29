@@ -1,0 +1,156 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Deep Button's poster: how an upholsterer's papers are built in it. Every component here is a folder in components/. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deep Button, shown by Quill Street Upholstery</title>
+<meta name="description" content="How an upholsterer's quotes, fabric cards and collection notes are built in the Deep Button design system.">
+<link rel="stylesheet" href="_design/design.css">
+<link rel="stylesheet" href="components/cushion/cushion.css">
+<link rel="stylesheet" href="components/chair-quote/chair-quote.css">
+<link rel="stylesheet" href="components/fabric-card/fabric-card.css">
+<link rel="stylesheet" href="components/collection-note/collection-note.css">
+<link rel="stylesheet" href="assets/poster.css">
+<script src="components/cushion/cushion.js" defer></script>
+</head>
+<body>
+<main>
+<section class="cover" id="top">
+  <h1 class="cover-name">Deep Button</h1>
+  <div class="cushion">
+    <picture>
+      <source media="screen and (max-width: 700px)" srcset="assets/wool-tall.webp" data-lie="assets/wool-tall-lie.webp">
+      <img src="assets/wool-wide.webp" data-lie="assets/wool-wide-lie.webp" alt="Padded red wool pulled into diamonds by plum buttons, with Deep Button stitched across it in cream" width="2400" height="1200">
+    </picture>
+    <button class="cushion-button" type="button" hidden>Press the wool</button>
+  </div>
+  <div class="sewn-label">
+    <span class="cover-mark" aria-hidden="true"></span>
+    <p>For an upholsterer whose customers ask why a chair takes seven yards.</p>
+    <a class="button" href="#quote">See a quote by the chair</a>
+  </div>
+</section>
+
+<section class="part by-side" id="quote">
+  <div class="part-words">
+    <h2>Why a chair takes seven yards</h2>
+    <p>The back, the wings, the arms and the seat are cut separately, and the deep folds take up more cloth. The quote draws the cloth and the hours, so the price can be seen.</p>
+    <p>Change two numbers, the yards and the hours, and the drawing follows.</p>
+    <p class="aside">On paper it is one Letter sheet.</p>
+  </div>
+  <article class="chair-quote">
+    <header class="chair-quote-head"><span class="chair-quote-mark" aria-hidden="true"></span> <b>Quill Street Upholstery</b> <span>For Bea Thornquist, 14 Garnet Street</span></header>
+    <h3 class="chair-quote-title">Three pieces, $2,268</h3>
+    <p>The cloth is drawn to scale, a yard at a time, and there is a button for every hour at the bench.</p>
+    <ul class="chair-quote-pieces" style="--longest: 7">
+      <li>
+        <b>Wing chair</b> <strong>$1,656</strong>
+        <span>Stripped to the frame, new webbing, springs tied by hand, the back buttoned as it was.</span>
+        <span class="yards" style="--yards: 7"><i aria-hidden="true"></i> 7 yards at $48</span>
+        <span class="hours" style="--hours: 22"><i aria-hidden="true"></i> 22 hours at $60</span>
+      </li>
+      <li>
+        <b>Footstool</b> <strong>$336</strong>
+        <span>New cover and a new pad. The legs are sound.</span>
+        <span class="yards" style="--yards: 2"><i aria-hidden="true"></i> 2 yards at $48</span>
+        <span class="hours" style="--hours: 4"><i aria-hidden="true"></i> 4 hours at $60</span>
+      </li>
+      <li>
+        <b>Four dining seats</b> <strong>$276</strong>
+        <span>They lift out, so we take the seats and leave you the chairs.</span>
+        <span class="yards" style="--yards: 2"><i aria-hidden="true"></i> 2 yards at $48</span>
+        <span class="hours" style="--hours: 3"><i aria-hidden="true"></i> 3 hours at $60</span>
+      </li>
+    </ul>
+    <dl class="chair-quote-sum">
+      <div><dt>Cloth, 11 yards</dt> <dd>$528</dd></div>
+      <div><dt>Bench, 29 hours</dt> <dd>$1,740</dd></div>
+      <div><dt>All three, collected and brought back</dt> <dd>$2,268</dd></div>
+    </dl>
+    <p class="chair-quote-foot">The bench is free from Monday, March&nbsp;8, and the work takes four weeks. To hold the place, send $600 by February&nbsp;26. If we find a broken rail under the wing chair, we stop and call you before we mend it. Wren Castellane, 555-0171.</p>
+  </article>
+</section>
+
+<section class="part tinted cloths" id="cloth">
+  <div class="part-words">
+    <h2>A week with the cloth</h2>
+    <p>The card goes home with the customer for a week. It says what the cloth is made of, how many rubs it stands before it wears, and the letter the cleaner will ask for.</p>
+  </div>
+  <article class="fabric-card is-plain">
+    <div class="swatch" role="img" aria-label="Tomato red wool in a plain weave, cut with pinking shears"></div>
+    <h3>Carder’s Wool, tomato</h3>
+    <dl>
+      <div><dt>Made of</dt> <dd>90% wool, 10% nylon</dd></div>
+      <div><dt>Width</dt> <dd>54 inches</dd></div>
+      <div><dt>Wear</dt> <dd>40,000 double rubs</dd></div>
+      <div><dt>Clean with</dt> <dd>S, solvent only</dd></div>
+      <div><dt>Price</dt> <dd>$48 a yard</dd></div>
+    </dl>
+    <p>For anything that is sat in every day. It pulls deep into a button and does not tear.</p>
+  </article>
+  <ul class="cloth-row">
+    <li><article class="fabric-card is-small is-herringbone">
+      <div class="swatch" role="img" aria-label="Bottle green wool in a herringbone weave"></div>
+      <h3>Ledger Herringbone, bottle</h3>
+      <p>$62 a yard</p>
+    </article></li>
+    <li><article class="fabric-card is-small is-boucle">
+      <div class="swatch" role="img" aria-label="Oat coloured bouclé, all small curls"></div>
+      <h3>Lambsback Bouclé, oat</h3>
+      <p>$74 a yard</p>
+    </article></li>
+    <li><article class="fabric-card is-small is-corduroy">
+      <div class="swatch" role="img" aria-label="Plum corduroy with wide ridges"></div>
+      <h3>Wide Corduroy, plum</h3>
+      <p>$39 a yard</p>
+    </article></li>
+  </ul>
+</section>
+
+<section class="part gap" id="note">
+  <div class="tag-hang">
+    <article class="collection-note">
+      <h3>We have your three pieces</h3>
+      <p>Amos took them on Monday, March&nbsp;8, at 9:30&nbsp;am. They come back on Friday, April&nbsp;2.</p>
+      <h4>As we found it</h4>
+      <ul>
+        <li>Wing chair: two springs through the webbing, left arm worn to the burlap</li>
+        <li>Footstool: one caster missing</li>
+        <li>Dining seats: one split along the front</li>
+        <li>Under the chair cushion: a dime and a crossword, both in the envelope</li>
+      </ul>
+      <dl>
+        <div><dt>Quoted</dt> <dd>$2,268</dd></div>
+        <div><dt>Paid on February&nbsp;24</dt> <dd>$600</dd></div>
+        <div><dt>To pay when they are back</dt> <dd>$1,668</dd></div>
+      </dl>
+      <p>Questions: call 555-0171.</p>
+    </article>
+  </div>
+  <div class="part-words">
+    <h2>What we leave when we take a chair</h2>
+    <p>The note hangs by the door for four weeks. It says who took the pieces, what was the matter with each before we touched it, and the day they are back.</p>
+    <p>We write the faults down at the door, with the customer beside us, and both of us read them.</p>
+  </div>
+</section>
+
+<section class="workroom" id="workroom">
+  <div class="part-words">
+    <h2>On the bench</h2>
+    <p>Four folders to copy. Keep <code>assets/</code> and <code>logo/</code> beside them for the cloth and the mark.</p>
+  </div>
+  <dl>
+    <div><dt><code>components/cushion</code></dt> <dd>The wool at the top of this page. Press it with a mouse or a finger, or with the arrow keys and Space. On paper it is a picture.</dd></div>
+    <div><dt><code>components/chair-quote</code></dt> <dd>One to six pieces, each with its yards, its hours and its sum.</dd></div>
+    <div><dt><code>components/fabric-card</code></dt> <dd>Four weaves and any dye, large for one cloth or small for a row of them.</dd></div>
+    <div><dt><code>components/collection-note</code></dt> <dd>The tag you leave by the door when you take a piece.</dd></div>
+  </dl>
+  <footer>
+    <p>Quill Street Upholstery, its people, its customer and its cloths are made up for this page.</p>
+  </footer>
+</section>
+</main>
+</body>
+</html>

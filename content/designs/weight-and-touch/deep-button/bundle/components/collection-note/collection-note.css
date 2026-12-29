@@ -1,0 +1,21 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Deep Button's collection note: a tag on a loop of thread, left behind when a chair is taken away. It says what was wrong
+   before we touched it, and when it is back. Link _design/design.css before this file. */
+
+/* The tag is cream stock by day and by night, so its colours are fixed when a design has none of its own for it. */
+.collection-note { --stock: var(--color-label, #f7ecd9); --ink: var(--color-on-label, #2b1216); --faint: color-mix(in srgb, var(--ink) 74%, var(--stock)); position: relative; box-sizing: border-box; max-width: 400px; padding: 92px var(--spacing-lg) var(--spacing-lg); border-radius: var(--radius-sm); background: var(--stock); color: var(--ink); clip-path: polygon(56px 0, calc(100% - 56px) 0, 100% 56px, 100% 100%, 0 100%, 0 56px); font: var(--type-body-md); print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.collection-note :is(h3, h4, p, ul, dl, dd) { margin: 0; padding: 0; }
+/* The hole the thread goes through, with a covered washer round it */
+.collection-note::before { content: ""; position: absolute; top: 24px; left: 50%; width: 40px; height: 40px; margin-left: -20px; border-radius: 50%; background: radial-gradient(circle, #2b1216 0 28%, #6d0032 31% 34%, #8c0042 38% 62%, #5c002b 68% 71%, transparent 73%); }
+.collection-note h3 { font: var(--type-headline-lg); letter-spacing: var(--tracking-headline-lg); text-wrap: balance; }
+.collection-note h3 + p { margin-top: var(--spacing-sm); text-wrap: pretty; }
+.collection-note h4 { margin-top: var(--spacing-lg); font: var(--type-title-md); }
+.collection-note ul { list-style: none; }
+.collection-note li { padding: 6px 0; border-bottom: 1px dashed var(--faint); }
+.collection-note dl { margin-top: var(--spacing-lg); }
+.collection-note dl div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--spacing-md); padding: 3px 0; }
+.collection-note dd { font-variant-numeric: tabular-nums; }
+.collection-note dl div:last-child { font: var(--type-title-md); }
+.collection-note dl + p { margin-top: var(--spacing-md); }
+@media (max-width: 380px) { .collection-note { padding-inline: var(--spacing-md); } }
+@media print { .collection-note { max-width: 4in; break-inside: avoid; } }

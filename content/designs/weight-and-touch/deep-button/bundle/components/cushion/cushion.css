@@ -1,0 +1,15 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Deep Button's cushion: padded wool pulled down by covered buttons, with the name stitched across it. cushion.js lets a
+   hand sink into it. Link _design/design.css before this file, and keep assets/ beside components/. */
+
+.cushion { position: relative; overflow: hidden; aspect-ratio: 2 / 1; background: var(--color-band); touch-action: pan-y; cursor: pointer; user-select: none; -webkit-user-select: none; }
+.cushion :is(img, canvas) { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 50%; pointer-events: none; }
+.cushion canvas { visibility: hidden; }
+.cushion[data-live] canvas { visibility: visible; }
+/* Says what the picture does, and is the way in from the keyboard. Once it has been tried it is out of sight until it is reached. */
+.cushion-button { position: absolute; z-index: 2; right: var(--spacing-md); bottom: var(--spacing-md); min-height: 44px; padding: 0 16px; border: 0; border-radius: var(--radius-md); background: var(--color-label, #f7ecd9); color: var(--color-on-label, #2b1216); font: var(--type-label-md); cursor: pointer; }
+.cushion[data-known] .cushion-button:not(:focus-visible) { width: 1px; height: 1px; min-height: 0; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.cushion-button:focus-visible { outline: 3px solid var(--color-on-label, #2b1216); outline-offset: -6px; }
+@media screen and (max-width: 700px) { .cushion { aspect-ratio: 1200 / 1704; } .cushion-button { top: var(--spacing-md); bottom: auto; } }
+@media (prefers-reduced-motion: reduce) { .cushion { cursor: auto; } }
+@media print { .cushion { print-color-adjust: exact; -webkit-print-color-adjust: exact; break-inside: avoid; } .cushion-button { display: none; } }

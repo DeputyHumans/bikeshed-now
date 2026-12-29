@@ -1,0 +1,50 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Deep Button's quote by the chair: under each piece its cloth, drawn to scale by the yard, and a covered button for every
+   hour. Link _design/design.css before this file, and keep assets/ and logo/ beside components/. */
+
+.chair-quote { container: chair-quote / inline-size; box-sizing: border-box; max-width: 720px; padding: var(--spacing-xl) var(--spacing-xl) var(--spacing-lg); border-radius: var(--radius-lg); background: var(--surface-raised, var(--color-surface)); color: var(--color-on-surface); box-shadow: var(--shadow-2); font: var(--type-body-md); }
+.chair-quote :is(h3, p, ul, dl, dd) { margin: 0; padding: 0; }
+.chair-quote-head { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0 12px; }
+.chair-quote-mark { grid-row: span 2; width: 48px; height: 48px; background: var(--logo) center / contain no-repeat; }
+.chair-quote-head b { font: var(--type-title-md); }
+.chair-quote-head span:last-child { color: var(--color-on-surface-variant); font: var(--type-body-sm); }
+.chair-quote-title { margin-top: var(--spacing-lg) !important; font: var(--type-display-md); letter-spacing: var(--tracking-display-md); }
+.chair-quote-title + p { max-width: 32em; margin-top: var(--spacing-sm); text-wrap: pretty; }
+
+.chair-quote-pieces { margin-top: var(--spacing-lg) !important; list-style: none; }
+.chair-quote-pieces li { display: grid; grid-template-columns: minmax(0, 1fr) 12em; gap: 0 var(--spacing-lg); padding: var(--spacing-md) 0 var(--spacing-lg); border-top: 1px solid var(--color-outline); }
+.chair-quote-pieces b { font: var(--type-headline-md); letter-spacing: var(--tracking-headline-md); }
+.chair-quote-pieces strong { justify-self: end; font: var(--type-headline-md); letter-spacing: var(--tracking-headline-md); }
+.chair-quote-pieces li > span:first-of-type { grid-column: 1 / -1; max-width: 32em; text-wrap: pretty; }
+/* The cloth off the roll: --yards of it, against the --longest piece in the quote, with a chalk mark at every yard */
+.yards, .hours { container-type: inline-size; display: grid; align-content: end; gap: 6px; margin-top: var(--spacing-md); color: var(--color-on-surface-variant); font: var(--type-body-sm); }
+.yards i { --yard: calc(100cqi / var(--longest, 7)); display: block; width: calc(var(--yards) * var(--yard)); max-width: 100%; height: 56px; border-radius: 2px;
+  background: linear-gradient(90deg, transparent calc(100% - 2px), rgb(255 246 232 / 0.85) 0) 0 0 / var(--yard) 100%, linear-gradient(rgb(0 0 0 / 0.16), transparent 16% 80%, rgb(0 0 0 / 0.22)), url("../../assets/cloth-plain.webp") 0 0 / 200px, #d83c19; background-blend-mode: normal, normal, multiply; box-shadow: 0 1px 2px rgb(43 18 22 / 0.35); print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+/* A covered button for every hour, in rows of eight */
+.hours i { --button: color-mix(in srgb, var(--color-primary) 55%, #8c0042); --one: min(24px, 100cqi / 8); display: block; width: 100%; height: calc(var(--one) * round(up, var(--hours) / 8, 1)); background: radial-gradient(circle at 36% 30%, rgb(255 255 255 / 0.42), transparent 34%), radial-gradient(circle, var(--button) 0 40%, color-mix(in srgb, var(--button) 72%, #000) 43% 46%, transparent 48%); background-size: var(--one) var(--one); print-color-adjust: exact; -webkit-print-color-adjust: exact;
+  --row: calc(8 * var(--one)); --full: calc(round(down, var(--hours) / 8, 1) * var(--one)); --rest: calc(mod(var(--hours), 8) * var(--one));
+  mask: linear-gradient(#000 0 0) 0 0 / var(--row) var(--full) no-repeat, linear-gradient(#000 0 0) 0 var(--full) / var(--rest) var(--one) no-repeat; }
+
+.chair-quote-sum { border-top: var(--rule-weight) var(--rule-style) var(--color-outline); }
+.chair-quote-sum div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--spacing-md); padding: 8px 0; border-bottom: 1px solid color-mix(in srgb, var(--color-outline) 45%, transparent); }
+.chair-quote-sum dd { font-variant-numeric: tabular-nums; }
+.chair-quote-sum div:last-child { border-bottom: var(--rule-weight) var(--rule-style) var(--color-outline); font: var(--type-title-md); }
+.chair-quote-foot { margin-top: var(--spacing-md) !important; text-wrap: pretty; }
+@media screen { @container chair-quote (max-width: 460px) {
+  .chair-quote-title { font: var(--type-display-sm); letter-spacing: var(--tracking-display-sm); }
+  .chair-quote-pieces li { grid-template-columns: minmax(0, 1fr) auto; }
+  .yards, .hours { grid-column: 1 / -1; }
+  .yards i { height: 44px; }
+} }
+@media screen and (max-width: 640px) { .chair-quote { padding: var(--spacing-lg) var(--spacing-md); } }
+@media print {
+  .chair-quote { max-width: none; padding: 0; background: none; box-shadow: none; }
+  .chair-quote-title, .chair-quote-pieces { margin-top: var(--spacing-md) !important; }
+  .chair-quote-head, .chair-quote-title, .chair-quote-title + p { break-after: avoid; }
+  .chair-quote-pieces li { padding: 10px 0 14px; break-inside: avoid; }
+  .yards, .hours { margin-top: 8px; }
+  .yards i { height: 32px; }
+  .hours i { --button: color-mix(in srgb, var(--color-primary) 55%, #8c0042); --one: 20px; }
+  .chair-quote-sum { break-inside: avoid; }
+  .chair-quote-sum div { padding: 4px 0; }
+}

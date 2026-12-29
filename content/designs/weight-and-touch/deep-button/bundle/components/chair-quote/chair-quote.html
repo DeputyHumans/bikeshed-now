@@ -1,0 +1,52 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Deep Button's quote by the chair on a page of its own: copy the article, with chair-quote.css. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quote by the chair</title>
+<link rel="stylesheet" href="../../_design/design.css">
+<link rel="stylesheet" href="chair-quote.css">
+<style>
+  body { box-sizing: border-box; margin: 0; padding: 32px; background: var(--color-surface); color: var(--color-on-surface); font: var(--type-body-md); }
+  h1, h2, h3 { text-wrap: balance; }
+  p { text-wrap: pretty; }
+  @media (max-width: 480px) { body { padding: 16px; } }
+  @media print { body { padding: 0; background: none; } }
+</style>
+</head>
+<body>
+<article class="chair-quote">
+  <header class="chair-quote-head"><span class="chair-quote-mark" aria-hidden="true"></span> <b>Quill Street Upholstery</b> <span>For Bea Thornquist, 14 Garnet Street</span></header>
+  <h3 class="chair-quote-title">Three pieces, $2,268</h3>
+  <p>The cloth is drawn to scale, a yard at a time, and there is a button for every hour at the bench.</p>
+  <ul class="chair-quote-pieces" style="--longest: 7">
+    <li>
+      <b>Wing chair</b> <strong>$1,656</strong>
+      <span>Stripped to the frame, new webbing, springs tied by hand, the back buttoned as it was.</span>
+      <span class="yards" style="--yards: 7"><i aria-hidden="true"></i> 7 yards at $48</span>
+      <span class="hours" style="--hours: 22"><i aria-hidden="true"></i> 22 hours at $60</span>
+    </li>
+    <li>
+      <b>Footstool</b> <strong>$336</strong>
+      <span>New cover and a new pad. The legs are sound.</span>
+      <span class="yards" style="--yards: 2"><i aria-hidden="true"></i> 2 yards at $48</span>
+      <span class="hours" style="--hours: 4"><i aria-hidden="true"></i> 4 hours at $60</span>
+    </li>
+    <li>
+      <b>Four dining seats</b> <strong>$276</strong>
+      <span>They lift out, so we take the seats and leave you the chairs.</span>
+      <span class="yards" style="--yards: 2"><i aria-hidden="true"></i> 2 yards at $48</span>
+      <span class="hours" style="--hours: 3"><i aria-hidden="true"></i> 3 hours at $60</span>
+    </li>
+  </ul>
+  <dl class="chair-quote-sum">
+    <div><dt>Cloth, 11 yards</dt> <dd>$528</dd></div>
+    <div><dt>Bench, 29 hours</dt> <dd>$1,740</dd></div>
+    <div><dt>All three, collected and brought back</dt> <dd>$2,268</dd></div>
+  </dl>
+  <p class="chair-quote-foot">The bench is free from Monday, March&nbsp;8, and the work takes four weeks. To hold the place, send $600 by February&nbsp;26. If we find a broken rail under the wing chair, we stop and call you before we mend it. Wren Castellane, 555-0171.</p>
+</article>
+</body>
+</html>

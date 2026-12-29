@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 32" width="300" height="32">
+  <!-- SPDX-License-Identifier: Apache-2.0
+     Deep Button's ornament by night. -->
+  <path d="M6 16H262" stroke="#7a1c0b" stroke-width="9" stroke-linecap="round"/>
+  <path d="M6 15.200H262" stroke="#e2543a" stroke-width="7" stroke-linecap="round"/>
+  <path d="M6 13.400H261" stroke="#ffb19d" stroke-width="1.600" stroke-linecap="round"/>
+  <path d="M8 24.500H258" stroke="#a87a7e" stroke-width="1.800" stroke-dasharray="7 4" stroke-linecap="round"/>
+  <circle cx="280" cy="16" r="12.500" fill="#6d0034"/><circle cx="280" cy="16" r="10.500" fill="#d1487f"/><path d="M273.500 13.500a7 7 0 0 1 5 -4.500" fill="none" stroke="#ffd0e0" stroke-width="2" stroke-linecap="round"/>
+</svg>

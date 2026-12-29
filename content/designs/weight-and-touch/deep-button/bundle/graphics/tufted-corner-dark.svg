@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1600" width="1600" height="1600">
+  <!-- SPDX-License-Identifier: Apache-2.0
+     Deep Button's pattern by night: the same padding with the lamp turned down. -->
+  <defs>
+    <radialGradient id="puff" cx=".5" cy=".5" r=".62" fx=".34" fy=".28"><stop stop-color="#c94a2e"/><stop offset=".5" stop-color="#ad3014"/><stop offset="1" stop-color="#7d1a06"/></radialGradient>
+    <radialGradient id="button" cx=".5" cy=".5" r=".5" fx=".34" fy=".28"><stop stop-color="#a8416c"/><stop offset=".42" stop-color="#6d0034"/><stop offset="1" stop-color="#34051a"/></radialGradient>
+    <radialGradient id="far" gradientUnits="userSpaceOnUse" cx="1600" cy="0" r="206"><stop offset=".55" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+    <mask id="fade" maskUnits="userSpaceOnUse" x="1392" y="0" width="208" height="208"><path d="M1392 0H1600V208H1392Z" fill="url(#far)"/></mask>
+    <filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="3.2"/></filter>
+  </defs>
+  <g mask="url(#fade)">
+    <path d="M1294 -90L1362 -38L1294 14L1226 -38Z" fill="url(#puff)"/>
+    <path d="M1294 14L1362 66L1294 118L1226 66Z" fill="url(#puff)"/>
+    <path d="M1294 118L1362 170L1294 222L1226 170Z" fill="url(#puff)"/>
+    <path d="M1362 -38L1430 14L1362 66L1294 14Z" fill="url(#puff)"/>
+    <path d="M1362 66L1430 118L1362 170L1294 118Z" fill="url(#puff)"/>
+    <path d="M1362 170L1430 222L1362 274L1294 222Z" fill="url(#puff)"/>
+    <path d="M1430 -90L1498 -38L1430 14L1362 -38Z" fill="url(#puff)"/>
+    <path d="M1430 14L1498 66L1430 118L1362 66Z" fill="url(#puff)"/>
+    <path d="M1430 118L1498 170L1430 222L1362 170Z" fill="url(#puff)"/>
+    <path d="M1498 -38L1566 14L1498 66L1430 14Z" fill="url(#puff)"/>
+    <path d="M1498 66L1566 118L1498 170L1430 118Z" fill="url(#puff)"/>
+    <path d="M1498 170L1566 222L1498 274L1430 222Z" fill="url(#puff)"/>
+    <path d="M1566 -90L1634 -38L1566 14L1498 -38Z" fill="url(#puff)"/>
+    <path d="M1566 14L1634 66L1566 118L1498 66Z" fill="url(#puff)"/>
+    <path d="M1566 118L1634 170L1566 222L1498 170Z" fill="url(#puff)"/>
+    <path d="M1634 -38L1702 14L1634 66L1566 14Z" fill="url(#puff)"/>
+    <path d="M1634 66L1702 118L1634 170L1566 118Z" fill="url(#puff)"/>
+    <path d="M1634 170L1702 222L1634 274L1566 222Z" fill="url(#puff)"/>
+    <path d="M1634 -38l68 52M1634 -38l-68 52M1634 66l68 52M1634 66l-68 52M1634 170l68 52M1634 170l-68 52M1566 14l68 52M1566 14l-68 52M1566 118l68 52M1566 118l-68 52M1566 222l68 52M1566 222l-68 52M1498 -38l68 52M1498 -38l-68 52M1498 66l68 52M1498 66l-68 52M1498 170l68 52M1498 170l-68 52M1430 14l68 52M1430 14l-68 52M1430 118l68 52M1430 118l-68 52M1430 222l68 52M1430 222l-68 52M1362 -38l68 52M1362 -38l-68 52M1362 66l68 52M1362 66l-68 52M1362 170l68 52M1362 170l-68 52M1294 14l68 52M1294 14l-68 52M1294 118l68 52M1294 118l-68 52M1294 222l68 52M1294 222l-68 52" fill="none" stroke="#4c0d03" stroke-width="7" opacity="0.75" filter="url(#soft)"/>
+    <path d="M1634 -38l68 52M1634 -38l-68 52M1634 66l68 52M1634 66l-68 52M1634 170l68 52M1634 170l-68 52M1566 14l68 52M1566 14l-68 52M1566 118l68 52M1566 118l-68 52M1566 222l68 52M1566 222l-68 52M1498 -38l68 52M1498 -38l-68 52M1498 66l68 52M1498 66l-68 52M1498 170l68 52M1498 170l-68 52M1430 14l68 52M1430 14l-68 52M1430 118l68 52M1430 118l-68 52M1430 222l68 52M1430 222l-68 52M1362 -38l68 52M1362 -38l-68 52M1362 66l68 52M1362 66l-68 52M1362 170l68 52M1362 170l-68 52M1294 14l68 52M1294 14l-68 52M1294 118l68 52M1294 118l-68 52M1294 222l68 52M1294 222l-68 52" fill="none" stroke="#4c0d03" stroke-width="1.6"/>
+    <circle cx="1636" cy="-34" r="17" fill="#4c0d03" filter="url(#soft)"/><circle cx="1634" cy="-38" r="12.5" fill="url(#button)"/>
+    <circle cx="1636" cy="70" r="17" fill="#4c0d03" filter="url(#soft)"/><circle cx="1634" cy="66" r="12.5" fill="url(#button)"/>
+    <circle cx="1636" cy="174" r="17" fill="#4c0d03" filter="url(#soft)"/><circle cx="1634" cy="170" r="12.5" fill="url(#button)"/>
+    <circle cx="1568" cy="18" r="17" fill="#4c0d03" filter="url(#soft)"/><circle cx="1566" cy="14" r="12.5" fill="url(#button)"/>
+    <circle cx="1568" cy="122" r="17" fill="#4c0d03" filter="url(#soft)"/><circle cx="1566" cy="118" r="12.5" fill="url(#button)"/>
+    <circle cx="1568" cy="226" r="17" fill="#4c0d03" filter="url(#soft)"/><circle cx="1566" cy="222" r="12.5" fill="url(#button)"/>
+    <circle cx="1500" cy="-34" r="17" fill="#4c0d03" filter="url(#soft)"/><circle cx="1498" cy="-38" r="12.5" fill="url(#button)"/>
+    <circle cx="1500" cy="70" r="17" fill="#4c0d03" filter="url(#soft)"/><circle cx="1498" cy="66" r="12.5" fill="url(#button)"/>
+    <circle cx="1500" cy="174" r="17" fill="#4c0d03" filter="url(#soft)"/><circle cx="1498" cy="170" r="12.5" fill="url(#button)"/>
+    <circle cx="1432" cy="18" r="17" fill="#4c0d03" filter="url(#soft)"/><circle cx="1430" cy="14" r="12.5" fill="url(#button)"/>
+    <circle cx="1432" cy="122" r="17" fill="#4c0d03" filter="url(#soft)"/><circle cx="1430" cy="118" r="12.5" fill="url(#button)"/>
+    <circle cx="1432" cy="226" r="17" fill="#4c0d03" filter="url(#soft)"/><circle cx="1430" cy="222" r="12.5" fill="url(#button)"/>
+    <circle cx="1364" cy="-34" r="17" fill="#4c0d03" filter="url(#soft)"/><circle cx="1362" cy="-38" r="12.5" fill="url(#button)"/>
+    <circle cx="1364" cy="70" r="17" fill="#4c0d03" filter="url(#soft)"/><circle cx="1362" cy="66" r="12.5" fill="url(#button)"/>
+    <circle cx="1364" cy="174" r="17" fill="#4c0d03" filter="url(#soft)"/><circle cx="1362" cy="170" r="12.5" fill="url(#button)"/>
+    <circle cx="1296" cy="18" r="17" fill="#4c0d03" filter="url(#soft)"/><circle cx="1294" cy="14" r="12.5" fill="url(#button)"/>
+    <circle cx="1296" cy="122" r="17" fill="#4c0d03" filter="url(#soft)"/><circle cx="1294" cy="118" r="12.5" fill="url(#button)"/>
+    <circle cx="1296" cy="226" r="17" fill="#4c0d03" filter="url(#soft)"/><circle cx="1294" cy="222" r="12.5" fill="url(#button)"/>
+  </g>
+</svg>

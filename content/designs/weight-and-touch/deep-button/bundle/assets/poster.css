@@ -1,0 +1,103 @@
+/* SPDX-License-Identifier: Apache-2.0
+   The layout of Deep Button's poster and nothing else: its cover, its parts and its foot. The components have stylesheets of
+   their own in components/. */
+
+html { scroll-behavior: smooth; }
+body { margin: 0; overflow-x: clip; background: var(--color-surface); color: var(--color-on-surface); font: var(--type-body-md); -webkit-text-size-adjust: 100%; }
+h1, h2, h3, h4 { margin: 0; text-wrap: balance; }
+p { margin: 0; text-wrap: pretty; }
+code { font: inherit; font-weight: 700; overflow-wrap: anywhere; }
+:focus-visible { outline: 3px solid var(--color-primary); outline-offset: 3px; }
+
+.button { display: inline-flex; align-items: center; flex: none; box-sizing: border-box; min-height: 48px; padding: 0 22px; border-radius: var(--radius-md); background: #8c0042; color: #ffffff; font: var(--type-label-lg); text-decoration: none; }
+.button:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+
+/* The cover is the cushion, with the name stitched on it, and one label sewn to the wool */
+.cover { position: relative; color: var(--color-on-band); }
+.cover .cushion { height: 47.82vw; aspect-ratio: auto; }
+.cover-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.sewn-label { position: absolute; left: 6.6%; bottom: 7.4%; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 14px 16px; align-items: center; box-sizing: border-box; width: min(424px, 42vw); padding: 20px 30px 22px; border-radius: var(--radius-sm); background: var(--color-label); color: var(--color-on-label); box-shadow: 0 2px 3px rgb(60 6 4 / 0.4), 0 6px 14px rgb(60 6 4 / 0.28); }
+/* A row of stitches down each end is what holds it on */
+.sewn-label::before, .sewn-label::after { content: ""; position: absolute; top: 9px; bottom: 9px; border-left: 2px dashed #b98a5c; }
+.sewn-label::before { left: 9px; }
+.sewn-label::after { right: 9px; }
+.sewn-label p { font: var(--type-body-lg); font-size: 20px; line-height: 1.3; }
+.sewn-label .button { grid-column: 1 / -1; justify-self: start; }
+.cover-mark { width: 48px; height: 48px; background: url("../logo/deep-button.svg") center / contain no-repeat; }
+.sewn-label :focus-visible { outline-color: #8c0042; }
+
+/* A part: the words, then the piece */
+.part { box-sizing: border-box; padding: clamp(64px, 8vw, 112px) max(24px, calc(50% - 560px)); }
+.part.tinted { background: var(--color-surface-variant); }
+:is(.part, .workroom) h2 { font: var(--type-display-md); letter-spacing: var(--tracking-display-md); }
+.part-words { max-width: 600px; }
+.part-words > p { margin-top: var(--spacing-md); }
+.part-words > .aside { color: var(--color-on-surface-variant); font: var(--type-body-sm); }
+.by-side { display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 700px); justify-content: space-between; align-items: start; }
+
+/* One cloth on its card, and three more in a row under the words */
+.cloths { display: grid; grid-template-columns: 360px minmax(0, 1fr); grid-template-rows: auto 1fr; gap: var(--spacing-xl) 72px; align-items: start; }
+.cloths > .part-words { grid-area: 1 / 2; }
+.cloths > .fabric-card { grid-area: 1 / 1 / 3 / 2; }
+.cloth-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--spacing-md); margin: 14px 0 0; padding: 0; list-style: none; }
+.cloth-row li { display: grid; }
+@media (min-width: 1100px) { .cloth-row .fabric-card .swatch { height: 236px; } }
+
+/* The gap in the room: the tag hangs on the wool by its thread */
+.gap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 440px); gap: 72px; align-items: center; overflow: hidden; background: var(--gradient-brand); color: var(--color-on-band); print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.gap .part-words { font: var(--type-body-md); }
+.tag-hang { position: relative; justify-self: center; max-width: 400px; padding-top: 72px; transform: rotate(-2.2deg); transform-origin: 50% 0; }
+.tag-hang::before, .tag-hang::after { content: ""; position: absolute; z-index: 1; top: -72px; left: 50%; width: 2px; height: 188px; background: #f7ecd9; transform-origin: 50% 100%; box-shadow: 1px 2px 2px rgb(60 6 4 / 0.35); }
+.tag-hang::before { transform: rotate(-5deg); }
+.tag-hang::after { transform: rotate(6deg); }
+.tag-hang { filter: drop-shadow(0 5px 7px rgb(60 6 4 / 0.36)); }
+
+/* The bench: what there is to copy, on plum, and the foot of the page */
+.workroom { box-sizing: border-box; padding: clamp(64px, 8vw, 104px) max(24px, calc(50% - 560px)) 48px; background: #6d0032; color: #ffffff; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.workroom dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--spacing-lg) 64px; margin: var(--spacing-xl) 0; }
+.workroom dt { font: var(--type-title-lg); }
+.workroom dd { max-width: 30em; margin: 4px 0 0; text-wrap: pretty; }
+.workroom footer p { max-width: 38em; font: var(--type-body-sm); }
+
+@media (max-width: 1099px) {
+  .by-side { grid-template-columns: minmax(0, 1fr); gap: var(--spacing-xl); }
+  .cloths { grid-template-columns: minmax(0, 1fr); }
+  .cloths > :is(.part-words, .fabric-card) { grid-area: auto; }
+  .gap { gap: 48px; }
+}
+@media (min-width: 701px) and (max-width: 1000px) {
+  .sewn-label { left: 4%; bottom: 5%; gap: 8px 12px; padding: 12px 24px 14px; }
+  .sewn-label p { font: var(--type-body-md); font-size: 16px; line-height: 1.3; }
+  .cover-mark { width: 36px; height: 36px; }
+  .sewn-label .button { min-height: 44px; padding-inline: 14px; font: var(--type-label-md); }
+}
+@media (max-width: 860px) { .gap { grid-template-columns: minmax(0, 1fr); } .gap .part-words { grid-row: 1; } .tag-hang { justify-self: start; padding-top: 24px; transform: none; } .tag-hang::before, .tag-hang::after { top: -24px; height: 92px; } }
+@media (max-width: 899px) { :is(.part, .workroom) h2 { font: var(--type-display-sm); letter-spacing: var(--tracking-display-sm); } }
+@media screen and (max-width: 700px) {
+  .cover .cushion { height: auto; aspect-ratio: 1200 / 1704; }
+  .sewn-label { position: relative; left: auto; bottom: auto; width: auto; margin: -19vw 24px 0; }
+  .cover { padding-bottom: 32px; background: var(--color-band); }
+  .workroom dl { grid-template-columns: minmax(0, 1fr); gap: var(--spacing-md); }
+}
+@media screen and (min-width: 376px) and (max-width: 700px) { .cover { padding-bottom: 0; } .sewn-label { position: absolute; inset: auto 0 14px; gap: 12px; margin-top: 0; padding-block: 16px; } .sewn-label p { grid-column: 1 / -1; font-size: 17px; line-height: 1.3; } .cover-mark { display: none; } }
+@media (max-width: 560px) { .cloth-row { grid-template-columns: minmax(0, 1fr); gap: 30px; } }
+@media (max-width: 480px) { .part, .workroom { padding-inline: 16px; } .sewn-label { margin-inline: 16px; padding-inline: 24px; } }
+@media (prefers-color-scheme: dark) { .cushion img, .cushion canvas { filter: brightness(0.8); } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+@media print {
+  body { overflow: visible; background: none; }
+  .part, .workroom { padding: 24px 0; }
+  .cover .cushion { height: 47.82vw; aspect-ratio: auto; }
+  .button { display: none; }
+  .sewn-label { width: 330px; padding-block: 14px; box-shadow: none; }
+  .by-side { display: block; }
+  .chair-quote, #cloth, #note { break-before: page; }
+  .part.tinted { background: none; }
+  .cloths { display: block; }
+  .cloths > .fabric-card { margin: 40px 0; }
+  .cloth-row { padding-right: 2px; }
+  .gap { gap: 24px; padding: 24px; break-inside: avoid; }
+  .tag-hang { padding-top: 0; }
+  .tag-hang::before, .tag-hang::after { top: -18px; height: 62px; }
+  .workroom { padding: 24px; break-before: page; break-inside: avoid; }
+}

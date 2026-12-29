@@ -1,0 +1,25 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Deep Button's cushion on a page of its own: copy the div, with cushion.css and cushion.js. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The cushion</title>
+<link rel="stylesheet" href="../../_design/design.css">
+<link rel="stylesheet" href="cushion.css">
+<script src="cushion.js" defer></script>
+<style>
+  body { margin: 0; background: var(--color-surface); color: var(--color-on-surface); font: var(--type-body-md); }
+</style>
+</head>
+<body>
+<div class="cushion">
+  <picture>
+    <source media="screen and (max-width: 700px)" srcset="../../assets/wool-tall.webp" data-lie="../../assets/wool-tall-lie.webp">
+    <img src="../../assets/wool-wide.webp" data-lie="../../assets/wool-wide-lie.webp" alt="Padded red wool pulled into diamonds by plum buttons, with Deep Button stitched across it in cream" width="2400" height="1200">
+  </picture>
+  <button class="cushion-button" type="button" hidden>Press the wool</button>
+</div>
+</body>
+</html>
