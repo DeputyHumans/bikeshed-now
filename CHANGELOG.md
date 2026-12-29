@@ -20,6 +20,7 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 
 ### Fixed
 
+- **Choosing a folder no longer shows every folder at once.** Move, Add to my folder, Fork, Use this template and Make a template opened every folder in the list, however deep. Now only the way to where the document is opens; every other folder is closed until you open it with the arrow beside it, or with the right and left arrow keys.
 - **A reading beat whose engagement detail fails still counts the visit.** The detail of how each part was read was written in the same transaction as the visit itself, so a fault in it, or a version's totals too busy to take another reader at once, lost the visit and its reading time too. The beat now runs again without the detail, so only that minute's detail is lost.
 
 ## 0.65.0 — 2026-12-29

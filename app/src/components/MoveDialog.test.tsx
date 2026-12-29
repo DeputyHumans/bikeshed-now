@@ -67,9 +67,11 @@ const option = (name: string) => screen.getByRole("option", { name: new RegExp(n
 afterEach(() => vi.clearAllMocks());
 
 describe("filing a document shared with you", () => {
-  it("offers only folders you can edit, drawing the one above greyed so the tree keeps its shape", () => {
+  it("offers only folders you can edit, drawing the one above greyed so the tree keeps its shape, closed until it is opened", () => {
     open();
     expect(option("Mine").disabled).toBe(false);
+    expect(screen.queryByRole("option", { name: /Inner/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Expand Theirs" }));
     expect(option("Inner").disabled).toBe(false);
     expect(option("Theirs").disabled).toBe(true);
     expect(screen.getByText(/It stays where Ana keeps it, and is listed in your folder too/)).toBeTruthy();
@@ -151,6 +153,8 @@ describe("the Move dialog and GitHub", () => {
   };
   const hints = () => Array.from(document.querySelectorAll("[data-github-move]")).map((e) => e.textContent);
   const pick = (name: string) => fireEvent.click(screen.getByRole("option", { name }));
+  /** A folder closed because the document is not on its way. */
+  const expand = (name: string) => fireEvent.click(screen.getByRole("button", { name: `Expand ${name}` }));
 
   it("says nothing more between two folders that are not synced (O2)", () => {
     openMove("free");
@@ -161,6 +165,7 @@ describe("the Move dialog and GitHub", () => {
 
   it("says into, out of and within as the target changes", () => {
     openMove("free");
+    expand("Handbook");
     pick("Plans");
     expect(hints()).toEqual(["Moving it into Plans sends it to acme/handbook on GitHub. Private: only the people with access to it on GitHub can read it."]);
     pick("Free two");
@@ -185,6 +190,7 @@ describe("the Move dialog and GitHub", () => {
       fileDocument.mockImplementation(async (_id, request) => ({ kind: "home", folder: request.targetFolderId ?? null, role: null, gains: [], loses: [], dryRun: request.dryRun === true, github }));
       openMove("free");
       const before = fileDocument.mock.calls.length;
+      expand("Handbook");
       pick("Plans");
       expect(await screen.findByText("Nobody gains or loses access.")).toBeTruthy();
       expect(fileDocument.mock.calls.length).toBe(before + 1);

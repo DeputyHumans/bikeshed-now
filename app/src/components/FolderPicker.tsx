@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { sentence } from "../designs";
 import { createFolder } from "../folders";
 import { isDocEditor } from "../roles";
-import { buildTree, flattenTree, validMoveTargets } from "../workspace/tree";
+import { buildTree, flattenTree, pathToFolder, validMoveTargets } from "../workspace/tree";
 import { kindOf, SPACE, type Kind } from "../workspace/spaces";
 import { Icon } from "./Icon";
 import type { FolderMeta } from "../types";
@@ -65,6 +65,13 @@ export function withMade(folders: readonly FolderMeta[], made: readonly MadeFold
  * check is the real one, but offering the option and then rejecting it
  * teaches people the interface is unreliable.
  *
+ * The tree opens only on the way to the folder chosen, and that folder, so
+ * where the item is now shows at once and the rest stays closed: a folder
+ * with others inside has a twisty beside it, before it in the Tab order,
+ * which opens and closes it, as ArrowRight and ArrowLeft do on the folder.
+ * The twisty sits beside the option, never inside it, so the option's name
+ * is the folder's alone. Choosing a folder, or making one, opens its way.
+ *
  * With `allowCreate`, a New folder row follows the list, next in the Tab
  * order: a name, then Create or Enter. The folder is made inside the one
  * chosen, or at the space's root, and chosen at once, with what was made
@@ -101,22 +108,46 @@ export function FolderPicker({
   /** What the root row says, when it is not the space's own name. */
   rootLabel?: string;
 }) {
+  const own = useMemo(() => folders.filter((f) => kindOf(f) === space), [folders, space]);
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set(pathToFolder(value, own)));
+  // The way to the folder chosen opens whenever the choice moves, one just made included; what was opened stays open.
+  useEffect(() => {
+    const way = pathToFolder(value, own);
+    if (way.length === 0) return;
+    setExpanded((prev) => (way.every((id) => prev.has(id)) ? prev : new Set([...prev, ...way])));
+  }, [value, own]);
+  const toggle = (id: string, open: boolean) =>
+    setExpanded((prev) => {
+      if (prev.has(id) === open) return prev;
+      const next = new Set(prev);
+      if (open) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+
   const candidates = useMemo(() => {
-    const own = folders.filter((f) => kindOf(f) === space);
     const movable = moving ? validMoveTargets(moving, own) : own;
     const allowed = editableBy === undefined ? movable : movable.filter((f) => isDocEditor(f, editableBy));
     const allowedIds = new Set(allowed.map((f) => f.folderId));
     // Drawn: every allowed folder and the folders above it, those greyed.
     const drawn = new Set(allowedIds);
     if (editableBy !== undefined) for (const f of allowed) for (const above of f.ancestors) drawn.add(above);
-    return flattenTree(buildTree(own), new Set(own.map((f) => f.folderId)))
+    return flattenTree(buildTree(own), expanded)
       .filter((node) => drawn.has(node.folder.folderId))
-      .map((node) => ({ ...node, usable: allowedIds.has(node.folder.folderId) }));
-  }, [moving, folders, space, editableBy]);
+      .map((node) => ({
+        ...node,
+        usable: allowedIds.has(node.folder.folderId),
+        // Only folders it would draw: one being moved, or one nothing can go in with nothing below that can, is no reason to open.
+        opens: node.children.some((c) => drawn.has(c.folder.folderId)),
+      }));
+  }, [moving, own, editableBy, expanded]);
+  const listRef = useRef<HTMLUListElement | null>(null);
+  const focusFolder = (id: string) =>
+    [...(listRef.current?.querySelectorAll<HTMLButtonElement>('[role="option"]') ?? [])].find((b) => b.dataset.folder === id)?.focus();
 
   return (
     <>
-      <ul className="folder-tree" role="listbox" aria-label={label}>
+      <ul ref={listRef} className="folder-tree folder-pick" role="listbox" aria-label={label}>
         <li>
           <button
             type="button"
@@ -129,24 +160,51 @@ export function FolderPicker({
             {rootLabel ?? `${SPACE[space].name} (no folder)`}
           </button>
         </li>
-        {candidates.map((node) => (
-          <li key={node.folder.folderId}>
-            <button
-              type="button"
-              className="folder-link"
-              role="option"
-              aria-selected={value === node.folder.folderId}
-              aria-current={value === node.folder.folderId ? "page" : undefined}
-              aria-disabled={node.usable ? undefined : true}
-              disabled={!node.usable}
-              title={node.usable ? undefined : "You can't put anything in this folder: you can only read it."}
-              style={{ ["--folder-depth" as string]: node.depth }}
-              onClick={() => onChange(node.folder.folderId)}
-            >
-              <span className="folder-name">{node.folder.name}</span>
-            </button>
-          </li>
-        ))}
+        {candidates.map((node) => {
+          const id = node.folder.folderId;
+          const open = expanded.has(id);
+          const depth = { ["--folder-depth" as string]: node.depth };
+          return (
+            <li key={id} className="folder-item" style={depth}>
+              {node.opens ? (
+                <button
+                  type="button"
+                  className="folder-pick-twisty"
+                  aria-expanded={open}
+                  aria-label={`${open ? "Collapse" : "Expand"} ${node.folder.name}`}
+                  onClick={() => toggle(id, !open)}
+                >
+                  <span className="folder-twisty" data-open={open}>
+                    <Icon name="chevron" size={13} />
+                  </span>
+                </button>
+              ) : null}
+              <button
+                type="button"
+                className="folder-link"
+                role="option"
+                data-folder={id}
+                aria-selected={value === id}
+                aria-current={value === id ? "page" : undefined}
+                aria-disabled={node.usable ? undefined : true}
+                disabled={!node.usable}
+                title={node.usable ? undefined : "You can't put anything in this folder: you can only read it."}
+                style={depth}
+                onClick={() => onChange(id)}
+                onKeyDown={(e) => {
+                  if (e.key === "ArrowRight" && node.opens && !open) toggle(id, true);
+                  else if (e.key === "ArrowLeft" && open) toggle(id, false);
+                  // Already closed, or nothing inside: to the folder it is in, as a tree does.
+                  else if (e.key === "ArrowLeft" && node.folder.parentId) focusFolder(node.folder.parentId);
+                  else return;
+                  e.preventDefault();
+                }}
+              >
+                <span className="folder-name">{node.folder.name}</span>
+              </button>
+            </li>
+          );
+        })}
       </ul>
       {allowCreate ? <NewFolder space={space} parentId={value} onMade={(made) => onChange(made.folderId, made)} /> : null}
     </>

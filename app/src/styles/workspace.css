@@ -62,6 +62,35 @@
   transition: transform var(--t-fast) var(--ease-out);
 }
 .folder-twisty[data-open="true"] { transform: rotate(90deg); }
+/* The folder picker's twisty sits in its row's indent, beside the option and
+   above it, never inside it, so the option's name stays the folder's alone.
+   Every name moves right by its width, the root's too, so names line up. */
+.folder-pick { --twisty: 24px; }
+.folder-pick .folder-link {
+  padding-left: calc(var(--s-2) + var(--twisty, 24px) + var(--folder-depth, 0) * var(--folder-indent, 14px));
+}
+.folder-pick-twisty {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--s-1) + var(--folder-depth, 0) * var(--folder-indent, 14px));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--twisty, 24px);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--color-ink-muted);
+  cursor: pointer;
+}
+.folder-pick-twisty:hover { background: var(--color-surface); }
+.folder-pick-twisty .folder-twisty { width: auto; display: flex; }
+@media (hover: none), (pointer: coarse) {
+  .folder-pick { --twisty: var(--tap); }
+}
 /* Each space is its root and its folders, a little apart from the next (SPEC §26). */
 .folder-tree-space + .folder-tree-space { margin-top: var(--s-3); }
 /* Recent and Shared with me sit apart at the rail's head: ways through
@@ -623,7 +652,7 @@
 @media (max-width: 600px) {
   .doc-grid { grid-template-columns: minmax(0, 1fr); }
   .shared-folder { padding: var(--s-3); }
-  .folder-link { --folder-indent: 10px; }
+  .folder-link, .folder-pick-twisty { --folder-indent: 10px; }
 }
 
 /* The Templates and Design systems roots show Used before above everything in

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-// Put in can make the folder it puts things in: inside the one chosen or at the root, chosen at once, refused in the server's words (SPEC §13).
+// Put in opens only the way to the folder chosen, and can make the folder it puts things in: inside the one chosen or at the root, chosen at once, refused in the server's words (SPEC §13).
 
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -152,5 +152,72 @@ describe("withMade", () => {
     });
     const mine = made.find((f) => f.folderId === "b")!;
     expect({ parentId: mine.parentId, members: mine.members, kind: mine.kind, reach: mine.reach }).toEqual({ parentId: null, members: [ME], kind: undefined, reach: undefined });
+  });
+});
+
+describe("Opening the tree", () => {
+  // Clients › Acme › Q1, and Career › Old; Archive has nothing inside.
+  const TREE = [
+    folder({ folderId: "career", name: "Career" }),
+    folder({ folderId: "old", name: "Old", parentId: "career", ancestors: ["career"], depth: 1 }),
+    CLIENTS,
+    folder({ folderId: "acme", name: "Acme", parentId: "clients", ancestors: ["clients"], depth: 1 }),
+    folder({ folderId: "q1", name: "Q1", parentId: "acme", ancestors: ["clients", "acme"], depth: 2 }),
+    folder({ folderId: "archive", name: "Archive" }),
+  ];
+  const names = () => options().map((o) => o.textContent);
+  const pick = (value: string | null, extra: Partial<Parameters<typeof FolderPicker>[0]> = {}) =>
+    render(<FolderPicker space="document" folders={TREE} value={value} onChange={() => {}} label="Put in" {...extra} />);
+
+  it("opens only the way to the folder chosen, and that folder, and keeps every other closed", () => {
+    pick("acme");
+    expect(names()).toEqual(["Documents (no folder)", "Archive", "Career", "Clients", "Acme", "Q1"]);
+    expect(screen.getByRole("button", { name: "Expand Career" }).getAttribute("aria-expanded")).toBe("false");
+    expect(screen.getByRole("button", { name: "Collapse Clients" }).getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("opens nothing when the root is chosen", () => {
+    pick(null);
+    expect(names()).toEqual(["Documents (no folder)", "Archive", "Career", "Clients"]);
+  });
+
+  it("puts each twisty beside its folder, before it in the Tab order, so the folder's name is its own, and only where something inside is drawn", () => {
+    pick(null);
+    const career = screen.getByRole("option", { name: "Career" });
+    const twisty = screen.getByRole("button", { name: "Expand Career" });
+    expect(career.contains(twisty)).toBe(false);
+    expect(twisty.compareDocumentPosition(career) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Archive$/ })).toBeNull();
+    // Moving Old leaves Career nothing to open.
+    cleanup();
+    pick(null, { moving: "old" });
+    expect(screen.queryByRole("button", { name: "Expand Career" })).toBeNull();
+  });
+
+  it("opens and closes from its twisty, and never chooses", () => {
+    const onChange = vi.fn();
+    pick("acme", { onChange });
+    fireEvent.click(screen.getByRole("button", { name: "Expand Career" }));
+    expect(names()).toEqual(["Documents (no folder)", "Archive", "Career", "Old", "Clients", "Acme", "Q1"]);
+    fireEvent.click(screen.getByRole("button", { name: "Collapse Clients" }));
+    expect(names()).toEqual(["Documents (no folder)", "Archive", "Career", "Old", "Clients"]);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("opens with ArrowRight and closes with ArrowLeft on the folder, and ArrowLeft on a closed one goes to the folder it is in", () => {
+    pick(null);
+    const career = screen.getByRole("option", { name: "Career" });
+    fireEvent.keyDown(career, { key: "ArrowRight" });
+    expect(names()).toContain("Old");
+    fireEvent.keyDown(screen.getByRole("option", { name: "Old" }), { key: "ArrowLeft" });
+    expect(document.activeElement).toBe(career);
+    fireEvent.keyDown(career, { key: "ArrowLeft" });
+    expect(names()).not.toContain("Old");
+  });
+
+  it("opens the way to a folder chosen later, as when one is made inside a closed folder", () => {
+    const { rerender } = pick(null);
+    rerender(<FolderPicker space="document" folders={TREE} value="q1" onChange={() => {}} label="Put in" />);
+    expect(names()).toEqual(["Documents (no folder)", "Archive", "Career", "Clients", "Acme", "Q1"]);
   });
 });

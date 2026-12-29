@@ -2042,6 +2042,9 @@ describe("the three spaces (SPEC §26)", () => {
     fireEvent.click(within(cv).getByRole("button", { name: "Actions" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Move…" }));
     const options = () => within(screen.getByRole("listbox", { name: "Destination" })).getAllByRole("option").map((o) => o.textContent);
+    // CV is at the root, so Layouts is closed until it is opened.
+    expect(options()).toEqual(["Templates (no folder)", "Layouts"]);
+    fireEvent.click(screen.getByRole("button", { name: "Expand Layouts" }));
     expect(options()).toEqual(["Templates (no folder)", "Layouts", "Invoices"]);
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
 
