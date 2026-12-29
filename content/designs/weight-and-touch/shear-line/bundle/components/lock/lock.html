@@ -1,0 +1,22 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Shear Line's lock on a page of its own: copy the div, with lock.css and lock.js, and give it a ground in the band colour. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The lock</title>
+<link rel="stylesheet" href="../../_design/design.css">
+<link rel="stylesheet" href="lock.css">
+<script src="lock.js" defer></script>
+<style>
+  body { margin: 0; padding-top: 32px; background: var(--color-band); color: var(--color-on-band); font: var(--type-body-md); }
+</style>
+</head>
+<body>
+<div class="lock">
+  <img src="../../assets/lock.webp" data-pin="../../assets/pin.webp" data-key="../../assets/key.webp" alt="Steel pins standing on brass ones over the cut edge of a key, every joint on one level line" width="2400" height="854">
+  <button class="lock-button" type="button" hidden>Slide the key</button>
+</div>
+</body>
+</html>

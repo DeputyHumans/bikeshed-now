@@ -1,0 +1,34 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Shear Line's pin chart on a page of its own: copy the figure, with pin-chart.css. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pin chart</title>
+<link rel="stylesheet" href="../../_design/design.css">
+<link rel="stylesheet" href="pin-chart.css">
+<style>
+  body { box-sizing: border-box; margin: 0; padding: 32px; background: var(--color-surface); color: var(--color-on-surface); font: var(--type-body-md); }
+  h1, h2, h3 { text-wrap: balance; }
+  p { text-wrap: pretty; }
+  @media (max-width: 480px) { body { padding: 16px; } }
+  @media print { body { padding: 0; background: none; } }
+</style>
+</head>
+<body>
+<figure class="pin-chart" style="--most: 9">
+  <figcaption>Locked out, by the day of the week</figcaption>
+  <ol>
+    <li style="--n: 3"><b>3</b> <span>Mon</span></li>
+    <li style="--n: 2"><b>2</b> <span>Tue</span></li>
+    <li style="--n: 4"><b>4</b> <span>Wed</span></li>
+    <li style="--n: 3"><b>3</b> <span>Thu</span></li>
+    <li style="--n: 6"><b>6</b> <span>Fri</span></li>
+    <li style="--n: 9"><b>9</b> <span>Sat</span></li>
+    <li style="--n: 7"><b>7</b> <span>Sun</span></li>
+  </ol>
+  <p>34 calls in the first week of March.</p>
+</figure>
+</body>
+</html>

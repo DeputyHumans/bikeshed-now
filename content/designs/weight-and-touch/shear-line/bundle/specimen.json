@@ -1,0 +1,30 @@
+{
+  "$comment": "SPDX-License-Identifier: Apache-2.0",
+  "business": "Cobb Street Lock and Key",
+  "tagline": "Two locksmiths, one van, and somebody awake.",
+  "headline": "Your new keys work in all eight doors",
+  "paragraph": "Ingrid tried every key in every lock, twice, before she left. The old set opens nothing now. The boiler room has a proper deadbolt at last, and the side gate no longer has to be kicked.",
+  "quote": "The office window does not lock. Call a carpenter first, and then call us.",
+  "figure": "$331",
+  "figureLabel": "To pay by April 8",
+  "cta": "See which key opens what",
+  "items": [
+    {
+      "label": "Coming out, first hour",
+      "amount": "$65"
+    },
+    {
+      "label": "7 cylinders repinned at $18",
+      "amount": "$126"
+    },
+    {
+      "label": "1 deadbolt, fitted",
+      "amount": "$92"
+    },
+    {
+      "label": "12 keys cut at $4",
+      "amount": "$48"
+    }
+  ],
+  "total": "$331"
+}

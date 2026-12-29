@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 32" width="300" height="32">
+  <!-- SPDX-License-Identifier: Apache-2.0
+     Shear Line's ornament: the cut edge of a key and the groove along it, set under a title. -->
+  <path d="M0 16.4L7 16.4L18 16.4L32 11.2L43 11.2L57 19L68 19L82 13.8L93 13.8L107 6L118 6L132 11.2L143 11.2L157 16.4L168 16.4L182 13.8L193 13.8L207 8.6L218 8.6L232 16.4L243 16.4L257 11.2L268 11.2L282 19L293 19L300 19V28H0Z" fill="#2b3fd6"/><path d="M0 23.500H300" stroke="#b9c4ff" stroke-width="1.500"/>
+</svg>

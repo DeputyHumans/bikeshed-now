@@ -1,0 +1,31 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Shear Line's job sheet: what was asked for, what was done and when, what it comes to, and what was left alone.
+   Link _design/design.css before this file, and keep logo/ beside components/ if the mark is your own. */
+
+.job-sheet { container: job-sheet / inline-size; box-sizing: border-box; max-width: 680px; padding: var(--spacing-xl); border-radius: var(--radius-md); background: var(--surface-raised, var(--color-surface)); color: var(--color-on-surface); box-shadow: var(--shadow-2); font: var(--type-body-md); }
+.job-sheet :is(h3, p, ol) { margin: 0; padding: 0; }
+.job-sheet-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; }
+.job-sheet-mark { width: 40px; height: 40px; background: var(--logo) center / contain no-repeat; }
+.job-sheet-head b { font: var(--type-title-md); }
+.job-sheet-title { margin-top: var(--spacing-lg) !important; font: var(--type-headline-lg); letter-spacing: var(--tracking-headline-lg); text-wrap: balance; }
+.job-sheet-asked { margin-top: var(--spacing-md) !important; text-wrap: pretty; }
+.job-sheet-done { position: relative; margin-top: var(--spacing-lg) !important; list-style: none; }
+.job-sheet-done li { display: grid; grid-template-columns: 3.4em minmax(0, 1fr); gap: 0 16px; padding: 7px 0; }
+.job-sheet-done time { font: var(--type-title-md); font-variant-numeric: tabular-nums; }
+.job-sheet-done span { text-wrap: pretty; }
+.job-sheet table { width: 100%; margin-top: var(--spacing-md); border-collapse: collapse; }
+.job-sheet :is(th, td) { padding: 7px 0; border-bottom: 1px solid color-mix(in srgb, var(--color-outline) 45%, transparent); font: inherit; text-align: left; vertical-align: baseline; }
+.job-sheet thead th { border-bottom: var(--rule-weight) var(--rule-style) var(--color-outline); color: var(--color-on-surface-variant); font: var(--type-label-md); }
+.job-sheet :is(th, td):not(:first-child) { width: 5em; text-align: right; font-variant-numeric: tabular-nums; }
+.job-sheet tfoot :is(th, td) { padding-top: 12px; border-bottom: 0; font: var(--type-headline-sm); }
+.job-sheet-left { margin-top: var(--spacing-md) !important; text-wrap: pretty; }
+.job-sheet-names { display: grid; grid-template-columns: 1fr 1fr; gap: var(--spacing-lg); margin-top: 72px; }
+.job-sheet-names p { padding-top: 6px; border-top: 1px solid var(--color-outline); color: var(--color-on-surface-variant); font: var(--type-body-sm); }
+@media screen { @container job-sheet (max-width: 440px) {
+  .job-sheet-head { grid-template-columns: auto minmax(0, 1fr); }
+  .job-sheet-head span:last-child { grid-column: 1 / -1; }
+  .job-sheet-title { font: var(--type-headline-md); letter-spacing: var(--tracking-headline-md); }
+  .job-sheet-done li { grid-template-columns: 3.1em minmax(0, 1fr); gap: 0 10px; }
+} }
+@media (max-width: 640px) { .job-sheet { padding: var(--spacing-lg) var(--spacing-md); } }
+@media print { .job-sheet { max-width: none; padding: 0; background: none; box-shadow: none; } .job-sheet :is(tr, li, .job-sheet-names) { break-inside: avoid; } }

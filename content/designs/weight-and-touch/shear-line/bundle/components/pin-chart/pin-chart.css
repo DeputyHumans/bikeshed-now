@@ -1,0 +1,13 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Shear Line's pin chart: a small count for each of a few things, as brass pins. There is no steel on them, because steel over brass is the sign for yes and no.
+   Link _design/design.css before this file. */
+
+.pin-chart { box-sizing: border-box; max-width: 480px; margin: 0; color: var(--color-on-surface); font: var(--type-body-md); }
+.pin-chart figcaption { font: var(--type-title-md); }
+.pin-chart ol { display: flex; align-items: flex-end; gap: 0; margin: var(--spacing-md) 0 0; padding: 0; border-bottom: var(--rule-weight) var(--rule-style) var(--color-outline); list-style: none; }
+.pin-chart li { flex: 1; display: grid; justify-items: center; }
+.pin-chart li b { font: var(--type-headline-sm); }
+.pin-chart li::before { content: ""; order: 1; width: 26px; height: calc(var(--n) / var(--most) * 190px); margin-top: 6px; border-radius: 3px 3px 9px 9px; background: linear-gradient(90deg, rgb(20 16 40 / 0.5), rgb(255 255 255 / 0.8) 34%, transparent 58%, rgb(20 16 40 / 0.5)), #d79c32; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.pin-chart li span { order: 2; padding: 6px 0; font: var(--type-label-md); }
+.pin-chart > p { margin: var(--spacing-sm) 0 0; color: var(--color-on-surface-variant); font: var(--type-body-sm); }
+@media print { .pin-chart { break-inside: avoid; } }

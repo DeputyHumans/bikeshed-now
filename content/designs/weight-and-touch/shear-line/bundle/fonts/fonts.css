@@ -1,0 +1,30 @@
+/* SPDX-License-Identifier: Apache-2.0
+ * Bikeshed Shear Line Display and Text, renamed subsets of Krona One and Cantarell. OFL 1.1: see OFL.txt. */
+
+@font-face {
+  font-family: "Bikeshed Shear Line Display";
+  src: url("shear-line-display.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Shear Line Text";
+  src: url("shear-line-text.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Shear Line Text";
+  src: url("shear-line-text-bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Shear Line Text";
+  src: url("shear-line-text-italic.woff2") format("woff2");
+  font-weight: 400;
+  font-style: italic;
+}

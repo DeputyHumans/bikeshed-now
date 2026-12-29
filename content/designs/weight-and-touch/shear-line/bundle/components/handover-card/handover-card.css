@@ -1,0 +1,16 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Shear Line's handover card: how many keys there are, and what to do when there is one fewer. Its foot is cut like a key.
+   Link _design/design.css before this file. 5.25 by 4.1 in on paper. */
+
+.handover-card { box-sizing: border-box; max-width: 528px; min-height: 408px; padding: var(--spacing-lg) var(--spacing-lg) 58px; border-radius: var(--radius-sm); background: var(--color-band); color: var(--color-on-band); font: var(--type-body-md); print-color-adjust: exact; -webkit-print-color-adjust: exact;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 25px), 89.7% calc(100% - 25px), 81.7% calc(100% - 10px), 75.4% calc(100% - 10px), 67.4% 100%, 61.1% 100%, 53.1% calc(100% - 15px), 46.9% calc(100% - 15px), 38.9% calc(100% - 5px), 32.6% calc(100% - 5px), 24.6% calc(100% - 20px), 18.3% calc(100% - 20px), 10.3% calc(100% - 10px), 0 calc(100% - 10px)); }
+.handover-card :is(h3, p, ul) { margin: 0; padding: 0; }
+.handover-card h3 { font: var(--type-headline-lg); letter-spacing: var(--tracking-headline-lg); text-wrap: balance; }
+.handover-card ul { margin: var(--spacing-md) 0; list-style: none; }
+.handover-card li { display: grid; grid-template-columns: 1.8em minmax(0, 1fr); align-items: baseline; padding: 5px 0; border-top: 1px solid color-mix(in srgb, currentcolor 45%, transparent); }
+.handover-card li b { font: var(--type-headline-sm); }
+.handover-card p { max-width: 36em; text-wrap: pretty; }
+.handover-card-foot { margin-top: var(--spacing-md) !important; }
+.handover-card-foot b { display: block; }
+@media (max-width: 420px) { .handover-card { padding-inline: var(--spacing-md); } .handover-card h3 { font: var(--type-headline-md); } }
+@media print { .handover-card { width: 5.25in; min-height: 4.1in; break-inside: avoid; } }

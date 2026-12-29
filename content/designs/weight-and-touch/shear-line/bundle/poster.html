@@ -1,0 +1,147 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Shear Line's poster: how a locksmith's papers are built in it. Every component here is a folder in components/. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shear Line, shown by Cobb Street Lock and Key</title>
+<meta name="description" content="How a locksmith's key schedules, job sheets and handover cards are built in the Shear Line design system.">
+<link rel="stylesheet" href="_design/design.css">
+<link rel="stylesheet" href="components/lock/lock.css">
+<link rel="stylesheet" href="components/key-schedule/key-schedule.css">
+<link rel="stylesheet" href="components/job-sheet/job-sheet.css">
+<link rel="stylesheet" href="components/pin-chart/pin-chart.css">
+<link rel="stylesheet" href="components/handover-card/handover-card.css">
+<link rel="stylesheet" href="assets/poster.css">
+<script src="components/lock/lock.js" defer></script>
+</head>
+<body>
+<main>
+<section class="cover" id="top">
+  <h1>Shear Line</h1>
+  <div class="cover-words">
+    <span class="cover-mark" aria-hidden="true"></span>
+    <p>For a locksmith who has to say which key opens which door.</p>
+    <a class="button" href="#schedule">See a key schedule</a>
+  </div>
+  <div class="lock">
+    <img src="assets/lock.webp" data-pin="assets/pin.webp" data-key="assets/key.webp" alt="Steel pins standing on brass ones over the cut edge of a key, every joint on one level line" width="2400" height="854">
+    <button class="lock-button" type="button" hidden>Slide the key</button>
+  </div>
+</section>
+
+<section class="part" id="schedule">
+  <div class="part-words">
+    <h2>Which key, which door</h2>
+    <p>A lock turns when the joints of its pins stand on one line. The table uses the same sign. There is a row for each door and a column for each key.</p>
+  </div>
+  <article class="key-schedule">
+    <header class="key-schedule-head"><b>Cobb Street Lock and Key</b> <span>For Linden Court</span></header>
+    <h3 class="key-schedule-title">Eight doors, four keys</h3>
+    <p>Read along a row. Where the pins meet on the line, that key opens that door.</p>
+    <table>
+      <thead><tr><th scope="col">Door</th> <th scope="col">House</th> <th scope="col">Office</th> <th scope="col">Cleaner</th> <th scope="col">Caretaker</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Front door <small>Deadbolt</small></th> <td class="opens">Opens</td> <td class="opens">Opens</td> <td class="opens">Opens</td> <td class="opens">Opens</td></tr>
+        <tr><th scope="row">Garden door <small>Deadbolt</small></th> <td class="opens">Opens</td> <td>No</td> <td>No</td> <td class="opens">Opens</td></tr>
+        <tr><th scope="row">Office <small>Lever set</small></th> <td>No</td> <td class="opens">Opens</td> <td>No</td> <td class="opens">Opens</td></tr>
+        <tr><th scope="row">Files <small>Lever set</small></th> <td>No</td> <td class="opens">Opens</td> <td>No</td> <td>No</td></tr>
+        <tr><th scope="row">Laundry <small>Knob set</small></th> <td class="opens">Opens</td> <td>No</td> <td class="opens">Opens</td> <td class="opens">Opens</td></tr>
+        <tr><th scope="row">Supply closet <small>Knob set</small></th> <td>No</td> <td>No</td> <td class="opens">Opens</td> <td class="opens">Opens</td></tr>
+        <tr><th scope="row">Boiler room <small>Deadbolt</small></th> <td>No</td> <td>No</td> <td>No</td> <td class="opens">Opens</td></tr>
+        <tr><th scope="row">Side gate <small>Rim lock</small></th> <td class="opens">Opens</td> <td>No</td> <td>No</td> <td class="opens">Opens</td></tr>
+      </tbody>
+      <tfoot><tr><th scope="row">Keys cut</th> <td>6</td> <td>2</td> <td>1</td> <td>3</td></tr></tfoot>
+    </table>
+    <p class="key-schedule-foot">Drawn up on March&nbsp;9 by Ingrid Falk. The pins are a picture and not your real cuts, which we keep in the safe.</p>
+  </article>
+</section>
+
+<section class="part handing" id="handover">
+  <div class="part-words">
+    <h2>Count them out loud</h2>
+    <p>The keys go into your hand one at a time. The card stays by the hook, so a year from now you can check that there are still twelve.</p>
+      </div>
+  <div class="on-the-hook">
+    <article class="handover-card">
+      <h3>Twelve keys. Count them with us.</h3>
+      <ul>
+        <li><b>6</b> <span>House, stamped H</span></li>
+        <li><b>2</b> <span>Office, stamped O</span></li>
+        <li><b>1</b> <span>Cleaner, stamped C</span></li>
+        <li><b>3</b> <span>Caretaker, stamped K</span></li>
+      </ul>
+      <p>The old keys open nothing now. If you lose one of these, call before you buy a lock: new pins are $18 a door.</p>
+      <p class="handover-card-foot"><b>Cobb Street Lock and Key</b> 555-0148, day or night</p>
+    </article>
+  </div>
+</section>
+
+<section class="part tinted visit" id="visit">
+  <article class="job-sheet">
+    <header class="job-sheet-head"><span class="job-sheet-mark" aria-hidden="true"></span> <b>Cobb Street Lock and Key</b> <span>Tuesday, March&nbsp;9</span></header>
+    <h3 class="job-sheet-title">Linden Court, all eight doors</h3>
+    <p class="job-sheet-asked"><b>Asked for:</b> new keys all round. A set went missing with the old caretaker, and nobody knows how many there were.</p>
+    <ol class="job-sheet-done">
+      <li><time datetime="08:10">8:10</time> <span>Front, garden and side gate repinned. The gate was dry, so we oiled it.</span></li>
+      <li><time datetime="09:35">9:35</time> <span>Office, files, laundry and supply closet repinned.</span></li>
+      <li><time datetime="11:20">11:20</time> <span>Boiler room had a bathroom latch on it. New deadbolt fitted.</span></li>
+      <li><time datetime="12:05">12:05</time> <span>Every key tried in every door, twice.</span></li>
+    </ol>
+    <table>
+      <thead><tr><th scope="col">What</th> <th scope="col">Each</th> <th scope="col">Sum</th></tr></thead>
+      <tbody>
+        <tr><td>Coming out</td> <td></td> <td>$65</td></tr>
+        <tr><td>7 cylinders repinned</td> <td>$18</td> <td>$126</td></tr>
+        <tr><td>1 deadbolt, fitted</td> <td></td> <td>$92</td></tr>
+        <tr><td>12 keys cut</td> <td>$4</td> <td>$48</td></tr>
+      </tbody>
+      <tfoot><tr><th scope="row" colspan="2">To pay by April&nbsp;8</th> <td>$331</td></tr></tfoot>
+    </table>
+    <p class="job-sheet-left"><b>Left alone:</b> the office window does not lock. It is a carpenter’s job before it is ours.</p>
+    <div class="job-sheet-names"><p>For Linden Court</p> <p>Ingrid Falk, 555-0148</p></div>
+  </article>
+  <div class="part-words">
+    <h2>One visit, on one sheet</h2>
+    <p>The caretaker signs it and keeps it. It says what was asked for, what was done and at what time, and it names the one thing we saw and left alone.</p>
+  </div>
+</section>
+
+<section class="part counting" id="calls">
+  <div class="part-words">
+    <h2>When people call</h2>
+    <p>A week of calls, to decide who works the weekend. A count is a brass pin with no steel on it, so nobody reads it as a yes or a no.</p>
+  </div>
+  <figure class="pin-chart" style="--most: 9">
+    <figcaption>Locked out, by the day of the week</figcaption>
+    <ol>
+      <li style="--n: 3"><b>3</b> <span>Mon</span></li>
+      <li style="--n: 2"><b>2</b> <span>Tue</span></li>
+      <li style="--n: 4"><b>4</b> <span>Wed</span></li>
+      <li style="--n: 3"><b>3</b> <span>Thu</span></li>
+      <li style="--n: 6"><b>6</b> <span>Fri</span></li>
+      <li style="--n: 9"><b>9</b> <span>Sat</span></li>
+      <li style="--n: 7"><b>7</b> <span>Sun</span></li>
+    </ol>
+    <p>34 calls in the first week of March.</p>
+  </figure>
+</section>
+
+<section class="bench" id="bench">
+  <h2>Files to copy</h2>
+  <p>Each of these is a folder. Keep <code>assets/</code> and <code>logo/</code> beside them for the pins and the mark.</p>
+  <table>
+    <tbody>
+      <tr><th scope="row"><code>components/lock</code></th> <td>The pins and the key at the top of this page. Slide the key with a mouse, a finger or the arrow keys, and it runs home when you let go.</td></tr>
+      <tr><th scope="row"><code>components/key-schedule</code></th> <td>Up to four keys and as many doors as the building has.</td></tr>
+      <tr><th scope="row"><code>components/job-sheet</code></th> <td>One visit, on one sheet of paper.</td></tr>
+      <tr><th scope="row"><code>components/pin-chart</code></th> <td>Three to eight small counts.</td></tr>
+      <tr><th scope="row"><code>components/handover-card</code></th> <td>How many keys there are, and who to call.</td></tr>
+    </tbody>
+  </table>
+  <footer><p>Cobb Street Lock and Key, its people, Linden Court and every count here are made up for this page.</p></footer>
+</section>
+</main>
+</body>
+</html>

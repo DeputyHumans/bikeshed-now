@@ -1,0 +1,46 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Shear Line's key schedule: doors down, keys across, and in each place five pins that either meet on the line or do not.
+   Link _design/design.css before this file, and keep opens.svg and stays-shut.svg beside it. */
+
+.key-schedule { container: key-schedule / inline-size; box-sizing: border-box; max-width: 960px; padding: var(--spacing-xl); border-radius: var(--radius-md); background: var(--surface-raised, var(--color-surface)); color: var(--color-on-surface); box-shadow: var(--shadow-2); font: var(--type-body-md); }
+.key-schedule :is(h3, p) { margin: 0; }
+.key-schedule-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px var(--spacing-md); font: var(--type-body-sm); }
+.key-schedule-head b { font: var(--type-title-sm); }
+.key-schedule-title { margin-top: var(--spacing-lg) !important; font: var(--type-display-sm); letter-spacing: var(--tracking-display-sm); }
+.key-schedule-title + p { max-width: 34em; margin-top: var(--spacing-sm); text-wrap: pretty; }
+.key-schedule table { width: 100%; margin-top: var(--spacing-lg); border-collapse: collapse; table-layout: fixed; }
+.key-schedule thead th { padding: 8px 4px; border-bottom: var(--rule-weight) var(--rule-style) var(--color-on-surface); font: var(--type-label-md); text-align: center; vertical-align: bottom; }
+.key-schedule :is(thead, tbody, tfoot) th:first-child { width: 27%; padding-left: 0; text-align: left; }
+.key-schedule tbody th { padding: 8px 8px 8px 0; font: var(--type-title-md); }
+.key-schedule small { display: block; color: var(--color-on-surface-variant); font: var(--type-body-sm); }
+/* The line runs through the whole row; a key opens the door where every joint is on it */
+.key-schedule tbody td { padding: 60px 4px 8px; background: url("stays-shut.svg") 50% 10px / 90px 44px no-repeat, linear-gradient(var(--color-outline) 0 0) 0 29px / 100% 1px no-repeat; color: var(--color-on-surface-variant); font: var(--type-body-sm); text-align: center; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.key-schedule tbody td.opens { background-image: url("opens.svg"), linear-gradient(var(--color-primary) 0 0); background-size: 90px 44px, 100% 2px; color: var(--color-primary); font: var(--type-label-md); }
+.key-schedule tbody tr { border-bottom: 1px solid color-mix(in srgb, var(--color-outline) 40%, transparent); }
+.key-schedule tfoot :is(th, td) { padding: 12px 4px; border-top: var(--rule-weight) var(--rule-style) var(--color-on-surface); font: var(--type-title-md); text-align: center; }
+.key-schedule tfoot td { font: var(--type-headline-sm); }
+.key-schedule-foot { margin-top: var(--spacing-md) !important; color: var(--color-on-surface-variant); font: var(--type-body-sm); text-wrap: pretty; }
+/* Narrow: a door is a block of its own, with its keys two by two under it */
+@media screen { @container key-schedule (max-width: 520px) {
+  .key-schedule-title { font: var(--type-headline-md); letter-spacing: var(--tracking-headline-md); }
+  .key-schedule :is(table, tbody, tfoot) { display: block; }
+  .key-schedule thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .key-schedule :is(tbody, tfoot) tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: var(--spacing-md) 0 var(--spacing-sm); }
+  .key-schedule :is(tbody, tfoot) th:first-child { grid-column: 1 / -1; width: auto; padding: 0 0 4px; text-align: left; }
+  .key-schedule tfoot :is(th, td) { border: 0; }
+  .key-schedule tfoot { border-top: var(--rule-weight) var(--rule-style) var(--color-on-surface); }
+  .key-schedule tfoot td { display: grid; padding: 4px; }
+  .key-schedule :is(tbody, tfoot) td::before { display: block; color: var(--color-on-surface); font: var(--type-label-md); }
+  .key-schedule :is(tbody, tfoot) td:nth-child(2)::before { content: "House"; content: var(--key-1, "House"); }
+  .key-schedule :is(tbody, tfoot) td:nth-child(3)::before { content: "Office"; content: var(--key-2, "Office"); }
+  .key-schedule :is(tbody, tfoot) td:nth-child(4)::before { content: "Cleaner"; content: var(--key-3, "Cleaner"); }
+  .key-schedule :is(tbody, tfoot) td:nth-child(5)::before { content: "Caretaker"; content: var(--key-4, "Caretaker"); }
+} }
+@media (max-width: 640px) { .key-schedule { padding: var(--spacing-lg) var(--spacing-md); } }
+@media print {
+  .key-schedule { max-width: none; padding: 0; background: none; box-shadow: none; }
+  .key-schedule-title, .key-schedule table { margin-top: var(--spacing-md) !important; }
+  .key-schedule tr { break-inside: avoid; }
+  .key-schedule tbody td { padding: 42px 4px 5px; background-size: 65px 32px, 100% 1px; background-position: 50% 8px, 0 22px; }
+  .key-schedule tbody td.opens { background-size: 65px 32px, 100% 1.5px; }
+}

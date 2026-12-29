@@ -1,0 +1,44 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Shear Line's job sheet on a page of its own: copy the article, with job-sheet.css. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Job sheet</title>
+<link rel="stylesheet" href="../../_design/design.css">
+<link rel="stylesheet" href="job-sheet.css">
+<style>
+  body { box-sizing: border-box; margin: 0; padding: 32px; background: var(--color-surface); color: var(--color-on-surface); font: var(--type-body-md); }
+  h1, h2, h3 { text-wrap: balance; }
+  p { text-wrap: pretty; }
+  @media (max-width: 480px) { body { padding: 16px; } }
+  @media print { body { padding: 0; background: none; } }
+</style>
+</head>
+<body>
+<article class="job-sheet">
+  <header class="job-sheet-head"><span class="job-sheet-mark" aria-hidden="true"></span> <b>Cobb Street Lock and Key</b> <span>Tuesday, March&nbsp;9</span></header>
+  <h3 class="job-sheet-title">Linden Court, all eight doors</h3>
+  <p class="job-sheet-asked"><b>Asked for:</b> new keys all round. A set went missing with the old caretaker, and nobody knows how many there were.</p>
+  <ol class="job-sheet-done">
+    <li><time datetime="08:10">8:10</time> <span>Front, garden and side gate repinned. The gate was dry, so we oiled it.</span></li>
+    <li><time datetime="09:35">9:35</time> <span>Office, files, laundry and supply closet repinned.</span></li>
+    <li><time datetime="11:20">11:20</time> <span>Boiler room had a bathroom latch on it. New deadbolt fitted.</span></li>
+    <li><time datetime="12:05">12:05</time> <span>Every key tried in every door, twice.</span></li>
+  </ol>
+  <table>
+    <thead><tr><th scope="col">What</th> <th scope="col">Each</th> <th scope="col">Sum</th></tr></thead>
+    <tbody>
+      <tr><td>Coming out</td> <td></td> <td>$65</td></tr>
+      <tr><td>7 cylinders repinned</td> <td>$18</td> <td>$126</td></tr>
+      <tr><td>1 deadbolt, fitted</td> <td></td> <td>$92</td></tr>
+      <tr><td>12 keys cut</td> <td>$4</td> <td>$48</td></tr>
+    </tbody>
+    <tfoot><tr><th scope="row" colspan="2">To pay by April&nbsp;8</th> <td>$331</td></tr></tfoot>
+  </table>
+  <p class="job-sheet-left"><b>Left alone:</b> the office window does not lock. It is a carpenter’s job before it is ours.</p>
+  <div class="job-sheet-names"><p>For Linden Court</p> <p>Ingrid Falk, 555-0148</p></div>
+</article>
+</body>
+</html>

@@ -1,0 +1,57 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Shear Line's effects (SPEC §25):
+   - a document's cover is blue enamel, a little lighter toward its top (`--gradient-brand`, `--gradient-accent`); by night the
+     same enamel in the dark;
+   - eight pins stand on a key in its top-right corner, every joint on one level (`--pattern`), and the cut edge of a key runs
+     under a title (`--ornament`);
+   - the counter under every sheet is one pale blue (`--gradient-surface`), and a card is a step lighter with a short shade;
+   - a section comes up 8 px to its level as it arrives, once, as a pin does on its cut. */
+
+:root {
+  --shadow-1: 0 1px 2px rgb(20 23 60 / 0.16), 0 3px 8px rgb(20 23 60 / 0.10);
+  --shadow-2: 0 1px 3px rgb(20 23 60 / 0.18), 0 8px 20px rgb(20 23 60 / 0.14);
+  --shadow-3: 0 3px 8px rgb(20 23 60 / 0.24), 0 16px 34px rgb(20 23 60 / 0.28);
+
+  --rule-weight: 2px;
+  --rule-style: solid;
+  --display-case: none;
+  --initial-letter: normal;
+
+  --gradient-brand: linear-gradient(180deg, #3247de 0%, #2b3fd6 40%, #2638c8 100%);
+  --gradient-accent: linear-gradient(180deg, #3247de 0%, #2b3fd6 40%, #2638c8 100%);
+  --gradient-surface: linear-gradient(180deg, #dde3f5 0%, #e4ecf9 70%, #eceffb 100%);
+  --surface-raised: #fafbff;
+
+  --logo: url("logo/shear-line.svg");
+  --logo-dark: url("graphics/shear-line-dark.svg");
+  --logo-on-primary: url("graphics/shear-line-on-primary.svg");
+  --pattern: url("graphics/lock-corner.svg");
+  --ornament: url("graphics/key-edge.svg");
+
+  --motion-enter: bs-lifted 280ms cubic-bezier(0.2, 0, 0, 1) both;
+  --motion-ambient: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --shadow-1: 0 1px 2px rgb(3 4 16 / 0.5), 0 3px 8px rgb(3 4 16 / 0.3);
+    --shadow-2: 0 1px 3px rgb(3 4 16 / 0.5), 0 8px 20px rgb(3 4 16 / 0.36);
+    --shadow-3: 0 3px 8px rgb(3 4 16 / 0.5), 0 16px 34px rgb(3 4 16 / 0.58);
+
+    --gradient-brand: linear-gradient(180deg, #2432a8 0%, #1f2c9c 40%, #1b278d 100%);
+    --gradient-accent: linear-gradient(180deg, #2432a8 0%, #1f2c9c 40%, #1b278d 100%);
+    --gradient-surface: linear-gradient(180deg, #0d1022 0%, #11142a 70%, #14182f 100%);
+    --surface-raised: #1a1e38;
+
+    --logo: url("graphics/shear-line-dark.svg");
+    --logo-on-primary: url("graphics/shear-line-on-primary-dark.svg");
+    --pattern: url("graphics/lock-corner-dark.svg");
+    --ornament: url("graphics/key-edge-dark.svg");
+  }
+}
+
+/* A section comes up to its level, as a pin does on its cut, and stays there */
+@keyframes bs-lifted {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}

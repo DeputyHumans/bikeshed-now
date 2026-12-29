@@ -1,0 +1,32 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Shear Line's handover card on a page of its own: copy the article, with handover-card.css. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Handover card</title>
+<link rel="stylesheet" href="../../_design/design.css">
+<link rel="stylesheet" href="handover-card.css">
+<style>
+  body { box-sizing: border-box; margin: 0; padding: 32px; background: var(--color-surface); color: var(--color-on-surface); font: var(--type-body-md); }
+  h1, h2, h3 { text-wrap: balance; }
+  p { text-wrap: pretty; }
+  @media (max-width: 480px) { body { padding: 16px; } }
+  @media print { body { padding: 0; background: none; } }
+</style>
+</head>
+<body>
+<article class="handover-card">
+  <h3>Twelve keys. Count them with us.</h3>
+  <ul>
+    <li><b>6</b> <span>House, stamped H</span></li>
+    <li><b>2</b> <span>Office, stamped O</span></li>
+    <li><b>1</b> <span>Cleaner, stamped C</span></li>
+    <li><b>3</b> <span>Caretaker, stamped K</span></li>
+  </ul>
+  <p>The old keys open nothing now. If you lose one of these, call before you buy a lock: new pins are $18 a door.</p>
+  <p class="handover-card-foot"><b>Cobb Street Lock and Key</b> 555-0148, day or night</p>
+</article>
+</body>
+</html>

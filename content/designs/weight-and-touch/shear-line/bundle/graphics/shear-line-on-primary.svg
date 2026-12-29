@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Sample logo">
+  <!-- SPDX-License-Identifier: Apache-2.0
+     Shear Line's sample logo for the blue. -->
+  <path d="M3.6 4.62Q3.6 3 5.22 3H12.78Q14.4 3 14.4 4.62V16.2H3.6Z" fill="#d5daf3"/><path d="M3.6 18H14.4V29.6L11.43 35H6.57L3.6 29.6Z" fill="#f0b84a"/><path d="M7.11 6.24V16.2M7.11 18V29.6" stroke="#ffffff" stroke-width="2.27" fill="none"/>
+  <path d="M18.6 4.62Q18.6 3 20.22 3H27.78Q29.4 3 29.4 4.62V16.2H18.6Z" fill="#d5daf3"/><path d="M18.6 18H29.4V22.6L26.43 28H21.57L18.6 22.6Z" fill="#f0b84a"/><path d="M22.11 6.24V16.2M22.11 18V22.6" stroke="#ffffff" stroke-width="2.27" fill="none"/>
+  <path d="M33.6 4.62Q33.6 3 35.22 3H42.78Q44.4 3 44.4 4.62V16.2H33.6Z" fill="#d5daf3"/><path d="M33.6 18H44.4V33.6L41.43 39H36.57L33.6 33.6Z" fill="#f0b84a"/><path d="M37.11 6.24V16.2M37.11 18V33.6" stroke="#ffffff" stroke-width="2.27" fill="none"/>
+  <path d="M1.500 38.500H13.500L18.500 31.500H29.500L34.500 42H46.500V47H1.500Z" fill="#ffffff"/>
+</svg>

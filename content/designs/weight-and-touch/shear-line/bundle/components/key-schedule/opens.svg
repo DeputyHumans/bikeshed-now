@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 90 44" width="90" height="44">
+  <!-- SPDX-License-Identifier: Apache-2.0
+     Five pins with every joint at 20 of 44: this key opens the door. -->
+  <defs><linearGradient id="s"><stop stop-color="#7b84a6"/><stop offset=".32" stop-color="#eef0fa"/><stop offset=".6" stop-color="#a5adca"/><stop offset="1" stop-color="#5f678a"/></linearGradient><linearGradient id="b"><stop stop-color="#a8650c"/><stop offset=".34" stop-color="#ffdf8e"/><stop offset=".62" stop-color="#d49a35"/><stop offset="1" stop-color="#8d530a"/></linearGradient></defs>
+  <rect x="3" y="4" width="12" height="15" rx="1.500" fill="url(#s)"/><path d="M3 20h12v14l-3.500 3.500h-5l-3.500 -3.500Z" fill="url(#b)"/>
+  <rect x="21" y="4" width="12" height="15" rx="1.500" fill="url(#s)"/><path d="M21 20h12v8l-3.500 3.500h-5l-3.500 -3.500Z" fill="url(#b)"/>
+  <rect x="39" y="4" width="12" height="15" rx="1.500" fill="url(#s)"/><path d="M39 20h12v17l-3.500 3.500h-5l-3.500 -3.500Z" fill="url(#b)"/>
+  <rect x="57" y="4" width="12" height="15" rx="1.500" fill="url(#s)"/><path d="M57 20h12v11l-3.500 3.500h-5l-3.500 -3.500Z" fill="url(#b)"/>
+  <rect x="75" y="4" width="12" height="15" rx="1.500" fill="url(#s)"/><path d="M75 20h12v6l-3.500 3.500h-5l-3.500 -3.500Z" fill="url(#b)"/>
+</svg>

@@ -1,0 +1,16 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Shear Line's lock: five ranks of pins standing on a key, their joints on one line. lock.js lets the key slide.
+   Link _design/design.css before this file, and keep assets/ beside components/. */
+
+.lock { position: relative; overflow: hidden; aspect-ratio: 2400 / 854; touch-action: pan-y; cursor: grab; user-select: none; -webkit-user-select: none; }
+.lock[data-held] { cursor: grabbing; }
+.lock :is(img, canvas) { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 100%; pointer-events: none; }
+.lock canvas, .lock[data-live] img { visibility: hidden; }
+.lock[data-live] canvas { visibility: visible; }
+@media (prefers-reduced-motion: reduce) { .lock { cursor: auto; } }
+@media print { .lock { print-color-adjust: exact; -webkit-print-color-adjust: exact; break-inside: avoid; } }
+/* Says what the picture does, and is the way in from the keyboard. Once it has been tried it is out of sight until it is reached. */
+.lock-button { position: absolute; z-index: 2; right: var(--spacing-md); bottom: var(--spacing-md); min-height: 44px; padding: 0 16px; border: 0; border-radius: var(--radius-md); background: #ffffff; color: #14172b; font: var(--type-label-md); cursor: pointer; }
+.lock[data-known] .lock-button:not(:focus-visible) { width: 1px; height: 1px; min-height: 0; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.lock-button:focus-visible { outline: 3px solid #14172b; outline-offset: -6px; }
+@media print { .lock-button { display: none; } }
