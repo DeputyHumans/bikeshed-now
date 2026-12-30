@@ -19,6 +19,7 @@ Every "Send to your agent" button copied a prompt, or opened the share sheet on 
 | Claude Code in VS Code | `vscode://anthropic.claude-code/open?prompt=` | 5,000 | "The prompt is pre-filled but not submitted automatically." (code.claude.com/docs/en/vs-code) |
 | Claude Code on the web | `https://claude.ai/code?prompt=` | 8,000-character link | "Pre-fill sessions" (code.claude.com/docs/en/web-quickstart) |
 | Codex, listed as ChatGPT, the app its link opens | `codex://new?prompt=` | 8,000-character link | "It doesn't send the prompt automatically." (learn.chatgpt.com/docs/reference/commands) |
+| Antigravity, Google's agent app (added 2026-12-29) | `antigravity://open?prompt=` | 8,000-character link | "Open the App with a pre-filled prompt using antigravity://open?prompt=<text>" (antigravity.google/docs/features); "open a new conversation with the prompt filled in for you to review and send" (its changelog, 2.29.0) |
 | Cursor (Grok Build) | `cursor://anysphere.cursor-deeplink/prompt?text=` | 8,000-character link | "Deeplinks never trigger automatic execution." The limit was 8,000 until 2026 and is 10,000 now; the lower one serves both (docs.grok.com/build/agents-window/reference/deeplinks) |
 | VS Code Agents | `vscode://agents/new?prompt=` | 8,000-character link | "Opening the URL doesn't submit the prompt." (code.visualstudio.com/docs/configure/command-line, VS Code 1.140) |
 | GitHub Copilot app | `https://github.com/copilot/app/launch?open=` and the encoded `ghapp://session/new?prompt=` | 8,000-character link | "To prepare a prompt without selecting a repository, omit repo and supply prompt"; "Nothing is sent until you review and submit the prompt." (docs.github.com, "Using deep links to open the GitHub Copilot app") |
@@ -29,6 +30,7 @@ Left out:
 - ChatGPT, Gemini, Microsoft Copilot, Perplexity and Mistral on the web: none documents a prompt link, and several changed or locked theirs after security reports.
 - Cline: undocumented, and it starts the task on its own.
 - Goose: its recipe links send.
+- Antigravity IDE: it registers a scheme of its own, and documents no prompt link.
 - Zed: documented only in a release note, and left out by decision.
 - Windsurf (Devin Desktop), Kiro, JetBrains, Warp, LM Studio, Roo Code, Kilo Code and Continue: none has a prompt link.
 
@@ -52,10 +54,11 @@ Left out:
 | Cursor | Its brand page offers its marks as "Resources to represent Cursor consistently and accurately", and states no other rule (cursor.com/brand) |
 | Claude's six entries: the Claude Spark, and on the accent Claude's rounded app icon | "You may only use our trademarks as specifically permitted by us and only in materials we approve beforehand"; "No alterations of our trademarks (changes to color, font, proportion, or otherwise) are permitted" (anthropic.com/legal/trademark-guidelines). Used by decision without that approval, exactly as the press kit provides it; no colour is changed, so the accent shows the app icon, Ivory on Clay, rather than a recoloured Spark |
 | Codex: OpenAI's Blossom, the only mark OpenAI publishes (there is no Codex mark) | "Don't: Use the logo without permission"; "Use the logo exactly as provided"; "DON'T add any colors to the Blossom" (openai.com/brand). Used by decision without that permission, black, and white on the accent. Drawn to the Blossom's own bounds, because the file's clear space would leave it seven pixels wide at 15 |
+| Antigravity's symbol, in full colour, and Google's white file on the accent | Its press page offers the files, and an "Open in Antigravity" button to "Add … to your README, docs, or website" (antigravity.google/press). Google's general brand pages list product icons among what to ask about first. Used by decision without asking |
 
 Grok Bot shows the robot: it has no mark on its maker's pages.
 
-**Using Claude's and OpenAI's marks without their approval is a known risk, taken by decision**, so that the people choosing an agent recognise it. Either maker can ask for its mark to be taken out, which is a change to `marks.tsx` alone.
+**Using Claude's, OpenAI's and Google's marks without their approval is a known risk, taken by decision**, so that the people choosing an agent recognise it. Each maker can ask for its mark to be taken out, which is a change to `marks.tsx` alone.
 
 ## Consequences
 
@@ -68,4 +71,4 @@ Grok Bot shows the robot: it has no mark on its maker's pages.
 
 - **The list:** add an app when its maker documents a link that fills in and never sends, and remove one when its maker withdraws or changes that. Add the web chats if their makers document a prompt link that does not send.
 - **Grok Bot:** give it the whole prompt if its link comes to hold it.
-- **Marks:** take Claude's or OpenAI's out if either maker asks, or keep them on its approval; remove any mark whose maker's guidelines change to forbid it.
+- **Marks:** take Claude's, OpenAI's or Google's out if its maker asks, or keep them on its approval; remove any mark whose maker's guidelines change to forbid it.

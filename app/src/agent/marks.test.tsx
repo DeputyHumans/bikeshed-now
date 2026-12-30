@@ -37,11 +37,11 @@ describe("each mark", () => {
     for (const [, ref] of markup.matchAll(/url\(#([^)]+)\)/g)) expect(ids.has(ref), `${id} refers to #${ref}`).toBe(true);
   });
 
-  it("gives each drawing ids of its own, so a page of cards draws every one", () => {
+  it.each(["vscode", "antigravity"] as const)("gives each drawing of %s ids of its own, so a page of cards draws every one", (id) => {
     const { container } = render(
       <>
-        <AgentGlyph app={appOf("vscode")} />
-        <AgentGlyph app={appOf("vscode")} />
+        <AgentGlyph app={appOf(id)} />
+        <AgentGlyph app={appOf(id)} />
       </>,
     );
     const ids = Array.from(container.querySelectorAll("[id]"), (el) => el.id);
@@ -58,6 +58,18 @@ describe("each mark", () => {
     };
     expect(fills(false)).toEqual(["#0A0A0A", "#0A0A0A"]);
     expect(fills(true)).toEqual(["white", "white"]);
+  });
+
+  it("draws Antigravity's symbol in Google's colours, and on the accent its white file, one shape", () => {
+    const fills = (onAccent: boolean) => {
+      const { container, unmount } = render(<AgentGlyph app={appOf("antigravity")} onAccent={onAccent} />);
+      const found = Array.from(container.querySelectorAll("path, ellipse"), (p) => p.getAttribute("fill"));
+      unmount();
+      return found;
+    };
+    // The mask's own shape, then the eleven colours blurred inside it.
+    expect(fills(false)).toEqual(["white", "#FFE432", "#FC413D", "#00B95C", "#00B95C", "#00B95C", "#3186FF", "#FBBC04", "#3186FF", "#749BFF", "#FC413D", "#FFEE48"]);
+    expect(fills(true)).toEqual(["white"]);
   });
 });
 

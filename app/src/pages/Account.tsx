@@ -245,6 +245,15 @@ function ConnectSection() {
           </p>
         </details>
         <details>
+          <summary>Antigravity</summary>
+          <p>
+            Plugins → Installed → MCP Servers → Add MCP Server → Custom. Paste the
+            address as its Server URL, choose Authenticate, sign in, and paste back
+            the code you get. If MCP Servers isn’t there, set Interface Layout to
+            Software Engineering under Settings → General.
+          </p>
+        </details>
+        <details>
           <summary>Grok Build (ex-Cursor) or VS Code</summary>
           <p>
             Add a server whose only setting is its <code className="mono">url</code>, set to

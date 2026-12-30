@@ -21,6 +21,7 @@ export type AgentAppId =
   | "claude-code-vscode"
   | "claude-code-web"
   | "codex"
+  | "antigravity"
   | "cursor"
   | "vscode"
   | "copilot-app"
@@ -79,6 +80,11 @@ export const AGENT_APPS: readonly AgentApp[] = [
   // learn.chatgpt.com/docs/reference/commands: "It doesn't send the prompt automatically."
   // codex:// opens the ChatGPT app, where Codex lives, so it is named for the app a person sees open. The id stays, so a choice already saved keeps working.
   { id: "codex", label: "ChatGPT", name: "ChatGPT", opens: "app", build: (p) => `codex://new?prompt=${p}`, maxLink: LINK_LIMIT },
+  // antigravity.google/docs/features: "Open the App with a pre-filled prompt
+  // using antigravity://open?prompt=<text>"; its changelog, 2.29.0: "open a new
+  // conversation with the prompt filled in for you to review and send". The
+  // app only: Antigravity IDE has a scheme of its own and documents no prompt link.
+  { id: "antigravity", label: "Antigravity", name: "Antigravity", opens: "app", build: (p) => `antigravity://open?prompt=${p}`, maxLink: LINK_LIMIT },
   // docs.grok.com/build/agents-window/reference/deeplinks (was cursor.com/docs):
   // "Deeplinks never trigger automatic execution." The limit is the whole link;
   // it was 8,000 until 2026, and the lower one serves both.

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Each agent's link, by hand, as its maker documents it; its limit; the link key kept out of web addresses; and every hand-off whole in every link (SPEC §26, ADR 0050, ADR 0065).
 
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { agentHandoff, designAwareHandoff, makeDocumentHandoff, templateFromHandoff } from "./handoff";
 import { AGENT_APPS, appOf, isAgentChoice, linkFor, type AgentApp, type AgentAppId } from "./targets";
@@ -18,7 +20,7 @@ const url = (id: AgentAppId, text: string) => {
 function promptIn(id: AgentAppId, href: string): string {
   const parsed = new URL(href);
   if (id === "copilot-app") return new URL(parsed.searchParams.get("open")!).searchParams.get("prompt")!;
-  const name = { cursor: "text", "grok-bot": "text", "claude-code-vscode": "prompt", "claude-code-web": "prompt", codex: "prompt", vscode: "prompt", "copilot-app": "prompt" }[id as string] ?? "q";
+  const name = { cursor: "text", "grok-bot": "text", "claude-code-vscode": "prompt", "claude-code-web": "prompt", codex: "prompt", antigravity: "prompt", vscode: "prompt", "copilot-app": "prompt" }[id as string] ?? "q";
   return parsed.searchParams.get(name)!;
 }
 
@@ -48,6 +50,7 @@ describe("each link, written out by hand from its maker's page", () => {
     ["claude-code-vscode", `vscode://anthropic.claude-code/open?prompt=${enc}`],
     ["claude-code-web", `https://claude.ai/code?prompt=${enc}`],
     ["codex", `codex://new?prompt=${enc}`],
+    ["antigravity", `antigravity://open?prompt=${enc}`],
     ["cursor", `cursor://anysphere.cursor-deeplink/prompt?text=${enc}`],
     ["vscode", `vscode://agents/new?prompt=${enc}`],
     // The app link's values encoded, then the whole app link, as GitHub's page says.
@@ -61,7 +64,14 @@ describe("each link, written out by hand from its maker's page", () => {
 
   it("covers every app in the catalogue", () => {
     // The table above is the list; an app added without a line there fails here.
-    expect(AGENT_APPS.length).toBe(12);
+    expect(AGENT_APPS.length).toBe(13);
+  });
+
+  it("leaves no app without a way to connect: the guide a hand-off names has Antigravity's steps and a line for any app it doesn't name (ADR 0065)", () => {
+    const guide = readFileSync(join(__dirname, "..", "..", "public", "llms.txt"), "utf8");
+    const connecting = guide.slice(guide.indexOf("\n## Getting connected"), guide.indexOf("\n## ", guide.indexOf("\n## Getting connected") + 4));
+    expect(connecting).toMatch(/^\| Antigravity \| .*Add MCP Server/m);
+    expect(connecting).toMatch(/^\| Any other app that takes a remote MCP server \|/m);
   });
 
   it("carries any prompt whole, read back as its app reads it", () => {

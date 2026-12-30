@@ -41,7 +41,7 @@
 
 <div class="chapter" id="connect">
   <h2>Connect your agent</h2>
-  <p class="answer">You do this once for each app, with the address under <strong>Connect an app</strong> in <a href="/account">Account</a>.</p>
+  <p class="answer">Do this once for each app, with the address under <strong>Connect an app</strong> in <a href="/account">Account</a>.</p>
 
   <div class="table">
     <table>
@@ -50,12 +50,13 @@
         <tr><th scope="row">Claude</th><td>On the web, in the desktop app or on your phone: Settings > Connectors > Add custom connector. Paste it and sign in.</td></tr>
         <tr><th scope="row">ChatGPT</th><td>Settings > Apps &amp; Connectors > Advanced, and turn on Developer mode. Then create a connector, paste the address and sign in.</td></tr>
         <tr><th scope="row">Claude Code</th><td>Run <code>claude mcp add --transport http bikeshed &lt;address&gt;</code>, then <code>/mcp</code> to sign in.</td></tr>
+        <tr><th scope="row">Antigravity</th><td>Plugins > Installed > MCP Servers > Add MCP Server > Custom. Paste it, choose Authenticate, sign in, and paste back the code. If MCP Servers is missing, set Interface Layout to Software Engineering in Settings.</td></tr>
         <tr><td><strong>Grok Build (ex-Cursor), VS Code</strong></td><td>Add a server whose only setting is its <code>url</code>. It asks you to sign in on first use.</td></tr>
       </tbody>
     </table>
   </div>
-  <p>A Bikeshed page then names the app and what it will be able to do. Choose <strong>Approve</strong> if it is the one you are connecting.</p>
-  <p>If your organisation connected Claude for you, Account says so and there is nothing to set up.</p>
+  <p>A Bikeshed page then names the app and what it can do. Choose <strong>Approve</strong> if it is the one you are connecting.</p>
+  <p>If your organisation connected Claude for you, there is nothing to set up.</p>
 </div>
 
 <div class="chapter" id="skills">
@@ -67,10 +68,10 @@
     <table>
       <thead><tr><th scope="col">Where you work</th><th scope="col">What to do</th></tr></thead>
       <tbody>
-        <tr><td><strong>Claude on the web or desktop, paid plan</strong></td><td>In <a href="/account">Account</a>, choose <strong>Download the Bikeshed plugin</strong>. In Claude, go to Customize > Plugins > Add > Upload plugin. For a newer version, download and upload it again.</td></tr>
+        <tr><td><strong>Claude on the web or desktop, paid plan</strong></td><td>In <a href="/account">Account</a>, choose <strong>Download the Bikeshed plugin</strong>. In Claude, go to Customize > Plugins > Add > Upload plugin. For a newer version, do it again.</td></tr>
         <tr><td><strong>Or, to have it update itself, on bikeshed.now only</strong></td><td>In Claude, go to Customize > Plugins > Add > Add marketplace, enter <code>DeputyHumans/bikeshed-now</code>, choose <strong>Sync</strong>, then <strong>Add</strong> beside Bikeshed.</td></tr>
         <tr><td><strong>Claude’s Free plan</strong></td><td>It has no plugins, so download each skill from <a href="/account">Account</a> and add it under Customize > Skills.</td></tr>
-        <tr><td><strong>Claude Code 2.1.331 or later</strong></td><td>Nothing. It loads them from Bikeshed once it is connected.</td></tr>
+        <tr><td><strong>Claude Code 2.1.331 or later</strong></td><td>Nothing. It loads them from Bikeshed once connected.</td></tr>
         <tr><td><strong>An older Claude Code</strong></td><td>In your project, run <code>npx -y bikeshed-now skills install .claude/skills --origin &lt;this site’s address&gt;</code></td></tr>
         <tr><td><strong>Or an older Claude Code, on bikeshed.now only</strong></td><td>Run <code>claude plugin marketplace add DeputyHumans/bikeshed-now</code>, then <code>claude plugin install bikeshed@bikeshed</code></td></tr>
         <tr><td><strong>Codex, Grok Build (ex-Cursor), Copilot and others that work in a project</strong></td><td>In your project, run <code>npx -y bikeshed-now skills install .agents/skills --origin &lt;this site’s address&gt;</code></td></tr>
@@ -89,8 +90,8 @@
     <li>“Answer the comments on the storage plan and publish the next version.”</li>
     <li>“Make our monthly report from the template in our team folder.”</li>
   </ul>
-  <p>After it publishes, an agent that can keep running, such as Claude Code, watches for comments and answers each one in its thread until you tell it to stop. In a chat, such as Claude or ChatGPT on your phone, say when you have commented.</p>
-  <p>Any connected agent that can edit the document can pick up where another left off.</p>
+  <p>After it publishes, an agent that can keep running, such as Claude Code, watches for comments and answers each one in its thread until you tell it to stop. In a chat, such as Claude on your phone, say when you have commented.</p>
+  <p>Any connected agent that can edit it can pick up where another left off.</p>
 </div>
 
 <div class="chapter" id="send">
@@ -100,7 +101,7 @@
   <ol class="steps" role="list">
     <li>Open a document, a template or a design system.</li>
     <li>In the toolbar, choose the arrow beside the robot icon.</li>
-    <li>Pick your app, such as Claude, ChatGPT, VS Code or Grok, or <strong>Copy prompt</strong> to paste it yourself.</li>
+    <li>Pick your app, such as Claude, ChatGPT, VS Code or Grok, or <strong>Copy prompt</strong> to paste yourself.</li>
     <li>Read the request and send it. Nothing goes until you do.</li>
   </ol>
   <ul class="knowing">
@@ -122,7 +123,7 @@
   </ol>
   <ul class="knowing">
     <li>Everyone who can read the document can read its instructions, so put nothing private in them.</li>
-    <li>They guide an agent, they don’t lock anything. If what somebody asks of their agent goes against them, the agent says so and asks.</li>
+    <li>They guide an agent, they don’t lock anything. If a request goes against them, the agent says so and asks.</li>
     <li>They can’t make an agent share anything or change who can see it.</li>
   </ul>
 </div>
@@ -143,13 +144,13 @@
       </tbody>
     </table>
   </div>
-  <p>An agent can add your pictures at full size. If its upload is blocked, ask whoever manages your agent app, or drop them on the open document yourself.</p>
-  <p>What an agent moves to the Trash is deleted after 30 days, like anything else there, so <a href="/d/docs-sharing#trash">restore it</a> before then. Sharing with somebody new emails them an invitation, whoever does it. Agents are told to ask you before they file a document where others can read it.</p>
+  <p>An agent can add your pictures at full size. If its upload is blocked, ask whoever manages your agent app, or drop them on the document yourself.</p>
+  <p>What it moves to the Trash is deleted after 30 days, so <a href="/d/docs-sharing#trash">restore it</a> before then. Sharing with somebody new emails them an invitation. Agents are told to ask you before they file a document where others can read it.</p>
 </div>
 
 <div class="chapter" id="see">
   <h2>See what it did, or disconnect it</h2>
-  <p class="answer">Everything an agent does is marked <span class="badge">agent</span>. Rest the pointer on the mark to see which app it was, or open <strong>Activity…</strong></p>
+  <p class="answer">Everything an agent does is marked <span class="badge">agent</span>. Rest the pointer on the mark to see which app it was.</p>
 
   <ul class="knowing">
     <li><strong>On one document:</strong> choose <strong>Activity…</strong> in the&nbsp;<strong>⋮</strong>&nbsp;menu for who read and changed it, then <strong>Automation</strong> for agents only.</li>

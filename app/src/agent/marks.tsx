@@ -17,7 +17,8 @@ import type { AgentApp, AgentAppId } from "./targets";
  * - GitHub (brand.github.com/foundations/logo): "Use a permitted GitHub logo to link to GitHub". The Copilot app's link is a github.com address, and the Invertocat is shown only in black or white.
  * - Grok (spacexsi.com/legal/brand-guidelines): "Use our Marks only to accurately refer to us or our services".
  * - Cursor (cursor.com/brand): "Resources to represent Cursor consistently and accurately". It states no other rule.
- * - Claude and Codex, by decision, though Anthropic's guidelines ask for its approval beforehand and OpenAI's for its permission: ADR 0050 records it. Each is drawn exactly as its maker provides it, in its own colours.
+ * - Antigravity (antigravity.google/press): its press page offers the symbol, and an "Open in Antigravity" button for other people's sites.
+ * - Claude, Codex and Antigravity, by decision, though Anthropic's guidelines ask for its approval beforehand, OpenAI's for its permission, and Google's to ask first about a product's icon: ADR 0050 records it. Each is drawn exactly as its maker provides it, in its own colours.
  *
  * Grok Bot has none: there is no mark of its own on its maker's pages, so it
  * shows the robot.
@@ -219,6 +220,69 @@ function OpenAIMark({ size, onAccent }: MarkProps) {
   );
 }
 
+const ANTIGRAVITY_SYMBOL =
+  "M175.277 181.636C185.19 189.071 200.06 184.115 186.429 170.484C145.536 130.83 154.211 21.7824 103.404 21.7824C52.598 21.7824 61.2723 130.83 20.3794 170.484C5.50927 185.354 21.6186 189.071 31.532 181.636C69.9465 155.614 67.4682 109.764 103.404 109.764C139.341 109.764 136.862 155.614 175.277 181.636Z";
+
+/** The colours inside the symbol: each a shape, the box its blur is worked out in (x, y, width, height), and how far it blurs. */
+const ANTIGRAVITY_COLOURS: { fill: string; d?: string; ellipse?: [cx: number, cy: number, rx: number, ry: number, transform: string]; box: [number, number, number, number]; blur: number }[] = [
+  { fill: "#FFE432", ellipse: [48.4073, 56.9522, 48.4073, 56.9522, "matrix(-0.112784 0.99362 -0.99362 -0.112781 125.451 -50.4012)"], box: [-9.66333, -73.4677, 146.133, 129.483], blur: 8.10535 },
+  { fill: "#FC413D", ellipse: [189.699, 57.2113, 62.6685, 64.0462, "rotate(76.9243 189.699 57.2113)"], box: [47.3387, -83.9129, 284.721, 282.248], blur: 39.1851 },
+  { fill: "#00B95C", ellipse: [3.91232, 71.109, 65.4966, 84.8483, "rotate(74.1257 3.91232 71.109)"], box: [-146.284, -62.6694, 300.391, 267.557], blur: 33.3112 },
+  { fill: "#00B95C", ellipse: [3.91232, 71.109, 65.4966, 84.8483, "rotate(74.1257 3.91232 71.109)"], box: [-146.284, -62.6694, 300.391, 267.557], blur: 33.3112 },
+  { fill: "#00B95C", ellipse: [8.56518, 73.714, 64.1966, 70.6746, "rotate(45.6065 8.56518 73.714)"], box: [-125.64, -60.3535, 268.41, 268.135], blur: 33.3112 },
+  { fill: "#3186FF", ellipse: [145.653, 205.274, 61.6425, 59.3594, "rotate(76.9243 145.653 205.274)"], box: [22.8499, 80.4218, 245.606, 249.703], blur: 31.6554 },
+  { fill: "#FBBC04", ellipse: [71.3047, 75.2095, 71.3047, 75.2095, "matrix(-0.409539 0.912293 -0.912294 -0.409537 199.817 -49.6213)"], box: [-29.9644, -144.74, 263.932, 258.738], blur: 28.6888 },
+  {
+    fill: "#3186FF",
+    d: "M-9.81393 300.598C-48.8579 285.271 17.8672 159.164 34.4594 116.899C51.0516 74.6342 96.1536 52.7971 135.198 68.1246C174.242 83.4522 220.519 167.874 203.927 210.139C187.335 252.404 29.23 315.926 -9.81393 300.598Z",
+    box: [-73.1258, 11.985, 331.76, 342.19],
+    blur: 25.6203,
+  },
+  {
+    fill: "#749BFF",
+    d: "M226.758 143.638C216.305 155.838 189.027 149.617 165.831 129.743C142.634 109.868 132.304 83.867 142.757 71.667C153.209 59.4669 180.487 65.6881 203.684 85.5624C226.88 105.437 237.211 131.438 226.758 143.638Z",
+    box: [92.8269, 19.5709, 183.861, 176.163],
+    blur: 22.9254,
+  },
+  { fill: "#FC413D", ellipse: [181.461, 33.1492, 93.9817, 58.4218, "rotate(34.0763 181.461 33.1492)"], box: [58.2661, -77.0932, 246.39, 220.485], blur: 19.3633 },
+  { fill: "#FFEE48", ellipse: [34.6362, 45.4552, 50.3612, 29.2875, "rotate(112.516 34.6362 45.4552)"], box: [-46.5224, -50.3416, 162.317, 191.594], blur: 23.9654 },
+];
+
+/** antigravity.google/press, antigravity-symbol-full-color.svg, and on the accent colour antigravity-symbol-one-color-reverse.svg. */
+function AntigravityMark({ size, onAccent }: MarkProps) {
+  const id = useId().replace(/:/g, "");
+  if (onAccent) {
+    return (
+      <svg {...svg(size, "0 0 207 207")}>
+        <path d={ANTIGRAVITY_SYMBOL} fill="white" />
+      </svg>
+    );
+  }
+  return (
+    <svg {...svg(size, "0 0 207 207")}>
+      <mask id={`agm${id}`} style={{ maskType: "alpha" }} maskUnits="userSpaceOnUse" x="14" y="21" width="178" height="165">
+        <path d={ANTIGRAVITY_SYMBOL} fill="white" />
+      </mask>
+      <g mask={`url(#agm${id})`}>
+        {ANTIGRAVITY_COLOURS.map(({ fill, d, ellipse }, i) => (
+          <g key={i} filter={`url(#agf${i}${id})`}>
+            {ellipse ? <ellipse cx={ellipse[0]} cy={ellipse[1]} rx={ellipse[2]} ry={ellipse[3]} transform={ellipse[4]} fill={fill} /> : <path d={d} fill={fill} />}
+          </g>
+        ))}
+      </g>
+      <defs>
+        {ANTIGRAVITY_COLOURS.map(({ box: [x, y, width, height], blur }, i) => (
+          <filter key={i} id={`agf${i}${id}`} x={x} y={y} width={width} height={height} filterUnits="userSpaceOnUse" colorInterpolationFilters="sRGB">
+            <feFlood floodOpacity="0" result="BackgroundImageFix" />
+            <feBlend mode="normal" in="SourceGraphic" in2="BackgroundImageFix" result="shape" />
+            <feGaussianBlur stdDeviation={blur} result="effect1_foregroundBlur" />
+          </filter>
+        ))}
+      </defs>
+    </svg>
+  );
+}
+
 const MARKS: Partial<Record<AgentAppId, ComponentType<MarkProps>>> = {
   claude: ClaudeMark,
   cowork: ClaudeMark,
@@ -227,6 +291,7 @@ const MARKS: Partial<Record<AgentAppId, ComponentType<MarkProps>>> = {
   "claude-code-vscode": ClaudeMark,
   "claude-code-web": ClaudeMark,
   codex: OpenAIMark,
+  antigravity: AntigravityMark,
   cursor: CursorMark,
   vscode: VsCodeMark,
   "copilot-app": GitHubMark,

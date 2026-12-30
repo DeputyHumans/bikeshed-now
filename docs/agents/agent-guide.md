@@ -19,7 +19,7 @@ Or fetch them yourself, if you would rather not run anything: `/skills/index.jso
 | Harness | Directory |
 |---|---|
 | Claude Code | `.claude/skills/` in the project, or `~/.claude/skills/` |
-| Codex, Gemini CLI, Grok Build (ex-Cursor), Copilot, OpenCode, Amp, Roo | `.agents/skills/` |
+| Codex, Antigravity, Gemini CLI, Grok Build (ex-Cursor), Copilot, OpenCode, Amp, Roo | `.agents/skills/` |
 
 Prefer the project directory. A write under somebody's home is outside the working directory, and you will stop to ask for permission you did not need.
 
@@ -94,6 +94,7 @@ Ask the person you are working with to connect you. The address is always `https
 | Claude (web, Desktop, mobile) | Settings → Connectors → **Add custom connector**, paste the address, sign in when asked |
 | ChatGPT | Settings → Apps & Connectors → Advanced → **Developer mode**, then create a connector with the address |
 | Claude Code | `claude mcp add --transport http bikeshed https://<deployment>/mcp`, then `/mcp` to sign in |
+| Antigravity | Plugins → Installed → MCP Servers → **Add MCP Server** → Custom, paste the address as its Server URL, then **Authenticate** and paste back the code the sign-in gives. If MCP Servers isn't there, set Settings → General → Interface Layout to Software Engineering. In its CLI: `agy mcp add --type http bikeshed https://<deployment>/mcp`, then `/mcp` to sign in |
 | Grok Build (ex-Cursor), VS Code | add a server entry with just the address; it signs in on first use |
 | Any other app that takes a remote MCP server | add the address wherever it takes a connector or a server; it signs in on first use |
 | A shell, with the CLI | `npx -y bikeshed-now login --origin https://<deployment>` |
