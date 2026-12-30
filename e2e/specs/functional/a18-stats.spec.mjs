@@ -928,13 +928,14 @@ const PHONE = Object.freeze({ width: 402, height: 874, touch: true });
 /** A document's address, as the server gives it. */
 const url = (id) => `${target.origin}/d/${id}`;
 
-/** A page in three parts, each with an id, long enough that reaching the last takes scrolling. */
+/** A page in three parts, each with an id, long enough that reaching the last takes scrolling. Colour holds a swatch that looks pressable and does nothing, and selects no text. */
 async function publishParts(owner) {
   const title = `A18 parts ${runTag(target.runId)}-${rand4()}`;
   const filler = (what) => `<p>${`${what} take a while to read, one sentence after another. `.repeat(40)}</p>`;
   const html = htmlDoc(title, [
     `<h2 id="costs">Costs</h2>`, `<p id="a18-costs">Steel sheds cost more and last longer than timber ones.</p>`, filler("Costs"),
-    `<h2 id="colour">Colour</h2>`, `<p id="a18-colour">Green blends with the hedge, and red is easy to find.</p>`, filler("Colours"),
+    `<h2 id="colour">Colour</h2>`, `<p id="a18-colour">Green blends with the hedge, and red is easy to find.</p>`,
+    `<p><span id="a18-swatch" style="display:inline-block;padding:8px 16px;border:1px solid;user-select:none">Pick a colour</span></p>`, filler("Colours"),
     `<h2 id="roof">Roof</h2>`, `<p id="a18-roof">A pitched roof sheds the rain.</p>`, filler("Roofs"),
   ].join("\n"));
   const up = await publish(owner.http, { body: html, filename: "index.html", title, name: "a18-parts" });
@@ -962,12 +963,16 @@ scenario("A18.7 how each part was read: a member scrolls a page in three parts t
   precondition((await setSelection(frame, "#a18-costs", "Steel sheds cost more")) === "Steel sheds cost more", "the selection is made");
   await sleep(SELECTION_SETTLE_MS * 2);
 
-  ctx.step("clicks three times fast on the same words in Colour");
+  ctx.step("clicks three times fast on the swatch in Colour, which does nothing");
+  // On a sentence the second and third presses select a word and then the
+  // paragraph: those are selections, and the viewer keeps such a click from
+  // the document (SPEC §6), so nothing that listens there counts it. A burst
+  // of clicks is on something a click selects nothing in.
   // The geometry is read after elementPoint, whose scrollIntoView can move the page as well as the frame.
-  const inFrame = await elementPoint(frame, "#a18-colour", "start");
+  const inFrame = await elementPoint(frame, "#a18-swatch", "center");
   const at = framePointToPage(await frameGeometry(m.page), inFrame);
   await sleep(REACH_MS + 2 * TICK_MS);
-  await m.page.mouse.click(at.x + 4, at.y, { clickCount: 3, delay: 30 });
+  await m.page.mouse.click(at.x, at.y, { clickCount: 3, delay: 30 });
   await sleep(SELECTION_SETTLE_MS * 2);
 
   ctx.step("scrolls to the end, where Roof is, and stays a moment; then leaves, which sends the final beat");
@@ -1059,17 +1064,23 @@ scenario("A18.7 how each part was read: a member scrolls a page in three parts t
   await bar.getByRole("button", { name: "Clicks", exact: true }).click();
   await page.evaluate(() => document.getElementById("colour").scrollIntoView({ block: "start" }));
   const drawn = o.page.locator('.reading-map[data-layer="clicks"] .reading-map-cell');
-  await o.poll(async () => (await drawn.count()) > 0, { timeout: SETTLE_MS, interval: 250, what: "the Clicks layer drawn over Colour" });
-  const geom = await frameGeometry(o.page);
   // Colour's part runs from its heading to Roof's, as the page lays it out now.
-  const band = await page.evaluate(() => ({ top: document.getElementById("colour").getBoundingClientRect().top, bottom: document.getElementById("roof").getBoundingClientRect().top }));
-  const top = framePointToPage(geom, { x: 0, y: band.top }).y;
-  const bottom = framePointToPage(geom, { x: 0, y: band.bottom }).y;
-  const cells = await drawn.evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return { section: Number(el.dataset.section), top: r.top, bottom: r.bottom }; }));
+  // The map redraws on the frame's scroll a frame after it, so until then its
+  // cells still sit where Colour was before the scroll.
+  const placed = async () => {
+    const geom = await frameGeometry(o.page);
+    const band = await page.evaluate(() => ({ top: document.getElementById("colour").getBoundingClientRect().top, bottom: document.getElementById("roof").getBoundingClientRect().top }));
+    const top = framePointToPage(geom, { x: 0, y: band.top }).y;
+    const bottom = framePointToPage(geom, { x: 0, y: band.bottom }).y;
+    const cells = await drawn.evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return { section: Number(el.dataset.section), top: r.top, bottom: r.bottom }; }));
+    return { top, bottom, cells, inside: cells.length > 0 && cells.every((c) => c.top >= top - 1 && c.bottom <= bottom + 1) };
+  };
+  let seen = await placed();
+  await o.poll(async () => (seen = await placed()).inside, { timeout: SETTLE_MS, interval: 250, what: "the Clicks layer drawn over Colour, where Colour is now" }).catch(() => null);
   assert.deepEqual(
-    { sections: [...new Set(cells.map((c) => c.section))], inside: cells.every((c) => c.top >= top - 1 && c.bottom <= bottom + 1) },
+    { sections: [...new Set(seen.cells.map((c) => c.section))], inside: seen.inside },
     { sections: [part("Colour").index], inside: true },
-    `every cell of the Clicks layer lies in Colour's part (${Math.round(top)}–${Math.round(bottom)} on the page): ${JSON.stringify(cells)}`,
+    `every cell of the Clicks layer lies in Colour's part (${Math.round(seen.top)}–${Math.round(seen.bottom)} on the page): ${JSON.stringify(seen.cells)}`,
   );
   assert.match(await bar.locator(".reading-map-line").innerText(), /^Colour: \d+ clicks?, 1 rage, /, "the bar says what Colour holds of clicks, in words");
   assert.equal(await o.page.locator(".reading-map").getAttribute("aria-hidden"), "true", "the cells are for the eye: the bar's words say the same");

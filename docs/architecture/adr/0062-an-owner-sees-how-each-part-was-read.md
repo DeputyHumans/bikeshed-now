@@ -35,6 +35,8 @@ The heartbeat that carries the time already runs every minute for every reading 
 
 **2026-12-29** — the grids are drawn over the page itself. A thumbnail of a section's grid says where in a section without saying over what, so the owner's view offers a map over the frame, one layer at a time. It is the viewer's own layer, as the selection button is, never the document's, so it carries no obligation under §2; it is drawn only over the version and the layout it was measured on, because cells drawn over another layout would point at the wrong words with full confidence. Shades compare density across the whole page rather than counts within a section, so the eye reads the page's hottest places, not each section's.
 
+**2026-12-29** — a press that selects text is a selection. The viewer has kept a click that changes the selection from the document since it first did (§6), so that a deck's own script cannot move off the passage being selected, and the collector listens where the document does. The second and third clicks of a fast triple click on words therefore never reached it, and the end-to-end check that asked for a rage click on a sentence could not pass. Counting them would have made every deliberate triple click, the usual way to select a paragraph to copy, read as a reader's frustration. So the rule is now stated (§4 "Engagement"): rage clicks and the click grid are presses that select nothing, and a press that selects is counted among selections.
+
 ## What would change this
 
 - Readers or a deployment asking to be asked first. Then the detail joins the consent banner, and the totals with it.
