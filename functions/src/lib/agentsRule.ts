@@ -9,7 +9,7 @@
  * is, below: the MCP instructions the short form and the guard, a tool that
  * changes an item FOLLOW, publish_document CREATE, a tool that changes who
  * can read something ACCESS. A hand-off states none: it says its task, and
- * the agent acts through one of these (ADR 0056).
+ * the agent acts through one of these (ADR 0056, 0065).
  * functions/test/agents-rule.test.js finds each where it belongs, ignoring
  * Markdown's emphasis and code marks, and fails when a new tool or skill has
  * not been placed. Change it here and the test names every surface that must follow.

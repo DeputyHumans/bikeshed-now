@@ -18,7 +18,7 @@ export function MakeTemplateDialog({
   onClose,
 }: {
   /** `address` is its address now, for the link an agent is sent; absent means its id. */
-  doc: { id: string; address?: string; title: string; version?: string; linkKey?: string };
+  doc: { id: string; address?: string; title: string; linkKey?: string };
   folders: readonly FolderMeta[];
   onClose: () => void;
 }) {
@@ -70,7 +70,7 @@ export function MakeTemplateDialog({
             text: () =>
               templateFromHandoff({
                 origin: window.location.origin,
-                item: { id: doc.id, address: doc.address, title: doc.title, kind: "document", version: doc.version, linkKey: doc.linkKey },
+                item: { id: doc.id, address: doc.address, title: doc.title, linkKey: doc.linkKey },
               }),
             keyed: Boolean(doc.linkKey),
           }}

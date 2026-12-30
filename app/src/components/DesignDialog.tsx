@@ -275,7 +275,7 @@ export function DesignDialog({
             <AgentButton
               className="btn btn-primary"
               handoff={{
-                text: () => designAwareHandoff({ origin: window.location.origin, item: { id: docId, address, title, kind, version: baseVersion, linkKey } }),
+                text: () => designAwareHandoff({ origin: window.location.origin, item: { id: docId, address, title, kind, linkKey } }),
                 keyed: Boolean(linkKey),
               }}
               words={(name) => `Have ${name ?? "your agent"} make it design-aware`}

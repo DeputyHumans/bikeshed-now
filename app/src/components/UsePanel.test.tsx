@@ -294,10 +294,7 @@ describe("the Use panel", () => {
     mount({ target: { id: "cv", title: "CV" } });
     await settle();
     const text = await handedOver();
-    expect(text.split("\n")[0]).toBe(`Make me a document from the Bikeshed template "CV", at ${window.location.origin}/d/cv.`);
-    expect(text).toContain(`Read the template's brief at ${window.location.origin}/d/cv.md and follow it`);
-    expect(text).toContain('Then publish it with template: "cv", give me the link, and watch it for comments until I tell you to stop.');
-    expect(text).not.toMatch(/Watch the Bikeshed template|update_document/);
+    expect(text.split("\n").slice(0, 2)).toEqual([`Make me a document from the Bikeshed template "CV": ${window.location.origin}/d/cv`, ""]);
   });
 
   it("hands over what the person chose when it is pressed: the design handed in, the title typed, the place picked", async () => {
@@ -305,8 +302,13 @@ describe("the Use panel", () => {
     await settle();
     fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Dana Kim: CV" } });
     const text = await handedOver();
-    expect(text.split("\n")[0]).toBe(`Make me a document from the Bikeshed template "CV", at ${window.location.origin}/d/cv, dressed in the design system "Brand".`);
-    expect(text).toContain('Then publish it with template: "cv", design: "brand", title: "Dana Kim: CV", folder: "career" (Documents ▸ Career), give me the link');
+    expect(text.split("\n").slice(0, 5)).toEqual([
+      `Make me a document from the Bikeshed template "CV": ${window.location.origin}/d/cv`,
+      `Design system: "Brand", ${window.location.origin}/d/brand`,
+      'Title: "Dana Kim: CV"',
+      "Folder: Documents ▸ Career (id career)",
+      "",
+    ]);
   });
 
   it("has no Back where nothing came before it", async () => {

@@ -41,7 +41,7 @@ function mount() {
         <Routes>
           <Route path="*" element={<Where />} />
         </Routes>
-        <MakeTemplateDialog doc={{ id: "q3-plan", title: "Q3 plan", version: "v4" }} folders={FOLDERS} onClose={onClose} />
+        <MakeTemplateDialog doc={{ id: "q3-plan", title: "Q3 plan" }} folders={FOLDERS} onClose={onClose} />
       </ToastProvider>
     </MemoryRouter>,
   );
@@ -77,9 +77,8 @@ describe("Make a template from this", () => {
     fireEvent.click(screen.getByRole("button", { name: "Send to your agent" }));
     expect(await screen.findByText("Copied: paste it to your agent")).toBeTruthy();
     const text = (writeText.mock.calls[0] as unknown as [string])[0];
-    expect(text.split("\n")[0]).toMatch(new RegExp(`^Make a general template from the Bikeshed document ".+", at ${window.location.origin}/d/q3-plan `));
+    expect(text.split("\n")[0]).toBe(`Make a general template from the Bikeshed document "Q3 plan": ${window.location.origin}/d/q3-plan`);
     expect(text).toContain(`${window.location.origin}/skills/bs-design/references/templates.md`);
-    expect(text).not.toContain("AGENTS.md comes first");
     expect(onClose).toHaveBeenCalled();
     expect(posted).toEqual([]);
   });

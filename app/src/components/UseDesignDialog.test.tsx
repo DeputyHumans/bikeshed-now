@@ -225,29 +225,29 @@ describe("Use this design system, step one: Send to your agent", () => {
     mount();
     await settle();
     const alone = await press();
-    expect(alone.split("\n")[0]).toBe(`Use the Bikeshed design system "Brand", at ${window.location.origin}/d/brand, for my documents.`);
-    expect(alone).toContain('offer a template that fits from list_templates or write it without one, and publish it with design: "brand"');
-    expect(alone).not.toContain("template:");
+    expect(alone.split("\n")[0]).toBe(`Ask me which document to make or restyle in the Bikeshed design system "Brand": ${window.location.origin}/d/brand`);
+    expect(alone).not.toContain("template");
 
     look("Built in");
     fireEvent.click(screen.getByRole("option", { name: "Invoice" }));
     await settle();
     const invoice = await press();
-    expect(invoice.split("\n")[0]).toBe(`Make me a document from the Bikeshed template "Invoice", at ${window.location.origin}/d/invoice, dressed in the design system "Brand".`);
-    expect(invoice).toContain('Then publish it with template: "invoice", design: "brand", give me the link');
+    expect(invoice.split("\n").slice(0, 2)).toEqual([
+      `Make me a document from the Bikeshed template "Invoice": ${window.location.origin}/d/invoice`,
+      `Design system: "Brand", ${window.location.origin}/d/brand`,
+    ]);
 
     fireEvent.click(screen.getByRole("option", { name: "Letter" }));
     await settle();
-    expect(await press()).toContain('Then publish it with template: "letter", design: "brand", give me the link');
+    expect((await press()).split("\n")[0]).toBe(`Make me a document from the Bikeshed template "Letter": ${window.location.origin}/d/letter`);
   });
 
-  it("links the design by the address and key it was opened at, and passes the key", async () => {
+  it("links the design by the address and key it was opened at", async () => {
     const press = clipboard();
     mount({ address: "brand-kit", linkKey: "dk" });
     await settle();
     const text = await press();
-    expect(text.split("\n")[0]).toBe(`Use the Bikeshed design system "Brand", at ${window.location.origin}/d/brand-kit?k=dk, for my documents.`);
-    expect(text).toContain('A link key opened it: pass k: "dk" on every call about it.');
+    expect(text.split("\n")[0]).toBe(`Ask me which document to make or restyle in the Bikeshed design system "Brand": ${window.location.origin}/d/brand-kit?k=dk`);
   });
 });
 

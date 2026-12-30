@@ -52,11 +52,10 @@
  *          (measured before that, 2026-11-29: "<div>Ask before …</div>" under
  *          "## Rules")
  *   A32.7  Send to your agent on a document the person can only read copies
- *          text that opens with the order to watch that document, by its
- *          address, tells a reader's agent to answer what is waiting first
- *          and to reply and comment, and ends with the one line on
- *          connecting; it carries no AGENTS_RULE, which the channel states
- *          (functions/src/lib/agentsRule.ts in the stack's tree, ADR 0056);
+ *          two paragraphs and nothing else: the task, answering the comments
+ *          on that document, by its link, and the one line on connecting. No
+ *          AGENTS_RULE, tool or role is in it: the channel states them
+ *          (functions/src/lib/agentsRule.ts in the stack's tree, ADR 0065);
  *          the toast says it was copied
  *
  * When the stack does not answer: every case declares
@@ -132,10 +131,6 @@ const READERS_SEE = "Readers and their agents see these.";
 const COPIED = "Copied: paste it to your agent";
 /** app/src/designs.ts SOURCE_LABEL["DESIGN.md"], drawn as the YAML block's ::before (wysiwyg/sourceLabel.ts). */
 const TOKENS_LABEL = "Tokens";
-/** app/src/agent/handoff.ts answering, a reader's first line. */
-const READER_LINE = "You can read it and comment on it. Read it with get_document, which gives you a cursor, and follow its AGENTS.md.";
-/** app/src/agent/handoff.ts WAITING: what the open item's agent answers first, and then. */
-const WAITING_FIRST = "First answer the threads awaiting a reply, then what get_changes brings from that cursor";
 
 /**
  * AGENTS_RULE as the stack's own tree defines it, word for word: the string
@@ -860,7 +855,7 @@ scenario("A32.6 instructions for agents added in the source editor are a new ver
 
 // --- A32.7 ----------------------------------------------------------------------
 
-scenario("A32.7 Send to your agent on a document the person can only read copies the order to watch it first, its address, a reader's instructions and how to connect, never the AGENTS.md rule, and says it was copied", {
+scenario("A32.7 Send to your agent on a document the person can only read copies the task with the document's link and how to connect, never the AGENTS.md rule, and says it was copied", {
   ...LOCAL,
   effects: ["email:POST /access"],
 }, async (ctx) => {
@@ -883,28 +878,17 @@ scenario("A32.7 Send to your agent on a document the person can only read copies
   const toast = await r.waitForToast(COPIED, { since, timeout: 30 * SECOND });
   assert.equal(toast.text.trim(), COPIED, "the toast says it was copied");
 
-  ctx.step("what was copied: watching it first, by its address, a reader's instructions, how to connect last, and no rule");
+  ctx.step("what was copied: the task with the document's link, how to connect, and no rule");
   const copied = await r.page.evaluate(() => navigator.clipboard.readText());
   ctx.ev.json("copied", { text: copied });
-  const paragraphs = copied.split("\n\n");
   assert.deepEqual(
+    { carriesRule: copied.includes(RULE), paragraphs: copied.split("\n\n") },
     {
-      first: copied.split("\n")[0],
-      address: copied.includes(`${target.origin}/d/${doc.docId}`),
-      reader: copied.includes(READER_LINE),
-      waitingFirst: copied.includes(WAITING_FIRST),
-      edits: /update_document|suggest_edit/.test(copied),
-      carriesRule: copied.includes(RULE),
-      lastParagraph: paragraphs[paragraphs.length - 1],
-    },
-    {
-      first: `Watch the Bikeshed document "${title}", at ${target.origin}/d/${doc.docId}, and answer each comment a person leaves as it arrives, until I tell you to stop.`,
-      address: true,
-      reader: true,
-      waitingFirst: true,
-      edits: false,
       carriesRule: false,
-      lastParagraph: `If you can't see Bikeshed's tools, ask me to add ${target.origin}/mcp as a connector, or read ${target.origin}/llms.txt to connect.`,
+      paragraphs: [
+        `Answer the comments on the Bikeshed document "${title}", and keep watching for new ones: ${target.origin}/d/${doc.docId}`,
+        `If you don't have Bikeshed's tools, read ${target.origin}/llms.txt to connect.`,
+      ],
     },
     `the hand-off text: ${JSON.stringify(copied)}`,
   );

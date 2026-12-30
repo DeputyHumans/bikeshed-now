@@ -1,6 +1,6 @@
 # Architecture decision records
 
-Sixty-three decisions that a newcomer would otherwise re-argue in a pull request, each about thirty lines: what was decided, what it costs, and what would make it wrong. An ADR is cheap. Re-arguing a decision without one is not.
+Sixty-four decisions that a newcomer would otherwise re-argue in a pull request, each about thirty lines: what was decided, what it costs, and what would make it wrong. An ADR is cheap. Re-arguing a decision without one is not.
 
 They are **historical records, not documentation**. `docs/architecture/spec.md` is normative and wins over anything here. When a decision is reversed, the ADR is marked superseded rather than edited — the point is to preserve the reasoning that was actually available at the time.
 
@@ -62,7 +62,7 @@ Number 0022 is unused: it was set aside for a decision that has not been made.
 | [0053](0053-a-synced-document-has-a-file-name.md) | A synced document has a file name, and nothing else renames it | Amended in 0.53.0 |
 | [0054](0054-a-folder-can-be-kept-in-step-with-github.md) | A folder can be kept in step with GitHub, and Bikeshed stays home | Amended in 0.53.0 |
 | [0055](0055-a-shared-document-can-be-filed-in-its-readers-folders.md) | A shared document can be filed in its readers' folders | Amended in 0.53.0 |
-| [0056](0056-a-hand-off-says-its-task-the-channel-carries-the-rules.md) | A hand-off says its task; the channel carries the rules | Accepted |
+| [0056](0056-a-hand-off-says-its-task-the-channel-carries-the-rules.md) | A hand-off says its task; the channel carries the rules | Accepted, superseded in part by 0065 |
 | [0057](0057-a-menu-drills-into-its-submenus.md) | A menu drills into its submenus, one level deep | Accepted |
 | [0058](0058-a-bundles-own-files-are-its-authors.md) | A bundle's own files are its author's; a picture read by path comes back as one | Accepted |
 | [0059](0059-errors-traces-and-releases-go-to-sentry-scrubbed.md) | Errors, traces and releases go to Sentry, scrubbed | Accepted |
@@ -71,6 +71,7 @@ Number 0022 is unused: it was set aside for a decision that has not been made.
 | [0062](0062-an-owner-sees-how-each-part-was-read.md) | An owner sees how each part was read | Accepted |
 | [0063](0063-an-agent-sends-its-pictures-as-files.md) | An agent sends its pictures as files, not as text | Accepted |
 | [0064](0064-a-page-carries-its-own-copy-of-a-designs-components.md) | A page carries its own copy of a design's components | Accepted |
+| [0065](0065-a-hand-off-is-its-task-and-a-link.md) | A hand-off is its task and a link | Accepted |
 
 ## Format
 

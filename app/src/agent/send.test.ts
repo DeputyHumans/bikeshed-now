@@ -29,8 +29,8 @@ describe("handing a prompt to an app", () => {
     expect(outcome).toEqual({ kind: "opened", app: app("claude-code-cli"), copied: true });
   });
 
-  it("copies Grok Bot the whole prompt, and opens it with the same words: none is told less (ADR 0056)", async () => {
-    const text = agentHandoff({ origin: ORIGIN, item: { id: "d1", title: "Plan", kind: "document" }, role: "reader" });
+  it("copies Grok Bot the whole prompt, and opens it with the same words: none is told less (ADR 0065)", async () => {
+    const text = agentHandoff({ origin: ORIGIN, item: { id: "d1", title: "Plan", kind: "document" } });
     await handOver(app("grok-bot"), text, { keyed: false });
     expect(writeText).toHaveBeenCalledWith(text);
     const opened = vi.mocked(opener.open).mock.calls[0][0];

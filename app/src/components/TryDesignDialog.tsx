@@ -92,7 +92,7 @@ export function TryDesignDialog({ design, emailLower, onClose }: { design: { id:
               text: () =>
                 designAwareHandoff({
                   origin: window.location.origin,
-                  item: { id: chosen.docId, address: addressOf(chosen), title: chosen.title, kind: "document", version: chosen.currentVersion },
+                  item: { id: chosen.docId, address: addressOf(chosen), title: chosen.title, kind: "document" },
                   design,
                 }),
             }}

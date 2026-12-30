@@ -315,11 +315,9 @@ describe("Design…", () => {
     expect(previews()).toEqual([]);
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Have your agent make it design-aware" })));
     const text = (writeText.mock.calls[0] as unknown as [string])[0];
-    // The task leads, and the agent is sent to the procedure, not told to work it out (ADR 0056).
-    expect(text.split("\n")[0]).toMatch(/^Make the Bikeshed document "Q3 plan", at .+ \(id [^,]+, version v4\), design-aware, so that a design system can dress it\.$/);
-    expect(text).toContain(`Follow the steps at ${window.location.origin}/skills/bs-design/references/design-aware.md,`);
-    expect(text).toContain("Ask me which design it should wear, then publish your change with update_document against version v4");
-    expect(text).not.toContain("AGENTS.md comes first");
+    // The task leads, and the agent is sent to the procedure, not told to work it out (ADR 0065).
+    expect(text.split("\n")[0]).toMatch(/^Make the Bikeshed document "Q3 plan" design-aware, so that a design system can dress it: \S+$/);
+    expect(text).toContain(`Follow ${window.location.origin}/skills/bs-design/references/design-aware.md\n`);
     expect(onClose).toHaveBeenCalled();
   });
 

@@ -329,6 +329,18 @@ test("get_comments is the tool that earns the surface", () => {
   assert.match(tool.description, /anchored/i);
 });
 
+/**
+ * A hand-off from the app names a document by its link and gives the task,
+ * nothing else (ADR 0065). These are what an agent then has only from here.
+ */
+test("the tools say what a hand-off leaves out: the id in its link, the key in it, and to ask rather than invent", () => {
+  const doc = toolByName("get_document").inputSchema.properties;
+  assert.match(doc.id.description, /the part of its link after \/d\//);
+  assert.match(doc.k.description, /the value after \?k=/);
+  assert.match(toolByName("publish_document").inputSchema.properties.template.description, /Ask your person what it needs, and never invent a figure, name or quote\./);
+  for (const name of ["publish_document", "update_document"]) assert.match(toolByName(name).description, /watch it with get_changes until your person says stop/);
+});
+
 test("get_document reads HTML as Markdown, and says how to get the source", () => {
   // The default is a reading, so the description has to say where the thing
   // an agent revises is: an agent that only ever saw the reading would send

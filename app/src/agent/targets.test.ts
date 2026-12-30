@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Each agent's link, by hand, as its maker documents it; its limit; the link key kept out of web addresses; and every hand-off whole in every link (SPEC §26, ADR 0050, ADR 0056).
+// Each agent's link, by hand, as its maker documents it; its limit; the link key kept out of web addresses; and every hand-off whole in every link (SPEC §26, ADR 0050, ADR 0065).
 
 import { describe, expect, it } from "vitest";
 import { agentHandoff, designAwareHandoff, makeDocumentHandoff, templateFromHandoff } from "./handoff";
@@ -97,50 +97,27 @@ describe("what a link refuses", () => {
   });
 });
 
-describe("every hand-off, whole, in every link (SPEC §26, ADR 0056)", () => {
-  // The longest address and link key a hand-off names, with a long title, and with the longest title there is.
-  const long = { id: "AbCdEfGhIjKlMnOpQrSt", address: "a".repeat(40), title: "T".repeat(100), version: "12", linkKey: "k".repeat(32) };
-  const longest = { ...long, title: "T".repeat(200) };
-  const typical = { id: "AbCdEfGhIjKlMnOpQrSt", address: "a".repeat(20), title: "T".repeat(60), version: "12" };
-  type Item = typeof long | typeof typical;
-  /** Every hand-off with one task. */
-  const oneTask = (item: Item): [string, string][] => [
-    ["an owner's document", agentHandoff({ origin: ORIGIN, item: { ...item, kind: "document" }, role: "owner" })],
-    ["a suggester's document", agentHandoff({ origin: ORIGIN, item: { ...item, kind: "document" }, role: "suggester" })],
-    ["a reader's document", agentHandoff({ origin: ORIGIN, item: { ...item, kind: "document" }, role: "reader" })],
+describe("every hand-off, whole, in every link (SPEC §26, ADR 0065)", () => {
+  // The longest title, address and link key an item has, in every place a hand-off names one.
+  const item = { id: "AbCdEfGhIjKlMnOpQrSt", address: "a".repeat(40), title: "T".repeat(200), linkKey: "k".repeat(32) };
+  const place = { id: "FfFfFfFfFfFfFfFfFfFf", path: "Documents ▸ Clients ▸ Acme" };
+  const texts: [string, string][] = [
+    ["an open document", agentHandoff({ origin: ORIGIN, item: { ...item, kind: "document" } })],
+    ["an open template", agentHandoff({ origin: ORIGIN, item: { ...item, kind: "template" } })],
+    ["an open design", agentHandoff({ origin: ORIGIN, item: { ...item, kind: "design" } })],
     ["a document from a template", makeDocumentHandoff({ origin: ORIGIN, template: item })],
-    ["documents in a design", makeDocumentHandoff({ origin: ORIGIN, design: item })],
-    // One of the two is keyed at most: the Use panel keys its template, and Use this design system its design.
-    ["a template in a design", makeDocumentHandoff({ origin: ORIGIN, template: item, design: { ...item, title: "D".repeat(60), linkKey: undefined } })],
-    ["make it design-aware", designAwareHandoff({ origin: ORIGIN, item: { ...item, kind: "document" } })],
+    ["a document in a design", makeDocumentHandoff({ origin: ORIGIN, design: item })],
+    ["the Use panel, every choice made", makeDocumentHandoff({ origin: ORIGIN, template: item, design: { ...item, title: "D".repeat(60) }, title: item.title, place })],
     ["make a template design-aware", designAwareHandoff({ origin: ORIGIN, item: { ...item, kind: "template" } })],
-    ["make it design-aware, then dress it", designAwareHandoff({ origin: ORIGIN, item: { ...item, kind: "document" }, design: { id: item.id, title: "D".repeat(60) } })],
-    ["a template from it", templateFromHandoff({ origin: ORIGIN, item: { ...item, kind: "document" } })],
-  ];
-  /** The open template's or design system's, with two tasks, and the Use panel's with every choice made: longer, by decision (ADR 0050). */
-  const longer = (item: Item): [string, string][] => [
-    ["an owner's open template", agentHandoff({ origin: ORIGIN, item: { ...item, kind: "template" }, role: "owner" })],
-    ["a reader's open template", agentHandoff({ origin: ORIGIN, item: { ...item, kind: "template" }, role: "reader" })],
-    ["an owner's open design", agentHandoff({ origin: ORIGIN, item: { ...item, kind: "design" }, role: "owner" })],
-    ["a suggester's open design", agentHandoff({ origin: ORIGIN, item: { ...item, kind: "design" }, role: "suggester" })],
-    ["the Use panel, every choice made", makeDocumentHandoff({ origin: ORIGIN, template: item, design: { ...item, title: "D".repeat(60) }, title: item.title, place: { id: "FfFfFfFfFfFfFfFfFfFf", path: "Documents ▸ Clients ▸ Acme" } })],
+    ["make it design-aware, then dress it", designAwareHandoff({ origin: ORIGIN, item: { ...item, kind: "document" }, design: { ...item, title: "D".repeat(60) } })],
+    ["a template from it", templateFromHandoff({ origin: ORIGIN, item })],
   ];
 
-  it.each([...oneTask(longest), ...longer(longest)])("goes word for word into every link that holds it, and Grok Bot's copies it whole where it is too long: %s", (_, text) => {
+  it.each(texts)("goes word for word into every link at the longest, Grok Bot's 1,000 characters included: %s", (_, text) => {
     for (const a of AGENT_APPS) {
       // Keyed or not, a web address refuses a keyed prompt; this is about the words.
       const made = linkFor(a, text, { keyed: false });
-      if ("url" in made) expect(promptIn(a.id, made.url), a.id).toBe(text);
-      else expect([a.id, made.refused, text.length > 1_000]).toEqual(["grok-bot", "too-long", true]);
+      expect("url" in made ? promptIn(a.id, made.url) : made.refused, a.id).toBe(text);
     }
-  });
-
-  it.each(oneTask(long))("fits Grok Bot's 1,000 characters with one task, at the longest address and link key and a 100-character title: %s", (_, text) => {
-    expect(text.length).toBeLessThanOrEqual(1_000);
-    expect("url" in link("grok-bot", text)).toBe(true);
-  });
-
-  it.each(longer(typical))("fits Grok Bot's link at a usual length: %s", (_, text) => {
-    expect("url" in link("grok-bot", text)).toBe(true);
   });
 });

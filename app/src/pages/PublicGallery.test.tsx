@@ -115,8 +115,7 @@ describe("the public gallery", () => {
       mount();
       await act(async () => fireEvent.click(screen.getByRole("button", { name: "Use Deep notes with your agent" })));
       const text = (writeText.mock.calls[0] as unknown as [string])[0];
-      expect(text).toContain('Make me a document from the Bikeshed template "Deep notes"');
-      expect(text).toContain('template: "deep"');
+      expect(text.split("\n").slice(0, 2)).toEqual([`Make me a document from the Bikeshed template "Deep notes": ${window.location.origin}/d/deep`, ""]);
       fireEvent.click(screen.getByRole("button", { name: "Sign up" }));
       expect(screen.getByTestId("where").textContent).toBe(`/signup?next=${encodeURIComponent("/templates?use=deep")}`);
     } finally {

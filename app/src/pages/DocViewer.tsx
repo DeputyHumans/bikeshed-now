@@ -100,7 +100,7 @@ import { Loading } from "../components/Spinner";
 import { NotHere } from "../components/NotHere";
 import { useToast } from "../components/Toast";
 import { visibilityStateOf } from "../visibility";
-import { agentHandoff, handoffRole } from "../agent/handoff";
+import { agentHandoff } from "../agent/handoff";
 import type { Handoff } from "../agent/send";
 import { UsePanel } from "../components/UsePanel";
 import { UseDesignDialog } from "../components/UseDesignDialog";
@@ -343,12 +343,11 @@ export function DocViewer({
       text: () =>
         agentHandoff({
           origin: window.location.origin,
-          item: { id: docId, address, title: doc.title, kind, version: unpublished ? null : doc.currentVersion, linkKey },
-          role: signedIn ? handoffRole(doc.meta, emailLower) : "reader",
+          item: { id: docId, address, title: doc.title, kind, linkKey },
         }),
       keyed: Boolean(linkKey),
     }),
-    [docId, address, doc.title, doc.meta, kind, unpublished, doc.currentVersion, linkKey, signedIn, emailLower],
+    [docId, address, doc.title, kind, linkKey],
   );
   // Use goes through sign-up when signed out, and comes back to the panel, as Fork does.
   const useThisTemplate = useCallback(() => {
@@ -1950,7 +1949,7 @@ export function DocViewer({
 
       {dialog === "make-template" ? (
         <MakeTemplateDialog
-          doc={{ id: docId, address, title: doc.title, version: doc.currentVersion, linkKey: linkKey || undefined }}
+          doc={{ id: docId, address, title: doc.title, linkKey: linkKey || undefined }}
           folders={folders}
           onClose={() => setDialog(null)}
         />

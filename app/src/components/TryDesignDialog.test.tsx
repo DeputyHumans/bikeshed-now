@@ -103,9 +103,11 @@ describe("Try it on a document", () => {
     expect(screen.queryByRole("button", { name: /Use Ledger on/ })).toBeNull();
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Have your agent make it design-aware" })));
     const text = writeText.mock.calls[0][0];
-    expect(text.split("\n")[0]).toBe(`Make the Bikeshed document "newest", at ${window.location.origin}/d/newest (id newest, version v3), design-aware, so that a design system can dress it.`);
-    expect(text).toContain(`Follow the steps at ${window.location.origin}/skills/bs-design/references/design-aware.md,`);
-    expect(text).toContain('then restyle it in the design system "Ledger" (design: "ledger")');
+    expect(text.split("\n").slice(0, 3)).toEqual([
+      `Make the Bikeshed document "newest" design-aware, so that a design system can dress it: ${window.location.origin}/d/newest`,
+      `Follow ${window.location.origin}/skills/bs-design/references/design-aware.md`,
+      `Then restyle it in the design system "Ledger": ${window.location.origin}/d/ledger`,
+    ]);
     expect(onClose).toHaveBeenCalled();
   });
 

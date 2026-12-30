@@ -104,8 +104,7 @@ export const AGENT_APPS: readonly AgentApp[] = [
   { id: "grok", label: "Grok", name: "Grok", opens: "tab", build: (p) => `https://grok.com/?q=${p}`, maxLink: LINK_LIMIT },
   // docs.x.ai/grok-bot/deep-links: "up to 1,000 characters … it isn't sent until
   // you send it … Line breaks become spaces." Without an id it opens the
-  // person's primary Bot. Every hand-off but an open template's or design's,
-  // with its two tasks, fits at the longest (ADR 0056).
+  // person's primary Bot. Every hand-off fits it at the longest title there is (ADR 0065).
   { id: "grok-bot", label: "Grok Bot", name: "Grok Bot", opens: "app", build: (p) => `grokbot://app/v1/prompt?text=${p}`, maxPrompt: 1_000 },
 ];
 

@@ -1,6 +1,6 @@
 # 0056 — A hand-off says its task; the channel carries the rules
 
-**Status** Accepted · **Spec** §19, §25, §26 · **Supersedes in part** [0045](0045-a-template-is-a-document-of-its-own-kind.md) decision 5, for hand-offs and the MCP server's instructions and tool descriptions, and [0050](0050-a-hand-off-opens-the-agent-the-person-chose.md)'s lean prompt for Grok Bot
+**Status** Accepted, superseded in part by [0065](0065-a-hand-off-is-its-task-and-a-link.md), which ends what a hand-off says beside its task · **Spec** §19, §25, §26 · **Supersedes in part** [0045](0045-a-template-is-a-document-of-its-own-kind.md) decision 5, for hand-offs and the MCP server's instructions and tool descriptions, and [0050](0050-a-hand-off-opens-the-agent-the-person-chose.md)'s lean prompt for Grok Bot
 
 ## Context
 

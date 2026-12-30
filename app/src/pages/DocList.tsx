@@ -87,7 +87,7 @@ import { MoreItems } from "../components/MoreItems";
 import { isExpired } from "../expiry";
 import { useToast } from "../components/Toast";
 import { DEPLOYMENT_MARKING } from "../config";
-import { agentHandoff, handoffRole } from "../agent/handoff";
+import { agentHandoff } from "../agent/handoff";
 import { handoffEntries } from "../agent/AgentButton";
 import { AgentPicker } from "../agent/AgentPicker";
 import { useHandoff, type Handoff } from "../agent/send";
@@ -898,8 +898,7 @@ export function DocList({
     text: () =>
       agentHandoff({
         origin: window.location.origin,
-        item: { id: doc.docId, address: addressOf(doc), title: doc.title, kind: kindOf(doc), version: doc.currentVersion },
-        role: handoffRole(doc, me),
+        item: { id: doc.docId, address: addressOf(doc), title: doc.title, kind: kindOf(doc) },
       }),
   });
 
@@ -1570,7 +1569,7 @@ export function DocList({
 
       {templating ? (
         <MakeTemplateDialog
-          doc={{ id: templating.docId, title: templating.title, version: templating.currentVersion }}
+          doc={{ id: templating.docId, title: templating.title }}
           folders={folders}
           onClose={() => setTemplating(null)}
         />

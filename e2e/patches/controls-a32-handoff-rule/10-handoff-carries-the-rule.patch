@@ -1,24 +1,24 @@
 diff --git a/app/src/agent/handoff.ts b/app/src/agent/handoff.ts
-index 2d20ca2a..006d4420 100644
+index b3ab759d..de084fe3 100644
 --- a/app/src/agent/handoff.ts
 +++ b/app/src/agent/handoff.ts
-@@ -3,6 +3,7 @@
+@@ -2,6 +2,7 @@
+ // What "Send to your agent" hands an agent: its task, the item's link, what was chosen here, and where to connect (SPEC §19, §26, ADR 0065).
  
- import { canSuggestDoc, isDocEditor } from "../roles";
  import type { Kind } from "../workspace/spaces";
 +import { AGENTS_RULE } from "./rule";
  
  /**
   * One module writes every hand-off, so the wording cannot drift between the
-@@ -79,7 +80,7 @@ function keyLine(item: Pick<HandoffItem, "linkKey">, whose = "it"): string[] {
-   return item.linkKey ? [`A link key opened ${whose}: pass k: "${item.linkKey}" on every call about ${whose}.`] : [];
- }
+@@ -55,7 +56,7 @@ function linkTo(origin: string, item: Named): string {
+ /** `the Bikeshed template "CV"`. */
+ const named = (kind: Kind, item: Named) => `the Bikeshed ${NOUN[kind]} "${item.title}"`;
  
 -const join = (lines: string[], origin: string) => [...lines, "", connectLine(origin)].join("\n");
 +const join = (lines: string[], origin: string) => [...lines, "", connectLine(origin), "", AGENTS_RULE].join("\n");
  
- /** How the open item's hand-off begins: watch this one, named and linked. */
- export function watchItem(kind: Kind, title: string, link: string): string {
+ /** An open template's or design system's second task, for when its person asks. */
+ const ALSO: Record<Kind, string[]> = {
 diff --git a/app/src/agent/rule.ts b/app/src/agent/rule.ts
 new file mode 100644
 index 00000000..ca956039

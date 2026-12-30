@@ -95,6 +95,7 @@ Ask the person you are working with to connect you. The address is always `https
 | ChatGPT | Settings → Apps & Connectors → Advanced → **Developer mode**, then create a connector with the address |
 | Claude Code | `claude mcp add --transport http bikeshed https://<deployment>/mcp`, then `/mcp` to sign in |
 | Grok Build (ex-Cursor), VS Code | add a server entry with just the address; it signs in on first use |
+| Any other app that takes a remote MCP server | add the address wherever it takes a connector or a server; it signs in on first use |
 | A shell, with the CLI | `npx -y bikeshed-now login --origin https://<deployment>` |
 
 Each of those opens a page on this deployment that says which app is asking, where it will send the person back to, and what it will be able to do, and asks them to approve. An app that supports MCP authorization finds that page by itself from the `401` that `/mcp` answers.

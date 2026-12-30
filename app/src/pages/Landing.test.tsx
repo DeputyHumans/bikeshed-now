@@ -380,12 +380,9 @@ describe("the agent instructions", () => {
     expect(writeText).toHaveBeenCalledTimes(1);
     const copied = writeText.mock.calls[0][0] as string;
     expect(copied).toBe(agentInstructions(window.location.origin));
+    // Connecting, installing the skills and where to publish are the guide's to
+    // say, so the paste has to send the agent there (ADR 0065).
     expect(copied).toContain("/llms.txt");
-    // The paste is the only always-on instruction a person gives their agent, so
-    // it has to carry the two things the guide cannot make happen by itself:
-    // installing the skills, and not publishing somewhere else instead.
-    expect(copied).toContain("install the skills");
-    expect(copied).toContain("built-in artifact tool");
     expect(await screen.findByText("Instructions copied")).toBeDefined();
   });
 
@@ -410,9 +407,6 @@ describe("the agent instructions", () => {
   it("builds every reference from the origin it is given", () => {
     const text = agentInstructions("https://example.test");
     expect(text).toContain("https://example.test/llms.txt");
-    expect(text).toContain("https://example.test/mcp");
-    // The CLI defaults to another deployment, so the login names this one.
-    expect(text).toContain("bikeshed-now login --origin https://example.test");
     expect(text).not.toContain("bikeshed.now");
   });
 
@@ -420,18 +414,8 @@ describe("the agent instructions", () => {
    * An agent told to ask for a token asks for one, and a person pastes a
    * credential into a chat. Connecting by address needs neither (SPEC §23).
    */
-  it("asks for a connector or a browser login, never a minted token", () => {
-    const text = agentInstructions("https://example.test");
-    expect(text).toContain("as a connector");
-    expect(text).not.toMatch(/mint/i);
-    expect(text).not.toMatch(/access token/i);
-  });
-
-  it("says what to do with Bikeshed, then how to connect, and carries no rule: the channel it connects through delivers it (ADR 0056)", () => {
-    const text = agentInstructions("https://example.test");
-    expect(text.split("\n")[0]).toBe("Publish my write-ups for other people to Bikeshed at https://example.test, and answer the comments they leave.");
-    expect(text).toContain("watch each one for comments until I tell you to stop");
-    expect(text).not.toContain("AGENTS.md comes first");
+  it("asks for no token: the guide it names has the agent connected by its address, or signed in from the browser", () => {
+    expect(agentInstructions("https://example.test")).not.toMatch(/token|mint/i);
   });
 });
 

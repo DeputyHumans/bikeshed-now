@@ -321,7 +321,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
       type: "object",
       required: ["id"],
       properties: {
-        id: { type: "string", description: "The document id, as returned by list_documents." },
+        id: { type: "string", description: "The document's id, from list_documents, or the part of its link after /d/." },
         version: {
           type: "string",
           description: "A specific version, e.g. v3. Defaults to current. Required with offset, so every page comes from one version.",
@@ -554,7 +554,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
         template: {
           type: "string",
           description:
-            "A template's id, from list_templates, to make this document from. With `content`: a document whose first version is the template's files " +
+            "A template's id, from list_templates, to make this document from. Ask your person what it needs, and never invent a figure, name or quote. With `content`: a document whose first version is the template's files " +
             "with your page in place of its own (write the page as the template's AGENTS.md says). Without: a copy only your person can open, to fill in " +
             "and publish; their first publish is its version 1. Either way it starts with the template's instructions for documents made from it, " +
             "and wears the design the rules choose.",
