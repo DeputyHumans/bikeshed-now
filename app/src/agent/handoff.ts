@@ -163,7 +163,15 @@ export function templateFromHandoff({ origin, item }: { origin: string; item: Na
   );
 }
 
-/** The landing's "Copy instructions": the standing order, and the guide that says how to connect and work here. */
+/**
+ * The landing's "Copy instructions": the standing order, the guide that says
+ * how to connect and work here, and a question, because a visitor who has no
+ * write-up yet is otherwise only asked for one. What they typed under it
+ * answers it.
+ */
 export function agentInstructions(origin: string): string {
-  return `Publish my write-ups for other people to Bikeshed, and answer the comments they leave. Start with ${origin}/llms.txt: it says how to connect and what to do.`;
+  return [
+    `Publish my write-ups for other people to Bikeshed, and answer the comments they leave. Start with ${origin}/llms.txt: it says how to connect and what to do.`,
+    "Then ask me what I'd like to make, such as a report, a slide deck or a landing page, and start it from the template and design system that fit best.",
+  ].join("\n");
 }

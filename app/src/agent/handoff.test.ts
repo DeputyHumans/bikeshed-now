@@ -174,9 +174,10 @@ describe("every hand-off", () => {
 });
 
 describe("the landing's instructions", () => {
-  it("are the standing order and the guide that says how", () => {
+  it("are the standing order, the guide that says how, and a question about what to make", () => {
     expect(agentInstructions(ORIGIN)).toBe(
-      "Publish my write-ups for other people to Bikeshed, and answer the comments they leave. Start with https://example.test/llms.txt: it says how to connect and what to do.",
+      "Publish my write-ups for other people to Bikeshed, and answer the comments they leave. Start with https://example.test/llms.txt: it says how to connect and what to do.\n" +
+        "Then ask me what I'd like to make, such as a report, a slide deck or a landing page, and start it from the template and design system that fit best.",
     );
   });
 });
