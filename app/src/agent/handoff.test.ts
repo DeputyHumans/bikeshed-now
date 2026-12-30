@@ -5,12 +5,13 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { agentHandoff, agentInstructions, connectLine, designAwareHandoff, makeDocumentHandoff, PROCEDURES, templateFromHandoff } from "./handoff";
+import { agentHandoff, agentInstructions, connectLine, designAwareHandoff, makeDocumentHandoff, OWN_WORDS, PROCEDURES, templateFromHandoff } from "./handoff";
 
 const ORIGIN = "https://example.test";
 const DOC = { id: "q3-plan", title: "Q3 plan", kind: "document" as const };
 const CONNECT = "If you don't have Bikeshed's tools, read https://example.test/llms.txt to connect.";
-const lines = (...text: string[]) => [...text, "", CONNECT].join("\n");
+const ADDED = "If I add instructions below in this message, follow them first.";
+const lines = (...text: string[]) => [...text, "", CONNECT, ADDED].join("\n");
 
 describe("the open item's hand-off", () => {
   it("has a document's comments answered, those already there first and new ones watched for, in the document where the answer belongs there", () => {
@@ -136,9 +137,17 @@ describe("every hand-off", () => {
     designAwareHandoff({ origin: ORIGIN, item: DOC, design: { id: "acme", title: "Acme" } }),
   ];
 
-  it("ends with one line on connecting, which names the guide and leaves the rest to it", () => {
-    for (const text of texts) expect(text.endsWith(`\n\n${CONNECT}`)).toBe(true);
+  it("ends with one line on connecting, which names the guide and leaves the rest to it, then one for what the person adds under it", () => {
+    for (const text of texts) expect(text.endsWith(`\n\n${CONNECT}\n${ADDED}`)).toBe(true);
     expect(connectLine(ORIGIN)).toBe(CONNECT);
+    expect(OWN_WORDS).toBe(ADDED);
+  });
+
+  it("points only at this message, because a document and its comments reach the agent below it too, and ends with no line break, which some terminals send on", () => {
+    for (const text of texts) {
+      expect(text.split("\n").at(-1)).toContain("in this message");
+      expect(text).toBe(text.trimEnd());
+    }
   });
 
   it("repeats nothing the agent's channel says: no tool, argument, version, role, rule or AGENTS.md (ADR 0065)", () => {

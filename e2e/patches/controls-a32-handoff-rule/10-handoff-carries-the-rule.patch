@@ -1,5 +1,5 @@
 diff --git a/app/src/agent/handoff.ts b/app/src/agent/handoff.ts
-index b3ab759d..de084fe3 100644
+index 97bd1ad7..a1cec909 100644
 --- a/app/src/agent/handoff.ts
 +++ b/app/src/agent/handoff.ts
 @@ -2,6 +2,7 @@
@@ -10,12 +10,12 @@ index b3ab759d..de084fe3 100644
  
  /**
   * One module writes every hand-off, so the wording cannot drift between the
-@@ -55,7 +56,7 @@ function linkTo(origin: string, item: Named): string {
- /** `the Bikeshed template "CV"`. */
- const named = (kind: Kind, item: Named) => `the Bikeshed ${NOUN[kind]} "${item.title}"`;
+@@ -65,7 +66,7 @@ const named = (kind: Kind, item: Named) => `the Bikeshed ${NOUN[kind]} "${item.t
+  */
+ export const OWN_WORDS = "If I add instructions below in this message, follow them first.";
  
--const join = (lines: string[], origin: string) => [...lines, "", connectLine(origin)].join("\n");
-+const join = (lines: string[], origin: string) => [...lines, "", connectLine(origin), "", AGENTS_RULE].join("\n");
+-const join = (lines: string[], origin: string) => [...lines, "", connectLine(origin), OWN_WORDS].join("\n");
++const join = (lines: string[], origin: string) => [...lines, "", connectLine(origin), OWN_WORDS, "", AGENTS_RULE].join("\n");
  
  /** An open template's or design system's second task, for when its person asks. */
  const ALSO: Record<Kind, string[]> = {

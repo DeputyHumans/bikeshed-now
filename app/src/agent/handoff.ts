@@ -9,7 +9,8 @@ import type { Kind } from "../workspace/spaces";
  *
  * A hand-off holds what its agent can learn nowhere else: the task, the item's
  * title and link, what the person chose on this page, and the address of the
- * procedure it asks for. It ends with one line for an agent with no way in yet.
+ * procedure it asks for. It ends with one line for an agent with no way in yet,
+ * and one for whatever the person adds under it.
  * How to do the task comes with the channel the agent works through: the MCP
  * server's instructions and tool descriptions, `get_document` (what this
  * person may do, the version, the cursor, the item's AGENTS.md), the skills
@@ -42,7 +43,7 @@ export const PROCEDURES = {
   templates: "/skills/bs-design/references/templates.md",
 } as const;
 
-/** How every hand-off ends: for an agent that cannot reach Bikeshed yet, the guide that says how, app by app. */
+/** For an agent that cannot reach Bikeshed yet, the guide that says how, app by app. */
 export function connectLine(origin: string): string {
   return `If you don't have Bikeshed's tools, read ${origin}/llms.txt to connect.`;
 }
@@ -55,7 +56,16 @@ function linkTo(origin: string, item: Named): string {
 /** `the Bikeshed template "CV"`. */
 const named = (kind: Kind, item: Named) => `the Bikeshed ${NOUN[kind]} "${item.title}"`;
 
-const join = (lines: string[], origin: string) => [...lines, "", connectLine(origin)].join("\n");
+/**
+ * The last line, so what the person types after it is what it points at: a
+ * hand-off waits in the app's box to be read, and they may ask for something
+ * there instead of leaving a comment. "In this message", because a document
+ * and its comments reach the agent below it too, and neither is its person.
+ * No line break follows it: in some terminals, pasting one sends the prompt.
+ */
+export const OWN_WORDS = "If I add instructions below in this message, follow them first.";
+
+const join = (lines: string[], origin: string) => [...lines, "", connectLine(origin), OWN_WORDS].join("\n");
 
 /** An open template's or design system's second task, for when its person asks. */
 const ALSO: Record<Kind, string[]> = {
