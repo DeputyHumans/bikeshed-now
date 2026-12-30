@@ -66,11 +66,22 @@ const ALSO: Record<Kind, string[]> = {
 
 /**
  * "Send to your agent" on the open item, on the toolbar or a card's menu:
- * answer its comments, those already there and then the new ones. What this
- * person may do about one, the agent reads from the item.
+ * answer its comments, those already there and then the new ones, in the item
+ * itself where the answer belongs there and not only in the thread, which is
+ * all "answer" says to some agents. When that is, and what this person may do
+ * about one, the agent has from its channel (`WATCH_CONVENTION`, the server's
+ * instructions) and the item.
  */
 export function agentHandoff({ origin, item }: { origin: string; item: HandoffItem }): string {
-  return join([`Answer the comments on ${named(item.kind, item)}, and keep watching for new ones: ${linkTo(origin, item)}`, ...ALSO[item.kind]], origin);
+  const noun = NOUN[item.kind];
+  return join(
+    [
+      `Answer the comments on ${named(item.kind, item)}, and keep watching for new ones: ${linkTo(origin, item)}`,
+      `If an answer changes what the ${noun} should say, update the ${noun} too, not only the thread.`,
+      ...ALSO[item.kind],
+    ],
+    origin,
+  );
 }
 
 /** Where the person chose to put what is made: a folder's id, and its path as they see it. */

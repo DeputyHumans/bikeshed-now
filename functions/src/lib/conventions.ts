@@ -148,7 +148,7 @@ export const UPDATE_CONVENTION_SHORT =
  */
 export const WATCH_CONVENTION =
   "After you publish or update a document, watch it for comments without asking, until your person tells you to stop, your session ends, or the document can no longer be read. " +
-  "Answer every comment a person leaves as soon as it arrives: reply in its thread, revise the passage it is about or say why you will not, resolve what you dealt with, then publish once. " +
+  "Answer every comment a person leaves as soon as it arrives: reply in its thread; if it asks for a change, or the document doesn't answer it clearly, revise the passage it is about too, or say why you will not; resolve what you dealt with, then publish once. " +
   "Watching is get_changes from the cursor you hold, or bikeshed changes with --since and --wait from a shell, run again with the cursor it prints whenever it times out; it is not --watch, which republishes a file on every save. " +
   'Where nothing can wake you, as in a chat app, say "When you\'ve commented, tell me to check", and never say you are watching when you are not.';
 

@@ -22,7 +22,7 @@ Most of what was left, the channel says too, and says better:
 
 **A hand-off holds what its agent can learn nowhere else:** the task, the item's title and link, what the person chose on this page, and the address of the procedure it asks for. It ends with one line: `If you don't have Bikeshed's tools, read <origin>/llms.txt to connect.` The landing's is the standing order and the same address.
 
-**The open item's says one thing whoever sends it:** answer its comments, and keep watching for new ones. The order says that those already waiting come first. An open template or design system adds its second task, for when the person asks.
+**The open item's says one thing whoever sends it:** answer its comments, and keep watching for new ones. The order says that those already waiting come first. A second line says that an answer which changes what the item should say goes into the item too, not only the thread, because "answer the comments" alone can be read as only replying. When that is so, the channel says: the comment asks for a change, or the item doesn't answer it clearly. An open template or design system adds its second task, for when the person asks.
 
 **A fact that only a hand-off held moves into the channel first.** Two did. `get_document`'s `id` now says that the part of a link after `/d/` is one. `publish_document`'s `template` now says to ask what the template needs and never invent a figure, name or quote, which an agent with MCP alone was told nowhere else for a template with no `AGENTS.md`.
 
@@ -30,8 +30,9 @@ Most of what was left, the channel says too, and says better:
 
 ## Consequences
 
-- With a 60-character title and a 20-character address, the open document's is 284 characters and the Use panel's, with every choice made, 515. With a 200-character title, a 40-character address and a link key, the longest of them is 905.
+- With a 60-character title and a 20-character address, the open document's is 381 characters and the Use panel's, with every choice made, 515. With a 200-character title, a 40-character address and a link key, the longest of them is 905.
 - So every hand-off fits Grok Bot's 1,000 characters, an open template's and design system's included. None is copied for its length any more.
+- The second line and the channel's test for it earn their length. Asked for a date the document only implied, six agents of six told just to answer the comments replied and left the document alone, three with the right to edit and three to suggest. With both, the three editors revised it and the three suggesters suggested it. A question the document already answered still got only a reply, and a fact no one had written down was asked for, not invented, three times of three each.
 - A reader's agent is no longer told to raise points of its own. It answers comments, which is the task.
 - An agent with neither Bikeshed's tools nor a way to open a web page is not given the `/mcp` address. It can only say it could not open the link, and its person connects it from the Account page or the guide.
 - The guide's "Getting connected" is now the only place a hand-off sends an agent to connect, so it has a line for each app whose steps its maker documents and one for any other.

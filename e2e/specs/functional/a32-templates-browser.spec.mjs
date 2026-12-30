@@ -53,7 +53,8 @@
  *          "## Rules")
  *   A32.7  Send to your agent on a document the person can only read copies
  *          two paragraphs and nothing else: the task, answering the comments
- *          on that document, by its link, and the one line on connecting. No
+ *          on that document, by its link, in the document too where an answer
+ *          changes what it should say, and the one line on connecting. No
  *          AGENTS_RULE, tool or role is in it: the channel states them
  *          (functions/src/lib/agentsRule.ts in the stack's tree, ADR 0065);
  *          the toast says it was copied
@@ -886,7 +887,8 @@ scenario("A32.7 Send to your agent on a document the person can only read copies
     {
       carriesRule: false,
       paragraphs: [
-        `Answer the comments on the Bikeshed document "${title}", and keep watching for new ones: ${target.origin}/d/${doc.docId}`,
+        `Answer the comments on the Bikeshed document "${title}", and keep watching for new ones: ${target.origin}/d/${doc.docId}\n` +
+          "If an answer changes what the document should say, update the document too, not only the thread.",
         `If you don't have Bikeshed's tools, read ${target.origin}/llms.txt to connect.`,
       ],
     },

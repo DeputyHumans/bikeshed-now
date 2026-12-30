@@ -365,6 +365,8 @@ test("every text an agent publishes or answers comments by says to watch what it
   for (const name of ["publish_document", "update_document"]) {
     assert.ok(TOOLS.find((t) => t.name === name).description.includes(WATCH_CONVENTION_SHORT), `${name}'s description`);
   }
+  // When an answer belongs in the document too, which "answer each comment" alone leaves to a guess (ADR 0065).
+  for (const text of [WATCH_CONVENTION, INSTRUCTIONS]) assert.match(text, /if it asks for a change, or the document doesn't answer it clearly, revise the passage/i);
   // Negative controls: a skill about sharing, and a tool that publishes nothing.
   assert.equal(says(read("claude-plugin/skills/bs-share/SKILL.md"), WATCH_CONVENTION), false);
   assert.equal(TOOLS.find((t) => t.name === "list_documents").description.includes(WATCH_CONVENTION_SHORT), false);

@@ -13,9 +13,12 @@ const CONNECT = "If you don't have Bikeshed's tools, read https://example.test/l
 const lines = (...text: string[]) => [...text, "", CONNECT].join("\n");
 
 describe("the open item's hand-off", () => {
-  it("has a document's comments answered, those already there first, and new ones watched for", () => {
+  it("has a document's comments answered, those already there first and new ones watched for, in the document where the answer belongs there", () => {
     expect(agentHandoff({ origin: ORIGIN, item: DOC })).toBe(
-      lines('Answer the comments on the Bikeshed document "Q3 plan", and keep watching for new ones: https://example.test/d/q3-plan'),
+      lines(
+        'Answer the comments on the Bikeshed document "Q3 plan", and keep watching for new ones: https://example.test/d/q3-plan',
+        "If an answer changes what the document should say, update the document too, not only the thread.",
+      ),
     );
   });
 
@@ -23,6 +26,7 @@ describe("the open item's hand-off", () => {
     expect(agentHandoff({ origin: ORIGIN, item: { id: "cv", title: "CV", kind: "template" } })).toBe(
       lines(
         'Answer the comments on the Bikeshed template "CV", and keep watching for new ones: https://example.test/d/cv',
+        "If an answer changes what the template should say, update the template too, not only the thread.",
         "When I ask, make me a document from it.",
       ),
     );
@@ -32,6 +36,7 @@ describe("the open item's hand-off", () => {
     expect(agentHandoff({ origin: ORIGIN, item: { id: "acme", title: "Acme", kind: "design" } })).toBe(
       lines(
         'Answer the comments on the Bikeshed design system "Acme", and keep watching for new ones: https://example.test/d/acme',
+        "If an answer changes what the design system should say, update the design system too, not only the thread.",
         "When I ask, dress a document in it.",
       ),
     );

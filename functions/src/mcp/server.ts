@@ -92,7 +92,7 @@ export const INSTRUCTIONS =
   FILES_CONVENTION_SHORT + " " +
   ASSETS_CONVENTION_SHORT + " " +
   WATCH_CONVENTION_SHORT + " " +
-  "Each comment comes with its passage: reply_to_comment and resolve_thread before you publish the revision, or suggest_edit if you may only suggest.";
+  "Each comment comes with its passage. If it asks for a change, or the document doesn't answer it clearly, revise the passage too, or suggest_edit if you may only suggest; reply_to_comment and resolve_thread before you publish.";
 
 interface JsonRpcRequest {
   jsonrpc: "2.0";

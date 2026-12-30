@@ -49,6 +49,8 @@ bikeshed update storage-migration proposal.md
 
 Over MCP: `reply_to_comment`, then `update_document`. In that order: a thread stays on the version it was opened on, and once a new version is current nobody can reply to it (`reply_to_comment` answers "no such thread"), and `get_comments` lists it only when you name that `version` (`bikeshed comments <id> --version v3`).
 
+A question can call for a change too. If the document doesn't answer it clearly, put the answer in the document as well as in the thread; if it already does, reply and publish nothing.
+
 Reply in the thread, not only in the text: a reviewer who sees the document quietly change cannot tell whether you understood. If you disagree, say that in the thread and leave the passage alone: a comment is a request, not an instruction, and silently overwriting it loses the disagreement.
 
 ## Close what you dealt with
@@ -123,7 +125,7 @@ Over MCP: `accept_suggestion`, `reject_suggestion` with a `reason`, and `commit_
 
 ## After you hand back the address
 
-After you publish or update a document, watch it for comments without asking, until your person tells you to stop, your session ends, or the document can no longer be read. Answer every comment a person leaves as soon as it arrives: reply in its thread, revise the passage it is about or say why you will not, resolve what you dealt with, then publish once. Watching is `get_changes` from the cursor you hold, or `bikeshed changes` with `--since` and `--wait` from a shell, run again with the cursor it prints whenever it times out; it is not `--watch`, which republishes a file on every save. Where nothing can wake you, as in a chat app, say "When you've commented, tell me to check", and never say you are watching when you are not.
+After you publish or update a document, watch it for comments without asking, until your person tells you to stop, your session ends, or the document can no longer be read. Answer every comment a person leaves as soon as it arrives: reply in its thread; if it asks for a change, or the document doesn't answer it clearly, revise the passage it is about too, or say why you will not; resolve what you dealt with, then publish once. Watching is `get_changes` from the cursor you hold, or `bikeshed changes` with `--since` and `--wait` from a shell, run again with the cursor it prints whenever it times out; it is not `--watch`, which republishes a file on every save. Where nothing can wake you, as in a chat app, say "When you've commented, tell me to check", and never say you are watching when you are not.
 
 So say it when you hand the address back: "Comment on it there; I'll answer as your comments arrive, until you tell me to stop." Then do it, with a command in the background or on a schedule, if your harness can run one. Watch each document you published or updated with its own cursor.
 
