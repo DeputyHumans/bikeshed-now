@@ -1,0 +1,700 @@
+{
+  "_about": "Golden vectors for whether a team stands behind running a document's script for one reader (SPEC §6c, ADR 0066). The server's rule (functions/src/lib/scriptlock.ts) and the app's (app/src/viewer/frameMode.ts) must each equal `runs`, written by hand, never each other.",
+  "cases": [
+    {
+      "name": "a member who agreed",
+      "doc": {
+        "ownerEmail": "owner@example.com",
+        "trustedTeams": [
+          "design"
+        ]
+      },
+      "teams": [
+        {
+          "teamId": "design",
+          "ownerEmail": "owner@example.com",
+          "admins": [
+            "admin@example.com",
+            "owner@example.com"
+          ],
+          "members": [
+            "admin@example.com",
+            "member@example.com",
+            "new@example.com",
+            "owner@example.com"
+          ],
+          "scripts": [
+            "admin@example.com",
+            "member@example.com"
+          ]
+        }
+      ],
+      "reader": "member@example.com",
+      "runs": true
+    },
+    {
+      "name": "a member who has not agreed",
+      "doc": {
+        "ownerEmail": "owner@example.com",
+        "trustedTeams": [
+          "design"
+        ]
+      },
+      "teams": [
+        {
+          "teamId": "design",
+          "ownerEmail": "owner@example.com",
+          "admins": [
+            "admin@example.com",
+            "owner@example.com"
+          ],
+          "members": [
+            "admin@example.com",
+            "member@example.com",
+            "new@example.com",
+            "owner@example.com"
+          ],
+          "scripts": [
+            "admin@example.com",
+            "member@example.com"
+          ]
+        }
+      ],
+      "reader": "new@example.com",
+      "runs": false
+    },
+    {
+      "name": "the document's owner, who turned it on and needs no agreement",
+      "doc": {
+        "ownerEmail": "owner@example.com",
+        "trustedTeams": [
+          "design"
+        ]
+      },
+      "teams": [
+        {
+          "teamId": "design",
+          "ownerEmail": "owner@example.com",
+          "admins": [
+            "admin@example.com",
+            "owner@example.com"
+          ],
+          "members": [
+            "admin@example.com",
+            "member@example.com",
+            "new@example.com",
+            "owner@example.com"
+          ],
+          "scripts": [
+            "admin@example.com",
+            "member@example.com"
+          ]
+        }
+      ],
+      "reader": "owner@example.com",
+      "runs": true
+    },
+    {
+      "name": "somebody outside the team",
+      "doc": {
+        "ownerEmail": "owner@example.com",
+        "trustedTeams": [
+          "design"
+        ]
+      },
+      "teams": [
+        {
+          "teamId": "design",
+          "ownerEmail": "owner@example.com",
+          "admins": [
+            "admin@example.com",
+            "owner@example.com"
+          ],
+          "members": [
+            "admin@example.com",
+            "member@example.com",
+            "new@example.com",
+            "owner@example.com"
+          ],
+          "scripts": [
+            "admin@example.com",
+            "member@example.com"
+          ]
+        }
+      ],
+      "reader": "stranger@example.com",
+      "runs": false
+    },
+    {
+      "name": "signed out",
+      "doc": {
+        "ownerEmail": "owner@example.com",
+        "trustedTeams": [
+          "design"
+        ]
+      },
+      "teams": [
+        {
+          "teamId": "design",
+          "ownerEmail": "owner@example.com",
+          "admins": [
+            "admin@example.com",
+            "owner@example.com"
+          ],
+          "members": [
+            "admin@example.com",
+            "member@example.com",
+            "new@example.com",
+            "owner@example.com"
+          ],
+          "scripts": [
+            "admin@example.com",
+            "member@example.com"
+          ]
+        }
+      ],
+      "reader": "",
+      "runs": false
+    },
+    {
+      "name": "the document is not on for this team",
+      "doc": {
+        "ownerEmail": "owner@example.com",
+        "trustedTeams": []
+      },
+      "teams": [
+        {
+          "teamId": "design",
+          "ownerEmail": "owner@example.com",
+          "admins": [
+            "admin@example.com",
+            "owner@example.com"
+          ],
+          "members": [
+            "admin@example.com",
+            "member@example.com",
+            "new@example.com",
+            "owner@example.com"
+          ],
+          "scripts": [
+            "admin@example.com",
+            "member@example.com"
+          ]
+        }
+      ],
+      "reader": "member@example.com",
+      "runs": false
+    },
+    {
+      "name": "the document says nothing about teams",
+      "doc": {
+        "ownerEmail": "owner@example.com"
+      },
+      "teams": [
+        {
+          "teamId": "design",
+          "ownerEmail": "owner@example.com",
+          "admins": [
+            "admin@example.com",
+            "owner@example.com"
+          ],
+          "members": [
+            "admin@example.com",
+            "member@example.com",
+            "new@example.com",
+            "owner@example.com"
+          ],
+          "scripts": [
+            "admin@example.com",
+            "member@example.com"
+          ]
+        }
+      ],
+      "reader": "member@example.com",
+      "runs": false
+    },
+    {
+      "name": "on for another team only",
+      "doc": {
+        "ownerEmail": "owner@example.com",
+        "trustedTeams": [
+          "sales"
+        ]
+      },
+      "teams": [
+        {
+          "teamId": "design",
+          "ownerEmail": "owner@example.com",
+          "admins": [
+            "admin@example.com",
+            "owner@example.com"
+          ],
+          "members": [
+            "admin@example.com",
+            "member@example.com",
+            "new@example.com",
+            "owner@example.com"
+          ],
+          "scripts": [
+            "admin@example.com",
+            "member@example.com"
+          ]
+        }
+      ],
+      "reader": "member@example.com",
+      "runs": false
+    },
+    {
+      "name": "an agreement that outlived the membership is nothing",
+      "doc": {
+        "ownerEmail": "owner@example.com",
+        "trustedTeams": [
+          "design"
+        ]
+      },
+      "teams": [
+        {
+          "teamId": "design",
+          "ownerEmail": "owner@example.com",
+          "admins": [
+            "admin@example.com",
+            "owner@example.com"
+          ],
+          "members": [
+            "admin@example.com",
+            "new@example.com",
+            "owner@example.com"
+          ],
+          "scripts": [
+            "admin@example.com",
+            "member@example.com"
+          ]
+        }
+      ],
+      "reader": "member@example.com",
+      "runs": false
+    },
+    {
+      "name": "the document's owner is an admin of the team, not its owner",
+      "doc": {
+        "ownerEmail": "admin@example.com",
+        "trustedTeams": [
+          "design"
+        ]
+      },
+      "teams": [
+        {
+          "teamId": "design",
+          "ownerEmail": "owner@example.com",
+          "admins": [
+            "admin@example.com",
+            "owner@example.com"
+          ],
+          "members": [
+            "admin@example.com",
+            "member@example.com",
+            "new@example.com",
+            "owner@example.com"
+          ],
+          "scripts": [
+            "admin@example.com",
+            "member@example.com"
+          ]
+        }
+      ],
+      "reader": "member@example.com",
+      "runs": true
+    },
+    {
+      "name": "the document's owner is only a member of the team",
+      "doc": {
+        "ownerEmail": "new@example.com",
+        "trustedTeams": [
+          "design"
+        ]
+      },
+      "teams": [
+        {
+          "teamId": "design",
+          "ownerEmail": "owner@example.com",
+          "admins": [
+            "admin@example.com",
+            "owner@example.com"
+          ],
+          "members": [
+            "admin@example.com",
+            "member@example.com",
+            "new@example.com",
+            "owner@example.com"
+          ],
+          "scripts": [
+            "admin@example.com",
+            "member@example.com"
+          ]
+        }
+      ],
+      "reader": "member@example.com",
+      "runs": false
+    },
+    {
+      "name": "the document's owner is only a member, for that owner too",
+      "doc": {
+        "ownerEmail": "new@example.com",
+        "trustedTeams": [
+          "design"
+        ]
+      },
+      "teams": [
+        {
+          "teamId": "design",
+          "ownerEmail": "owner@example.com",
+          "admins": [
+            "admin@example.com",
+            "owner@example.com"
+          ],
+          "members": [
+            "admin@example.com",
+            "member@example.com",
+            "new@example.com",
+            "owner@example.com"
+          ],
+          "scripts": [
+            "admin@example.com",
+            "member@example.com"
+          ]
+        }
+      ],
+      "reader": "new@example.com",
+      "runs": false
+    },
+    {
+      "name": "the document's owner no longer runs the team",
+      "doc": {
+        "ownerEmail": "owner@example.com",
+        "trustedTeams": [
+          "design"
+        ]
+      },
+      "teams": [
+        {
+          "teamId": "design",
+          "ownerEmail": "admin@example.com",
+          "admins": [
+            "admin@example.com"
+          ],
+          "members": [
+            "admin@example.com",
+            "member@example.com",
+            "new@example.com",
+            "owner@example.com"
+          ],
+          "scripts": [
+            "admin@example.com",
+            "member@example.com"
+          ]
+        }
+      ],
+      "reader": "member@example.com",
+      "runs": false
+    },
+    {
+      "name": "the document's owner handed the team over and stayed an admin",
+      "doc": {
+        "ownerEmail": "owner@example.com",
+        "trustedTeams": [
+          "design"
+        ]
+      },
+      "teams": [
+        {
+          "teamId": "design",
+          "ownerEmail": "admin@example.com",
+          "admins": [
+            "admin@example.com",
+            "owner@example.com"
+          ],
+          "members": [
+            "admin@example.com",
+            "member@example.com",
+            "new@example.com",
+            "owner@example.com"
+          ],
+          "scripts": [
+            "admin@example.com",
+            "member@example.com"
+          ]
+        }
+      ],
+      "reader": "member@example.com",
+      "runs": true
+    },
+    {
+      "name": "the team is gone",
+      "doc": {
+        "ownerEmail": "owner@example.com",
+        "trustedTeams": [
+          "design"
+        ]
+      },
+      "teams": [],
+      "reader": "member@example.com",
+      "runs": false
+    },
+    {
+      "name": "two teams on, and this reader agreed in the second",
+      "doc": {
+        "ownerEmail": "owner@example.com",
+        "trustedTeams": [
+          "design",
+          "sales"
+        ]
+      },
+      "teams": [
+        {
+          "teamId": "design",
+          "ownerEmail": "owner@example.com",
+          "admins": [
+            "admin@example.com",
+            "owner@example.com"
+          ],
+          "members": [
+            "admin@example.com",
+            "member@example.com",
+            "new@example.com",
+            "owner@example.com"
+          ],
+          "scripts": [
+            "admin@example.com",
+            "member@example.com"
+          ]
+        },
+        {
+          "teamId": "sales",
+          "ownerEmail": "owner@example.com",
+          "admins": [
+            "admin@example.com",
+            "owner@example.com"
+          ],
+          "members": [
+            "admin@example.com",
+            "member@example.com",
+            "new@example.com",
+            "owner@example.com"
+          ],
+          "scripts": [
+            "new@example.com"
+          ]
+        }
+      ],
+      "reader": "new@example.com",
+      "runs": true
+    },
+    {
+      "name": "agreed in a team the document is not on for",
+      "doc": {
+        "ownerEmail": "owner@example.com",
+        "trustedTeams": [
+          "design"
+        ]
+      },
+      "teams": [
+        {
+          "teamId": "design",
+          "ownerEmail": "owner@example.com",
+          "admins": [
+            "admin@example.com",
+            "owner@example.com"
+          ],
+          "members": [
+            "admin@example.com",
+            "member@example.com",
+            "new@example.com",
+            "owner@example.com"
+          ],
+          "scripts": [
+            "admin@example.com",
+            "member@example.com"
+          ]
+        },
+        {
+          "teamId": "sales",
+          "ownerEmail": "owner@example.com",
+          "admins": [
+            "admin@example.com",
+            "owner@example.com"
+          ],
+          "members": [
+            "admin@example.com",
+            "member@example.com",
+            "new@example.com",
+            "owner@example.com"
+          ],
+          "scripts": [
+            "new@example.com"
+          ]
+        }
+      ],
+      "reader": "new@example.com",
+      "runs": false
+    },
+    {
+      "name": "a document with no owner",
+      "doc": {
+        "trustedTeams": [
+          "design"
+        ]
+      },
+      "teams": [
+        {
+          "teamId": "design",
+          "ownerEmail": "owner@example.com",
+          "admins": [
+            "admin@example.com",
+            "owner@example.com"
+          ],
+          "members": [
+            "admin@example.com",
+            "member@example.com",
+            "new@example.com",
+            "owner@example.com"
+          ],
+          "scripts": [
+            "admin@example.com",
+            "member@example.com"
+          ]
+        }
+      ],
+      "reader": "member@example.com",
+      "runs": false
+    },
+    {
+      "name": "the owner's address stored in another case",
+      "doc": {
+        "ownerEmail": "Owner@Example.com",
+        "trustedTeams": [
+          "design"
+        ]
+      },
+      "teams": [
+        {
+          "teamId": "design",
+          "ownerEmail": "owner@example.com",
+          "admins": [
+            "admin@example.com",
+            "owner@example.com"
+          ],
+          "members": [
+            "admin@example.com",
+            "member@example.com",
+            "new@example.com",
+            "owner@example.com"
+          ],
+          "scripts": [
+            "admin@example.com",
+            "member@example.com"
+          ]
+        }
+      ],
+      "reader": "member@example.com",
+      "runs": true
+    },
+    {
+      "name": "a malformed list of teams",
+      "doc": {
+        "ownerEmail": "owner@example.com",
+        "trustedTeams": "design"
+      },
+      "teams": [
+        {
+          "teamId": "design",
+          "ownerEmail": "owner@example.com",
+          "admins": [
+            "admin@example.com",
+            "owner@example.com"
+          ],
+          "members": [
+            "admin@example.com",
+            "member@example.com",
+            "new@example.com",
+            "owner@example.com"
+          ],
+          "scripts": [
+            "admin@example.com",
+            "member@example.com"
+          ]
+        }
+      ],
+      "reader": "member@example.com",
+      "runs": false
+    },
+    {
+      "name": "a malformed list of agreements",
+      "doc": {
+        "ownerEmail": "owner@example.com",
+        "trustedTeams": [
+          "design"
+        ]
+      },
+      "teams": [
+        {
+          "teamId": "design",
+          "ownerEmail": "owner@example.com",
+          "admins": [
+            "admin@example.com",
+            "owner@example.com"
+          ],
+          "members": [
+            "admin@example.com",
+            "member@example.com",
+            "new@example.com",
+            "owner@example.com"
+          ],
+          "scripts": "member@example.com"
+        }
+      ],
+      "reader": "member@example.com",
+      "runs": false
+    },
+    {
+      "name": "the eleventh team is past the most a document may have",
+      "doc": {
+        "ownerEmail": "owner@example.com",
+        "trustedTeams": [
+          "t0",
+          "t1",
+          "t2",
+          "t3",
+          "t4",
+          "t5",
+          "t6",
+          "t7",
+          "t8",
+          "t9",
+          "design"
+        ]
+      },
+      "teams": [
+        {
+          "teamId": "design",
+          "ownerEmail": "owner@example.com",
+          "admins": [
+            "admin@example.com",
+            "owner@example.com"
+          ],
+          "members": [
+            "admin@example.com",
+            "member@example.com",
+            "new@example.com",
+            "owner@example.com"
+          ],
+          "scripts": [
+            "admin@example.com",
+            "member@example.com"
+          ]
+        }
+      ],
+      "reader": "member@example.com",
+      "runs": false
+    }
+  ]
+}

@@ -727,7 +727,7 @@ export async function commitDraft(args: {
         },
         { merge: true },
       );
-      withdrawTrust(tx, docRef, grants);
+      withdrawTrust(tx, docRef, grants, cur.data());
       candidateMayHaveCommitted = true;
     });
   } catch (e) {

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Who may read a document: access, visibility, trust and marking (SPEC §2, §13, §17, §20).
 
+import { FieldValue } from "firebase-admin/firestore";
 import { onRequest } from "firebase-functions/v2/https";
 import { superadmins } from "../config";
 import {
@@ -10,14 +11,15 @@ import {
   setFolderVisibility as changeFolderVisibility,
   ManagementError,
 } from "../lib/management";
-import { canManageSharing, frozenWrite, isTrashed, type DocAclData } from "../lib/acl";
+import { canManageSharing, canManageTeam, frozenWrite, isTrashed, type DocAclData, type TeamAclData } from "../lib/acl";
 import { parseExpiry } from "../lib/access";
 import { actorFrom, resolveCaller } from "../lib/actor";
 import { linkProofFor } from "../lib/linkgrant";
 import { syncPublicProjection } from "../lib/publicdoc";
 import { addEvent, eventActor } from "../lib/events";
 import { resolveMarking, type Marking } from "../lib/marking";
-import { canTrustForEveryone, globallyTrusted } from "../lib/scriptlock";
+import { teamsSharedWith } from "../lib/audience";
+import { canTrustForEveryone, globallyTrusted, MAX_TRUSTED_TEAMS, trustedTeamsOf } from "../lib/scriptlock";
 import { badRequest, jsonBody, noStore, rejectMethod, safeSegment, strParam } from "../lib/http";
 import { db, now, refusal, MAILING, PLAIN } from "./runtime";
 import { resolveDoc } from "../lib/address";
@@ -128,10 +130,16 @@ export const trustDoc = onRequest(PLAIN, async (req, res) => {
     return;
   }
 
-  const body = req.method === "POST" ? (jsonBody(req) as { docId?: unknown; trusted?: unknown } | null) : null;
+  const body = req.method === "POST" ? (jsonBody(req) as { docId?: unknown; trusted?: unknown; team?: unknown; versionId?: unknown } | null) : null;
   const asked = req.method === "POST" ? (typeof body?.docId === "string" ? body.docId : "") : strParam(req, "docId");
   if (!asked || !safeSegment(asked)) {
     badRequest(res, "invalid or missing docId");
+    return;
+  }
+  // Null when nobody named a team, which is everyone's sandbox, as it always was.
+  const teamId = body?.team === undefined ? null : typeof body.team === "string" ? body.team : "";
+  if (teamId !== null && (!teamId || !safeSegment(teamId))) {
+    badRequest(res, "invalid team");
     return;
   }
 
@@ -153,7 +161,8 @@ export const trustDoc = onRequest(PLAIN, async (req, res) => {
   const mayLift = canTrustForEveryone(data, caller.emailLower, superadmins()) && caller.channel === "web";
 
   if (req.method === "GET") {
-    res.status(200).json({ trusted: globallyTrusted(data), canTrustForEveryone: mayLift });
+    const teams = caller.channel === "web" ? await teamsToOffer(data as DocAclData & Record<string, unknown>, caller.emailLower) : [];
+    res.status(200).json({ trusted: globallyTrusted(data), canTrustForEveryone: mayLift, teams });
     return;
   }
 
@@ -165,23 +174,100 @@ export const trustDoc = onRequest(PLAIN, async (req, res) => {
   }
   const trusted = body?.trusted !== false;
   if (trusted && caller.channel !== "web") {
-    res.status(403).json({ error: TRUST_FROM_BROWSER_ONLY });
+    res.status(403).json({ error: teamId === null ? TRUST_FROM_BROWSER_ONLY : TEAM_TRUST_FROM_BROWSER_ONLY });
     return;
   }
-  if (trusted && !mayLift) {
+  if (trusted && teamId === null && !mayLift) {
     res.status(403).json({ error: TRUST_FOR_EVERYONE_REFUSED });
     return;
   }
-
-  const batch = db().batch();
-  batch.set(ref, { trusted, updatedAt: now() }, { merge: true });
-  if ((data as { trusted?: unknown }).trusted !== trusted) {
-    addEvent(batch, ref, { type: "doc.trust", audience: "editors", actor: eventActor(actorFrom(caller, req)), data: { trusted } });
+  // The version whose scripts this vouches for. A team's needs it: the owner is
+  // no superadmin, and members run what they decide without being asked again.
+  const versionId = typeof body?.versionId === "string" ? body.versionId : null;
+  if (trusted && teamId !== null && versionId === null) {
+    badRequest(res, "versionId is required: the version whose scripts you looked at");
+    return;
   }
-  await batch.commit();
-  await syncPublicProjection(db(), docId);
+  if (trusted && teamId !== null && !(await teamsSharedWith(db(), data as DocAclData & Record<string, unknown>)).includes(teamId)) {
+    res.status(409).json({ error: "This document isn't shared with that team. Share it with them first." });
+    return;
+  }
+
+  const actor = eventActor(actorFrom(caller, req));
+  const result = await db().runTransaction(async (tx) => {
+    const cur = (await tx.get(ref)).data() as (DocAclData & { currentVersion?: unknown; trustedTeamsBefore?: unknown }) | undefined;
+    const team = trusted && teamId !== null ? ((await tx.get(db().collection("teams").doc(teamId))).data() as TeamAclData | undefined) : undefined;
+    // Asked again here, where it is decided: any of it may have changed since.
+    if (!canManageSharing(cur, caller.emailLower)) return { status: 403 as const, error: "Only this document's owner can decide that." };
+    if (isTrashed(cur)) return { status: 409 as const, ...frozenWrite(cur!, Date.now())! };
+    if (trusted && versionId !== null && cur?.currentVersion !== versionId) {
+      return { status: 409 as const, error: "A newer version has been published. Look at it first, then turn its scripts on.", currentVersion: cur?.currentVersion };
+    }
+    if (trusted && teamId !== null && !canManageTeam(team, caller.emailLower)) return { status: 403 as const, error: TEAM_TRUST_REFUSED };
+
+    const on = trustedTeamsOf(cur);
+    if (teamId === null) {
+      // Sandboxing it for everyone is for everyone, its teams included. Running
+      // it for everyone leaves them as they are: they decide nothing meanwhile.
+      const off = !trusted && on.length > 0;
+      tx.set(ref, { trusted, ...(off ? { trustedTeams: FieldValue.delete() } : {}), updatedAt: now() }, { merge: true });
+      if ((cur as { trusted?: unknown }).trusted !== trusted) {
+        addEvent(tx, ref, { type: "doc.trust", audience: "editors", actor, data: { trusted } });
+      }
+      if (off) addEvent(tx, ref, { type: "doc.trust", audience: "editors", actor, data: { trusted: false, teams: on } });
+      return { status: 200 as const };
+    }
+
+    const teams = trusted ? [...new Set([...on, teamId])] : on.filter((id) => id !== teamId);
+    if (teams.length > MAX_TRUSTED_TEAMS) {
+      return { status: 409 as const, error: `A document's scripts can run for up to ${MAX_TRUSTED_TEAMS} teams. Stop them for one of those first.` };
+    }
+    // Decided either way, so the offer to run them again for this team is spent.
+    const before = trustedTeamsOf({ trustedTeams: cur?.trustedTeamsBefore }).filter((id) => id !== teamId);
+    tx.set(
+      ref,
+      {
+        trustedTeams: teams.length > 0 ? teams : FieldValue.delete(),
+        trustedTeamsBefore: before.length > 0 ? before : FieldValue.delete(),
+        updatedAt: now(),
+      },
+      { merge: true },
+    );
+    if (on.includes(teamId) !== trusted) {
+      addEvent(tx, ref, { type: "doc.trust", audience: "editors", actor, data: { trusted, teams: [teamId] } });
+    }
+    return { status: 200 as const };
+  });
+  if (result.status !== 200) {
+    const { status, ...why } = result;
+    res.status(status).json(why);
+    return;
+  }
+  if (teamId === null) await syncPublicProjection(db(), docId);
   res.status(200).json({ trusted });
 });
+
+/**
+ * The teams whose members this owner may run the document's scripts for: ones
+ * it is shared with that they own or administer. A team they are only in is
+ * somebody else's to speak for.
+ */
+async function teamsToOffer(data: DocAclData & Record<string, unknown>, emailLower: string): Promise<{ teamId: string; name: string }[]> {
+  const ids = await teamsSharedWith(db(), data);
+  if (ids.length === 0) return [];
+  const snaps = await db().getAll(...ids.map((id) => db().collection("teams").doc(id)));
+  return snaps
+    .filter((s) => s.exists && canManageTeam(s.data() as TeamAclData, emailLower))
+    .map((s) => ({ teamId: s.id, name: String(s.data()?.name ?? "a team") }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** What a token is told when it tries to run a document's scripts for a team. */
+const TEAM_TRUST_FROM_BROWSER_ONLY =
+  "Running a document's code for a team is decided in the browser, by the document's owner. A token, an agent's included, can stop it but never start it.";
+
+/** What an owner who does not run the team is told. */
+const TEAM_TRUST_REFUSED = "Only somebody who owns or administers that team can run a document's code for it.";
 
 /** What a token is told when it tries to lift the sandbox: restoring it is still allowed. */
 const TRUST_FROM_BROWSER_ONLY =

@@ -244,7 +244,7 @@ export const manageTokens = onRequest(PLAIN, async (req, res) => {
 // Teams
 // ---------------------------------------------------------------------------
 
-type TeamRow = TeamAclData & { name?: unknown; people?: unknown };
+type TeamRow = TeamAclData & { name?: unknown; people?: unknown; scripts?: unknown };
 
 /** What a token is told when it tries to hand a team over, or to arrive in one for its person. */
 const TEAM_FROM_BROWSER_ONLY = "That is done in the browser, by the person whose account this is.";
@@ -264,6 +264,25 @@ async function arriveInTeam(ref: DocumentReference, caller: { uid: string; email
     if (people.some((p) => p.email === caller.emailLower && p.uid === caller.uid)) return 200;
     const others = people.filter((p) => p.email !== caller.emailLower);
     tx.set(ref, { people: teamPeople([...others, { email: caller.emailLower, uid: caller.uid }]) }, { merge: true });
+    return 200;
+  });
+}
+
+/**
+ * This member agrees to run the scripts the team's owner and admins turn on,
+ * or takes that back (ADR 0066). Their own answer only: being put in a team is
+ * somebody else's act, so it can never stand for this.
+ */
+async function answerForScripts(ref: DocumentReference, caller: { emailLower: string }, agree: boolean): Promise<200 | 403 | 404> {
+  return db().runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) return 404;
+    const team = snap.data() as TeamRow;
+    if (!isTeamMember(team, caller.emailLower)) return 403;
+    const agreed = asArray(team.scripts);
+    if (agreed.includes(caller.emailLower) === agree) return 200;
+    const scripts = agree ? [...agreed, caller.emailLower].sort() : agreed.filter((e) => e !== caller.emailLower);
+    tx.set(ref, { scripts }, { merge: true });
     return 200;
   });
 }
@@ -296,7 +315,7 @@ async function handTeamOver(ref: DocumentReference, caller: { emailLower: string
 }
 
 /**
- * POST /team — `{ op: "create" | "rename" | "delete" | "arrive" | "handover", teamId?, name?, to? }`.
+ * POST /team — `{ op: "create" | "rename" | "delete" | "arrive" | "handover" | "scripts", teamId?, name?, to?, agree? }`.
  *
  * Its owner and admins rename it; only its owner hands it over or deletes it,
  * because both can take it away from everyone else who runs it.
@@ -314,6 +333,7 @@ export const manageTeam = onRequest(PLAIN, async (req, res) => {
     teamId?: unknown;
     name?: unknown;
     to?: unknown;
+    agree?: unknown;
   } | null;
   const op = body?.op;
 
@@ -369,6 +389,23 @@ export const manageTeam = onRequest(PLAIN, async (req, res) => {
     return;
   }
 
+  if (op === "scripts") {
+    if (typeof body?.agree !== "boolean") {
+      badRequest(res, "`agree` must be true or false");
+      return;
+    }
+    // Agreeing hands this account to other people's scripts, so only the person
+    // does it, in the browser. Taking it back only ever makes them safer.
+    if (body.agree && caller.channel !== "web") {
+      res.status(403).json({ error: TEAM_FROM_BROWSER_ONLY });
+      return;
+    }
+    const status = await answerForScripts(ref, caller, body.agree);
+    if (status === 200) res.status(200).json({ ok: true });
+    else res.status(status).end();
+    return;
+  }
+
   const snap = await ref.get();
   if (!snap.exists) {
     res.status(404).end();
@@ -401,7 +438,7 @@ export const manageTeam = onRequest(PLAIN, async (req, res) => {
     return;
   }
 
-  badRequest(res, 'op must be "create", "rename", "delete", "arrive" or "handover"');
+  badRequest(res, 'op must be "create", "rename", "delete", "arrive", "handover" or "scripts"');
 });
 
 const OWNER_CANNOT_LEAVE = "You own this team. Hand it over to somebody else in it first, then leave.";
@@ -487,7 +524,9 @@ export const manageTeamMembers = onRequest({ ...MAILING, ...ROOM_TO_WORK }, asyn
     }
 
     const people: TeamPerson[] = peopleAfter(team.people, { before, members });
-    tx.set(ref, { members, admins, people, updatedAt: now() }, { merge: true });
+    // Whoever leaves takes their agreement with them, so being added again asks again.
+    const scripts = asArray(team.scripts).filter((e) => members.includes(e));
+    tx.set(ref, { members, admins, people, ...(team.scripts === undefined ? {} : { scripts }), updatedAt: now() }, { merge: true });
     const completedChange: TeamChange = { status: 200, team: { name: typeof team.name === "string" ? team.name : "a team" }, before, members, admins };
     recordReceipt(tx, ref, snap, receipt, completedChange);
     return completedChange;

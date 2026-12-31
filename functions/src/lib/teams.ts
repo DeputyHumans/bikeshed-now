@@ -82,6 +82,8 @@ export interface TeamRecord {
   admins: string[];
   members: string[];
   people?: TeamPerson[];
+  /** The members who agreed to run the scripts its owner and admins turn on (ADR 0066). */
+  scripts?: string[];
 }
 
 /** The most addresses one call may add: each new one is sent an email, and Hosting ends a request at 60 s. */

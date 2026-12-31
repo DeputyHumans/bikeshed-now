@@ -50,6 +50,8 @@ import {
   globallyTrusted,
   isScriptable,
   isServiceWorkerFetch,
+  runsForTeams,
+  trustedTeamsOf,
 } from "../lib/scriptlock";
 import {
   badRequest,
@@ -92,13 +94,14 @@ export function setScriptLock(
 }
 
 /**
- * The run variant's question: does a superadmin's global trust, or this
- * reader's own consent, stand behind running this version's script? The
- * reader's consent is `docs/{docId}/trust/{uid}`, their own record; a stranger,
- * a signed-out visitor and a page elsewhere (the session cookie is
- * `SameSite=Strict`) have none.
+ * The run variant's question: does a superadmin's global trust, this reader's
+ * own consent, or a team they agreed to run scripts from (ADR 0066) stand
+ * behind running this version's script? The reader's consent is
+ * `docs/{docId}/trust/{uid}`, their own record; a stranger, a signed-out
+ * visitor and a page elsewhere (the session cookie is `SameSite=Strict`) have
+ * none.
  *
- * Trust is for the CURRENT version only. Either scope is granted while one
+ * Trust is for the CURRENT version only. Every scope is granted while one
  * version is current and withdrawn whenever another becomes current, so the
  * scripts somebody vouched for are the head's. An older version is one nobody
  * vouched for under this grant: an editor's, say, whose commit withdrew trust
@@ -113,7 +116,13 @@ async function mayRunScript(
   if (globallyTrusted(gate.docData)) return true;
   if (!caller) return false;
   const consent = await gate.docSnap.ref.collection("trust").doc(caller.uid).get();
-  return consent.exists;
+  if (consent.exists) return true;
+  // Last, because it is the only answer that reads another record, and only
+  // for a document whose owner has turned its scripts on for a team.
+  const ids = trustedTeamsOf(gate.docData);
+  if (ids.length === 0) return false;
+  const teams = await db().getAll(...ids.map((id) => db().collection("teams").doc(id)));
+  return runsForTeams(gate.docData, teams.filter((t) => t.exists).map((t) => ({ ...t.data(), teamId: t.id })), caller.emailLower);
 }
 
 /**

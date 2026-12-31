@@ -228,6 +228,12 @@ export async function folderAudience(db: Db, caller: Principal, folder: Snap): P
   return { audience: { ...people(strings(folder.data()?.members)), teams, ...widest("private", reach), ...reach }, above };
 }
 
+/** Every team a document is shared with, by its own grants or on a folder above it. */
+export async function teamsSharedWith(db: Db, data: DocAclData & Record<string, unknown>): Promise<string[]> {
+  const chain = typeof data.folderId === "string" ? await folderChain(db, data.folderId) : [];
+  return referencedTeamIds(...grantLists(grantsOf(data)), ...chain.flatMap((s) => grantLists(grantsOf(s.data()))));
+}
+
 /** One grant a record inherits, and the folder it is made on. */
 export interface InheritedGrant {
   folderId: string;

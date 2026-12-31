@@ -1,6 +1,6 @@
 # 0021 — A document's script runs only with its reader's consent
 
-**Status** Accepted · Amended in 0.32.0 (the lock names harmless types; trust is for the current version and never carries; only the browser's session lifts the sandbox) · Amended in 0.52.1 (the lock keeps the reading frame's popups) · **Spec** §2, §6c · **Amends** [0002](0002-two-scope-trust.md)
+**Status** Accepted · Amended in 0.32.0 (the lock names harmless types; trust is for the current version and never carries; only the browser's session lifts the sandbox) · Amended in 0.52.1 (the lock keeps the reading frame's popups) · Amended by [0066](0066-a-teams-members-agree-once-to-run-its-documents-scripts.md) (a team's members may agree to its documents' scripts) · **Spec** §2, §6c · **Amends** [0002](0002-two-scope-trust.md)
 
 ## Context
 

@@ -606,7 +606,7 @@ test("every path that mints a version decides trust inside its transaction", () 
   const inCommit = slice(slice(commit, "const editSessions =", "\nexport "), "runTransaction(", "\n    });\n");
   assert.doesNotMatch(inCommit, /keepsTrust\(|if \(!keeps\)/, "nobody's commit keeps trust, the owner's included");
   assert.match(inCommit, /const grants = await readTrustGrants\(tx, docRef\);/, "the in-app commit must read the trust grants in its transaction");
-  assert.match(inCommit, /\n      withdrawTrust\(tx, docRef, grants\);/, "the in-app commit must withdraw trust, unconditionally");
+  assert.match(inCommit, /\n      withdrawTrust\(tx, docRef, grants, cur\.data\(\)\);/, "the in-app commit must withdraw trust, unconditionally");
 });
 
 // --- Stored thumbnails ---------------------------------------------------------

@@ -117,6 +117,13 @@ test('operator replacement advances its live epoch, clears the captured draft an
   assert.deepEqual(store.get('public/d'), { currentVersion: 'v2', liveEpoch: current.liveEpoch, title: 'document', slug: 'd', trusted: true, entry: 'index.html', format: 'markdown', sourceEntry: 'index.md', fileCount: 2, publishedAt: null, marking: { enabled: true, label: 'Internal', footer: '' } });
 });
 
+test('an operator publish runs for everyone, so it ends a choice made for a team', async () => {
+  // Left there, sandboxing the document again would still run the new version for that team, which nobody decided.
+  const { db, store } = fakeFirestore({ 'docs/d': { ...node, trusted: false, trustedTeams: ['design'] }, 'docs/d/versions/v1': { contentHash: 'old' } });
+  await commitOperatorVersion(db, db.doc('docs/d'), input('new', 'new'), null);
+  assert.deepEqual([store.get('docs/d').trusted, store.get('docs/d').trustedTeams], [true, undefined]);
+});
+
 test('a new operator document filed in a folder takes its members; an existing one is never moved', async () => {
   const { db, store } = fakeFirestore({
     'folders/career': { members: [owner, 'super@example.com'], editorMembers: [owner, 'super@example.com'], approverMembers: [owner, 'super@example.com'] },

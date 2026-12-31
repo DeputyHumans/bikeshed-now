@@ -147,6 +147,8 @@ function sourceDoc(overrides = {}) {
     currentVersion: "v3",
     visibility: "private",
     trusted: true,
+    trustedTeams: ["t1"],
+    trustedTeamsBefore: ["t2"],
     ...overrides,
   };
 }
@@ -212,6 +214,7 @@ test("a fork copies the version asked for, into a private document the caller ow
   assert.equal(meta.ownerUid, READER.uid);
   assert.equal(meta.visibility, "private");
   assert.equal(meta.trusted, false, "trust is the source owner's to give, not the fork's");
+  assert.deepEqual([meta.trustedTeams, meta.trustedTeamsBefore], [undefined, undefined], "nor a team's, nor an offer to run it for one again");
   assert.equal(meta.forked, true);
   assert.deepEqual(meta.members, [READER.emailLower]);
   assert.equal(meta.stats.commits, 1, "its first version is one of the versions published");

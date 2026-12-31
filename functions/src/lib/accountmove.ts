@@ -335,6 +335,8 @@ async function rewriteTeam(db: Db, ref: Ref, from: string, to: string, phase: Ph
         ownerEmail: ownerAfter,
         admins: swap(owner === from ? [...admins, from] : admins),
         members: computeTeamMembers(ownerAfter, swap(owner === from ? [...members, from] : members)),
+        // What this person agreed to, they still agree to.
+        ...(data.scripts === undefined ? {} : { scripts: swap(list(data.scripts)) }),
         // The same person under the address they have now, so the uid beside it still holds.
         ...(data.people === undefined
           ? {}

@@ -168,6 +168,21 @@ for (const [reason, change, status, detail] of [
   });
 }
 
+test("an uploaded version stops a team's scripts, and a second one before its owner chooses still remembers the team", async () => {
+  await world(async ({ db, store }) => {
+    await db.doc("docs/d").update({ trusted: false, trustedTeams: ["design"] });
+    const upload = (baseVersion, text) => commitNewVersion({
+      db, docRef: db.doc("docs/d"), actor, authorEmail: actor.email, baseVersion, via: "upload",
+      compiled: { entry: "index.html", format: "html", files: [{ rel: "index.html", data: Buffer.from(text) }] },
+    });
+    for (const [base, next] of [["v1", "v2"], ["v2", "v3"]]) {
+      assert.equal((await upload(base, `<p>${next}</p>`)).versionId, next);
+      assert.equal(store.get("docs/d").trustedTeams, undefined, next);
+      assert.deepEqual(store.get("docs/d").trustedTeamsBefore, ["design"], next);
+    }
+  });
+});
+
 const causal = (vector, deletes = {}, generation = "a".repeat(64)) => ({ generation, vector, deletes });
 
 test("a late older autosave preserves the newer merged draft and removes only its own candidate", async () => {

@@ -1,6 +1,6 @@
 # Architecture decision records
 
-Sixty-four decisions that a newcomer would otherwise re-argue in a pull request, each about thirty lines: what was decided, what it costs, and what would make it wrong. An ADR is cheap. Re-arguing a decision without one is not.
+Sixty-five decisions that a newcomer would otherwise re-argue in a pull request, each about thirty lines: what was decided, what it costs, and what would make it wrong. An ADR is cheap. Re-arguing a decision without one is not.
 
 They are **historical records, not documentation**. `docs/architecture/spec.md` is normative and wins over anything here. When a decision is reversed, the ADR is marked superseded rather than edited — the point is to preserve the reasoning that was actually available at the time.
 
@@ -9,7 +9,7 @@ Number 0022 is unused: it was set aside for a decision that has not been made.
 | | Decision | Status |
 |---|---|---|
 | [0001](0001-same-origin-iframe.md) | Render documents in a same-origin iframe | Accepted |
-| [0002](0002-two-scope-trust.md) | Two trust scopes: global and personal | Amended by 0021 |
+| [0002](0002-two-scope-trust.md) | Two trust scopes: global and personal | Amended by 0021 and 0066 |
 | [0003](0003-server-side-markdown.md) | Compile Markdown on the server, once per version | Accepted |
 | [0004](0004-email-keyed-acl.md) | Key the ACL by verified email, not uid | Amended by 0020 |
 | [0005](0005-generated-rules.md) | Generate the security rules from one policy file | Accepted |
@@ -28,7 +28,7 @@ Number 0022 is unused: it was set aside for a decision that has not been made.
 | [0018](0018-keep-the-document-open-path-warm.md) | Keep the document-open path warm | Accepted |
 | [0019](0019-folder-links-reach-their-subtree.md) | A folder's link reaches everything beneath it, to read | Amended by 0029 |
 | [0020](0020-an-account-follows-its-google-address.md) | An account follows the address Google renames it to | Accepted |
-| [0021](0021-a-documents-script-runs-only-with-consent.md) | A document's script runs only with its reader's consent | Amended in 0.32.0 |
+| [0021](0021-a-documents-script-runs-only-with-consent.md) | A document's script runs only with its reader's consent | Amended in 0.32.0 and by 0066 |
 | [0023](0023-attribution-names-the-credential.md) | Attribution names the credential, not the endpoint | Amended by 0054 |
 | [0024](0024-deletion-goes-through-a-trash.md) | Deletion goes through a Trash | Accepted, amended by 0025 |
 | [0025](0025-the-trash-empties-on-one-daily-job.md) | The Trash empties on one daily job, or sooner with an emailed code | Amended by 0029 |
@@ -72,6 +72,7 @@ Number 0022 is unused: it was set aside for a decision that has not been made.
 | [0063](0063-an-agent-sends-its-pictures-as-files.md) | An agent sends its pictures as files, not as text | Accepted |
 | [0064](0064-a-page-carries-its-own-copy-of-a-designs-components.md) | A page carries its own copy of a design's components | Accepted |
 | [0065](0065-a-hand-off-is-its-task-and-a-link.md) | A hand-off is its task and a link | Accepted |
+| [0066](0066-a-teams-members-agree-once-to-run-its-documents-scripts.md) | A team's members agree once to run its documents' scripts | Accepted |
 
 ## Format
 

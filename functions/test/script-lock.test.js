@@ -18,6 +18,7 @@ const {
   globallyTrusted,
   isScriptable,
   isServiceWorkerFetch,
+  runsForTeams,
 } = require("../lib/lib/scriptlock.js");
 const { EMBED_SANDBOX } = require("../lib/lib/embed.js");
 const { superadmins } = require("../lib/config.js");
@@ -324,7 +325,7 @@ test("only a superadmin who owns a document may trust it for everyone; any owner
   await withAdmins(null, async () => {
     const c = caller(world());
     const asked = await c.trust(OWNER, "GET", "page");
-    assert.deepEqual([asked.status, asked.body], [200, { trusted: false, canTrustForEveryone: false }]);
+    assert.deepEqual([asked.status, asked.body], [200, { trusted: false, canTrustForEveryone: false, teams: [] }]);
     const refused = await c.trust(OWNER, "POST", "page", { trusted: true });
     assert.equal(refused.status, 403);
     // Restoring the sandbox only takes a power away, so the owner keeps it.
@@ -337,9 +338,15 @@ test("only a superadmin who owns a document may trust it for everyone; any owner
   await withAdmins(`someone@example.com, ${OWNER.emailLower}`, async () => {
     const w = world();
     const c = caller(w);
-    assert.deepEqual((await c.trust(OWNER, "GET", "page")).body, { trusted: false, canTrustForEveryone: true });
-    assert.equal((await c.trust(OWNER, "POST", "page", { trusted: true })).status, 200);
+    assert.deepEqual((await c.trust(OWNER, "GET", "page")).body, { trusted: false, canTrustForEveryone: true, teams: [] });
+    // The version they looked at, when the page says which, and not one that came in since.
+    const unseen = await c.trust(OWNER, "POST", "page", { trusted: true, versionId: "v0" });
+    assert.deepEqual([unseen.status, unseen.body.currentVersion, w.store.get("docs/page").trusted], [409, "v1", false]);
+    assert.equal((await c.trust(OWNER, "POST", "page", { trusted: true, versionId: "v1" })).status, 200);
     assert.equal(w.store.get("docs/page").trusted, true);
+    // An open tab from before this says none, and still may.
+    const older = world();
+    assert.equal((await caller(older).trust(OWNER, "POST", "page", { trusted: true })).status, 200);
   });
 
   await withAdmins(STRANGER.emailLower, async () => {
@@ -363,7 +370,7 @@ test("a token never lifts the sandbox for everyone, even a superadmin owner's; i
           ? { method, query: { docId: "page" }, headers: { authorization: `Bearer ${token.bearer}` } }
           : { method, body: { docId: "page", ...body }, headers: { authorization: `Bearer ${token.bearer}` } })));
       const asked = await call("GET");
-      assert.deepEqual([asked.status, asked.body], [200, { trusted: false, canTrustForEveryone: false }], channel);
+      assert.deepEqual([asked.status, asked.body], [200, { trusted: false, canTrustForEveryone: false, teams: [] }], channel);
       const lift = await call("POST", { trusted: true });
       assert.equal(lift.status, 403, channel);
       assert.match(lift.body.error, /in the browser/, channel);
@@ -377,6 +384,153 @@ test("a token never lifts the sandbox for everyone, even a superadmin owner's; i
     const w = world();
     assert.equal((await caller(w).trust(OWNER, "POST", "page", { trusted: true })).status, 200);
   });
+});
+
+// --- For a team (ADR 0066) ---------------------------------------------------
+
+test("a team stands behind a script only as the shared vectors say", () => {
+  const { cases } = JSON.parse(readFileSync(join(__dirname, "fixtures", "team-trust-vectors.json"), "utf8"));
+  assert.ok(cases.length >= 20);
+  for (const c of cases) assert.equal(runsForTeams(c.doc, c.teams, c.reader), c.runs, c.name);
+});
+
+const ADMIN = { uid: "u-admin", emailLower: "admin@example.com" };
+SESSIONS["s-u-admin"] = { uid: ADMIN.uid, email: ADMIN.emailLower, email_verified: true };
+
+/** `page` shared with Design, which its owner runs, and in which only the reader agreed. */
+function teamWorld({ doc = {}, team = {}, extra = {} } = {}) {
+  const w = world({
+    "teams/design": {
+      teamId: "design", name: "Design", ownerEmail: OWNER.emailLower, admins: [ADMIN.emailLower, OWNER.emailLower],
+      members: [ADMIN.emailLower, OWNER.emailLower, READER.emailLower], scripts: [READER.emailLower], ...team,
+    },
+    ...extra,
+  });
+  w.store.set("docs/page", { ...w.store.get("docs/page"), viewers: ["team:design"], ...doc });
+  return w;
+}
+const RUN = "/content/!run/page/v1/index.html";
+const runsFor = async (w, who) => (await caller(w).head(who, RUN)).headers["content-security-policy"] === RUN_ANCESTORS;
+
+test("turned on for a team, a script runs for its owner and the members who agreed, and nobody else", async () => {
+  const w = teamWorld();
+  const c = caller(w);
+  assert.equal(await runsFor(w, READER), false, "agreeing alone runs nothing: the document has to be on");
+  assert.deepEqual((await c.trust(OWNER, "GET", "page")).body.teams, [{ teamId: "design", name: "Design" }]);
+
+  assert.equal((await c.trust(OWNER, "POST", "page", { team: "design", versionId: "v1" })).status, 200);
+  assert.deepEqual(w.store.get("docs/page").trustedTeams, ["design"]);
+  assert.equal(w.store.get("docs/page").trusted, false, "everyone else's sandbox is untouched");
+  assert.equal(await runsFor(w, OWNER), true, "the owner, whose choice it was");
+  assert.equal(await runsFor(w, READER), true, "a member who agreed");
+  assert.equal(await runsFor(w, ADMIN), false, "a member who has not, an admin included");
+  assert.equal(await runsFor(w, STRANGER), false, "somebody outside the team");
+  assert.equal(await runsFor(w, null), false, "nobody signed in");
+  // The answer depends on who asked, and the plain address stays locked for them all.
+  const r = await c.head(READER, RUN);
+  assert.equal(r.headers["cache-control"], "private, no-store");
+  assert.equal((await c.head(READER, "/content/page/v1/index.html")).headers["content-security-policy"], SCRIPT_LOCK);
+  // And never on another version.
+  w.store.set("docs/page/versions/v2", { versionId: "v2", entry: "index.html", format: "html" });
+  w.store.set("docs/page", { ...w.store.get("docs/page"), currentVersion: "v2" });
+  assert.equal(await runsFor(w, READER), false, "v1 is no longer the version vouched for");
+
+  const events = [...w.store.entries()].filter(([path]) => path.startsWith("docs/page/events/")).map(([, e]) => e);
+  assert.deepEqual(events.map((e) => [e.type, e.audience, e.data]), [["doc.trust", "editors", { trusted: true, teams: ["design"] }]]);
+});
+
+test("only an owner who runs the team turns a script on for it, on the version they looked at", async () => {
+  const on = { team: "design", versionId: "v1" };
+  const refused = async (w, who, body, status, says) => {
+    const r = await caller(w).trust(who, "POST", "page", body);
+    assert.equal(r.status, status, says?.source);
+    if (says) assert.match(r.body.error, says);
+    assert.equal(w.store.get("docs/page").trustedTeams, undefined, `nothing turned on: ${says?.source}`);
+  };
+  // The team's owner, but the document is somebody else's.
+  await refused(teamWorld({ doc: { ownerUid: "u-x", ownerEmail: "x@example.com" } }), OWNER, on, 403);
+  // The document's owner, but only a member of the team.
+  await refused(teamWorld({ team: { ownerEmail: ADMIN.emailLower, admins: [ADMIN.emailLower] } }), OWNER, on, 403, /owns or administers/);
+  // A team it is not shared with, a team that is gone, a head that moved, and no version said.
+  await refused(teamWorld({ doc: { viewers: [] } }), OWNER, on, 409, /isn't shared with that team/);
+  await refused(teamWorld({ doc: { viewers: ["team:gone"] } }), OWNER, { ...on, team: "gone" }, 403, /owns or administers/);
+  await refused(teamWorld({ doc: { currentVersion: "v2" } }), OWNER, on, 409, /newer version/);
+  await refused(teamWorld(), OWNER, { team: "design" }, 400);
+  await refused(teamWorld({ doc: { trashed: { at: Timestamp.fromMillis(NOW), by: OWNER.emailLower } } }), OWNER, on, 409, /Trash/);
+  // An admin of the team who owns the document may.
+  const w = teamWorld({ doc: { ownerUid: ADMIN.uid, ownerEmail: ADMIN.emailLower } });
+  assert.equal((await caller(w).trust(ADMIN, "POST", "page", on)).status, 200);
+});
+
+test("a head that moves while the owner decides is refused inside the write", async () => {
+  const w = teamWorld();
+  const transact = w.db.runTransaction.bind(w.db);
+  w.db.runTransaction = (fn) => {
+    w.store.set("docs/page", { ...w.store.get("docs/page"), currentVersion: "v2" });
+    return transact(fn);
+  };
+  const r = await caller(w).trust(OWNER, "POST", "page", { team: "design", versionId: "v1" });
+  assert.deepEqual([r.status, r.body.currentVersion], [409, "v2"]);
+  assert.equal(w.store.get("docs/page").trustedTeams, undefined);
+});
+
+test("a team the document reaches through a folder is offered, and one the owner is only in is not", async () => {
+  const folder = { folderId: "f", name: "F", ownerEmail: OWNER.emailLower, ancestors: [], depth: 0, viewers: ["team:design", "team:other"], suggesters: [], editors: [], approvers: [] };
+  const other = { teamId: "other", name: "Other", ownerEmail: ADMIN.emailLower, admins: [ADMIN.emailLower], members: [ADMIN.emailLower, OWNER.emailLower] };
+  const w = teamWorld({ doc: { viewers: [], folderId: "f" }, extra: { "folders/f": folder, "teams/other": other } });
+  assert.deepEqual((await caller(w).trust(OWNER, "GET", "page")).body.teams, [{ teamId: "design", name: "Design" }]);
+  assert.equal((await caller(w).trust(OWNER, "POST", "page", { team: "design", versionId: "v1" })).status, 200);
+});
+
+test("stopping it for a team, sandboxing it for everyone, and losing the team each stop it", async () => {
+  const on = { doc: { trustedTeams: ["design"], trustedTeamsBefore: ["design", "older"] } };
+  const one = teamWorld(on);
+  assert.equal(await runsFor(one, READER), true);
+  assert.equal((await caller(one).trust(OWNER, "POST", "page", { team: "design", trusted: false })).status, 200);
+  assert.equal(one.store.get("docs/page").trustedTeams, undefined);
+  assert.deepEqual(one.store.get("docs/page").trustedTeamsBefore, ["older"], "decided, so it is not offered again");
+  assert.equal(await runsFor(one, READER), false);
+
+  const all = teamWorld(on);
+  assert.equal((await caller(all).trust(OWNER, "POST", "page", { trusted: false })).status, 200);
+  assert.equal(all.store.get("docs/page").trustedTeams, undefined, "everyone includes the teams");
+
+  for (const [why, team] of [
+    ["the document's owner no longer runs the team", { ownerEmail: ADMIN.emailLower, admins: [ADMIN.emailLower] }],
+    ["the reader took it back", { scripts: [] }],
+    ["the reader is out of the team", { members: [ADMIN.emailLower, OWNER.emailLower] }],
+  ]) {
+    assert.equal(await runsFor(teamWorld({ ...on, team }), READER), false, why);
+  }
+  const gone = teamWorld(on);
+  gone.store.delete("teams/design");
+  assert.equal(await runsFor(gone, READER), false, "the team is deleted");
+});
+
+test("a token never starts a team's scripts, and may stop them", async () => {
+  for (const channel of ["cli", "mcp", "api"]) {
+    const token = fakeToken({ uid: OWNER.uid, email: OWNER.emailLower, channel });
+    const w = teamWorld({ extra: { [token.path]: token.record } });
+    const users = { [OWNER.uid]: { uid: OWNER.uid, email: OWNER.emailLower, emailVerified: true, disabled: false } };
+    const call = (method, body) => withStorage(() => withFakeAdmin({ db: w.db, sessions: SESSIONS, users }, () =>
+      invoke(trustDoc, { method, ...(method === "GET" ? { query: { docId: "page" } } : { body: { docId: "page", ...body } }), headers: { authorization: `Bearer ${token.bearer}` } })));
+    assert.deepEqual((await call("GET")).body.teams, [], channel);
+    const start = await call("POST", { team: "design", versionId: "v1" });
+    assert.equal(start.status, 403, channel);
+    assert.match(start.body.error, /in the browser/, channel);
+    assert.equal(w.store.get("docs/page").trustedTeams, undefined, channel);
+    w.store.set("docs/page", { ...w.store.get("docs/page"), trustedTeams: ["design"] });
+    assert.equal((await call("POST", { team: "design", trusted: false })).status, 200, channel);
+    assert.equal(w.store.get("docs/page").trustedTeams, undefined, channel);
+  }
+});
+
+test("a document's scripts run for ten teams at most", async () => {
+  const ten = Array.from({ length: 10 }, (_, n) => `t${n}`);
+  const w = teamWorld({ doc: { trustedTeams: ten } });
+  const r = await caller(w).trust(OWNER, "POST", "page", { team: "design", versionId: "v1" });
+  assert.equal(r.status, 409);
+  assert.deepEqual(w.store.get("docs/page").trustedTeams, ten);
 });
 
 test("every 200 a document path serves passes through the script lock first", () => {

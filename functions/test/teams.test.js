@@ -41,6 +41,45 @@ test("a new team knows its owner has been here", async () => {
   });
 });
 
+test("a member agrees to the team's scripts for themselves only, and takes it back", async () => {
+  await run({ "teams/t": team({ scripts: [ADMIN] }) }, async ({ team: call, store }) => {
+    assert.equal((await call("m", { op: "scripts", agree: true, email: OWNER })).status, 200);
+    assert.deepEqual(store.get("teams/t").scripts, [ADMIN, MEMBER], "their own address, whatever they sent");
+    assert.equal((await call("s", { op: "scripts", agree: true })).status, 403, "nobody outside the team");
+    assert.equal((await call("m", { op: "scripts" })).status, 400, "and never by leaving it out");
+    assert.deepEqual(store.get("teams/t").scripts, [ADMIN, MEMBER]);
+    assert.equal((await call("m", { op: "scripts", agree: false })).status, 200);
+    assert.deepEqual(store.get("teams/t").scripts, [ADMIN]);
+  });
+});
+
+test("a token cannot agree to scripts for its person, and can take it back", async () => {
+  const { fakeToken } = require("./fakes.js");
+  for (const channel of ["cli", "mcp", "api"]) {
+    const token = fakeToken({ uid: "m", email: MEMBER, channel });
+    const { db, store } = fakeFirestore({ "teams/t": team({ scripts: [ADMIN] }), [token.path]: token.record });
+    const users = { m: { uid: "m", email: MEMBER, emailVerified: true, disabled: false } };
+    const say = (agree) => withFakeAdmin({ db, sessions, users }, () =>
+      invoke(manageTeam, { headers: { authorization: `Bearer ${token.bearer}` }, body: { teamId: "t", op: "scripts", agree } }));
+    assert.equal((await say(true)).status, 403, channel);
+    assert.deepEqual(store.get("teams/t").scripts, [ADMIN], channel);
+    store.set("teams/t", { ...store.get("teams/t"), scripts: [ADMIN, MEMBER] });
+    assert.equal((await say(false)).status, 200, channel);
+    assert.deepEqual(store.get("teams/t").scripts, [ADMIN], channel);
+  }
+});
+
+test("leaving, or being taken out, ends the agreement, so being added again asks again", async () => {
+  for (const out of [(c) => c("m", { leave: true }), (c) => c("o", { remove: [MEMBER] })]) {
+    await run({ "teams/t": team({ scripts: [ADMIN, MEMBER] }) }, async ({ members, store }) => {
+      assert.equal((await out(members)).status, 200);
+      assert.deepEqual(store.get("teams/t").scripts, [ADMIN]);
+      assert.equal((await members("o", { add: [MEMBER] })).status, 200);
+      assert.deepEqual(store.get("teams/t").scripts, [ADMIN]);
+    });
+  }
+});
+
 test("only the owner deletes a team; an admin still renames it", async () => {
   await run({ "teams/t": team() }, async ({ team: call, store }) => {
     assert.equal((await call("a", { op: "delete" })).status, 403);

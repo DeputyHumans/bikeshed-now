@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-// Whether a document's own script may run in a response, and the header that says so (SPEC §2, §6c; ADR 0021).
+// Whether a document's own script may run in a response, and the header that says so (SPEC §2, §6c; ADR 0021, 0066).
 
-import { canManageSharing, type DocAclData } from "./acl";
+import { canManageSharing, canManageTeam, isTeamMember, type DocAclData, type TeamAclData } from "./acl";
 
 /**
  * Why the server says this at all
@@ -133,6 +133,51 @@ export function canTrustForEveryone(
   superadmins: ReadonlySet<string>,
 ): boolean {
   return canManageSharing(doc, emailLower) && superadmins.has(emailLower.toLowerCase());
+}
+
+/** The most teams one document's scripts may be on for: the run check reads each one's record. */
+export const MAX_TRUSTED_TEAMS = 10;
+
+/** The teams a document's scripts are on for, malformed entries dropped. */
+export function trustedTeamsOf(doc: object | null | undefined): string[] {
+  const list = (doc as { trustedTeams?: unknown } | null | undefined)?.trustedTeams;
+  const ids = Array.isArray(list) ? list.filter((id): id is string => typeof id === "string" && id !== "") : [];
+  return [...new Set(ids)].slice(0, MAX_TRUSTED_TEAMS);
+}
+
+/** A team's record as the rule below reads it. */
+export interface TeamTrustData extends TeamAclData {
+  teamId: string;
+  /** The members who agreed to run what this team's owner and admins turn on. */
+  scripts?: unknown;
+}
+
+/**
+ * Does a team stand behind running this document's script for this reader?
+ *
+ * Three people have to have said so. The document's owner turned it on for the
+ * team; the team has made that person its owner or an admin, now and not only
+ * when they did it; and this reader, still a member, agreed to run what those
+ * people turn on. Being put in a team is somebody else's act, so membership
+ * alone is never consent (ADR 0066). The document's owner needs no agreement:
+ * the choice was theirs.
+ *
+ * `app/src/viewer/frameMode.ts` answers the same question to decide the frame;
+ * `functions/test/fixtures/team-trust-vectors.json` holds the two together.
+ */
+export function runsForTeams(
+  doc: (DocAclData & { trustedTeams?: unknown }) | null | undefined,
+  teams: readonly TeamTrustData[],
+  emailLower: string,
+): boolean {
+  const owner = typeof doc?.ownerEmail === "string" ? doc.ownerEmail.toLowerCase() : "";
+  if (!owner || !emailLower) return false;
+  const on = new Set(trustedTeamsOf(doc));
+  return teams.some((team) => {
+    if (!on.has(team.teamId) || !canManageTeam(team, owner)) return false;
+    if (emailLower === owner) return true;
+    return isTeamMember(team, emailLower) && Array.isArray(team.scripts) && team.scripts.includes(emailLower);
+  });
 }
 
 /**

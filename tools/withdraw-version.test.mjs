@@ -42,6 +42,13 @@ test('repoint updates the existing public projection in the same transaction', a
   assert.equal(store.get('docs/d').draft,undefined);
   assert.equal(store.get('docs/d').thumb,undefined);
 });
+test('a team its scripts ran for keeps nothing on the older version, which its owner never looked at', async () => {
+  const {db,store}=world();
+  await db.doc('docs/d').update({ trustedTeams: ['design'] });
+  await repointWithdrawal(db,db.doc('docs/d'),plan);
+  assert.equal(store.get('docs/d').currentVersion,'v1');
+  assert.equal(store.get('docs/d').trustedTeams,undefined);
+});
 for (const change of ['draft','version','repoint']) test(`withdrawal refuses a changed ${change} before any write`, async () => {
   const {db,store}=world();
   if (change==='draft') await db.doc('docs/d').update({draft:{...draft,storagePrefix:'docs/d/bundles/new-draft'}});

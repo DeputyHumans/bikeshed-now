@@ -114,6 +114,8 @@ export async function commitOperatorVersion(db, docRef, input, timestamp, delete
       docId: docRef.id, title: input.title, slug: input.slug,
       ...(snap.exists ? {} : { ownerUid: null, ownerEmail: input.ownerEmail, createdAt: timestamp, visibility: 'private', publicEdit: false, folderId: filed.folderId }),
       ...grants, ...membership, currentVersion: versionId, liveEpoch, draft: deleteField(), trusted: true, updatedAt: timestamp,
+      // It runs for everyone now; a team's older choice must not outlast that.
+      ...(current.trustedTeams === undefined ? {} : { trustedTeams: deleteField() }),
       // What the manifest says the item is: a template or a design system (SPEC §26).
       ...(input.extra ?? {}),
       // Counted as every other publish counts, so withdraw-version's

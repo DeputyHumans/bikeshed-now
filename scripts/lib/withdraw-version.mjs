@@ -66,6 +66,9 @@ export async function repointWithdrawal(db, docRef, plan, deleteField = () => Fi
     const update = { currentVersion: plan.repoint, liveEpoch, updatedAt: version.publishedAt ?? null };
     if (plan.draft) update.draft = deleteField();
     if (data.thumb?.versionId === plan.doomed) update.thumb = deleteField();
+    // A team's scripts were turned on for the version being withdrawn, not for
+    // the older one that becomes current here (SPEC §6c, ADR 0066).
+    if (data.trustedTeams !== undefined) update.trustedTeams = deleteField();
     if (!plan.keepStats) {
       update['stats.commits'] = Math.max(0, Number(data.stats?.commits ?? 0) - 1);
       // "Last edited" names the version that is current again. It used to be

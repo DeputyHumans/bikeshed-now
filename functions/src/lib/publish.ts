@@ -18,6 +18,7 @@
  * true if there is one implementation. This is it.
  */
 
+import { trustedTeamsOf } from "./scriptlock";
 import { rememberDesign } from "./recent-designs";
 import * as admin from "firebase-admin";
 import { syncPublicProjection } from "./publicdoc";
@@ -565,16 +566,27 @@ export async function readTrustGrants(
 }
 
 /**
- * Withdraw every vouch for a document's scripts: the owner's, for everyone,
- * and each reader's own. A reader trusted the scripts they had seen, not
- * whatever somebody publishes next, so personal trust goes with global trust.
+ * Withdraw every vouch for a document's scripts: the owner's, for everyone or
+ * for a team, and each reader's own. A reader trusted the scripts they had
+ * seen, not whatever somebody publishes next, so personal trust goes with
+ * global trust.
+ *
+ * The teams it ran for are remembered beside it, only so its owner can be
+ * offered to run the new version for them too; nothing runs because of that
+ * list. A second version before they choose finds no team on and leaves it.
  */
 export function withdrawTrust(
   tx: admin.firestore.Transaction,
   docRef: admin.firestore.DocumentReference,
   grants: readonly admin.firestore.DocumentReference[],
+  before: object | null | undefined,
 ): void {
-  tx.set(docRef, { trusted: false }, { merge: true });
+  const teams = trustedTeamsOf(before);
+  tx.set(
+    docRef,
+    { trusted: false, ...(teams.length > 0 ? { trustedTeams: FieldValue.delete(), trustedTeamsBefore: teams } : {}) },
+    { merge: true },
+  );
   for (const grant of grants) tx.delete(grant);
 }
 
@@ -1151,7 +1163,7 @@ export async function commitNewVersion(args: {
       retiredEpoch = String(cur.data()?.liveEpoch ?? "initial");
       // Its reads come before any write, as a transaction's must.
       const along = args.alongside ? await args.alongside(tx, versionId) : null;
-      await mintVersion(tx);
+      await mintVersion(tx, cur.data());
       along?.(tx);
       // After every read, as a transaction's writes must be; only for the draft this revise was told to let go of.
       if (args.dropped && dropsDraft(args.dropDraft, cur.data())) addDroppedDraft(tx, docRef, args.actor, args.dropped);
@@ -1198,7 +1210,7 @@ export async function commitNewVersion(args: {
   recordPublish("new-version", args.actor.channel, { bytes });
   return { versionId, contentHash, fileCount, bytes, deduped: false, ...(changes ? { changes } : {}), ...instructionsOf(compiled.files, versionId) };
 
-  async function mintVersion(tx: admin.firestore.Transaction): Promise<void> {
+  async function mintVersion(tx: admin.firestore.Transaction, before: object | undefined): Promise<void> {
     const vRef = versionsRef.doc(versionId);
     if ((await tx.get(vRef)).exists) throw new Error("CONFLICT");
     const grants = await readTrustGrants(tx, docRef);
@@ -1238,6 +1250,6 @@ export async function commitNewVersion(args: {
       },
       { merge: true },
     );
-    withdrawTrust(tx, docRef, grants);
+    withdrawTrust(tx, docRef, grants, before);
   }
 }

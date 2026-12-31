@@ -494,6 +494,9 @@ describe("firestore rules", () => {
       const mine = verified(env, who).firestore();
       await assertFails(updateDoc(doc(mine, "teams/t1"), { people: [{ email: who.email, uid: "u-somebody" }] }));
       await assertFails(updateDoc(doc(mine, "teams/t1"), { members: [who.email] }));
+      // Nor agree to its scripts, or turn a document's on for it (ADR 0066).
+      await assertFails(updateDoc(doc(mine, "teams/t1"), { scripts: [who.email] }));
+      await assertFails(updateDoc(doc(mine, "docs/private-doc"), { trustedTeams: ["t1"] }));
     }
     await assertFails(setDoc(doc(db, "public/public-doc"), { title: "hijacked" }));
     await assertFails(setDoc(doc(db, "docs/private-doc/acl/e2"), { at: new Date() }));

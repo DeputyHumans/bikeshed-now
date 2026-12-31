@@ -177,6 +177,8 @@ const PRIVATE_FIELDS = [
   "linkToken",
   "draft",
   "folderId",
+  "trustedTeams",
+  "trustedTeamsBefore",
 ];
 
 function storedDoc(overrides = {}) {
@@ -198,6 +200,8 @@ function storedDoc(overrides = {}) {
     linkToken: "s3cret-token-value-22ch",
     marking: { enabled: true, label: "CONFIDENTIAL", footer: "x" },
     folderId: "f1",
+    trustedTeams: ["t1"],
+    trustedTeamsBefore: ["t2"],
     ...overrides,
   };
 }
