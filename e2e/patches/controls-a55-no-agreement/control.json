@@ -1,0 +1,13 @@
+{
+  "oracle": "a member who has not agreed is locked out",
+  "what": "the server runs a team's scripts for any member, agreed or not",
+  "target": {
+    "spec": "e2e/specs/functional/a55-team-scripts.spec.mjs",
+    "case": "A55.1 a document's owner turns its scripts on for a team they run, on the version they looked at, and they run for the owner and the member who agreed, and nobody else",
+    "suite": "functional"
+  },
+  "stack": [],
+  "expect": {
+    "message": "a member who has not agreed is locked out"
+  }
+}

@@ -1,0 +1,7 @@
+--- a/functions/src/lib/scriptlock.ts
++++ b/functions/src/lib/scriptlock.ts
+@@ -178,3 +178,3 @@
+     if (emailLower === owner) return true;
+-    return isTeamMember(team, emailLower) && Array.isArray(team.scripts) && team.scripts.includes(emailLower);
++    return isTeamMember(team, emailLower);
+   });

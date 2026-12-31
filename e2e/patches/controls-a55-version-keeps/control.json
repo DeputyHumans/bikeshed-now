@@ -1,0 +1,13 @@
+{
+  "oracle": "the new version runs for no team",
+  "what": "a new version leaves the team's scripts on",
+  "target": {
+    "spec": "e2e/specs/functional/a55-team-scripts.spec.mjs",
+    "case": "A55.2 a new version stops a team's scripts until its owner's one press, and an agreement ends when it is taken back or its member leaves",
+    "suite": "functional"
+  },
+  "stack": [],
+  "expect": {
+    "message": "the new version runs for no team"
+  }
+}

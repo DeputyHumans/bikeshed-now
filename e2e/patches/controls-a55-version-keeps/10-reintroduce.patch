@@ -1,0 +1,7 @@
+--- a/functions/src/lib/publish.ts
++++ b/functions/src/lib/publish.ts
+@@ -586,3 +586,3 @@
+     docRef,
+-    { trusted: false, ...(teams.length > 0 ? { trustedTeams: FieldValue.delete(), trustedTeamsBefore: teams } : {}) },
++    { trusted: false, ...(teams.length > 0 ? { trustedTeamsBefore: teams } : {}) },
+     { merge: true },

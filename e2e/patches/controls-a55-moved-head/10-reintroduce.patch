@@ -1,0 +1,7 @@
+--- a/functions/src/endpoints/sharing.ts
++++ b/functions/src/endpoints/sharing.ts
+@@ -202,3 +202,3 @@
+     if (isTrashed(cur)) return { status: 409 as const, ...frozenWrite(cur!, Date.now())! };
+-    if (trusted && versionId !== null && cur?.currentVersion !== versionId) {
++    if (trusted && versionId === "" && cur?.currentVersion !== versionId) {
+       return { status: 409 as const, error: "A newer version has been published. Look at it first, then turn its scripts on.", currentVersion: cur?.currentVersion };
