@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // What has to remount, and what merely has to re-render (SPEC §6a, §6c).
 
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   contentBase,
@@ -10,6 +12,7 @@ import {
   isEffectivelyTrusted,
   readingSandboxed,
   readsDraft,
+  runsForTeams,
   type FrameMode,
 } from "./frameMode";
 
@@ -147,6 +150,19 @@ describe("effective trust", () => {
     // The only session exposed to that document's code is their own, which is
     // exactly why any reader may grant it to themselves.
     expect(isEffectivelyTrusted(false, true)).toBe(true);
+  });
+});
+
+describe("a team behind a document's scripts (ADR 0066)", () => {
+  it("answers as the server does (team-trust-vectors.json)", () => {
+    const file = join(__dirname, "..", "..", "..", "functions", "test", "fixtures", "team-trust-vectors.json");
+    const { cases } = JSON.parse(readFileSync(file, "utf8")) as { cases: { name: string; doc: object; teams: never[]; reader: string; runs: boolean }[] };
+    expect(cases.length).toBeGreaterThanOrEqual(20);
+    for (const c of cases) expect(runsForTeams(c.doc, c.teams, c.reader), c.name).toBe(c.runs);
+  });
+
+  it("is enough on its own to run them for this reader", () => {
+    expect(isEffectivelyTrusted(false, false, true)).toBe(true);
   });
 });
 

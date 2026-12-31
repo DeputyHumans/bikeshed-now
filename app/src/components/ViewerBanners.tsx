@@ -5,6 +5,7 @@ import { Icon } from "./Icon";
 import { Person } from "./Person";
 import { MOVE_TO_TRASH_BUTTON, PUT_BACK_ASKED, PUT_BACK_BUTTON } from "../workspace/sync";
 import { SPACE, type Kind } from "../workspace/spaces";
+import type { ScriptsAgain } from "../viewer/useScriptsAgain";
 
 /**
  * Presentational only: every decision is made in a hook, and this file just
@@ -85,6 +86,12 @@ export function ViewerBanners(props: {
    */
   scriptsBuildContent?: boolean;
   onOpenTrust?: () => void;
+  /**
+   * Its scripts ran for these teams until a newer version came in, said to the
+   * owner who turned them on. Takes the place of the plain offer, which its
+   * second button still opens.
+   */
+  scriptsAgain?: ScriptsAgain | null;
 }) {
   const rows: React.ReactNode[] = [];
 
@@ -278,7 +285,21 @@ export function ViewerBanners(props: {
     );
   }
 
-  if (props.offerTrust) {
+  if (props.scriptsAgain) {
+    const { teams, busy, onAgain } = props.scriptsAgain;
+    rows.push(
+      <div key="trust" className="banner banner-warn" role="status">
+        <Icon name="shield" size={15} />
+        <span>Its scripts ran for {teams} until a new version came in. Check this one, then run them again.</span>
+        <button type="button" className="btn btn-sm" disabled={busy} aria-busy={busy} onClick={onAgain}>
+          Run them for {teams}
+        </button>
+        <button type="button" className="btn btn-quiet btn-sm" onClick={props.onOpenTrust}>
+          Other choices
+        </button>
+      </div>,
+    );
+  } else if (props.offerTrust) {
     rows.push(
       <div key="trust" className="banner banner-warn" role="status">
         <Icon name="shield" size={15} />

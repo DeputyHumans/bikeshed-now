@@ -16,7 +16,9 @@ import { TeamConfirm } from "../components/team/TeamConfirm";
 import { TeamsFrame, useTeamRecords } from "../components/team/TeamsFrame";
 import { givenName, usePeople } from "../people";
 import { ROLE_LABEL } from "../roles";
+import { agreedToScripts } from "../viewer/frameMode";
 import {
+  answerTeamScripts,
   countPeople,
   countShares,
   deleteTeam,
@@ -84,6 +86,9 @@ function OneTeam({
   // A team of one is a team waiting to be filled, so its box is already open.
   const boxOpen = manages && (adding || team.members.length === 1);
   const has = countShares(shares);
+  const agrees = agreedToScripts(team, me);
+  // The others, as the dialog on a document counts them: whoever is looking knows their own answer.
+  const agreedCount = team.members.filter((e) => e !== me && agreedToScripts(team, e)).length;
 
   /** A change made in place, with a sentence for how it went. True once it has worked. */
   const change = async (what: () => Promise<unknown>, done: string): Promise<boolean> => {
@@ -195,6 +200,32 @@ function OneTeam({
           </ul>
         )}
       </section>
+
+      {/* Only once it means something: nobody agrees here, they agree on the
+          document that asks (TrustDialog), and this is the way back. */}
+      {agrees || (manages && agreedCount > 0) ? (
+        <section className="team-section" aria-labelledby="team-scripts">
+          <h2 id="team-scripts">Scripts</h2>
+          {agrees ? (
+            <>
+              <p className="field-hint">When {team.name}’s owner or an admin turns on a document’s scripts for the team, they run for you.</p>
+              <button
+                type="button"
+                className="btn btn-sm"
+                disabled={busy}
+                onClick={() => void change(() => answerTeamScripts(team.teamId, false), `Scripts from ${team.name} no longer run for you.`)}
+              >
+                Stop running them
+              </button>
+            </>
+          ) : null}
+          {manages && agreedCount > 0 ? (
+            <p className="field-hint">
+              {agreedCount} of {team.members.length - 1} other {team.members.length === 2 ? "person" : "people"} {agreedCount === 1 ? "runs" : "run"} scripts from {team.name}.
+            </p>
+          ) : null}
+        </section>
+      ) : null}
 
       {asking?.kind === "remove" ? (
         <TeamConfirm

@@ -22,6 +22,24 @@ describe("the trust banner", () => {
   });
 });
 
+describe("scripts a team ran until a new version came in (ADR 0066)", () => {
+  test("is one row, with one press to run them again and one for everything else", () => {
+    const onAgain = vi.fn();
+    const onOpenTrust = vi.fn();
+    const { rerender } = render(<ViewerBanners offerTrust onOpenTrust={onOpenTrust} scriptsAgain={{ teams: "Design", busy: false, onAgain }} />);
+    expect(screen.getAllByRole("status")).toHaveLength(1);
+    expect(screen.getByRole("status").textContent).toContain("Its scripts ran for Design until a new version came in.");
+    fireEvent.click(screen.getByRole("button", { name: "Run them for Design" }));
+    expect(onAgain).toHaveBeenCalledOnce();
+    expect(onOpenTrust).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Other choices" }));
+    expect(onOpenTrust).toHaveBeenCalledOnce();
+
+    rerender(<ViewerBanners offerTrust onOpenTrust={onOpenTrust} scriptsAgain={{ teams: "Design", busy: true, onAgain }} />);
+    expect((screen.getByRole("button", { name: "Run them for Design" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
 describe("the draft banner", () => {
   const DRAFT = { byEmail: "bo@example.com", byYou: false, when: "5m ago", version: "v1" };
 

@@ -60,7 +60,8 @@ import { speakerNotesIn } from "../viewer/notes";
 import { useSpeakerNotes } from "../viewer/useSpeakerNotes";
 import { nameFromEmail, personName, shortName, usePeople } from "../people";
 import { baseFilesOf, combine, type Pick } from "../bundleInput";
-import { contentBase, readingSandboxed, readsDraft, type FrameMode } from "../viewer/frameMode";
+import { contentBase, readingSandboxed, readsDraft, runsForTeams, trustedTeamsOf, type FrameMode } from "../viewer/frameMode";
+import { useScriptsAgain } from "../viewer/useScriptsAgain";
 
 import { EditToolbar } from "../wysiwyg/EditToolbar";
 import { ViewerToolbar } from "../components/ViewerToolbar";
@@ -250,6 +251,8 @@ export function DocViewer({
   // Which version's threads have answered, so a link to a thread waits for them.
   const [threadsLanded, setThreadsLanded] = useState<string | null>(null);
   const [teams, setTeams] = useState<TeamMeta[]>([]);
+  // Whether the server has said which teams these are. A cached list may lack one, and no list yet is not "in no team".
+  const [teamsKnown, setTeamsKnown] = useState(false);
   // For the breadcrumb and the wordmark. An anonymous reader of a public
   // document has no folders and gets a trail of one, which is correct:
   // its space's root is still where the workspace is if they sign in.
@@ -405,6 +408,8 @@ export function DocViewer({
     auto: forked,
   });
 
+  const runsForTeam = useMemo(() => runsForTeams(doc.meta, teams, emailLower), [doc.meta, teams, emailLower]);
+  const teamsPending = !teamsKnown && trustedTeamsOf(doc.meta).length > 0;
   const trust = useDocTrust({
     docId,
     uid: user?.uid ?? null,
@@ -412,6 +417,8 @@ export function DocViewer({
     epoch: 0,
     docTrusted: doc.trusted,
     emailLower,
+    runsForTeam,
+    teamsPending,
   });
 
   const mode: FrameMode = useMemo(() => {
@@ -453,6 +460,16 @@ export function DocViewer({
     epoch: frame.epoch,
     docTrusted: doc.trusted,
     emailLower,
+    runsForTeam,
+    teamsPending,
+  });
+  // The page on screen is the head, read rather than drafted, and has scripts: the only one anybody decides about.
+  const scriptsToDecide = signedIn && liveTrust.hasScripts && !showsDraft && isCurrent;
+  const scriptsAgain = useScriptsAgain({
+    docId,
+    versionId: doc.currentVersion,
+    before: doc.meta?.trustedTeamsBefore,
+    offer: isOwner && scriptsToDecide && !trashed && doc.trusted !== true,
   });
 
   // What it wears, told to its owner and editors (SPEC §25, §26): asked when
@@ -878,7 +895,18 @@ export function DocViewer({
 
   useEffect(() => {
     if (!signedIn) return;
-    const stopTeams = listMyTeams(emailLower, setTeams, () => setTeams([]));
+    setTeamsKnown(false);
+    const stopTeams = listMyTeams(
+      emailLower,
+      (next, fromCache) => {
+        setTeams(next);
+        if (!fromCache) setTeamsKnown(true);
+      },
+      () => {
+        setTeams([]);
+        setTeamsKnown(true);
+      },
+    );
     const stopFolders = listMyFolders(emailLower, setFolders, () => setFolders([]));
     return () => {
       stopTeams();
@@ -1307,6 +1335,8 @@ export function DocViewer({
         upload: offersUpload,
         design: offersDesign({ signedIn, editor: isDocEditor, kind, writable: canWrite }),
         instructions: offersInstructions({ signedIn, editor: isDocEditor, version: doc.version }),
+        // Run for everyone, there is nothing a reader could stop or start.
+        scripts: scriptsToDecide && !trashed && doc.trusted !== true,
         github: githubMenu,
         on: {
           html: () => {
@@ -1342,6 +1372,7 @@ export function DocViewer({
             setDialog("design");
           },
           instructions: () => setDialog("agents"),
+          scripts: () => setDialog("trust"),
           marking: () => setDialog("marking"),
           share: () => setDialog("share"),
           fork,
@@ -1384,6 +1415,7 @@ export function DocViewer({
       live.newVersion ?? "",
       live.conflict ? "conflict" : "",
       liveTrust.shouldOffer ? "trust" : "",
+      scriptsAgain ? "again" : "",
       annotationLayer.orphaned.length,
       trashed ? "trashed" : "",
       presence.following ?? "",
@@ -1619,6 +1651,7 @@ export function DocViewer({
         }
         orphanedCount={annotationLayer.orphaned.length}
         offerTrust={liveTrust.shouldOffer && !showsDraft && isCurrent}
+        scriptsAgain={scriptsAgain}
         scriptsBuildContent={deck.scan.kind === "script-required"}
         onOpenTrust={() => setDialog("trust")}
       />
@@ -1832,7 +1865,12 @@ export function DocViewer({
       {dialog === "trust" ? (
         <TrustDialog
           docId={docId}
-          isOwner={isOwner}
+          versionId={doc.currentVersion}
+          meta={doc.meta}
+          me={emailLower}
+          teams={teams}
+          running={liveTrust.trusted}
+          othersEdit={doc.meta?.publicEdit === true || [...(doc.meta?.editorMembers ?? []), ...(doc.meta?.approverMembers ?? [])].some((e) => e !== emailLower)}
           personallyTrusted={liveTrust.personallyTrusted}
           onClose={() => setDialog(null)}
           onPersonalTrust={liveTrust.grantPersonal}

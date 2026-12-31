@@ -277,3 +277,39 @@ describe("arriving", () => {
     expect(sent("/team")).toEqual([]);
   });
 });
+
+describe("scripts from a team (ADR 0066)", () => {
+  const AGREED = { ...DESIGN, scripts: ["bo@example.com", "cy@example.com"] } as TeamMeta;
+
+  it("tells a member who agreed what that means, and takes it back in one press", async () => {
+    open("/teams/t1", "cy@example.com", [AGREED]);
+    const section = within(screen.getByRole("region", { name: "Scripts" }));
+    expect(section.getByText(/they run for you/)).toBeTruthy();
+    expect(section.queryByText(/other people/)).toBeNull();
+    fireEvent.click(section.getByRole("button", { name: "Stop running them" }));
+    await waitFor(() => expect(sent("/team")).toContainEqual({ op: "scripts", teamId: "t1", agree: false }));
+  });
+
+  it("tells whoever runs the team how many agreed, and says nothing until somebody has", () => {
+    open("/teams/t1", "ana@example.com", [AGREED]);
+    expect(within(screen.getByRole("region", { name: "Scripts" })).getByText("2 of 3 other people run scripts from Design.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Stop running them" })).toBeNull();
+  });
+
+  it("counts the others for an admin who agreed too, and gives them their own button", () => {
+    open("/teams/t1", "bo@example.com", [{ ...AGREED, admins: ["ana@example.com", "bo@example.com"], scripts: ["bo@example.com", "cy@example.com"] }]);
+    const section = within(screen.getByRole("region", { name: "Scripts" }));
+    expect(section.getByText("1 of 3 other people runs scripts from Design.")).toBeTruthy();
+    expect(section.getByRole("button", { name: "Stop running them" })).toBeTruthy();
+  });
+
+  it("is not there for a member who never agreed, or a team nobody has", () => {
+    open("/teams/t1", "dana@example.com", [AGREED]);
+    expect(screen.queryByRole("region", { name: "Scripts" })).toBeNull();
+  });
+
+  it("is not there for the owner of a team nobody agreed in", () => {
+    open("/teams/t1", "ana@example.com");
+    expect(screen.queryByRole("region", { name: "Scripts" })).toBeNull();
+  });
+});

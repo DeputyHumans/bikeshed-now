@@ -117,10 +117,20 @@ export interface DocMeta {
   /**
    * GLOBAL trust: whether the viewer sandboxes the content iframe for EVERY
    * reader. Every publish through an account — browser upload, fork, CLI and
-   * MCP — writes false; only the operator script writes true, and the owner
-   * flips it. Missing means trusted (SPEC §6c).
+   * MCP — writes false; only the operator script and a superadmin who owns the
+   * document write true. Missing means untrusted (SPEC §6c, ADR 0021).
    */
   trusted?: boolean;
+
+  /**
+   * The teams its owner runs its scripts for: for the owner, and for each
+   * member who agreed to run what that team turns on (ADR 0066). Withdrawn by
+   * every new version.
+   */
+  trustedTeams?: string[];
+
+  /** The teams that ran for until a newer version came in, so its owner can be offered to run them again. Decides nothing. */
+  trustedTeamsBefore?: string[];
 
   marking?: Marking;
 
@@ -481,6 +491,8 @@ export interface TeamMeta {
    * entry, which says nothing either way.
    */
   people?: TeamPerson[];
+  /** The members who agreed to run the scripts its owner and admins turn on (ADR 0066). */
+  scripts?: string[];
   createdAt: Timestamp;
   updatedAt: Timestamp;
 }

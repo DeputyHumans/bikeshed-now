@@ -39,6 +39,11 @@ export function arriveInTeam(teamId: string): Promise<{ ok: true }> {
   return post("/team", { op: "arrive", teamId });
 }
 
+/** Agree to run the scripts this team's owner and admins turn on, or take that back (ADR 0066). */
+export function answerTeamScripts(teamId: string, agree: boolean): Promise<{ ok: true }> {
+  return post("/team", { op: "scripts", teamId, agree });
+}
+
 export interface TeamMembership {
   members: string[];
   admins: string[];

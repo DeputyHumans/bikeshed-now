@@ -30,6 +30,8 @@ export interface ActivityItem {
   removed?: string[];
   reason?: string;
   trusted?: boolean;
+  /** `doc.trust` for teams rather than everyone: their ids, since a team is named only to its members (ADR 0066). */
+  teams?: string[];
   publicEdit?: boolean;
   /** `doc.expired`: the date that passed, in epoch milliseconds. */
   expiresAt?: number;
@@ -154,6 +156,10 @@ export function describeActivity(item: ActivityItem): string {
       return `passed: it is now private, ${also.length === 2 ? `${also[0]}, and ${also[1]}` : `and ${also[0]}`}`;
     }
     case "doc.trust":
+      if (item.teams?.length) {
+        const whom = item.teams.length === 1 ? "a team" : `${item.teams.length} teams`;
+        return item.trusted ? `let its scripts run for ${whom}` : `stopped its scripts running for ${whom}`;
+      }
       return item.trusted ? "let its scripts run for everyone" : "stopped its scripts running for everyone";
     case "doc.trashed":
       return item.with?.name ? `moved it to the Trash with the folder ${quoted(item.with.name)}` : "moved it to the Trash";

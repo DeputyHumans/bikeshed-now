@@ -8,6 +8,18 @@ Notable changes, newest first. This project follows [semantic versioning](https:
 
 A Markdown renderer bump is **not** breaking, but it is a migration: the rendered bytes are part of the content hash, so every Markdown document's next save mints a new version. `docs/operations/overview.md` says how to plan one.
 
+## Unreleased
+
+### Added
+
+- **Run a document's scripts for your team.** If you own a document and own or administer a team it's shared with, choose **Review** on the document, then **Run it for** that team. Everyone in the team is asked once whether to run scripts its owner and admins turn on, and until they agree nothing runs for them. A new version switches the scripts off, and one button on the document switches them on again.
+- **Stop scripts you've allowed.** **Scripts…**, under Settings in a document's ⋮ menu, stops them for you, or for a team you turned them on for. A team's page lets you stop running that team's scripts altogether.
+
+### Security
+
+- **Trust it for everyone** is refused when a newer version came in while the dialog was open, so nobody turns on code they haven't seen.
+- **Withdrawing a version stops its team scripts.** `scripts/delete-version.mjs` moves a document back to an older version, whose scripts nobody turned on for the team.
+
 ## 0.67.0 — 2026-12-30
 
 ### Added

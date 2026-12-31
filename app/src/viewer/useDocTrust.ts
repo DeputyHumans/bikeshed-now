@@ -6,8 +6,8 @@ import { setPersonalTrust, watchPersonalTrust } from "../trust";
 import { isEffectivelyTrusted } from "./frameMode";
 
 /**
- * How long a reading frame's first load waits for this reader's personal grant
- * before it loads sandboxed anyway.
+ * How long a reading frame's first load waits for this reader's answers, their
+ * personal grant and their teams, before it loads sandboxed anyway.
  *
  * The answer is a Firestore listener, and a network that blocks Firestore's
  * channel while plain HTTP works would otherwise never open the document at
@@ -52,8 +52,12 @@ export function useDocTrust(options: {
   epoch: number;
   docTrusted: boolean | undefined;
   emailLower: string;
+  /** A team this reader agreed with, or its own owner's choice, runs it (`runsForTeams`). */
+  runsForTeam?: boolean;
+  /** Its scripts are on for some team, and which teams this reader is in is not known yet. */
+  teamsPending?: boolean;
 }) {
-  const { docId, uid, doc, epoch, docTrusted, emailLower } = options;
+  const { docId, uid, doc, epoch, docTrusted, emailLower, runsForTeam = false, teamsPending = false } = options;
   // Keyed by whom it was read for. An answer about one account says nothing
   // about the next one, or about nobody: unkeyed, a grant outlived the sign-out
   // of the account that made it, and the frame stayed unsandboxed.
@@ -65,11 +69,10 @@ export function useDocTrust(options: {
   useEffect(() => {
     if (!uid) return;
     const key = `${docId}/${uid}`;
+    // Runs out whatever the grant answers: a frame may still be waiting for the
+    // teams, and one cap covers both.
     const timer = setTimeout(() => setGaveUpOn(key), PERSONAL_TRUST_WAIT_MS);
-    const stop = watchPersonalTrust(docId, uid, (trusted) => {
-      clearTimeout(timer);
-      setAnswer({ for: key, trusted });
-    });
+    const stop = watchPersonalTrust(docId, uid, (trusted) => setAnswer({ for: key, trusted }));
     return () => {
       clearTimeout(timer);
       stop();
@@ -84,7 +87,7 @@ export function useDocTrust(options: {
   const answered = asking !== null && answer?.for === asking;
   const gaveUp = asking !== null && gaveUpOn === asking;
   const personallyTrusted = answered && answer.trusted;
-  const trusted = isEffectivelyTrusted(docTrusted, personallyTrusted);
+  const trusted = isEffectivelyTrusted(docTrusted, personallyTrusted, runsForTeam);
 
   /**
    * Whether the sandbox decision is final enough to load a document under.
@@ -95,12 +98,14 @@ export function useDocTrust(options: {
    * can still change, and it waits for that account's answer or the cap. It
    * never waits on auth: a link opens before sign-in has decided (SPEC §17).
    */
-  const settled = docTrusted === true || asking === null || answered || gaveUp;
+  const settled = docTrusted === true || asking === null || gaveUp || runsForTeam || (answered && (personallyTrusted || !teamsPending));
 
   return {
     trusted,
     personallyTrusted,
     settled,
+    /** The page on screen has a script to run, trusted or not. */
+    hasScripts,
     /** Changes identity when trust flips, so the frame remounts and reparses. */
     trustToken: trusted ? "trusted" : "sandboxed",
     /**

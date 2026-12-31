@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // The one piece of state the document frame is derived from (SPEC §6a, §6c).
 
+import type { TeamMeta } from "../types";
+
 /**
  * A DISCRIMINATED UNION, not two booleans.
  *
@@ -167,6 +169,46 @@ export function frameSrc(
 export function isEffectivelyTrusted(
   docTrusted: boolean | undefined,
   personallyTrusted: boolean,
+  runsForTeam = false,
 ): boolean {
-  return docTrusted === true || personallyTrusted;
+  return docTrusted === true || personallyTrusted || runsForTeam;
+}
+
+/** The most teams one document's scripts may be on for, as the server caps it. */
+const MAX_TRUSTED_TEAMS = 10;
+
+/** The teams a document's scripts are on for. */
+export function trustedTeamsOf(doc: { trustedTeams?: unknown } | null | undefined): string[] {
+  const list = doc?.trustedTeams;
+  const ids = Array.isArray(list) ? list.filter((id): id is string => typeof id === "string" && id !== "") : [];
+  return [...new Set(ids)].slice(0, MAX_TRUSTED_TEAMS);
+}
+
+type TrustDoc = { ownerEmail?: string | null; trustedTeams?: unknown } | null | undefined;
+type TrustTeam = Pick<TeamMeta, "teamId" | "ownerEmail" | "admins" | "members" | "scripts">;
+
+/** The teams whose word stands behind this document's scripts: on for them, by an owner who still runs them. */
+export function teamsBehind<T extends TrustTeam>(doc: TrustDoc, teams: readonly T[]): T[] {
+  const owner = doc?.ownerEmail?.toLowerCase();
+  if (!owner) return [];
+  const on = new Set(trustedTeamsOf(doc));
+  return teams.filter((t) => on.has(t.teamId) && (t.ownerEmail.toLowerCase() === owner || t.admins.includes(owner)));
+}
+
+/** Whether this reader agreed to run what this team's owner and admins turn on. */
+export function agreedToScripts(team: Pick<TrustTeam, "members" | "scripts">, emailLower: string): boolean {
+  return team.members.includes(emailLower) && Array.isArray(team.scripts) && team.scripts.includes(emailLower);
+}
+
+/**
+ * Whether a team stands behind running this document's script for this reader
+ * (SPEC §6c, ADR 0066): its owner turned it on, still runs the team, and this
+ * reader is that owner or a member who agreed. The server decides the same
+ * from its own records when the frame asks (`functions/src/lib/scriptlock.ts`),
+ * and `functions/test/fixtures/team-trust-vectors.json` holds the two together.
+ */
+export function runsForTeams(doc: TrustDoc, teams: readonly TrustTeam[], emailLower: string): boolean {
+  if (!emailLower) return false;
+  const owner = doc?.ownerEmail?.toLowerCase();
+  return teamsBehind(doc, teams).some((t) => emailLower === owner || agreedToScripts(t, emailLower));
 }

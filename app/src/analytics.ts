@@ -43,7 +43,7 @@ export type AnalyticsEvent =
   | { name: "version_commit"; params: { format: "html" | "markdown" } }
   | { name: "export"; params: { kind: "pdf" | "png" | "svg" | "html" | "zip" } }
   | { name: "share_grant"; params: { role: Role; principal: "person" | "team" } }
-  | { name: "trust_grant"; params: { scope: "global" | "personal" } };
+  | { name: "trust_grant"; params: { scope: "global" | "team" | "personal" } };
 
 let instance: Analytics | null = null;
 let ready: Promise<Analytics | null> | null = null;

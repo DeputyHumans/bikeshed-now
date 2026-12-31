@@ -32,6 +32,14 @@ describe("what acted", () => {
   });
 });
 
+describe("whose scripts run", () => {
+  it("says a team without naming it, since only its members may know its name, and everyone otherwise", () => {
+    expect(describeActivity(row({ type: "doc.trust", trusted: true, teams: ["t1"] }))).toBe("let its scripts run for a team");
+    expect(describeActivity(row({ type: "doc.trust", trusted: false, teams: ["t1", "t2"] }))).toBe("stopped its scripts running for 2 teams");
+    expect(describeActivity(row({ type: "doc.trust", trusted: true }))).toBe("let its scripts run for everyone");
+  });
+});
+
 describe("each row in words", () => {
   it("says how a version arrived, not just that one did", () => {
     expect(describeActivity(row({ type: "version.published", origin: "upload" }))).toBe("uploaded a version");

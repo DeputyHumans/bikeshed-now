@@ -109,6 +109,8 @@ Fork each HTML sample, which resets `trusted` to false, and open all three:
 | script-free, untrusted | `allow-same-origin` | — | **no** |
 | scripted, trusted (operator script) | none | yes | no |
 
+Then the third scope, for a team (ADR 0066). Make a team of two other accounts, share the scripted, untrusted document with it, and as its owner choose **Review**, then **Run it for** the team. The owner's copy runs. The first member to open it is asked to **Agree for** the team, and it runs for them once they do and stays blocked for the other. Publish a new version: it is blocked for all three, and the owner's banner offers to run it for the team again, which it does for the member who agreed without asking them. On the team's page, that member's **Stop running them** blocks it at once. The headers of the run address prove nothing here beyond the emulator's own answer; check them on a real deployment, with one member who agreed and one who didn't.
+
 The prompt appears only when the document is sandboxed **and** actually contains a `<script>`. That AND is why the two HTML samples differ the way they do, and it is what keeps the prompt meaningful when it appears.
 
 The sandbox is also in the bytes (SPEC §2 "The script lock"). Open the scripted fork's own address, `/content/<id>/v1/index.html`, in a tab: the page renders and `#dot-nav` stays empty, and `curl -sI` shows `content-security-policy: sandbox allow-same-origin allow-popups allow-popups-to-escape-sandbox`. Its run address, `/content/!run/<id>/v1/index.html`, is unlocked (`frame-ancestors 'self'` alone) only once you have chosen *Run it for me*.

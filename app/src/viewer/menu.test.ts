@@ -33,6 +33,7 @@ function input(o: Partial<ViewerMenuInput> = {}): ViewerMenuInput {
     upload: true,
     design: true,
     instructions: true,
+    scripts: false,
     github: GITHUB,
     on: {
       html: vi.fn(),
@@ -45,6 +46,7 @@ function input(o: Partial<ViewerMenuInput> = {}): ViewerMenuInput {
       upload: vi.fn(),
       design: vi.fn(),
       instructions: vi.fn(),
+      scripts: vi.fn(),
       marking: vi.fn(),
       share: vi.fn(),
       fork: vi.fn(),
@@ -112,6 +114,7 @@ describe("the viewer's ⋮ (ADR 0057)", () => {
     ["design system", { kind: "design", design: false }],
     ["older version", { forkVersion: true }],
     ["on a phone", { condensed: true }],
+    ["with scripts", { scripts: true }],
   ];
   const every = readers.flatMap(([who, r]) => documents.map(([what, d]) => [`${who}, ${what}`, { ...r, ...d }] as const));
   /** What DocViewer's bar shows in the one slot: Share for its members, Fork for everyone else, neither before a first publish. */
@@ -135,6 +138,12 @@ describe("the viewer's ⋮ (ADR 0057)", () => {
     expect(labels(reader)).not.toContain("Settings");
     const none = viewerMenu(input({ member: false, owner: false, sharer: false, design: false, instructions: false }));
     expect(labels(none).filter((l) => /Settings|Design…|Instructions|Marking/.test(l))).toEqual([]);
+  });
+
+  it("keeps the way to its scripts in Settings, where they can be stopped once they run", () => {
+    expect(inside(viewerMenu(input({ scripts: true })), "settings")).toEqual(["Design…", "Instructions for agents…", "Scripts…", "Marking on exports…"]);
+    const reader = viewerMenu(input({ member: false, owner: false, sharer: false, design: false, instructions: false, scripts: true }));
+    expect(labels(reader)).toContain("Scripts…");
   });
 
   it("tells a member that Details holds the versions, and nobody else, who are shown none there", () => {
@@ -185,7 +194,7 @@ describe("the viewer's ⋮ (ADR 0057)", () => {
   });
 
   it("does what each row says", () => {
-    const i = input({ deck: true });
+    const i = input({ deck: true, scripts: true });
     const all = rows(viewerMenu(i)).flatMap((e) => (e.items ? rows(e.items as MenuEntry[]) : [e]));
     const wired: Record<string, keyof ViewerMenuInput["on"]> = {
       html: "html",
@@ -197,6 +206,7 @@ describe("the viewer's ⋮ (ADR 0057)", () => {
       "upload-version": "upload",
       design: "design",
       agents: "instructions",
+      scripts: "scripts",
       marking: "marking",
       share: "share",
       fork: "fork",

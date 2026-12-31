@@ -52,6 +52,8 @@ interface TrustProps {
   uid: string | null;
   docTrusted: boolean | undefined;
   doc?: Document | null;
+  runsForTeam?: boolean;
+  teamsPending?: boolean;
 }
 
 function trustHook(initial: TrustProps) {
@@ -64,6 +66,8 @@ function trustHook(initial: TrustProps) {
         epoch: 0,
         docTrusted: p.docTrusted,
         emailLower: "",
+        runsForTeam: p.runsForTeam,
+        teamsPending: p.teamsPending,
       }),
     { initialProps: initial },
   );
@@ -153,6 +157,59 @@ describe("useDocTrust settles", () => {
     // A late answer still counts: the frame remounts for it, as it always did.
     answer("u1", true);
     expect(result.current.trusted).toBe(true);
+  });
+});
+
+describe("useDocTrust with a team behind it (ADR 0066)", () => {
+  const on = { uid: "u1", docTrusted: false } as const;
+
+  it("waits for the teams too, so an agreed member's page loads once and runs", () => {
+    const { result, rerender } = trustHook({ ...on, teamsPending: true });
+    answer("u1", false);
+    expect(result.current.settled).toBe(false);
+
+    rerender({ ...on, runsForTeam: true, teamsPending: false });
+    expect(result.current.settled).toBe(true);
+    expect(result.current.trusted).toBe(true);
+    expect(result.current.personallyTrusted).toBe(false);
+  });
+
+  it("waits for neither once one of them says it runs", () => {
+    const own = trustHook({ ...on, teamsPending: true });
+    answer("u1", true);
+    expect(own.result.current.settled).toBe(true);
+
+    const team = trustHook({ ...on, runsForTeam: true });
+    expect(team.result.current.settled).toBe(true);
+    expect(team.result.current.trusted).toBe(true);
+  });
+
+  it("gives up on teams that never load, though the personal answer came in", () => {
+    vi.useFakeTimers();
+    const { result } = trustHook({ ...on, teamsPending: true });
+    answer("u1", false);
+    act(() => vi.advanceTimersByTime(PERSONAL_TRUST_WAIT_MS));
+    expect(result.current.settled).toBe(true);
+    expect(result.current.trusted).toBe(false);
+  });
+
+  it("runs the open page the moment its reader agrees, and stops the moment they take it back", () => {
+    const doc = document.implementation.createHTMLDocument("");
+    doc.body.appendChild(doc.createElement("script"));
+    const { result, rerender } = trustHook({ ...on, doc });
+    answer("u1", false);
+    expect(result.current.shouldOffer).toBe(true);
+    const before = result.current.trustToken;
+
+    rerender({ ...on, doc, runsForTeam: true });
+    expect(result.current.trusted).toBe(true);
+    expect(result.current.shouldOffer).toBe(false);
+    expect(result.current.hasScripts).toBe(true);
+    expect(result.current.trustToken).not.toBe(before);
+
+    rerender({ ...on, doc, runsForTeam: false });
+    expect(result.current.trusted).toBe(false);
+    expect(result.current.shouldOffer).toBe(true);
   });
 });
 

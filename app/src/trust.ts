@@ -13,27 +13,35 @@ import { db } from "./firebase";
 import { get, post } from "./api";
 
 /**
- * Two scopes, split by WHO BEARS THE RISK.
+ * Three scopes, split by WHO BEARS THE RISK.
  *
  *   GLOBAL   docs/{docId}.trusted — the bundle's JavaScript then runs
  *            same-origin for EVERY reader. A decision made on other people's
  *            behalf, so it is a superadmin's, on a document they own, and
  *            server-mediated (ADR 0021).
  *
+ *   TEAM     docs/{docId}.trustedTeams — runs it for its owner, and for the
+ *            members of a team who agreed, once and in the team's own record,
+ *            to run what that team's owner and admins turn on. Both halves are
+ *            needed, because being put in a team is somebody else's act
+ *            (ADR 0066). The document's owner turns it on, for a team they own
+ *            or administer.
+ *
  *   PERSONAL docs/{docId}/trust/{uid} — un-sandboxes the document only in the
  *            granting user's own browser. The sole session exposed to that
  *            bundle's JavaScript is theirs, so any reader may grant it to
  *            themselves. Written directly under an own-uid rule.
  *
- * Effective trust in the viewer is `meta.trusted === true || personalTrusted`.
+ * Effective trust in the viewer is any one of the three (`isEffectivelyTrusted`).
  * Personal trust never writes the global flag, so one reader's choice cannot
  * change what anybody else sees.
  */
 
-export function setTrusted(docId: string, trusted = true): Promise<{ trusted: boolean }> {
+/** Run the document's scripts for everyone. `versionId` is the one on screen: a newer one is refused, unseen. */
+export function trustForEveryone(docId: string, versionId: string): Promise<{ trusted: boolean }> {
   return post<{ trusted: boolean }>(
     "/trust",
-    { docId, trusted },
+    { docId, versionId, trusted: true },
     {
       forbidden:
         "Only this deployment's administrators can run a document's code for everyone. You can still run it for yourself.",
@@ -41,14 +49,22 @@ export function setTrusted(docId: string, trusted = true): Promise<{ trusted: bo
   );
 }
 
-/**
- * Whether this account may trust the document for everyone: its owner, and a
- * superadmin of this deployment (ADR 0021). Who the superadmins are is never
- * sent; only the answer for the asker is.
- */
-export async function mayTrustForEveryone(docId: string): Promise<boolean> {
-  const answer = await get<{ canTrustForEveryone?: unknown }>("/trust", { docId });
-  return answer.canTrustForEveryone === true;
+/** Run the document's scripts for a team, or stop. `versionId` as above. */
+export function setTrustedForTeam(docId: string, team: string, versionId: string, trusted: boolean): Promise<{ trusted: boolean }> {
+  return post<{ trusted: boolean }>("/trust", { docId, team, versionId, trusted });
+}
+
+/** Whom this owner may run the document's scripts for. */
+export interface TrustChoices {
+  /** Everyone: a superadmin of this deployment, on a document they own (ADR 0021). Who they are is never sent, only this answer. */
+  everyone: boolean;
+  /** The teams it is shared with that they own or administer (ADR 0066). */
+  teams: { teamId: string; name: string }[];
+}
+
+export async function trustChoices(docId: string): Promise<TrustChoices> {
+  const answer = await get<{ canTrustForEveryone?: unknown; teams?: TrustChoices["teams"] }>("/trust", { docId });
+  return { everyone: answer.canTrustForEveryone === true, teams: Array.isArray(answer.teams) ? answer.teams : [] };
 }
 
 /**

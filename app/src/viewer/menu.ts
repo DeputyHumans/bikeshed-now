@@ -44,6 +44,8 @@ export interface ViewerMenuInput {
   upload: boolean;
   design: boolean;
   instructions: boolean;
+  /** Its page has scripts this reader may start or stop: nobody but them, a team, or everyone, as the dialog says (SPEC §6c). */
+  scripts: boolean;
   /** Its synced pages on GitHub, from `useDocGitHubEntries`; none for a document GitHub has none of. */
   github: MenuEntry[];
   on: {
@@ -57,6 +59,7 @@ export interface ViewerMenuInput {
     upload: () => void;
     design: () => void;
     instructions: () => void;
+    scripts: () => void;
     marking: () => void;
     share: () => void;
     fork: () => void;
@@ -111,6 +114,8 @@ export function viewerMenu(m: ViewerMenuInput): MenuEntry[] {
     ...(m.member && m.design ? [{ id: "design", label: "Design…", onSelect: m.on.design }] : []),
     // What its readers' agents are told (SPEC §26).
     ...(m.instructions ? [{ id: "agents", label: "Instructions for agents…", onSelect: m.on.instructions }] : []),
+    // The one way back once they run: the banner that offers them is gone by then (SPEC §6c).
+    ...(m.scripts ? [{ id: "scripts", label: "Scripts…", onSelect: m.on.scripts }] : []),
     // What its exports are stamped with, its owner's to say (SPEC §20).
     ...(m.member && m.owner && !m.trashed ? [{ id: "marking", label: "Marking on exports…", onSelect: m.on.marking }] : []),
   ];
