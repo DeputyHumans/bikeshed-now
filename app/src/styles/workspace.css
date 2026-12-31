@@ -135,6 +135,29 @@
   .trash-actions { order: 2; }
 }
 
+/* The Teams pages (SPEC §18): the Trash's rows, one per team, or per thing a
+   team was given, with what it gives at the end. */
+.teams-hint { margin: 0 0 var(--s-4); max-width: 70ch; }
+.teams-list { list-style: none; margin: 0; padding: 0; }
+.teams-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  padding: var(--s-2) 0;
+  border-bottom: 1px solid var(--color-line);
+}
+.teams-row:last-child { border-bottom: 0; }
+.teams-row > svg { flex: none; color: var(--color-ink-muted); }
+.team-title { overflow-wrap: anywhere; min-width: 0; }
+.team-gives { flex: none; }
+.team-role { flex: none; }
+.team-section { margin-top: var(--s-5); max-width: 70ch; }
+.team-section h2 { margin: 0 0 var(--s-2); font-size: var(--fs-body); }
+.workspace-main > .people-box, .workspace-main > .new-team { max-width: 70ch; }
+/* A person's row holds one short control, so it stays beside the address. */
+.member-row.team-member { flex-wrap: nowrap; }
+.member-row.team-member .share-principal { flex: 1; }
+
 .breadcrumb {
   display: flex;
   align-items: center;

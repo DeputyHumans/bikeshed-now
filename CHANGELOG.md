@@ -8,6 +8,26 @@ Notable changes, newest first. This project follows [semantic versioning](https:
 
 A Markdown renderer bump is **not** breaking, but it is a migration: the rendered bytes are part of the content hash, so every Markdown document's next save mints a new version. `docs/operations/overview.md` says how to plan one.
 
+## Unreleased
+
+### Added
+
+- **Teams have a page of their own.** Open **Teams** in the list on the left to see yours, and choose one to see its people and every document and folder shared with it that you can open. The email somebody gets when you add them now says they were added to the team, and opens that page.
+- **Add a whole team at once.** Paste up to 50 addresses, separated however they came, `Name <address>` included. An address that isn't one is named, and what you typed stays in the box.
+- **Make a team while you share.** Type a name no team has in Share, add its people there, and the document is shared with them in one go, with one email each.
+- **Leave a team, or hand it over.** Any member can leave. An owner can hand the team to a member who has opened Bikeshed since joining, and stays on as an admin.
+- **A team's page says who hasn't come yet,** and shows the name of everyone who has beside their address.
+
+### Changed
+
+- **Only a team's owner can delete it.** An admin could too. Admins still rename it, add and remove people, and make other admins.
+- **Removing somebody asks first,** and says how much of what you can see they'd lose.
+
+### Fixed
+
+- **Two teams with the same name are no longer mixed up in Share.** Typing the name shared the document with whichever team had loaded last. Share now lists both, each with its owner's address, and waits for you to choose.
+- **A refused address no longer empties the box in Share.** What you typed stays there to correct.
+
 ## 0.66.0 — 2026-12-29
 
 ### Added

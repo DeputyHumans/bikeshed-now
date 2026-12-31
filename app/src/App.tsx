@@ -13,6 +13,8 @@ import { Header } from "./components/Header";
 import { Loading } from "./components/Spinner";
 import { DocList, type WorkspaceView } from "./pages/DocList";
 import { Trash } from "./pages/Trash";
+import { Team } from "./pages/Team";
+import { Teams } from "./pages/Teams";
 import { Landing } from "./pages/Landing";
 import { PublicFolder, Templates } from "./pages/Templates";
 import { ViewerRoute } from "./viewer/ViewerRoute";
@@ -252,6 +254,22 @@ export function App() {
             element={
               <RequireAccount>
                 <Trash />
+              </RequireAccount>
+            }
+          />
+          <Route
+            path="/teams"
+            element={
+              <RequireAccount>
+                <Teams />
+              </RequireAccount>
+            }
+          />
+          <Route
+            path="/teams/:teamId"
+            element={
+              <RequireAccount>
+                <Team />
               </RequireAccount>
             }
           />

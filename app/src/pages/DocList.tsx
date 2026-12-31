@@ -46,6 +46,7 @@ import { pickSummary } from "../components/FileDropzone";
 import { logEvent } from "../analytics";
 
 import { Breadcrumb } from "../components/Breadcrumb";
+import { useTeamArrival } from "../components/team/useTeamArrival";
 import { FolderTree, type WorkspacePage } from "../components/FolderTree";
 import { Icon } from "../components/Icon";
 import { UpdatedLine } from "../components/UpdatedLine";
@@ -485,6 +486,8 @@ export function DocList({
       stopTeams();
     };
   }, [emailLower, toast]);
+
+  useTeamArrival(teams, user?.uid, emailLower);
 
   useEffect(() => {
     if (!user) return;

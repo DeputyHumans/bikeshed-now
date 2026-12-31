@@ -214,7 +214,7 @@ export function SharePanel({
     return next;
   };
 
-  const apply = async (change: { add?: { principal: string; role: Role }[]; remove?: string[] }) => {
+  const apply = async (change: { add?: { principal: string; role: Role }[]; remove?: string[] }): Promise<boolean> => {
     setBusy(true);
     setStillReads(null);
     try {
@@ -232,8 +232,10 @@ export function SharePanel({
       if (person && result.members?.includes(person)) {
         setStillReads({ email: person, ways: otherWays(person, next, teams, result.placements ?? placements ?? [], inherited) });
       }
+      return true;
     } catch (e) {
       toast.error((e as Error).message);
+      return false;
     } finally {
       setBusy(false);
     }
@@ -288,7 +290,16 @@ export function SharePanel({
       }
     >
       {cap !== null && may.upTo ? (
-        <AddPeople teams={teams} upTo={may.upTo} busy={busy} onAdd={(principal, role) => apply({ add: [{ principal, role }] })} />
+        <AddPeople
+          teams={teams}
+          upTo={may.upTo}
+          busy={busy}
+          me={me}
+          members={members}
+          onAdd={(principal, role) => apply({ add: [{ principal, role }] })}
+          // The grant was answered while its maker was the only one in the team.
+          onTeamFilled={(added) => setMembers((now) => [...new Set([...now, ...added])])}
+        />
       ) : (
         <div className="banner" role="note">
           {isDoc && reshare

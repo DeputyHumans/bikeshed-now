@@ -1,6 +1,6 @@
 # 0040 — A person is shown by a short name, looked up by uid
 
-**Status** Accepted · Amended by [0054](0054-a-folder-can-be-kept-in-step-with-github.md), 2026-12-02: a commit names people by the name they chose, and no address enters git · Amended by [0055](0055-a-shared-document-can-be-filed-in-its-readers-folders.md): in Share a name sits beside the address, which is the identity being given access, and never replaces it · **Spec** §4, §7, §16, §17 · **Builds on** [0004](0004-email-keyed-acl.md) (the address is the identity), [0023](0023-attribution-names-the-credential.md) (attribution)
+**Status** Accepted · Amended by [0054](0054-a-folder-can-be-kept-in-step-with-github.md), 2026-12-02: a commit names people by the name they chose, and no address enters git · Amended by [0055](0055-a-shared-document-can-be-filed-in-its-readers-folders.md): in Share a name sits beside the address, which is the identity being given access, and never replaces it · Amended 2026-12-30: a team's page shows a member's short name beside their address, once that member has opened Bikeshed in the team · **Spec** §4, §7, §16, §17, §18 · **Builds on** [0004](0004-email-keyed-acl.md) (the address is the identity), [0023](0023-attribution-names-the-credential.md) (attribution)
 
 ## Context
 
@@ -19,6 +19,8 @@ Nobody could read another person's name. A comment, a version and a document rec
 7. **The app reads a profile once per uid per session.** A record that holds only an address uses the name a profile gave that address in the same session. Nothing on the server joins names, and no comment, version or document gains a field.
 
 *Amended by [0054](0054-a-folder-can-be-kept-in-step-with-github.md), 2026-12-02:* no email enters git. A commit sent to a GitHub repository is a place where a person is shown (rule 6), so it names them, and never by an address: the commit has no author or committer of its own, and its message has a line for each document naming who published the version, or who put the document in the Trash (SPEC §27 "Sending"). That is the one place the server joins names (rule 7): it reads `profiles/{uid}` by the uid the version or the Trash recorded, and writes the name as it is stored, not drawn short, each control character a space, at most 40 characters. A profile with no name, or a name holding `@`, which an older client stored as an address, gives `someone in Bikeshed`, so the address's own name of rule 4 is never drawn there either. Email and the agent surface keep addresses as rule 6 says.
+
+*Amended 2026-12-30:* a team's page shows a short name beside each member's address, never instead of it, as Share does. Rule 2 still holds, because a team does not look anyone up: its record carries a member's uid only after that member has opened Bikeshed as one, said by their own browser session (`POST /team` op `arrive`, SPEC §18). Until then the page shows the address alone and says they have not opened Bikeshed since being added. So adding an address to a team tells its owner nothing about whether that address has an account, until its holder comes.
 
 ## Consequences
 

@@ -695,8 +695,9 @@ app/src/
   embed/{main.ts,embed.ts,embed.css}  (the embed page's own entry, app/embed.html; never imports the app)
   workspace/{tree.ts,prefs.ts}
   viewer/explorer.tsx               (the explorer's shell, above the keyed viewer, §13)
-  pages/{DocList.tsx,DocViewer.tsx,SharedFolder.tsx,SignUp.tsx,Account.tsx,Legal.tsx,Landing.tsx}
+  pages/{DocList.tsx,DocViewer.tsx,SharedFolder.tsx,Teams.tsx,Team.tsx,SignUp.tsx,Account.tsx,Legal.tsx,Landing.tsx}
   components/*.tsx
+  components/team/                  (adding people, a new team, one member's row, saying you have arrived, §18)
   hooks/{breakpoints.ts,useMediaQuery.ts}
 ```
 
@@ -1132,7 +1133,7 @@ If the job dies before the commit, both addresses hold access. If it dies after,
 
 ### Email
 
-Sharing invitations use only the effective access added by that operation's transaction, comparing current grants against the same parent and team inputs. A document grant does not invite an already inherited reader; a folder grant does not invite people added by a later concurrent request. Native transaction retries retain that operation's committed before/after delta, even if another operation changes membership before the acknowledgement arrives; they neither repeat the mutation nor replace the original invitation delta. An editor or approver who shares a document (§2 `POST /access`) invites as its owner does, from their own address. Filing a document in a folder invites nobody, its home or a placement alike (§13), and changing a `folder:` grant's role reaches nobody new.
+Sharing invitations use only the effective access added by that operation's transaction, comparing current grants against the same parent and team inputs. A document grant does not invite an already inherited reader; a folder grant does not invite people added by a later concurrent request. Somebody added to a team is told so in those words, "Ana added you to the Design team", and the link opens the team's page (§18), which lists what it can open; a document's or a folder's invitation names and opens that item. Native transaction retries retain that operation's committed before/after delta, even if another operation changes membership before the acknowledgement arrives; they neither repeat the mutation nor replace the original invitation delta. An editor or approver who shares a document (§2 `POST /access`) invites as its owner does, from their own address. Filing a document in a folder invites nobody, its home or a placement alike (§13), and changing a `folder:` grant's role reaches nobody new.
 
 Exactly five messages: **invitation** (a new grant, never a re-grant), **verification**, **new comment**, **a code to delete from the Trash**, sent only when an account asks for one, to its own address (§4 "Deleted forever"), and **sync paused**, to a folder's owner when Bikeshed pauses its sync with GitHub (§27). Deliberately not built: digests, weekly summaries, a notification centre, unread badges, mention parsing, reminders, marketing. The change log an agent reads (§19, ADR 0016) is none of these. Nobody is told anything by it. It is written as a side effect of changes that happen anyway, and read only by whoever asks.
 
@@ -1553,12 +1554,21 @@ Rules, the composite index and the single doc-list query are **completely unchan
 ### Model
 
 ```
-teams/{teamId}: { teamId, name, slug, ownerEmail, admins[], members[], createdAt, updatedAt }
+teams/{teamId}: { teamId, name, slug, ownerEmail, admins[], members[], people[], createdAt, updatedAt }
+  people[]: { email, uid | null }     who has opened Bikeshed as a member
 ```
 
 Emails lowercased. Readable by its own members; **write server-only**, matching how `docs` and `folders` already behave.
 
-`POST /team` (create / rename / delete), `POST /team-members` (add / remove, admin-gated). `/access` and `/folder-access` accept `team:{id}` entries with no signature change, and add one only for a caller who is in that team (`403` otherwise, in the same words for a team that does not exist). Granting expands a team to its people, invites each and answers with the effective members, so until 0.32.0 a stranger who knew a team's id could read its roster and mail everyone in it. A team already granted on the record may still change role or be removed by the owner, in it or not: that reaches nobody new. Member and administrator deltas read, authorize and write the team in one transaction. Removing a member also removes their administrator grant; the owner remains a member and can always manage the team. A native retry acknowledges its already committed result, including an administrator removing their own membership, before applying authority checks for a new mutation. Its bounded receipt (§17) preserves the original invitation delta without repeating writes over a later membership change. The access cascade still recomputes from current grants, parents and teams.
+`people[]` holds a member's uid once they have opened Bikeshed as a member, and `null` from the moment they are added until then. It is what the page says "Hasn’t opened Bikeshed since being added" from, what lets it show a short name beside an address without looking one up (ADR 0040), and what decides who a team can be handed to. A member of a team from before the list was kept has no entry until they next visit, and nothing is said about them. It decides no access: `members[]` alone does.
+
+`POST /team` takes `op`: `create`, `rename` (owner or admin), `delete` (**the owner alone**), `handover` with `to` (the owner alone, to a member whose uid the team knows; the old owner stays an admin), and `arrive`, by which a member's own browser tells the team their uid. `arrive` writes the caller's own entry only, once, and answers a stranger as it does an id that does not exist. `handover` and `arrive` take a browser session, never a token, and each decides inside one transaction. `POST /team-members` takes `add`, `remove` and `admin` (owner or admin), at most 50 added addresses a call, or `leave: true`, by which any member but the owner takes only themselves out; the owner is refused with `409` until they hand the team over. `/access` and `/folder-access` accept `team:{id}` entries with no signature change, and add one only for a caller who is in that team (`403` otherwise, in the same words for a team that does not exist). Granting expands a team to its people, invites each and answers with the effective members, so until 0.32.0 a stranger who knew a team's id could read its roster and mail everyone in it. A team already granted on the record may still change role or be removed by the owner, in it or not: that reaches nobody new. Member and administrator deltas read, authorize and write the team in one transaction. Removing a member also removes their administrator grant; the owner remains a member and can always manage the team. A native retry acknowledges its already committed result, including an administrator removing their own membership, before applying authority checks for a new mutation. Its bounded receipt (§17) preserves the original invitation delta without repeating writes over a later membership change. The access cascade still recomputes from current grants, parents and teams.
+
+### The team pages
+
+`/teams` lists the caller's teams and makes new ones; `/teams/{teamId}` is one team. **Teams** is in the workspace's rail under Shared with me, and Account links to it. A team's page has its people, then what is shared with it: the documents and folders the reader can already see that name the team in a grant, worked out in the browser from the lists the workspace loads, so the page adds no endpoint and tells nobody of an item they cannot open. It counts those, so an owner sees what the team opens **for the items they can see**, and removing somebody, leaving and deleting each ask first and give that count.
+
+One box adds people. It takes a pasted list, addresses separated by spaces, commas, semicolons or lines, or written `Name <address>`; it names what is not an address and keeps what was typed when anything is refused. It suggests people already on the reader's documents. In Share, a name that matches no team offers to make one there: the team is created, granted, and only then filled, so each person gets one email, the team's. Two teams with one name are offered as `Name (owner's address)` and never chosen between.
 
 ### Fan-out is bounded and reuses the existing cascade
 

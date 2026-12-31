@@ -475,8 +475,20 @@ export interface TeamMeta {
   ownerEmail: string;
   admins: string[];
   members: string[];
+  /**
+   * Who has been here: a uid is null for somebody added who has not opened
+   * Bikeshed as a member yet, and a member from before the list was kept has no
+   * entry, which says nothing either way.
+   */
+  people?: TeamPerson[];
   createdAt: Timestamp;
   updatedAt: Timestamp;
+}
+
+/** One member as their team knows them (SPEC §18). */
+export interface TeamPerson {
+  email: string;
+  uid: string | null;
 }
 
 /** Firestore: users/{uid}. Verification state and cooldowns are server-only. */

@@ -9,6 +9,7 @@ import { useAuth } from "../auth";
 import { signingInLabel } from "../components/AddressNotice";
 import { logEvent } from "../analytics";
 import { createAnnotation, formatRelative, listAnnotations, listMyFolders, listMyTeams } from "../firestore";
+import { useTeamArrival } from "../components/team/useTeamArrival";
 import { describeAnchorFromRange, describeAnchorFromSelection } from "../annotation/anchor";
 import { applySuggestion, resolveSuggestion, trimToText } from "../annotation/exact";
 import { Sidebar } from "../annotation/Sidebar";
@@ -884,6 +885,7 @@ export function DocViewer({
       stopFolders();
     };
   }, [signedIn, emailLower]);
+  useTeamArrival(teams, user?.uid, emailLower);
 
   useEffect(() => {
     if (doc.format && frame.epoch > 0) {

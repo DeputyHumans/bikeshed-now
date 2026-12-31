@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// The folder rail: Recent and Shared with me, each space's root and folders, the Trash (SPEC §13, §26).
+// The folder rail: Recent, Shared with me and Teams, each space's root and folders, the Trash (SPEC §13, §26).
 
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -9,7 +9,7 @@ import { KINDS, kindOf, SPACE, type Kind, type SpaceView } from "../workspace/sp
 import type { FolderMeta } from "../types";
 
 /** Which page of the workspace is open, so the rail marks it and nothing else. */
-export type WorkspacePage = "recent" | "shared" | SpaceView | "trash" | "folder";
+export type WorkspacePage = "recent" | "shared" | "teams" | SpaceView | "trash" | "folder";
 
 /** A rail entry that is a page rather than a folder. */
 function PageLink({ to, icon, label, current }: { to: string; icon: IconName; label: string; current: boolean }) {
@@ -120,7 +120,8 @@ export function FolderTree({
           folder, and under a space they would read as if they were. */}
       <ul className="folder-tree folder-tree-head">
         <PageLink to="/" icon="clock" label="Recent" current={page === "recent"} />
-        <PageLink to="/shared" icon="team" label="Shared with me" current={page === "shared"} />
+        <PageLink to="/shared" icon="share" label="Shared with me" current={page === "shared"} />
+        <PageLink to="/teams" icon="team" label="Teams" current={page === "teams"} />
       </ul>
       {/* Each space, its root and then its own folders (SPEC §26 "Three spaces"). */}
       {KINDS.map((kind) => {

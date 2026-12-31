@@ -1945,7 +1945,7 @@ describe("the three spaces (SPEC §26)", () => {
     expect(names(section("Templates"))).toEqual(["Templates", "Layouts", "Invoices"]);
     expect(names(section("Documents"))).toEqual(["Documents", "Plans"]);
     // The head and the foot are as they were.
-    expect(names(rail())).toEqual(["Recent", "Shared with me", "Documents", "Plans", "Templates", "Layouts", "Invoices", "Design systems", "Brand", "Trash"]);
+    expect(names(rail())).toEqual(["Recent", "Shared with me", "Teams", "Documents", "Plans", "Templates", "Layouts", "Invoices", "Design systems", "Brand", "Trash"]);
     expect(marked()).toEqual(["Documents"]);
   });
 

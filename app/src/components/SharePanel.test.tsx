@@ -66,6 +66,11 @@ const { readAccess, inheritedFolderAccess, setReshare } = vi.hoisted(() => ({
   setReshare: vi.fn(async (_id: string, reshare: boolean): Promise<AccessState> => ({ viewers: [], editors: [], members: ["owner@example.com"], reshare })),
 }));
 
+const { createTeam, updateTeamMembers } = vi.hoisted(() => ({
+  createTeam: vi.fn(async (name: string) => ({ teamId: "t9", name })),
+  updateTeamMembers: vi.fn(async (_id: string, _change: { add?: string[] }) => ({ members: [] as string[], admins: [] as string[], affected: 0 })),
+}));
+vi.mock("../teams", async () => ({ ...(await vi.importActual<typeof import("../teams")>("../teams")), createTeam, updateTeamMembers }));
 vi.mock("../access", () => ({ setAccess, readAccess, setReshare }));
 vi.mock("../folders", () => ({ setFolderAccess, inheritedFolderAccess }));
 vi.mock("../visibility", async () => {
@@ -723,5 +728,77 @@ describe("everyone it is shared with opens Share (SPEC §2, ADR 0055)", () => {
     const said = await screen.findByText(/ana@example.com can still read it through the team Platform/);
     fireEvent.click(within(said as HTMLElement).getByRole("button", { name: "Remove that too" }));
     await waitFor(() => expect(setAccess).toHaveBeenLastCalledWith("d1", { remove: ["team:t1"] }));
+  });
+});
+
+// --- Teams from the dialog (SPEC §18) -------------------------------------------
+
+describe("sharing with a team", () => {
+  const DESIGN = { teamId: "t1", name: "Design", ownerEmail: "ana@example.com", admins: [], members: ["ana@example.com", "owner@example.com"] } as unknown as TeamMeta;
+  const SAME_NAME = { teamId: "t2", name: "Design", ownerEmail: "bo@example.com", admins: [], members: ["bo@example.com", "owner@example.com"] } as unknown as TeamMeta;
+  const box = () => screen.getByLabelText("Add a person or a team") as HTMLInputElement;
+  const type = (value: string) => {
+    fireEvent.change(box(), { target: { value } });
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+  };
+
+  test("two teams with one name are asked about, never guessed", async () => {
+    renderShare({ teams: [DESIGN, SAME_NAME] });
+    type("Design");
+    expect(setAccess).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert").textContent).toContain("more than one team called “Design”");
+    fireEvent.click(screen.getByRole("button", { name: "Design (ana@example.com)" }));
+    await waitFor(() => expect(setAccess).toHaveBeenCalledWith("d1", { add: [{ principal: "team:t1", role: "viewer" }] }));
+  });
+
+  test("what was typed stays when the server refuses it", async () => {
+    setAccess.mockRejectedValueOnce(new Error("Try again in a moment."));
+    renderShare();
+    type("cy@example.com");
+    await screen.findByText("Try again in a moment.");
+    expect(box().value).toBe("cy@example.com");
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    await waitFor(() => expect(box().value).toBe(""));
+  });
+
+  test("a name no team has can be made into one: made, shared, then filled, so nobody is emailed twice", async () => {
+    const calls: string[] = [];
+    createTeam.mockImplementation(async (name) => (calls.push(`create ${name}`), { teamId: "t9", name }));
+    updateTeamMembers.mockImplementation(async (id, change) => (calls.push(`fill ${id} ${change.add?.join(" ")}`), { members: [], admins: [], affected: 1 }));
+    setAccess.mockImplementationOnce(async (_id, change) => {
+      calls.push(`share ${change.add?.[0].principal} ${change.add?.[0].role}`);
+      return { viewers: [], editors: ["team:t9"], members: ["owner@example.com"] };
+    });
+    renderShare({ me: "owner@example.com" });
+    type("Launch crew");
+    expect(setAccess).not.toHaveBeenCalled();
+    // One way to make it, not two side by side.
+    expect(screen.queryByRole("button", { name: "Share with a new team" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Create the team “Launch crew”" }));
+    expect((screen.getByLabelText("Team name") as HTMLInputElement).value).toBe("Launch crew");
+    fireEvent.change(screen.getByLabelText("Access level"), { target: { value: "editor" } });
+    fireEvent.change(screen.getByLabelText("People in it"), { target: { value: "cy@example.com dana@example.com" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create team with 2 people" }));
+    await screen.findByLabelText("Add a person or a team");
+    expect(calls).toEqual(["create Launch crew", "share team:t9 editor", "fill t9 cy@example.com dana@example.com"]);
+    // It exists now, so nothing still says it doesn't, or offers to make it again.
+    expect(screen.queryByText(/You’re not in a team called/)).toBeNull();
+    // The grant answered while its maker was alone in the team; the count is of everybody.
+    expect(screen.getByText("3 people have access")).toBeTruthy();
+  });
+
+  test("a refused grant stops before anybody is added, and trying again makes no second team", async () => {
+    createTeam.mockImplementation(async (name) => ({ teamId: "t9", name }));
+    setAccess.mockRejectedValueOnce(new Error("Try again in a moment."));
+    renderShare();
+    fireEvent.click(screen.getByRole("button", { name: "Share with a new team" }));
+    fireEvent.change(screen.getByLabelText("Team name"), { target: { value: "Crew" } });
+    fireEvent.change(screen.getByLabelText("People in it"), { target: { value: "cy@example.com" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Create team/ }));
+    await screen.findByText("Try again in a moment.");
+    expect(updateTeamMembers).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /^Create team/ }));
+    await waitFor(() => expect(updateTeamMembers).toHaveBeenCalledWith("t9", { add: ["cy@example.com"] }));
+    expect(createTeam).toHaveBeenCalledTimes(1);
   });
 });

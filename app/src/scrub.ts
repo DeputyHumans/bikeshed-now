@@ -25,8 +25,8 @@ export const ROUTE_WORDS: ReadonlySet<string> = new Set([
   "folder-access", "fork", "github", "health", "index.html", "llms.txt", "marking",
   "mcp", "media", "oauth", "organize", "privacy", "publish", "purge", "register",
   "revoke", "robots.txt", "session", "shared", "signup", "sitemap.xml", "skills",
-  "suggestion", "team", "team-members", "template", "templates", "templates.md",
-  "terms", "thumb", "token", "tokens", "trash", "trust", "unlock", "verify", "view",
+  "suggestion", "team", "team-members", "teams", "template", "templates",
+  "templates.md", "terms", "thumb", "token", "tokens", "trash", "trust", "unlock", "verify", "view",
   "visibility",
 ]);
 

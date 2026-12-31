@@ -6,17 +6,16 @@ import { Link } from "react-router-dom";
 import { useAuth } from "../auth";
 import { setAnalyticsOptOut } from "../analytics";
 import { GuideLink } from "../components/GuideLink";
-import { formatRelative, listMyTeams, saveUserProfile, watchMyTokens, watchUser } from "../firestore";
+import { formatRelative, saveUserProfile, watchMyTokens, watchUser } from "../firestore";
 import { createToken, isUnused, revokeToken, type TokenChannel } from "../tokens";
 import { clampMarking, SUGGESTED_FOOTER, SUGGESTED_LABEL } from "../export/labels";
 import { Icon } from "../components/Icon";
 import { Spinner } from "../components/Spinner";
-import { TeamsSection } from "../components/TeamsSection";
 import { useToast } from "../components/Toast";
 import { DEPLOYMENT_MARKING } from "../config";
 import { nameFromEmail, shortName, usePersonName } from "../people";
 import { chooseName } from "../profiles";
-import type { Marking, TeamMeta, TokenSummary, UserRecord } from "../types";
+import type { Marking, TokenSummary, UserRecord } from "../types";
 
 function TokenList({
   tokens,
@@ -415,7 +414,6 @@ export function Account() {
   const toast = useToast();
 
   const [record, setRecord] = useState<UserRecord | null>(null);
-  const [teams, setTeams] = useState<TeamMeta[] | null>(null);
   const [tokens, setTokens] = useState<TokenSummary[] | null>(null);
   const [minting, setMinting] = useState(false);
   const [minted, setMinted] = useState<string | null>(null);
@@ -430,11 +428,9 @@ export function Account() {
       setMarking(next?.defaultMarking ?? DEPLOYMENT_MARKING);
     });
     const stopTokens = watchMyTokens(user.uid, setTokens);
-    const stopTeams = listMyTeams(emailLower, setTeams, () => setTeams([]));
     return () => {
       stopUser();
       stopTokens();
-      stopTeams();
     };
   }, [user, emailLower]);
 
@@ -540,7 +536,12 @@ export function Account() {
         </div>
       </section>
 
-      <TeamsSection teams={teams} emailLower={emailLower} />
+      <section style={{ marginTop: "var(--s-5)" }}>
+        <h2>Teams</h2>
+        <p className="field-hint">
+          Teams have a page of their own. <Link to="/teams">Open your teams</Link>
+        </p>
+      </section>
 
       <ConnectSection />
 

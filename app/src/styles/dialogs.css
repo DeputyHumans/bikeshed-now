@@ -303,6 +303,28 @@
 .member-row-full > .member-actions { order: 1; flex: 1 0 100%; padding-left: calc(16px + var(--s-2)); }
 .member-row-full > .sync-removed { order: 2; flex: 1 0 100%; padding-left: calc(16px + var(--s-2) + var(--s-4)); }
 
+/* The box for people, typed or pasted, and what it offers under itself. The
+   hint has a line to itself, so the two buttons under it stay side by side
+   on a phone. */
+.people-box-input { min-height: 60px; resize: vertical; line-height: 1.5; }
+.people-box-offers { display: flex; flex-wrap: wrap; gap: var(--s-1); }
+.people-box-offers > .btn { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.people-box > .field-error { margin: 0; }
+.people-box-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s-2); margin-top: var(--s-1); }
+.people-box-foot > .field-hint { flex: 1 0 100%; }
+.people-box-foot > .btn { flex: none; }
+.new-team { margin-bottom: var(--s-4); padding: var(--s-4); border: 1px solid var(--color-line); border-radius: var(--radius-lg); }
+.new-team .field:last-child { margin-bottom: 0; }
+
+/* A name that was not one team or one person, and the ways on from it. */
+.share-unclear { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); font-size: var(--fs-small); }
+.share-unclear > .btn { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+
+/* Who a team is handed to: one choice a line, the whole line its target. */
+.team-choices { margin: 0; padding: 0; border: 0; }
+.team-choice { display: flex; align-items: center; gap: var(--s-2); min-height: var(--tap); cursor: pointer; }
+.team-choice .share-name { overflow-wrap: anywhere; white-space: normal; }
+
 /* Destructive actions sit below everything else, behind their own confirmation,
    and never share a row with an ordinary one. */
 .danger-zone {

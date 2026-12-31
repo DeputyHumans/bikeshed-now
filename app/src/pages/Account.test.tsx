@@ -30,10 +30,6 @@ vi.mock("../firestore", () => ({
     cb(store.tokens);
     return () => {};
   },
-  listMyTeams: (_email: string, cb: (t: unknown[]) => void) => {
-    cb([]);
-    return () => {};
-  },
   saveUserProfile: async () => {},
   formatRelative: (ts: unknown) => (ts ? "2d ago" : "never"),
 }));
@@ -44,7 +40,6 @@ vi.mock("../tokens", () => ({
   isUnused: (t: { lastUsedAt?: unknown; revokedAt?: unknown }) => !t.lastUsedAt && !t.revokedAt,
 }));
 
-vi.mock("../components/TeamsSection", () => ({ TeamsSection: () => null }));
 
 /** What the name field saves, standing in for profiles.ts and its two Firestore calls. */
 const chooseName = vi.hoisted(() => vi.fn(async (_uid: string, _email: string, typed: string, provider: string | null) => typed.trim() || provider));

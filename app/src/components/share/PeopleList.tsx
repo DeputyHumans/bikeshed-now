@@ -4,6 +4,7 @@
 import { Icon } from "../Icon";
 import { givenName, usePeople } from "../../people";
 import { GRANT_LIST, ROLES, ROLE_LABEL, shareRefusal, type RoleGrants, type ShareCap } from "../../roles";
+import { teamLabels } from "../../teams";
 import type { Placement } from "../../access";
 import type { InheritedGrant, Role, TeamMeta } from "../../types";
 import { listingOnGitHub, removalWords } from "../../workspace/sync";
@@ -15,7 +16,9 @@ export function describePrincipal(principal: string, teams: readonly TeamMeta[])
   // What this row IS, said once. It is also what the accessible names use: a
   // screen reader was being read "Remove team colon" and twenty characters of
   // base-62, which is the same defect as showing the id, only worse.
-  const label = isTeam ? (team?.name ?? `team ${principal.slice(5)}`) : principal;
+  // Two teams with one name are told apart here as they are in the picker.
+  const named = team ? [...teamLabels(teams)].find(([, t]) => t.teamId === team.teamId)?.[0] : undefined;
+  const label = isTeam ? (named ?? `team ${principal.slice(5)}`) : principal;
   const size = !isTeam
     ? null
     : team

@@ -116,10 +116,16 @@ export function listMyFolders(
   );
 }
 
-/** Live list of the teams this account belongs to. */
+/**
+ * Live list of the teams this account belongs to.
+ *
+ * `fromCache` marks an answer the server has not confirmed: enough to draw a
+ * team with, and not enough to say one does not exist. A team made a moment ago,
+ * or a link to one opened in a tab with others cached, is missing from it.
+ */
 export function listMyTeams(
   emailLower: string,
-  onData: (teams: TeamMeta[]) => void,
+  onData: (teams: TeamMeta[], fromCache: boolean) => void,
   onError?: (err: Error) => void,
 ): Unsubscribe {
   const q = query(
@@ -129,7 +135,9 @@ export function listMyTeams(
   );
   return onSnapshot(
     q,
-    (snap) => onData(snap.docs.map((d) => ({ ...(d.data() as TeamMeta), teamId: d.id }))),
+    // The server confirming the same list is a metadata change, and the only word of it.
+    { includeMetadataChanges: true },
+    (snap) => onData(snap.docs.map((d) => ({ ...(d.data() as TeamMeta), teamId: d.id })), snap.metadata.fromCache),
     (err) => onError?.(err),
   );
 }
