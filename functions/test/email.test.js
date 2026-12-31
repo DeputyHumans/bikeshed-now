@@ -5,7 +5,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 
 const { sendEmail, documentUrl } = require("../lib/email/send.js");
-const { inviteText } = require("../lib/email/templates/Invite.js");
+const { inviteSubject, inviteText } = require("../lib/email/templates/Invite.js");
 const { verifyText } = require("../lib/email/templates/Verify.js");
 const { purgeCodeText } = require("../lib/email/templates/PurgeCode.js");
 const { commentNoticeText } = require("../lib/email/templates/CommentNotice.js");
@@ -167,9 +167,17 @@ test("a team invitation says it is a team", () => {
     subjectTitle: "Design",
     kind: "team",
     role: "viewer",
-    url: "https://example.test/account",
+    url: "https://example.test/teams/t",
   });
-  assert.match(text, /the Design team/);
+  assert.match(text, /^ana@example\.com added you to the Design team on Bikeshed\./);
+  assert.match(text, /You can now open everything shared with the Design team/);
+  assert.match(text, /https:\/\/example\.test\/teams\/t/);
+  // A team is not a thing to read, and its email named it as one.
+  assert.doesNotMatch(text, /You can now read/);
+  assert.equal(
+    inviteSubject({ inviterEmail: "ana@example.com", subjectTitle: "Design", kind: "team" }),
+    "ana@example.com added you to the Design team",
+  );
 });
 
 test("the verification text carries the code and its lifetime", () => {

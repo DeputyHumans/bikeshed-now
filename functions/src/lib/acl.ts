@@ -717,17 +717,16 @@ export function isTeamMember(
   return includesEmail(team.members, emailLower);
 }
 
-/** Owner or an admin. Gates add/remove and rename/delete. */
+/** The team's owner, and nobody else. Gates handing it over and deleting it. */
+export function ownsTeam(team: TeamAclData | undefined | null, emailLower: string): boolean {
+  return typeof team?.ownerEmail === "string" && team.ownerEmail.toLowerCase() === emailLower;
+}
+
+/** Owner or an admin. Gates add/remove, make or remove an admin, and rename. */
 export function canManageTeam(
   team: TeamAclData | undefined | null,
   emailLower: string,
 ): boolean {
   if (!team) return false;
-  if (
-    typeof team.ownerEmail === "string" &&
-    team.ownerEmail.toLowerCase() === emailLower
-  ) {
-    return true;
-  }
-  return includesEmail(team.admins, emailLower);
+  return ownsTeam(team, emailLower) || includesEmail(team.admins, emailLower);
 }

@@ -488,6 +488,13 @@ describe("firestore rules", () => {
     await assertFails(setDoc(doc(db, "docs/private-doc/versions/v2"), { versionId: "v2" }));
     await assertFails(setDoc(doc(db, "folders/f1"), { name: "hijacked" }));
     await assertFails(setDoc(doc(db, "teams/t1"), { name: "hijacked" }));
+    // Who has arrived in a team decides who it can be handed to (SPEC §18), so
+    // neither its owner nor a member may say so for themselves.
+    for (const who of [OWNER, EDITOR]) {
+      const mine = verified(env, who).firestore();
+      await assertFails(updateDoc(doc(mine, "teams/t1"), { people: [{ email: who.email, uid: "u-somebody" }] }));
+      await assertFails(updateDoc(doc(mine, "teams/t1"), { members: [who.email] }));
+    }
     await assertFails(setDoc(doc(db, "public/public-doc"), { title: "hijacked" }));
     await assertFails(setDoc(doc(db, "docs/private-doc/acl/e2"), { at: new Date() }));
   });

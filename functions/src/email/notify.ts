@@ -11,7 +11,7 @@ import { grantTokenOf, linkGrantRef } from "../lib/linkgrant";
 import { docRef as docRefOf, type DocId, type DocRecord } from "../lib/address";
 import { documentUrl, sendEmail } from "./send";
 import { SyncPaused, syncPausedSubject, syncPausedText, type SyncPausedProps } from "./templates/SyncPaused";
-import { Invite, inviteText, type InviteProps } from "./templates/Invite";
+import { Invite, inviteSubject, inviteText, type InviteProps } from "./templates/Invite";
 import { Verify, verifyText } from "./templates/Verify";
 import { PurgeCode, purgeCodeText } from "./templates/PurgeCode";
 import {
@@ -197,7 +197,7 @@ export async function sendInvitations(
     };
     await sendEmail({
       to: target.email,
-      subject: `${inviterEmail} shared “${subject.title}” with you`,
+      subject: inviteSubject(props),
       body: React.createElement(Invite, props),
       text: inviteText(props),
     });

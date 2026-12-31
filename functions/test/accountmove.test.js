@@ -150,7 +150,7 @@ function world(over = {}) {
       folderId: "f",
     }),
     // A team she owns.
-    "teams/mine": { teamId: "mine", ownerEmail: OLD, admins: [OLD], members: [OLD, OTHER].sort() },
+    "teams/mine": { teamId: "mine", ownerEmail: OLD, admins: [OLD], members: [OLD, OTHER].sort(), people: [{ email: OLD, uid: "u-old" }, { email: OTHER, uid: null }] },
     // Somebody nothing to do with her.
     "docs/unrelated": node(OTHER, { viewers: ["x@example.com"] }, null, new Map(), { ownerUid: "u-olu" }),
     // History, which keeps the address it was written under.
@@ -222,6 +222,9 @@ test("everything that named the old address names the new one, and nothing names
   assert.ok(w.store.get("docs/infolder").members.includes(NEW), "through the folder");
   assert.equal(w.store.get("teams/mine").ownerEmail, NEW);
   assert.ok(w.store.get("teams/mine").members.includes(NEW));
+  // The uid beside her address goes with her, so the team still knows her name.
+  assert.deepEqual([...w.store.get("teams/mine").people].sort((a, b) => a.email.localeCompare(b.email)), [{ email: NEW, uid: "u-old" }, { email: OTHER, uid: null }].sort((a, b) => a.email.localeCompare(b.email)));
+  assert.equal(w.store.get("teams/t").people, undefined, "a team with no list is given none");
   assert.deepEqual(w.store.get("docs/unrelated").members, [OTHER, "x@example.com"].sort());
 });
 

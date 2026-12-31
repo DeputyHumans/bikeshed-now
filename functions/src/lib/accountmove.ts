@@ -36,7 +36,7 @@ import { eventActor, eventRecord } from "./events";
 import { membershipOf, persistDocMembership, recomputeSubtree, refanTeam } from "./folders";
 import { syncPresenceAccess } from "./presence";
 import { asDocId, docRef } from "./address";
-import { computeTeamMembers } from "./teams";
+import { computeTeamMembers, teamPeople } from "./teams";
 import { revokeToken } from "./tokens";
 import { isAllowedEmail, isEmailShapeValid } from "../generated/policy";
 
@@ -335,6 +335,16 @@ async function rewriteTeam(db: Db, ref: Ref, from: string, to: string, phase: Ph
         ownerEmail: ownerAfter,
         admins: swap(owner === from ? [...admins, from] : admins),
         members: computeTeamMembers(ownerAfter, swap(owner === from ? [...members, from] : members)),
+        // The same person under the address they have now, so the uid beside it still holds.
+        ...(data.people === undefined
+          ? {}
+          : {
+              people: teamPeople(
+                teamPeople(data.people).flatMap((p) =>
+                  p.email !== from ? [p] : phase === "replace" ? [{ ...p, email: to }] : [p, { ...p, email: to }],
+                ),
+              ),
+            }),
       },
       { merge: true },
     );

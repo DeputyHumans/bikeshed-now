@@ -81,6 +81,55 @@ export interface TeamRecord {
   ownerEmail: string;
   admins: string[];
   members: string[];
+  people?: TeamPerson[];
+}
+
+/** The most addresses one call may add: each new one is sent an email, and Hosting ends a request at 60 s. */
+export const MAX_TEAM_ADD = 50;
+
+/**
+ * Somebody in a team, as far as the team knows them (SPEC §18).
+ *
+ * `uid` is null until they open Bikeshed as a member, and only their own
+ * browser session fills it in: a name is looked up by uid and never by address
+ * (ADR 0040), so putting an address in a team must not be a way to learn who
+ * it belongs to, or whether it has an account at all.
+ *
+ * A member with no entry was in the team before entries existed, which says
+ * nothing about whether they have been here.
+ */
+export interface TeamPerson {
+  email: string;
+  uid: string | null;
+}
+
+/** The stored entries, each address once, and anything malformed dropped. */
+export function teamPeople(value: unknown): TeamPerson[] {
+  const byEmail = new Map<string, TeamPerson>();
+  for (const entry of Array.isArray(value) ? value : []) {
+    const { email, uid } = (entry ?? {}) as { email?: unknown; uid?: unknown };
+    const e = normalizeEmail(typeof email === "string" ? email : "");
+    if (!e) continue;
+    const known = typeof uid === "string" && uid !== "" ? uid : null;
+    byEmail.set(e, { email: e, uid: known ?? byEmail.get(e)?.uid ?? null });
+  }
+  return [...byEmail.values()].sort((a, b) => (a.email < b.email ? -1 : a.email > b.email ? 1 : 0));
+}
+
+/**
+ * The entries after a change of members: whoever left is forgotten, so being
+ * added again starts over, and whoever was just added has not been here yet.
+ */
+export function peopleAfter(
+  people: unknown,
+  change: { before: readonly string[]; members: readonly string[] },
+): TeamPerson[] {
+  const members = new Set(change.members);
+  const before = new Set(change.before);
+  const kept = teamPeople(people).filter((p) => members.has(p.email));
+  const known = new Set(kept.map((p) => p.email));
+  const added = change.members.filter((e) => !before.has(e) && !known.has(e));
+  return teamPeople([...kept, ...added.map((email) => ({ email, uid: null }))]);
 }
 
 /** The team's own membership set, always including the owner. */

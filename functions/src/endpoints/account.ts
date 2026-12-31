@@ -2,6 +2,7 @@
 // An account's own records: deleting forever, personal access tokens and teams (SPEC §2, §4, §18, §19).
 
 import { onRequest } from "firebase-functions/v2/https";
+import type { DocumentReference } from "firebase-admin/firestore";
 import * as cookie from "cookie";
 import {
   freshReceiptId,
@@ -28,11 +29,11 @@ import {
 } from "../lib/purgecode";
 import { emailEnabled } from "../email/send";
 import { isAllowedEmail } from "../generated/policy";
-import { canManageTeam, type TeamAclData } from "../lib/acl";
+import { canManageTeam, isTeamMember, ownsTeam, type TeamAclData } from "../lib/acl";
 import { normalizeEmail } from "../lib/access";
 import { resolveCaller } from "../lib/actor";
 import { refanTeam, slugify } from "../lib/folders";
-import { computeTeamMembers } from "../lib/teams";
+import { computeTeamMembers, MAX_TEAM_ADD, peopleAfter, teamPeople, type TeamPerson } from "../lib/teams";
 import {
   bearerFrom,
   isTokenShaped,
@@ -243,8 +244,63 @@ export const manageTokens = onRequest(PLAIN, async (req, res) => {
 // Teams
 // ---------------------------------------------------------------------------
 
+type TeamRow = TeamAclData & { name?: unknown; people?: unknown };
 
-/** POST /team — `{ op: "create" | "rename" | "delete", teamId?, name? }`. */
+/** What a token is told when it tries to hand a team over, or to arrive in one for its person. */
+const TEAM_FROM_BROWSER_ONLY = "That is done in the browser, by the person whose account this is.";
+
+/**
+ * This account has opened Bikeshed as a member of the team: its uid goes beside
+ * its address, which is what lets the others see its name (ADR 0040). Its own
+ * entry only, and written once: a repeat finds the uid there and writes nothing.
+ */
+async function arriveInTeam(ref: DocumentReference, caller: { uid: string; emailLower: string }): Promise<200 | 403 | 404> {
+  return db().runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) return 404;
+    const team = snap.data() as TeamRow;
+    if (!isTeamMember(team, caller.emailLower)) return 403;
+    const people = teamPeople(team.people);
+    if (people.some((p) => p.email === caller.emailLower && p.uid === caller.uid)) return 200;
+    const others = people.filter((p) => p.email !== caller.emailLower);
+    tx.set(ref, { people: teamPeople([...others, { email: caller.emailLower, uid: caller.uid }]) }, { merge: true });
+    return 200;
+  });
+}
+
+/**
+ * Give the team to another member. The old owner stays on as an admin.
+ *
+ * Only to somebody who has been here: a team handed to an address nobody signs
+ * in with is one nobody can delete or hand over again. A retry whose first try
+ * committed finds the team already theirs, and says so rather than refusing.
+ */
+async function handTeamOver(ref: DocumentReference, caller: { emailLower: string }, to: string): Promise<{ status: 200 | 403 | 404 } | { status: 409; error: string }> {
+  return db().runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) return { status: 404 as const };
+    const team = snap.data() as TeamRow;
+    if (!ownsTeam(team, caller.emailLower)) {
+      const already = ownsTeam(team, to) && to !== caller.emailLower && canManageTeam(team, caller.emailLower);
+      return { status: already ? (200 as const) : (403 as const) };
+    }
+    if (to === caller.emailLower) return { status: 200 as const };
+    if (!isTeamMember(team, to)) return { status: 409 as const, error: `${to} is not in this team. Add them first.` };
+    if (!teamPeople(team.people).some((p) => p.email === to && p.uid !== null)) {
+      return { status: 409 as const, error: `${to} has to open Bikeshed as a member of this team before you can hand it over.` };
+    }
+    const admins = [...new Set([...asArray(team.admins), caller.emailLower, to])].sort();
+    tx.set(ref, { ownerEmail: to, admins, updatedAt: now() }, { merge: true });
+    return { status: 200 as const };
+  });
+}
+
+/**
+ * POST /team — `{ op: "create" | "rename" | "delete" | "arrive" | "handover", teamId?, name?, to? }`.
+ *
+ * Its owner and admins rename it; only its owner hands it over or deletes it,
+ * because both can take it away from everyone else who runs it.
+ */
 export const manageTeam = onRequest(PLAIN, async (req, res) => {
   if (rejectMethod(req, res, ["POST"])) return;
   const caller = await resolveCaller(req);
@@ -257,6 +313,7 @@ export const manageTeam = onRequest(PLAIN, async (req, res) => {
     op?: unknown;
     teamId?: unknown;
     name?: unknown;
+    to?: unknown;
   } | null;
   const op = body?.op;
 
@@ -274,6 +331,7 @@ export const manageTeam = onRequest(PLAIN, async (req, res) => {
       ownerEmail: caller.emailLower,
       admins: [caller.emailLower],
       members: [caller.emailLower],
+      people: [{ email: caller.emailLower, uid: caller.uid }],
       createdAt: now(),
       updatedAt: now(),
     });
@@ -287,12 +345,37 @@ export const manageTeam = onRequest(PLAIN, async (req, res) => {
     return;
   }
   const ref = db().collection("teams").doc(teamId);
+
+  if (op === "arrive" || op === "handover") {
+    if (caller.channel !== "web") {
+      res.status(403).json({ error: TEAM_FROM_BROWSER_ONLY });
+      return;
+    }
+    if (op === "arrive") {
+      const status = await arriveInTeam(ref, caller);
+      if (status === 200) res.status(200).json({ ok: true });
+      else res.status(status).end();
+      return;
+    }
+    const to = normalizeEmail(typeof body?.to === "string" ? body.to : "");
+    if (!to) {
+      badRequest(res, "`to` must be the address of somebody in the team");
+      return;
+    }
+    const result = await handTeamOver(ref, caller, to);
+    if (result.status === 200) res.status(200).json({ ok: true });
+    else if (result.status === 409) res.status(409).json({ error: result.error });
+    else res.status(result.status).end();
+    return;
+  }
+
   const snap = await ref.get();
   if (!snap.exists) {
     res.status(404).end();
     return;
   }
-  if (!canManageTeam(snap.data() as TeamAclData, caller.emailLower)) {
+  const mayDo = op === "delete" ? ownsTeam : canManageTeam;
+  if (!mayDo(snap.data() as TeamAclData, caller.emailLower)) {
     res.status(403).end();
     return;
   }
@@ -318,10 +401,15 @@ export const manageTeam = onRequest(PLAIN, async (req, res) => {
     return;
   }
 
-  badRequest(res, 'op must be "create", "rename" or "delete"');
+  badRequest(res, 'op must be "create", "rename", "delete", "arrive" or "handover"');
 });
 
-/** POST /team-members — `{ teamId, add?: string[], remove?: string[], admin?: {...} }`. */
+const OWNER_CANNOT_LEAVE = "You own this team. Hand it over to somebody else in it first, then leave.";
+
+/**
+ * POST /team-members — `{ teamId, add?: string[], remove?: string[], admin?: {...} }`,
+ * or `{ teamId, leave: true }`, which any member but the owner may send for themselves.
+ */
 export const manageTeamMembers = onRequest({ ...MAILING, ...ROOM_TO_WORK }, async (req, res) => {
   if (rejectMethod(req, res, ["POST"])) return;
   const caller = await resolveCaller(req);
@@ -335,6 +423,7 @@ export const manageTeamMembers = onRequest({ ...MAILING, ...ROOM_TO_WORK }, asyn
     add?: unknown;
     remove?: unknown;
     admin?: unknown;
+    leave?: unknown;
   } | null;
   const teamId = typeof body?.teamId === "string" ? body.teamId : "";
   if (!teamId || !safeSegment(teamId)) {
@@ -342,10 +431,18 @@ export const manageTeamMembers = onRequest({ ...MAILING, ...ROOM_TO_WORK }, asyn
     return;
   }
 
-  const add = Array.isArray(body?.add) ? (body.add as unknown[]).map(String) : [];
-  const remove = Array.isArray(body?.remove)
-    ? (body.remove as unknown[]).map(String)
-    : [];
+  // Leaving is about the caller alone, so nothing else rides along with it.
+  const leaving = body?.leave === true;
+  const add = !leaving && Array.isArray(body?.add) ? (body.add as unknown[]).map(String) : [];
+  const remove = leaving
+    ? [caller.emailLower]
+    : Array.isArray(body?.remove)
+      ? (body.remove as unknown[]).map(String)
+      : [];
+  if (add.length > MAX_TEAM_ADD) {
+    badRequest(res, `add up to ${MAX_TEAM_ADD} people at a time`);
+    return;
+  }
   const badEmails = add.map(normalizeEmail).filter((e) => !isAllowedEmail(e));
   if (badEmails.length > 0) {
     badRequest(res, `not a valid recipient: ${badEmails.join(", ")}`);
@@ -362,10 +459,11 @@ export const manageTeamMembers = onRequest({ ...MAILING, ...ROOM_TO_WORK }, asyn
     if (!snap.exists) {
       return { status: 404 as const };
     }
-    const team = snap.data() as TeamAclData & { name?: string; members?: unknown };
-    if (!canManageTeam(team, caller.emailLower)) {
+    const team = snap.data() as TeamRow;
+    if (!(leaving ? isTeamMember : canManageTeam)(team, caller.emailLower)) {
       return { status: 403 as const };
     }
+    if (leaving && ownsTeam(team, caller.emailLower)) return { status: 409 as const };
 
     const before = asArray(team.members);
     const set = new Set(before);
@@ -377,7 +475,7 @@ export const manageTeamMembers = onRequest({ ...MAILING, ...ROOM_TO_WORK }, asyn
     const members = computeTeamMembers(String(team.ownerEmail || ""), [...set]);
 
     let admins = asArray(team.admins).filter((email) => members.includes(email));
-    if (body?.admin && typeof body.admin === "object") {
+    if (!leaving && body?.admin && typeof body.admin === "object") {
       const a = body.admin as { email?: unknown; isAdmin?: unknown };
       const email = normalizeEmail(typeof a.email === "string" ? a.email : "");
       if (email && members.includes(email)) {
@@ -388,11 +486,13 @@ export const manageTeamMembers = onRequest({ ...MAILING, ...ROOM_TO_WORK }, asyn
       }
     }
 
-    tx.set(ref, { members, admins, updatedAt: now() }, { merge: true });
+    const people: TeamPerson[] = peopleAfter(team.people, { before, members });
+    tx.set(ref, { members, admins, people, updatedAt: now() }, { merge: true });
     const completedChange: TeamChange = { status: 200, team: { name: typeof team.name === "string" ? team.name : "a team" }, before, members, admins };
     recordReceipt(tx, ref, snap, receipt, completedChange);
     return completedChange;
   });
+  if (result.status === 409) { res.status(409).json({ error: OWNER_CANNOT_LEAVE }); return; }
   if (result.status !== 200) { res.status(result.status).end(); return; }
   await clearReceipt(ref, receipt);
   const { team, before, members, admins } = result;
@@ -413,7 +513,7 @@ export const manageTeamMembers = onRequest({ ...MAILING, ...ROOM_TO_WORK }, asyn
     await sendInvitations(caller.emailLower, invitees, {
       title: typeof team.name === "string" ? team.name : "a team",
       kind: "team",
-      url: `${publicOrigin()}/account`,
+      url: `${publicOrigin()}/teams/${teamId}`,
     });
   }
 
