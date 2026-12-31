@@ -1,0 +1,11 @@
+--- a/functions/src/endpoints/account.ts
++++ b/functions/src/endpoints/account.ts
+@@ -374,7 +374,7 @@
+     res.status(404).end();
+     return;
+   }
+-  const mayDo = op === "delete" ? ownsTeam : canManageTeam;
++  const mayDo = op === "delete" ? canManageTeam : canManageTeam;
+   if (!mayDo(snap.data() as TeamAclData, caller.emailLower)) {
+     res.status(403).end();
+     return;

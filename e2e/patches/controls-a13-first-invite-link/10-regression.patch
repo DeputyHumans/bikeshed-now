@@ -1,7 +1,7 @@
 --- a/functions/src/email/notify.ts
 +++ b/functions/src/email/notify.ts
-@@ -135,5 +135,5 @@
-       subject: `${inviterEmail} shared “${subject.title}” with you`,
+@@ -200,5 +200,5 @@
+       subject: inviteSubject(props),
        body: React.createElement(Invite, props),
 -      text: inviteText(props),
 +      text: inviteText({ ...props, url: origin }),

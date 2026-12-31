@@ -1,0 +1,11 @@
+--- a/functions/src/endpoints/account.ts
++++ b/functions/src/endpoints/account.ts
+@@ -463,7 +463,7 @@
+     if (!(leaving ? isTeamMember : canManageTeam)(team, caller.emailLower)) {
+       return { status: 403 as const };
+     }
+-    if (leaving && ownsTeam(team, caller.emailLower)) return { status: 409 as const };
++    if (leaving && ownsTeam(team, caller.emailLower) && teamId === "") return { status: 409 as const };
+ 
+     const before = asArray(team.members);
+     const set = new Set(before);

@@ -78,8 +78,9 @@ const keysOf = (o) => {
 };
 const asSet = (keys) => Object.fromEntries(keys.map((k) => [k, true]));
 const slug = (s) => String(s).replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCase();
-/** The invitation's subject, every kind (functions/src/email/notify.ts sendInvitations). */
+/** The invitation's subject for a document or a folder, and for a team (functions/src/email/templates/Invite.tsx inviteSubject). */
 const invited = (inviter, title) => `${inviter} shared “${title}” with you`;
+const invitedToTeam = (inviter, name) => `${inviter} added you to the ${name} team`;
 
 // --- oracles collected, so one failing never hides another -----------------------------
 
@@ -675,7 +676,7 @@ async function judgeC16b(ctx, s, rows, label, { defect = null, mail: mode = "exa
   const membership = mode === "own" ? others : own;
   const pf = emailOf(s.pf);
   const docInvite = invited(owner, s.title);
-  const indirect = [{ p: s.pf, invite: invited(owner, s.F.name), kind: "folder" }, ...s.pts.map((p, i) => ({ p, invite: invited(owner, s.teams[i].name), kind: `team ${i + 1}` }))];
+  const indirect = [{ p: s.pf, invite: invited(owner, s.F.name), kind: "folder" }, ...s.pts.map((p, i) => ({ p, invite: invitedToTeam(owner, s.teams[i].name), kind: `team ${i + 1}` }))];
   const expectedMail = {
     [owner]: [],
     [emailOf(s.pd)]: [docInvite],
@@ -1085,7 +1086,7 @@ async function judgeC16c(ctx, s, rows, label, { defect = null } = {}) {
   const owner = emailOf(s.owner);
   const others = oracleSet();
   const own = oracleSet();
-  const expectedMail = Object.fromEntries(s.joiners.map((j, i) => [emailOf(j), [invited(emailOf(s.actors[i]), s.team.name)]]));
+  const expectedMail = Object.fromEntries(s.joiners.map((j, i) => [emailOf(j), [invitedToTeam(emailOf(s.actors[i]), s.team.name)]]));
   const mail = settled(others.check(() => mailOnce(ctx, expectedMail)));
   const snap = await settleServer(ctx, { docs: [s.docId], teams: [s.team.teamId] }, label);
   const mailed = await mail;
@@ -1221,8 +1222,8 @@ async function judgeC16cRemoval(ctx, s, rows, label, { defect = null } = {}) {
   const others = oracleSet();
   const own = oracleSet();
   const expectedMail = {
-    [leaver]: sorted([invited(owner, s.team.name), invited(owner, s.title)]),
-    ...Object.fromEntries(s.joiners.map((j, i) => [emailOf(j), [invited(emailOf(s.admins[i]), s.team.name)]])),
+    [leaver]: sorted([invitedToTeam(owner, s.team.name), invited(owner, s.title)]),
+    ...Object.fromEntries(s.joiners.map((j, i) => [emailOf(j), [invitedToTeam(emailOf(s.admins[i]), s.team.name)]])),
   };
   const mail = settled(others.check(() => mailOnce(ctx, expectedMail)));
   const snap = await settleServer(ctx, { docs: [s.docId], teams: [s.team.teamId] }, label);

@@ -1,0 +1,13 @@
+{
+  "oracle": "the owner hands the team over before leaving it",
+  "what": "team-owner-leaves",
+  "target": {
+    "spec": "e2e/specs/functional/a19-account.spec.mjs",
+    "case": "A19.4 teams on their own page: create, rename, add (one invitation, access granted), arrive, make and remove an admin (and what that allows), remove, leave, hand over, delete",
+    "suite": "functional"
+  },
+  "stack": [],
+  "expect": {
+    "message": "the owner hands the team over before leaving it"
+  }
+}

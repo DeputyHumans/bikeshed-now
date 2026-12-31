@@ -116,6 +116,8 @@ const tag = () => `${runTag(target.runId)}-${rand4()}`;
 const escapeRe = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 const sharedSubject = (inviter, title) => `${inviter} shared “${title}” with you`;
+/** A team's invitation says the person was added to it (templates/Invite.tsx). */
+const teamSubject = (inviter, name) => `${inviter} added you to the ${name} team`;
 const commentedSubject = (author, title) => `${author} commented on “${title}”`;
 const suggestedSubject = (author, title) => `${author} suggested an edit to “${title}”`;
 const COMMENTED = / commented on “/;
@@ -305,7 +307,7 @@ scenario("A23.1 one invitation per new member for a document, a folder and a tea
     assert.ok(lines.includes(`${origin}/d/${docId}`), `the text part links to the document on this origin: ${JSON.stringify(lines)}`);
     assert.ok(htmlOf(m).includes(`${can} the document &quot;${title}&quot;`), "the HTML part names the kind: the document");
     assert.ok(htmlOf(m).includes(`href="${origin}/d/${docId}"`), "the HTML part's button links to the document");
-    assert.ok(!htmlOf(m).includes("everything shared with the team"), "a document invitation says nothing about a team");
+    assert.ok(!htmlOf(m).includes("everything shared with the"), "a document invitation says nothing about a team");
   }
 
   ctx.step("a folder holding a filed document: the owner shares the folder with a new address; one invitation, the folder's, and none for the document filed in it; a re-grant sends nothing");
@@ -330,23 +332,24 @@ scenario("A23.1 one invitation per new member for a document, a folder and a tea
   assert.ok(fl.includes(`${origin}/folder/${folderId}`), `the folder invitation links to /folder/<id>: ${JSON.stringify(fl)}`);
   assert.ok(htmlOf(mFolder).includes(`read the folder &quot;${fname}&quot;`), "the HTML part names the kind: the folder");
 
-  ctx.step("a team: the owner adds a new address to a team; one invitation naming the team and linking to /account; adding them again sends nothing");
+  ctx.step("a team: the owner adds a new address to a team; one invitation naming the team and linking to its page; adding them again sends nothing");
   const tname = `A23.1 team ${t}`;
   const teamId = await newTeam(O, tname);
   const tadd = answered(await teamAdd(O, teamId, [iTeam]), "POST /team-members");
   assert.equal(tadd.status, 200, `POST /team-members: ${tadd.text.slice(0, 200)}`);
   assert.ok(tadd.json.members.includes(iTeam), `team members: ${JSON.stringify(tadd.json.members)}`);
-  assert.deepEqual(await sends(iTeam), [[sharedSubject(me, tname), 200]], "one team invitation");
+  assert.deepEqual(await sends(iTeam), [[teamSubject(me, tname), 200]], "one team invitation");
   const tagain = answered(await teamAdd(O, teamId, [iTeam]), "the repeated POST /team-members");
   assert.equal(tagain.status, 200, `the repeated team add: ${tagain.text.slice(0, 200)}`);
   assert.equal((await sends(iTeam)).length, 1, "re-adding a team member sent another invitation");
-  const mTeam = await arrived(ctx, box, iTeam, sharedSubject(me, tname));
+  const mTeam = await arrived(ctx, box, iTeam, teamSubject(me, tname));
   const tl = linesOf(mTeam);
-  assert.ok(tl.includes(`${me} shared the ${tname} team with you on Bikeshed.`), `the team invitation's text: ${JSON.stringify(tl)}`);
-  assert.ok(tl.includes("You can now read it. Open it here:"), `a team member can read: ${JSON.stringify(tl)}`);
-  assert.ok(tl.includes(`${origin}/account`), `the team invitation links to /account: ${JSON.stringify(tl)}`);
-  assert.ok(htmlOf(mTeam).includes(`read the ${tname} team`), "the HTML part names the kind: the team");
-  assert.ok(htmlOf(mTeam).includes("That includes everything shared with the team, now and later."), "the team branch of the template");
+  assert.ok(tl.includes(`${me} added you to the ${tname} team on Bikeshed.`), `the team invitation's text: ${JSON.stringify(tl)}`);
+  const opens = `You can now open everything shared with the ${tname} team, and whatever is shared with it later.`;
+  assert.ok(tl.includes(`${opens} Open it here:`), `the text says what being in the team opens: ${JSON.stringify(tl)}`);
+  assert.ok(tl.includes(`${origin}/teams/${teamId}`), `the team invitation links to the team's page: ${JSON.stringify(tl)}`);
+  assert.ok(htmlOf(mTeam).includes(opens), "the HTML part says the same");
+  assert.ok(htmlOf(mTeam).includes(`href="${origin}/teams/${teamId}"`), "the HTML part's button opens the team's page");
 
   ctx.step("the team granted on a new document: its member gains access and gets that document's invitation; a member added to the team afterwards gets the team's invitation only");
   const t2 = `A23.1 team document ${t}`;
@@ -354,11 +357,11 @@ scenario("A23.1 one invitation per new member for a document, a folder and a tea
   const granted = answered(await access(O, doc2, [{ team: teamId, role: "viewer" }]), "POST /access for the team");
   assert.equal(granted.status, 200, `POST /access team: ${granted.text.slice(0, 200)}`);
   assert.ok(granted.json.members.includes(iTeam), `the team's member is a member of the document: ${JSON.stringify(granted.json.members)}`);
-  assert.deepEqual(await sends(iTeam), [[sharedSubject(me, tname), 200], [sharedSubject(me, t2), 200]], "the team grant invited the team's member to the document, once");
+  assert.deepEqual(await sends(iTeam), [[teamSubject(me, tname), 200], [sharedSubject(me, t2), 200]], "the team grant invited the team's member to the document, once");
   const late = answered(await teamAdd(O, teamId, [iLate]), "the late POST /team-members");
   assert.equal(late.status, 200, `the late team add: ${late.text.slice(0, 200)}`);
   assert.ok((await readDoc(target, `docs/${doc2}`)).members.includes(iLate), "the late member reached the team's document");
-  assert.deepEqual(await sends(iLate), [[sharedSubject(me, tname), 200]], "the late member: the team's invitation, and nothing for the document it reaches through the team");
+  assert.deepEqual(await sends(iLate), [[teamSubject(me, tname), 200]], "the late member: the team's invitation, and nothing for the document it reaches through the team");
   const teamDocMail = await arrived(ctx, box, iTeam, sharedSubject(me, t2));
   assert.ok(linesOf(teamDocMail).includes(`${origin}/d/${doc2}`), "the team member's document invitation links to the document");
 
@@ -367,8 +370,8 @@ scenario("A23.1 one invitation per new member for a document, a folder and a tea
     [iEdit]: [sharedSubject(me, title)],
     [iView]: [sharedSubject(me, title)],
     [iFolder]: [sharedSubject(me, fname)],
-    [iTeam]: [sharedSubject(me, tname), sharedSubject(me, t2)],
-    [iLate]: [sharedSubject(me, tname)],
+    [iTeam]: [teamSubject(me, tname), sharedSubject(me, t2)],
+    [iLate]: [teamSubject(me, tname)],
     [me]: [],
   });
 });
@@ -1010,7 +1013,7 @@ scenario("A23.7 email off: invitations, a comment, a suggestion, a decision and 
     [sharedSubject(me, title), iDoc],
     [sharedSubject(me, title), S.account.email],
     [sharedSubject(me, fname), iFolder],
-    [sharedSubject(me, tname), iTeam],
+    [teamSubject(me, tname), iTeam],
     [commentedSubject(S.account.email, title), me],
     [suggestedSubject(S.account.email, title), me],
     [commentedSubject(me, title), S.account.email],

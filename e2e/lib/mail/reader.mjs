@@ -137,17 +137,19 @@ function msOption(who, name, v) {
 }
 
 /**
- * The product's document notices, by subject (functions/src/email/notify.ts):
+ * The product's document notices, by subject (functions/src/email/notify.ts,
+ * and templates/Invite.tsx for the invitation's two):
  *   comment     "<author> commented on “<title>”"
  *   suggestion  "<author> suggested an edit to “<title>”"
- *   invitation  "<inviter> shared “<title>” with you"
+ *   invitation  "<inviter> shared “<title>” with you", and for a team
+ *               "<inviter> added you to the <name> team"
  * One pattern per kind, tried in this order; a self-test pins them to the
  * source's templates. Frozen.
  */
 export const NOTICE_KINDS = Object.freeze({
   comment: / commented on “/,
   suggestion: / suggested an edit to “/,
-  invitation: / shared “.*” with you$/,
+  invitation: / (shared “.*” with you|added you to the .* team)$/,
 });
 const KIND_RE = /^[a-z][a-z0-9-]{0,31}$/;
 

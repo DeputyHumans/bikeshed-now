@@ -28,10 +28,11 @@
  *          VITE_EXPORT_MARK_ENABLED, _LABEL and _FOOTER) the deployment
  *          default seeds a new account, as SPEC §20 and
  *          docs/operations/config.md say (known defect X-a19-account-1)
- *   A19.4  teams on the account screen: create, rename, add (one invitation),
- *          admin on and off (and what admin allows), remove, delete, each
- *          with its blast-radius toast (LOCAL: POST /team is refused on
- *          production and adding sends email)
+ *   A19.4  teams on their own page, reached from the account screen: create,
+ *          rename, add (one invitation), arrive, admin on and off (and what
+ *          admin allows), remove, leave, hand over, delete, each with its
+ *          toast (LOCAL: POST /team is refused on production and adding
+ *          sends email)
  *   A19.5  personal tokens: a name is required; bsk_ shown once, stored only
  *          as a hash the client cannot read; lastUsedAt; revoke → /mcp 401
  *          with error="invalid_token". Disabled and deleted Auth owners lose
@@ -83,7 +84,7 @@ const NAME_REQUIRED = "name is required — an unnamed token cannot be revoked w
 /** The keys of the account screen's token mirror, users/{uid}/tokens/{id}, before first use (tokens.ts prepareToken). */
 const MIRROR_KEYS = ["channel", "createdAt", "name", "revokedAt", "tokenId"];
 /** The keys of a team record (SPEC §18 "Model"). */
-const TEAM_KEYS = ["admins", "createdAt", "members", "name", "ownerEmail", "slug", "teamId", "updatedAt"];
+const TEAM_KEYS = ["admins", "createdAt", "members", "name", "ownerEmail", "people", "slug", "teamId", "updatedAt"];
 const MARKING_OFF = { enabled: false, label: "", footer: "" };
 /** The privacy page's line when analyticsConfigured() is false (app/src/pages/Legal.tsx). */
 const NOT_CONFIGURED = "This deployment has not configured analytics, so none is collected.";
@@ -656,15 +657,15 @@ scenario("A19.3 the deployment default marking (VITE_EXPORT_MARK_*) seeds a new 
 // --- A19.4 -------------------------------------------------------------------
 
 /**
- * One team change made in the owner's page, judged by what it reports
- * (TeamsSection.tsx: "every change reports its blast radius"). The page's own
- * POST is read first and passed through answered(), so Hosting's cut-off ends
- * the case INCONCLUSIVE instead of being judged. Then the FIRST toast after
- * the press is the oracle, as an assertion: a wrong or missing count FAILS at
- * once, naming what was shown. A wait for the expected words would instead
- * run out, and on a stalled stack be read as the stall (inconclusiveOnPageStall).
- * For a change that recomputes access, the server's own `affected` must say
- * the same count.
+ * One team change made in a page, judged by what it reports (Team.tsx). The
+ * page's own POST is read first and passed through answered(), so Hosting's
+ * cut-off ends the case INCONCLUSIVE instead of being judged. Then the FIRST
+ * toast after the press is the oracle, as an assertion: a wrong one FAILS at
+ * once, naming what was shown. A wait for the expected words would instead run
+ * out, and on a stalled stack be read as the stall (inconclusiveOnPageStall).
+ * The toast says what happened to the team; how much access was recomputed is
+ * the server's `affected`, checked beside it. `toast: null` is a change the
+ * page shows by itself, a new name in its heading.
  */
 async function teamChange(u, { what, path, op = null, press, toast, affected = null }) {
   const posts = u.capture({ paths: path });
@@ -674,12 +675,10 @@ async function teamChange(u, { what, path, op = null, press, toast, affected = n
     const row = await posts.waitFor(op ? { path, op } : path, { timeout: TOAST_WAIT_MS });
     answered(row, `${what}: the page's POST ${path}`);
     assert.equal(row.status, 200, `${what}: POST ${path} answered ${row.status} ${JSON.stringify(row.json)}`);
-    const shown = await u.waitForToast(() => true, { since: mark, timeout: TOAST_WAIT_MS });
-    assert.deepEqual(
-      { kind: shown.kind, text: shown.text },
-      { kind: "info", text: toast },
-      `${what}: the toast reports the change${affected === null ? "" : ` and the ${affected} item${affected === 1 ? "" : "s"} it touched`}`,
-    );
+    if (toast !== null) {
+      const shown = await u.waitForToast(() => true, { since: mark, timeout: TOAST_WAIT_MS });
+      assert.deepEqual({ kind: shown.kind, text: shown.text }, { kind: "info", text: toast }, `${what}: the toast reports the change`);
+    }
     if (affected !== null) assert.equal(row.json?.affected, affected, `${what}: the server's answer counts the items it recomputed`);
     return row;
   } finally {
@@ -687,7 +686,7 @@ async function teamChange(u, { what, path, op = null, press, toast, affected = n
   }
 }
 
-scenario("A19.4 teams on the account screen: create, rename, add (one invitation, access granted), make and remove an admin (and what that allows), remove, delete; each change reports how many items it touched", {
+scenario("A19.4 teams on their own page: create, rename, add (one invitation, access granted), arrive, make and remove an admin (and what that allows), remove, leave, hand over, delete", {
   tiers: LOCAL,
   effects: ["email:POST /team-members", "email:POST /access"],
   needs: ["email", "mailpit"],
@@ -699,131 +698,173 @@ scenario("A19.4 teams on the account screen: create, rename, add (one invitation
   const [owner, member] = await Promise.all([openSession(target, ownerAcct), openSession(target, memberAcct)]);
   const doc = await publish(owner.http, { fixture: "crdt-paragraphs.html", title: `A19.4 team doc ${t}`, name: "a194-doc" });
   const o = await signedIn(ctx, ownerAcct, "owner");
-  await openAccount(o, ownerAcct.email);
-  const teams = section(o, "Teams");
-  await teams.getByText("You are not in any team yet.").waitFor({ timeout: RECORD_WAIT_MS });
+  const heading = (u, name) => u.page.getByRole("heading", { name, exact: true, level: 1 });
+  const row = (u, email) => u.page.locator("li.team-member", { hasText: email });
+  const dialog = (u, name) => u.page.getByRole("dialog", { name });
+  /** An entry of the team's own ⋮ menu. */
+  const action = async (u, name) => {
+    await u.page.getByRole("button", { name: "Team actions" }).click();
+    await u.page.getByRole("menuitem", { name }).click();
+  };
+  /** An entry of the menu on one person's role. */
+  const roleAction = async (u, role, email, name) => {
+    await u.page.getByRole("button", { name: `${role}: change ${email}`, exact: true }).click();
+    await u.page.getByRole("menuitem", { name }).click();
+  };
+  const addPeople = async (u, email) => {
+    const box = u.page.getByRole("textbox", { name: "Add people" });
+    if ((await box.count()) === 0) await u.page.getByRole("button", { name: "Add people", exact: true }).click();
+    await box.fill(email);
+  };
 
-  ctx.step("create: New team → name → Create");
+  ctx.step("Account names the Teams page, and nobody's list is empty without saying so");
+  await openAccount(o, ownerAcct.email);
+  await section(o, "Teams").getByRole("link", { name: "Open your teams" }).click();
+  await o.page.getByText("You’re not in a team yet.").waitFor({ timeout: RECORD_WAIT_MS });
+
+  ctx.step("create: New team → name → Create team, which opens the team's own page");
   const name1 = `A19.4 team ${t}`;
-  await teams.getByRole("button", { name: "New team" }).click();
-  await o.page.locator("#new-team").fill(name1);
+  await o.page.getByRole("button", { name: "New team" }).click();
+  await o.page.getByRole("textbox", { name: "Team name" }).fill(name1);
   await teamChange(o, {
     what: "create",
     path: "/team",
     op: "create",
-    press: () => teams.getByRole("button", { name: "Create", exact: true }).click(),
-    toast: `${name1} created. Add people to it, then share with it by name.`,
+    press: () => o.page.getByRole("button", { name: "Create team", exact: true }).click(),
+    toast: `${name1} is ready. In Share, type its name to share something with it.`,
   });
-  const row = teams.locator("li.token-row", { hasText: name1 });
-  await row.getByText("1 person · you are the owner").waitFor({ timeout: RECORD_WAIT_MS });
+  await heading(o, name1).waitFor({ timeout: RECORD_WAIT_MS });
   const mine = (await adminFor(target).db.collection("teams").where("ownerEmail", "==", ownerAcct.email).get()).docs;
   assert.equal(mine.length, 1, "exactly one team owned by this account");
   const teamId = mine[0].id;
+  assert.equal(new URL(o.page.url()).pathname, `/teams/${teamId}`, "the new team's page is open");
   // Made by the browser, so no helper ledgered it (lib/ledger.mjs's "team" row).
   appendLedger(target, { kind: "team", teamId, ownerEmail: ownerAcct.email, actor: o.name, name: name1 });
   const rec1 = mine[0].data();
   assert.deepEqual(Object.keys(rec1).sort(), TEAM_KEYS, "the team record's keys (SPEC §18)");
   assert.deepEqual(
-    { teamId: rec1.teamId, name: rec1.name, ownerEmail: rec1.ownerEmail, admins: rec1.admins, members: rec1.members },
-    { teamId, name: name1, ownerEmail: ownerAcct.email, admins: [ownerAcct.email], members: [ownerAcct.email] },
+    { teamId: rec1.teamId, name: rec1.name, ownerEmail: rec1.ownerEmail, admins: rec1.admins, members: rec1.members, people: rec1.people },
+    { teamId, name: name1, ownerEmail: ownerAcct.email, admins: [ownerAcct.email], members: [ownerAcct.email], people: [{ email: ownerAcct.email, uid: ownerAcct.uid }] },
   );
   // The team, its owner its only member so far, is granted on the document.
   const g = await share(target, { owner, doc: doc.docId, team: teamId, role: "viewer" });
   precondition(g.status === 200 && g.mirror?.ok, `the team is granted on the document: ${g.status} ${JSON.stringify(g.mirror)}`);
+  await o.page.getByRole("link", { name: `A19.4 team doc ${t}` }).waitFor({ timeout: RECORD_WAIT_MS });
 
-  ctx.step("rename: Manage → Name → Rename");
-  await row.getByRole("button", { name: "Manage", exact: true }).click();
-  let dlg = o.page.getByRole("dialog", { name: name1 });
-  await dlg.waitFor({ state: "visible", timeout: RECORD_WAIT_MS });
+  ctx.step("rename: ⋮ → Rename… → Name → Rename");
   const name2 = `A19.4 renamed ${t}`;
-  await dlg.locator("#team-name").fill(name2);
-  await teamChange(o, { what: "rename", path: "/team", op: "rename", press: () => dlg.getByRole("button", { name: "Rename", exact: true }).click(), toast: "Renamed." });
-  dlg = o.page.getByRole("dialog", { name: name2 });
-  await dlg.waitFor({ state: "visible", timeout: RECORD_WAIT_MS });
+  await action(o, "Rename…");
+  await dialog(o, "Rename the team").getByRole("textbox", { name: "Name" }).fill(name2);
+  await teamChange(o, { what: "rename", path: "/team", op: "rename", press: () => dialog(o, "Rename the team").getByRole("button", { name: "Rename", exact: true }).click(), toast: null });
+  await heading(o, name2).waitFor({ timeout: RECORD_WAIT_MS });
   const rec2 = await readDoc(target, `teams/${teamId}`);
   // The slug as functions/src/lib/folders.ts slugify() makes it.
   const slug = name2.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
   assert.deepEqual({ name: rec2.name, slug: rec2.slug }, { name: name2, slug }, "the record is renamed and re-slugged");
 
-  ctx.step("add: the member is in the team, gets the team's document, and exactly one invitation");
+  ctx.step("add: the member is in the team, gets the team's document, and exactly one invitation; until they come, their row says they have not");
   const box = mailbox(target);
-  await dlg.locator("#team-invite").fill(memberAcct.email);
-  await teamChange(o, {
-    what: "add",
-    path: "/team-members",
-    press: () => dlg.getByRole("button", { name: "Add", exact: true }).click(),
-    toast: `${memberAcct.email} is in ${name2}. Access updated on 1 item.`,
-    affected: 1,
-  });
+  const add = async (what, name) => {
+    await addPeople(o, `Someone <${memberAcct.email}>`);
+    await teamChange(o, { what, path: "/team-members", press: () => o.page.getByRole("button", { name: "Add 1 person", exact: true }).click(), toast: `${memberAcct.email} added to ${name}.`, affected: 1 });
+  };
+  await add("add", name2);
   const rec3 = await readDoc(target, `teams/${teamId}`);
   assert.deepEqual({ members: rec3.members, admins: rec3.admins }, { members: [memberAcct.email, ownerAcct.email].sort(), admins: [ownerAcct.email] });
   assert.ok((await readDoc(target, `docs/${doc.docId}`)).members.includes(memberAcct.email), "the member reads the team's document");
   const invite = await box.expectMail({ to: memberAcct.email, count: 1, timeout: 120_000 });
-  assert.equal(invite.messages[0].Subject, `${ownerAcct.email} shared “${name2}” with you`, "the invitation names the team");
-  assert.equal(await dlg.locator("li.member-row", { hasText: ownerAcct.email }).getByRole("button").count(), 0, "the owner's row has no controls");
+  assert.equal(invite.messages[0].Subject, `${ownerAcct.email} added you to the ${name2} team`, "the invitation names the team");
+  await row(o, memberAcct.email).getByText("Hasn’t opened Bikeshed since being added").waitFor({ timeout: RECORD_WAIT_MS });
+  assert.equal(await row(o, ownerAcct.email).getByRole("button").count(), 0, "the owner's row has no controls");
 
   const renameAs = async (s, name) => answered(await s.http.postJson("/team", { op: "rename", teamId, name }), `the member's POST /team rename`);
   assert.equal((await renameAs(member, `not an admin ${t}`)).status, 403, "a plain member may not rename the team");
 
-  ctx.step("Make admin: the record says so, and the member may now rename (the owner's dialog follows live)");
-  const memberRow = dlg.locator("li.member-row", { hasText: memberAcct.email });
+  ctx.step("arrive: the member opens the team's page; the record learns their uid, and the owner's page stops saying they have not come");
+  const m = await signedIn(ctx, memberAcct, "member");
+  await m.goto(`/teams/${teamId}`);
+  await heading(m, name2).waitFor({ timeout: RECORD_WAIT_MS });
+  await eventually(async () => {
+    const people = (await readDoc(target, `teams/${teamId}`)).people;
+    assert.deepEqual(people.find((p) => p.email === memberAcct.email), { email: memberAcct.email, uid: memberAcct.uid });
+  }, { timeout: RECORD_WAIT_MS, message: "the team learns who the member is" });
+  await row(o, memberAcct.email).getByText("Hasn’t opened Bikeshed").waitFor({ state: "detached", timeout: RECORD_WAIT_MS });
+  assert.equal(await m.page.getByRole("button", { name: "Add people" }).count(), 0, "a plain member is offered no way to add people");
+
+  ctx.step("Make admin: the record says so, and the member may now rename but not delete (the owner's page follows live)");
   await teamChange(o, {
     what: "Make admin",
     path: "/team-members",
-    press: () => memberRow.getByRole("button", { name: "Make admin", exact: true }).click(),
-    toast: `${memberAcct.email} is an admin. Access updated on 1 item.`,
+    press: () => roleAction(o, "Member", memberAcct.email, "Make admin"),
+    toast: `${memberAcct.email} is an admin now, and can add and remove people.`,
     affected: 1,
   });
   assert.deepEqual((await readDoc(target, `teams/${teamId}`)).admins, [memberAcct.email, ownerAcct.email].sort(), "admins");
   const name3 = `A19.4 admin-renamed ${t}`;
   assert.equal((await renameAs(member, name3)).status, 200, "an admin may rename the team");
-  dlg = o.page.getByRole("dialog", { name: name3 });
-  await dlg.waitFor({ state: "visible", timeout: RECORD_WAIT_MS });
+  await heading(o, name3).waitFor({ timeout: RECORD_WAIT_MS });
+  const adminDelete = answered(await member.http.postJson("/team", { op: "delete", teamId }), "an admin's POST /team delete");
+  assert.equal(adminDelete.status, 403, "an admin may not delete the team: that is its owner's alone");
+  assert.ok(await readDoc(target, `teams/${teamId}`), "the team is still there");
 
   ctx.step("Remove admin: the record drops it, and renaming is refused again");
   await teamChange(o, {
     what: "Remove admin",
     path: "/team-members",
-    press: () => dlg.locator("li.member-row", { hasText: memberAcct.email }).getByRole("button", { name: "Remove admin", exact: true }).click(),
-    toast: `${memberAcct.email} is no longer an admin. Access updated on 1 item.`,
+    press: () => roleAction(o, "Admin", memberAcct.email, "Remove as admin"),
+    toast: `${memberAcct.email} is no longer an admin.`,
     affected: 1,
   });
   assert.deepEqual((await readDoc(target, `teams/${teamId}`)).admins, [ownerAcct.email], "admins");
   assert.equal((await renameAs(member, `demoted ${t}`)).status, 403, "no longer an admin, no longer allowed");
 
-  ctx.step("remove: the member is out of the team and loses the team's document");
-  await teamChange(o, {
-    what: "remove",
-    path: "/team-members",
-    press: () => dlg.getByRole("button", { name: `Remove ${memberAcct.email} from ${name3}`, exact: true }).click(),
-    toast: `${memberAcct.email} is out of ${name3}. Access updated on 1 item.`,
-    affected: 1,
-  });
+  ctx.step("remove: asked first, with what they lose; then the member is out of the team and loses the team's document");
+  await roleAction(o, "Member", memberAcct.email, "Remove from the team…");
+  const removing = dialog(o, `Remove ${memberAcct.email}?`);
+  await removing.getByText(`They lose access to 1 document shared with ${name3}, except anything they can open another way.`).waitFor({ timeout: RECORD_WAIT_MS });
+  await teamChange(o, { what: "remove", path: "/team-members", press: () => removing.getByRole("button", { name: "Remove", exact: true }).click(), toast: `${memberAcct.email} is out of ${name3}.`, affected: 1 });
   assert.deepEqual((await readDoc(target, `teams/${teamId}`)).members, [ownerAcct.email], "members");
   assert.ok(!(await readDoc(target, `docs/${doc.docId}`)).members.includes(memberAcct.email), "the member no longer reads the team's document");
+  await heading(m, "No such team").waitFor({ timeout: RECORD_WAIT_MS });
+  // Alone again, the owner's page opens its box by itself: wait for that, so adding does not press a button on its way out.
+  await row(o, memberAcct.email).waitFor({ state: "detached", timeout: RECORD_WAIT_MS });
 
-  ctx.step("re-add the member before deletion, so the delete must revoke inherited access");
-  await dlg.locator("#team-invite").fill(memberAcct.email);
-  await teamChange(o, { what: "re-add", path: "/team-members", press: () => dlg.getByRole("button", { name: "Add", exact: true }).click(), toast: `${memberAcct.email} is in ${name3}. Access updated on 1 item.`, affected: 1 });
-  assert.ok((await readDoc(target, `docs/${doc.docId}`)).members.includes(memberAcct.email), "the re-added member reads the document before team deletion");
-  ctx.step("delete: Delete this team → Delete <name>; the record is gone and the list is empty");
-  await dlg.getByRole("button", { name: "Delete this team" }).click();
-  await teamChange(o, {
-    what: "delete",
-    path: "/team",
-    op: "delete",
-    press: () => dlg.getByRole("button", { name: `Delete ${name3}`, exact: true }).click(),
-    toast: `${name3} is gone. Access updated on 1 item.`,
-    affected: 1,
-  });
-  await dlg.waitFor({ state: "detached", timeout: RECORD_WAIT_MS });
+  ctx.step("leave: added again, the member takes themselves out, and loses the document with it; the owner may not leave");
+  await add("re-add", name3);
+  await heading(m, name3).waitFor({ timeout: RECORD_WAIT_MS });
+  await action(m, "Leave the team…");
+  await teamChange(m, { what: "leave", path: "/team-members", press: () => dialog(m, `Leave ${name3}?`).getByRole("button", { name: "Leave", exact: true }).click(), toast: `You left ${name3}.`, affected: 1 });
+  assert.deepEqual((await readDoc(target, `teams/${teamId}`)).members, [ownerAcct.email], "leaving takes only the member out");
+  assert.ok(!(await readDoc(target, `docs/${doc.docId}`)).members.includes(memberAcct.email), "leaving revokes the team's document");
+  await row(o, memberAcct.email).waitFor({ state: "detached", timeout: RECORD_WAIT_MS });
+  const ownerLeaves = answered(await owner.http.postJson("/team-members", { teamId, leave: true }), "the owner's POST /team-members leave");
+  assert.equal(ownerLeaves.status, 409, "the owner hands the team over before leaving it");
+
+  ctx.step("hand over: refused until the member has come as one, then theirs, and the old owner stays an admin");
+  await add("third add", name3);
+  await m.goto(`/teams/${teamId}`);
+  await heading(m, name3).waitFor({ timeout: RECORD_WAIT_MS });
+  await row(o, memberAcct.email).getByText("Hasn’t opened Bikeshed").waitFor({ state: "detached", timeout: RECORD_WAIT_MS });
+  await action(o, "Hand over…");
+  await dialog(o, `Hand over ${name3}`).getByRole("radio", { name: new RegExp(memberAcct.email.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")) }).check();
+  await teamChange(o, { what: "hand over", path: "/team", op: "handover", press: () => dialog(o, `Hand over ${name3}`).getByRole("button", { name: "Hand over", exact: true }).click(), toast: `${name3} belongs to ${memberAcct.email} now. You’re still an admin.` });
+  const handed = await readDoc(target, `teams/${teamId}`);
+  assert.deepEqual({ ownerEmail: handed.ownerEmail, admins: handed.admins }, { ownerEmail: memberAcct.email, admins: [memberAcct.email, ownerAcct.email].sort() }, "the team changed hands");
+
+  ctx.step("delete: the new owner deletes a team with somebody in it; the record is gone, and so is the access");
+  const other = await publish(member.http, { fixture: "crdt-paragraphs.html", title: `A19.4 second doc ${t}`, name: "a194-doc2" });
+  const g2 = await share(target, { owner: member, doc: other.docId, team: teamId, role: "viewer" });
+  precondition(g2.status === 200 && g2.mirror?.ok, `the new owner grants the team on their document: ${g2.status} ${JSON.stringify(g2.mirror)}`);
+  assert.ok((await readDoc(target, `docs/${other.docId}`)).members.includes(ownerAcct.email), "the old owner reads it through the team before the delete");
+  await action(m, "Delete the team…");
+  await teamChange(m, { what: "delete", path: "/team", op: "delete", press: () => dialog(m, `Delete ${name3}?`).getByRole("button", { name: "Delete the team", exact: true }).click(), toast: `${name3} is deleted.`, affected: 2 });
   assert.equal(await readDoc(target, `teams/${teamId}`), null, "the team record is deleted");
-  assert.ok(!(await readDoc(target, `docs/${doc.docId}`)).members.includes(memberAcct.email), "deleting a populated team revokes its member's document access");
-  await teams.getByText("You are not in any team yet.").waitFor({ timeout: RECORD_WAIT_MS });
+  assert.ok(!(await readDoc(target, `docs/${other.docId}`)).members.includes(ownerAcct.email), "deleting a populated team revokes its member's document access");
+  await m.page.getByText("You’re not in a team yet.").waitFor({ timeout: RECORD_WAIT_MS });
 
-  ctx.step("only the add and re-add sent mail: the member's count holds at two");
-  await box.expectMail({ to: memberAcct.email, count: 2 });
-  noPageErrors([o]);
+  ctx.step("only the three adds, and the new owner's document, sent mail");
+  await box.expectMail({ to: memberAcct.email, count: 3 });
+  noPageErrors([o, m]);
 });
 
 // --- A19.5 -------------------------------------------------------------------

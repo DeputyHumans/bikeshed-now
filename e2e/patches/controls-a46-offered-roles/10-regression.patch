@@ -1,11 +1,11 @@
 --- a/app/src/components/share/AddPeople.tsx
 +++ b/app/src/components/share/AddPeople.tsx
-@@ -39,7 +39,7 @@
-   const toast = useToast();
-   const [input, setInput] = useState("");
+@@ -50,7 +50,7 @@
    const [role, setRole] = useState<Role>("viewer");
+   const [unclear, setUnclear] = useState<Unclear | null>(null);
+   const [making, setMaking] = useState<string | null>(null);
 -  const offered = ROLES.filter((r) => roleRank(r) <= roleRank(upTo));
 +  const offered = ROLES.filter((r) => roleRank(r) <= roleRank(upTo) || r === "approver");
+   const labels = useMemo(() => [...teamLabels(teams).keys()], [teams]);
+   const people = useMemo(() => knownPeople([{ members }, ...teams], me ? [me] : []), [members, teams, me]);
  
-   /**
-    * Teams are entered BY NAME and stored as `team:{id}`.

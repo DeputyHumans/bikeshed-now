@@ -86,7 +86,10 @@ async function rejection(p) {
 
 test("NOTICE_KINDS is the product's three subjects, pinned to notify.ts, each matching its own kind only", () => {
   const src = readFileSync(join(REPO_ROOT, "functions/src/email/notify.ts"), "utf8");
-  assert.ok(src.includes("subject: `${inviterEmail} shared “${subject.title}” with you`,"), "the invitation's template");
+  const invite = readFileSync(join(REPO_ROOT, "functions/src/email/templates/Invite.tsx"), "utf8");
+  assert.ok(src.includes("subject: inviteSubject(props),"), "the invitation's subject is its template's");
+  assert.ok(invite.includes(": `${p.inviterEmail} shared “${p.subjectTitle}” with you`;"), "the invitation's subject, for a document or a folder");
+  assert.ok(invite.includes("`${inviter} added you to the ${name} team`"), "the invitation's subject, for a team");
   assert.ok(src.includes("? `${props.authorEmail} suggested an edit to “${props.docTitle}”`"), "the suggestion notice's template");
   assert.ok(src.includes(": `${props.authorEmail} commented on “${props.docTitle}”`,"), "the comment notice's template");
   assert.deepEqual(Object.keys(NOTICE_KINDS), ["comment", "suggestion", "invitation"]);
@@ -95,6 +98,7 @@ test("NOTICE_KINDS is the product's three subjects, pinned to notify.ts, each ma
   assert.equal(kindOfSubject(commented("a@x.test", odd)), "comment");
   assert.equal(kindOfSubject(suggested("a@x.test", odd)), "suggestion");
   assert.equal(kindOfSubject(shared("a@x.test", odd)), "invitation");
+  assert.equal(kindOfSubject(`a@x.test added you to the ${odd} team`), "invitation");
   assert.equal(kindOfSubject("123456 is your Bikeshed verification code"), null);
   assert.equal(kindOfSubject(commented("a@x.test"), { mine: /commented/ }), "mine");
 });
